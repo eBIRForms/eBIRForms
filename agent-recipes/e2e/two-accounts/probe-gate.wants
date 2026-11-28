@@ -1,0 +1,2 @@
+# probe: the app really starts at the sign-in page in mock mode
+wait_until gate-start --timeout-ms 30000 --screenshot

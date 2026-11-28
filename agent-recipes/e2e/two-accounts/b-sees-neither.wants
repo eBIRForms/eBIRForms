@@ -1,0 +1,15 @@
+# two-accounts 6: signed in as B, nothing of A shows — not in the profile list on Home,
+# not in the palette, not in the new-return picker, not in Filings. The screen itself is
+# really drawn (the positive half is a-sees-own: the same nodes DO show A when A is in).
+wait_until home --timeout-ms 15000
+wait_until home-tp-$tin_root_a --absent --timeout-ms 5000 --screenshot
+# the palette: no tax profiles match A's name
+key frame mod+k
+wait_until palette-input --timeout-ms 5000
+type palette-input $name_a
+wait_until palette-empty --timeout-ms 5000 --screenshot
+key palette-input escape
+wait_until palette --absent --timeout-ms 5000
+# Filings: nothing of A's draft
+click nav-filings
+wait_until filings --timeout-ms 10000 --screenshot

@@ -1,0 +1,7 @@
+{
+ "v": 1,
+ "description": "probe: the gate shows in mock mode",
+ "recipes": [
+  {"name": "probe-gate", "file": "two-accounts/probe-gate.wants", "required": true}
+ ]
+}
