@@ -149,3 +149,29 @@ test("F7-1 desktop: emptying an amount box shows the host's zero, not the old am
   await app.waitFor("text:✓ Saved", { timeout: 5000 });
   expect(app.texts().some((t) => /must be an amount/.test(t))).toBe(false);
 });
+
+test("desktop: invalid amount text reaches the session, refuses the sample save, and clearing lifts it", async () => {
+  const box = "id:fp-frm2551Qv2018:txt15";
+  const suffix = "1500,50 is not a valid amount. Correct it or clear the box; it was not saved.";
+  const app = await open(ENTRY, {
+    ...DESKTOP,
+    host: { params: { formCode: "2551Q", year: 0, period: 0, mode: "sample", openParts: [2], probeKey: "frm2551Qv2018:txt15" } },
+  });
+  await app.waitFor("text:BIR Form 2551Q");
+  await app.waitFor(box);
+  await app.type(box, "");
+  await app.waitUntil(() => app.value(box) === "", { timeout: 3000 });
+  await app.type(box, "1500,50");
+  await app.submit(box);
+  await app.waitUntil(() => app.texts().some((t) => t.endsWith(suffix)), { timeout: 5000 });
+  expect(app.value(box)).toBe("1500,50");
+  await app.waitUntil(() => app.texts().includes("probe 0.00"), { timeout: 5000 });
+  await app.press("id:fp-save");
+  await app.waitFor("text:An amount was not saved. Correct the highlighted box.", { timeout: 5000 });
+  expect(app.shows("id:sample-period")).toBe(false);
+  await app.clear(box);
+  await app.submit(box);
+  await app.waitUntil(() => !app.texts().some((t) => t.endsWith(suffix)), { timeout: 5000 });
+  await app.press("id:fp-save");
+  await app.waitFor("id:sample-period", { timeout: 5000 });
+}, 30_000);
