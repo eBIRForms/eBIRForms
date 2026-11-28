@@ -13,6 +13,7 @@
 /// plus the font; `fhN` gives size/line-height.
 pub const STATIC_CSS: &str = ".fi.fs{display:flex;align-items:center;justify-content:flex-start;\
 white-space:pre;overflow:hidden;box-sizing:border-box}.fi.fs.fc{justify-content:center}\
+.fi.fs.fm{flex-direction:column;align-items:stretch;justify-content:center}.fi.fs.fm .fl{display:block;width:100%;line-height:inherit;white-space:pre}\
 .fi.fs[data-overflow-of]{inset:0.75pt 1pt 0.75pt 1pt}";
 
 pub fn staticize(html: &str) -> String {
@@ -64,9 +65,11 @@ fn inputs_to_spans(html: &str) -> String {
             out.push_str(tag); // not a form field: leave it
             continue;
         }
+        let value = attr(tag, "value").unwrap_or("");
+        let multiline = value.contains("&#10;");
         out.push_str("<span class=\"");
         out.push_str(class);
-        out.push_str(" fs\"");
+        out.push_str(if multiline { " fs fm\"" } else { " fs\"" });
         for a in [
             "id",
             "style",
@@ -80,7 +83,18 @@ fn inputs_to_spans(html: &str) -> String {
         }
         out.push('>');
         // Attribute-escaped text is valid element text (&amp; &quot; &lt;).
-        out.push_str(attr(tag, "value").unwrap_or(""));
+        // A newline inside one flex text run is not a reliable line break in
+        // Android's print WebView, so each print line is its own block-level
+        // flex item.
+        if multiline {
+            for line in value.split("&#10;") {
+                out.push_str("<span class=\"fl\">");
+                out.push_str(line);
+                out.push_str("</span>");
+            }
+        } else {
+            out.push_str(value);
+        }
         out.push_str("</span>");
     }
     out.push_str(rest);
@@ -209,6 +223,56 @@ mod tests {
             r#"<span class="fi fh22 fs" id="p2c3-s0" data-slot-index="0">A&amp;B</span>"#
         ));
         assert!(out.contains(r#"id="static-fields""#));
+    }
+
+    #[test]
+    fn multiline_values_become_independent_lines() {
+        let doc = r##"<html><head></head><body><div class="page page-1"><input type="text" class="fi fh15" id="p1c38-i" style="inset:0.1pt 0.75pt;line-height:1.0" value="FIRST LINE&#10;SECOND LINE"></div></body></html>"##;
+        let out = super::staticize(doc);
+        assert!(out.contains(r#"<span class="fi fh15 fs fm""#), "{out}");
+        assert!(
+            out.contains(
+                r#"<span class="fl">FIRST LINE</span><span class="fl">SECOND LINE</span>"#
+            ),
+            "{out}"
+        );
+        assert!(
+            out.contains(
+                ".fi.fs.fm{flex-direction:column;align-items:stretch;justify-content:center}"
+            ),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn print_filled_0605_address_staticizes_to_independent_lines() {
+        let address = "UNIT 1234 TOWER B, THE VERY LONG BUILDING NAME RESIDENCES, 5678 BARANGAY SAN ISIDRO LABRADOR EXTENSION ROAD, QUEZON CITY, METRO MANILA PH";
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("frm0605:txtAddress".to_string(), address.to_string());
+        let filled = bir_print::frozen_html::filled_document("0605-1999", &fields).unwrap();
+        let prepared = crate::print_sheet::prepare_html(&filled);
+        let out = super::staticize(&prepared);
+        let id_at = out
+            .find(r#"id="p1c38-i""#)
+            .expect("0605 registered-address span");
+        let start = out[..id_at]
+            .rfind("<span")
+            .expect("0605 registered-address outer span");
+        let end = out[id_at..]
+            .find("</span></div>")
+            .map(|at| id_at + at)
+            .unwrap_or(id_at + 2000);
+        let span = &out[start..end];
+        assert!(
+            span.contains("fs fm"),
+            "the multiline address must use column lines: {span}"
+        );
+        assert!(span.contains(r#"<span class="fl">UNIT 1234 TOWER B, THE VERY LONG BUILDING NAME RESIDENCES, 5678 BARANGAY</span>"#), "{span}");
+        assert!(span.contains(r#"<span class="fl">SAN ISIDRO LABRADOR EXTENSION ROAD, QUEZON CITY, METRO MANILA PH</span>"#), "{span}");
+        assert!(
+            !span.contains("&#10;"),
+            "no print newline text run remains: {span}"
+        );
     }
 
     #[test]
