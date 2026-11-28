@@ -167,6 +167,10 @@ export interface TaxDeadline {
 export function list_deadlines(): TaxDeadline[];
 export interface ImportResult {
     kind: "database" | "profile" | "invalid" | "cancelled";
+    restored?: number;
+    kept_newer?: number;
+    unmatched?: number;
+    skipped_mid_send?: number;
 }
 export function import_archive(): Promise<ImportResult>;
 export interface ExportResult {
