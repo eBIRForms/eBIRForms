@@ -112,17 +112,6 @@
    "phone": "delete-row.json"
   },
   {
-   "name": "queue",
-   "windows": "queue-windows.wants",
-   "precondition": "Stops before the Queue control after Check reports no problems. The send rehearsal is the following queue-send entry, refused unless --allow-send is explicitly passed.",
-   "desktop": "queue-desktop.json",
-   "phone": "queue-phone.json",
-   "linux": "queue-linux.json",
-   "needs_feature": {
-    "ios": "system.keyboard_hide"
-   }
-  },
-  {
    "name": "queue-send",
    "desktop": "queue-send-desktop.json",
    "windows": "queue-send-windows.wants",
@@ -133,6 +122,17 @@
    },
    "send": true,
    "precondition": "Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database."
+  },
+  {
+   "name": "queue",
+   "windows": "queue-windows.wants",
+   "precondition": "Stops before the Queue control after Check reports no problems. The send rehearsal is queue-send, which runs just before this entry, refused unless --allow-send is explicitly passed.",
+   "desktop": "queue-desktop.json",
+   "phone": "queue-phone.json",
+   "linux": "queue-linux.json",
+   "needs_feature": {
+    "ios": "system.keyboard_hide"
+   }
   },
   {
    "name": "birth-date",

@@ -153,11 +153,6 @@
    "dy": 500
   },
   {
-   "id": "s18",
-   "op": "click",
-   "target": "fp-ask-tax_classification-choices-\"SelfEmployed\""
-  },
-  {
    "id": "s19",
    "op": "click",
    "target": "fp-frm2551Qv2018:telNo"
@@ -241,11 +236,6 @@
    "id": "i15h",
    "op": "system",
    "action": "keyboard_hide"
-  },
-  {
-   "id": "eopt1",
-   "op": "click",
-   "target": "fp-ask-eopt_tier-choices-\"Micro\""
   },
   {
    "id": "s26",

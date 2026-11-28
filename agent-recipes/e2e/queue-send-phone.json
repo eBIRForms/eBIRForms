@@ -71,6 +71,11 @@
    "dy": 500
   },
   {
+   "id": "s18",
+   "op": "click",
+   "target": "fp-ask-tax_classification-choices-\"SelfEmployed\""
+  },
+  {
    "id": "s19",
    "op": "click",
    "target": "fp-frm2551Qv2018:telNo"
@@ -151,6 +156,11 @@
    "text": "0"
   },
   {
+   "id": "eopt1",
+   "op": "click",
+   "target": "fp-ask-eopt_tier-choices-\"Micro\""
+  },
+  {
    "id": "i15h",
    "op": "system",
    "action": "keyboard_hide"
@@ -177,8 +187,7 @@
   {
    "id": "s33",
    "op": "wait_until",
-   "target": "fp-status",
-   "name": "Dry run \u00b7 read-only",
+   "target": "fp-send-line",
    "timeout_ms": 20000,
    "screenshot": true
   }

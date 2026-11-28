@@ -532,16 +532,24 @@ class SuiteTests(unittest.TestCase):
     def test_every_queue_variant_answers_item_20_before_check(self):
         # The fresh Q2/Q3 returns are past their deadlines, so the late-filing path asks for the EOPT
         # tier ("Missing in tax profile ... Answer it at Item 20, then queue."). The answer card saves
-        # the tier to the tax profile once, so the first rehearsal (queue) answers it and queue-send
-        # reads it back from the profile, exactly like the income-type card.
+        # the tier to the tax profile once, and it renders only while the profile lacks the tier, so the
+        # click is fatal wherever the card is absent (the recipe format has no optional step). queue-send
+        # therefore runs before queue and answers both profile-fact cards itself: the cards are certain
+        # to be there whether it runs in the suite or alone on a scratch database, and queue reads the
+        # saved facts back from the profile without any card click of its own.
         suite = E2E.load_suite("smoke")
-        entry = next(entry for entry in suite["recipes"] if entry["name"] == "queue")
-        files = sorted({value for key, value in entry.items()
-                        if key in ("desktop", "windows", "linux", "macos", "phone", "android", "ios", "file")
-                        and isinstance(value, str)})
+        order = [entry["name"] for entry in suite["recipes"]]
+        self.assertLess(order.index("queue-send"), order.index("queue"),
+                        "queue-send runs before queue so its card answers are always there")
+        files = []
+        for name in ("queue-send",):
+            entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
+            files += sorted({value for key, value in entry.items()
+                             if key in ("desktop", "windows", "linux", "macos", "phone", "android", "ios", "file")
+                             and isinstance(value, str)})
         self.assertTrue(files)
         for file in files:
-            with self.subTest(recipe="queue", file=file):
+            with self.subTest(file=file):
                 steps = E2E.recipe_steps(suite["_dir"] / file)
                 text = [json.dumps(step) for step in steps]
                 check = next(i for i, step in enumerate(text) if "fp-check" in step)

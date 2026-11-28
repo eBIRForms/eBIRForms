@@ -1,7 +1,9 @@
 # Smoke 10, SEND, windows: the explicit dry-run send rehearsal. It opens its own fresh 2551Q for Q3 and repeats the
-# per-return answers before pressing Queue and Continue, so it does not use the pre-send recipe's end state. The
-# taxpayer/profile facts are already set by the suite; the income-type card is not repeated because queue saves it there.
-# The runner refuses this recipe without --allow-send.
+# per-return answers before pressing Queue, so it does not use the pre-send recipe's end state. It answers the
+# profile-fact cards (tax classification, EOPT tier) itself: a card renders only while the profile lacks the fact and
+# a click on a missing node fails the recipe (the format has no optional step), so queue-send runs before queue in the
+# suite and the cards are certain to be there whether it runs in the suite or alone on a scratch database. queue then
+# reads the saved facts back from the profile. The runner refuses this recipe without --allow-send.
 click sb-new
 wait_until new-return-2551Q --timeout-ms 5000
 click new-return-2551Q
@@ -12,6 +14,7 @@ click new-return-open
 wait_until form-page --timeout-ms 20000 --screenshot
 click fp-pill-list --screenshot
 click fp-nav-attention --screenshot
+click 'fp-ask-tax_classification-choices-"SelfEmployed"'
 type fp-frm2551Qv2018:telNo 09170000000
 type fp-txtEmail#occurrence-1 e2e@example.com
 click fp-frm2551Qv2018:taxTreaty_2 --screenshot
@@ -25,6 +28,7 @@ click fp-nav-2
 wait_until fp-frm2551Qv2018:txt15 --timeout-ms 5000
 click fp-frm2551Qv2018:txt15
 type fp-frm2551Qv2018:txt15 0
+click 'fp-ask-eopt_tier-choices-"Micro"'
 click fp-nav-0 --screenshot
 click fp-check
 wait_until fp-pill-count --timeout-ms 1000 --absent
