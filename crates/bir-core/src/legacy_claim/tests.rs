@@ -2104,6 +2104,7 @@ fn a_transient_room_check_does_not_open_the_room() {
 
 /// R1(d): the set's key is canonical — a device folder reached through a symlinked parent is the
 /// same folder, so the owner is never refused their own room.
+#[cfg(unix)]
 #[test]
 fn a_symlinked_device_folder_is_the_same_for_the_guard() {
     let install = Install::new();
