@@ -1,5 +1,11 @@
 import { expect, open, test } from "nsh/test";
 
+// Before the scroll view has laid out its rows a scroll is refused with "cannot scroll
+// by"; while a row is awaited only that refusal is tolerated, nothing else.
+const notYetScrollable = (error: unknown) => {
+  if (!String(error).includes("cannot scroll by")) throw error;
+};
+
 // The page's "Computed from other items" mark sits on exactly the open penalty boxes
 // whose component the filer never typed. A shut box carries no mark: its own lock and
 // its reason already say the amounts are computed. An ordinary box is never wrapped.
@@ -96,7 +102,7 @@ test("joint 1701: the penalty rows' boxes keep the columns of the rows above", a
   };
   const keysOf = (at: Record<string, number>) =>
     Object.keys(at).filter((k) => /frm1701:txtPg1I2[2-9][AB]/.test(k) || /frm1701:txtPg1I30[AB]/.test(k));
-  for (let i = 0; i < 40 && !app.shows("id:fp-frm1701:txtPg1I28A"); i++) await app.scroll("id:form-scroll", 800).catch(() => {});
+  for (let i = 0; i < 40 && !app.shows("id:fp-frm1701:txtPg1I28A"); i++) await app.scroll("id:form-scroll", 800).catch(notYetScrollable);
   expect(app.count("id:fp-frm1701:txtPg1I28A")).toBe(1);
   for (let i = 0; i < 20 && keysOf(xs()).length < 10; i++) await app.wait(250);
   const shut = xs();
@@ -146,7 +152,7 @@ test("the penalty mark never covers the computed amount", async () => {
   await app.waitFor("text:BIR Form 1701");
   const frames = () =>
     JSON.parse((app.texts().find((t) => t.startsWith("boxx ")) ?? "boxx {}").slice("boxx ".length)) as Record<string, { x: number; width: number }>;
-  for (let i = 0; i < 40 && !app.shows("id:fp-frm1701:txtPg1I28A"); i++) await app.scroll("id:form-scroll", 800).catch(() => {});
+  for (let i = 0; i < 40 && !app.shows("id:fp-frm1701:txtPg1I28A"); i++) await app.scroll("id:form-scroll", 800).catch(notYetScrollable);
   expect(app.count("id:fp-frm1701:txtPg1I28A")).toBe(1);
   await app.press("id:fp-penalty-2:6");
   for (let i = 0; i < 40 && app.count("id:fp-mark-info-frm1701:txtPg1I28A") !== 1; i++) await app.wait(250);

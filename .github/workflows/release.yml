@@ -209,7 +209,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: hexuria/nsh
-          ref: cd50664185852c9bc21b3860e0b0e66efbf285a1
+          ref: c47f05efb2aa2f3f8e6028400a51a060d24e16a6
           path: .ci-nsh
           persist-credentials: false
 
