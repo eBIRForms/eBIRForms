@@ -37,23 +37,24 @@ test("1600VT: typing a tax base with no ATC shuts Done with the reason; clearing
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
   await app.type(BASE, "1000");
-  // The host refuses the write: the box carries the sentence, the drawer shows it, Done is shut.
+  // #682: the box writes once when it is left, so Done presses the leave through first: the host refuses
+  // the write, the box carries the sentence, the drawer shows it, and the close is blocked.
+  await app.press(`id:${TABLE}-done`);
   await app.waitFor(`text:${REFUSAL}`, { timeout: 15_000 });
   expect(app.shows(`id:${TABLE}-unfinished`)).toBe(true);
-  expect(app.enabled(`id:${TABLE}-done`)).toBe(false);
-  // Clearing the unsavable text takes the refusal away: Done opens, the drawer closes, and the
+  expect(app.texts()).toContain("Row 13");
+  // Clearing the unsavable text takes the refusal away once the leave commits it: the drawer closes, and the
   // save line settles on Saved — never stuck on Unsaved changes for a row that is not there.
   await app.clear(BASE);
-  await app.waitUntil(() => app.enabled(`id:${TABLE}-done`) === true, { timeout: 10_000 });
   await app.press(`id:${TABLE}-done`);
-  await app.waitFor("text:Row 13", { state: "gone" });
+  await app.waitFor("text:Row 13", { state: "gone", timeout: 10_000 });
   await app.waitFor("text:✓ Saved", { timeout: 15_000 });
   expect(app.shows(`id:${TABLE}-none`)).toBe(true);
   expect(app.texts().some((t) => /^\d+ rows?$/.test(t))).toBe(false);
   expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);
 });
 
-test("1600VT: an ATC pick the host refuses (Item 10 unanswered) shuts Done with the reason on its box", async () => {
+test("1600VT: an ATC pick the host refuses (Item 10 unanswered) holds the drawer open with the reason on its box", async () => {
   // No answers: the host refuses every ATC pick until Item 10 says the withholding agent's category.
   const app = await openAtTable();
   await app.press(`id:${TABLE}-add`);
@@ -61,10 +62,9 @@ test("1600VT: an ATC pick the host refuses (Item 10 unanswered) shuts Done with 
   await app.press("id:fp-frm1600VT:txtAtcCd1-trigger");
   await app.waitFor("text:/^WV010/", { timeout: 10_000 });
   await app.press("text:/^WV010/");
-  // The refusal is the box's own message, the drawer shows it, and Done stays shut.
+  // The refusal is the box's own message and the drawer shows it. #682: Done is never shut — the gate holds the close instead.
   await app.waitFor("text:/not necessary when item no. 3|select an option for Item 10/", { timeout: 15_000 });
   expect(app.shows(`id:${TABLE}-unfinished`)).toBe(true);
-  expect(app.enabled(`id:${TABLE}-done`)).toBe(false);
   // The way out without reopening the form: Delete row clears the unsavable pick and the page saves.
   await app.press(`id:${TABLE}-delete`);
   await app.waitFor("text:Row 13", { state: "gone" });
@@ -113,8 +113,12 @@ async function refusedBase(app: any) {
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
   await app.type(BASE, "1000");
+  // #682: the box writes once when it is left. Done is never shut (a shut Done could never commit the fix
+  // that reopens it), so the press itself forces the leave; the refusal the write earns holds the drawer open.
+  await app.press(`id:${TABLE}-done`);
   await app.waitFor(`text:${REFUSAL}`, { timeout: 15_000 });
-  expect(app.enabled(`id:${TABLE}-done`)).toBe(false);
+  expect(app.texts()).toContain("Row 13");
+  expect(app.shows(`id:${TABLE}-unfinished`)).toBe(true);
 }
 
 async function refusedPick(app: any) {
@@ -124,7 +128,6 @@ async function refusedPick(app: any) {
   await app.waitFor("text:/^WV010/", { timeout: 10_000 });
   await app.press("text:/^WV010/");
   await app.waitFor("text:/not necessary when item no. 3|select an option for Item 10/", { timeout: 15_000 });
-  expect(app.enabled(`id:${TABLE}-done`)).toBe(false);
 }
 
 // Each way out, attempted from the refused state. A press that the harness cannot
@@ -150,10 +153,10 @@ for (const [way, attempt] of WAYS) {
     // The refused text is not the row's content: no line lists it, no count stands beside the table.
     expect(app.count(ROWLINE)).toBe(0);
     expect(app.texts().some((t) => /^\d+ rows?$/.test(t))).toBe(false);
-    // The documented way out: clearing the box. The drawer may close now and the page settles Saved.
+    // The documented way out: clearing the box. The Done press forces the leave, the empty write commits, and the close goes through.
     await app.clear(BASE);
-    await app.waitUntil(() => app.enabled(`id:${TABLE}-done`) === true, { timeout: 10_000 });
     await app.press(`id:${TABLE}-done`);
+    await app.waitFor("text:Row 13", { state: "gone", timeout: 10_000 });
     await app.waitFor("text:✓ Saved", { timeout: 15_000 });
     expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);
     // Reopened, the return never had the row.
@@ -213,6 +216,8 @@ test("1600VT: opening another row cannot close the drawer over a refused one", a
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 14");
   await app.type("id:fp-frm1600VT:txtPg1P2TaxBase2", "1000");
+  // #682: Done forces the leave; the refusal the write earns is what the gate judges.
+  await app.press(`id:${TABLE}-done`);
   await app.waitFor(`text:${REFUSAL}`, { timeout: 15_000 });
   await app.press(ROWLINE).catch(() => {});
   await new Promise((r) => setTimeout(r, 400));

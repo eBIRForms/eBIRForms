@@ -180,7 +180,6 @@ export function ScheduleControl(props: ScheduleInput) {
               testID={`${props.testID}-done`}
               variant="primary"
               label="Done"
-              disabled={unfinished() !== ""}
               onPress={() => props.onOpenRow(null)}
             />
           </>

@@ -464,7 +464,7 @@ function freshState(target: FormTarget): St {
 }
 
 /** The requests kept while a focused amount box settles (S1), run once it has let go; any other is dropped with WAIT_FOR_AMOUNT. */
-const KEPT_WHILE_SETTLING = new Set(["save", "print", "queue", "confirmQueue"]);
+const KEPT_WHILE_SETTLING = new Set(["save", "print", "queue", "confirmQueue", "check"]);
 const WAIT_FOR_AMOUNT = "Wait for the amount to finish, then try again.";
 
 /** What a removal's Undo says when typing came after the removal (an edit retires Undo). */
@@ -993,6 +993,24 @@ export class FormSession {
       });
     };
     this.later(0, go);
+    return true;
+  }
+
+  /**
+   * A close that judges the return (the row drawer's gate): an amount box that still has the keys leaves now (#682: it
+   * has written nothing yet), and `then` runs once no flush, validation or save is pending, so the judge sees the
+   * refusal the write earns — the press's own blur may already have committed the write, but never its answer.
+   */
+  settleClose(then: () => void): boolean {
+    const held = this.st.focusKey;
+    const kind = held ? this.kindOf.get(held) : undefined;
+    if (held && (kind === "money" || kind === "num")) this.leaveFocusedNow(true);
+    // The press that asked for the close may already have blurred the box: its write is staged but the host's
+    // answer is not back, so the judge always waits for the quiet moment — an immediate answer when nothing is in flight.
+    const token = this.token;
+    void this.idle().then(() => {
+      if (token === this.token && !this.disposed) then();
+    });
     return true;
   }
 
@@ -3677,6 +3695,8 @@ export class FormSession {
 
   /** Check: every message shows; a toast says how many items need attention once validation is back. */
   check() {
+    // An amount box that still has the keys has written nothing yet: it is left first, so what Check judges is what was typed.
+    if (this.settleFocused(() => this.check(), "check")) return;
     this.looked((n) => this.toast(n ? attentionText(n) : "No problems found.", n ? "triangle-alert" : "circle-check"));
   }
 

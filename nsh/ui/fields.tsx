@@ -246,6 +246,11 @@ export function isRecomputeCollapse(selection: TextSelection, length: number, si
  * reports the value it settled on (a typed 1.255 shown as 1.26 is 1.26 in the draft too) when that is not the one last
  * reported. A box left unedited never reports: a stored value is shown, not changed.
  *
+ * A noLiveFormat box (the money boxes) reports NOTHING while it has the keys: the typed text is the filer's own, there is
+ * no race with answers and nothing to debounce. The leave — Tab, Shift+Tab, Enter, a click or tap elsewhere, the page's
+ * own forced leave before Check, Queue, Save, Print or navigation — reads what the box holds and reports once, as the
+ * official program does. A masked box (percent, whole numbers) still reports as the mask answers each edit.
+ *
  * Every way the native text changes comes to `change` as one edit of the text the box showed: typing, Backspace or Delete over
  * a caret or a selection (Cmd+A and Backspace, a drag and Delete), Cut, a paste, a digit over a selection. NSH reports each as a
  * key press (the typed text, or "Backspace" for any deletion, Cut included) BEFORE the change, with the selection the edit
@@ -292,8 +297,6 @@ function MaskedField(props: MaskedProps) {
   const leftUnreadable = signal<string | null>(null);
   // The value shown when this focus began: an unreadable edit rolls the report back to it once.
   let focusValue = props.value ?? "";
-  let invalidActive = false;
-  let rollbackReported = false;
   // F6 (Windows and Linux): an outside write into the unfocused box, followed closely by keyboard focus, can collapse select-all.
   let outsideWriteAt = 0;
   let armWindowsReselect = false;
@@ -345,8 +348,6 @@ function MaskedField(props: MaskedProps) {
     if (!same(props.valueOf(now), value) && !emptyIsZero) {
       if (RECOMPUTE_RESELECT) outsideWriteAt = Date.now();
       writeText(shownUnfocused(value));
-      invalidActive = false;
-      rollbackReported = false;
     }
   });
   const change = (raw: string) => {
@@ -359,33 +360,13 @@ function MaskedField(props: MaskedProps) {
     editFrom = undefined;
     editTyped = false;
     if (props.noLiveFormat) {
-      // Focused text is authoritative: strict reading decides the report; no mask rewrite or refusal answer is computed for it.
-      boxText = raw;
+      // Focused text is authoritative and nothing is reported while the box has the keys: the leave reads what the
+      // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
       text.set(raw);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
-      const reading = raw;
-      const valid = commaValid(reading, false);
-      if (!valid) {
-        invalidActive = true;
-        if (!rollbackReported) {
-          rollbackReported = true;
-          // A newer value held for this focus is the fallback, not the older value the box had when focus began.
-          const fallback = untracked(focused) ? (outsideValue ?? focusValue) : last;
-          if (!same(fallback, last)) {
-            report(fallback);
-          }
-        }
-        return;
-      }
-      if (invalidActive) {
-        invalidActive = false;
-        rollbackReported = false;
-      }
-      const value = commaValueOf(reading, false);
+      const value = commaValueOf(raw, false);
       // A key and its Backspace are no edit: a value held from outside still wins on leaving.
       edited = !same(value, focusValue);
-      if (sameLiveReport(value, last)) return;
-      report(value);
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -425,8 +406,6 @@ function MaskedField(props: MaskedProps) {
           const hint = held.includes(",") ? " Use a point for centavos, and commas only between thousands." : "";
           if (props.field.onLeftUnreadable) props.field.onLeftUnreadable(held, kept);
           else leftUnreadable.set(`${held} is not an amount. ${kept === "" ? "The box was left blank." : `The box kept ${kept}.`}${hint}`);
-          invalidActive = false;
-          rollbackReported = false;
         } else {
           const refillWins = outsideAfterEmpty && reading.trim() === "";
           const filerEdited = edited && !refillWins;
@@ -554,8 +533,6 @@ function MaskedField(props: MaskedProps) {
         edited = false;
         typedThisFocus = false;
         focusValue = props.value ?? "";
-        rollbackReported = false;
-        invalidActive = false;
         leftUnreadable.set(null);
         lastReportEmpty = false;
         outsideAfterEmpty = false;
@@ -629,6 +606,7 @@ export interface MoneyInputProps extends MaskedFieldProps {
  * An amount: digits and one decimal point, plain digits while it has the keys, thousands separators when left, right-aligned in tabular figures, a ₱
  * before it; leaving the box writes two decimals (formatMoney, on the digits: decimal rounding half up, any length). The
  * value out is the plain numeric string, and the box never shows a number other than the one reported.
+ * Nothing is reported while the box has the keys: the value is written once, when the box is left.
  */
 export function MoneyInput(props: MoneyInputProps) {
   return (
