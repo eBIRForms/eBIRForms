@@ -566,6 +566,7 @@ dependencies = [
  "chrono",
  "futures",
  "gpui-agent",
+ "libc",
  "reqwest",
  "serde",
  "serde_json",
@@ -3014,7 +3015,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.56.0",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -3675,7 +3676,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.56.0",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -4860,6 +4861,7 @@ dependencies = [
  "gtk4",
  "jni 0.21.1",
  "libc",
+ "log",
  "lopdf",
  "nsh-core",
  "nsh-gpui-agent",
@@ -4879,6 +4881,8 @@ dependencies = [
  "temp-env",
  "tempfile",
  "tracing",
+ "tracing-log",
+ "uuid",
  "webkit6",
  "webview2-com",
  "windows 0.62.2",
