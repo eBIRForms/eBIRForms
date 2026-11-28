@@ -2557,7 +2557,7 @@ pub fn reschedule_email_polls_for_inbox(db_guard: &Database, inbox: &str) -> usi
     {
         let tin = profile.tin.full();
         for draft in db_guard
-            .returns_awaiting_bir_email(&tin)
+            .returns_awaiting_bir_email(&tin, chrono::Utc::now())
             .unwrap_or_default()
         {
             seen += 1;
@@ -2743,20 +2743,22 @@ fn release_unaccepted(
     settle: impl FnOnce(&Database, String, NoReceipt) -> Result<bool, crate::db::DbError>,
 ) {
     let how = error.no_receipt();
+    let error_text = error.to_string();
+    let error_for_log = crate::logging::redact_external_text_for_log(&error_text);
     let note = match how {
         NoReceipt::Unknown => {
             warn!(
                 category = error.category(),
                 "Cron: {form_code} {period} PUT ended after the network claim; outcome is unknown and the return is not sent again"
             );
-            format!("{OUTCOME_UNKNOWN} ({error})")
+            format!("{OUTCOME_UNKNOWN} ({error_text})")
         }
         _ => {
             warn!(
                 category = error.category(),
-                "Cron: {form_code} {period} was not sent: {error}"
+                "Cron: {form_code} {period} was not sent: {error_for_log}"
             );
-            error.to_string()
+            error_text
         }
     };
     if let Ok(db_guard) = lock_timing::lock(db) {
@@ -4272,6 +4274,7 @@ mod tests {
         let transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
         let dir = tempfile::tempdir().unwrap();
         let options = crate::logging::InstallOptions {
+            stdout: true,
             developer_mode: false,
             default_filter: crate::logging::shell_filter(false),
         };
@@ -4303,6 +4306,47 @@ mod tests {
         );
         assert!(!text.contains("1234567890000"), "{text}");
         assert!(text.contains("***-***-789-0000"), "{text}");
+    }
+
+    #[test]
+    fn relay_server_text_is_masked_in_the_cron_log_file() {
+        let db = Arc::new(Mutex::new(
+            Database::open_in_memory_for_tests()
+                .expect("the in-memory cron database should initialize"),
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        let options = crate::logging::InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: crate::logging::shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                crate::logging::with_thread_subscriber(options, || {
+                    release_unaccepted(
+                        "1601C",
+                        "052024",
+                        &crate::transport::TransportError::Refused(
+                            "TIN 1234567890000 refused; write payroll.team@example.com".into(),
+                        ),
+                        &db,
+                        |_, _, _| Ok(true),
+                    );
+                });
+            },
+        );
+        let path = crate::log_files::today_log_path(dir.path());
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        assert!(text.contains("was not sent"), "{text}");
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
     }
 
     #[tokio::test]
@@ -6457,6 +6501,41 @@ mod tests {
         assert_eq!(live(&db), 1, "the waiting return is polled again");
     }
 
+    /// #508 review: the re-queue after a change of the inbox's way in follows the send-time window. A return sent 40
+    /// days ago gets no poll back; the same return sent today does.
+    #[test]
+    fn a_return_past_the_window_gets_no_poll_back() {
+        let db = Database::open_in_memory_for_tests()
+            .expect("the in-memory cron database should initialize");
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_tracking_enabled = true;
+        profile.imap_email = Some("filer@example.com".to_string());
+        db.save_profile(profile).expect("the profile is saved");
+        let draft = crate::filing_queue::mandatory_lab_1601c_draft();
+        let tin = draft.tin.clone();
+        sent_lab_1601c(&db, draft);
+        let queued = |db: &Database| {
+            db.list_jobs()
+                .expect("the jobs are listed")
+                .into_iter()
+                .filter(|job| is_email_poll_job(job) && job.status == "Queued")
+                .count()
+        };
+
+        let long_ago = (chrono::Utc::now() - chrono::Duration::days(40)).to_rfc3339();
+        db.set_sent_at_for_tests(&tin, Some(&long_ago));
+        reschedule_email_polls_for_inbox(&db, "filer@example.com");
+        assert_eq!(
+            queued(&db),
+            0,
+            "a return past the window is not polled again"
+        );
+
+        db.set_sent_at_for_tests(&tin, Some(&chrono::Utc::now().to_rfc3339()));
+        reschedule_email_polls_for_inbox(&db, "filer@example.com");
+        assert_eq!(queued(&db), 1, "the same return sent today is");
+    }
+
     /// #504 review: a send to the local mock relay never had a poll (the worker skips it), so a change of the inbox's
     /// way in queues none for it either; a real send beside it still gets its poll.
     #[test]
@@ -6470,7 +6549,7 @@ mod tests {
         sent_lab_1601c_via(&db, crate::filing_queue::mandatory_lab_1601c_draft(), true);
         let tin = crate::filing_queue::mandatory_lab_1601c_draft().tin;
         assert!(
-            db.returns_awaiting_bir_email(&tin)
+            db.returns_awaiting_bir_email(&tin, chrono::Utc::now())
                 .expect("the waiting returns are listed")
                 .is_empty(),
             "a mock relay send is not waiting for the BIR's email"
@@ -6480,7 +6559,7 @@ mod tests {
             crate::filing_queue::mandatory_lab_1601c_draft_for(2026, 10),
         );
         assert_eq!(
-            db.returns_awaiting_bir_email(&tin)
+            db.returns_awaiting_bir_email(&tin, chrono::Utc::now())
                 .expect("the waiting returns are listed")
                 .len(),
             1,

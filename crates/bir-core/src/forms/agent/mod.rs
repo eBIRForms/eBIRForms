@@ -31,7 +31,7 @@ use std::sync::OnceLock;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use super::form_1601c::Form1601CDraft;
 use super::form_2551q::Form2551QDraft;
@@ -1516,6 +1516,119 @@ pub fn write_period_box(
     )
 }
 
+pub use super::{DYNAMIC_SCHEDULE_ROW_LIMIT, DYNAMIC_SCHEDULE_ROW_LIMIT_MESSAGE};
+
+fn dynamic_write_has_value(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Bool(on) => *on,
+        Value::Number(_) | Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+fn digits_suffix(text: &str) -> Option<usize> {
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())?
+}
+
+fn schedule_1601c_row(key: &str) -> Option<usize> {
+    for stem in [
+        "frm1601c:sched1:txtMonthYear",
+        "frm1601c:sched1:txtDatePaid",
+        "frm1601c:sched1:txtBankCode",
+        "frm1601c:sched1:txtNumber",
+        "frm1601c:sched1:txtTaxPaid",
+        "frm1601c:sched1:txtShouldTaxDue",
+        "frm1601c:sched1:txtAdjustments",
+    ] {
+        if let Some(suffix) = key.strip_prefix(stem) {
+            return digits_suffix(suffix);
+        }
+    }
+    None
+}
+
+fn others_2200a_row(key: &str) -> Option<usize> {
+    let rest = key.strip_prefix("frm2200Av2020:txtSched1_xa_others")?;
+    let (digits, column) = rest.split_once('_')?;
+    if !matches!(
+        column,
+        "Check" | "Atc" | "Desc" | "Bracket" | "Rate" | "Export" | "Taxable" | "Due"
+    ) {
+        return None;
+    }
+    digits_suffix(digits)
+}
+
+fn incomplete_2200a_row(row: &super::form_2200a::Form2200AOtherRow, n: usize) -> Option<String> {
+    let atc = row.atc_digits.trim();
+    if atc.is_empty() {
+        Some(format!("ATC is required in row #{n}"))
+    } else if atc.len() != 3 || !atc.bytes().all(|byte| byte.is_ascii_digit()) {
+        Some(format!("Please supply valid ATC Code for row #{n}"))
+    } else if row.description.trim().is_empty() {
+        Some(format!("Description is required in row #{n}"))
+    } else if row.bracket.trim().is_empty() {
+        Some(format!(
+            "Tax Bracket/Unit of Measure is required in row #{n}"
+        ))
+    } else if row.rate.trim().is_empty() {
+        Some(format!("Applicable Tax Rate is required in row #{n}"))
+    } else {
+        None
+    }
+}
+
+/// The page/assistant write refusal of the two runtime-row schedules. It is
+/// evaluated before box binding so row 13, deliberately absent from the
+/// writable bindings, still receives the cap sentence. 2200A follows the
+/// official `isValidDataOnSched1` (`BIR-Form2200Av2020.hta` lines 7426-7462):
+/// the Add button may not start a new row past the printed three while an
+/// earlier row is incomplete. 1601C's inventoried `addSchedule` evidence has no completeness guard
+/// (`official-hta-runtime#addSchedule:L3349-L3385`), so only its cap applies.
+pub fn dynamic_schedule_write_refusal(
+    kind: AgentFormKind,
+    draft: &Value,
+    key: &str,
+    value: &Value,
+) -> Option<String> {
+    if !dynamic_write_has_value(value) {
+        return None;
+    }
+    if kind == AgentFormKind::Form1601C
+        && let Some(row) = schedule_1601c_row(key)
+    {
+        return (row >= DYNAMIC_SCHEDULE_ROW_LIMIT)
+            .then(|| DYNAMIC_SCHEDULE_ROW_LIMIT_MESSAGE.to_string());
+    }
+    if kind.form_code() != "2200A" {
+        return None;
+    }
+    let row = others_2200a_row(key)?;
+    if row > DYNAMIC_SCHEDULE_ROW_LIMIT {
+        return Some(DYNAMIC_SCHEDULE_ROW_LIMIT_MESSAGE.to_string());
+    }
+    if row <= 3 {
+        return None;
+    }
+    let typed: super::form_2200a::Form2200ADraft = serde_json::from_value(draft.clone()).ok()?;
+    if typed
+        .others
+        .get(row - 1)
+        .is_some_and(|current| !current.is_blank())
+    {
+        return None;
+    }
+    for n in 1..row {
+        let earlier = typed.others.get(n - 1).cloned().unwrap_or_default();
+        if let Some(error) = incomplete_2200a_row(&earlier, n) {
+            return Some(error);
+        }
+    }
+    None
+}
+
 fn fill_box(
     kind: AgentFormKind,
     draft: &mut Value,
@@ -1527,6 +1640,9 @@ fn fill_box(
 ) -> Result<(), String> {
     prepare_for_writes(kind, draft)?;
     let def = kind.definition();
+    if let Some(error) = dynamic_schedule_write_refusal(kind, draft, key, value) {
+        return Err(error);
+    }
     let verdict = gate(def, key, from_profile);
     // The assistant (as_host = false) is refused what the page's
     // draft-dependent layer locks on the draft as it stands. A page writer
@@ -1657,6 +1773,69 @@ pub fn fill_host_owned(
     write_bound_box(kind, def, draft, key, value)
 }
 
+#[derive(Clone, Copy)]
+enum MsPartReset {
+    Taxpayer,
+    Spouse,
+}
+
+fn affirmative_write(value: &Value) -> bool {
+    value.as_bool() == Some(true)
+        || value
+            .as_str()
+            .is_some_and(|text| text != "false" && !text.trim().is_empty())
+}
+
+fn ms_part_reset(key: &str, value: &Value) -> Option<MsPartReset> {
+    if !affirmative_write(value) {
+        return None;
+    }
+    let party = match key {
+        "frm1701MS:txtTaxpayerNo11a"
+        | "frm1701MS:txtTaxpayerNo11b"
+        | "frm1701MS:txtTaxpayerNo11c"
+        | "frm1701MS:txtTaxpayerNo11group"
+        | "frm1701MS:txtTaxpayerNo12b"
+        | "frm1701MS:txtTaxpayerNo12c"
+        | "frm1701MS:txtTaxpayerNo12d"
+        | "frm1701MS:txtTaxpayerNo12e"
+        | "frm1701MS:txtTaxpayerNo17a"
+        | "frm1701MS:txtTaxpayerNo17b" => MsPartReset::Taxpayer,
+        "frm1701MS:txtTaxpayerNo11a1"
+        | "frm1701MS:txtTaxpayerNo11b1"
+        | "frm1701MS:txtTaxpayerNo11c1"
+        | "frm1701MS:txtTaxpayerNo11d1"
+        | "frm1701MS:txtTaxpayerNo12b1"
+        | "frm1701MS:txtTaxpayerNo12c1"
+        | "frm1701MS:txtTaxpayerNo12d1"
+        | "frm1701MS:txtTaxpayerNo12e1"
+        | "frm1701MS:txtSpouseNo17a"
+        | "frm1701MS:txtSpouseNo17b" => MsPartReset::Spouse,
+        // A group write is the member radio its option selects in the official
+        // page. Item 12 is split: the unsuffixed taxpayer options are c/d/e
+        // (graduated is the separate txtTaxpayerNo12b member); the suffixed
+        // options are the spouse's members.
+        "frm1701MS:txtTaxpayerNo11" => MsPartReset::Spouse,
+        "frm1701MS:txtTaxpayerNo12" => match value.as_str() {
+            Some(option) if option.ends_with('1') => MsPartReset::Spouse,
+            Some("c" | "d" | "e") => MsPartReset::Taxpayer,
+            _ => return None,
+        },
+        "frm1701MS:txtTaxpayerNo17" => MsPartReset::Taxpayer,
+        "frm1701MS:txtSpouseNo17" => MsPartReset::Spouse,
+        _ => return None,
+    };
+    Some(party)
+}
+
+/// True for a 1701MS source/rate/deduction write whose official click resets
+/// Part II through Part VI (including Part V Item 6). Session batch writers
+/// put these choices before dependent amounts so the batch's final answers,
+/// not JSON object order, decide the result.
+pub fn ms_part_reset_choice(key: &str, value: &Value) -> bool {
+    ms_part_reset(key, value).is_some()
+}
+
 fn write_bound_box(
     kind: AgentFormKind,
     def: &AgentFormDef,
@@ -1681,7 +1860,59 @@ fn write_bound_box(
             .and_then(Value::as_str)
             .map(str::to_string)
     });
+    let was_ms_amended = kind.form_code() == "1701MS" && draft["is_amended"] == true;
     write_bound_box_here(kind, def, draft, key, value)?;
+    // In the official page a radio can only leave Yes through the click that
+    // answers No; validateAmendedReturn then zeroes both Item 6 columns
+    // (BIR-Form1701MS.hta :9658-9669). The host therefore keys the zeroing
+    // off the is_amended true-to-false transition itself, so every spelling
+    // of that transition (the No member, the group, or the Yes member's
+    // sibling false write) behaves as the click does.
+    if kind.form_code() == "1701MS" {
+        let zero_paths = |draft: &mut Value, paths: &[&str]| {
+            for path in paths {
+                if let Some(slot) = draft.pointer_mut(path) {
+                    *slot = json!(0.0);
+                }
+            }
+        };
+        if was_ms_amended && draft["is_amended"] != true {
+            zero_paths(
+                draft,
+                &["/taxpayer/previously_filed", "/spouse/previously_filed"],
+            );
+        }
+        if affirmative_write(value) {
+            // sourceOfIncomeTP/SP and the Item 12 handlers call
+            // resetFieldsTP/SPPart2ToPart6 (BIR-Form1701MS.hta :8450/:8512,
+            // :8539/:8601), whose lists include Part V Item 6; the Item 17
+            // handlers call the same resets (:10771/:10798, :10824/:10851).
+            if let Some(party) = ms_part_reset(key, value) {
+                let path = match party {
+                    MsPartReset::Taxpayer => "/taxpayer/previously_filed",
+                    MsPartReset::Spouse => "/spouse/previously_filed",
+                };
+                zero_paths(draft, &[path]);
+            }
+            // marriedJointly calls validateAmendedReturn as it leaves
+            // (:9730 -> :9802). On Amended Yes its joint branch leaves 6b
+            // open, while the non-joint branch shuts and zeroes 6b at
+            // validateAmendedReturn :9643-9650; on Amended No it zeroes both
+            // columns at :9658-9669.
+            if key.starts_with("frm1701MS:txtIfMarried") {
+                if draft["is_amended"] != true {
+                    zero_paths(
+                        draft,
+                        &["/taxpayer/previously_filed", "/spouse/previously_filed"],
+                    );
+                } else if draft["filing"] != "jointly" {
+                    // The non-joint branches reset spouse Part II through
+                    // Part VI before validateAmendedReturn runs.
+                    zero_paths(draft, &["/spouse/previously_filed"]);
+                }
+            }
+        }
+    }
     if let Some(index) = employer_row {
         let after_owner = draft
             .pointer(&format!("/employers/{index}/owner"))
