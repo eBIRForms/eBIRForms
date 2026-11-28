@@ -420,8 +420,14 @@ mod tests {
     fn copy_legacy_to_a_new_inode(scratch: &OfferScratch) {
         let before = bir_core::safe_fs::file_id(&scratch.layout.legacy_database()).unwrap();
         let bytes = std::fs::read(scratch.layout.legacy_database()).unwrap();
+        // Write the copy under a temporary name BEFORE removing the legacy
+        // file: the old inode is still held while the new one is allocated,
+        // so ext4 cannot hand it straight back (it does when the file is
+        // removed first, and the positive control fails on Linux).
+        let temporary = scratch.layout.legacy_database().with_extension("copying");
+        std::fs::write(&temporary, bytes).unwrap();
         std::fs::remove_file(scratch.layout.legacy_database()).unwrap();
-        std::fs::write(scratch.layout.legacy_database(), bytes).unwrap();
+        std::fs::rename(&temporary, scratch.layout.legacy_database()).unwrap();
         assert_ne!(
             bir_core::safe_fs::file_id(&scratch.layout.legacy_database()).unwrap(),
             before,
