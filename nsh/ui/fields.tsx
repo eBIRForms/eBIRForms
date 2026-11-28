@@ -1072,14 +1072,9 @@ export function PinCells(props: PinCellsProps) {
     const [deleted, inserted] = diff(before, raw);
     const shown = typed;
     const next = edit(shown, deleted, inserted);
-    if (next !== shown) {
-      typed = next;
-      if (echoes.length === 16) echoes.shift();
-      echoes.push(next);
-      startBlink(300);
-      props.onChange(next);
-      if ([...next].length === props.length) props.onComplete?.(next);
-    }
+    // Put the field right before the page hears the edit. A page can answer a complete code by clearing the boxes in
+    // the same call (a wrong PIN, PINs that do not match); correcting after that answer would put the cleared code
+    // back into the input, and the next key would be composed over the stale text.
     if (next === raw) {
       if (untracked(field) !== next) field.set(next);
     } else if (next !== before) {
@@ -1094,6 +1089,14 @@ export function PinCells(props: PinCellsProps) {
         field.set(next);
         input?.setSelection(next.length, next.length);
       }, 0);
+    }
+    if (next !== shown) {
+      typed = next;
+      if (echoes.length === 16) echoes.shift();
+      echoes.push(next);
+      startBlink(300);
+      props.onChange(next);
+      if ([...next].length === props.length) props.onComplete?.(next);
     }
   };
   const groups: number[][] = [];

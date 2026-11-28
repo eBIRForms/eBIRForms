@@ -3,11 +3,13 @@
 import { mount, signal, View } from "nsh";
 import "../theme/fonts";
 import { PinCells } from "./fields";
+import { AppButton } from "./buttons";
 import { Text } from "./text";
 
 function App() {
   const code = signal("");
   const pin = signal("");
+  const autoPin = signal("");
   const off = signal("");
   const done = signal("none");
   const focused = signal("none");
@@ -15,6 +17,7 @@ function App() {
     <View class="gap-3 p-4">
       <Text testID="r-code">{`Code: ${code() || "empty"}`}</Text>
       <Text testID="r-pin">{`Pin: ${pin() || "empty"}`}</Text>
+      <Text testID="r-auto-pin">{`AutoPin: ${autoPin() || "empty"}`}</Text>
       <Text testID="r-off">{`Off: ${off() || "empty"}`}</Text>
       <Text testID="r-done">{`Done: ${done()}`}</Text>
       <Text testID="r-focus">{`Focus: ${focused()}`}</Text>
@@ -28,7 +31,20 @@ function App() {
         onFocus={() => focused.set("code")}
       />
       <PinCells testID="p-mask" label="PIN" masked length={4} value={pin()} onChange={(v) => pin.set(v)} />
+      <PinCells
+        testID="p-auto"
+        label="PIN"
+        masked
+        length={4}
+        value={autoPin()}
+        onChange={(v) => autoPin.set(v)}
+        onComplete={(v) => {
+          if (v === "1234") autoPin.set("");
+        }}
+      />
       <PinCells testID="p-off" label="PIN" length={4} disabled value={off()} onChange={(v) => off.set(v)} onFocus={() => focused.set("off")} />
+      <AppButton testID="clear-code" label="Clear code" onPress={() => code.set("")} />
+      <AppButton testID="clear-pin" label="Clear PIN" onPress={() => pin.set("")} />
     </View>
   );
 }

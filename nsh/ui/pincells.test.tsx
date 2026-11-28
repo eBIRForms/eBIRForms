@@ -62,6 +62,31 @@ for (const size of [
     expect(app.value("id:p")).toBe("12345");
   });
 
+  test(`${size.name}: a code the app clears is the next edit's empty base`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "123456");
+    await app.press("id:clear-code");
+    expect(app.value("id:p")).toBe("");
+    await app.type("id:p", "987654");
+    expect(app.value("id:p")).toBe("987654");
+    expect(app.texts()).toContain("Done: 987654");
+    await app.type("id:p-mask", "1234");
+    await app.press("id:clear-pin");
+    expect(app.value("id:p-mask")).toBe("");
+    await app.type("id:p-mask", "5678");
+    expect(app.texts()).toContain("Pin: 5678");
+  });
+
+  test(`${size.name}: a code the app clears during onComplete is the next edit's empty base`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p-auto");
+    await app.type("id:p-auto", "1234");
+    expect(app.texts()).toContain("AutoPin: empty");
+    await app.type("id:p-auto", "5678");
+    expect(app.texts()).toContain("AutoPin: 5678");
+  });
+
   test(`${size.name}: the digits are 14 pt semibold tabular (the kit cells' look before #608)`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
