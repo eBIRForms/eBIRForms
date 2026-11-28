@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "name": "e2e-0605-print-desktop",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "form",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "button",
+   "op": "wait_until",
+   "target": "fp-print",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "print",
+   "op": "click",
+   "target": "fp-print"
+  },
+  {
+   "id": "preview",
+   "op": "wait_until",
+   "target": "print-window",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "sheet",
+   "op": "wait_until",
+   "target": "print-sheet-1",
+   "timeout_ms": 20000,
+   "screenshot": true
+  }
+ ]
+}
