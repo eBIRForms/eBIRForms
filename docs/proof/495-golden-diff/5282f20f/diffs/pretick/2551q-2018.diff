@@ -1,0 +1,40 @@
+--- /home/ubuntu/ci/gold495/buwiz-forms/docs/proof/495-golden-diff/bc679fab/pretick-6fa1098d/2551q-2018.html	2026-11-28 17:13:10.753458251 +0000
++++ /home/ubuntu/ci/gold495/buwiz-forms/docs/proof/495-golden-diff/bc679fab/head/2551q-2018.html	2026-11-28 17:13:10.807458033 +0000
+@@ -1204,3 +1203,0 @@
+-<rect x="589.42" y="446.09" width="1.44" height="34.00" fill="#000000"/>
+-<rect x="547.18" y="446.09" width="0.48" height="34.00" fill="#000000"/>
+-<rect x="561.46" y="446.09" width="0.48" height="34.00" fill="#000000"/>
+@@ -1208,12 +1205,2 @@
+-<rect x="390.91" y="446.09" width="0.24" height="34.00" fill="#000000"/>
+-<rect x="405.19" y="446.09" width="0.24" height="34.00" fill="#000000"/>
+-<rect x="418.99" y="446.09" width="0.96" height="34.00" fill="#000000"/>
+-<rect x="433.51" y="446.09" width="0.24" height="34.00" fill="#000000"/>
+-<rect x="447.67" y="446.09" width="0.24" height="34.00" fill="#000000"/>
+-<rect x="461.62" y="446.09" width="0.96" height="34.00" fill="#000000"/>
+-<rect x="476.14" y="446.09" width="0.24" height="34.00" fill="#000000"/>
+-<rect x="490.30" y="446.09" width="0.24" height="34.00" fill="#000000"/>
+-<rect x="504.22" y="446.09" width="0.96" height="34.00" fill="#000000"/>
+-<rect x="518.74" y="446.09" width="0.24" height="34.00" fill="#000000"/>
+-<rect x="532.90" y="446.09" width="0.24" height="34.00" fill="#000000"/>
+-<rect x="575.62" y="446.09" width="0.24" height="34.00" fill="#000000"/>
++<rect x="561.46" y="446.09" width="0.48" height="34.00" fill="#000000"/>
++<rect x="589.42" y="446.09" width="1.44" height="34.00" fill="#000000"/>
+@@ -7558,3 +7544,0 @@
+-<rect x="589.42" y="446.09" width="1.44" height="12.00" fill="#000000"/>
+-<rect x="547.18" y="446.09" width="0.48" height="12.00" fill="#000000"/>
+-<rect x="561.46" y="446.09" width="0.48" height="12.00" fill="#000000"/>
+@@ -7562,12 +7546,2 @@
+-<rect x="390.91" y="446.09" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="405.19" y="446.09" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="418.99" y="446.09" width="0.96" height="12.00" fill="#000000"/>
+-<rect x="433.51" y="446.09" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="447.67" y="446.09" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="461.62" y="446.09" width="0.96" height="12.00" fill="#000000"/>
+-<rect x="476.14" y="446.09" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="490.30" y="446.09" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="504.22" y="446.09" width="0.96" height="12.00" fill="#000000"/>
+-<rect x="518.74" y="446.09" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="532.90" y="446.09" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="575.62" y="446.09" width="0.24" height="12.00" fill="#000000"/>
++<rect x="561.46" y="446.09" width="0.48" height="12.00" fill="#000000"/>
++<rect x="589.42" y="446.09" width="1.44" height="12.00" fill="#000000"/>

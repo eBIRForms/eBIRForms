@@ -1,0 +1,32 @@
+--- /home/ubuntu/ci/gold495/buwiz-forms/docs/proof/495-golden-diff/bc679fab/pretick-6fa1098d/1606-2018.html	2026-11-28 17:13:10.716458401 +0000
++++ /home/ubuntu/ci/gold495/buwiz-forms/docs/proof/495-golden-diff/bc679fab/head/1606-2018.html	2026-11-28 17:13:10.769458187 +0000
+@@ -3436,2 +3436 @@
+-<rect x="593.40" y="564.91" width="1.44" height="23.00" fill="#000000"/>
+-<rect x="551.26" y="564.91" width="0.48" height="23.00" fill="#000000"/>
++<rect x="423.79" y="564.91" width="0.48" height="23.00" fill="#000000"/>
+@@ -3439,9 +3438 @@
+-<rect x="437.95" y="564.91" width="0.24" height="23.00" fill="#000000"/>
+-<rect x="452.23" y="564.91" width="0.24" height="23.00" fill="#000000"/>
+-<rect x="465.82" y="564.91" width="1.44" height="23.00" fill="#000000"/>
+-<rect x="480.58" y="564.91" width="0.24" height="23.00" fill="#000000"/>
+-<rect x="494.74" y="564.91" width="0.24" height="23.00" fill="#000000"/>
+-<rect x="508.30" y="564.91" width="1.44" height="23.00" fill="#000000"/>
+-<rect x="523.06" y="564.91" width="0.24" height="23.00" fill="#000000"/>
+-<rect x="537.34" y="564.91" width="0.24" height="23.00" fill="#000000"/>
+-<rect x="579.82" y="564.91" width="0.24" height="23.00" fill="#000000"/>
++<rect x="593.40" y="564.91" width="1.44" height="23.00" fill="#000000"/>
+@@ -9540,2 +9531 @@
+-<rect x="593.40" y="564.91" width="1.44" height="12.00" fill="#000000"/>
+-<rect x="551.26" y="564.91" width="0.48" height="12.00" fill="#000000"/>
++<rect x="423.79" y="564.91" width="0.48" height="12.00" fill="#000000"/>
+@@ -9543,9 +9533 @@
+-<rect x="437.95" y="564.91" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="452.23" y="564.91" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="465.82" y="564.91" width="1.44" height="12.00" fill="#000000"/>
+-<rect x="480.58" y="564.91" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="494.74" y="564.91" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="508.30" y="564.91" width="1.44" height="12.00" fill="#000000"/>
+-<rect x="523.06" y="564.91" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="537.34" y="564.91" width="0.24" height="12.00" fill="#000000"/>
+-<rect x="579.82" y="564.91" width="0.24" height="12.00" fill="#000000"/>
++<rect x="593.40" y="564.91" width="1.44" height="12.00" fill="#000000"/>

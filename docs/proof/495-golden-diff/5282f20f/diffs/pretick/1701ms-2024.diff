@@ -1,0 +1,22 @@
+--- /home/ubuntu/ci/gold495/buwiz-forms/docs/proof/495-golden-diff/bc679fab/pretick-6fa1098d/1701ms-2024.html	2026-11-28 17:13:10.723458372 +0000
++++ /home/ubuntu/ci/gold495/buwiz-forms/docs/proof/495-golden-diff/bc679fab/head/1701ms-2024.html	2026-11-28 17:13:10.776458158 +0000
+@@ -4255 +4254,0 @@
+-<rect x="598.30" y="759.78" width="1.50" height="45.00" fill="#000000"/>
+@@ -4257,0 +4257 @@
++<rect x="598.30" y="759.78" width="1.50" height="45.00" fill="#000000"/>
+@@ -4264 +4263,0 @@
+-<rect x="598.30" y="832.08" width="1.50" height="34.00" fill="#000000"/>
+@@ -4267,2 +4266 @@
+-<rect x="327.05" y="832.08" width="1.50" height="34.00" fill="#000000"/>
+-<rect x="461.18" y="832.08" width="1.50" height="34.00" fill="#000000"/>
++<rect x="598.30" y="832.08" width="1.50" height="34.00" fill="#000000"/>
+@@ -14210 +14207,0 @@
+-<rect x="598.30" y="759.78" width="1.50" height="23.00" fill="#000000"/>
+@@ -14212,0 +14210 @@
++<rect x="598.30" y="759.78" width="1.50" height="23.00" fill="#000000"/>
+@@ -14219 +14216,0 @@
+-<rect x="598.30" y="810.08" width="1.50" height="23.00" fill="#000000"/>
+@@ -14222,2 +14219 @@
+-<rect x="327.05" y="810.08" width="1.50" height="23.00" fill="#000000"/>
+-<rect x="461.18" y="810.08" width="1.50" height="23.00" fill="#000000"/>
++<rect x="598.30" y="810.08" width="1.50" height="23.00" fill="#000000"/>

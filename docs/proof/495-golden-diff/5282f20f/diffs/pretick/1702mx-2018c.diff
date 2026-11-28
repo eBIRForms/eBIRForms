@@ -1,0 +1,10 @@
+--- /home/ubuntu/ci/gold495/buwiz-forms/docs/proof/495-golden-diff/bc679fab/pretick-6fa1098d/1702mx-2018c.html	2026-11-28 17:13:10.728458352 +0000
++++ /home/ubuntu/ci/gold495/buwiz-forms/docs/proof/495-golden-diff/bc679fab/head/1702mx-2018c.html	2026-11-28 17:13:10.782458134 +0000
+@@ -4662 +4661,0 @@
+-<rect x="593.52" y="847.44" width="1.44" height="23.00" fill="#000000"/>
+@@ -4666,0 +4666 @@
++<rect x="593.52" y="847.44" width="1.44" height="23.00" fill="#000000"/>
+@@ -20808 +20807,0 @@
+-<rect x="593.52" y="847.44" width="1.44" height="23.00" fill="#000000"/>
+@@ -20812,0 +20812 @@
++<rect x="593.52" y="847.44" width="1.44" height="23.00" fill="#000000"/>
