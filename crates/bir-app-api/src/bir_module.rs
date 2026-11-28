@@ -3899,6 +3899,7 @@ mod tests {
             2026,
             &std::collections::BTreeMap::new(),
             None,
+            false,
         )
         .expect("preview one");
         let two = open_print_preview(
@@ -3907,6 +3908,7 @@ mod tests {
             2026,
             &std::collections::BTreeMap::new(),
             None,
+            false,
         )
         .expect("preview two");
         let path_of = |opened: &HostValue| {
