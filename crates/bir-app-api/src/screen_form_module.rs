@@ -10900,6 +10900,68 @@ mod tests {
     }
 
     #[test]
+    fn empty_item15_fill_validates_and_files_zero_as_the_official_form_does() {
+        setup();
+        let opened = open("2551Q", 3);
+        // Clearing Item 15 writes without a refusal, the way the official
+        // box accepts an empty value (its onblur only rounds and recomputes).
+        let cleared = fill(
+            "2551Q",
+            &opened["draft"],
+            json!({"frm2551Qv2018:txt15": ""}),
+        );
+        assert_eq!(
+            cleared["rejected"],
+            json!({}),
+            "clearing Item 15 must not be refused at entry: {cleared}"
+        );
+        // Item 18 computes with zero: the schedule's whole tax due stays payable.
+        let draft = cleared["draft"].clone();
+        let checked = validated("2551Q", &draft);
+        assert!(
+            !checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["field"] == "creditable_withheld"),
+            "an empty Item 15 must validate with no error, got {:?}",
+            checked["errors"]
+        );
+        // The upload writes "0.00" as the official save does.
+        let map = agent::field_map(AgentFormKind::Form2551Q, &draft).unwrap();
+        assert_eq!(map["frm2551Qv2018:txt15"], "0.00", "txt15 upload: {map:?}");
+        // Item 18/19 still compute: with nothing withheld, Item 18 is zero.
+        assert_eq!(
+            draft["total_tax_credits"].as_f64(),
+            Some(0.0),
+            "Item 18 computes with zero: {draft}"
+        );
+        // Items 16 and 17 clear the same way.
+        let mut amended = opened["draft"].clone();
+        set_draft_path(&mut amended, "/is_amended", json!(true));
+        let cleared16 = fill(
+            "2551Q",
+            &amended,
+            json!({"frm2551Qv2018:txt16": "", "frm2551Qv2018:txt17": ""}),
+        );
+        assert_eq!(
+            cleared16["rejected"],
+            json!({}),
+            "clearing Items 16/17 must not be refused at entry: {cleared16}"
+        );
+        let checked16 = validated("2551Q", &cleared16["draft"]);
+        assert!(
+            !checked16["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["field"] == "tax_paid_previous" || e["field"] == "other_tax_credit"),
+            "empty Items 16/17 must validate with no error, got {:?}",
+            checked16["errors"]
+        );
+    }
+
+    #[test]
     fn catalog_2551q_row_amount_without_an_atc_is_an_error() {
         setup();
         let opened = open("2551Q", 3);

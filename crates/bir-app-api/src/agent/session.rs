@@ -3840,6 +3840,49 @@ mod tests {
     }
 
     #[test]
+    fn form_check_with_an_empty_2551q_item15_files_zero() {
+        let mut session = session();
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040", "birth_date": "1990-01-15",
+                   "address": "1 TEST STREET", "zip": "1100", "phone": "09170000000",
+                   "email": "test@example.com"}),
+        )
+        .unwrap();
+        let checked = call(
+            &mut session,
+            "form.check",
+            json!({"code": "2551Q", "year": 2026, "period": 1, "tin": TIN,
+                   "fields": {"frm2551Qv2018:txt15": "", "txtATCAmt1": "10000"}}),
+        )
+        .unwrap();
+        assert!(
+            checked["refused"]["frm2551Qv2018:txt15"].is_null(),
+            "an empty Item 15 must not be refused: {checked}"
+        );
+        let errors = checked["field_errors"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            !errors.iter().any(|e| {
+                e["field"] == "creditable_withheld"
+                    || e.as_str().is_some_and(|m| m.contains("reditable"))
+            }),
+            "an empty Item 15 must check with no error: {checked}"
+        );
+        assert!(
+            checked["applied"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|k| k == "frm2551Qv2018:txt15"),
+            "an empty Item 15 is written: {checked}"
+        );
+    }
+
+    #[test]
     fn refusals_and_forms_set_stay_gated() {
         let mut session = session();
         save_scratch(&mut session);

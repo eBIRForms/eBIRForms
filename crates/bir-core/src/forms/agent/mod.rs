@@ -1718,6 +1718,23 @@ fn write_bound_box_here(
 ) -> Result<(), String> {
     let bound = def.bindings.get(key).expect("a gate-passed key is bound");
     let text = value_text(value);
+    // 2551Q's credit/credit-payment money boxes (Items 15, 16, 17): the
+    // official boxes start "0.00", validateForm never refuses them empty and
+    // computeItem18 sums them as numbers, so an emptied box writes zero
+    // instead of refusing the amount parse.
+    if kind == AgentFormKind::Form2551Q
+        && matches!(
+            key,
+            "frm2551Qv2018:txt15" | "frm2551Qv2018:txt16" | "frm2551Qv2018:txt17"
+        )
+        && text.trim().is_empty()
+    {
+        let bound = def.bindings.get(key).expect("a gate-passed key is bound");
+        if let crate::forms::agent::Binding::Amount { path, .. } = &bound.binding {
+            let path = path.clone();
+            return set_path(draft, &path, Value::from(0.0), &def.rows);
+        }
+    }
     // 0605's split dates write through the typed draft: the generic path
     // writer cannot create the Option parents a fresh return leaves null
     // (B1).
