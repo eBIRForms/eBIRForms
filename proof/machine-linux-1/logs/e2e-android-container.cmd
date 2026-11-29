@@ -1,1 +1,0 @@
-CARGO_TARGET_DIR=$HOME/BuwizNsh/target-machine-linux-1-608d51bf EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_SFTP_LIVE= ~/BuwizNsh/nsh2404.sh bash -lc "cd /home/ubuntu/repos/hexuria-buwiz-forms && python3 scripts/e2e android machine-readiness --record --out proof/machine-linux-1/e2e-android-container"
