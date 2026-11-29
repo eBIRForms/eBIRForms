@@ -44,4 +44,43 @@ for (const size of SIZES) {
     await app.type("id:c-code", "345");
     expect(readout(app, "Code:")).toBe("Code: 12345");
   });
+
+  test(`${size.name}: the TIN and branch test ids name the text input itself`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:c-tin");
+    expect(app.count("id:c-tin >> label:TIN, 9 digits")).toBe(0);
+    expect(app.count("id:c-code >> label:Branch code, 5 digits")).toBe(0);
+    await app.type("id:c-tin", "000123453");
+    expect(app.value("id:c-tin")).toBe("000123453");
+    await app.clear("id:c-code");
+    await app.waitFor("text:Code: empty");
+    await app.type("id:c-code", "00001");
+    expect(app.value("id:c-code")).toBe("00001");
+  });
+
+  test(`${size.name}: the boxes follow a reactive change of the code length`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:c-dynamic");
+    expect(app.count("id:c-dynamic-cell-5")).toBe(1);
+    expect(app.count("id:c-dynamic-cell-6")).toBe(0);
+    await app.press("id:c-length-7");
+    await app.waitFor("id:c-dynamic-cell-6");
+    for (const digit of "1234567") {
+      await app.type("id:c-dynamic", digit);
+      await app.wait(90);
+    }
+    expect(readout(app, "Dynamic:")).toBe("Dynamic: 1234567");
+    expect(app.value("id:c-dynamic")).toBe("1234567");
+  });
+
+  test(`${size.name}: a seventh digit is not hidden: Backspace still changes what shows`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:c-dynamic");
+    await app.type("id:c-dynamic", "123456");
+    expect(app.value("id:c-dynamic")).toBe("123456");
+    await app.type("id:c-dynamic", "7");
+    expect(app.value("id:c-dynamic")).toBe("123456");
+    await app.keyboard.press("Backspace");
+    expect(app.value("id:c-dynamic")).toBe("12345");
+  });
 }
