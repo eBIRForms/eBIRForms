@@ -254,7 +254,7 @@ if ($NoImpeccable) {
 
 Write-Step "Installing git commit-message hooks"
 python (Join-Path $PSScriptRoot 'install_git_hooks.py') (Split-Path $PSScriptRoot -Parent)
-if ($LASTEXITCODE -ne 0) { Exit-Native "git hook install failed" }
+if ($LASTEXITCODE -ne 0) { Write-Warning "git hook install failed; continuing without repository commit-message hooks" }
 
 Write-Step @"
 Done. Open a NEW PowerShell window, then:  cd <repo> ; just run

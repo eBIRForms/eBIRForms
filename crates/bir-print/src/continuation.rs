@@ -123,13 +123,17 @@ impl FilledDocument {
         let mut lines = self.overflow.warning_lines();
         let cell_warnings = self.cell_overflow_warnings();
         if !cell_warnings.is_empty() {
+            // Blank cells carry no value: an empty amount-small mark is no
+            // overflow of the filer's, so it neither reaches the additional
+            // sheet nor counts here.
+            let non_blank = |w: &&frozen_html::OverflowWarning| !w.value.trim().is_empty();
             let amount_count = cell_warnings
                 .iter()
-                .filter(|w| w.kind == "amount-comb")
+                .filter(|w| w.kind == "amount-comb" && non_blank(w))
                 .count();
             let small_count = cell_warnings
                 .iter()
-                .filter(|w| w.kind == "amount-small")
+                .filter(|w| w.kind == "amount-small" && non_blank(w))
                 .count();
             if small_count == 1 {
                 lines.push(
@@ -413,6 +417,12 @@ pub fn collect_truncated_entries(
                 warning.kind.as_str(),
                 "text-truncated" | "amount-small" | "identifier-small"
             ) {
+                continue;
+            }
+            // A blank row of a converted column is blanked to nothing: its
+            // empty amount-small mark carries no value, and an empty entry
+            // on the additional sheet would read as a missing figure.
+            if warning.value.is_empty() {
                 continue;
             }
             let cell_id = warning.cell.strip_suffix("-i").unwrap_or(&warning.cell);
@@ -2954,6 +2964,24 @@ mod tests {
             "fourth row missing from print"
         );
         assert!(document.html.contains(r#"data-writer-value="04/2026""#));
+        let continuation_comb_values = |suffix: &str| {
+            let mut values = String::new();
+            let mut pos = 0;
+            while let Some(rel) = document.html[pos..].find("<input ") {
+                let start = pos + rel;
+                let Some(end_rel) = document.html[start..].find('>') else {
+                    break;
+                };
+                let tag = &document.html[start..=start + end_rel];
+                pos = start + end_rel + 1;
+                if extract_attr(tag, "name").is_some_and(|name| name.ends_with(suffix)) {
+                    values.push_str(&extract_attr(tag, "value").unwrap_or_default());
+                }
+            }
+            values
+        };
+        assert_eq!(continuation_comb_values("_p2c15"), "04");
+        assert_eq!(continuation_comb_values("_p2c16"), "2026");
     }
 
     #[test]

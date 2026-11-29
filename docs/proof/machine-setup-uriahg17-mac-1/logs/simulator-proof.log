@@ -1,0 +1,82 @@
+proof: boot iPhone 17 Pro simulator, screenshot, recording
+app-commit: 608d51bfe19336607e4469a70df2a3c7b1f07436
+nsh-commit: 8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf
+udid: 405F45A9-B471-47B7-A5D9-E545EA624713
+started: 2026-11-29T01:12:50Z
+Monitoring boot status for iPhone 17 Pro (405F45A9-B471-47B7-A5D9-E545EA624713).
+[2026-11-29 01:12:53 +0000] Status=1, isTerminal=NO, Elapsed=00:01.
+	Waiting on BackBoard
+
+[2026-11-29 01:13:13 +0000] Status=2, isTerminal=NO, Elapsed=00:21.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:00 seconds
+
+[2026-11-29 01:13:14 +0000] Status=2, isTerminal=NO, Elapsed=00:22.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.MobileSafari.migrator (MobileSafari.migrator)
+		Migration Elapsed:00:01 seconds
+
+[2026-11-29 01:13:14 +0000] Status=2, isTerminal=NO, Elapsed=00:23.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.PreferencesMigrator (PreferencesMigrator.migrator)
+		Migration Elapsed:00:01 seconds
+
+[2026-11-29 01:13:16 +0000] Status=4, isTerminal=NO, Elapsed=00:24.
+	Waiting on System App
+
+[2026-11-29 01:13:17 +0000] Status=4, isTerminal=NO, Elapsed=00:26.
+	Waiting on System App
+
+[2026-11-29 01:13:18 +0000] Status=4, isTerminal=NO, Elapsed=00:26.
+	Waiting on System App
+
+[2026-11-29 01:13:18 +0000] Status=4, isTerminal=NO, Elapsed=00:27.
+	Waiting on System App
+
+[2026-11-29 01:13:18 +0000] Status=4, isTerminal=NO, Elapsed=00:27.
+	Waiting on System App
+
+[2026-11-29 01:13:20 +0000] Status=4, isTerminal=NO, Elapsed=00:28.
+	Waiting on System App
+
+[2026-11-29 01:13:21 +0000] Status=4, isTerminal=NO, Elapsed=00:29.
+	Waiting on System App
+
+[2026-11-29 01:13:22 +0000] Status=4, isTerminal=NO, Elapsed=00:31.
+	Waiting on System App
+
+[2026-11-29 01:13:22 +0000] Status=4, isTerminal=NO, Elapsed=00:31.
+	Waiting on System App
+
+[2026-11-29 01:13:23 +0000] Status=4, isTerminal=NO, Elapsed=00:32.
+	Waiting on System App
+
+[2026-11-29 01:13:24 +0000] Status=4, isTerminal=NO, Elapsed=00:33.
+	Waiting on System App
+
+[2026-11-29 01:13:25 +0000] Status=4, isTerminal=NO, Elapsed=00:34.
+	Waiting on System App
+
+[2026-11-29 01:13:26 +0000] Status=4294967295, isTerminal=YES, Elapsed=00:35.
+	Finished
+
+booted devices:
+== Devices ==
+-- iOS 26.5 --
+    iPhone 17 Pro (405F45A9-B471-47B7-A5D9-E545EA624713) (Booted)
+-- iOS 27.0 --
+Note: No display specified. Defaulting to display: 0E16EE55-39E1-4F06-AA64-DBE4B2EA6D61 (screenID: 1, name: LCD)
+Recording started
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 0E16EE55-39E1-4F06-AA64-DBE4B2EA6D61 (screenID: 1, name: LCD)
+Wrote screenshot to: ~/build-machine-proof/artifacts/iphone-17-pro-proof.png
+Recording completed. Writing to disk.
+
+Wrote video to: ~/build-machine-proof/artifacts/iphone-17-pro-proof.mov
+screenshot-exit-code: 0
+recording-exit-code: 0
+-rw-r--r--@ 1 devin  staff   6.9M Nov 28 17:13 ~/build-machine-proof/artifacts/iphone-17-pro-proof.mov
+-rw-r--r--@ 1 devin  staff   2.8M Nov 28 17:13 ~/build-machine-proof/artifacts/iphone-17-pro-proof.png
+finished: 2026-11-29T01:13:40Z
+exit-code: 0

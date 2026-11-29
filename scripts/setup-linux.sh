@@ -348,7 +348,9 @@ main() {
     fi
 
     log "Installing git commit-message hooks"
-    python3 "$SCRIPT_DIR/install_git_hooks.py" "$REPO_ROOT"
+    if ! python3 "$SCRIPT_DIR/install_git_hooks.py" "$REPO_ROOT"; then
+        warn "git hook install failed; continuing without repository commit-message hooks"
+    fi
 
     if [ "$WITH_COMPOSITOR" -eq 1 ]; then
         log "Installing xcompmgr"
