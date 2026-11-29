@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "A small cross-platform machine proof: the real eBIRForms window opens on a fresh dry-run test database and reaches first-run setup. Run with `just e2e <target> machine-proof`; no send step, no sign-in step, no coordinates.",
+ "description": "A small cross-platform machine proof: the real eBIRForms window opens on a fresh dry-run test database and reaches first-run setup and opens the New taxpayer form. Run with `just e2e <target> machine-proof`; no send step, no sign-in step, no coordinates.",
  "recipes": [
   {
    "name": "first-run-setup",

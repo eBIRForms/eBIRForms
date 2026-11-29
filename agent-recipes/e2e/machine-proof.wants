@@ -2,3 +2,5 @@
 # No coordinates and no platform-specific steps; run through `just e2e <target> machine-proof`.
 wait_until setup-solo --timeout-ms 30000 --screenshot
 assert setup-solo visible=true
+click setup-solo
+wait_until new-tp-name --timeout-ms 5000 --screenshot
