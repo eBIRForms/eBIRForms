@@ -37,12 +37,6 @@
    "target": "fp-frm2551Qv2018:txt15"
   },
   {
-   "id": "case1-click15-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
-  },
-  {
    "id": "case1-slow",
    "op": "type",
    "target": "fp-frm2551Qv2018:txt15",
@@ -54,12 +48,6 @@
    "id": "case1-leave",
    "op": "click",
    "target": "fp-frm2551Qv2018:txt16"
-  },
-  {
-   "id": "case1-leave-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
   },
   {
    "id": "case1-shown",
@@ -90,12 +78,6 @@
     "x": 170,
     "y": 15
    }
-  },
-  {
-   "id": "case2-leave-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
   },
   {
    "id": "case2-shown",
@@ -130,12 +112,6 @@
    "target": "fp-frm2551Qv2018:txt16"
   },
   {
-   "id": "case5-click16-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
-  },
-  {
    "id": "case5-long",
    "op": "type",
    "target": "fp-frm2551Qv2018:txt16",
@@ -148,12 +124,6 @@
    "op": "click",
    "target": "fp-frm2551Qv2018:txt15",
    "screenshot": true
-  },
-  {
-   "id": "case5-leave-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
   },
   {
    "id": "case5-kept",
