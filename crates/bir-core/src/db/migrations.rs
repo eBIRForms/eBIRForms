@@ -729,7 +729,10 @@ fn infer_v22_access_mode(conn: &Connection) -> Result<(), DbError> {
     if let Some(root) = owner {
         put("access_mode", "solo")?;
         put("admin_tin_root", &root)?;
-        info!("v22 migration: access mode solo, owner {}", root);
+        info!(
+            "v22 migration: access mode solo, owner {}",
+            crate::logging::tin_for_log(&root)
+        );
     }
     Ok(())
 }
@@ -1152,7 +1155,7 @@ fn migrate_v14_stale_migration_backfills(conn: &Connection) -> Result<(), DbErro
                 }
                 Err(error) => {
                     tracing::warn!(
-                        tin = %stored_tin,
+                        tin = %crate::logging::tin_for_log(&stored_tin),
                         %error,
                         "v14 migration: profile JSON could not be resolved; generated rows fail closed"
                     );
@@ -2040,7 +2043,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -2562,7 +2565,7 @@ mod tests {
                 "line_of_business": "Consulting",
                 "registered_address": "Quezon City",
                 "zip_code": "1100",
-                "phone": "09156837000",
+                "phone": "09170000000",
                 "email": "profile@example.com",
                 "default_form_type": "2551Q",
                 "taxpayer_type": "Individual",
@@ -2723,7 +2726,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "Quezon City",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "profile@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -2849,7 +2852,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "Quezon City",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "profile@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -3357,7 +3360,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2551Q",
             "opted_for_8_percent_flat_rate": true,   // old compat field name
@@ -3449,7 +3452,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -3593,7 +3596,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2550Q",
             "taxpayer_type": "Individual",
@@ -3712,7 +3715,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2550Q",
             "taxpayer_type": "Individual",
@@ -3797,7 +3800,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "Quezon City",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "profile@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
