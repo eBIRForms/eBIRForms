@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "description": "Minimal cross-platform machine-setup proof: a fresh scratch database reaches first-run setup, chooses Just me, and shows the New taxpayer form. Run with `just e2e <target> machine-setup`; no send step and no sign-in step.",
+ "recipes": [
+  {
+   "name": "machine-setup",
+   "file": "machine-setup.wants",
+   "required": true
+  }
+ ]
+}
