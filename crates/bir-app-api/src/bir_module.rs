@@ -2813,14 +2813,7 @@ fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
         .ok_or_else(|| HostError::new(format!("Form {form_code} has no print sheet")))?;
     with_database(|db| {
         let (fields, receipt, test_send) = print_fields(db, &tin, &form_code, year, quarter)?;
-        open_print_preview(
-            slug,
-            &form_code,
-            year,
-            &fields,
-            receipt.as_ref(),
-            test_send,
-        )
+        open_print_preview(slug, &form_code, year, &fields, receipt.as_ref(), test_send)
     })
 }
 
