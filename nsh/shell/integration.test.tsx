@@ -75,7 +75,7 @@ test("desktop: a choice clear that removes typed values still asks; Continue rem
   // Confirming the choice clear does not close the row editor; close it once, then reopen
   // the restored row and read the draft exactly as the screen shows it.
   await app.press("id:fp-table-frm1601EQ:txtAtcCd1-done");
-  await app.waitFor("id:fp-table-frm1601EQ:txtAtcCd1-drawer", { state: "gone" });
+  await app.waitFor("id:fp-table-frm1601EQ:txtAtcCd1-done", { state: "gone" });
   await app.press(row);
   await app.waitFor("id:fp-table-frm1601EQ:txtAtcCd1-done");
   expect(app.value(atcBox) ?? "").toContain("WI010");
