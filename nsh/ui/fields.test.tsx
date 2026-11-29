@@ -226,7 +226,8 @@ for (const size of SIZES) {
       await app.clear("id:m-amount");
       await app.paste("id:m-amount", { text: bad });
       expect(app.value("id:m-amount")).toBe(bad);
-      expect(readout(app, "Amount:")).toBe("Amount: empty");
+      // Still the last committed amount: invalid focused text reports nothing until it is left.
+      expect(readout(app, "Amount:")).toBe("Amount: 1234.56");
       expect(app.texts().some((t) => t.includes(" is not an amount. The box kept "))).toBe(false);
     }
   });
