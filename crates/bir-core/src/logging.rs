@@ -1861,13 +1861,17 @@ mod tests {
                 || text.ends_with("_tests.rs")
                 || text.ends_with("/tests.rs")
                 || text.ends_with("/testkit.rs")
-                || text.ends_with("/screen_form_audit.rs"))
+                || text.ends_with("/screen_form_audit.rs")
+                || text.ends_with("/print_bounds_proof.rs"))
     }
 
     #[test]
     fn crates_test_path_accepts_windows_separators() {
         assert!(crates_test_path(Path::new(
             r"C:\repo\crates\bir-submit\tests\tax_profiles_fixture.rs"
+        )));
+        assert!(crates_test_path(Path::new(
+            r"C:\repo\crates\bir-print\src\print_bounds_proof.rs"
         )));
     }
 
