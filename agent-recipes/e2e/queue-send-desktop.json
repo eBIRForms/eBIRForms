@@ -150,6 +150,12 @@
    "target": "fp-ask-eopt_tier-choices-\"Micro\""
   },
   {
+   "id": "eoptr0",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1200
+  },
+  {
    "id": "eoptb",
    "op": "set_value",
    "target": "fp-ask-business_start_date-input",
