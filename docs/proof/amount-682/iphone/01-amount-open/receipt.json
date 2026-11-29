@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-amount-open",
+  "fingerprint": "fnv1a64:0d5b2aa89a3f921f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "info",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 34,
+      "result": {
+        "app": "bir-shell",
+        "database": "test",
+        "mode": "desktop",
+        "profiles": []
+      }
+    },
+    {
+      "id": "profile",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 42,
+      "result": {
+        "created": true,
+        "name": "E2E SMOKE TAXPAYER",
+        "status": "ok",
+        "tin": "11111111400000"
+      }
+    },
+    {
+      "id": "open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 116,
+      "result": {
+        "dry_run": null,
+        "form": "2551Q",
+        "period": 1,
+        "send": null,
+        "status": "Draft",
+        "tin": "11111111400000",
+        "year": 2026
+      }
+    }
+  ],
+  "elapsed_ms": 193
+}

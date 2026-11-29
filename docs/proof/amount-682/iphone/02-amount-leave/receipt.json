@@ -1,0 +1,215 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-amount-leave-phone",
+  "fingerprint": "fnv1a64:b34e4940bda2507c",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "wait-form",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "open-part2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1220,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/002-open-part2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "part2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 962
+    },
+    {
+      "id": "wait16",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "case1-click15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1520
+    },
+    {
+      "id": "case1-slow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3863,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/006-case1-slow.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case1-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 691
+    },
+    {
+      "id": "case1-shown",
+      "ok": true,
+      "elapsed_ms": 275,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/008-case1-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case1-total",
+      "ok": true,
+      "elapsed_ms": 213,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/009-case1-total.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case2-fast",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1284,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/010-case2-fast.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case2-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 433
+    },
+    {
+      "id": "case2-shown",
+      "ok": true,
+      "elapsed_ms": 241,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/012-case2-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-type",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2906,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/013-case4-type.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-check",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2460,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/014-case4-check.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-seen",
+      "ok": true,
+      "elapsed_ms": 270,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/015-case4-seen.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-click16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2419
+    },
+    {
+      "id": "case5-long",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 10568,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/017-case5-long.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 579,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/018-case5-leave.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-kept",
+      "ok": true,
+      "elapsed_ms": 191,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/019-case5-kept.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/002-open-part2.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/006-case1-slow.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/008-case1-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/009-case1-total.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/010-case2-fast.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/012-case2-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/013-case4-type.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/014-case4-check.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/015-case4-seen.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/017-case5-long.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/018-case5-leave.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/019-case5-kept.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 30121
+}

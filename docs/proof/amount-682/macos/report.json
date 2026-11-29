@@ -1,0 +1,57 @@
+{
+ "suite": "amount",
+ "target": "macos",
+ "started": "20261129-021334",
+ "out": "/Users/devin/BuwizNsh/evidence/amount682/macos-final3",
+ "cli_version": "0.5.0",
+ "app_commit": "ce0dc252",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "amount-open",
+   "status": "pass",
+   "ms": 313,
+   "note": null,
+   "file": "agent-recipes/e2e/amount-open.json"
+  },
+  {
+   "name": "amount-leave",
+   "status": "pass",
+   "ms": 30362,
+   "note": null,
+   "file": "agent-recipes/e2e/amount-leave.json"
+  },
+  {
+   "name": "amount-click-end",
+   "status": "known gap",
+   "ms": 1206,
+   "note": null,
+   "file": "agent-recipes/e2e/amount-click-end.json",
+   "step": "case3-shown",
+   "error": "node `fp-frm2551Qv2018:txt15` value: expected \"1,234.57\", got Some(\"51,234.56\")",
+   "error_code": "assert_failed",
+   "line": null,
+   "known_gap": "gpui-agent-cli 0.5.0 cannot preserve a caret clicked at the end: every type/key action first presses the target centre, so the exact click-at-end case is covered by the headless #682 test instead",
+   "screenshot": "/Users/devin/BuwizNsh/evidence/amount682/macos-final3/03-amount-click-end/failure.png",
+   "tree": "/Users/devin/BuwizNsh/evidence/amount682/macos-final3/03-amount-click-end/failure-tree.json"
+  }
+ ]
+}

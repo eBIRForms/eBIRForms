@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "amount-click-end-phone",
+  "fingerprint": "fnv1a64:9faf71f0c9c80e58",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "case3-type5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 469
+    },
+    {
+      "id": "case3-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 484
+    },
+    {
+      "id": "case3-shown",
+      "ok": true,
+      "elapsed_ms": 177,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/03-amount-click-end/003-case3-shown.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/03-amount-click-end/003-case3-shown.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1130
+}

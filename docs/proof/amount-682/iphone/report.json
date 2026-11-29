@@ -1,0 +1,56 @@
+{
+ "suite": "amount",
+ "target": "ios",
+ "started": "20261129-021131",
+ "out": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5",
+ "cli_version": "0.5.0",
+ "app_commit": "ce0dc252",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "amount-open",
+   "status": "pass",
+   "ms": 1246,
+   "note": null,
+   "file": "agent-recipes/e2e/amount-open.json",
+   "video": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/01-amount-open/recording.mp4"
+  },
+  {
+   "name": "amount-leave",
+   "status": "pass",
+   "ms": 31212,
+   "note": null,
+   "file": "agent-recipes/e2e/amount-leave-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/02-amount-leave/recording.mp4"
+  },
+  {
+   "name": "amount-click-end",
+   "status": "pass",
+   "ms": 2203,
+   "note": null,
+   "file": "agent-recipes/e2e/amount-click-end-phone.json",
+   "video": "/Users/devin/BuwizNsh/evidence/amount682/ios-final5/03-amount-click-end/recording.mp4"
+  }
+ ]
+}
