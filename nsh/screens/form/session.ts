@@ -922,6 +922,11 @@ export class FormSession {
     if (registration.leave) this.leavers.set(k, registration);
     else if (current?.owner === registration.owner) this.leavers.delete(k);
   }
+
+  /** A focused amount box changed control-locally: not a staged edit, but enough that a Queue account read no longer knows what it checked. */
+  noteControlLocalEdit(k: string) {
+    if (NUMBER_KINDS.has(this.kindOf.get(k) ?? "")) this.st.editSeq += 1;
+  }
   private leavers = new Map<string, { owner: object; leave: () => AmountLeaveOutcome }>();
   private amountLeaveOutcomes = new Map<string, AmountLeaveOutcome>();
 

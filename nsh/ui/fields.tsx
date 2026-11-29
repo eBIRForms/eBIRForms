@@ -212,6 +212,8 @@ export type MaskedFieldProps = Omit<TextFieldProps, "value" | "onChange" | "keyb
   onOutsideKept?: (typed: string, shown: string) => void;
   /** Receives this instance's synchronous leaver (no write to the native box): a page that saves before quit or navigation. */
   leaveRef?: (registration: AmountLeaveRegistration) => void;
+  /** A user edit changed the control-local text while nothing is reported yet; the session uses it only to invalidate waits such as Queue's account read. */
+  onLocalEdit?: () => void;
 };
 
 interface MaskedProps {
@@ -413,6 +415,7 @@ function MaskedField(props: MaskedProps) {
       // Focused text is authoritative and nothing is reported while the box has the keys: the leave reads what the
       // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
       text.set(raw);
+      if (raw !== prev) props.field.onLocalEdit?.();
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
       // A key and its Backspace is no edit: the same canonical text leaves the outside answer winning on leaving.
       // Typing the same amount in another layout is an edit (its typed precision can be the report), though an outside
@@ -491,8 +494,8 @@ function MaskedField(props: MaskedProps) {
           // decimal-comma 1500,50 reads 1500.50); when settling rounded it, the rounded amount is the report.
           const value = filerEdited && typedValue !== "" && sameAmount(typedValue, parsed) ? typedValue : parsed;
           outcome.value = value;
-          const unstoredBlank = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
-          if (filerEdited || unstoredBlank || !sameReported(value, last)) {
+          const typedPrecisionChanged = filerEdited && props.noLiveFormat && value !== last && !zeroSame(value, last);
+          if (typedPrecisionChanged || outcome.unstoredRefusedBlank || !sameReported(value, last)) {
             report(value);
           }
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that

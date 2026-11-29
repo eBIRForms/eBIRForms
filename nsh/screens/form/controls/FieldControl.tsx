@@ -298,6 +298,7 @@ function TypedBox(props: { p: FieldInput }) {
         hint={p.box.note?.() || undefined}
         onOutsideKept={(typed, shown) => p.onOutsideKept?.(typed, shown)}
         leaveRef={(registration) => p.leaveRef?.(registration)}
+        onLocalEdit={() => p.onLocalEdit?.()}
         width={widthOf(p)}
         error={p.box.message?.() || p.box.invalid()}
         whole={!!p.field.w}

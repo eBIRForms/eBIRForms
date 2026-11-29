@@ -41,6 +41,7 @@ export function fieldProps(s: FormSession, f: SchemaField, narrow: Accessor<bool
     focusRef: (focus) => s.registerFocus(f.k, focus),
     blurRef: (blur) => s.registerBlur(f.k, blur),
     leaveRef: (registration) => s.registerLeave(f.k, registration),
+    onLocalEdit: () => s.noteControlLocalEdit(f.k),
     refused: () => Boolean(s.refusalOf(f.k)),
     onLeftUnreadable: (typed, kept) => s.leftUnreadable(f.k, typed, kept),
     onCommaRead: (typed, shown) => s.commaRead(f.k, typed, shown),

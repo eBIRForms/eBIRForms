@@ -191,6 +191,8 @@ export interface FieldControlProps {
   blurRef?(blur: (() => void) | null): void;
   /** Register an amount-box instance's synchronous leaver (quit and the page going leave it first); `leave: null` unregisters only that owner. */
   leaveRef?(registration: AmountLeaveRegistration): void;
+  /** An amount box's control-local text changed while nothing is staged; the session uses it only to invalidate waits such as Queue's account read. */
+  onLocalEdit?(): void;
   /** Whether a zero amount in this box is stored content (a schedule row that exists), rather than a host zero shown for a row nothing stores yet. */
   amountStored?(): boolean;
   /** Whether this box's last host answer was a refusal. */

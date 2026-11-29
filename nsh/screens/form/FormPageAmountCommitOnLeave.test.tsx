@@ -54,9 +54,8 @@ test("(3) click at the end of a filled box, type 5, leave: the amount keeps toda
   await app.waitUntil(() => app.value(BOX) === "1,234.56", { timeout: 5000 });
   await app.type(BOX, "5");
   await app.keyboard.press("tab");
-  await app.wait(1200);
   // TODAY's result, pinned as the official program's until board step 27 decides (A or B). This test documents, not judges.
-  expect(probe(app)).toBe("1,234.57");
+  await app.waitUntil(() => probe(app) === "1,234.57", { timeout: 5000 });
 }, 30_000);
 
 test("(4) Check and Queue pressed while the box still has the keys see the typed value", async () => {

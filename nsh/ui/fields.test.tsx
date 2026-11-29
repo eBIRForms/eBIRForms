@@ -560,6 +560,22 @@ for (const size of SIZES) {
     expect(readout(app, "Host:")).toBe("Host: 1500.50");
   });
 
+  test(`${size.name}: a masked percent does not report its last live edit again on blur`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.clear("id:m-rate");
+    await app.type("id:m-rate", "13");
+    const before = readout(app, "Rate reports:");
+    await app.type("id:m-other", " ");
+    expect(readout(app, "Rate reports:")).toBe(before);
+  });
+
+  test(`${size.name}: [#682] merely leaving an untouched blank unstored amount reports nothing`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.clear("id:m-unstored-blank");
+    await app.type("id:m-other", " ");
+    expect(readout(app, "Unstored blank reports:")).toBe("Unstored blank reports: 0");
+  });
+
   test(`${size.name}: [#682] an amount leave registration answers its outcome synchronously, with blank and unstored-refusal facts`, async () => {
     const app = await open("./masked.fixture.tsx", size.options);
     await app.clear("id:m-outcome");

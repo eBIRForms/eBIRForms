@@ -22,6 +22,7 @@ function App() {
   const long = signal("1.255");
   const tin = signal("0001234530");
   const rate = signal("12.5");
+  const rateReports = signal(0);
   const code = signal("0123");
   const zcode = signal("000");
   const other = signal("");
@@ -36,6 +37,8 @@ function App() {
   const outside = signal("none");
   const outcomeValue = signal("100");
   const outcomeResult = signal("none");
+  const unstoredBlank = signal("");
+  const unstoredBlankReports = signal(0);
   const showCb = signal(true);
   let twoRef: InputRef | undefined;
   let outcomeRegistration: AmountLeaveRegistration | undefined;
@@ -63,6 +66,7 @@ function App() {
         <Text variant="cap">{`Long: ${long() || "empty"}`}</Text>
         <Text variant="cap">{`Tin: ${tin() || "empty"}`}</Text>
         <Text variant="cap">{`Rate: ${rate() || "empty"}`}</Text>
+        <Text variant="cap">{`Rate reports: ${rateReports()}`}</Text>
         <Text variant="cap">{`Code: ${code() || "empty"}`}</Text>
         <Text variant="cap">{`Zcode: ${zcode() || "empty"}`}</Text>
         <Text variant="cap">{`Host: ${host() || "empty"}`}</Text>
@@ -78,6 +82,8 @@ function App() {
         <Text variant="cap">{`Cb at Return: ${cbAtReturn()}`}</Text>
         <Text variant="cap">{`Cb shown: ${showCb()}`}</Text>
         <Text variant="cap">{`Outcome: ${outcomeResult()}`}</Text>
+        <Text variant="cap">{`Unstored blank: ${unstoredBlank() || "empty"}`}</Text>
+        <Text variant="cap">{`Unstored blank reports: ${unstoredBlankReports()}`}</Text>
       </View>
       <View class="flex-row flex-wrap gap-2">
       <TextField width={100} label="Other" value={other()} onChange={(v) => other.set(v)} testID="m-other" />
@@ -107,7 +113,16 @@ function App() {
       <MoneyInput width={100} label="Odd" value={odd()} onChange={(v) => odd.set(v)} testID="m-odd" />
       <MoneyInput width={100} label="Long" value={long()} onChange={(v) => long.set(v)} testID="m-long" />
       <TinInput width={100} label="TIN" value={tin()} onChange={(v) => tin.set(v)} testID="m-tin" />
-      <PercentInput width={100} label="Rate" value={rate()} onChange={(v) => rate.set(v)} testID="m-rate" />
+      <PercentInput
+        width={100}
+        label="Rate"
+        value={rate()}
+        onChange={(v) => {
+          rate.set(v);
+          rateReports.update((n) => n + 1);
+        }}
+        testID="m-rate"
+      />
       <IntInput width={100} label="Code" maxDigits={4} value={code()} onChange={(v) => code.set(v)} testID="m-code" />
       <IntInput width={100} label="Zcode" maxDigits={4} zeroEmpty={false} value={zcode()} onChange={(v) => zcode.set(v)} testID="m-zcode" />
       <AppButton label="Set two outside" size="sm" testID="m-set-two" onPress={() => two.set("3000")} />
@@ -190,6 +205,18 @@ function App() {
           outcomeResult.set(leave ? JSON.stringify(leave()) : "missing");
         }}
         testID="m-outcome"
+      />
+      <MoneyInput
+        width={100}
+        label="Unstored blank"
+        value={unstoredBlank()}
+        onChange={(v) => {
+          unstoredBlank.set(v);
+          unstoredBlankReports.update((n) => n + 1);
+        }}
+        amountStored={() => false}
+        refused={() => false}
+        testID="m-unstored-blank"
       />
       <MoneyInput
         width={100}
