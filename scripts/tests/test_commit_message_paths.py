@@ -20,17 +20,25 @@ SCRIPT = ROOT / "scripts" / "commit_message_paths.py"
 INSTALLER = ROOT / "scripts" / "install_git_hooks.py"
 
 sys.path.insert(0, str(ROOT))
-from scripts.commit_message_paths import has_absolute_local_path  # noqa: E402
+from scripts.commit_message_paths import first_offending_line, has_absolute_local_path  # noqa: E402
 import scripts.install_git_hooks as install_git_hooks  # noqa: E402
 from scripts.install_git_hooks import install_hook  # noqa: E402
 
 
-def git(repo: Path, hooks: Path, *args: str, input_text: str | None = None) -> subprocess.CompletedProcess:
+def git(repo: Path, hooks: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
         ["git", "-c", f"core.hooksPath={hooks}", "-C", str(repo), *args],
-        input=input_text,
         capture_output=True,
         text=True,
+        check=True,
+    )
+
+
+def git_bytes(repo: Path, hooks: Path, *args: str, input_bytes: bytes | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-c", f"core.hooksPath={hooks}", "-C", str(repo), *args],
+        input=input_bytes,
+        capture_output=True,
         check=True,
     )
 
@@ -238,6 +246,60 @@ class LocalPathPatternTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.assertTrue(has_absolute_local_path(message))
 
+    def test_unicode_account_names_are_refused(self):
+        messages = [
+            "built in /Users/renée/project",
+            "built in /home/özgür/project",
+            r"built in C:\Users\Renée\project",
+        ]
+        for message in messages:
+            with self.subTest(message=message):
+                self.assertTrue(has_absolute_local_path(message))
+
+    def test_escaped_and_mixed_path_forms_are_refused(self):
+        messages = [
+            r"built in C:\\Users\\alice\\project",
+            r"built in C:/Users/alice/project",
+            r"built in C:\Users/alice\\project",
+            r"built in c:/users/alice",
+            r"built in \\wsl$\Ubuntu\home\alice\project",
+            r"built in \\wsl.localhost\Ubuntu\home\alice",
+            "built in vscode://file/Users/alice/project",
+            "built in vscode://file/c:/Users/alice/project",
+            "built in file:///C:/Users/alice/project",
+            "built in //home/alice/project",
+            r"built in \/home/alice/project",
+        ]
+        for message in messages:
+            with self.subTest(message=message):
+                self.assertTrue(has_absolute_local_path(message))
+
+    def test_documented_placeholders_and_ordinary_prose_pass(self):
+        messages = [
+            "use /home/user/project",
+            "use /home/username/project",
+            "use /Users/name/project",
+            "use /Users/USER/project",
+            "use /Users/example/project",
+            "use /home/a/project",
+            "use /Users/z/project",
+            "the web route is /home/index.html",
+            "shared files live in /Users/Shared/tools",
+            "Merge branch 'topic' of /home/alice/repo into main",
+            "The CI account is /home/runner.",
+        ]
+        for message in messages:
+            with self.subTest(message=message):
+                self.assertFalse(has_absolute_local_path(message))
+
+    def test_generated_merge_exemption_is_exact_per_line(self):
+        exact = "Merge branch 'topic' of /home/alice/repo into main"
+        self.assertFalse(has_absolute_local_path(exact))
+        with_extra = exact + "; built in /Users/bob/project"
+        self.assertTrue(has_absolute_local_path(with_extra))
+        later_lines = exact + "\n\nbuilt in /Users/bob/project"
+        self.assertEqual(first_offending_line(later_lines), "built in /Users/bob/project")
+
     def test_windows_short_names_of_allowed_ci_users_pass(self):
         for message in (
             r"built in C:\Users\RUNNER~1\AppData\Local\Temp",
@@ -246,6 +308,7 @@ class LocalPathPatternTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.assertFalse(has_absolute_local_path(message))
         self.assertTrue(has_absolute_local_path(r"built in C:\Users\ALICE~1\AppData\Local\Temp"))
+        self.assertTrue(has_absolute_local_path(r"built in C:\\Users\\runneradmin Smith/project"))
 
 
 class CommitRangeTests(unittest.TestCase):
@@ -275,16 +338,25 @@ class CommitRangeTests(unittest.TestCase):
 
     def make_signed_commit(self, repo: Path, hooks: Path, message: str) -> str:
         unsigned = commit(repo, hooks, message)
-        raw = git(repo, hooks, "cat-file", "commit", unsigned).stdout
-        headers, body = raw.split("\n\n", 1)
+        raw = git_bytes(repo, hooks, "cat-file", "commit", unsigned).stdout
+        headers, body = raw.split(b"\n\n", 1)
         signature = (
-            "gpgsig -----BEGIN PGP SIGNATURE-----\n"
-            " \n"
-            " fake-signature\n"
-            " -----END PGP SIGNATURE-----"
+            b"gpgsig -----BEGIN PGP SIGNATURE-----\n"
+            b" \n"
+            b" fake-signature\n"
+            b" -----END PGP SIGNATURE-----"
         )
-        signed_object = headers + "\n" + signature + "\n\n" + body
-        signed = git(repo, hooks, "hash-object", "-t", "commit", "-w", "--stdin", input_text=signed_object).stdout.strip()
+        signed_object = headers + b"\n" + signature + b"\n\n" + body
+        signed = git_bytes(
+            repo,
+            hooks,
+            "hash-object",
+            "-t",
+            "commit",
+            "-w",
+            "--stdin",
+            input_bytes=signed_object,
+        ).stdout.decode("ascii").strip()
         git(repo, hooks, "update-ref", "refs/heads/topic", signed)
         return signed
 
@@ -445,6 +517,121 @@ class CommitRangeTests(unittest.TestCase):
             self.assertNotIn("bad object", bad_result.stderr)
 
 
+    def test_pre_push_without_main_scans_the_whole_new_branch_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            bad_path = "/Users/alice/project"
+            bad = commit(repo, hooks, f"built in {bad_path}")
+            clean = commit(repo, hooks, "clean tip")
+            input_line = f"refs/heads/topic {clean} refs/heads/topic {'0' * 40}\n"
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "pre-push"],
+                cwd=repo,
+                input=input_line,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(bad, result.stderr)
+            self.assertIn(f"offending line: built in {bad_path}", result.stderr)
+
+    def test_pre_push_missing_existing_remote_tip_without_main_fails_loudly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            clean = commit(repo, hooks, "clean tip")
+            missing_remote_tip = "1" * 40
+            input_line = f"refs/heads/topic {clean} refs/heads/topic {missing_remote_tip}\n"
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "pre-push"],
+                cwd=repo,
+                input=input_line,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("fetch", result.stderr.lower())
+            self.assertIn("could not scan pushed commit messages", result.stderr)
+
+    def test_pre_push_scans_an_annotated_tags_own_message(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            commit(repo, hooks, "clean tagged commit")
+            bad_path = "/Users/alice/project"
+            git(repo, hooks, "tag", "-a", "v1", "-m", f"tagged from {bad_path}")
+            tag = git(repo, hooks, "rev-parse", "v1").stdout.strip()
+            input_line = f"refs/tags/v1 {tag} refs/tags/v1 {'0' * 40}\n"
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "pre-push"],
+                cwd=repo,
+                input=input_line,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(tag, result.stderr)
+            self.assertIn(f"offending line: tagged from {bad_path}", result.stderr)
+
+    def test_merged_upstream_main_commits_are_not_scanned_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            base = commit(repo, hooks, "clean base")
+            git(repo, hooks, "branch", "main", base)
+            old_topic_tip = commit(repo, hooks, "topic work")
+            git(repo, hooks, "checkout", "-q", "-b", "upstream-work", base)
+            public_bad_path = "/Users/alice/project"
+            public_upstream_tip = commit(repo, hooks, f"published in {public_bad_path}")
+            git(repo, hooks, "update-ref", "refs/remotes/upstream/main", public_upstream_tip)
+            git(repo, hooks, "checkout", "-q", "topic")
+            git(repo, hooks, "merge", "--no-edit", "refs/remotes/upstream/main")
+            head = git(repo, hooks, "rev-parse", "HEAD").stdout.strip()
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "range", old_topic_tip, head],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn(public_bad_path, result.stderr)
+
+
+    def test_unpublished_local_main_commits_are_still_scanned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            base = commit(repo, hooks, "clean base")
+            git(repo, hooks, "branch", "main", base)
+            old_topic_tip = commit(repo, hooks, "topic work")
+            git(repo, hooks, "checkout", "-q", "main")
+            unpublished_bad_path = "/Users/alice/project"
+            unpublished_bad = commit(repo, hooks, f"unpublished in {unpublished_bad_path}")
+            git(repo, hooks, "checkout", "-q", "topic")
+            git(repo, hooks, "merge", "--no-edit", "main")
+            head = git(repo, hooks, "rev-parse", "HEAD").stdout.strip()
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "range", old_topic_tip, head],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(unpublished_bad, result.stderr)
+            self.assertIn(f"offending line: unpublished in {unpublished_bad_path}", result.stderr)
+
+
 class HookTests(unittest.TestCase):
     def run_hook(
         self,
@@ -479,18 +666,19 @@ class HookTests(unittest.TestCase):
         git(repo, empty_hooks, "config", "commit.gpgsign", "false")
         if comment_char is not None:
             git(repo, empty_hooks, "config", "core.commentChar", comment_char)
-        editor = root / "editor"
-        write_executable(
-            editor,
-            "#!/bin/sh\n"
-            "tmp=\"$1.tmp\"\n"
-            "{ printf 'subject\\n\\n'; cat \"$1\"; } >\"$tmp\" && mv \"$tmp\" \"$1\"\n",
+        editor = root / "editor.py"
+        editor.write_bytes(
+            b"import sys\n"
+            b"from pathlib import Path\n"
+            b"path = Path(sys.argv[1])\n"
+            b"path.write_bytes(b'subject\\n\\n' + path.read_bytes())\n"
         )
         return repo, editor
 
     def run_real_verbose_commit(self, repo: Path, editor: Path) -> subprocess.CompletedProcess:
         env = os.environ.copy()
-        env["GIT_EDITOR"] = str(editor)
+        command = (Path(sys.executable), editor)
+        env["GIT_EDITOR"] = " ".join(shlex.quote(path.as_posix()) for path in command)
         return subprocess.run(
             ["git", "-C", str(repo), "commit", "-v", "-q"],
             env=env,
@@ -1019,13 +1207,14 @@ class InstallerTests(unittest.TestCase):
             hooks = repo / ".git" / "hooks"
             install_hook(repo, hooks, "commit-msg")
             install_hook(repo, hooks, "commit-msg")
-            self.assertTrue(os.stat(hooks / "commit-msg").st_mode & stat.S_IXUSR)
+            if os.name != "nt":
+                self.assertTrue(os.stat(hooks / "commit-msg").st_mode & stat.S_IXUSR)
             bad_path = "/Users/alice/project"
             message = Path(directory) / "message"
             message.write_text(f"built in {bad_path}\n", encoding="utf-8")
 
             result = subprocess.run(
-                [sh, str(hooks / "commit-msg"), str(message)],
+                [sh, (hooks / "commit-msg").as_posix(), message.as_posix()],
                 cwd=repo,
                 capture_output=True,
                 text=True,
@@ -1046,18 +1235,19 @@ class InstallerTests(unittest.TestCase):
             hooks = repo / ".git" / "hooks"
             seen = hooks / "local-input"
             original = hooks / "pre-push"
-            original.write_text(f"#!/bin/sh\ncat >{shlex.quote(str(seen))}\n", encoding="utf-8")
+            original.write_bytes(f"#!/bin/sh\ncat >{shlex.quote(seen.as_posix())}\n".encode("utf-8"))
             original.chmod(original.stat().st_mode | stat.S_IXUSR)
             install_hook(repo, hooks, "pre-push")
             install_hook(repo, hooks, "pre-push")
-            self.assertTrue(os.stat(hooks / "pre-push").st_mode & stat.S_IXUSR)
+            if os.name != "nt":
+                self.assertTrue(os.stat(hooks / "pre-push").st_mode & stat.S_IXUSR)
 
             base = commit(repo, empty_hooks, "clean base")
             head = commit(repo, empty_hooks, "use $HOME/project")
             git(repo, empty_hooks, "branch", "main", base)
             input_line = f"refs/heads/topic {head} refs/heads/topic {'0' * 40}\n"
             result = subprocess.run(
-                [sh, str(hooks / "pre-push"), "origin", "unused"],
+                [sh, (hooks / "pre-push").as_posix(), "origin", "unused"],
                 cwd=repo,
                 input=input_line,
                 capture_output=True,
@@ -1070,6 +1260,15 @@ class InstallerTests(unittest.TestCase):
 
 
 class RepositoryPolicyTests(unittest.TestCase):
+    def test_the_hooks_run_the_scanner_isolated(self):
+        for name in ("commit-msg", "pre-push"):
+            hook = (ROOT / ".githooks" / name).read_text(encoding="utf-8")
+            with self.subTest(hook=name):
+                self.assertIn('python "$root/scripts/commit_message_paths.py"', hook.replace(" -I ", " "))
+                self.assertIn('python -I "$root/scripts/commit_message_paths.py"', hook)
+                self.assertIn('py -3 -I "$root/scripts/commit_message_paths.py"', hook)
+                self.assertIn('python3 -I "$root/scripts/commit_message_paths.py"', hook)
+
     def test_the_hooks_accept_python_37_which_the_scanner_supports(self):
         for name in ("commit-msg", "pre-push"):
             hook = (ROOT / ".githooks" / name).read_text(encoding="utf-8")
@@ -1091,16 +1290,20 @@ class RepositoryPolicyTests(unittest.TestCase):
         self.assertIn("PR_HEAD: ${{ github.event.pull_request.head.sha }}", changes)
         self.assertIn('python3 -I scripts/commit_message_paths.py range --public-log "$PR_BASE" "$PR_HEAD"', changes)
 
-    def test_setup_scripts_install_the_hooks_for_an_explicit_repository_root(self):
+    def test_setup_scripts_warn_and_continue_when_hook_install_fails(self):
         linux = (ROOT / "scripts/setup-linux.sh").read_text(encoding="utf-8")
         macos = (ROOT / "scripts/setup-macos.sh").read_text(encoding="utf-8")
         windows = (ROOT / "scripts/setup-windows.ps1").read_text(encoding="utf-8")
-        self.assertIn('python3 "$SCRIPT_DIR/install_git_hooks.py" "$REPO_ROOT"', linux)
-        self.assertIn('python3 "$REPO_ROOT/scripts/install_git_hooks.py" "$REPO_ROOT"', macos)
+        self.assertIn('if ! python3 "$SCRIPT_DIR/install_git_hooks.py" "$REPO_ROOT"; then', linux)
+        self.assertIn('warn "git hook install failed; continuing without repository commit-message hooks"', linux)
+        self.assertIn('if ! python3 "$REPO_ROOT/scripts/install_git_hooks.py" "$REPO_ROOT"; then', macos)
+        self.assertIn('warn "git hook install failed; continuing without repository commit-message hooks"', macos)
         self.assertIn(
             "python (Join-Path $PSScriptRoot 'install_git_hooks.py') (Split-Path $PSScriptRoot -Parent)",
             windows,
         )
+        self.assertIn('Write-Warning "git hook install failed; continuing without repository commit-message hooks"', windows)
+        self.assertNotIn('Exit-Native "git hook install failed"', windows)
 
     def test_crew_rules_forbid_absolute_local_paths_in_public_text(self):
         rules = (ROOT / "crew/RULES.md").read_text(encoding="utf-8")

@@ -567,6 +567,44 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     rows_annual_individual::mark_pools(form, code);
     // 1701 Part VIII item 6's hint from Part VII item 8 (P4-10).
     rows_annual_individual::mark_from(form, code);
+    extend_dynamic_schedule_rows(form, code);
+}
+
+/// 2200A's official runtime appends Others rows without a source cap. This
+/// version accepts twelve rows. The extracted schema knows only the three
+/// printed rows; row 13 stays visible only so a write there is refused with
+/// the cap sentence instead of silently doing nothing.
+fn extend_dynamic_schedule_rows(form: &mut Value, code: &str) {
+    if code != "2200A" {
+        return;
+    }
+    for item in form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten())
+    {
+        if item["keys"][0][0] != "frm2200Av2020:txtSched1_xa_others1_Atc" {
+            continue;
+        }
+        let first: Vec<String> = item["keys"][0]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        let keys = item["keys"].as_array_mut().unwrap();
+        for row in 4..=13 {
+            keys.push(Value::Array(
+                first
+                    .iter()
+                    .map(|key| Value::from(key.replace("others1_", &format!("others{row}_"))))
+                    .collect(),
+            ));
+        }
+        item["rows"] = Value::from(13);
+    }
 }
 
 /// What a number box holds, from the draft field it writes and its label:
@@ -3052,13 +3090,6 @@ fn errors_json(kind: AgentFormKind, errors: &[(String, String)]) -> Value {
 /// page shows (`txtEmail#occurrence-1`) with its official key's value.
 fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     let mut map = agent::field_map(kind, draft)?;
-    // The upload writes a shut previous-payment box as zero through the
-    // model's map; the page draws the same zero with the gate's sentence.
-    if let Some(spec) = bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
-        && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft).is_some()
-    {
-        map.insert(spec.key.to_string(), "0.00".to_string());
-    }
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
     // A row family's row the upload leaves out still shows what the draft
@@ -3409,7 +3440,7 @@ thread_local! {
         const { RefCell::new(BTreeMap::new()) };
 }
 
-fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) {
+pub(crate) fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) {
     if gates.is_empty() {
         return;
     }
@@ -3425,7 +3456,7 @@ fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) {
     });
 }
 
-fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
+pub(crate) fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
     let Some(id) = id else {
         return BTreeSet::new();
     };
@@ -3436,6 +3467,63 @@ fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
 
 fn clear_inline_clearances(draft_id: i64) {
     INLINE_CLEARANCE_REPORTS.with(|reports| reports.borrow_mut().remove(&draft_id));
+}
+
+/// The pending-notice gates whose clearing `before -> after` shows inline.
+/// This is the same host-side report a page fill makes; the assistant uses
+/// it when a shown window is already asking the filer to approve that same
+/// clearing, so the later save does not say it again.
+pub(crate) fn inline_clearances_between(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+) -> BTreeSet<String> {
+    let mut gates = BTreeSet::new();
+    if kind == AgentFormKind::Form2551Q {
+        let was = before["tax_paid_previous"].as_f64().unwrap_or(0.0);
+        let now = after["tax_paid_previous"].as_f64().unwrap_or(0.0);
+        if was.abs() >= 0.005
+            && now.abs() < 0.005
+            && bir_core::forms::agent::draft_locks::item16_2551q::cleared_note(after).is_some()
+        {
+            gates.insert("2551q_item16".to_string());
+        }
+    }
+    if kind.form_code() == "1606" {
+        let cleared = bir_core::forms::agent::draft_locks::installment_1606::AMOUNT_FIELDS
+            .iter()
+            .any(|field| {
+                before[field].as_f64().unwrap_or(0.0).abs() >= 0.005
+                    && after[field].as_f64().unwrap_or(0.0).abs() < 0.005
+            });
+        if cleared
+            && bir_core::forms::agent::draft_locks::installment_1606::lock_reason(after).is_some()
+        {
+            gates.insert("1606_installment".to_string());
+        }
+    }
+    if let Some(spec) = bir_core::forms::agent::draft_locks::previous_payment::spec(kind) {
+        let was = before[spec.path].as_f64().unwrap_or(0.0);
+        let now = after[spec.path].as_f64().unwrap_or(0.0);
+        if was.abs() >= 0.005
+            && now.abs() < 0.005
+            && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, after)
+                .is_some()
+        {
+            gates.insert(bir_core::forms::agent::draft_locks::previous_payment::gate_key(spec));
+        }
+    }
+    if kind.form_code() == "1601FQ" {
+        use bir_core::forms::agent::draft_locks::schedule1_1601fq as gate;
+        let clearances = gate::row_clearances(kind, before, after);
+        if let Some((event_gate, _)) = gate::clearance_event(&clearances) {
+            gates.insert(event_gate);
+        }
+    }
+    for clearance in bir_core::forms::agent::gated_rows::clearances(kind, before, after) {
+        gates.insert(clearance.gate);
+    }
+    gates
 }
 
 /// Queue and print take a return, never a Form library sample: the page
@@ -3529,11 +3617,25 @@ fn open_screen_form(
             };
             let clearance_on_open = stored_on_open.as_ref().is_some_and(|stored| {
                 let mut computed = stored.clone();
-                agent::compute(kind, &mut computed).is_ok()
-                    && !bir_core::forms::agent::draft_locks::pending_notices::clearance(
+                if agent::compute(kind, &mut computed).is_err() {
+                    return false;
+                }
+                let mut clearances =
+                    bir_core::forms::agent::draft_locks::pending_notices::clearance(
                         kind, stored, &computed,
-                    )
-                    .is_empty()
+                    );
+                // 0619E/F's official load keeps that dormant amount; it is
+                // not an open-time clearing and must not create a migration
+                // save or a notice.
+                if matches!(kind.form_code(), "0619E" | "0619F")
+                    && let Some(spec) =
+                        bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
+                {
+                    let gate =
+                        bir_core::forms::agent::draft_locks::previous_payment::gate_key(spec);
+                    clearances.retain(|(clearance, _)| clearance != &gate);
+                }
+                !clearances.is_empty()
             });
             // The migration is a normal guarded draft save before any profile
             // follow can hide the transition: recompute clears the dormant
@@ -5367,13 +5469,14 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     let clearance_report_id = draft["id"]
         .as_i64()
         .or_else(|| amendment.as_ref().and_then(|mark| mark["id"].as_i64()));
-    let mut inline_clearances = BTreeSet::new();
     let edits = arguments
         .value(2)?
         .as_object()
         .ok_or_else(|| host_error("edits must be an object of key -> value"))?;
     let editable = agent::identity(kind, &draft).map_err(host_error)?.status == FilingStatus::Draft;
     let edits: Map<String, Value> = edits.iter().map(|(k, v)| (k.clone(), to_json(v))).collect();
+    let no_key_written = bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
+        .is_some_and(|spec| edits.contains_key(spec.no_key));
     let unlocked = unlocked_argument(arguments, 3);
     // A sample's period is set with `screen_form_sample_period`, never by a
     // fill: every writer here keeps the period locked.
@@ -5409,6 +5512,17 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
             with_database(|db| {
                 reapply_penalty_context(db, kind, &mut draft).map_err(HostError::new)
             })?;
+        }
+        if bir_core::forms::agent::draft_locks::previous_payment::spec(kind).is_some() {
+            let closes_previous_payment =
+                bir_core::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no(
+                    &before, &draft,
+                ) || no_key_written;
+            bir_core::forms::agent::draft_locks::previous_payment::clear_on_no_radio(
+                kind,
+                &mut draft,
+                closes_previous_payment,
+            );
         }
         agent::compute(kind, &mut draft).map_err(host_error)?;
     }
@@ -5456,7 +5570,6 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
                 bir_core::forms::agent::draft_locks::item16_2551q::cleared_note(&draft)
         {
             relock_notes.insert(item16.to_string(), json!(note));
-            inline_clearances.insert("2551q_item16".to_string());
         }
     }
     // When 1606's installment gate closes with installment-only values
@@ -5473,7 +5586,6 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         if cleared
             && bir_core::forms::agent::draft_locks::installment_1606::lock_reason(&draft).is_some()
         {
-            inline_clearances.insert("1606_installment".to_string());
             for key in bir_core::forms::agent::draft_locks::installment_1606::KEYS {
                 relock_notes.insert(
                     key.to_string(),
@@ -5485,26 +5597,27 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     if let Some(spec) = bir_core::forms::agent::draft_locks::previous_payment::spec(kind) {
         let was = before[spec.path].as_f64().unwrap_or(0.0);
         let now = draft[spec.path].as_f64().unwrap_or(0.0);
+        // A removal question that already names this exact clearing is the
+        // one announcement. It is still marked as reported below, so no
+        // pending copy appears later; only the duplicate inline note is
+        // suppressed. Judge the state transition rather than one key shape.
+        let removal_already_says_it = removes.is_some()
+            && bir_core::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no(
+                &before, &draft,
+            );
         if was.abs() >= 0.005
             && now.abs() < 0.005
+            && !removal_already_says_it
             && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, &draft)
                 .is_some()
         {
             relock_notes.insert(spec.key.to_string(), json!(spec.cleared));
-            inline_clearances
-                .insert(bir_core::forms::agent::draft_locks::previous_payment::gate_key(spec));
         }
     }
     if kind.form_code() == "1601FQ" {
         use bir_core::forms::agent::draft_locks::schedule1_1601fq as gate;
         let clearances = gate::row_clearances(kind, &before, &draft);
-        // The page shows this clearing inline, so its one pending notice (the
-        // event's gate, as `clearance_event` keys it) is reported as shown.
-        let event = gate::clearance_event(&clearances);
-        if let Some((event_gate, _)) = event.as_ref() {
-            inline_clearances.insert(event_gate.clone());
-        }
-        let event_text = event.map(|(_, text)| text);
+        let event_text = gate::clearance_event(&clearances).map(|(_, text)| text);
         for clearance in clearances {
             if let (Some(row), Some(text)) =
                 (gate::row_index(&before, &clearance.id), event_text.as_ref())
@@ -5515,14 +5628,23 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
             }
         }
     }
+    let other_party_removal_acknowledged =
+        removes.is_some() && edits.keys().any(|key| key.starts_with("frm2000:optParty_"));
     for clearance in bir_core::forms::agent::gated_rows::clearances(kind, &before, &draft) {
-        inline_clearances.insert(clearance.gate.clone());
+        // Item 10's removal question and its Undo toast already name this
+        // exact clearing. The gate stays in inline_clearances below so the
+        // transactional save marks that one showing seen; only this duplicate
+        // inline note is suppressed.
+        if other_party_removal_acknowledged && clearance.gate == "2000_other_party_name" {
+            continue;
+        }
         for key in clearance.keys {
             if relocks.contains_key(key) {
                 relock_notes.insert(key.to_string(), json!(clearance.text.clone()));
             }
         }
     }
+    let inline_clearances = inline_clearances_between(kind, &before, &draft);
     remember_inline_clearances(clearance_report_id, &inline_clearances);
     put_sample_mark(&mut draft, sample.as_ref());
     put_amendment_mark(&mut draft, amendment);
@@ -5807,11 +5929,25 @@ fn apply_screen_edits_here(
         .any(|(key, _)| recompute_gated.contains(key.as_str()))
     {
         let def = kind.definition();
-        planned.sort_by_key(|(key, _)| {
-            usize::from(!matches!(
+        planned.sort_by_key(|(key, step)| {
+            let sent_date = matches!(
+                step,
+                ChoiceStep::Fill(value)
+                    if value.as_str().is_some_and(|text| {
+                        let parts: Vec<&str> = text.split('/').collect();
+                        parts.len() == 3
+                            && parts[..2].iter().all(|part| part.len() == 2)
+                            && parts[2].len() == 4
+                            && parts.iter().all(|part| part.bytes().all(|b| b.is_ascii_digit()))
+                    })
+            );
+            let opening_answer = matches!(
                 def.bindings.get(key).map(|bound| &bound.binding),
                 Some(bir_core::forms::agent::Binding::Choice { .. })
-            ))
+                    | Some(bir_core::forms::agent::Binding::Text { date: Some(_), .. })
+            ) || (!recompute_gated.contains(key.as_str())
+                && (matches!(step, ChoiceStep::Set(_) | ChoiceStep::Untick) || sent_date));
+            usize::from(!opening_answer)
         });
     }
     // The draft paths this batch's picks write — a member's pick, a group
@@ -6903,7 +7039,10 @@ fn pending_notice_values(
         .collect())
 }
 
-fn pending_notices_before_save(db: &Database, draft: &Value) -> Option<BTreeMap<String, String>> {
+pub(crate) fn pending_notices_before_save(
+    db: &Database,
+    draft: &Value,
+) -> Option<BTreeMap<String, String>> {
     let Some(id) = draft["id"].as_i64() else {
         return Some(BTreeMap::new());
     };
@@ -6921,7 +7060,7 @@ fn pending_notices_before_save(db: &Database, draft: &Value) -> Option<BTreeMap<
 /// by the assistant or by another page remains pending. Deleting the pending
 /// row after the seen write is cleanup: if cleanup fails the seen key still
 /// keeps it off later openings.
-fn mark_inline_clearances_seen(
+pub(crate) fn mark_inline_clearances_seen(
     db: &Database,
     draft_id: i64,
     before: Option<BTreeMap<String, String>>,
@@ -7386,6 +7525,11 @@ fn save_amendment(
             .ok_or("this amendment does not say which filed return it amends; amend it again")?,
         updated_at: mark["updated_at"].as_str().unwrap_or("").to_string(),
     };
+    // N3 trade-off on this first save: the only pre-image is the filed
+    // original. If it still holds a gated value, the pending-notice layer
+    // treats the recompute as the clearer even when the filer had already
+    // blanked that open box before closing the gate; the copying amendment
+    // has no separate pre-edit draft with which to tell those apart.
     let incoming = mark["id"]
         .as_i64()
         .and_then(|id| db.draft_summary_and_json(id).ok().flatten())
@@ -7668,18 +7812,12 @@ fn screen_form_print(arguments: &HostArguments) -> HostResult {
     let year = identity.taxable_year;
     with_database(|db| {
         let (fields, receipt) = print_map(db, kind, &draft)?;
-        let profile = db
-            .get_profile_by_tin(&identity.tin)
-            .ok()
-            .flatten()
-            .map(|p| p.full_name.clone());
         crate::bir_module::open_print_preview(
             slug,
             kind.form_code(),
             year,
             &fields,
             receipt.as_ref(),
-            profile,
         )
     })
 }
@@ -7754,18 +7892,12 @@ fn screen_form_print_sample(arguments: &HostArguments) -> HostResult {
     let identity = agent::identity(kind, &draft).map_err(host_error)?;
     with_database(|db| {
         let (fields, receipt) = page_print_map(db, kind, &draft, sample.as_ref())?;
-        let profile = db
-            .get_profile_by_tin(&identity.tin)
-            .ok()
-            .flatten()
-            .map(|p| p.full_name.clone());
         crate::bir_module::open_print_preview(
             slug,
             kind.form_code(),
             identity.taxable_year,
             &fields,
             receipt.as_ref(),
-            profile,
         )
     })
 }
@@ -10900,6 +11032,68 @@ mod tests {
     }
 
     #[test]
+    fn empty_item15_fill_validates_and_files_zero_as_the_official_form_does() {
+        setup();
+        let opened = open("2551Q", 3);
+        // Clearing Item 15 writes without a refusal, the way the official
+        // box accepts an empty value (its onblur only rounds and recomputes).
+        let cleared = fill(
+            "2551Q",
+            &opened["draft"],
+            json!({"frm2551Qv2018:txt15": ""}),
+        );
+        assert_eq!(
+            cleared["rejected"],
+            json!({}),
+            "clearing Item 15 must not be refused at entry: {cleared}"
+        );
+        // Item 18 computes with zero: the schedule's whole tax due stays payable.
+        let draft = cleared["draft"].clone();
+        let checked = validated("2551Q", &draft);
+        assert!(
+            !checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["field"] == "creditable_withheld"),
+            "an empty Item 15 must validate with no error, got {:?}",
+            checked["errors"]
+        );
+        // The upload writes "0.00" as the official save does.
+        let map = agent::field_map(AgentFormKind::Form2551Q, &draft).unwrap();
+        assert_eq!(map["frm2551Qv2018:txt15"], "0.00", "txt15 upload: {map:?}");
+        // Item 18/19 still compute: with nothing withheld, Item 18 is zero.
+        assert_eq!(
+            draft["total_tax_credits"].as_f64(),
+            Some(0.0),
+            "Item 18 computes with zero: {draft}"
+        );
+        // Items 16 and 17 clear the same way.
+        let mut amended = opened["draft"].clone();
+        set_draft_path(&mut amended, "/is_amended", json!(true));
+        let cleared16 = fill(
+            "2551Q",
+            &amended,
+            json!({"frm2551Qv2018:txt16": "", "frm2551Qv2018:txt17": ""}),
+        );
+        assert_eq!(
+            cleared16["rejected"],
+            json!({}),
+            "clearing Items 16/17 must not be refused at entry: {cleared16}"
+        );
+        let checked16 = validated("2551Q", &cleared16["draft"]);
+        assert!(
+            !checked16["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["field"] == "tax_paid_previous" || e["field"] == "other_tax_credit"),
+            "empty Items 16/17 must validate with no error, got {:?}",
+            checked16["errors"]
+        );
+    }
+
+    #[test]
     fn catalog_2551q_row_amount_without_an_atc_is_an_error() {
         setup();
         let opened = open("2551Q", 3);
@@ -11079,8 +11273,8 @@ mod tests {
         assert_eq!(codes(&refused["draft"]), ["VB010", "VS010"]);
     }
 
-    /// N04: 1601C Schedule I is one table of its three printed rows, and
-    /// Previous Month/s (which the probe left unbound) saves.
+    /// N04: 1601C Schedule I shows the three printed rows plus this version's
+    /// runtime rows through 12; row 13 remains only to carry the cap refusal.
     #[test]
     fn rows_1601c_schedule_i_table_saves() {
         setup();
@@ -11095,7 +11289,7 @@ mod tests {
             .iter()
             .find(|it| it["keys"][0][0] == "frm1601c:sched1:txtMonthYear0")
             .expect("Schedule I table");
-        assert_eq!(table["rows"], 3);
+        assert_eq!(table["rows"], 13);
         assert_eq!(table["cols"][0]["l"], "1 Previous Month/s (MM/YYYY)");
         assert_eq!(table["cols"][4]["t"], "money");
         assert!(table["cols"][6].get("c").is_some());
@@ -11155,12 +11349,210 @@ mod tests {
         );
         assert_eq!(blank["draft"]["schedule_1"].as_array().unwrap().len(), 1);
 
-        save("1601C", &filled["draft"]);
+        let fourth = fill(
+            "1601C",
+            &blank["draft"],
+            json!({
+                "frm1601c:sched1:txtMonthYear3": "07/2026",
+                "frm1601c:sched1:txtDatePaid3": "08/10/2026",
+                "frm1601c:sched1:txtTaxPaid3": "2000",
+                "frm1601c:sched1:txtShouldTaxDue3": "2500",
+            }),
+        );
+        assert_eq!(fourth["rejected"], json!({}));
+        assert_eq!(
+            fourth["draft"]["schedule_1"][3]["previous_month"],
+            "07/2026"
+        );
+
+        let capped = fill(
+            "1601C",
+            &fourth["draft"],
+            json!({"frm1601c:sched1:txtMonthYear12": "09/2026"}),
+        );
+        assert_eq!(
+            capped["rejected"]["frm1601c:sched1:txtMonthYear12"],
+            "This schedule takes up to 12 rows in this version."
+        );
+        let huge = fill(
+            "1601C",
+            &fourth["draft"],
+            json!({"frm1601c:sched1:txtMonthYear999999999": "09/2026"}),
+        );
+        assert_eq!(
+            huge["rejected"]["frm1601c:sched1:txtMonthYear999999999"],
+            "This schedule takes up to 12 rows in this version."
+        );
+
+        save("1601C", &fourth["draft"]);
         let reopened = open("1601C", 7);
         assert_eq!(
             reopened["values"]["frm1601c:sched1:txtMonthYear0"],
             "05/2026"
         );
+        assert_eq!(
+            reopened["values"]["frm1601c:sched1:txtMonthYear3"],
+            "07/2026"
+        );
+    }
+
+    #[test]
+    fn month_year_1601c_cap_is_enforced_before_resize() {
+        setup();
+        let mut draft = open("1601C", 7)["draft"].clone();
+        let error = super::catalogs::fill_1601c_month_year(&mut draft, 1000, &json!("09/2026"))
+            .expect_err("the direct fill refuses out-of-cap rows before resizing");
+        assert_eq!(error, "This schedule takes up to 12 rows in this version.");
+        assert!(draft["schedule_1"].as_array().unwrap().len() < 1001);
+    }
+
+    /// The assistant writes the same runtime rows the page exposes, and the
+    /// computed field map carries them to the upload writers.
+    #[test]
+    fn dynamic_schedule_rows_are_assistant_writable() {
+        use bir_core::forms::agent::{self, AgentFormKind};
+        setup();
+
+        let kind = AgentFormKind::from_code("1601C").unwrap();
+        let mut draft = open("1601C", 7)["draft"].clone();
+        for (row, month) in [(3, "04/2026"), (4, "03/2026")] {
+            agent::fill(
+                kind,
+                &mut draft,
+                &format!("frm1601c:sched1:txtMonthYear{row}"),
+                &json!(month),
+                None,
+            )
+            .unwrap();
+            agent::fill(
+                kind,
+                &mut draft,
+                &format!("frm1601c:sched1:txtTaxPaid{row}"),
+                &json!("100.00"),
+                None,
+            )
+            .unwrap();
+        }
+        agent::compute(kind, &mut draft).unwrap();
+        let map = agent::field_map(kind, &draft).unwrap();
+        assert_eq!(map["frm1601c:sched1:txtMonthYear3"], "04/2026");
+        assert_eq!(map["frm1601c:sched1:txtMonthYear4"], "03/2026");
+
+        let kind = AgentFormKind::from_code("2200A").unwrap();
+        let mut draft = open("2200A", 1)["draft"].clone();
+        for row in 1..=5 {
+            for (column, value) in [
+                ("Atc", "997"),
+                ("Desc", "ASSISTANT PRODUCT"),
+                ("Bracket", "PER LITER"),
+                ("Rate", "10"),
+                ("Taxable", "440.00"),
+                ("Due", "44.00"),
+            ] {
+                agent::fill(
+                    kind,
+                    &mut draft,
+                    &format!("frm2200Av2020:txtSched1_xa_others{row}_{column}"),
+                    &json!(value),
+                    None,
+                )
+                .unwrap();
+            }
+        }
+        agent::compute(kind, &mut draft).unwrap();
+        let map = agent::field_map(kind, &draft).unwrap();
+        assert_eq!(
+            map["frm2200Av2020:txtSched1_xa_others4_Desc"],
+            "ASSISTANT PRODUCT"
+        );
+        assert_eq!(map["frm2200Av2020:txtSched1_xa_others5_Due"], "44.00");
+
+        let mut sparse = open("2200A", 1)["draft"].clone();
+        let error = agent::fill(
+            kind,
+            &mut sparse,
+            "frm2200Av2020:txtSched1_xa_others4_Atc",
+            &json!("997"),
+            None,
+        )
+        .expect_err("a new Others row needs the earlier rows complete");
+        assert_eq!(error, "ATC is required in row #1");
+
+        let mut partial = sparse.clone();
+        for (column, value, sentence) in [
+            ("Atc", "997", "Description is required in row #1"),
+            (
+                "Desc",
+                "X",
+                "Tax Bracket/Unit of Measure is required in row #1",
+            ),
+            (
+                "Bracket",
+                "PER LITER",
+                "Applicable Tax Rate is required in row #1",
+            ),
+        ] {
+            agent::fill(
+                kind,
+                &mut partial,
+                &format!("frm2200Av2020:txtSched1_xa_others1_{column}"),
+                &json!(value),
+                None,
+            )
+            .unwrap();
+            let error = agent::fill(
+                kind,
+                &mut partial,
+                "frm2200Av2020:txtSched1_xa_others4_Atc",
+                &json!("997"),
+                None,
+            )
+            .expect_err("row four still needs row one complete");
+            assert_eq!(error, sentence);
+        }
+
+        let mut invalid = open("2200A", 1)["draft"].clone();
+        invalid["others"] = json!([{"atc_digits":"99"}]);
+        assert_eq!(
+            agent::dynamic_schedule_write_refusal(
+                kind,
+                &invalid,
+                "frm2200Av2020:txtSched1_xa_others4_Atc",
+                &json!("997"),
+            ),
+            Some("Please supply valid ATC Code for row #1".to_string())
+        );
+
+        let mut row_two_positive = open("2200A", 1)["draft"].clone();
+        agent::fill(
+            kind,
+            &mut row_two_positive,
+            "frm2200Av2020:txtSched1_xa_others2_Desc",
+            &json!("ROW TWO"),
+            None,
+        )
+        .expect("a printed row stays writable while row one is incomplete");
+
+        let mut existing_row_four = row_two_positive.clone();
+        existing_row_four["others"] = json!([{}, {}, {}, {"description":"LEGACY ROW"}]);
+        agent::fill(
+            kind,
+            &mut existing_row_four,
+            "frm2200Av2020:txtSched1_xa_others4_Bracket",
+            &json!("PER LITER"),
+            None,
+        )
+        .expect("an already-started runtime row stays editable");
+
+        let error = agent::fill(
+            kind,
+            &mut sparse,
+            "frm2200Av2020:txtSched1_xa_others13_Atc",
+            &json!("997"),
+            None,
+        )
+        .expect_err("row thirteen is past this version's cap");
+        assert_eq!(error, "This schedule takes up to 12 rows in this version.");
     }
 
     /// N04: 2200P rows added past the 27 official ones save. The page
@@ -12683,9 +13075,9 @@ mod tests {
         assert_eq!(no["draft"]["schedule1"], json!([]));
         assert_eq!(
             no["removes"]["message"],
-            "Changing item 13 to No removes the 1 Schedule 1 row you typed. Continue?"
+            "Warning: pressing OK will clear all values in Schedule 1."
         );
-        assert_eq!(no["removes"]["done"], "Removed 1 row");
+        assert_eq!(no["removes"]["done"], "Cleared all values in Schedule 1");
         // With nothing typed, No asks nothing.
         let untyped = fill(
             "1601FQ",
@@ -13140,7 +13532,7 @@ mod tests {
                 json!({"frm1601FQ:TaxWithheld_2": "true", "frm1601FQ:TaxWithheld_1": "false"}),
                 &based["draft"]
             ),
-            "Changing item 4 to No removes the 1 Part II ATC row you typed. Continue?"
+            "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II."
         );
         assert_eq!(
             message(
@@ -13165,6 +13557,14 @@ mod tests {
                 &answered["draft"]
             ),
             Value::Null
+        );
+        assert_eq!(
+            message(
+                json!({"frm1601FQ:TaxWithheld_2": "true", "frm1601FQ:TaxWithheld_1": "false"}),
+                &answered["draft"]
+            ),
+            Value::Null,
+            "Item 4 No asks only when Part II has rows"
         );
         let eq = open("1601EQ", 3);
         let eq = fill(
@@ -13208,7 +13608,71 @@ mod tests {
         );
         assert_eq!(
             batch["removes"]["message"],
-            "Changing item 4 to No removes the 1 Part II ATC row you typed. Continue?"
+            "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II."
+        );
+    }
+
+    #[test]
+    fn fq_item_4_no_asks_the_official_sentence_and_leaves_schedule_1() {
+        setup();
+        let answered = fill(
+            "1601FQ",
+            &open("1601FQ", 3)["draft"],
+            json!({"frm1601FQ:TaxWithheld_1": "true", "frm1601FQ:CatAgent_P": "true", "frm1601FQ:SpecialTax_1": "true"}),
+        );
+        let chosen = fill(
+            "1601FQ",
+            &answered["draft"],
+            json!({"frm1601FQ:txtAtcCode1": "catalog:0", "frm1601FQ:txtTaxBase1": "1000", "txtAmtIncomePay0": "42", "txtRate0": "10"}),
+        );
+        assert_eq!(chosen["rejected"], json!({}), "{chosen}");
+        let saved = save("1601FQ", &chosen["draft"]);
+        let id = stored_id(&saved);
+
+        // An imported/unanswered draft can hold rows its current answers did
+        // not type. Exercise that shape directly in the stored bytes.
+        let mut imported: Value = serde_json::from_str(&raw_row(id).1).unwrap();
+        imported["any_tax_withheld"] = Value::Null;
+        raw_exec(
+            "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+            &[&serde_json::to_string(&imported).unwrap(), &id.to_string()],
+        );
+        let folder = tempfile::tempdir().unwrap();
+        let archive = folder.path().join("profile.zip");
+        with_database(|db| {
+            bir_core::export::export_profile_data(db, TIN, &archive, None)
+                .map_err(|error| host_error(error.to_string()))
+        })
+        .unwrap();
+        setup();
+        with_database(|db| {
+            bir_core::import::import_profile_data(db, &archive)
+                .map_err(|error| host_error(error.to_string()))
+        })
+        .unwrap();
+        let opened = open("1601FQ", 3);
+        assert_eq!(opened["draft"]["any_tax_withheld"], Value::Null);
+        assert_eq!(opened["draft"]["schedule"].as_array().unwrap().len(), 1);
+
+        let closed = fill(
+            "1601FQ",
+            &opened["draft"],
+            json!({"frm1601FQ:TaxWithheld_2": "true", "frm1601FQ:TaxWithheld_1": "false"}),
+        );
+        assert_eq!(
+            closed["removes"]["message"],
+            "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II."
+        );
+        assert_eq!(closed["draft"]["schedule"], json!([]), "ATCs untick");
+        assert_eq!(
+            closed["draft"]["schedule1"][0]["income_payment"], 42.0,
+            "Schedule 1 is untouched"
+        );
+        save("1601FQ", &closed["draft"]);
+        assert_eq!(
+            open("1601FQ", 3)["notes"],
+            json!([]),
+            "the ask-first prompt is the one announcement"
         );
     }
 
@@ -20436,7 +20900,9 @@ mod tests {
                 // computed current-year row (40).
                 ("1701", 130),
                 ("1701A", 17),
-                ("1701MS", 52),
+                // Plus 1 fewer at this head: Part V Item 6 column A is a
+                // true lock while shut, not merely a faded probe-cleared box.
+                ("1701MS", 51),
                 // 8 for 1706 (PR 9): items 8 and 9, item 11's list,
                 // Schedule 2's specification and item 18's two boxes.
                 ("1706", 8),
