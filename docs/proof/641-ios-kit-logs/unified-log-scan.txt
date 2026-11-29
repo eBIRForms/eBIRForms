@@ -1,0 +1,18 @@
+scan of process == "nsh-ios-host" unified-log capture
+process capture bytes: 5830014
+process capture lines: 25833
+raw '123-456-789-000': 0 line(s)
+raw '123-456-789': 0 line(s)
+raw '1234567890000': 0 line(s)
+raw '123456789': 0 line(s)
+raw 'INVENTED NAME PR727': 0 line(s)
+raw '1 INVENTED STREET PR727': 0 line(s)
+marked '***-***-789-000': 2 subsystem excerpt line(s)
+2026-11-29 09:35:00.682 Df nsh-ios-host[52536:98f4a] [com.longbridge.nsh.host:nsh_ios_host] WARN unknown argument proof-***-***-789-000-POSITIVE-HYPHEN
+2026-11-29 09:35:00.683 Df nsh-ios-host[52536:98f4a] [com.longbridge.nsh.host:nsh_ios_host] WARN unknown argument proof-***-***-789-0000-POSITIVE-COMPACT
+marked '***-***-789-0000': 1 subsystem excerpt line(s)
+2026-11-29 09:35:00.683 Df nsh-ios-host[52536:98f4a] [com.longbridge.nsh.host:nsh_ios_host] WARN unknown argument proof-***-***-789-0000-POSITIVE-COMPACT
+marked 'POSITIVE-HYPHEN': 1 subsystem excerpt line(s)
+2026-11-29 09:35:00.682 Df nsh-ios-host[52536:98f4a] [com.longbridge.nsh.host:nsh_ios_host] WARN unknown argument proof-***-***-789-000-POSITIVE-HYPHEN
+marked 'POSITIVE-COMPACT': 1 subsystem excerpt line(s)
+2026-11-29 09:35:00.683 Df nsh-ios-host[52536:98f4a] [com.longbridge.nsh.host:nsh_ios_host] WARN unknown argument proof-***-***-789-0000-POSITIVE-COMPACT

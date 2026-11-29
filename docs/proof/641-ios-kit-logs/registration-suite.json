@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "PR727 iOS logging proof: first-run registration with invented values typed through gpui-agent.",
+ "params": {
+  "tin": "123-456-789-000",
+  "name": "INVENTED NAME PR727",
+  "address": "1 INVENTED STREET PR727",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none"
+ },
+ "recipes": [
+  {
+   "name": "sign-up",
+   "phone": "/Users/devin/machine-proof/pr727-sign-up-phone-type.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "after": "s1"
+    }
+   }
+  }
+ ]
+}

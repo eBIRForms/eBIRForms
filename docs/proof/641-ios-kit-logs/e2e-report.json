@@ -1,0 +1,40 @@
+{
+ "suite": "pr727-registration-suite",
+ "target": "ios",
+ "started": "20261129-093243",
+ "out": "/Users/devin/machine-proof/pr727-e2e-run14",
+ "cli_version": "0.5.0",
+ "app_commit": "a9d1fb1b",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 28075,
+   "note": null,
+   "file": "/Users/devin/machine-proof/pr727-sign-up-phone-type.json",
+   "video": "/Users/devin/machine-proof/pr727-e2e-run14/01-sign-up/recording.mp4"
+  }
+ ]
+}

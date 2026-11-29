@@ -1,0 +1,3 @@
+Timestamp               Ty Process[PID:TID]
+2026-11-29 09:35:00.682 Df nsh-ios-host[52536:98f4a] [com.longbridge.nsh.host:nsh_ios_host] WARN unknown argument proof-***-***-789-000-POSITIVE-HYPHEN
+2026-11-29 09:35:00.683 Df nsh-ios-host[52536:98f4a] [com.longbridge.nsh.host:nsh_ios_host] WARN unknown argument proof-***-***-789-0000-POSITIVE-COMPACT
