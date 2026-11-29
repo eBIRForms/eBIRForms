@@ -5,6 +5,7 @@ import type { InputRef } from "nsh";
 import { mount, signal, View } from "nsh";
 import { AppButton } from "./buttons";
 import { IntInput, MoneyInput, PercentInput, TextField, TinInput } from "./fields";
+import type { AmountLeaveOutcome, AmountLeaveRegistration } from "./fields";
 import { Text } from "./text";
 
 function App() {
@@ -33,11 +34,14 @@ function App() {
   const comma = signal("none");
   const commaCount = signal(0);
   const outside = signal("none");
+  const outcomeValue = signal("100");
+  const outcomeResult = signal("none");
   const showCb = signal(true);
   let twoRef: InputRef | undefined;
+  let outcomeRegistration: AmountLeaveRegistration | undefined;
   // Cb's leave-now (leaveRef), which its Return key's press asks for here (before the blur Return brings), as the form page's flush
   // before quit asks for it; and what Cb had reported right after it, in that same turn.
-  let cbLeave: (() => void) | undefined;
+  let cbLeave: (() => AmountLeaveOutcome) | undefined;
   const cbAtReturn = signal("none");
   const armHeld = signal(false);
   const refill = signal("1250");
@@ -73,6 +77,7 @@ function App() {
         <Text variant="cap">{`Outside: ${outside()}`}</Text>
         <Text variant="cap">{`Cb at Return: ${cbAtReturn()}`}</Text>
         <Text variant="cap">{`Cb shown: ${showCb()}`}</Text>
+        <Text variant="cap">{`Outcome: ${outcomeResult()}`}</Text>
       </View>
       <View class="flex-row flex-wrap gap-2">
       <TextField width={100} label="Other" value={other()} onChange={(v) => other.set(v)} testID="m-other" />
@@ -140,7 +145,7 @@ function App() {
             invalidCount.update((n) => n + 1);
             invalid.set(`${typed}|${kept}`);
           }}
-          leaveRef={(leave) => (cbLeave = leave)}
+          leaveRef={(registration) => (cbLeave = registration.leave ?? undefined)}
           onKeyPress={(e) => {
             if (e.key !== "Enter") return;
             cbLeave?.();
@@ -170,6 +175,21 @@ function App() {
           }
         }}
         testID="m-refill"
+      />
+      <MoneyInput
+        width={100}
+        label="Outcome"
+        value={outcomeValue()}
+        onChange={(v) => outcomeValue.set(v)}
+        amountStored={() => false}
+        refused={() => true}
+        leaveRef={(registration) => (outcomeRegistration = registration)}
+        onKeyPress={(e) => {
+          if (e.key !== "Enter") return;
+          const leave = outcomeRegistration?.leave;
+          outcomeResult.set(leave ? JSON.stringify(leave()) : "missing");
+        }}
+        testID="m-outcome"
       />
       <MoneyInput
         width={100}

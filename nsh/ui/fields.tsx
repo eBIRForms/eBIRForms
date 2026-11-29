@@ -172,6 +172,30 @@ export function TextField(props: TextFieldProps) {
 
 // ---------------------------------------------------------------- masked fields
 
+/** What a forced amount-box leave did, answered in the same turn. `blank` and `unstored` are facts only; the caller owns what they mean. */
+export interface AmountLeaveOutcome {
+  /** false when the box no longer has an edit session to leave; then the other fields carry no reading. */
+  ran: boolean;
+  /** The control-local text exactly as the box held it when it left. */
+  text: string;
+  /** The value the leave reported; empty when unreadable text reported none. */
+  value: string;
+  blank: boolean;
+  /** The caller says no row/content stores this amount yet. */
+  unstored: boolean;
+  /** The caller says the box's last host answer was a refusal. */
+  refused: boolean;
+  /** blank + unstored + refused, exposed together so the session need not infer it from later text. */
+  unstoredRefusedBlank: boolean;
+}
+
+/** One control instance's leaver. `leave: null` unregisters only when `owner` is the instance that registered it. */
+export type AmountLeaveRegistration =
+  | { owner: object; leave: () => AmountLeaveOutcome }
+  | { owner: object; leave: null };
+
+const noLeaveOutcome = (): AmountLeaveOutcome => ({ ran: false, text: "", value: "", blank: false, unstored: false, refused: false, unstoredRefusedBlank: false });
+
 /** What the masked fields share with TextField (the value and its events are theirs). `inputRef` gives the box's InputRef (focus(), setSelection()). */
 export type MaskedFieldProps = Omit<TextFieldProps, "value" | "onChange" | "keyboardType" | "masked" | "maxLength"> & {
   /** Test hook: each text or caret operation this field sends to its native box. */
@@ -180,12 +204,14 @@ export type MaskedFieldProps = Omit<TextFieldProps, "value" | "onChange" | "keyb
   onLeftUnreadable?: (typed: string, kept: string) => void;
   /** Whether a zero fallback amount was already stored content (a schedule row that exists), rather than only the host's zero answer to this invalid edit's rollback. */
   amountStored?: () => boolean;
+  /** Whether the box's last host answer was a refusal. A fact the caller owns; the control only copies it into a leave outcome. */
+  refused?: () => boolean;
   /** Money text was left with one comma the filer typed, read as its decimal point ("1500,50" as 1,500.50): what was typed, and what the box shows. */
   onCommaRead?: (typed: string, shown: string) => void;
   /** Money text the filer typed during this focus came to the amount the box showed, and a value set from outside meanwhile won on leaving: what was typed, and what the box shows now. */
   onOutsideKept?: (typed: string, shown: string) => void;
-  /** Receives how to leave the box at once, in this turn, as unmount does (no write to the native box): a page that saves before quit or navigation. */
-  leaveRef?: (leave: () => void) => void;
+  /** Receives this instance's synchronous leaver (no write to the native box): a page that saves before quit or navigation. */
+  leaveRef?: (registration: AmountLeaveRegistration) => void;
 };
 
 interface MaskedProps {
@@ -261,17 +287,6 @@ export function isRecomputeCollapse(selection: TextSelection, length: number, si
  * the whole text after focus has landed. Besides that deliberate selection write, Windows and Linux have exactly one more: the narrowly
  * guarded recompute-collapse repair below. No other caret or text is written while the box has the keys.
  */
-/** The plain numeric string of an amount: no separators or padding zeros, so 1,250,000.50 reports as 1250000.5. */
-function plainAmount(value: string): string {
-  const parts = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-  if (!parts) return value;
-  const digits = `${parts[2]}${parts[3] ?? ""}`;
-  if (!/[1-9]/.test(digits)) return "0";
-  const int = parts[2].replace(/^0+(?=\d)/, "");
-  const frac = (parts[3] ?? "").replace(/0+$/, "");
-  return `${parts[1]}${int}${frac ? `.${frac}` : ""}`;
-}
-
 function MaskedField(props: MaskedProps) {
   let input: InputRef | undefined;
   const focused = signal(false);
@@ -308,9 +323,9 @@ function MaskedField(props: MaskedProps) {
   const leftUnreadable = signal<string | null>(null);
   // The value held outside when this focus began: an unreadable edit rolls the report back to it once.
   let focusValue = props.value ?? "";
-  // The visible text when this focus began, as a value: what an edit is compared with. A refusal can leave
+  // The visible text when this focus began: what an edit is compared with. A refusal can leave
   // the box showing the filer's text while the outside value is still blank, so the two are not always one.
-  let focusTextValue = "";
+  let focusText = "";
   // F6 (Windows and Linux): an outside write into the unfocused box, followed closely by keyboard focus, can collapse select-all.
   let outsideWriteAt = 0;
   let armWindowsReselect = false;
@@ -381,7 +396,7 @@ function MaskedField(props: MaskedProps) {
       lastReportEmpty = false;
       outsideAfterEmpty = false;
       commaState = initialCommaState(prev);
-      focusTextValue = commaValueOf(prev, true);
+      focusText = prev;
       props.field.onFocus?.();
     }
     typedThisFocus = true;
@@ -395,10 +410,10 @@ function MaskedField(props: MaskedProps) {
       // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
       text.set(raw);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
-      const value = commaValueOf(raw, false);
       // A key and its Backspace are no edit: the exact text the focus began with still wins on leaving. Numeric
       // equality is not enough: retyping 1250000.5 over a held 1,250,000.50 is an edit the leave reports once.
-      edited = value !== focusTextValue;
+      // Compare text, not its focused reading: a decimal comma is not readable until the leave, but typing it is an edit.
+      edited = raw !== focusText;
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -420,11 +435,23 @@ function MaskedField(props: MaskedProps) {
   };
   // Blur and unmount are the same leave. Unmount cannot write the native box away, but the value, unreadable-note
   // callback and the box's blur callback are exactly the blur ones.
-  const finishLeave = (write: boolean) => {
+  const finishLeave = (write: boolean): AmountLeaveOutcome => {
         armWindowsReselect = false;
         windowsReselectDone = false;
         const held = text();
         const reading = held;
+        const blank = reading.trim() === "";
+        const unstored = Boolean(props.field.amountStored && !props.field.amountStored());
+        const refused = Boolean(props.field.refused?.());
+        const outcome: AmountLeaveOutcome = {
+          ran: true,
+          text: reading,
+          value: "",
+          blank,
+          unstored,
+          refused,
+          unstoredRefusedBlank: blank && unstored && refused,
+        };
         const validBlur = commaValid(reading, true);
         if (!validBlur) {
           // The return keeps the fallback amount. A newer outside value held during this focus is that fallback.
@@ -449,7 +476,11 @@ function MaskedField(props: MaskedProps) {
           const shownText = displayShown(semanticShown);
           if (write && shownText !== text()) writeText(shownText);
           const parsed = commaValueOf(semanticShown, true);
-          const value = props.noLiveFormat ? plainAmount(parsed) : parsed;
+          const typedValue = commaValueOf(reading, true);
+          // The leave reports the amount as typed when settling only formatted it (1250000.5 stays 1250000.5,
+          // decimal-comma 1500,50 reads 1500.50); when settling rounded it, the rounded amount is the report.
+          const value = filerEdited && typedValue !== "" && sameAmount(typedValue, parsed) ? typedValue : parsed;
+          outcome.value = value;
           const unstoredBlank = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
           if (filerEdited || unstoredBlank || !sameReported(value, last)) {
             report(value);
@@ -476,14 +507,20 @@ function MaskedField(props: MaskedProps) {
         programmaticFocus = false;
         programmaticFocusToken++;
         props.field.onBlur?.();
+        return outcome;
   };
+
+  const leaveOwner = {};
+  // The same leave, asked for by the page (its flush before quit or navigation, its going) while the box has the keys.
+  // The owner token makes this registration instance-owned: a disposed instance cannot unregister its replacement.
+  props.field.leaveRef?.({
+    owner: leaveOwner,
+    leave: () => (untracked(focused) ? finishLeave(false) : noLeaveOutcome()),
+  });
 
   cleanup(() => {
     if (untracked(focused)) finishLeave(false);
-  });
-  // The same leave, asked for by the page (its flush before quit or navigation, its going) while the box has the keys.
-  props.field.leaveRef?.(() => {
-    if (untracked(focused)) finishLeave(false);
+    props.field.leaveRef?.({ owner: leaveOwner, leave: null });
   });
 
   return (
@@ -577,7 +614,7 @@ function MaskedField(props: MaskedProps) {
         outsideWriteAt = 0;
         const before = untracked(text);
         commaState = initialCommaState(before);
-        focusTextValue = commaValueOf(before, true);
+        focusText = before;
         // One of exactly two deliberate selection writes in typed boxes: the page's own focus(), never platform focus.
         if (programmaticFocus) {
           const length = untracked(text).length;

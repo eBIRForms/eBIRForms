@@ -529,6 +529,22 @@ for (const size of SIZES) {
     expect(readout(app, "Comma count:")).toBe("Comma count: 1");
   });
 
+  test(`${size.name}: [comma] a decimal comma typed over a blank zero reports the typed amount, not the zero it began from`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.clear("id:m-host");
+    await app.type("id:m-host", "1500,50");
+    await app.type("id:m-other", " ");
+    expect(app.value("id:m-host")).toBe("1,500.50");
+    expect(readout(app, "Host:")).toBe("Host: 1500.50");
+  });
+
+  test(`${size.name}: [#682] an amount leave registration answers its outcome synchronously, with blank and unstored-refusal facts`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.clear("id:m-outcome");
+    await app.keyboard.press("enter");
+    expect(readout(app, "Outcome:")).toBe('Outcome: {"ran":true,"text":"","value":"","blank":true,"unstored":true,"refused":true,"unstoredRefusedBlank":true}');
+  });
+
   test(`${size.name}: a held outside value is the fallback for unreadable text`, async () => {
     const app = await open("./masked.fixture.tsx", { ...size.options, clock: {} });
     await app.press("id:m-arm-held");

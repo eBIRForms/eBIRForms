@@ -10,6 +10,7 @@
 // Shared helpers for controls (masks, date text, money text) live in nsh/ui (applyMask, formatMoney, shownDate,
 // parseTypedDate, formatMDY, DATE_ERROR ...): import them from "../../../ui", never re-implement them here.
 import type { Accessor, JSX } from "nsh";
+import type { AmountLeaveRegistration } from "../../ui/fields";
 
 // ---------------------------------------------------------------- what controls/index.tsx exports (B2)
 //
@@ -188,10 +189,12 @@ export interface FieldControlProps {
   focusRef?(focus: () => void): void;
   /** Register how to take the keyboard out of this box (Queue leaves a focused amount box first), with the Input's ref; null when the box goes away. */
   blurRef?(blur: (() => void) | null): void;
-  /** Register how an amount box leaves at once, in this turn, without writing to its native box (quit and the page going leave it first); null when the box goes away. */
-  leaveRef?(leave: (() => void) | null): void;
+  /** Register an amount-box instance's synchronous leaver (quit and the page going leave it first); `leave: null` unregisters only that owner. */
+  leaveRef?(registration: AmountLeaveRegistration): void;
   /** Whether a zero amount in this box is stored content (a schedule row that exists), rather than a host zero shown for a row nothing stores yet. */
   amountStored?(): boolean;
+  /** Whether this box's last host answer was a refusal. */
+  refused?(): boolean;
   /** An amount box was left with text that is not an amount (`typed`) and shows `kept`, the return's amount, again. The session says so under it. */
   onLeftUnreadable?(typed: string, kept: string): void;
   /** An amount box was left with one comma read as its decimal point (`typed` "1500,50", `shown` "1,500.50"). The session says so under it. */

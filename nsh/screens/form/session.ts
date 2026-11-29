@@ -36,6 +36,7 @@ import {
   type SendState,
 } from "../../bir";
 import { refreshTins, tinKeyParts } from "../taxpayer/tins";
+import type { AmountLeaveOutcome, AmountLeaveRegistration } from "../../ui/fields";
 import { errorText } from "../../lib/errors";
 import { cancelQueueMessage } from "../../lib/queue_message";
 import { statusWord } from "../../lib/statusWord";
@@ -915,25 +916,35 @@ export class FormSession {
   }
   private blurers = new Map<string, () => void>();
 
-  /** How amount box k leaves at once, in this turn, without writing to its native box (F1: flushNow and dispose leave it first). */
-  registerLeave(k: string, leave: (() => void) | null) {
-    if (leave) this.leavers.set(k, leave);
-    else this.leavers.delete(k);
+  /** Register amount box k's instance-owned synchronous leaver; a null leaver unregisters only its own control instance. */
+  registerLeave(k: string, registration: AmountLeaveRegistration) {
+    const current = this.leavers.get(k);
+    if (registration.leave) this.leavers.set(k, registration);
+    else if (current?.owner === registration.owner) this.leavers.delete(k);
   }
-  private leavers = new Map<string, () => void>();
+  private leavers = new Map<string, { owner: object; leave: () => AmountLeaveOutcome }>();
+  private amountLeaveOutcomes = new Map<string, AmountLeaveOutcome>();
+
+  /** The outcome of k's latest forced amount leave, including its control-local blank/unstored facts. */
+  amountLeaveOutcomeOf(k: string): AmountLeaveOutcome | undefined {
+    return this.amountLeaveOutcomes.get(k);
+  }
 
   /**
    * F1: the focused amount box leaves now. flushNow (before quit or navigation) and dispose save in the same turn, where a blur would
    * come too late: a decimal-comma text ("1500,50") reads only on leaving, so the save would store the older amount the box last reported.
    */
-  private leaveFocusedNow(blur = false) {
+  private leaveFocusedNow(blur = false): AmountLeaveOutcome | undefined {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
-    if (!held || (kind !== "money" && kind !== "num")) return;
-    this.leavers.get(held)?.();
+    if (!held || (kind !== "money" && kind !== "num")) return undefined;
+    const outcome = this.leavers.get(held)?.leave();
+    if (outcome?.ran) this.amountLeaveOutcomes.set(held, outcome);
+    else this.amountLeaveOutcomes.delete(held);
     // F1-1: a page that stays after the flush (a refused save, a navigation the frame did not take) must not leave the keys in a box
     // the session and the box both count as left: the box is blurred too. Its blur is the same leave, already run: it adds nothing.
     if (blur) this.blurers.get(held)?.();
+    return outcome;
   }
   /** Queue, a Delete row, Print or Save is waiting for a focused amount box to let go. */
   private settling = false;
@@ -1011,7 +1022,10 @@ export class FormSession {
   settleClose(then: () => void): boolean {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
-    if (held && (kind === "money" || kind === "num")) this.leaveFocusedNow(true);
+    const outcome = held && (kind === "money" || kind === "num") ? this.leaveFocusedNow(true) : undefined;
+    // A registered instance that no longer owns the focused edit session answers ran:false. That is not evidence the close may
+    // judge: keep it open rather than inheriting a stale owner's reading.
+    if (outcome && !outcome.ran) return true;
     // The press that asked for the close may already have blurred the box: its write is staged but the host's
     // answer is not back, so the judge always waits for the quiet moment — an immediate answer when nothing is in flight.
     const token = this.token;

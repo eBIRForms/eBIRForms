@@ -1482,6 +1482,25 @@ for (const [period, door, name] of [[4, "screen_form_save", "Save"], [2, "screen
   });
 }
 
+test("[#682] amount leaver registration is instance-owned: an old owner's unregister cannot delete the current owner", async () => {
+  const s = await opened(at("2551Q", 2023, 1));
+  const key = "frm2551Qv2018:txt15";
+  const olderOwner = {};
+  const newerOwner = {};
+  const outcome = { ran: false, text: "", value: "", blank: false, unstored: false, refused: false, unstoredRefusedBlank: false };
+  const newer = { owner: newerOwner, leave: () => outcome };
+  try {
+    s.registerLeave(key, { owner: olderOwner, leave: () => outcome });
+    s.registerLeave(key, newer);
+    s.registerLeave(key, { owner: olderOwner, leave: null });
+    expect((s as any).leavers.get(key)).toBe(newer);
+    s.registerLeave(key, { owner: newerOwner, leave: null });
+    expect((s as any).leavers.has(key)).toBe(false);
+  } finally {
+    s.dispose();
+  }
+});
+
 /**
  * A money box with the keys whose blur never reaches the session in time (quit, the page going), as fields.tsx's MaskedField with its
  * leaveRef: it reported `live` while typed and reads `reads` only on leaving ("1500,50" reads 1,500.50), which its leave reports.
@@ -1490,11 +1509,15 @@ function leavingBox(s: FormSession, k: string, live: string, reads: string) {
   let focused = true;
   let blurred = 0;
   s.registerBlur(k, () => void blurred++);
-  s.registerLeave(k, () => {
-    if (!focused) return;
-    focused = false;
-    s.edit(k, reads);
-    s.blur(k);
+  s.registerLeave(k, {
+    owner: {},
+    leave: () => {
+      if (!focused) return { ran: false, text: "", value: "", blank: false, unstored: false, refused: false, unstoredRefusedBlank: false };
+      focused = false;
+      s.edit(k, reads);
+      s.blur(k);
+      return { ran: true, text: reads, value: reads, blank: reads.trim() === "", unstored: false, refused: false, unstoredRefusedBlank: false };
+    },
   });
   s.focus(k);
   s.edit(k, live);
@@ -1514,6 +1537,9 @@ for (const how of ["flushNow", "dispose"] as const) {
       if (how === "flushNow") expect(await s.flushNow()).toBe(true);
       else s.dispose();
       expect(saves.seen[saves.seen.length - 1]).toBe("1,500.50");
+      expect(s.amountLeaveOutcomeOf(key)?.text).toBe("1500.50");
+      expect(s.amountLeaveOutcomeOf(key)?.value).toBe("1500.50");
+      expect(s.amountLeaveOutcomeOf(key)?.unstoredRefusedBlank).toBe(false);
       // [F1-1] flushNow also takes the keys out of the box (the page may stay); the page going needs no blur.
       expect(box.blurred()).toBe(how === "flushNow" ? 1 : 0);
       s.dispose();

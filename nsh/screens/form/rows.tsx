@@ -40,7 +40,8 @@ export function fieldProps(s: FormSession, f: SchemaField, narrow: Accessor<bool
     onBlur: () => s.blur(f.k),
     focusRef: (focus) => s.registerFocus(f.k, focus),
     blurRef: (blur) => s.registerBlur(f.k, blur),
-    leaveRef: (leave) => s.registerLeave(f.k, leave),
+    leaveRef: (registration) => s.registerLeave(f.k, registration),
+    refused: () => Boolean(s.refusalOf(f.k)),
     onLeftUnreadable: (typed, kept) => s.leftUnreadable(f.k, typed, kept),
     onCommaRead: (typed, shown) => s.commaRead(f.k, typed, shown),
     onOutsideKept: (typed, shown) => s.outsideKept(f.k, typed, shown),
@@ -192,6 +193,9 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
         });
         return;
       }
+      // Opening a row directly is newer intent than a close still settling from the way out before it: without
+      // superseding that generation its late answer can close the drawer the filer just reopened.
+      if (r !== null) closeGeneration++;
       if (r === null) s.touch(id);
       openRow.set(r);
     },
