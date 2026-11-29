@@ -142,11 +142,16 @@ pub const LOCKED: &str = "The app is locked. Sign in on the computer first, then
 pub const TAXPAYER_SESSION_REFUSED: &str = "A taxpayer is signed in on this computer. The assistant cannot work in a taxpayer's session: sign out, or sign in as the owner or the help desk admin, then ask again.";
 
 /// Why the agent's requests are refused now, or `Ok`: the app is locked, or a taxpayer is signed in. The lock is said first.
-pub fn admission(locked: bool, taxpayer_session: bool) -> Result<(), String> {
+pub fn admission(
+    locked: bool,
+    taxpayer_session: bool,
+) -> Result<(), bir_app_api::agent::HostLock> {
     if locked {
-        Err(LOCKED.to_owned())
+        Err(bir_app_api::agent::HostLock::Locked(LOCKED.to_owned()))
     } else if taxpayer_session {
-        Err(TAXPAYER_SESSION_REFUSED.to_owned())
+        Err(bir_app_api::agent::HostLock::TaxpayerSession(
+            TAXPAYER_SESSION_REFUSED.to_owned(),
+        ))
     } else {
         Ok(())
     }
@@ -154,7 +159,7 @@ pub fn admission(locked: bool, taxpayer_session: bool) -> Result<(), String> {
 
 /// `admission` for what the engine thread knows now.
 #[cfg(feature = "agent")]
-fn admission_now() -> Result<(), String> {
+fn admission_now() -> Result<(), bir_app_api::agent::HostLock> {
     let access = ACCESS.with(Cell::get);
     admission(access.locked, access.taxpayer_session)
 }
@@ -539,9 +544,20 @@ mod tests {
 
     #[test]
     fn the_lock_refuses_first_then_a_taxpayer_session_and_an_open_frame_is_admitted() {
-        assert_eq!(admission(true, false), Err(LOCKED.to_owned()));
-        assert_eq!(admission(true, true), Err(LOCKED.to_owned()), "the lock is said first");
-        assert_eq!(admission(false, true), Err(TAXPAYER_SESSION_REFUSED.to_owned()));
+        use bir_app_api::agent::HostLock;
+        assert_eq!(
+            admission(true, false),
+            Err(HostLock::Locked(LOCKED.to_owned()))
+        );
+        assert_eq!(
+            admission(true, true),
+            Err(HostLock::Locked(LOCKED.to_owned())),
+            "the lock is said first"
+        );
+        assert_eq!(
+            admission(false, true),
+            Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned()))
+        );
         assert_eq!(admission(false, false), Ok(()));
     }
 

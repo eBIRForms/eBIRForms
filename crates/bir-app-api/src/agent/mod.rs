@@ -208,8 +208,8 @@ pub fn say(line: &str) {
     let _ = writeln!(std::io::stderr(), "{line}");
 }
 
-/// While the account gate is locked, answer everything but the handshake and the redacted launch-guard probe with
-/// the sign-in error. Those two do no host work. `Some` is the batch to run.
+/// While the account gate is locked, answer everything but the redacted launch-guard probe with
+/// the sign-in error. The probe does no host work. `Some` is the batch to run.
 pub fn admit(batch: Vec<MailboxRequest>) -> Option<Vec<MailboxRequest>> {
     if let Err(error) = crate::account_gate::ensure_unlocked() {
         let message = error.to_string();
@@ -222,11 +222,12 @@ pub fn admit(batch: Vec<MailboxRequest>) -> Option<Vec<MailboxRequest>> {
     Some(batch)
 }
 
-/// The requests that are safe while every account and host lock is up: the handshake, and the launch guard's
-/// redacted names/presence probe. Neither opens the database, reads a profile nor queues a UI action.
+/// The one request that is safe while every account and host lock is up: the launch guard's redacted
+/// names/presence probe. It opens no database, reads no profile and queues no UI action. The handshake is
+/// NOT let in: while the app is locked or a taxpayer is signed in, the listener answers nothing but the
+/// refusal sentence (the NSH listener's guarantee, nsh/tests/agent.rs).
 fn dataless_while_locked(op: &gpui_agent::protocol::Op) -> bool {
     match op {
-        gpui_agent::protocol::Op::Hello => true,
         gpui_agent::protocol::Op::Invoke { name, .. } => name == "app.env_guard",
         _ => false,
     }
@@ -266,15 +267,38 @@ pub fn drain(
     drain_gated(mailbox, session, tree, || Ok(()))
 }
 
+/// The host's own refusal of a waiting batch, as its gate reports it. The
+/// sign-in lock still answers the redacted launch-guard probe — it does no
+/// host work and touches no data, and a launch's guard must be checkable
+/// before anyone has signed in. A taxpayer's session answers nothing at
+/// all: the probe is metadata about the launch the owner asked for, not a
+/// taxpayer's, and the taxpayer never asked for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostLock {
+    /// The sign-in lock is up, with its refusal sentence.
+    Locked(String),
+    /// A taxpayer is signed in, with its refusal sentence.
+    TaxpayerSession(String),
+}
+
+impl HostLock {
+    /// The refusal sentence either kind carries.
+    pub fn message(&self) -> &str {
+        match self {
+            HostLock::Locked(message) | HostLock::TaxpayerSession(message) => message,
+        }
+    }
+}
+
 /// [`drain`] for a host that has a say of its own, after the account gate: `gate` is asked once per waiting batch and an
-/// `Err` answers every request of it with that sentence except the handshake and the redacted launch-guard probe, which do no
-/// host work (the NSH app refuses while its sign-in lock is up or a taxpayer is signed in; the old shell has no such state and
-/// calls [`drain`]).
+/// `Err` answers requests with its sentence — under the sign-in lock every request but the redacted launch-guard probe
+/// (which does no host work), under a taxpayer's session every request at all (the NSH app refuses while its sign-in lock is
+/// up or a taxpayer is signed in; the old shell has no such state and calls [`drain`]).
 pub fn drain_gated(
     mailbox: &AgentMailbox,
     session: &std::cell::RefCell<Session>,
     tree: impl FnOnce() -> UiTree,
-    gate: impl FnOnce() -> Result<(), String>,
+    gate: impl FnOnce() -> Result<(), HostLock>,
 ) -> bool {
     let batch = mailbox.take();
     if batch.is_empty() {
@@ -287,15 +311,24 @@ pub fn drain_gated(
     let Some(mut batch) = admit(batch) else {
         return false;
     };
-    if let Err(message) = gate() {
-        let (allowed, refused): (Vec<_>, Vec<_>) = batch
-            .into_iter()
-            .partition(|posted| dataless_while_locked(&posted.request.op));
-        refuse(refused, &message);
-        if allowed.is_empty() {
-            return false;
+    if let Err(lock) = gate() {
+        let message = lock.message().to_owned();
+        match lock {
+            HostLock::Locked(_) => {
+                let (allowed, refused): (Vec<_>, Vec<_>) = batch
+                    .into_iter()
+                    .partition(|posted| dataless_while_locked(&posted.request.op));
+                refuse(refused, &message);
+                if allowed.is_empty() {
+                    return false;
+                }
+                batch = allowed;
+            }
+            HostLock::TaxpayerSession(_) => {
+                refuse(batch, &message);
+                return false;
+            }
         }
-        batch = allowed;
     }
     let host_work = batch
         .iter()
@@ -581,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_account_admits_only_the_handshake_and_redacted_env_guard() {
+    fn a_locked_account_admits_only_the_redacted_env_guard() {
         use std::time::Duration;
 
         use gpui_agent::protocol::{Op, Request};
@@ -603,21 +636,20 @@ mod tests {
             },
         ));
         let admitted = crate::account_gate::force_locked(|| admit(mailbox.take())).unwrap();
-        assert_eq!(admitted.len(), 2);
-        assert!(matches!(admitted[0].request.op, Op::Hello));
+        assert_eq!(admitted.len(), 1);
         assert!(matches!(
-            &admitted[1].request.op,
+            &admitted[0].request.op,
             Op::Invoke { name, .. } if name == "app.env_guard"
         ));
-        let response = invoke.recv_timeout(Duration::from_millis(200)).unwrap();
-        assert!(!response.ok);
-        assert_eq!(
-            response.error.as_deref(),
-            Some(crate::account_gate::LOCKED_MESSAGE)
-        );
-        for pending in [hello, guard] {
-            assert!(pending.recv_timeout(Duration::from_millis(20)).is_err());
+        for (request, pending) in [(invoke, "profile.list"), (hello, "the handshake")] {
+            let response = request.recv_timeout(Duration::from_millis(200)).unwrap();
+            assert!(!response.ok, "{pending} was let in while locked");
+            assert_eq!(
+                response.error.as_deref(),
+                Some(crate::account_gate::LOCKED_MESSAGE)
+            );
         }
+        assert!(guard.recv_timeout(Duration::from_millis(20)).is_err());
     }
 
     #[test]
@@ -637,19 +669,31 @@ mod tests {
                 args: serde_json::json!({}),
             },
         ));
+        let guard = mailbox.push(Request::new(
+            "guard",
+            Op::Invoke {
+                name: "app.env_guard".into(),
+                args: serde_json::json!({}),
+            },
+        ));
         let session = RefCell::new(Session::new(session::UiQueue::new()));
         let quit = drain_gated(
             &mailbox,
             &session,
             || panic!("a refused batch is never given the tree"),
-            || Err("The app is locked.".to_owned()),
+            || Err(HostLock::Locked("The app is locked.".to_owned())),
         );
         assert!(!quit);
-        let response = invoke.recv_timeout(Duration::from_millis(200)).unwrap();
-        assert!(!response.ok);
-        assert_eq!(response.error.as_deref(), Some("The app is locked."));
-        let hello = hello.recv_timeout(Duration::from_millis(200)).unwrap();
-        assert!(hello.ok, "{hello:?}");
+        for pending in [invoke, hello] {
+            let response = pending.recv_timeout(Duration::from_millis(200)).unwrap();
+            assert!(!response.ok);
+            assert_eq!(response.error.as_deref(), Some("The app is locked."));
+        }
+        let probe = guard.recv_timeout(Duration::from_millis(200));
+        assert!(
+            probe.is_ok(),
+            "the probe alone is let in: the drain answers it rather than refusing"
+        );
         assert!(session.borrow().needs_db(), "no database was opened for it");
         // Nothing waiting: the gate is not even asked.
         assert!(!drain_gated(
