@@ -70,13 +70,7 @@
   },
   {
    "id": "s11",
-   "op": "scroll",
-   "target": "auth-scroll",
-   "dy": 900
-  },
-  {
-   "id": "s12",
-   "op": "click",
+   "op": "press",
    "target": "new-tp-save",
    "screenshot": true
   },
@@ -84,19 +78,19 @@
    "op": "wait_until",
    "target": "tab-home",
    "timeout_ms": 10000,
-   "id": "s13"
+   "id": "s12"
   },
   {
    "op": "click",
    "target": "tab-home",
-   "id": "s14"
+   "id": "s13"
   },
   {
    "op": "wait_until",
    "target": "home",
    "timeout_ms": 10000,
    "screenshot": true,
-   "id": "s15"
+   "id": "s14"
   },
   {
    "op": "wait_until",
@@ -104,54 +98,54 @@
    "timeout_ms": 5000,
    "exists": false,
    "screenshot": true,
-   "id": "s16"
+   "id": "s15"
   },
   {
    "op": "click",
    "target": "nb-search",
-   "id": "s17"
+   "id": "s16"
   },
   {
    "op": "wait_until",
    "target": "palette-input",
    "timeout_ms": 5000,
-   "id": "s18"
+   "id": "s17"
   },
   {
    "op": "type",
    "target": "palette-input",
    "text": "$name_a",
-   "id": "s19"
+   "id": "s18"
   },
   {
    "op": "wait_until",
    "target": "palette-empty",
    "timeout_ms": 5000,
    "screenshot": true,
-   "id": "s20"
+   "id": "s19"
   },
   {
    "op": "key",
    "target": "palette-input",
    "key": "escape",
-   "id": "s21"
+   "id": "s20"
   },
   {
    "op": "wait_until",
    "target": "palette",
    "timeout_ms": 5000,
    "exists": false,
-   "id": "s22"
+   "id": "s21"
   },
   {
    "op": "wait_until",
    "target": "home-tp-$tin_root_b",
    "timeout_ms": 5000,
    "screenshot": true,
-   "id": "s23"
+   "id": "s22"
   },
   {
-   "id": "s24",
+   "id": "s23",
    "op": "wait_until",
    "target": "toast",
    "exists": false,
@@ -160,49 +154,49 @@
   {
    "op": "click",
    "target": "nb-new",
-   "id": "s25"
+   "id": "s24"
   },
   {
    "op": "wait_until",
    "target": "new-return-2551Q",
    "timeout_ms": 5000,
-   "id": "s26"
+   "id": "s25"
   },
   {
    "op": "click",
    "target": "new-return-2551Q",
-   "id": "s27"
+   "id": "s26"
   },
   {
    "op": "click",
    "target": "new-return-open",
-   "id": "s28"
+   "id": "s27"
   },
   {
    "op": "wait_until",
    "target": "form-page",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s29"
+   "id": "s28"
   },
   {
    "op": "click",
    "target": "nb-avatar",
-   "id": "s30"
+   "id": "s29"
   },
   {
    "op": "wait_until",
    "target": "nb-menu-settings",
    "timeout_ms": 5000,
-   "id": "s31"
+   "id": "s30"
   },
   {
    "op": "click",
    "target": "nb-menu-settings",
-   "id": "s32"
+   "id": "s31"
   },
   {
-   "id": "s33",
+   "id": "s32",
    "op": "click",
    "target": "settings-nav-account"
   },
@@ -210,30 +204,30 @@
    "op": "wait_until",
    "target": "settings-account-sign-out",
    "timeout_ms": 10000,
-   "id": "s34"
+   "id": "s33"
   },
   {
    "op": "click",
    "target": "settings-account-sign-out",
-   "id": "s35"
+   "id": "s34"
   },
   {
    "op": "wait_until",
    "target": "settings-sign-out-yes",
    "timeout_ms": 5000,
-   "id": "s36"
+   "id": "s35"
   },
   {
    "op": "click",
    "target": "settings-sign-out-yes",
-   "id": "s37"
+   "id": "s36"
   },
   {
    "op": "wait_until",
    "target": "gate-start",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s38"
+   "id": "s37"
   }
  ]
 }

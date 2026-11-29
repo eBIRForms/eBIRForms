@@ -68,30 +68,24 @@
   },
   {
    "id": "s11",
-   "op": "scroll",
-   "target": "auth-scroll",
-   "dy": 900
-  },
-  {
-   "id": "s12",
-   "op": "click",
+   "op": "press",
    "target": "new-tp-save",
    "screenshot": true
   },
   {
    "op": "click",
    "target": "tab-home",
-   "id": "s13"
+   "id": "s12"
   },
   {
    "op": "wait_until",
    "target": "home-tp-$tin_root_a",
    "timeout_ms": 10000,
    "screenshot": true,
-   "id": "s14"
+   "id": "s13"
   },
   {
-   "id": "s15",
+   "id": "s14",
    "op": "wait_until",
    "target": "toast",
    "exists": false,
@@ -100,49 +94,49 @@
   {
    "op": "click",
    "target": "nb-new",
-   "id": "s16"
+   "id": "s15"
   },
   {
    "op": "wait_until",
    "target": "new-return-2551Q",
    "timeout_ms": 5000,
-   "id": "s17"
+   "id": "s16"
   },
   {
    "op": "click",
    "target": "new-return-2551Q",
-   "id": "s18"
+   "id": "s17"
   },
   {
    "op": "click",
    "target": "new-return-open",
-   "id": "s19"
+   "id": "s18"
   },
   {
    "op": "wait_until",
    "target": "form-page",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s20"
+   "id": "s19"
   },
   {
    "op": "click",
    "target": "nb-avatar",
-   "id": "s21"
+   "id": "s20"
   },
   {
    "op": "wait_until",
    "target": "nb-menu-settings",
    "timeout_ms": 5000,
-   "id": "s22"
+   "id": "s21"
   },
   {
    "op": "click",
    "target": "nb-menu-settings",
-   "id": "s23"
+   "id": "s22"
   },
   {
-   "id": "s24",
+   "id": "s23",
    "op": "click",
    "target": "settings-nav-account"
   },
@@ -150,30 +144,30 @@
    "op": "wait_until",
    "target": "settings-account-sign-out",
    "timeout_ms": 10000,
-   "id": "s25"
+   "id": "s24"
   },
   {
    "op": "click",
    "target": "settings-account-sign-out",
-   "id": "s26"
+   "id": "s25"
   },
   {
    "op": "wait_until",
    "target": "settings-sign-out-yes",
    "timeout_ms": 5000,
-   "id": "s27"
+   "id": "s26"
   },
   {
    "op": "click",
    "target": "settings-sign-out-yes",
-   "id": "s28"
+   "id": "s27"
   },
   {
    "op": "wait_until",
    "target": "gate-start",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s29"
+   "id": "s28"
   }
  ]
 }
