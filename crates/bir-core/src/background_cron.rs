@@ -2884,18 +2884,33 @@ pub const SHELL_JOB_UNAVAILABLE_LOG: &str =
 /// App Store build, where `platform::run_shell_command` does not exist.
 pub const SHELL_JOBS_SUPPORTED: bool = !cfg!(feature = "mas_build");
 
-/// Another program's output is external text. Mask it one line at a time: a
-/// TIN cannot span a newline, and long captured output does not need one large
-/// normalization pass.
+/// Another program's output is external text, masked as one whole text: a
+/// labeled secret can span a newline (`password:` on one line, its value on
+/// the next), which a per-line split would re-expose. The TIN normalization
+/// copies the text, so output without any ASCII digit — where no TIN shape
+/// can match — skips the TIN passes and keeps long captures cheap.
 #[cfg(not(feature = "mas_build"))]
 fn redact_shell_output_for_log(output: &[u8]) -> String {
     let text = String::from_utf8_lossy(output);
-    text.split_inclusive('\n')
-        .map(crate::logging::redact_external_text_for_log)
-        .collect()
+    if text.bytes().any(|byte| byte.is_ascii_digit()) {
+        crate::logging::redact_external_text_for_log(&text)
+    } else {
+        crate::logging::redact_secret_text_without_tins_for_log(&text)
+    }
 }
 
-#[cfg(test)]
+/// A job whose output carries a labeled secret split across a newline: the
+/// label on one line, the value on the next. Invented value only.
+#[cfg(all(test, not(feature = "mas_build")))]
+pub(crate) fn split_secret_shell_command_for_tests() -> &'static str {
+    if cfg!(windows) {
+        "(echo password: & echo hunter2) 1>&2 & exit /b 1"
+    } else {
+        "printf 'password:\nhunter2\n' >&2; exit 1"
+    }
+}
+
+#[cfg(all(test, not(feature = "mas_build")))]
 pub(crate) fn tin_shell_command_for_tests() -> &'static str {
     if cfg!(windows) {
         "echo stdout carries tin 1234567890001 & echo stderr carries tin 1234567890002 1>&2 & exit /b 1"
@@ -3411,7 +3426,7 @@ mod tests {
 
     #[cfg(not(feature = "mas_build"))]
     #[test]
-    fn long_shell_output_is_masked_line_by_line() {
+    fn long_shell_output_is_masked_in_full() {
         let filler = "x".repeat(2048);
         let input = (0..80)
             .map(|line| format!("{filler} line {line} tin 1234567890001\n"))

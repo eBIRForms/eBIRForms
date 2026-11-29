@@ -245,6 +245,14 @@ fn panic_payload(info: &std::panic::PanicHookInfo<'_>) -> String {
 /// word "TIN"; dashed root groups are specific enough on their own. Numbers
 /// with decimals are not TINs, nor are punctuated ISO dates/times.
 pub fn redact_secrets(input: &str) -> String {
+    mask_tins(&redact_secrets_except_tins(input))
+}
+
+/// The bearer, labeled-secret, key and email masking of [`redact_secrets`]
+/// without the TIN passes. TIN shapes all carry an ASCII digit, so long
+/// external text without one cannot hold a TIN and does not need the
+/// normalizing copies.
+fn redact_secrets_except_tins(input: &str) -> String {
     let mut text = input.to_string();
     // Bearer and token shapes first. A labeled `Authorization: Bearer …`
     // would otherwise keep only the first word and leave the token behind.
@@ -269,8 +277,7 @@ pub fn redact_secrets(input: &str) -> String {
     text = labeled_hex_key()
         .replace_all(&text, "$1[redacted]")
         .into_owned();
-    let text = mask_emails(&text);
-    mask_tins(&text)
+    mask_emails(&text)
 }
 
 /// Mask a value the caller has already typed as a TIN. Unlike the generic
@@ -355,6 +362,14 @@ pub fn redact_external_text_for_log(input: &str) -> String {
     }
     out.push_str(&redacted[copied..]);
     out
+}
+
+/// The secret and email masking of [`redact_external_text_for_log`] without
+/// the TIN passes, for external text that holds no ASCII digit: no TIN shape
+/// can match there, and skipping the normalizing copies keeps long captured
+/// output cheap. Secret values do not need digits, so those passes still run.
+pub(crate) fn redact_secret_text_without_tins_for_log(input: &str) -> String {
+    redact_secrets_except_tins(input)
 }
 
 /// Redact another program's stderr bytes before they are carried in an error
@@ -1520,16 +1535,12 @@ fn demo(
         assert!(redacted.contains("***-***-789-0000"), "{redacted}");
     }
 
-    /// The paths the general masking cannot cover, because a compact
-    /// thirteen-digit run is usually a timestamp there: a database error's
-    /// own text, and another program's stderr captured for the log. Both
-    /// must reach the daily file with a TIN masked, while an ordinary app
-    /// line keeps its millisecond timestamp as it is. The cron warning is
-    /// driven by a real shell job, not a stand-in line.
+    /// A database error's own text can carry a compact thirteen-digit TIN,
+    /// which the general log masking keeps as a timestamp: it must reach the
+    /// daily file masked, while an ordinary app line keeps its millisecond
+    /// timestamp as it is.
     #[test]
-    fn external_and_database_text_mask_tins_but_app_lines_keep_timestamps() {
-        use std::sync::{Arc, Mutex};
-
+    fn database_error_text_masks_tins_but_app_lines_keep_timestamps() {
         let dir = tempfile::tempdir().unwrap();
         let options = InstallOptions {
             stdout: true,
@@ -1551,7 +1562,48 @@ fn demo(
                         target: "bir_core",
                         "database write failed: {db_error}"
                     );
+                    tracing::info!(
+                        target: "bir_core",
+                        "sync finished at 1764346821000 with 3 changes"
+                    );
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                assert!(text.contains("database write failed"), "{text}");
+                assert!(text.contains("***-***-789-0000"), "{text}");
+                assert!(!text.contains("1234567890000"), "{text}");
+                let sync_line = text
+                    .lines()
+                    .find(|line| line.contains("sync finished"))
+                    .expect("the ordinary app line");
+                assert!(sync_line.contains("1764346821000"), "{sync_line}");
+            },
+        );
+    }
 
+    /// Another program's captured output can carry a TIN written as 13 solid
+    /// digits: the job's output log and the cron failure warning must reach
+    /// the daily file with it masked. Driven by a real shell job, which the
+    /// App Store build does not run.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn shell_job_output_masks_tins_in_output_log_and_warn_line() {
+        use std::sync::{Arc, Mutex};
+
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
                     let db = crate::db::Database::open_in_memory_for_tests().expect("db");
                     let command = crate::background_cron::tin_shell_command_for_tests();
                     db.save_job(crate::db::Job {
@@ -1591,29 +1643,97 @@ fn demo(
                         }
                         assert!(failed, "the real shell job fails and records output");
                     });
-                    tracing::info!(
-                        target: "bir_core",
-                        "sync finished at 1764346821000 with 3 changes"
-                    );
                 });
                 let path = log_files::today_log_path(dir.path());
                 let text = std::fs::read_to_string(&path)
                     .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-                assert!(text.contains("database write failed"), "{text}");
                 let cron_line = text
                     .lines()
                     .find(|line| line.contains("Cron: Job 'Nightly script' failed with code"))
                     .expect("the real cron failure line");
                 assert!(cron_line.contains("***-***-789-0002"), "{cron_line}");
                 assert!(!cron_line.contains("1234567890002"), "{cron_line}");
-                assert!(text.contains("***-***-789-0000"), "{text}");
-                assert!(!text.contains("1234567890000"), "{text}");
                 assert!(!text.contains("1234567890001"), "{text}");
-                let sync_line = text
+            },
+        );
+    }
+
+    /// A labeled secret split across a newline — `password:` on one line,
+    /// the invented value `hunter2` on the next — is one match for the
+    /// labeled-secret masker only when the output is masked as a whole text.
+    /// A per-line split re-exposes the value in the job's output log and in
+    /// the cron failure warning. Driven by a real shell job.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn shell_job_secret_spanning_a_newline_is_masked() {
+        use std::sync::{Arc, Mutex};
+
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+                    let command = crate::background_cron::split_secret_shell_command_for_tests();
+                    db.save_job(crate::db::Job {
+                        id: None,
+                        name: "Split secret script".into(),
+                        job_type: "Custom".into(),
+                        cron_expr: None,
+                        command: Some(command.into()),
+                        status: "Queued".into(),
+                        retries: 0,
+                        last_run_at: None,
+                        next_run_at: None,
+                        created_at: String::new(),
+                        output_log: None,
+                    })
+                    .expect("save job");
+                    let db = Arc::new(Mutex::new(db));
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("runtime");
+                    runtime.block_on(async {
+                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        let mut output_log = None;
+                        for _ in 0..60 {
+                            output_log = db
+                                .lock()
+                                .unwrap()
+                                .list_jobs()
+                                .expect("list jobs")
+                                .iter()
+                                .find(|job| job.status == "Failed")
+                                .and_then(|job| job.output_log.clone());
+                            if output_log.is_some() {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        }
+                        let output_log =
+                            output_log.expect("the real shell job fails and records output");
+                        assert!(!output_log.contains("hunter2"), "{output_log}");
+                        assert!(output_log.contains("[redacted]"), "{output_log}");
+                    });
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                let warn_line = text
                     .lines()
-                    .find(|line| line.contains("sync finished"))
-                    .expect("the ordinary app line");
-                assert!(sync_line.contains("1764346821000"), "{sync_line}");
+                    .find(|line| line.contains("Cron: Job 'Split secret script' failed with code"))
+                    .expect("the cron failure warning");
+                assert!(!text.contains("hunter2"), "{text}");
+                assert!(warn_line.contains("stderr: password:"), "{warn_line}");
             },
         );
     }
