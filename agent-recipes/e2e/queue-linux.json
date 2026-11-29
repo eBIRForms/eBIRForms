@@ -152,6 +152,16 @@
    "text": "0"
   },
   {
+   "id": "eopte",
+   "op": "click",
+   "target": "fp-election-eight_percent"
+  },
+  {
+   "id": "eopts",
+   "op": "click",
+   "target": "fp-election-save"
+  },
+  {
    "id": "s26",
    "op": "press",
    "target": "fp-check",

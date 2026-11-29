@@ -140,6 +140,33 @@
    "text": "0"
   },
   {
+   "id": "eoptew",
+   "op": "wait_until",
+   "target": "fp-set-profile-income_tax_election",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "eoptec",
+   "op": "click",
+   "target": "fp-set-profile-income_tax_election"
+  },
+  {
+   "id": "eoptei",
+   "op": "wait_until",
+   "target": "tp-fact-income_tax_election-choice-EightPercent",
+   "timeout_ms": 8000
+  },
+  {
+   "id": "eopte",
+   "op": "click",
+   "target": "tp-fact-income_tax_election-choice-EightPercent"
+  },
+  {
+   "id": "eopts",
+   "op": "click",
+   "target": "tp-fact-income_tax_election-save"
+  },
+  {
    "id": "s25",
    "op": "click",
    "target": "fp-nav-0",
