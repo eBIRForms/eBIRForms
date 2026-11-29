@@ -1351,10 +1351,18 @@ def run(args):
         header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
         header["database"] = app_database(data, log) if header["data_plane"] else None
         # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
-        if header["data_plane"] and not args.no_launch and args.target in ("macos", "linux", "windows"):
-            _, info, _ = data.json("invoke", "app.env_guard", timeout=30)
+        # The probe is mandatory there: a launch whose guard cannot be checked at all never runs a window recipe.
+        if not args.no_launch and args.target in ("macos", "linux", "windows"):
+            if not header["data_plane"]:
+                raise SuiteError("the app's data plane never answered, so the app.env_guard probe cannot run")
+            try:
+                _, info, probe_err = data.json("invoke", "app.env_guard", timeout=30)
+            except Exception as error:
+                raise SuiteError(f"the app.env_guard probe cannot run: {error}") from error
             removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
             problems = env_guard_problems(info, removed)
+            if not isinstance(info, dict) and "app.env_guard has no env_guard report" not in problems:
+                problems.append(f"the app.env_guard probe cannot run: {probe_err or 'no answer'}")
             if problems:
                 raise SuiteError("the launched app's dotenv guard does not hold: " + "; ".join(problems))
         if args.no_launch and header["database"] != "test":

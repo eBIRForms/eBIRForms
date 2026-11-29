@@ -31,8 +31,8 @@
 #
 # Then:
 #   just mock-account &
-#   ~/BuwizNsh/nsh2404.sh nsh run --target linux
-#   emulator -avd buwiz & ~/BuwizNsh/nsh2404.sh nsh run --target android
+#   BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 ~/BuwizNsh/nsh2404.sh nsh run --target linux
+#   emulator -avd buwiz & BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 ~/BuwizNsh/nsh2404.sh nsh run --target android
 #
 set -euo pipefail
 
