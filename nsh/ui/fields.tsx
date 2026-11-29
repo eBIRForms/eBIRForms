@@ -871,7 +871,11 @@ export function DateField(props: DateFieldProps) {
     const v = props.value ?? "";
     const now = untracked(text);
     const d = parseTypedDate(now);
-    if ((d ? formatMDY(d) : now) !== v) text.set(untracked(focused) ? v : long(v));
+    // With commitOnBlur, while the box holds the keys its text stays in the box; a host write or a refusal is picked up on leave.
+    if ((d ? formatMDY(d) : now) !== v) {
+      if (!untracked(focused)) text.set(long(v));
+      else if (!props.commitOnBlur) text.set(v);
+    }
   });
   const iso = () => {
     const d = parseTypedDate(text());
@@ -950,8 +954,8 @@ export function DateField(props: DateFieldProps) {
         props.onBlur?.();
         if (props.commitOnBlur) {
           const held = props.value ?? "";
-          // The form session has answered synchronously by now: a refusal rolls the draft and its box value back,
-          // and this local copy follows that rollback even when the held value is blank.
+          // A local one-date refusal has already rolled the draft and its box value back; a later host refusal
+          // reaches the unfocused value sync above. This copy follows the synchronous rollback even when blank.
           if (typedAnswer(held) !== answer) text.set(long(held));
         }
       }}
