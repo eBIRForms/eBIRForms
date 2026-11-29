@@ -1,10 +1,9 @@
-"""nsh/agent/ios-handoff.sh: the token hand-off's time budget is seconds, not a raw loop count."""
+"""nsh/agent/ios-handoff.sh: the token hand-off's time budget is wall-clock seconds."""
 
 import os
-import shlex
+import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,46 +12,79 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "nsh/agent/ios-handoff.sh"
 
 
-@unittest.skipIf(sys.platform == "win32", "the iOS hand-off is a bash script for the Mac")
+def bash_executable():
+    if os.name == "nt":
+        roots = [os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")]
+        for root in filter(None, roots):
+            candidate = Path(root) / "Git/usr/bin/bash.exe"
+            if candidate.exists():
+                return str(candidate)
+    found = shutil.which("bash")
+    if found:
+        return found
+    raise unittest.SkipTest("bash is required to exercise the bash hand-off script")
+
+
 class IosHandoffBudgetTests(unittest.TestCase):
-    def attempts_without_container(self, pause, wait_seconds=None, fast_sleep=False):
-        """Run the hand-off with no host container and answer how many times it asked xcrun for one."""
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            bin_dir = tmp / "bin"
-            bin_dir.mkdir()
-            calls = tmp / "xcrun-calls"
-            xcrun = bin_dir / "xcrun"
-            xcrun.write_text(f"#!/bin/sh\necho call >> {shlex.quote(str(calls))}\nexit 1\n", encoding="utf-8")
-            xcrun.chmod(xcrun.stat().st_mode | stat.S_IEXEC)
-            if fast_sleep:
-                sleep = bin_dir / "sleep"
-                sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-                sleep.chmod(sleep.stat().st_mode | stat.S_IEXEC)
-            launcher = subprocess.Popen(["sleep", "30"])
+    def elapsed_without_container(self, probe_seconds, sleep_seconds, pause, wait_seconds=None):
+        """Run the hand-off with a fake clock; xcrun and sleep consume clock time without real waiting."""
+        bash = bash_executable()
+        with tempfile.TemporaryDirectory() as tmp_name:
+            tmp = Path(tmp_name)
+            shutil.copy(SCRIPT, tmp / "ios-handoff.sh")
+
+            def executable(name, text):
+                path = tmp / name
+                path.write_text(text, encoding="utf-8")
+                path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+            executable("tick", """#!/bin/sh
+now=0
+[ -f ./clock ] && now=$(cat ./clock)
+now=$((now + $1))
+printf %s "$now" > ./clock
+""")
+            executable("date", """#!/bin/sh
+if [ -f ./clock ]; then cat ./clock; else echo 0; fi
+""")
+            executable("xcrun", f"""#!/bin/sh
+sh ./tick {probe_seconds} >/dev/null
+exit 1
+""")
+            executable("sleep", f"""#!/bin/sh
+sh ./tick {sleep_seconds} >/dev/null
+exit 0
+""")
+            executable("launcher", """#!/bin/sh
+if [ -x /usr/bin/sleep ]; then /usr/bin/sleep 30; else /bin/sleep 30; fi
+""")
+
             env = {name: value for name, value in os.environ.items() if not name.startswith("NSH_AGENT_TOKEN_")}
-            env.update({"PATH": f"{bin_dir}:{os.environ['PATH']}", "GPUI_AGENT_TOKEN": "token",
-                        "NSH_AGENT_TOKEN_PAUSE": pause})
+            env.update({
+                "PATH": ".:/usr/bin:/bin",
+                "GPUI_AGENT_TOKEN": "token",
+                "NSH_AGENT_TOKEN_PAUSE": pause,
+            })
             if wait_seconds is not None:
                 env["NSH_AGENT_TOKEN_WAIT_SECONDS"] = wait_seconds
-            try:
-                result = subprocess.run(["bash", str(SCRIPT), "token", str(launcher.pid)], env=env,
-                                        text=True, capture_output=True, timeout=10)
-            finally:
-                launcher.kill()
-                launcher.wait()
+            inner = (
+                "./launcher >/dev/null 2>&1 & launcher=$!; "
+                "bash ./ios-handoff.sh token \"$launcher\"; rc=$?; "
+                "kill \"$launcher\" 2>/dev/null; exit $rc"
+            )
+            result = subprocess.run([bash, "-c", inner], cwd=tmp, env=env,
+                                    text=True, capture_output=True, timeout=10)
             self.assertNotEqual(result.returncode, 0, result.stderr)
             self.assertIn("token was not stored", result.stderr)
-            return len(calls.read_text().splitlines())
+            return int((tmp / "clock").read_text())
 
-    def test_the_default_budget_is_900_seconds(self):
-        # Three no-op sleeps of 300 seconds each are 900 seconds of budget without the test waiting for them.
-        self.assertEqual(self.attempts_without_container("300", fast_sleep=True), 3)
+    def test_the_default_budget_is_900_wall_clock_seconds(self):
+        # Each pass spends 400 probe seconds and 500 sleep seconds on the stubbed clock.
+        self.assertEqual(self.elapsed_without_container(400, 500, "0.5"), 900)
 
-    def test_tries_are_the_ceiling_of_seconds_divided_by_the_pause(self):
-        for seconds, pause, expected in (("0.025", "0.01", 3), ("0.03", "0.01", 3), ("0.031", "0.01", 4)):
-            with self.subTest(seconds=seconds, pause=pause):
-                self.assertEqual(self.attempts_without_container(pause, seconds), expected)
+    def test_probe_time_counts_toward_the_budget(self):
+        # At ten seconds the first pass ends at eleven; a loop-count budget wrongly takes a second probe.
+        self.assertEqual(self.elapsed_without_container(6, 5, "5", "10"), 11)
 
 
 if __name__ == "__main__":
