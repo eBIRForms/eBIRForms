@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "description": "Fast build-machine readiness proof: the real app boots on a fresh scratch database, draws first-run setup, and accepts one gpui-agent press. Intended for `just e2e check machine-setup` and `just e2e <target> machine-setup` on macOS, Linux, Windows, iOS, and Android; it has no send or sign-in step.",
+ "recipes": [
+  {
+   "name": "machine-ready",
+   "file": "machine-ready.wants",
+   "required": true
+  }
+ ]
+}

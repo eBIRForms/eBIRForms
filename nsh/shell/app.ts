@@ -22,6 +22,7 @@ import { DRY_RUN_WORD, isDryRun } from "../lib/statusWord";
 import { POLL, startPolls } from "../lib/poll";
 import { addRecent, bumpRecent, loadRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
+import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
@@ -78,6 +79,8 @@ export interface OpenReturnOptions {
   snapshotId?: number;
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** Parts open when the page first mounts (test/dev opens use this for a deep box). */
+  openParts?: number[];
 }
 
 const KEYS = {
@@ -831,6 +834,7 @@ export function openReturn(opts: OpenReturnOptions): void {
     snapshotId: opts.snapshotId,
     newKey: opts.newKey,
     newKeyFrom: opts.newKeyFrom,
+    openParts: opts.openParts,
   };
   navigate("form", { target }, from);
 }
@@ -987,7 +991,7 @@ function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
 /**
  * Submissions sent and confirmation emails received, newest first: the return's own status is the record. A send the worker only
  * simulated (`isDryRun`: a dry run, a practice account, a Buwiz test TIN) is a test send, not a submission: it says the host's one
- * sentence for it (`send.line`, send_state.rs `TEST_SENT_LINE`: "Test send. Nothing reached the BIR.").
+ * sentence for it (`send.line`, send_state.rs `TEST_SENT_LINE`: "Test send: not filed. Nothing reached the BIR.").
  */
 const notifications = computed<Notification[]>(() => {
   const seen = readIds();
@@ -1220,6 +1224,8 @@ function endSession(message?: string): void {
     toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
     return;
   }
+  // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
+  formUi.leaveFocused();
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
@@ -1445,6 +1451,8 @@ function lockCloud(): void {
   } catch {
     // The host already locked the process.
   }
+  // The focused amount is part of the frame the account gate hides: leave it before the gate can take the keys.
+  formUi.leaveFocused();
   batch(() => {
     for (const hook of cloudLockHooks) hook();
     gateError.set(null);
@@ -1510,7 +1518,7 @@ export const app = {
   syncAgentAccess,
   /** Why the account gate cannot open, or null. */
   gateError: readOnly(gateError),
-  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key") and "solo" while Just me types its first taxpayer. */
+  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key"); pending is "solo" while Just me types its first taxpayer, "helpdesk" until the recovery key is written down. */
   setup: readOnly(setup),
   /** First-run setup is on for this run (the shipped app). */
   firstRun: readOnly(FIRST_RUN_GATE),

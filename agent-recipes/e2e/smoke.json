@@ -78,7 +78,8 @@
    "needs_host": "an app built with the software keyboard in the gpui-agent tree",
    "may_scroll": {
     "phone": [
-     "s14"
+     "s14",
+     "s2"
     ],
     "linux": [
      "s10"

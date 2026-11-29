@@ -364,6 +364,15 @@ const EXCESS_MCIT_1702RT: &str = "1702RT Schedule IV column C (Excess MCIT over 
      normal income tax at zero, so probing saw the box echo the MCIT and bound \
      it to /schedule_4/rows/N/mcit";
 
+/// Runtime row families whose generated rows are filer-typed although the
+/// family's static corpus entry is marked computed. The official 2200A
+/// `computeOthers` never writes a dynamically added row's Due cell, and
+/// `sched1Fields` leaves it editable (`BIR-Form2200Av2020.hta` lines 7582-7589).
+const FILER_TYPED_FAMILIES: &[(&str, &str)] = &[(
+    "frm2200Av2020:txtSched1_xa_others{N>=4}_Due",
+    "2200A runtime Others rows: Due stays editable as on printed rows 1-3",
+)];
+
 /// Profile boxes the rules corpus marks computed: the official page fills
 /// them from the taxpayer's profile and shuts them at load, exactly as it
 /// does the profile boxes beside them that the corpus leaves uncomputed, so
@@ -1906,6 +1915,68 @@ const INDEXED_SELECTS: &[(&str, &str, &str, &str, usize, &str)] = &[(
      as the option's 1-based list position, never the code",
 )];
 
+/// Closed selects whose official option list is fixed but whose sample never
+/// exercises the meaningful choices, so echo probing cannot derive them:
+/// `(form code, key, draft path, [(official value, draft value)], evidence)`.
+/// The blank write is a binding-only empty choice: it clears the draft field
+/// while the page's own `Choose…` stays outside the schema's meaningful list.
+type ReviewedClosedSelect = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+);
+const REVIEWED_CLOSED_SELECTS: &[ReviewedClosedSelect] = &[(
+    "2551Q",
+    "frm2551Qv2018:txtTaxReliefSpecify",
+    "/tax_relief_specification",
+    &[("1", "1"), ("2", "2")],
+    "2551Q Item 12A: HTA v7.9.6 txtTaxReliefSpecify is a closed select whose only meaningful options are value 1 Special Rate and value 2 International Tax Treaty; the saved XML holds the numeric value (issue 717)",
+)];
+
+/// Bind [`REVIEWED_CLOSED_SELECTS`] after verifying that a typed draft value
+/// files as the official value. These are fixed runtime facts, not probed
+/// guesses; verification keeps the pinned list honest when a field map moves.
+fn bind_reviewed_closed_selects(kind: AgentFormKind, seeds: &[Value], def: &mut AgentFormDef) {
+    for (form, key, path, official, _evidence) in REVIEWED_CLOSED_SELECTS {
+        if *form != def.form_code || !def.boxes.iter().any(|entry| entry.key == *key) {
+            continue;
+        }
+        let Some(seed) = seeds.first() else {
+            continue;
+        };
+        let verified = official.iter().all(|(value, draft_value)| {
+            let mut draft = seed.clone();
+            if def.form_code == "2551Q" && *key == "frm2551Qv2018:txtTaxReliefSpecify" {
+                pointer_set(&mut draft, "/tax_relief", Value::Bool(true));
+            }
+            pointer_set(&mut draft, path, Value::from(*draft_value));
+            probe_eval(kind, &draft)
+                .is_some_and(|(_, map)| map.get(*key).map(String::as_str) == Some(*value))
+        });
+        if !verified {
+            continue;
+        }
+        let mut options = vec![ChoiceOption {
+            value: String::new(),
+            set: BTreeMap::from([((*path).to_string(), Value::from(""))]),
+        }];
+        options.extend(official.iter().map(|(value, draft_value)| ChoiceOption {
+            value: (*value).to_string(),
+            set: BTreeMap::from([((*path).to_string(), Value::from(*draft_value))]),
+        }));
+        def.bindings.insert(
+            (*key).to_string(),
+            BoundBox {
+                binding: Binding::Choice { options },
+                lock: None,
+            },
+        );
+        def.unmapped.remove(*key);
+    }
+}
+
 /// One pinned indexed select's official options: `(position, code)`.
 fn indexed_select_options(form: &str) -> Vec<(String, String)> {
     match form {
@@ -2105,6 +2176,7 @@ pub fn derive(
         }
     }
     bind_indexed_selects(kind, seeds, &mut def);
+    bind_reviewed_closed_selects(kind, seeds, &mut def);
     extend_rows(&mut def);
     let real: Vec<&Value> = probed_seeds
         .iter()
@@ -3085,8 +3157,18 @@ pub fn supplement_row_families(
                 } else {
                     "checkbox".to_string()
                 },
-                computed: family.computed,
-                required: family.required.clone(),
+                computed: family.computed
+                    && !FILER_TYPED_FAMILIES
+                        .iter()
+                        .any(|(key, _)| *key == family.key),
+                required: if FILER_TYPED_FAMILIES
+                    .iter()
+                    .any(|(key, _)| *key == family.key)
+                {
+                    "optional".to_string()
+                } else {
+                    family.required.clone()
+                },
                 options: family.options.clone(),
                 layout_only: false,
                 group: None,

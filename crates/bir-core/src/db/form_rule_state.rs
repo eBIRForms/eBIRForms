@@ -2027,6 +2027,14 @@ mod tests {
             )
             .unwrap();
         assert!(database.load_form_rule_state(draft_id).is_err());
+        let sent_json = r#"{"status":"Submitted","submitted_at":"2026-05-10T01:02:03+00:00"}"#;
+        database
+            .conn
+            .execute(
+                "UPDATE form_drafts SET status = 'Submitted', data_json = ?1 WHERE id = ?2",
+                rusqlite::params![sent_json, draft_id],
+            )
+            .unwrap();
 
         let repaired = database
             .repair_legacy_projected_form_rule_identity(
@@ -2043,6 +2051,18 @@ mod tests {
             Some(editor_json.as_str())
         );
         assert_eq!(repaired.active_finalization_id, None);
+        let rewritten_json: String = database
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE id = ?1",
+                [draft_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            rewritten_json, sent_json,
+            "the repair never rewrites a sent row's send time"
+        );
 
         let invalidated_at: Option<String> = database
             .conn

@@ -200,7 +200,7 @@ impl std::fmt::Debug for AccountSecrets {
 }
 
 /// What Settings shows. Tokens never appear here.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct AccountStatus {
     pub server_url: String,
     pub server_url_source: String,

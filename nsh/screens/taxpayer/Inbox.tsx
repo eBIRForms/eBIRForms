@@ -11,6 +11,7 @@ import { shortDate } from "../../lib/dates";
 import { app, store } from "../../shell";
 import { AppButton, Field, FieldCell, FieldGrid, Segmented, Switch, Text, TextField, TOUCH } from "../../ui";
 import { checkInboxNow, connectInbox, disconnectInbox, setTracking, shared, verifyInbox } from "./actions";
+import { InboxMessage } from "./InboxMessage";
 import { GOOGLE_UNAVAILABLE, GOOGLE_UNAVAILABLE_CONNECTED, trackingLine } from "./logic";
 import type { PageState } from "./page";
 
@@ -142,9 +143,7 @@ export function InboxBody(props: { s: PageState }) {
         <Switch testID="tp-inbox-tracking" checked={Boolean(st()?.tracking_enabled)} onChange={(on) => setTracking(tin(), on)} label="Receipt tracking" />
         <Text variant="control">Receipt tracking</Text>
       </View>
-      <If when={shared.inboxMsg()}>
-        <Text testID="tp-inbox-msg" tone={shared.inboxMsg()?.ok ? "success" : "danger"} class="mt-2">{shared.inboxMsg()?.text ?? ""}</Text>
-      </If>
+      <InboxMessage testID="tp-inbox-msg" />
       <If when={TOUCH}>
         <Text testID="tp-inbox-device-note" variant="meta" tone="fg3" class="mt-2">
           On this device the inbox is checked only while eBIRForms is open, with an app password.
@@ -156,7 +155,12 @@ export function InboxBody(props: { s: PageState }) {
         </Text>
       </If>
       <Text testID="tp-inbox-status" variant="meta" tone={st()?.tracking_enabled ? "success" : "fg3"} class="mt-2">
-        {trackingLine({ tracking_enabled: Boolean(st()?.tracking_enabled), still_pending: Boolean(st()?.still_pending) })}
+        {trackingLine({
+          tracking_enabled: Boolean(st()?.tracking_enabled),
+          still_pending: Boolean(st()?.still_pending),
+          past_window: Boolean(st()?.past_window),
+          window_days: st()?.window_days ?? 30,
+        })}
       </Text>
     </View>
   );

@@ -34,30 +34,71 @@ const CONNECTION_TIMEOUT: Duration = Duration::from_secs(5);
 ///
 /// Returns `(port, receiver)` where `receiver` yields the authorization code after Google redirects with the
 /// expected OAuth state, or an error: cancelled, refused by Google, or the 5-minute timeout.
+#[cfg(test)]
 pub fn start_callback_server(
     expected_state: String,
 ) -> Result<(u16, mpsc::Receiver<Result<String, String>>), anyhow::Error> {
     start_callback_server_until(expected_state, CALLBACK_TIMEOUT)
 }
 
+#[cfg(test)]
 fn start_callback_server_until(
     expected_state: String,
     timeout: Duration,
 ) -> Result<(u16, mpsc::Receiver<Result<String, String>>), anyhow::Error> {
+    let (port, pending) = bind_callback_server_until(expected_state, timeout)?;
+    Ok((port, pending.start()))
+}
+
+/// A bound loopback listener whose serving thread has not started yet.
+///
+/// The consent link needs the port before the browser is opened, but a browser that fails to open must not leave a
+/// thread waiting on it. Keep the listener in this state until the opener answers; dropping it here closes the port.
+pub(crate) struct CallbackServerBind {
+    listener: TcpListener,
+    expected_state: String,
+    timeout: Duration,
+}
+
+impl CallbackServerBind {
+    /// Starts the callback wait. Call only after the browser opener has answered success.
+    pub(crate) fn start(self) -> mpsc::Receiver<Result<String, String>> {
+        let (tx, rx) = mpsc::channel::<Result<String, String>>();
+        let listener = self.listener;
+        let expected_state = self.expected_state;
+        let timeout = self.timeout;
+        std::thread::spawn(move || {
+            let outcome = wait_for_callback(&listener, &expected_state, Instant::now() + timeout);
+            let _ = tx.send(outcome);
+            // Listener drops here, freeing the port
+        });
+        rx
+    }
+}
+
+/// Bind the loopback callback port without starting its wait.
+pub(crate) fn bind_callback_server(
+    expected_state: String,
+) -> Result<(u16, CallbackServerBind), anyhow::Error> {
+    bind_callback_server_until(expected_state, CALLBACK_TIMEOUT)
+}
+
+fn bind_callback_server_until(
+    expected_state: String,
+    timeout: Duration,
+) -> Result<(u16, CallbackServerBind), anyhow::Error> {
     let listener = TcpListener::bind("127.0.0.1:0")?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
-    let (tx, rx) = mpsc::channel::<Result<String, String>>();
-
-    info!("OAuth callback server listening on 127.0.0.1:{}", port);
-
-    std::thread::spawn(move || {
-        let outcome = wait_for_callback(&listener, &expected_state, Instant::now() + timeout);
-        let _ = tx.send(outcome);
-        // Listener drops here, freeing the port
-    });
-
-    Ok((port, rx))
+    info!("OAuth callback server bound on 127.0.0.1:{}", port);
+    Ok((
+        port,
+        CallbackServerBind {
+            listener,
+            expected_state,
+            timeout,
+        },
+    ))
 }
 
 fn wait_for_callback(
@@ -233,23 +274,9 @@ fn classify(request: &str, expected_state: &str) -> Callback {
     }
     match (code, error) {
         (_, Some("access_denied")) => Callback::Cancelled,
-        (_, Some(error)) => Callback::Refused(error_code(error)),
+        (_, Some(error)) => Callback::Refused(super::google_error::plain_code(error)),
         (Some(code), None) if !code.is_empty() => Callback::Code(code.to_string()),
         _ => Callback::WrongState,
-    }
-}
-
-/// Google's error code as a short, plain word (it names the reason, never anything about the person).
-fn error_code(error: &str) -> String {
-    let code: String = error
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
-        .take(40)
-        .collect();
-    if code.is_empty() {
-        "unknown".into()
-    } else {
-        code
     }
 }
 

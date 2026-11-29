@@ -106,7 +106,7 @@ impl AlertRecordOutcome {
 }
 
 /// A recorded application health event.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct AppAlert {
     pub id: i64,
     /// `None` means the alert is application-wide rather than about one profile.
@@ -122,6 +122,7 @@ pub struct AppAlert {
     pub first_seen_at: String,
     pub last_seen_at: String,
 }
+impl_pii_format!(AppAlert, tin, title, detail);
 
 /// Stable `kind` keys. Centralised so recording and resolving cannot drift apart —
 /// a mismatch would leave an alert on screen forever after the cause was fixed.

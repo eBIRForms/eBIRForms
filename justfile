@@ -222,6 +222,20 @@ ci-suite number system="":
     gh pr edit "$number" --repo hexuria/buwiz-forms --add-label "$label"
     echo "https://github.com/hexuria/buwiz-forms/pull/$number/checks"
 
+# Ask for the quick checks on the pull request itself: remove the ci:ok label if present, then add it again.
+# A push plans nothing since the label became the ask, so re-adding is how a fresh head gets its checks.
+# Ask GitHub for the quick checks on a pull request: `just ci-ok <pr>`
+[unix]
+ci-ok number:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    number="{{number}}"
+    [[ "$number" =~ ^[0-9]+$ ]] || { echo "ci-ok: not a pull request number: $number" >&2; exit 1; }
+    gh label create "ci:ok" --repo hexuria/buwiz-forms --force
+    gh pr edit "$number" --repo hexuria/buwiz-forms --remove-label "ci:ok" >/dev/null 2>&1 || true
+    gh pr edit "$number" --repo hexuria/buwiz-forms --add-label "ci:ok"
+    echo "https://github.com/hexuria/buwiz-forms/pull/$number/checks"
+
 # Pull requests run only the quick checks; the test suites run on a push to test/** (docs/CI.md). Pushes HEAD to
 # test/<system>/<branch>, so the results show on the pull request of that commit; a newer push replaces the older run.
 # No system: Linux and Windows. Remote: $CI_TEST_REMOTE, else origin (it must be allowed to push workflow files).
@@ -1148,7 +1162,7 @@ nsh-test *args="":
     failed=()
     cargo test --manifest-path Cargo.toml --no-fail-fast ${filter[@]+"${filter[@]}"} || failed+=("rust crate")
     while IFS= read -r file; do
-        nsh test "$file" ${args[@]+"${args[@]}"} || failed+=("$file")
+        nsh test "$file" ${args[@]+"${args[@]}"} </dev/null || failed+=("$file")
     done < <(find . -mindepth 1 \( -path ./verify -o -name node_modules -o -name target -o -name '.*' \) -prune -o \( -name '*.test.ts' -o -name '*.test.tsx' \) -print | sort)
     if [ ${#failed[@]} -gt 0 ]; then
         echo "nsh-test: failed in:"
@@ -1210,7 +1224,7 @@ nsh-test *args="":
 # Refuses a database path inside the owner's live data, the migrated copy or the migration folder (Hard rules 2 and 3).
 # The same checks as the door's guard (nsh/src/guards.rs, which a test compares with this script): the home folder
 # is the account's own from the password database, never $HOME; the path is resolved through symlinks and ".."; and
-# it is refused by name, by device+inode (macOS reaches one folder as /Users/u/x and as /System/Volumes/Data/Users/u/x,
+# it is refused by name, by device+inode (macOS reaches one folder as /Users/<name>/x and as /System/Volumes/Data/Users/<name>/x,
 # and a volume may ignore case: an ancestor that IS a protected folder is refused), and as a hard link to a file
 # directly inside a protected folder.
 [private]

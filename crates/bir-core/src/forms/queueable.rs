@@ -70,7 +70,7 @@ pub(crate) fn held_until(
 }
 
 /// Status, queue authorization, network claim and retry state of one return.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct SubmissionLifecycle {
     pub status: FilingStatus,
     pub created_at: String,
@@ -193,6 +193,44 @@ pub struct SubmissionLifecycle {
     /// they hold. Never filed or printed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub trigger_date_model: bool,
+}
+
+impl std::fmt::Debug for SubmissionLifecycle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut debug = f.debug_struct("SubmissionLifecycle");
+        debug
+            .field("status", &self.status)
+            .field("created_at", &self.created_at)
+            .field("updated_at", &self.updated_at)
+            .field("submitted_at", &self.submitted_at)
+            .field("submitted_dry_run", &self.submitted_dry_run)
+            .field("submitted_via_relay", &self.submitted_via_relay)
+            .field("confirmed_at", &self.confirmed_at)
+            .field("receipt_id", &self.receipt_id)
+            .field("submission_attempts", &self.submission_attempts)
+            .field("next_retry_at", &self.next_retry_at);
+        for (name, value) in [
+            ("relay_receipt", self.relay_receipt.as_ref()),
+            ("relay_pending", self.relay_pending.as_ref()),
+            ("submission_filename", self.submission_filename.as_ref()),
+            ("submitted_payload", self.submitted_payload.as_ref()),
+            ("submission_error", self.submission_error.as_ref()),
+        ] {
+            if value.is_some() {
+                debug.field(name, &"•••");
+            }
+        }
+        if self.queue_authorization.is_some() {
+            debug.field("queue_authorization", &"•••");
+        }
+        if !self.profile_baseline.is_empty() {
+            debug.field("profile_baseline", &"•••");
+        }
+        if !self.kept.is_empty() {
+            debug.field("kept", &"•••");
+        }
+        debug.finish_non_exhaustive()
+    }
 }
 
 impl Default for SubmissionLifecycle {
@@ -501,6 +539,15 @@ pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 's
     /// Official control ids and values (see [`crate::official_xml::write`]).
     fn field_map(&self) -> BTreeMap<String, String>;
 
+    /// The official layout this draft writes. Forms whose runtime adds rows
+    /// override it so every production payload path, including an amendment
+    /// snapshot rebuild, uses the same extended layout.
+    fn official_layout(&self) -> Result<crate::official_xml::OfficialLayout, String> {
+        crate::official_xml::layout(Self::LAYOUT_ID)
+            .cloned()
+            .map_err(|error| error.to_string())
+    }
+
     /// The field map the form's Print preview fills its frozen sheet with —
     /// `to_print_field_map` where the draft has print-only `derived:` keys,
     /// otherwise `to_bir_field_map` (the same map each desktop view's
@@ -606,9 +653,10 @@ pub trait QueueableForm: Clone + Serialize + DeserializeOwned + Send + Sync + 's
         if !errors.is_empty() {
             return Err(errors);
         }
-        let layout = crate::official_xml::layout(Self::LAYOUT_ID)
-            .map_err(|error| vec![("xml".to_string(), error.to_string())])?;
-        crate::official_xml::write(layout, &self.field_map())
+        let layout = self
+            .official_layout()
+            .map_err(|error| vec![("xml".to_string(), error)])?;
+        crate::official_xml::write(&layout, &self.field_map())
             .map_err(|error| vec![("xml".to_string(), error.to_string())])
     }
 

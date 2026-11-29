@@ -59,9 +59,10 @@ fn sent_payload<F: QueueableForm>(draft: &F) -> (Option<String>, SnapshotPayload
     if let Some(payload) = &draft.lifecycle().submitted_payload {
         return (Some(payload.clone()), SnapshotPayloadSource::Stored);
     }
-    let rebuilt = crate::official_xml::layout(F::LAYOUT_ID)
+    let rebuilt = draft
+        .official_layout()
         .ok()
-        .and_then(|layout| crate::official_xml::write(layout, &draft.field_map()).ok());
+        .and_then(|layout| crate::official_xml::write(&layout, &draft.field_map()).ok());
     match rebuilt {
         Some(xml) => (Some(xml), SnapshotPayloadSource::Regenerated),
         None => (None, SnapshotPayloadSource::Unavailable),
@@ -638,7 +639,7 @@ impl Database {
         let dry_run = is_dry_run(&previous_status, current.lifecycle().submitted_dry_run);
         if dry_run && replacement.is_some() {
             return Err(DbError::Other(format!(
-                "This {} return was a dry run: nothing reached the BIR, so there is no filed return to amend",
+                "Test send: not filed. Nothing reached the BIR. This {} return has no filed original to amend",
                 F::FORM_CODE
             )));
         }
@@ -1364,6 +1365,40 @@ mod tests {
     use super::*;
     use crate::forms::queueable::test_support::TestForm;
 
+    /// The shape the app writes (the send-time copy's fixture): the queueable lifecycle is
+    /// #[serde(flatten)], so a stored submitted row carries submitted_at at the TOP level of
+    /// its JSON — never nested under "lifecycle" — and the round-trip keeps it.
+    #[test]
+    fn the_stored_lifecycle_is_flat_and_round_trips() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut form = TestForm::new(6, 10.0);
+        form.lifecycle.submitted_at = Some("2026-05-10T01:02:03+00:00".to_string());
+        db.save_queueable_draft(&form).unwrap();
+        let stored_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE form_code = ?1",
+                params![TestForm::CODE],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&stored_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some("2026-05-10T01:02:03+00:00"),
+            "flat at the top level"
+        );
+        assert!(value.get("lifecycle").is_none(), "never nested");
+        let read_back = db
+            .get_queueable_draft::<TestForm>(&form.tin, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            read_back.lifecycle.submitted_at.as_deref(),
+            Some("2026-05-10T01:02:03+00:00")
+        );
+    }
+
     #[test]
     fn a_legacy_row_with_a_null_period_column_is_adopted_not_duplicated() {
         let db = Database::open_in_memory_for_tests().unwrap();
@@ -1656,7 +1691,10 @@ mod tests {
             .map(|_| ())
             .unwrap_err()
             .to_string();
-        assert!(error.contains("dry run"), "{error}");
+        assert!(
+            error.contains("Test send: not filed. Nothing reached the BIR."),
+            "{error}"
+        );
         assert_eq!(rows(&db), vec![(id, 6, "Submitted".to_string())]);
         assert!(snapshots(&db).is_empty());
     }
@@ -1813,6 +1851,36 @@ mod tests {
                 .contains("txtTax14=12.00")
         );
         assert_eq!(rows(&db).len(), 1);
+    }
+
+    #[test]
+    fn a_2200a_snapshot_rebuild_uses_the_dynamic_others_layout() {
+        let profile: crate::profile::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "id": null, "full_name": "Sample Distillery Corp", "tin": {"segment1": "123",
+            "segment2": "456", "segment3": "788", "branch": "00000"}, "rdo_code": "039",
+            "line_of_business": "Distilling", "registered_address": "123 Sample St Quezon City",
+            "zip_code": "1100", "phone": "0281234567", "email": "sample.taxpayer@example.com",
+            "default_form_type": "2200A", "taxpayer_type": "Corporation"
+        }))
+        .unwrap();
+        let mut draft =
+            crate::forms::form_2200a::Form2200ADraft::new_from_profile(&profile, 2025, 3);
+        for index in 0..4 {
+            let row = draft.other_mut(index).expect("Others row");
+            row.atc_digits = format!("99{index}");
+            row.description = format!("Added product {index}");
+            row.bracket = "Per liter".to_string();
+            row.rate = "10".to_string();
+        }
+        draft.lifecycle.submitted_payload = None;
+
+        let (xml, source) = sent_payload(&draft);
+        assert_eq!(source, SnapshotPayloadSource::Regenerated);
+        assert!(
+            xml.as_deref()
+                .expect("the dynamic layout rebuilds")
+                .contains("frm2200Av2020:txtSched1_xa_others4_Atc")
+        );
     }
 
     #[test]
