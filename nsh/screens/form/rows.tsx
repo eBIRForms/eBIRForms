@@ -94,6 +94,10 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
   const numbered = !it.row_labels || it.numbered !== false;
   const rowName = (r: number) => (numbered ? String((it.start ?? 1) + r) : it.row_labels?.rows[r] || String((it.start ?? 1) + r));
   const openRow = signal<number | null>(null);
+  // A close that forced the open row's amount box to leave waits for the write's answer; a way out asked while it waits
+  // is the close the answer judges (otherwise the first close's own target would swallow it).
+  let closeSettling = false;
+  let closeWanted: number | null | undefined;
   // Queue brings a note in a closed row drawer into view: the row holding the cell the session names opens, here or once this
   // schedule is drawn, and only then is the note marked shown. An open drawer that holds a refused box stays (it must not close
   // over it); the note then stops the next Queue again.
@@ -166,13 +170,46 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       // The one gate every way out passes through: Done, the X, Escape, a click outside, opening
       // another row, a part-nav or Back click the scrim swallows. While any box of the open row
       // carries a refusal the drawer stays open with the reason — the row can never be closed
-      // over and listed as if it existed. Fixing the box, clearing it or Delete row are the ways
-      // out. (A close the window itself ending the return forces is safe: the refused text was
+      // over and listed as if it existed. #682: a box writes once when it is left, so no way out is
+      // ever shut over a refusal it cannot yet see — Done stays pressable and every close forces the
+      // box's leave first through the session; the refusal the write earns then holds the drawer open.
+      // (A close the window itself ending the return forces is safe: the refused text was
       // never stored, so nothing the draft holds is lost and nothing it does not hold is kept.)
       const cur = openRow();
       if (cur !== null && r !== cur && keys[cur]) {
-        const blocked = columns.some((c) => Boolean(s.box(keys[cur][c.index]).refusal?.()));
-        if (blocked) return;
+        const blocked = () => columns.some((c) => Boolean(s.refusalOf(keys[cur][c.index])));
+        if (closeSettling) {
+          closeWanted = r;
+          return;
+        }
+        // #682: a cell box that still has the keys has written nothing yet, so no refusal of its text can show —
+        // and a refusal it already carries may be the one the filer is fixing right now. The close forces the
+        // leave first and is judged when the write's answer is back. A press made while that answer is pending
+        // is not judged against the old answer: it starts a fresh settle, so the edit the filer just made is
+        // the one the gate sees.
+        const attempt = (requested: number | null) => {
+          closeSettling = true;
+          s.settleClose((current) => {
+            if (!current) {
+              closeSettling = false;
+              closeWanted = undefined;
+              return;
+            }
+            const queued = closeWanted;
+            closeWanted = undefined;
+            if (queued !== undefined) {
+              closeSettling = false;
+              attempt(queued);
+              return;
+            }
+            closeSettling = false;
+            if (openRow() !== cur || blocked()) return;
+            if (requested === null) s.touch(id);
+            openRow.set(requested);
+          });
+        };
+        attempt(r);
+        return;
       }
       if (r === null) s.touch(id);
       openRow.set(r);
