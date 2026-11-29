@@ -13,9 +13,11 @@ import { afterApply, checkText, templateErrorText, type ReplaceAsk, type Section
 const firstVisit = (): Record<SectionId, boolean> => ({ taxpayer: true, branch: true, taxtypes: true, facts: true, address: true, inbox: true, agent: false });
 const openSecs = signal<Record<SectionId, boolean>>(firstVisit());
 const replaceAsk = signal<ReplaceAsk | null>(null);
-const inboxMsg = signal<{ ok: boolean; text: string } | null>(null);
+const inboxMsg = signal<{ ok: boolean; text: string; browserRetry?: string } | null>(null);
 const inboxBusy = signal(false);
 const exportBusy = signal(false);
+
+const BROWSER_NOT_OPENED = "The browser did not open for the Google sign-in";
 
 /** Read-only views of the module's state. */
 export const shared = {
@@ -240,7 +242,11 @@ export function disconnectInbox(tin: string): void {
 }
 
 /** One inbox job at a time: a line while it runs, its answer after. */
-async function inboxJob(start: string, run: () => Promise<{ ok: boolean; text: string; icon?: string }>): Promise<void> {
+async function inboxJob(
+  start: string,
+  run: () => Promise<{ ok: boolean; text: string; icon?: string }>,
+  browserTin?: string,
+): Promise<void> {
   if (inboxBusy()) return;
   batch(() => {
     inboxBusy.set(true);
@@ -251,7 +257,8 @@ async function inboxJob(start: string, run: () => Promise<{ ok: boolean; text: s
     inboxMsg.set(r.ok && r.icon === "key-round" ? null : { ok: r.ok, text: r.text });
     toast(r.text, r.icon ?? (r.ok ? "circle-check" : "triangle-alert"));
   } catch (e) {
-    inboxMsg.set({ ok: false, text: errorText(e) });
+    const text = errorText(e);
+    inboxMsg.set({ ok: false, text, browserRetry: text === BROWSER_NOT_OPENED ? browserTin : undefined });
     fail(e);
   } finally {
     store.bump();
@@ -261,10 +268,27 @@ async function inboxJob(start: string, run: () => Promise<{ ok: boolean; text: s
 
 /** The browser sign-in with Google; the host runs it and answers when the grant is stored. */
 export function connectInbox(tin: string): Promise<void> {
-  return inboxJob("Google sign-in opened in your browser…", async () => {
-    await store.call("connect_inbox_oauth", tin);
-    return { ok: true, text: "Google account connected. Email tracking is on.", icon: "key-round" };
-  });
+  return inboxJob(
+    "Google sign-in opened in your browser…",
+    async () => {
+      await store.call("connect_inbox_oauth", tin);
+      return { ok: true, text: "Google account connected. Email tracking is on.", icon: "key-round" };
+    },
+    tin,
+  );
+}
+
+/** Try again after the browser did not open: a fresh host sign-in, hence new state and PKCE challenge. */
+export function retryInboxConnect(): Promise<void> {
+  const tin = inboxMsg()?.browserRetry;
+  if (!tin || inboxBusy()) return Promise.resolve();
+  inboxMsg.set(null);
+  return connectInbox(tin);
+}
+
+/** Cancel after the browser did not open: the failed attempt stored nothing; only its message goes away. */
+export function cancelInboxMessage(): void {
+  inboxMsg.set(null);
 }
 
 /** A real login to the mailbox: success turns tracking on. */

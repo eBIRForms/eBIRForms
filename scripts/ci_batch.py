@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -40,6 +41,7 @@ if SCRIPT_DIRECTORY not in sys.path:
     sys.path.insert(0, SCRIPT_DIRECTORY)
 
 import ci_plan  # noqa: E402
+from commit_message_paths import first_offending_line  # noqa: E402
 
 REPO = "hexuria/buwiz-forms"
 SYSTEMS = ("linux-windows", "linux", "windows", "macos", "all")
@@ -68,6 +70,7 @@ class Pull:
     number: int
     head: str
     title: str = ""
+    body: str = ""
     suite_runs: List[int] = field(default_factory=list, compare=False)
 
 
@@ -206,7 +209,7 @@ class GitHub:
     def pull(self, number: int) -> dict:
         """One read per pull request, so the head, base, draft flag and state belong together."""
         return json.loads(self._gh("pr", "view", str(number), "--repo", self.repo, "--json",
-                                   "number,headRefOid,baseRefName,isDraft,state,title"))
+                                   "number,headRefOid,baseRefName,isDraft,state,title,body"))
 
     def check_runs(self, sha: str) -> List[dict]:
         """The check runs reported on one commit."""
@@ -268,7 +271,7 @@ def checked_pull(number: int, data: dict) -> Tuple[Optional[Pull], Optional[str]
         return None, f"#{number} is based on {data.get('baseRefName')!r}, not main: retarget it to main first"
     if not SHA.match(head):
         return None, f"#{number}: GitHub gave no full head sha ({head!r})"
-    return Pull(number, head, data.get("title") or ""), None
+    return Pull(number, head, data.get("title") or "", data.get("body") or ""), None
 
 
 def ci_ok_state(check_runs: Sequence[dict], head: str) -> str:
@@ -993,6 +996,7 @@ def merge_commands(git: Git, github, branch: str, *, require_green: bool = True,
         if verdict != "green":
             raise BatchError(f"{branch} is {verdict}, not green: nothing to merge (just ci-batch-status {branch})")
     moved = []
+    squash_messages = {}
     main_sha, _ = github.main()
     if main_sha != record.main:
         moved.append(f"main moved: the batch is on {record.main}, main is now {main_sha}")
@@ -1002,12 +1006,26 @@ def merge_commands(git: Git, github, branch: str, *, require_green: bool = True,
             moved.append(why)
         elif current.head != pull.head:
             moved.append(f"#{pull.number} moved: the batch has {pull.head}, its head is now {current.head}")
+        else:
+            subject = f"{current.title} (#{pull.number})"
+            squash_messages[pull.number] = (subject, current.body)
     if moved:
         raise BatchError("the batch's proof no longer holds; run the batch again:\n  " + "\n  ".join(moved)
                          + f"\n  just ci-batch {record.system} " + " ".join(str(n) for n in record.numbers()))
+    for pull in record.pulls:
+        subject, body = squash_messages[pull.number]
+        if first_offending_line(subject) is not None or first_offending_line(body) is not None:
+            raise BatchError(
+                f"#{pull.number}'s squash merge subject or body carries an absolute local path; "
+                "reword it before merging"
+            )
     repo = getattr(github, "repo", REPO)
-    commands = [f"gh pr merge {pull.number} --repo {repo} --squash --match-head-commit {pull.head}"
-                for pull in record.pulls]
+    commands = [
+        f"gh pr merge {pull.number} --repo {repo} --squash --match-head-commit {pull.head}"
+        f" --subject {shlex.quote(squash_messages[pull.number][0])}"
+        f" --body {shlex.quote(squash_messages[pull.number][1])}"
+        for pull in record.pulls
+    ]
     say(f"# {branch} is green, and main ({record.main}) and every head are unchanged.")
     say("# Run these in this order, one after another, with nothing else merged in between:")
     for command in commands:
