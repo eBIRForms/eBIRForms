@@ -63,14 +63,14 @@
   },
   {
    "id": "s10",
-   "op": "system",
-   "action": "keyboard_hide"
+   "op": "set_value",
+   "target": "new-tp-phone",
+   "value": "09171112222"
   },
   {
    "id": "s11",
-   "op": "scroll",
-   "target": "auth-scroll",
-   "dy": -900
+   "op": "system",
+   "action": "keyboard_hide"
   },
   {
    "id": "s12",
