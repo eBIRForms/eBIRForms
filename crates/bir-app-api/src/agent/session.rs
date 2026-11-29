@@ -1448,7 +1448,10 @@ impl Session {
         if !discard && self.open.as_ref().is_some_and(|open| open.dirty) {
             return Err("the form has unsaved edits; save the draft before dismissing it".into());
         }
-        self.settle()?;
+        // Dismiss is the last way out of a held return, so a return that can
+        // no longer be reloaded is still closed; when the readback does work,
+        // settling first forgets a Cancelled approval's inline report.
+        let _ = self.settle();
         let Some(open) = self.open.take() else {
             return Err("no form is open to dismiss".into());
         };
