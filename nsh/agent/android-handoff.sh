@@ -6,10 +6,12 @@
 #                                                          SERIAL (the data plane's agent-token and the window
 #                                                          plane's gpui-agent-token), for as long as the
 #                                                          launcher (PID) lives
-#   android-handoff.sh plug ADB SERIAL PID PORT DEVPORT    forwards both plane ports, then relaunches the host
-#                                                          once its first process is up: the window plane's
-#                                                          switch and address go as intent extras, over the
-#                                                          same dev-server url `nsh run` launched it with
+#   android-handoff.sh plug ADB SERIAL PID PORT DEVPORT    forwards both plane ports and keeps them re-asserted
+#                                                          while the launcher lives (adb drops them when a
+#                                                          device's transport resets); relaunches the host once
+#                                                          its first process is up: the window plane's switch
+#                                                          and address go as intent extras, over the same
+#                                                          dev-server url `nsh run` launched it with
 #
 # adb is the SDK's own, found as nsh finds the SDK (crates/nsh-cli/src/android.rs, Sdk::find): ANDROID_HOME, else
 # ANDROID_SDK_ROOT, else Android Studio's default place. The device is the one nsh launches on: the first that
@@ -61,8 +63,10 @@ plug)
     adb="$2" serial="$3" launcher="$4" port="$5" devport="$6"
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || fail "set GPUI_AGENT_TOKEN first"
     tries="${NSH_AGENT_TOKEN_TRIES:-1800}"
-    seen_pid="__unset__" window_token="" forwarded=""
-    for _ in $(seq "$tries"); do
+    seen_pid="__unset__" window_token="" forwarded="" relaunched=""
+    i=0
+    while [ "$i" -lt "$tries" ]; do
+        i=$((i + 1))
         if ! kill -0 "$launcher" 2>/dev/null; then
             # The run ended before the relaunch: only forwards this watcher made are removed — a stale one may
             # belong to another run.
@@ -91,7 +95,7 @@ plug)
             pid="$("$adb" -s "$serial" shell pidof "$host" 2>/dev/null | tr -d '[:space:]' || true)"
             if [ "$seen_pid" = "__unset__" ]; then
                 seen_pid="$pid"
-            elif [ -n "$pid" ] && [ "$pid" != "$seen_pid" ]; then
+            elif [ -n "$pid" ] && [ "$pid" != "$seen_pid" ] && [ -z "$relaunched" ]; then
                 # The window plane reads its switch and address from the launch intent's extras (AgentBridge
                 # .agentConfig): nsh's first launch carried none. Relaunch the activity on the same dev-server
                 # url — -S force-stops the first process.
@@ -104,8 +108,12 @@ plug)
                 # installer writer already stored. Put it back only after that process is force-stopped; the
                 # relaunched process's take_token waits for it.
                 printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
-                exit 0
+                relaunched=1
             fi
+            # adb drops a device's forwards when its transport resets (a loaded emulator's adbd can do this
+            # mid-run): once the relaunch is done this watcher's remaining job is the forwards, so it lives as
+            # long as the launcher and the tries bound no longer applies.
+            if [ -n "$relaunched" ]; then i=0; fi
         fi
         sleep "${NSH_AGENT_TOKEN_PAUSE:-0.5}"
     done
