@@ -61,8 +61,9 @@
   },
   {
    "id": "s8a",
-   "op": "system",
-   "action": "keyboard_hide"
+   "op": "key",
+   "target": "new-tp-registered_address",
+   "key": "Enter"
   },
   {
    "id": "s8b",

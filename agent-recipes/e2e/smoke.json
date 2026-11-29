@@ -44,7 +44,8 @@
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
    "android": "tax-year-narrow.wants",
-   "required": true
+   "required": true,
+   "phone": "tax-year-phone.wants"
   },
   {
    "name": "navigate",

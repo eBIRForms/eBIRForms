@@ -44,7 +44,8 @@
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
    "android": "tax-year-narrow.wants",
-   "required": true
+   "required": true,
+   "phone": "tax-year-phone.wants"
   },
   {
    "name": "open-2551q",
@@ -60,7 +61,12 @@
    "needs_feature": {
     "phone": "software_keyboard"
    },
-   "required": true
+   "required": true,
+   "may_scroll": {
+    "phone": [
+     "open-part2"
+    ]
+   }
   }
  ]
 }

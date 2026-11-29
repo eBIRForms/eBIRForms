@@ -27,14 +27,12 @@
   },
   {
    "id": "case1-click15",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:txt15"
-  },
-  {
-   "id": "case1-click15-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
+   "op": "press",
+   "target": "fp-frm2551Qv2018:txt15",
+   "within": {
+    "x": 292,
+    "y": 20
+   }
   },
   {
    "id": "case1-slow",
@@ -46,14 +44,12 @@
   },
   {
    "id": "case1-leave",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:txt16"
-  },
-  {
-   "id": "case1-leave-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
+   "op": "press",
+   "target": "fp-frm2551Qv2018:txt16",
+   "within": {
+    "x": 292,
+    "y": 20
+   }
   },
   {
    "id": "case1-shown",
@@ -81,15 +77,9 @@
    "op": "press",
    "target": "fp-frm2551Qv2018:txt15",
    "within": {
-    "x": 350,
-    "y": 22
+    "x": 292,
+    "y": 20
    }
-  },
-  {
-   "id": "case2-leave-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
   },
   {
    "id": "case2-shown",
@@ -107,14 +97,12 @@
   },
   {
    "id": "case3-leave",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:txt16"
-  },
-  {
-   "id": "case3-leave-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
+   "op": "press",
+   "target": "fp-frm2551Qv2018:txt16",
+   "within": {
+    "x": 292,
+    "y": 20
+   }
   },
   {
    "id": "case3-shown",
@@ -128,8 +116,8 @@
    "op": "press",
    "target": "fp-frm2551Qv2018:txt16",
    "within": {
-    "x": 350,
-    "y": 22
+    "x": 292,
+    "y": 20
    }
   },
   {
@@ -189,6 +177,13 @@
    "screenshot": true
   },
   {
+   "id": "case4-find16",
+   "op": "scroll_until",
+   "target": "form-scroll",
+   "until": "fp-frm2551Qv2018:txt16",
+   "dy": 600
+  },
+  {
    "id": "case4-seen",
    "op": "assert",
    "target": "fp-frm2551Qv2018:txt16",
@@ -197,14 +192,12 @@
   },
   {
    "id": "case5-click16",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:txt16"
-  },
-  {
-   "id": "case5-click16-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
+   "op": "press",
+   "target": "fp-frm2551Qv2018:txt16",
+   "within": {
+    "x": 292,
+    "y": 20
+   }
   },
   {
    "id": "case5-long",
@@ -216,15 +209,13 @@
   },
   {
    "id": "case5-leave",
-   "op": "click",
+   "op": "press",
    "target": "fp-frm2551Qv2018:txt15",
-   "screenshot": true
-  },
-  {
-   "id": "case5-leave-kbd",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
+   "screenshot": true,
+   "within": {
+    "x": 292,
+    "y": 20
+   }
   },
   {
    "id": "case5-kept",
