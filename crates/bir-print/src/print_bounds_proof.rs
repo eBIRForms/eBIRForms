@@ -1033,8 +1033,11 @@ fn print_continuation_pdf(
     print_html_to_pdf(browser, &html_path, pdf_path, &profile_dir);
 }
 
+#[ignore = "needs headless Chromium; run with the page-bounds proof (issue #724)"]
 #[test]
 fn adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table() {
+    // Run explicitly with:
+    // cargo test -p bir-print -- --ignored adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table
     // #660 review: raising 2200M Schedule 1's continuation table to the 7.5 pt
     // floor made adjacent amount columns print over each other ("2,000,000.00"
     // next to "1,000,000.00" in row 11). Render exactly that row and assert no
