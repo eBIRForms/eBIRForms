@@ -163,7 +163,7 @@ fn value_for(key: &str, xbox: bool, money: bool, date: bool) -> String {
         "09999999999".to_string()
     } else if lower.contains("email") {
         format!("{}@example.com", "w".repeat(48))
-    } else if (lower.contains("taxpayername") || lower.contains("pg2taxpayer")) {
+    } else if lower.contains("taxpayername") || lower.contains("pg2taxpayer") {
         "W".repeat(120)
     } else if lower.contains("tax")
         || lower.contains("amount")
