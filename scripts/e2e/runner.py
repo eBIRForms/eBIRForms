@@ -8,7 +8,8 @@
 1. checks the suite (every recipe file parses, its params are supplied, the safety rules below hold);
 2. starts the app with `just nsh-run-agent <target> <scratch db>` (a debug build, dry run, no keychain), a token it
    makes itself unless GPUI_AGENT_TOKEN is set, never printed;
-3. waits for the window's control plane (GPUI_AGENT_ADDR, default 127.0.0.1:17421) and the data plane (the next port);
+3. waits for the window's control plane (GPUI_AGENT_ADDR, default 127.0.0.1:17421); a plain run proves the data plane
+   at once, while a mock run proves it after sign-in and before the first recipe outside that boundary;
 4. runs each recipe of the suite with `gpui-agent recipe run`, the variant for the form factor the app reports
    (phone or desktop; the target's own variant, e.g. linux or android, where one exists), its generated ids read
    from a snapshot first;
@@ -25,15 +26,18 @@ Safety, enforced here (on every word of a step, camelCase split, and again on id
   runs only with --allow-send, in a dry-run test environment (EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE),
   against an app whose app.info says "database": "test"; with --no-launch no recipe runs against any other app;
 - no step types, sets, pastes or keys into a password, PIN, passcode, secret, token, OTP / TOTP or code box, or
-  presses the software keyboard's keys;
+  presses the software keyboard's keys; the one exception is mock mode's exact runner-generated `$code_N` typed into
+  exactly `gate-code-boxes`;
 - Continue / Resend on a sign-in screen only in a recipe marked "sign_in", in an app this run launched, against an
   account server on this machine (a debug build's default is the local mock);
 - the app's environment has none of the live SFTP or relay variables (BIR_SFTP_HOST, _PASSWORD, ... BIR_RELAY_URL);
 - the token is masked in run.log, the receipts, the failure trees and app.log;
-- afterwards the app is stopped (on the Simulator or emulator too) and the scratch database removed.
+- afterwards the app is stopped (on the Simulator or emulator too), the scratch database removed, a mock run's own
+  pinned sign-in files removed, and a mock-written Android dev.env restored or removed.
 """
 import argparse
 import datetime as dt
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -45,7 +49,8 @@ import socket
 import subprocess
 import sys
 import time
-from pathlib import Path
+import unicodedata
+from pathlib import Path, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "agent-recipes"
@@ -57,6 +62,10 @@ DEFAULT_ADDR = "127.0.0.1:17421"
 ANDROID_HOST = "com.longbridge.nsh.host"
 # The Android development build's guarded test database (EBIR_TEST_ENV): a fresh run removes it.
 ANDROID_TEST_DB = "files/nsh/dev.goldcoders.bir/test-data/bir_data.db"
+ANDROID_TEST_ACCOUNT = "files/nsh/dev.goldcoders.bir/test-data/buwiz-cloud-account.json"
+ANDROID_TEST_PENDING = "files/nsh/dev.goldcoders.bir/test-data/buwiz-pending-sign-in.json"
+ANDROID_DEV_ENV_DIR = "files/nsh/dev.goldcoders.bir"
+ANDROID_DEV_ENV = ANDROID_DEV_ENV_DIR + "/dev.env"
 
 SEND_WORDS = {"queue", "send", "submit", "file", "filing"}
 SECRET_WORDS = {"password", "passcode", "pin", "secret", "token", "otp", "totp", "recovery"}
@@ -71,16 +80,55 @@ CODE_BOX_WORDS = {"box", "boxes", "cell", "cells"}
 CODE_KIND_WORDS = {"authenticator", "verification", "security", "confirmation", "login", "email", "sign", "time",
                    "digit", "access", "one"}
 SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
+# A recipe marked sign_in is only the account-gate boundary: observation and ordinary presses/typing there, never the
+# app's filing or data planes. Every targeted step must stay on these prefixes or the explicit non-writing setup ids.
+SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
+SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
+# The first-run page's own ids (nsh/screens/auth/Setup.tsx) that do not finish admin set-up. The containers hold
+# writing children: press/click/long_press/scroll may never act on one because gpui-agent's `--within` or virtual
+# delivery can hit a child; assert and wait_until may only observe them. The leaf ids here do not write. setup-solo
+# and setup-pin-submit write; setup-key-done only signs the admin in after that write, and all three stay outside.
+SIGN_IN_SETUP_CONTAINERS = ("setup-root", "setup-card", "setup-pin-card", "setup-key-card", "setup-taxpayer")
+SIGN_IN_SETUP_ACTING_IDS = ("setup-helpdesk", "setup-admin-pin", "setup-back", "setup-key")
+SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS
+# gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
+# needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
+# this runner's own `.wants` reading.
+TYPE_STEP_FIELDS = {"op", "target", "text", "delivery", "expect_fingerprint", "id", "needs", "screenshot",
+                    "key_delay_ms", "line", "words", "tokens", "has_backslash", "has_non_ascii_whitespace",
+                    "has_control_character"}
+# The Buwiz account gate's own root testID (nsh/screens/auth/Gate.tsx). A mock-mode run must start there.
+SIGN_IN_GATE_NODE = "gate-root"
+# Nodes that prove a mock run reached a screen beyond that gate before the gate itself appeared.
+PAST_SIGN_IN_GATE_NODES = ("setup-root", "home", "sign-in")
 # Ops that put text or keys into a box.
 TYPING_OPS = {"type", "set_value", "paste", "key"}
 # Step fields that are what is typed or expected, not what is acted on.
-VALUE_FIELDS = {"text", "value", "id", "needs", "screenshot", "key_delay_ms", "timeout_ms", "op", "line", "words"}
+VALUE_FIELDS = {"text", "value", "id", "needs", "screenshot", "key_delay_ms", "timeout_ms", "op", "line", "words",
+              "tokens", "has_backslash", "has_non_ascii_whitespace", "has_control_character"}
 # The variables that point the app at a real SFTP server or relay: never in a run's environment. The app stays in dry
 # run under the runner anyway (its own guard), but the live host and its password must not reach the process.
 LIVE_SEND_VARS = ("BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PORT", "BIR_SFTP_USERNAME", "BIR_SFTP_PASSWORD",
                   "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_RELAY_URL", "BUWIZ_RELAY_SEND")
 # The account server a debug build signs in to: unset, it is the local mock (http://localhost:3008).
 ACCOUNT_VARS = ("BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL")
+# The two files that can carry a sign-in or a half-finished sign-in between runs. In mock mode they are pinned beside
+# the run's own database, so the app's dotenv cannot restore a shared path from the repository's .env.
+ACCOUNT_FILE_VAR = "BUWIZ_CLOUD_ACCOUNT_FILE"
+PENDING_FILE_VAR = "BUWIZ_PENDING_SIGN_IN_FILE"
+ACCOUNT_STATE_VARS = (ACCOUNT_FILE_VAR, PENDING_FILE_VAR)
+# `--accounts mock` uses the mock's own fixed port, as the Android development scripts do. It has no health or
+# version route, so a listener already there cannot be identified as another mock and is never shared.
+MOCK_ACCOUNT_PORT = 3008
+MOCK_ACCOUNT_ADDR = f"127.0.0.1:{MOCK_ACCOUNT_PORT}"
+MOCK_ACCOUNT_URL = f"http://{MOCK_ACCOUNT_ADDR}"
+# The line mock_account prints after its own listener is bound (crates/bir-core/src/bin/mock_account.rs). The summary
+# in parentheses follows this prefix; it is the only identity the server has, because it serves no health route.
+MOCK_ACCOUNT_LISTENING = f"[mock-account] listening on {MOCK_ACCOUNT_URL}"
+MOCK_ACCOUNT_FIRST_CODE = 246810
+MOCK_ACCOUNT_CODE_COUNT = 8
+ACCOUNTS_ENV = "E2E_ACCOUNTS"
+MOCK_ACCOUNT_URL_ENV = "E2E_MOCK_ACCOUNT_URL"
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -124,6 +172,92 @@ def installed_cli_version(cli="gpui-agent", env=None, run=subprocess.run):
 
 # --- Recipes: what their steps do --------------------------------------------------------------------------------
 
+def assert_target_tokens(tokens):
+    """The target gpui-agent-cli 0.5.0's `.wants` assert grammar reads from `tokens`, or None when it is bad.
+
+    This follows parse_assert_spec in crates/gpui-agent-recipe/src/recipe.rs at v0.5.0: `--id` and `--target` consume
+    the next word, `id=`/`target=` are key-value spellings, boolean and name/value/role flags are not positionals,
+    and otherwise the first non-flag word is the target.
+    """
+    target = ""
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        if token in ("--id", "--target", "--name", "--value", "--role"):
+            index += 1
+            if index >= len(tokens):
+                return None
+            if token in ("--id", "--target"):
+                target = tokens[index]
+        elif token in ("--checked", "--exists", "--visible", "--in-viewport", "--in_viewport"):
+            if index + 1 < len(tokens) and tokens[index + 1] in ("true", "false"):
+                index += 1
+        elif token in ("--absent", "--screenshot"):
+            pass
+        elif token in ("--fp", "--key-delay-ms"):
+            index += 1
+            if index >= len(tokens):
+                return None
+        elif "=" in token and not token.startswith("-"):
+            key, raw = token.split("=", 1)
+            if key in ("target", "id"):
+                target = raw
+            elif key not in ("name", "value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport",
+                             "state", "states", "fp", "key_delay_ms"):
+                return None
+        elif not target and not token.startswith("-"):
+            target = token
+        elif token.startswith("-"):
+            return None
+        index += 1
+    return target or None
+
+
+def wait_until_target_tokens(tokens):
+    """The assert target of a `.wants` wait_until line after its required timeout forms are removed."""
+    rest = []
+    index = 0
+    timeout = False
+    while index < len(tokens):
+        token = tokens[index]
+        if token in ("--timeout-ms", "--timeout_ms"):
+            index += 1
+            if index >= len(tokens) or not tokens[index].isdigit():
+                return None
+            timeout = True
+        elif token.startswith("timeout_ms="):
+            if not token.split("=", 1)[1].isdigit():
+                return None
+            timeout = True
+        else:
+            rest.append(token)
+        index += 1
+    return assert_target_tokens(rest) if timeout else None
+
+
+def recipe_text_lines(text):
+    """The lines of a `.wants` recipe exactly as gpui-agent-recipe reads them: split at LF only, with one CR stripped
+    from a CRLF ending. Python's splitlines also splits at control characters Rust does not treat as line endings."""
+    return [line[:-1] if line.endswith("\r") else line for line in text.split("\n")]
+
+
+def has_control_character(text):
+    """A Unicode control character other than the tab gpui-agent's own whitespace parser accepts."""
+    return any(ch != "\t" and unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def json_has_control_character(value):
+    """True when any string inside a JSON-shaped value holds a control character other than tab."""
+    if isinstance(value, str):
+        return has_control_character(value)
+    if isinstance(value, dict):
+        return any(json_has_control_character(key) or json_has_control_character(item)
+                   for key, item in value.items())
+    if isinstance(value, (list, tuple)):
+        return any(json_has_control_character(item) for item in value)
+    return False
+
+
 def recipe_steps(path):
     """The steps of a recipe file as dicts with at least `op` (and `target` where the op has one); `.wants` lines are
     read the way gpui-agent reads them (one op per line, `#` comments, quotes keep spaces)."""
@@ -138,7 +272,7 @@ def recipe_steps(path):
             raise SuiteError(f"{path}: no steps")
         return [dict(step) for step in steps]
     steps = []
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line in enumerate(recipe_text_lines(text), 1):
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         try:
@@ -146,7 +280,11 @@ def recipe_steps(path):
         except ValueError as error:
             raise SuiteError(f"{path}:{number}: {error}") from None
         op = tokens[0].replace("-", "_")
-        step = {"op": op, "line": number}
+        step = {"op": op, "line": number, "tokens": tokens[1:],
+                "has_backslash": "\\" in line,
+                "has_non_ascii_whitespace": any(ord(ch) > 127 and ch.isspace() for ch in line)}
+        if has_control_character(line):
+            step["has_control_character"] = True
         rest = []
         # Every word after the op, flag values included, but the text a typing op types.
         typed_index = None
@@ -168,6 +306,10 @@ def recipe_steps(path):
             if op in TYPING_OPS and op != "key" and len(rest) > 1:
                 step["text"] = rest[1]
                 typed_index = tokens.index(rest[1], tokens.index(rest[0], 1) + 1)
+        if op == "assert":
+            step["target"] = assert_target_tokens(tokens[1:])
+        elif op == "wait_until":
+            step["target"] = wait_until_target_tokens(tokens[1:])
         step["words"] = [token for index, token in enumerate(tokens[1:], 1) if index != typed_index]
         if op == "invoke" and rest:
             step["name"] = rest[0]
@@ -199,7 +341,7 @@ def placeholders(path):
     """The $params a recipe file uses (comments excluded)."""
     text = Path(path).read_text(encoding="utf-8")
     if not str(path).endswith(".json"):
-        text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+        text = "\n".join(line for line in recipe_text_lines(text) if not line.lstrip().startswith("#"))
     return placeholders_in_text(text, step_ids(path))
 
 
@@ -214,7 +356,7 @@ def recipe_step_params(path):
     if is_json_recipe(path):
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         return [placeholders_in_text(json.dumps(step), ids) for step in data.get("steps") or []]
-    lines = [line for line in Path(path).read_text(encoding="utf-8").splitlines()
+    lines = [line for line in recipe_text_lines(Path(path).read_text(encoding="utf-8"))
              if line.strip() and not line.lstrip().startswith("#")]
     return [placeholders_in_text(line, ids) for line in lines]
 
@@ -306,9 +448,43 @@ def is_send_step(step, params=None):
     return False
 
 
-def is_secret_entry(step, params=None, names=None):
+def is_sign_in_code_box(text):
+    """Exactly the account gate's sign-in code box, by its stable testID."""
+    return str(text or "").strip() == "gate-code-boxes"
+
+
+def is_runner_code_fixture(text, params):
+    """Exactly one runner-supplied $code_N fixture, with its mock-generated value still intact."""
+    found = PARAM.fullmatch(text or "")
+    if not found:
+        return False
+    name = found.group(1) or found.group(2)
+    fixtures = mock_account_params()
+    return (name.startswith("code_") and name in fixtures and str((params or {}).get(name)) == fixtures[name])
+
+
+def carries_code_digits(value):
+    """A six-or-more digit run inside a string field: enough to carry the mock-code fixture outside `text`."""
+    if isinstance(value, str):
+        return bool(re.search(r"\d{6}", value))
+    if isinstance(value, dict):
+        return any(carries_code_digits(item) for item in value.values())
+    if isinstance(value, list):
+        return any(carries_code_digits(item) for item in value)
+    return False
+
+
+def code_fixture_spilled(step):
+    """True when a mock-code `type` step carries six digits anywhere but its text and the schema's numeric fields
+    (`line`, `key_delay_ms`, `expect_fingerprint`). Step ids such as s1 stay fine; a copied fixture does not."""
+    return any(carries_code_digits(value) for key, value in step.items()
+               if key not in {"text", "line", "key_delay_ms", "expect_fingerprint"})
+
+
+def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     """A step that would type or key into a password, PIN, passcode, secret, token or code box, or press a key of the
-    software keyboard. `names` maps a resolved id to the name and role its node has."""
+    software keyboard. `names` maps a resolved id to the name and role its node has. Mock mode has one exception: a
+    `type` step may put exactly one runner-supplied `$code_N` fixture into the sign-in gate's code box."""
     op = step.get("op", "")
     found = selectors(step, params)
     if op in PRESS_OPS | TYPING_OPS and any(item.startswith("system-keyboard") for item in found):
@@ -316,9 +492,16 @@ def is_secret_entry(step, params=None, names=None):
     if op not in TYPING_OPS:
         return False
     names = names or {}
-    return any(is_secret_text(item) or any(is_secret_text(described) for resolved, described in names.items()
-                                           if resolved and resolved in item)
-               for item in found)
+    mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                 not code_fixture_spilled(step) and is_runner_code_fixture(step.get("text"), params))
+    for item in found:
+        descriptions = [item] + [described for resolved, described in names.items() if resolved and resolved in item]
+        if not any(is_secret_text(described) for described in descriptions):
+            continue
+        if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
+            continue
+        return True
+    return False
 
 
 def is_sign_in_step(step, params=None):
@@ -338,15 +521,98 @@ def is_sign_in_step(step, params=None):
     return False
 
 
-def step_problems(steps, params, file, entry, names=None):
+def sign_in_recipe_problem(step, params=None):
+    """Why a step cannot be in a recipe marked sign_in, or None. The rule is allow-list based because the runner's own
+    gpui-agent op names and the app's stable id prefixes are not recipe-chosen strings: a recipe can name gate-root or
+    fpQueue, but cannot make `fp-*` begin with `gate-`, `sign-in-` or `setup-`. An unresolved placeholder is checked
+    again once resolve has supplied its real id."""
+    op = step.get("op", "")
+    if op not in SIGN_IN_RECIPE_OPS:
+        return f"op {op!r}"
+    if step.get("has_control_character") or json_has_control_character(step):
+        return "a control character"
+    if step.get("has_backslash"):
+        return "a backslash"
+    if step.get("has_non_ascii_whitespace"):
+        return "non-ASCII whitespace"
+    tokens = [str(token) for token in step.get("tokens") or ()]
+    if "--within" in tokens or any(token.startswith("within=") for token in tokens) or step.get("within") is not None:
+        return "--within"
+    if ("--delivery" in tokens or any(token.startswith("delivery=") for token in tokens)
+            or step.get("delivery") is not None):
+        return "--delivery"
+    # gpui-agent-recipe 0.5.0 recipe.rs accepts step-level `--screenshot` at line 1844, `--key-delay-ms` at
+    # lines 1977-1994 and `--fp` at lines 1996-2013; press `--within` at lines 2122-2167, click/type/key
+    # `--delivery` at lines 2311-2321, assert's `--id`, `--target`, `--name`, `--value`, `--role`, `--checked`,
+    # `--exists`, `--absent`, `--visible`, `--in-viewport`/`--in_viewport` and key=value forms (including
+    # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
+    # runner models only target selection; assertion state, screenshots, fingerprints and pacing hide semantics
+    # this boundary does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused.
+    for flag in ("--screenshot", "--fp", "--key-delay-ms"):
+        if flag in tokens:
+            return f"flag {flag!r}"
+    for field in ("screenshot", "key_delay_ms", "expect_fingerprint"):
+        if field in step:
+            return f"flag {field.replace('_', '-')!r}"
+    if op in ("assert", "wait_until"):
+        allowed = {"--id", "--target", "--name"}
+        if op == "wait_until":
+            allowed |= {"--timeout-ms", "--timeout_ms"}
+        for token in tokens:
+            if token.startswith("--") and token not in allowed:
+                return f"flag {token!r}"
+            if "=" in token and not token.startswith("-"):
+                key = token.split("=", 1)[0].replace("-", "_")
+                if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
+                    return f"flag {key!r}"
+        unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
+                     "state", "states", "screenshot", "fp", "key_delay_ms"}
+        for field in unmodeled & set(step):
+            if field in step and step.get(field) is not None:
+                return f"flag {field.replace('_', '-')!r}"
+    target = step.get("target")
+    if target is None and op in TARGET_OPS:
+        return f"a targetless {op!r} step"
+    targets = []
+
+    def collect(value):
+        if isinstance(value, str):
+            targets.append(value)
+        elif isinstance(value, dict):
+            for item in value.values():
+                collect(item)
+        elif isinstance(value, list):
+            for item in value:
+                collect(item)
+
+    collect(target)
+    for item in targets:
+        item = bind(item, params or {})
+        if placeholders_in_text(item):
+            continue
+        allowed = item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS
+        if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
+            allowed = False
+        if not allowed:
+            return f"node {item!r}"
+    return None
+
+
+def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
     """What a recipe's steps must not do, as sentences, with `params` bound."""
     problems = []
     for step in steps:
         what = step.get("target") or step.get("name") or step.get("op")
+        if entry.get("sign_in"):
+            boundary = sign_in_recipe_problem(step, params)
+            if boundary:
+                problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
+                                f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the non-writing "
+                                "first-run setup nodes")
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
                             "\"send\": true")
-        if is_secret_entry(step, params, names):
+        if is_secret_entry(step, params, names, accounts=accounts):
             problems.append(f"{file} types into or keys {what!r}: never a password, PIN, passcode, secret, token, "
                             "code box or the software keyboard")
         if is_sign_in_step(step, params) and not entry.get("sign_in"):
@@ -364,17 +630,82 @@ def send_env_ok(env):
     return env.get("EBIR_TEST_ENV") == "1" and env.get("BIR_SFTP_DRY_RUN") == "1" and not env.get("BIR_SFTP_LIVE")
 
 
-def launch_env(environ, token, addr):
+def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_COUNT):
+    """The invented sign-in fixtures a mock run exposes to recipes: two example.com accounts and the mock's first
+    deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
+    params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com"}
+    for number in range(1, count + 1):
+        params[f"code_{number}"] = f"{first + number - 1:06d}"
+    return params
+
+
+def account_state_paths(db):
+    """The per-database sign-in files a mock run owns: unique with the database name, so concurrent runs do not share
+    the fixed filenames the app otherwise uses in the database's folder."""
+    db = Path(db)
+    return (Path(f"{db}.buwiz-cloud-account.json"), Path(f"{db}.buwiz-pending-sign-in.json"))
+
+
+def pin_account_state(env, db):
+    """Pin the saved and pending sign-in files into this run's scratch data and answer their paths."""
+    paths = account_state_paths(db)
+    env[ACCOUNT_FILE_VAR] = str(paths[0])
+    env[PENDING_FILE_VAR] = str(paths[1])
+    return paths
+
+
+def launch_env(environ, token, addr, accounts="bypass", device_dir=None, database_path=None):
     """The environment the app is launched with: the dry-run test settings, the agent's address and token, none of
-    the live SFTP or relay variables, and no account server that is not on this machine."""
+    the live SFTP or relay variables, and no account server that is not on this machine. `mock` leaves the account
+    gate on, pins both account URLs to this run's loopback mock, names its device folder, and names the run's
+    database inside it. The seam app's BIR_DEVICE_DIR wins over that database path; a pre-seam app is contained in
+    the per-run folder and is refused by the launch-marker proof."""
+    if accounts not in ("bypass", "mock"):
+        raise SuiteError(f"unknown accounts mode {accounts!r}")
+    if accounts == "mock":
+        if environ.get("BIR_AUTH_BYPASS") == "1":
+            raise SuiteError("--accounts mock refuses BIR_AUTH_BYPASS=1 in the environment: the app would open "
+                             "without the account gate")
+        for name in ACCOUNT_VARS:
+            value = environ.get(name)
+            if value and not is_loopback_url(value):
+                raise SuiteError(f"--accounts mock refuses {name}={value}: the account server must be loopback "
+                                 "(127.0.0.1, [::1] or localhost)")
     env = dict(environ)
-    env.update({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1", "BUWIZ_NO_KEYCHAIN": "1", "BIR_AUTH_BYPASS": "1",
-                "GPUI_AGENT_TOKEN": token, "GPUI_AGENT_ADDR": addr})
+    env.update({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1", "BUWIZ_NO_KEYCHAIN": "1",
+                "GPUI_AGENT_TOKEN": token, "GPUI_AGENT_ADDR": addr, ACCOUNTS_ENV: accounts})
     for name in LIVE_SEND_VARS:
         env.pop(name, None)
-    for name in ACCOUNT_VARS:
-        if not is_loopback_url(env.get(name)):
+    if accounts == "mock":
+        # Set, but not exactly "1": dotenvy does not replace an existing variable, while only exactly "1" opens
+        # the account gate (crates/bir-app-api/src/account_gate.rs). PowerShell treats an empty value as removal.
+        env["BIR_AUTH_BYPASS"] = "0"
+        env.pop("BIR_DATABASE_PATH", None)
+        if device_dir is not None:
+            device = Path(device_dir).expanduser()
+            database = Path(database_path).expanduser() if database_path is not None else None
+            if not device.is_absolute():
+                raise SuiteError(f"--accounts mock needs an absolute BIR_DEVICE_DIR, not {device_dir}")
+            if database is None or not database.is_absolute():
+                raise SuiteError("--accounts mock needs an absolute BIR_DATABASE_PATH inside BIR_DEVICE_DIR")
+            device = mock_layout_path(device)
+            database = mock_layout_path(database)
+            if database == device or not canonical_within(database, device):
+                raise SuiteError(f"--accounts mock database {database} is not inside device folder {device}")
+            env["BIR_DEVICE_DIR"] = str(device)
+            env["BIR_DATABASE_PATH"] = str(database)
+        for name in ACCOUNT_STATE_VARS:
             env.pop(name, None)
+        env[MOCK_ACCOUNT_URL_ENV] = MOCK_ACCOUNT_URL
+        for name in ACCOUNT_VARS:
+            env[name] = MOCK_ACCOUNT_URL
+    else:
+        env.pop(MOCK_ACCOUNT_URL_ENV, None)
+        env.pop("BIR_DEVICE_DIR", None)
+        env["BIR_AUTH_BYPASS"] = "1"
+        for name in ACCOUNT_VARS:
+            if not is_loopback_url(env.get(name)):
+                env.pop(name, None)
     return env
 
 
@@ -419,10 +750,18 @@ def entry_files(entry):
     return names
 
 
-def check_suite(suite):
-    """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run)."""
+def check_suite(suite, extra_params=None, accounts="bypass"):
+    """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
+    `extra_params` are supplied by the runner itself (the mock sign-in fixtures), not by the suite."""
     problems = []
     base = suite["_dir"]
+    plant = suite.get("plant")
+    if plant is not None:
+        if accounts != "mock":
+            problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
+        elif plant != "legacy-fixture":
+            problems.append('suite "plant" may name only "legacy-fixture"')
+    runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
     for index, entry in enumerate(suite["recipes"]):
@@ -434,7 +773,7 @@ def check_suite(suite):
         files = entry_files(entry)
         if not files:
             problems.append(f"{where}: names no recipe file (file, phone, desktop or a target)")
-        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {})
+        supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {}) | set(runner_params)
         for file in files:
             path = (base / file).resolve()
             if not path.is_file():
@@ -448,7 +787,7 @@ def check_suite(suite):
             missing = sorted(placeholders(path) - supplied)
             if missing:
                 problems.append(f"{where}: {file} uses ${', $'.join(missing)}, which the suite does not supply")
-            bound = {**params, **(entry.get("set") or {})}
+            bound = {**params, **(entry.get("set") or {}), **runner_params}
             for step in steps:
                 if step.get("key_delay_ms") is not None and step.get("op") != "type":
                     problems.append(f"{where}: {file}: key_delay_ms on {step.get('op')} (only type is paced)")
@@ -471,7 +810,8 @@ def check_suite(suite):
                     for needed, dependent in needs_edges_cut(steps, ids, cut):
                         problems.append(f"{where}: {file}: ${param} resolves after {after!r}, cutting the needs edge "
                                         f"{needed} -> {dependent}")
-            problems += [f"{where}: {problem}" for problem in step_problems(steps, bound, file, entry)]
+            problems += [f"{where}: {problem}" for problem in step_problems(steps, bound, file, entry,
+                                                                            accounts=accounts)]
             if any(step.get("key_delay_ms") is not None for step in steps) and not entry.get("needs_cli"):
                 problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"needs_cli\": \"0.4.1\" "
                                 "with a fallback")
@@ -590,6 +930,24 @@ def tree_nodes(snapshot):
             stack.extend(reversed(item))
 
 
+def assert_sign_in_gate(agent, timeout_s=30, poll_s=0.5, sleep=time.sleep, now=time.monotonic):
+    """Wait, bounded, for the freshly launched mock-mode app's account gate. A node that can exist only past the gate
+    (`setup-root`, `home` or `sign-in`) refuses at once, before the timeout."""
+    deadline = now() + timeout_s
+    while True:
+        ids = {node.get("id") for node in tree_nodes(agent.snapshot())}
+        if SIGN_IN_GATE_NODE in ids:
+            return
+        past = next((node for node in PAST_SIGN_IN_GATE_NODES if node in ids), None)
+        if past:
+            raise SuiteError(f"the app started past the sign-in gate ({past} appeared before {SIGN_IN_GATE_NODE}): "
+                             "a bypass reached it; one can come from the repository .env, a wrapper that passes "
+                             "BIR_AUTH_BYPASS, Android dev.env, or the Simulator's SIMCTL_CHILD_* environment")
+        if now() >= deadline:
+            raise SuiteError(f"the sign-in gate did not appear: no {SIGN_IN_GATE_NODE} within {timeout_s:g}s")
+        sleep(poll_s)
+
+
 def for_host(value, context):
     """A suite field that may differ per host: a plain value, or a map keyed by target (macos, ios, ...) or form factor
     (phone, desktop), the target first. None when the map names neither."""
@@ -687,7 +1045,7 @@ def wants_line_of(path, step_id):
     match = re.fullmatch(r"s(\d+)", str(step_id or ""))
     if not match or str(path).endswith(".json"):
         return None
-    lines = [line for line in Path(path).read_text(encoding="utf-8").splitlines()
+    lines = [line for line in recipe_text_lines(Path(path).read_text(encoding="utf-8"))
              if line.strip() and not line.lstrip().startswith("#")]
     index = int(match.group(1)) - 1
     return lines[index].strip() if 0 <= index < len(lines) else None
@@ -718,7 +1076,7 @@ def write_recipe_slices(path, points, folder):
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         source = data["steps"]
     else:
-        source = [line.strip() for line in Path(path).read_text(encoding="utf-8").splitlines()
+        source = [line.strip() for line in recipe_text_lines(Path(path).read_text(encoding="utf-8"))
                   if line.strip() and not line.lstrip().startswith("#")]
     parts = []
     start = 0
@@ -888,6 +1246,12 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
 
 # --- One recipe -----------------------------------------------------------------------------------------------------
 
+def recipe_params(suite, entry, context):
+    """The params one recipe runs with. Runner-supplied fixtures come last: a suite may not replace the invented
+    example.com accounts or the mock's code sequence with a real address or another code."""
+    return {**(suite.get("params") or {}), **(entry.get("set") or {}), **(context.get("params") or {})}
+
+
 def plan_entry(entry, suite, context):
     """What to do with `entry` on this host: (file or None, note or None, status-if-not-run or None)."""
     form_factor, target = context["form_factor"], context["target"]
@@ -915,9 +1279,10 @@ def plan_entry(entry, suite, context):
         if not send_env_ok(context["env"]):
             return None, "presses a send control: needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE", \
                 "refused"
-        if context.get("database") != "test":
-            return None, "presses a send control: the app does not answer app.info with \"database\": \"test\"", \
-                "refused"
+        scratch_proven = context.get("database") == "test" or (
+            context.get("accounts") == "mock" and context.get("rooms_database_proven"))
+        if not scratch_proven:
+            return None, "presses a send control: the scratch database proof has not passed", "refused"
     if entry.get("sign_in"):
         if not context.get("launched"):
             return None, "signs in: only in an app this run launched, against the local mock account server", \
@@ -941,7 +1306,7 @@ def run_entry(index, entry, suite, context, agent, log, out):
     result["file"] = str(path.relative_to(ROOT)) if path.is_relative_to(ROOT) else str(path)
     folder = out / f"{index:02d}-{entry['name']}"
     folder.mkdir(parents=True, exist_ok=True)
-    params = {**(suite.get("params") or {}), **(entry.get("set") or {})}
+    params = recipe_params(suite, entry, context)
     names = {}
     steps = recipe_steps(path)
     ids = step_ids(path)
@@ -965,7 +1330,7 @@ def run_entry(index, entry, suite, context, agent, log, out):
             return result
         params[param] = value
     # The suite was checked before the run; what a resolved id names is known only now.
-    problems = step_problems(steps, params, file, entry, names)
+    problems = step_problems(steps, params, file, entry, names, accounts=context.get("accounts", "bypass"))
     if problems:
         result.update(status="refused", error="; ".join(problems))
         log.line("recipe", entry["name"], f"refused: {result['error']}", 0)
@@ -1008,7 +1373,7 @@ def run_entry(index, entry, suite, context, agent, log, out):
                 log.line("recipe", entry["name"], f"setup at {after}: {result['error']}", result["ms"])
                 return result
             params[param] = value
-            problems = step_problems(steps, params, file, entry, names)
+            problems = step_problems(steps, params, file, entry, names, accounts=context.get("accounts", "bypass"))
             if problems:
                 if recorder:
                     result["video"] = recorder.stop()
@@ -1044,6 +1409,98 @@ def port_answers(addr):
 def data_plane(addr):
     host, _, port = addr.rpartition(":")
     return f"{host}:{int(port) + 1}"
+
+
+def mock_account_listening_line(path):
+    """Whether the child's own log has the listening line mock_account prints after binding its socket."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(line.startswith(MOCK_ACCOUNT_LISTENING) for line in text.splitlines())
+
+
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None):
+    """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
+
+    The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
+    loopback bind and port made explicit so `.env` cannot move it. The mock offers no health or version route, so a
+    port that is already taken is refused outright instead of trusting an unidentified listener.
+    """
+    popen = subprocess.Popen if popen is None else popen
+    answers = port_answers if answers is None else answers
+    sleep = time.sleep if sleep is None else sleep
+    if answers(MOCK_ACCOUNT_ADDR):
+        raise SuiteError(f"--accounts mock: {MOCK_ACCOUNT_ADDR} already listens, and mock_account has no health or "
+                         "version route by which the listener can be identified; stop it and rerun")
+    command = [just, "mock-account", "--auto-approve", "--bind", "127.0.0.1", "--port", str(MOCK_ACCOUNT_PORT)]
+    kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    out = Path(out)
+    try:
+        with (out / "mock-account.log").open("w", encoding="utf-8") as mock_log:
+            kwargs["stdout"] = mock_log
+            proc = popen(command, **kwargs)
+    except OSError as error:
+        raise SuiteError(f"--accounts mock: cannot start {' '.join(command)}: {error}") from None
+    log.line("mock-account", " ".join(command[1:]), "started", 0)
+    t0 = time.monotonic()
+    try:
+        while True:
+            if proc.poll() is not None:
+                raise SuiteError(f"--accounts mock: mock_account ended (exit {proc.returncode}) before listening "
+                                 f"on {MOCK_ACCOUNT_ADDR}; see {out / 'mock-account.log'}")
+            if answers(MOCK_ACCOUNT_ADDR) and mock_account_listening_line(out / "mock-account.log"):
+                break
+            if time.monotonic() - t0 >= timeout_s:
+                raise SuiteError(f"--accounts mock: mock_account did not listen on {MOCK_ACCOUNT_ADDR} and write its "
+                                 f"listening line in {timeout_s} s; see {out / 'mock-account.log'}")
+            sleep(1)
+    except BaseException:
+        stop_mock_account(proc, log)
+        raise
+    log.line("mock-account", MOCK_ACCOUNT_ADDR, "listening", (time.monotonic() - t0) * 1000)
+    return proc
+
+
+def android_mock_reverse(env, log):
+    """Point the emulator's loopback mock port at this machine's, the way scripts/run-android-windows.ps1 does."""
+    adb = android_adb(env)
+    if not adb:
+        raise SuiteError("--accounts mock on android: no adb: set ANDROID_HOME")
+    serial = env.get("ANDROID_SERIAL") or android_serial(adb)
+    if not serial:
+        raise SuiteError("--accounts mock on android: no Android emulator is online (adb devices)")
+    t0 = time.monotonic()
+    port = f"tcp:{MOCK_ACCOUNT_PORT}"
+    listed = subprocess.run([adb, "-s", serial, "reverse", "--list"], capture_output=True, text=True, timeout=30)
+    if listed.returncode:
+        raise SuiteError(f"--accounts mock on android: adb reverse --list failed: "
+                         f"{(listed.stderr or listed.stdout).strip() or 'no error text'}")
+    if any(re.search(rf"(?:^|\s){re.escape(port)}(?:\s|$)", line) for line in listed.stdout.splitlines()):
+        raise SuiteError(f"--accounts mock on android: adb reverse {port} already exists; it may belong to "
+                         "another run, so it is not replaced. Remove it explicitly when it is safe, then rerun")
+    done = subprocess.run([adb, "-s", serial, "reverse", port, port], capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise SuiteError(f"--accounts mock on android: adb reverse {port} failed: "
+                         f"{(done.stderr or done.stdout).strip() or 'no error text'}")
+    log.line("mock-account", f"{serial} reverse {port}", "added", (time.monotonic() - t0) * 1000)
+    return adb, serial
+
+
+def remove_android_mock_reverse(reverse, log):
+    """Remove only the reverse entry this run added."""
+    adb, serial = reverse
+    t0 = time.monotonic()
+    port = f"tcp:{MOCK_ACCOUNT_PORT}"
+    try:
+        subprocess.run([adb, "-s", serial, "reverse", "--remove", port], capture_output=True, timeout=30)
+        log.line("mock-account", f"{serial} reverse {port}", "removed", (time.monotonic() - t0) * 1000)
+    except (OSError, subprocess.SubprocessError) as error:
+        log.line("mock-account", f"{serial} reverse {port}", f"not removed: {error}", 0)
 
 
 def android_adb(env):
@@ -1111,25 +1568,67 @@ def launch(target, db, env, out, log, just):
     return subprocess.Popen(command, **kwargs)
 
 
-def stop(proc, log):
-    if proc is None or proc.poll() is not None:
+def stop(proc, log, what="app"):
+    if proc is None:
         return
     t0 = time.monotonic()
+    if proc.poll() is not None:
+        if os.name == "nt":
+            # The launcher can already be gone while cargo, nsh or the app remain in its tree; Windows still needs
+            # the tree kill on this exit path too.
+            try:
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        log.line("stop", what, "stopped", (time.monotonic() - t0) * 1000)
+        return
+    graceful = False
     try:
         if os.name == "nt":
-            proc.send_signal(signal.CTRL_BREAK_EVENT)
+            proc.send_signal(getattr(signal, "CTRL_BREAK_EVENT", signal.SIGTERM))
         else:
             os.killpg(proc.pid, signal.SIGINT)
         proc.wait(timeout=30)
+        graceful = True
     except (OSError, subprocess.TimeoutExpired):
         try:
             if os.name == "nt":
-                proc.kill()
+                # Ctrl-Break reaches only the group member that handles it. taskkill /T ends just, cargo, nsh and
+                # the app as one tree; proc.kill alone would leave the grandchildren behind.
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
             else:
                 os.killpg(proc.pid, signal.SIGKILL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if graceful and os.name == "nt":
+        # Ctrl-Break can end the `just` launcher while cargo, nsh or the app remain in its tree. Kill the tree by
+        # the launcher's pid on every Windows exit path, exactly as the timeout path does.
+        try:
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    elif graceful:
+        # The launcher can exit on SIGINT while a child in its session holds the database. The group id is the
+        # launcher's pid (start_new_session); probe it and end the surviving group before scratch removal.
+        try:
+            os.killpg(proc.pid, 0)
         except OSError:
             pass
-    log.line("stop", "app", "stopped", (time.monotonic() - t0) * 1000)
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait(timeout=5)
+            except (OSError, subprocess.SubprocessError):
+                pass
+    log.line("stop", what, "stopped", (time.monotonic() - t0) * 1000)
+
+
+def stop_mock_account(proc, log):
+    stop(proc, log, "mock-account")
 
 
 def wait_for(agent, proc, timeout_s, log, what):
@@ -1179,11 +1678,12 @@ def summary(results):
 
 # --- Commands -----------------------------------------------------------------------------------------------------
 
-def check(suite_name, cli):
+def check(suite_name, cli, accounts="bypass"):
     """Every recipe of the suite checked without an app: the suite's own rules, then `gpui-agent recipe validate` for
     each file the installed client can read. Exit 0 when nothing is wrong."""
     suite = load_suite(suite_name)
-    problems = check_suite(suite)
+    problems = check_suite(suite, extra_params=mock_account_params() if accounts == "mock" else None,
+                           accounts=accounts)
     cli_version = installed_cli_version(cli)
     validated = 0
     if shutil.which(cli) or Path(cli).exists():
@@ -1218,6 +1718,8 @@ def parse_args(argv):
     parser.add_argument("--out", help="report folder (default: ~/BuwizNsh/evidence/e2e/<target>-<time>)")
     parser.add_argument("--addr", help=f"window plane address (default GPUI_AGENT_ADDR, else {DEFAULT_ADDR})")
     parser.add_argument("--no-launch", action="store_true", help="drive an app already started with nsh-run-agent")
+    parser.add_argument("--accounts", choices=("bypass", "mock"), default="bypass",
+                        help="bypass the account gate (default), or run signed out against the loopback mock")
     parser.add_argument("--keep-data", action="store_true", help="Android: keep the emulator's test database")
     parser.add_argument("--allow-send", action="store_true",
                         help="run recipes marked send (Queue): also needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1")
@@ -1228,23 +1730,56 @@ def parse_args(argv):
     parser.add_argument("--reply-timeout-ms", type=int, help="gpui-agent's wait for one reply (slow emulators)")
     parser.add_argument("--cli", default=os.environ.get("GPUI_AGENT_CLI", "gpui-agent"))
     parser.add_argument("--just", default=os.environ.get("JUST", "just"))
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.target != "check" and args.accounts == "mock" and args.no_launch:
+        raise SuiteError("--accounts mock cannot run with --no-launch: the app must be one this run launched "
+                         "against the loopback mock")
+    if args.accounts == "mock" and args.db:
+        raise SuiteError("--accounts mock runs in rooms mode in its own device folder and cannot take --db")
+    if args.target == "android" and args.accounts == "mock":
+        raise SuiteError("--accounts mock is not supported on android: BIR_DEVICE_DIR cannot reach the device's app "
+                         "and a host path does not exist there")
+    return args
+
+
+@contextmanager
+def termination_as_keyboard_interrupt():
+    """While the runner is up, make SIGTERM and SIGHUP take the same finally path as Ctrl-C."""
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    installed = []
+    for name in ("SIGTERM", "SIGHUP"):
+        signum = getattr(signal, name, None)
+        if signum is None:
+            continue
+        installed.append((signum, signal.signal(signum, interrupt)))
+    try:
+        yield
+    finally:
+        for signum, previous in installed:
+            signal.signal(signum, previous)
 
 
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         if args.target == "check":
-            return check(args.suite, args.cli)
-        return run(args)
+            return check(args.suite, args.cli, args.accounts)
+        with termination_as_keyboard_interrupt():
+            return run(args)
     except SuiteError as error:
         print(f"e2e: {error}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt:
+        print("e2e: interrupted", file=sys.stderr)
+        return 130
 
 
 def run(args):
     suite = load_suite(args.suite)
-    problems = check_suite(suite)
+    account_params = mock_account_params() if args.accounts == "mock" else {}
+    problems = check_suite(suite, extra_params=account_params, accounts=args.accounts)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -1252,46 +1787,88 @@ def run(args):
     out.mkdir(parents=True, exist_ok=True)
     token = os.environ.get("GPUI_AGENT_TOKEN") or secrets.token_hex(16)
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
+    mock_db = mock_device_dir = None
+    if args.accounts == "mock":
+        mock_db, mock_device_dir = default_database(args.target, stamp, accounts="mock")
     # What the app (and every gpui-agent call) gets: a dry-run test build, no live SFTP or relay settings, no remote
-    # account server. nsh-run-agent sets and unsets the same again after `just` reads .env.
-    env = launch_env(os.environ, token, addr)
+    # account server. nsh-run-agent sets and unsets the same again after `just` reads .env. Mock mode is rooms mode:
+    # BIR_DEVICE_DIR names this run's device folder and BIR_DATABASE_PATH the contained pre-seam fallback database.
+    env = launch_env(os.environ, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
+                     database_path=mock_db)
     secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME")
                                if os.environ.get(name)]
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
     proc = None
+    mock_proc = None
+    mock_reverse = None
+    android_dev_env_state = {}
     results = []
     made_db = None
+    mock_db_folder = None
+    account_state = ()
     try:
+        if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
+            raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
+                             "--no-launch to drive it")
+        if args.accounts == "mock":
+            prepare_mock_device_dir(mock_device_dir)
+            mock_db_folder = mock_device_dir
+            mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout)
+            if args.target == "android":
+                mock_reverse = android_mock_reverse(env, log)
         if not args.no_launch:
-            if port_answers(addr) or port_answers(data_plane(addr)):
-                raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
-                                 "--no-launch to drive it")
-            db = Path(args.db) if args.db else Path.home() / "BuwizNsh" / "agents" / f"e2e-{args.target}-{stamp}.db"
-            made_db = None if args.db else db
+            if args.accounts == "mock":
+                db = mock_db
+            elif args.db:
+                db = Path(args.db)
+            else:
+                db, mock_db_folder = default_database(args.target, stamp, accounts=args.accounts)
+            made_db = None if args.db or args.accounts == "mock" else db
             db.parent.mkdir(parents=True, exist_ok=True)
-            if args.target == "android" and not args.keep_data:
-                fresh_android(env, log)
+            if args.accounts == "mock":
+                account_state = pin_account_state(env, db)
+                if not remove_files(account_state, log):
+                    raise SuiteError("--accounts mock: stale sign-in state could not be removed")
+                if suite.get("plant"):
+                    plant_legacy_fixture(args.just, mock_db_folder, log)
+            if args.target == "android":
+                if args.accounts != "mock":
+                    assert_android_dev_env_not_mock(env, log)
+                if not args.keep_data:
+                    dev_env = android_mock_dev_env(addr, mock_device_dir) if args.accounts == "mock" else None
+                    fresh_android(env, log, dev_env=dev_env, dev_env_state=android_dev_env_state)
             proc = launch(args.target, db, env, out, log, args.just)
         window = Agent(args.cli, addr, env, log, args.reply_timeout_ms)
         hello = wait_for(window, proc, args.launch_timeout if proc else 30, log, "window plane")
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
+        if args.accounts == "mock":
+            wait_for_device_marker(mock_device_dir, proc, out / "app.log", log, timeout_s=10)
+            assert_sign_in_gate(window)
         features = list(hello.get("features") or [])
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
         header.update(platform=hello.get("platform"), os=hello.get("os"), features=features, form_factor=form_factor)
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
-        header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
-        header["database"] = app_database(data, log) if header["data_plane"] else None
+        if args.accounts == "mock":
+            header["data_plane"] = False
+            header["database"] = None
+        else:
+            header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
+            header["database"] = app_database(data, log) if header["data_plane"] else None
         if args.no_launch and header["database"] != "test":
             raise SuiteError(f"the app on {addr} does not answer app.info with \"database\": \"test\" "
                              f"({header['database'] or 'no answer'}): drive only a test build on a scratch database")
         context = {"target": args.target, "form_factor": form_factor, "features": features,
                    "env": os.environ if args.no_launch else env, "launched": not args.no_launch,
-                   "database": header["database"],
-                   "allow_send": args.allow_send, "cli_version": header["cli_version"],
+                   "database": header["database"], "params": account_params, "accounts": args.accounts,
+                   "data_plane": header["data_plane"], "allow_send": args.allow_send,
+                   "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None}
+        if args.accounts == "mock":
+            header["rooms_mode"] = True
+            header["device_dir"] = str(mock_device_dir)
         stopped = None
         for index, entry in enumerate(suite["recipes"], 1):
             if args.only and entry["name"] not in args.only:
@@ -1300,6 +1877,13 @@ def run(args):
                 results.append({"name": entry["name"], "status": "not run", "ms": 0,
                                 "note": f"{stopped} failed and the suite needs it"})
                 continue
+            if args.accounts == "mock" and not context.get("rooms_database_proven") and (
+                    not entry.get("sign_in") or entry.get("plane") == "data"):
+                if not mock_layout_is_proven(data, context, log, need_database=True):
+                    raise SuiteError("the rooms-mode database proof failed: "
+                                     f"{context.get('layout_error') or 'no answer'}; stopping before a recipe that writes")
+                context["rooms_database_proven"] = True
+                header["database_path"] = context.get("database_path")
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
@@ -1309,31 +1893,305 @@ def run(args):
         stop(proc, log)
         if proc is not None:
             close_device(args.target, addr, env, log)
+        restore_android_dev_env(android_dev_env_state, log)
+        if mock_reverse:
+            remove_android_mock_reverse(mock_reverse, log)
+        stop_mock_account(mock_proc, log)
         redact_file(out / "app.log", log)
+        redact_file(out / "mock-account.log", log)
         write_report(out, header, results)
-        if made_db:
+        if mock_db_folder:
+            remove_mock_scratch(mock_db_folder, log)
+        elif made_db:
             remove_scratch(made_db, log)
+        if account_state and not mock_db_folder and remove_files(account_state, log):
+            log.line("clean", account_state[0], "mock sign-in state removed", 0)
     print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")
     return 0 if all(r["status"] in ("pass", "skipped") for r in results) else 1
 
 
-def app_database(data, log):
-    """What the app's data plane says its database is (`app.info` -> `database`: `test` or `real`), or None."""
+def mock_layout_path(path):
+    """`path` in the one form mock-layout comparisons use. Windows' extended-length prefixes are spelling, not
+    location: `\\\\?\\C:\\x` is `C:\\x`, and `\\\\?\\UNC\\server\\share` is `\\\\server\\share`. Concrete host paths
+    are then canonicalised; a pure Windows path is only normalised, for the portability tests."""
+    text = str(path)
+    windows_spelling = text.startswith("\\\\") or bool(re.match(r"[A-Za-z]:[\\/]", text))
+    if isinstance(path, PureWindowsPath) or os.name == "nt" or windows_spelling:
+        if text.startswith("\\\\?\\UNC\\"):
+            text = "\\\\" + text[len("\\\\?\\UNC\\"):]
+        elif text.startswith("\\\\?\\"):
+            text = text[len("\\\\?\\"):]
+    if isinstance(path, PureWindowsPath) and not isinstance(path, Path):
+        return type(path)(text)
+    if os.name != "nt" and windows_spelling:
+        return PureWindowsPath(text)
+    return Path(text).expanduser().resolve(strict=False)
+
+
+def canonical_within(path, folder):
+    """True when `path` canonicalises to `folder` itself or a child of it."""
+    try:
+        path = mock_layout_path(path)
+        folder = mock_layout_path(folder)
+    except (OSError, RuntimeError):
+        return False
+    return path == folder or path.is_relative_to(folder)
+
+
+def platform_default_data_dir(target, env=None, home=None):
+    """The platform's default app data folder for dev.goldcoders.bir, as platform/*.rs computes it."""
+    env = os.environ if env is None else env
+    home = Path.home() if home is None else Path(home)
+    if target in ("macos", "ios"):
+        return home / "Library" / "Application Support" / "dev.goldcoders.bir"
+    if target == "linux":
+        xdg = env.get("XDG_DATA_HOME")
+        base = Path(xdg) if xdg and Path(xdg).is_absolute() else home / ".local" / "share"
+        return base / "dev.goldcoders.bir"
+    if target == "windows":
+        base = env.get("LOCALAPPDATA")
+        if not base:
+            base = str(home / "AppData" / "Local")
+        return Path(base) / "dev.goldcoders.bir"
+    if target == "android":
+        return Path("/data/data") / ANDROID_HOST / "files" / "nsh" / "dev.goldcoders.bir"
+    return None
+
+
+def rooms_database_problem(database_path, device):
+    """Why `database_path` is not exactly `<device>/rooms/<one room id>/bir_data.db` as path components, or None."""
+    try:
+        database = mock_layout_path(database_path)
+    except (OSError, RuntimeError) as error:
+        return (f"the open database {database_path!r} cannot be canonicalised ({error}); anything else is "
+                "single-room, not rooms mode")
+    try:
+        relative = database.relative_to(device)
+    except ValueError:
+        shape = False
+    else:
+        parts = relative.parts
+        shape = len(parts) == 3 and parts[0] == "rooms" and bool(parts[1]) and parts[2] == "bir_data.db"
+    if not shape:
+        return (f"the open database {database} is not <device_dir>/rooms/<room id>/bir_data.db; that is "
+                "single-room, not rooms mode")
+    if not database.is_file():
+        return f"the rooms-mode database {database} does not exist"
+    return None
+
+
+def mock_layout_problem(info, folder, default_dir=None, need_database=False):
+    """Why an app.info answer is not the rooms-mode scratch layout this run launched, or None."""
+    if not isinstance(info, dict):
+        return "the info answer is missing device_dir, rooms_mode and database_path"
+    missing = []
+    device_dir = info.get("device_dir")
+    if not isinstance(device_dir, str) or not device_dir:
+        missing.append("device_dir")
+    if info.get("rooms_mode") is not True:
+        missing.append("rooms_mode: true")
+    database_path = info.get("database_path")
+    if need_database and (not isinstance(database_path, str) or not database_path):
+        missing.append("database_path")
+    if missing:
+        return "the info answer is missing " + ", ".join(missing)
+    try:
+        folder = mock_layout_path(folder)
+        device = mock_layout_path(device_dir)
+    except (OSError, RuntimeError) as error:
+        return f"the rooms-mode device folder cannot be canonicalised: {error}"
+    if default_dir is not None:
+        default = mock_layout_path(default_dir)
+        if device == default:
+            return f"device_dir {device} is the platform's default data folder"
+    if not canonical_within(device, folder):
+        return f"device_dir {device} is outside the per-run folder {folder}"
+    if need_database:
+        if not canonical_within(database_path, folder):
+            return f"the open database {database_path} is outside the per-run folder {folder}"
+        problem = rooms_database_problem(database_path, device)
+        if problem:
+            return problem
+    return None
+
+
+DEVICE_MARKER_NAME = ".ebirforms-test-device.json"
+NO_DEVICE_SEAM_REFUSAL = ("this app build has no BIR_DEVICE_DIR seam: mock sign-in runs need an app with it "
+                          "(see docs/proof/E2E.md)")
+
+
+def prepare_mock_device_dir(folder):
+    """Create mock mode's per-run device folder only when it is fresh. A pre-existing folder can carry a stale
+    launch marker, sign-in state or room, so it is refused before anything is launched."""
+    folder = Path(folder)
+    if folder.exists():
+        marker = folder / DEVICE_MARKER_NAME
+        detail = f" with stale marker {DEVICE_MARKER_NAME}" if marker.exists() else ""
+        raise SuiteError(f"the per-run mock device folder already exists{detail}: {folder}")
+    folder.mkdir(parents=True)
+    return folder
+
+
+def device_marker_problem(data, folder):
+    """Why a launch marker is not the exact per-run rooms-mode device this runner launched, or None."""
+    folder = mock_layout_path(folder)
+    if not isinstance(data, dict):
+        return "the device marker is not a JSON object"
+    if data.get("seam") != 1:
+        return "the device marker does not say seam: 1"
+    if data.get("rooms") is not True:
+        return "the device marker does not say rooms: true"
+    device = data.get("device_dir")
+    if not isinstance(device, str) or not device:
+        return "the device marker has no device_dir"
+    try:
+        canonical = mock_layout_path(device)
+    except (OSError, RuntimeError):
+        return f"the device marker's device_dir {device!r} cannot be canonicalised"
+    if canonical != folder:
+        return f"the device marker's device_dir {canonical} is not the per-run folder {folder}"
+    pid = data.get("pid")
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return "the device marker's pid is not a positive integer"
+    return None
+
+
+def launcher_output_error(log_path):
+    """The app's own last launcher-output line for an early launcher exit, or a pointer to the log."""
+    try:
+        lines = [line.strip() for line in Path(log_path).read_text(encoding="utf-8", errors="replace").splitlines()
+                 if line.strip()]
+    except OSError:
+        lines = []
+    return lines[-1][-300:] if lines else f"see {log_path}"
+
+
+def note_marker_pid(data, log):
+    """POSIX only: a dead marker pid is evidence worth logging, never a proof failure. The launcher is a shell or
+    PowerShell wrapper around the app, so the contract deliberately does not require the pids to match."""
+    if os.name == "nt" or not isinstance(data, dict):
+        return
+    pid = data.get("pid")
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        pass
+    except OSError as error:
+        log.line("device-marker", pid, f"marker pid not alive at proof time: {error}", 0)
+
+
+def wait_for_device_marker(folder, proc, log_path, log, timeout_s=10, poll_s=0.25, sleep=time.sleep,
+                           now=time.monotonic):
+    """The launch-time proof of the BIR_DEVICE_DIR seam: the app atomically writes DEVICE_MARKER_NAME before the
+    account gate, so this works while every info plane is still locked. A partial or briefly locked marker is retried
+    until the bound; no marker then means a pre-seam app, and launcher output explains an early launcher exit."""
+    folder = mock_layout_path(folder)
+    marker = folder / DEVICE_MARKER_NAME
+    deadline = now() + timeout_s
+    last_error = None
+    while True:
+        if marker.exists():
+            try:
+                data = json.loads(marker.read_text(encoding="utf-8"))
+            except (ValueError, OSError) as error:
+                last_error = error
+            else:
+                problem = device_marker_problem(data, folder)
+                if problem:
+                    raise SuiteError(problem)
+                note_marker_pid(data, log)
+                log.line("device-marker", marker, "rooms-mode device marker proved", 0)
+                return data
+        if proc is not None and proc.poll() is not None:
+            raise SuiteError(f"the app ended before writing its device marker (exit {proc.returncode}): "
+                             f"{launcher_output_error(log_path)}")
+        if now() >= deadline:
+            if last_error is not None:
+                raise SuiteError(f"the device marker could not be read as JSON before the deadline: {last_error}")
+            raise SuiteError(NO_DEVICE_SEAM_REFUSAL)
+        sleep(poll_s)
+
+
+def app_info(data, log):
+    """The app's app.info object, found inside gpui-agent's JSON answer, or None when it does not answer."""
     t0 = time.monotonic()
     code, reply, err = data.json("invoke", "app.info", timeout=30)
 
     def find(value):
         if isinstance(value, dict):
-            if isinstance(value.get("database"), str):
-                return value["database"]
+            if any(key in value for key in ("database", "device_dir", "database_path", "rooms_mode")):
+                return value
             return next((found for found in map(find, value.values()) if found), None)
         if isinstance(value, list):
             return next((found for found in map(find, value) if found), None)
         return None
 
-    kind = find(reply) if code == 0 else None
-    log.line("app.info", "database", kind or f"no answer: {err[-200:]}", (time.monotonic() - t0) * 1000)
-    return kind
+    info = find(reply) if code == 0 else None
+    log.line("app.info", "info", "answered" if info else f"no answer: {err[-200:]}", (time.monotonic() - t0) * 1000)
+    return info
+
+
+def mock_layout_is_proven(data, context, log, need_database=False, timeout_s=30, poll_s=0.25, sleep=time.sleep,
+                          now=time.monotonic):
+    """The post-sign-in rooms proof, retried inside a 30 s bound: sign-in opens the room asynchronously on slower
+    hosts, and the first writing recipe must wait for app.info to report that room inside the per-run folder."""
+    deadline = now() + timeout_s
+    while True:
+        info = app_info(data, log)
+        problem = mock_layout_problem(info, context["device_dir"], platform_default_data_dir(context["target"]),
+                                      need_database=need_database)
+        context["layout_error"] = problem
+        if not problem and isinstance(info, dict):
+            context["rooms_mode"] = True
+            context["device_dir_answer"] = info.get("device_dir")
+            if info.get("database_path"):
+                context["database_path"] = info.get("database_path")
+            return True
+        if now() >= deadline:
+            return False
+        sleep(poll_s)
+
+
+def just_has_recipe(name, justfile=None):
+    """Whether this checkout's justfile defines recipe `name`."""
+    text = Path(justfile or ROOT / "justfile").read_text(encoding="utf-8")
+    return bool(re.search(rf"(?m)^{re.escape(name)}(?:\s|:)", text))
+
+
+def plant_legacy_fixture(just, folder, log, run=subprocess.run):
+    """Generate the pre-rooms database at exactly <run>/bir_data.db with the app-side debug fixture generator."""
+    if not just_has_recipe("legacy-fixture"):
+        raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
+                         "does not have")
+    path = Path(folder) / "bir_data.db"
+    command = [str(just), "legacy-fixture", str(path)]
+    try:
+        done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
+    except subprocess.TimeoutExpired:
+        raise SuiteError("just legacy-fixture did not finish within 120 s") from None
+    if done.returncode:
+        raise SuiteError("just legacy-fixture failed: " + ((done.stderr or done.stdout).strip() or "no error text"))
+    log.line("plant", path, "legacy fixture generated", 0)
+    return path
+
+
+def prove_test_database(data, context, log, timeout_s=60):
+    """The scratch-database proof, taken when the data plane is expected to answer. True only for `database: test`."""
+    if context.get("database") == "test":
+        return True
+    ready = bool(wait_for(data, None, timeout_s, log, "data plane"))
+    kind = app_database(data, log) if ready else None
+    context["data_plane"] = ready
+    context["database"] = kind
+    return ready and kind == "test"
+
+
+def app_database(data, log):
+    """What the app's data plane says its database is (`app.info` -> `database`: `test` or `real`), or None."""
+    info = app_info(data, log)
+    return info.get("database") if isinstance(info, dict) and isinstance(info.get("database"), str) else None
 
 
 def close_device(target, addr, env, log):
@@ -1370,12 +2228,12 @@ def booted_simulator():
     return booted[0] if len(booted) == 1 else None
 
 
-def remove_scratch(db, log):
-    """The run's scratch database and its SQLite side files; the evidence stays. On Windows the app's grandchildren
-    can still hold the files for a moment after the group break (there is no process-tree kill): retry for a few
-    seconds before reporting a file as not removed."""
+def remove_files(paths, log):
+    """Remove every file in `paths`, retrying briefly on Windows where grandchildren can still hold them. False when
+    one remains; each failure is logged once its retry budget is spent (or at once elsewhere)."""
     removed = True
-    for path in (db, Path(f"{db}-wal"), Path(f"{db}-shm"), Path(f"{db}-journal")):
+    for path in paths:
+        path = Path(path)
         deadline = time.monotonic() + 20
         while True:
             try:
@@ -1389,13 +2247,226 @@ def remove_scratch(db, log):
                     log.line("clean", path, f"not removed: {error}", 0)
                     break
                 time.sleep(0.5)
-    if removed:
+    return removed
+
+
+def default_database(target, stamp, accounts="bypass", home=None, unique=None):
+    """The default scratch database path and the per-run device folder mock mode owns. In mock mode the returned
+    database path is the legacy-fixture/sign-in-pinning location inside that folder and is also passed to the app
+    as BIR_DATABASE_PATH: the seam ignores it, while a pre-seam app stays contained there and fails the marker proof.
+    A plain run keeps the old shared agents folder and its
+    single scratch database file."""
+    home = (Path.home() if home is None else Path(home)).expanduser().resolve(strict=False)
+    agents = home / "BuwizNsh" / "agents"
+    if accounts == "mock":
+        unique = unique or secrets.token_hex(4)
+        folder = agents / f"e2e-{target}-{stamp}-{unique}"
+        return folder / "bir_data.db", folder
+    return agents / f"e2e-{target}-{stamp}.db", None
+
+
+def remove_mock_scratch(folder, log):
+    """Remove mock mode's whole per-run device folder. Unlike plain scratch cleanup this owns the folder itself:
+    it holds only this run's rooms, device database, install id, device key and pinned sign-in files."""
+    folder = Path(folder)
+    if not folder.exists():
+        return True
+    try:
+        shutil.rmtree(folder)
+        log.line("clean", folder, "mock device store and scratch database removed", 0)
+        return True
+    except OSError as error:
+        log.line("clean", folder, f"not removed: {error}", 0)
+        return False
+
+
+def remove_scratch(db, log):
+    """The run's scratch database and its SQLite side files only. Sign-in state is never part of scratch cleanup:
+    mock mode removes its own pinned files separately, and no mode removes a file in the app's shared device folder."""
+    paths = (db, Path(f"{db}-wal"), Path(f"{db}-shm"), Path(f"{db}-journal"))
+    if remove_files(paths, log):
         log.line("clean", db, "scratch database removed", 0)
 
 
-def fresh_android(env, log):
+def android_mock_dev_env(addr, device_dir=None):
+    """The private Android dev.env of a mock run: the same pinned settings baked into the development build, with the
+    bypass set to 0 (set, but not exactly 1) so an old file cannot re-open the account gate."""
+    return "\n".join((
+        "EBIR_TEST_ENV=1",
+        "BIR_AUTH_BYPASS=0",
+        "BUWIZ_NO_KEYCHAIN=1",
+        "BIR_SFTP_DRY_RUN=1",
+        f"BUWIZ_SERVER_URL={MOCK_ACCOUNT_URL}",
+        f"BUWIZ_ACCOUNT_URL={MOCK_ACCOUNT_URL}",
+        "GPUI_AGENT=1",
+        f"GPUI_AGENT_ADDR={addr}",
+    ) + (("BIR_DEVICE_DIR=" + str(device_dir),) if device_dir is not None else ())) + "\n"
+
+
+def android_host_installed(adb, serial):
+    listed = subprocess.run([adb, "-s", serial, "shell", "pm", "path", ANDROID_HOST], capture_output=True, text=True,
+                            timeout=30)
+    return listed.returncode == 0 and listed.stdout.strip().startswith("package:")
+
+
+def write_android_dev_env_raw(adb, serial, text):
+    command = (f"run-as {ANDROID_HOST} sh -c 'umask 077 && mkdir -p {ANDROID_DEV_ENV_DIR} && "
+               f"cat > {ANDROID_DEV_ENV}'")
+    return subprocess.run([adb, "-s", serial, "shell", command], input=text, capture_output=True, text=True,
+                          timeout=30)
+
+
+def capture_android_dev_env(adb, serial):
+    """The private dev.env before a mock run replaces it, without copying it anywhere else."""
+    state = {"adb": adb, "serial": serial, "installed": android_host_installed(adb, serial), "exists": False,
+             "text": None, "written": False}
+    if not state["installed"]:
+        return state
+    command = (f"run-as {ANDROID_HOST} sh -c 'if [ -f {ANDROID_DEV_ENV} ]; then cat {ANDROID_DEV_ENV}; "
+               "else exit 44; fi'")
+    done = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+    if done.returncode == 44:
+        return state
+    if done.returncode:
+        raise SuiteError("--accounts mock on android: the private dev.env could not be read before pinning it: "
+                         f"{done.stderr.strip() or 'no error text'}")
+    state.update(exists=True, text=done.stdout)
+    return state
+
+
+def restore_android_dev_env(state, log):
+    """Put back the dev.env a mock run replaced (or remove the one it created); cleanup failures are logged, never
+    hidden, and do not mask the run's own error."""
+    if not state.get("written"):
+        return
+    state["written"] = False
+    adb, serial = state["adb"], state["serial"]
+    t0 = time.monotonic()
+    try:
+        if state.get("exists") and android_dev_env_mock_settings(state.get("text")):
+            command = f"run-as {ANDROID_HOST} rm -f {ANDROID_DEV_ENV}"
+            done = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+            action = "stale"
+        elif state.get("exists"):
+            done = write_android_dev_env_raw(adb, serial, state.get("text") or "")
+            action = "restored"
+        else:
+            command = f"run-as {ANDROID_HOST} rm -f {ANDROID_DEV_ENV}"
+            done = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+            action = "removed"
+    except (OSError, subprocess.SubprocessError) as error:
+        log.line("clean", f"{serial}:{ANDROID_DEV_ENV}", f"not restored: {error}", 0)
+        return
+    if done.returncode:
+        log.line("clean", f"{serial}:{ANDROID_DEV_ENV}", "not restored: "
+                 f"{(done.stderr or done.stdout).strip() or 'no error text'}", 0)
+    elif action == "stale":
+        log.line("clean", f"{serial}:{ANDROID_DEV_ENV}", "stale mock dev.env removed, not restored",
+                 (time.monotonic() - t0) * 1000)
+    else:
+        log.line("clean", f"{serial}:{ANDROID_DEV_ENV}", f"mock dev.env {action}", (time.monotonic() - t0) * 1000)
+
+
+def write_android_dev_env(adb, serial, text, log, state=None):
+    """Overwrite the emulator's private dev.env with `text` after capturing what was there. A failed write restores
+    the capture at once; the same state lets the run's `finally` restore it after every outcome."""
+    t0 = time.monotonic()
+    captured = capture_android_dev_env(adb, serial)
+    if state is None:
+        state = captured
+    else:
+        state.clear()
+        state.update(captured)
+    if not state["installed"]:
+        log.line("fresh", f"{serial}:{ANDROID_DEV_ENV}", "host not installed; no stale dev.env", 0)
+        return state
+    state["written"] = True
+    try:
+        done = write_android_dev_env_raw(adb, serial, text)
+    except BaseException:
+        restore_android_dev_env(state, log)
+        raise
+    if done.returncode:
+        restore_android_dev_env(state, log)
+        raise SuiteError("--accounts mock on android: the private dev.env could not be pinned: "
+                         f"{(done.stderr or done.stdout).strip() or 'no error text'}")
+    log.line("fresh", f"{serial}:{ANDROID_DEV_ENV}", "pinned", (time.monotonic() - t0) * 1000)
+    return state
+
+
+def parse_dev_env(text):
+    values = {}
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, value = line.split("=", 1)
+            values[key.strip()] = value.strip()
+    return values
+
+
+def android_dev_env_mock_settings(text):
+    """The keys that make a private dev.env a stale mock-run file. Values are never repeated in errors."""
+    values = parse_dev_env(text)
+    settings = []
+    if "BIR_AUTH_BYPASS" in values and values["BIR_AUTH_BYPASS"] != "1":
+        settings.append("BIR_AUTH_BYPASS")
+    for name in ACCOUNT_VARS:
+        value = values.get(name, "")
+        if is_loopback_url(value) and value.rstrip("/").endswith(":3008"):
+            settings.append(name)
+    return settings
+
+
+def read_android_dev_env(adb, serial):
+    if not android_host_installed(adb, serial):
+        return None
+    command = (f"run-as {ANDROID_HOST} sh -c 'if [ -f {ANDROID_DEV_ENV} ]; then cat {ANDROID_DEV_ENV}; "
+               "else exit 44; fi'")
+    done = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+    if done.returncode == 44:
+        return None
+    if done.returncode:
+        raise SuiteError("android: the host app's private dev.env could not be read: "
+                         f"{done.stderr.strip() or 'no error text'}")
+    return done.stdout
+
+
+def powershell_quote(text):
+    """One PowerShell argument: bare only for a plain path/flag alphabet, single-quoted otherwise."""
+    text = str(text)
+    if text and re.fullmatch(r"[A-Za-z0-9_./:\\-]+", text):
+        return text
+    return "'" + text.replace("'", "''") + "'"
+
+
+def command_for_user(command):
+    """`command` as a command line the user can paste into the shell docs/proof/E2E.md names: PowerShell on Windows,
+    a POSIX shell elsewhere. A quoted first word needs PowerShell's call operator `&`."""
+    parts = [str(part) for part in command]
+    if os.name == "nt":
+        return "& " + " ".join(powershell_quote(part) for part in parts)
+    return shlex.join(parts)
+
+
+def assert_android_dev_env_not_mock(env, log):
+    """A bypass-mode Android run refuses a stale mock dev.env rather than starting at the gate against a dead mock."""
+    adb = android_adb(env)
+    if not adb:
+        raise SuiteError("no adb: set ANDROID_HOME")
+    serial = env.get("ANDROID_SERIAL") or android_serial(adb)
+    if not serial:
+        raise SuiteError("no Android emulator is online (adb devices)")
+    text = read_android_dev_env(adb, serial)
+    settings = android_dev_env_mock_settings(text)
+    if settings:
+        remove = command_for_user([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "rm", "-f", ANDROID_DEV_ENV])
+        raise SuiteError("android: the host app's private dev.env carries mock settings ("
+                         + ", ".join(settings) + "); remove it: " + remove)
+
+
+def fresh_android(env, log, dev_env=None, dev_env_state=None):
     """A fresh first run on the emulator: the development build's guarded test database is removed (never real data:
-    the test-data folder exists only under EBIR_TEST_ENV)."""
+    the test-data folder exists only under EBIR_TEST_ENV). In mock mode its private dev.env is overwritten too."""
     adb = android_adb(env)
     if not adb:
         raise SuiteError("no adb: set ANDROID_HOME")
@@ -1403,10 +2474,15 @@ def fresh_android(env, log):
     if not serial:
         raise SuiteError("no Android emulator is online (adb devices)")
     t0 = time.monotonic()
-    done = subprocess.run([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "rm", "-f", ANDROID_TEST_DB,
-                           ANDROID_TEST_DB + "-wal", ANDROID_TEST_DB + "-shm"], capture_output=True, text=True)
+    paths = [ANDROID_TEST_DB, ANDROID_TEST_DB + "-wal", ANDROID_TEST_DB + "-shm"]
+    if dev_env is not None:
+        paths += [ANDROID_TEST_ACCOUNT, ANDROID_TEST_PENDING]
+    done = subprocess.run([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "rm", "-f"] + paths,
+                          capture_output=True, text=True)
     log.line("fresh", f"{serial}:{ANDROID_TEST_DB}", "removed" if done.returncode == 0 else
              f"not removed ({done.stderr.strip() or 'host not installed yet'})", (time.monotonic() - t0) * 1000)
+    if dev_env is not None:
+        write_android_dev_env(adb, serial, dev_env, log, state=dev_env_state)
 
 
 def git_head():

@@ -1404,7 +1404,16 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
-    export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
+    export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1
+    if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+        export BIR_AUTH_BYPASS=0
+        : "${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}" "${BIR_DATABASE_PATH:?nsh-run-agent: mock mode needs BIR_DATABASE_PATH}"
+        [ "${E2E_MOCK_ACCOUNT_URL:-}" = "http://127.0.0.1:3008" ] || { echo "nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock" >&2; exit 1; }
+        export BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+    else
+        export BIR_AUTH_BYPASS=1
+        unset BIR_DEVICE_DIR
+    fi
     export GPUI_AGENT=1 GPUI_AGENT_ADDR="${GPUI_AGENT_ADDR:-127.0.0.1:17421}"
     # .env (dotenv-load) may hold the live SFTP account and relay: none of it reaches an agent run, dry run or not.
     unset BIR_SFTP_LIVE BIR_SFTP_HOST BIR_SFTP_PORT BIR_SFTP_USERNAME BIR_SFTP_PASSWORD BIR_SFTP_ACCEPT_ANY_HOST_KEY \
@@ -1418,6 +1427,10 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     if [ -n "$db" ]; then
         case "$db" in /*) ;; *) db="$root/$db" ;; esac
         export BIR_DATABASE_PATH="$db"
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+            export BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json"
+            export BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
+        fi
     else
         unset BIR_DATABASE_PATH
     fi
@@ -1446,7 +1459,15 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # adds one): forward both. The window plane reads its switch and address from the launch intent's extras, so a
         # second background job relaunches the host with them once the first launch is up (android-handoff.sh plug).
         export BUWIZ_ANDROID_DEV=1
-        export BUWIZ_ANDROID_DEV_ENV="EBIR_TEST_ENV=1;BIR_AUTH_BYPASS=1;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1;GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
+        auth_bypass="BIR_AUTH_BYPASS=1;"
+        account_settings=""
+        device_settings=""
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+            auth_bypass="BIR_AUTH_BYPASS=0;"
+            account_settings="BUWIZ_SERVER_URL=$E2E_MOCK_ACCOUNT_URL;BUWIZ_ACCOUNT_URL=$E2E_MOCK_ACCOUNT_URL;"
+            device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: mock mode needs BIR_DATABASE_PATH};"
+        fi
+        export BUWIZ_ANDROID_DEV_ENV="EBIR_TEST_ENV=1;${auth_bypass}BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1;${account_settings}${device_settings}GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
         # One adb and one device for the whole launch: the SDK's adb and the device nsh starts the app on, checked before
         # anything is built (nsh/agent/android-handoff.sh). The writer ends with this launcher: a failed or cancelled launch
         # writes no token afterwards.
@@ -1471,7 +1492,19 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # (nsh/agent/ios-handoff.sh, in the background until this launcher dies). The data plane listens on the port after
         # the window's (src/agent.rs choose() adds one).
         unset SIMCTL_CHILD_BIR_SFTP_LIVE SIMCTL_CHILD_BIR_DATABASE_PATH
-        export SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN=1 SIMCTL_CHILD_EBIR_TEST_ENV=1 SIMCTL_CHILD_BIR_AUTH_BYPASS=1 SIMCTL_CHILD_BIR_SFTP_DRY_RUN=1
+        export SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN=1 SIMCTL_CHILD_EBIR_TEST_ENV=1 SIMCTL_CHILD_BIR_SFTP_DRY_RUN=1
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+            export SIMCTL_CHILD_BIR_AUTH_BYPASS=0
+            export SIMCTL_CHILD_BIR_DEVICE_DIR="${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}"
+            export SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+            unset SIMCTL_CHILD_BIR_RELAY_URL SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_TRUST_KEYS
+            if [ -n "$db" ]; then
+                export SIMCTL_CHILD_BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json" SIMCTL_CHILD_BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
+            fi
+        else
+            export SIMCTL_CHILD_BIR_AUTH_BYPASS=1
+            unset SIMCTL_CHILD_BIR_DEVICE_DIR
+        fi
         export SIMCTL_CHILD_BIR_AGENT_TOKEN="$GPUI_AGENT_TOKEN"
         export SIMCTL_CHILD_GPUI_AGENT=1 SIMCTL_CHILD_GPUI_AGENT_ADDR="127.0.0.1:$port"
         if [ -n "$db" ]; then export SIMCTL_CHILD_BIR_DATABASE_PATH="$db"; fi
@@ -1514,7 +1547,17 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     [Console]::Error.WriteLine("build: app $app, nsh $kit beside it, tool $tool, $cargoVersion, folder $env:CARGO_TARGET_DIR")
     if (-not $env:GPUI_AGENT_TOKEN) { "nsh-run-agent: set GPUI_AGENT_TOKEN first"; exit 1 }
     $root = (Get-Location).ProviderPath
-    $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
+    $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_SFTP_DRY_RUN = '1'
+    if ($env:E2E_ACCOUNTS -eq 'mock') {
+        $env:BIR_AUTH_BYPASS = '0'
+        if (-not $env:BIR_DEVICE_DIR) { [Console]::Error.WriteLine('nsh-run-agent: mock mode needs BIR_DEVICE_DIR'); exit 1 }
+        if (-not $env:BIR_DATABASE_PATH) { [Console]::Error.WriteLine('nsh-run-agent: mock mode needs BIR_DATABASE_PATH'); exit 1 }
+        if ($env:E2E_MOCK_ACCOUNT_URL -ne 'http://127.0.0.1:3008') { [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock'); exit 1 }
+        $env:BUWIZ_SERVER_URL = $env:E2E_MOCK_ACCOUNT_URL; $env:BUWIZ_ACCOUNT_URL = $env:E2E_MOCK_ACCOUNT_URL
+    } else {
+        $env:BIR_AUTH_BYPASS = '1'
+        Remove-Item Env:BIR_DEVICE_DIR -ErrorAction SilentlyContinue
+    }
     # .env (dotenv-load) may hold the live SFTP account and relay: none of it reaches an agent run, dry run or not.
     foreach ($name in 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
@@ -1562,13 +1605,20 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # path is the one the guard checked, from here, not from nsh/.
     $db = $env:db
     if ($db) { $env:BIR_DATABASE_PATH = [IO.Path]::GetFullPath($db, $root) } else { Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue }
+    if ($env:E2E_ACCOUNTS -eq 'mock' -and $db) {
+        $env:BUWIZ_CLOUD_ACCOUNT_FILE = "$($env:BIR_DATABASE_PATH).buwiz-cloud-account.json"
+        $env:BUWIZ_PENDING_SIGN_IN_FILE = "$($env:BIR_DATABASE_PATH).buwiz-pending-sign-in.json"
+    }
     if ('{{target}}' -eq 'android') {
         # Same Android hand-off as the Unix recipe: the dry-run switches and the data plane's switch and address are baked
         # into the development build (nsh/src/dev_env.rs); the token is not — it goes into the host's private files with
         # `run-as` once `nsh run` installs it, over stdin so it is in no process's arguments (src/agent.rs, take_token).
         $port = [int](($env:GPUI_AGENT_ADDR -split ':')[-1])
         $env:BUWIZ_ANDROID_DEV = '1'
-        $env:BUWIZ_ANDROID_DEV_ENV = "EBIR_TEST_ENV=1;BIR_AUTH_BYPASS=1;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1;GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
+        $authBypass = if ($env:E2E_ACCOUNTS -eq 'mock') { 'BIR_AUTH_BYPASS=0;' } else { 'BIR_AUTH_BYPASS=1;' }
+        $accountSettings = if ($env:E2E_ACCOUNTS -eq 'mock') { "BUWIZ_SERVER_URL=$($env:E2E_MOCK_ACCOUNT_URL);BUWIZ_ACCOUNT_URL=$($env:E2E_MOCK_ACCOUNT_URL);" } else { '' }
+        $deviceSettings = if ($env:E2E_ACCOUNTS -eq 'mock') { "BIR_DEVICE_DIR=$($env:BIR_DEVICE_DIR);BIR_DATABASE_PATH=$($env:BIR_DATABASE_PATH);" } else { '' }
+        $env:BUWIZ_ANDROID_DEV_ENV = "EBIR_TEST_ENV=1;$($authBypass)BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1;$($accountSettings)$($deviceSettings)GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
         # adb is the one nsh itself runs: in the SDK it finds (ANDROID_HOME, ANDROID_SDK_ROOT, then Android Studio's
         # default place), not whichever is on PATH. Checked here, before anything is built or launched.
         $sdkRoot = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT) | Where-Object { $_ } | Select-Object -First 1
