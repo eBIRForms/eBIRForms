@@ -21,6 +21,7 @@ pub mod headless;
 #[cfg(feature = "headless")]
 pub mod headless_daemon;
 
+pub use crate::host_lock::HostLock;
 pub use session::{Session, UiQueue, send_draft};
 
 use std::collections::BTreeSet;
@@ -265,29 +266,6 @@ pub fn drain(
     tree: impl FnOnce() -> UiTree,
 ) -> bool {
     drain_gated(mailbox, session, tree, || Ok(()))
-}
-
-/// The host's own refusal of a waiting batch, as its gate reports it. The
-/// sign-in lock still answers the redacted launch-guard probe — it does no
-/// host work and touches no data, and a launch's guard must be checkable
-/// before anyone has signed in. A taxpayer's session answers nothing at
-/// all: the probe is metadata about the launch the owner asked for, not a
-/// taxpayer's, and the taxpayer never asked for it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HostLock {
-    /// The sign-in lock is up, with its refusal sentence.
-    Locked(String),
-    /// A taxpayer is signed in, with its refusal sentence.
-    TaxpayerSession(String),
-}
-
-impl HostLock {
-    /// The refusal sentence either kind carries.
-    pub fn message(&self) -> &str {
-        match self {
-            HostLock::Locked(message) | HostLock::TaxpayerSession(message) => message,
-        }
-    }
 }
 
 /// [`drain`] for a host that has a say of its own, after the account gate: `gate` is asked once per waiting batch and an

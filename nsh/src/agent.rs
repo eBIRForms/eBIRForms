@@ -145,11 +145,11 @@ pub const TAXPAYER_SESSION_REFUSED: &str = "A taxpayer is signed in on this comp
 pub fn admission(
     locked: bool,
     taxpayer_session: bool,
-) -> Result<(), bir_app_api::agent::HostLock> {
+) -> Result<(), bir_app_api::host_lock::HostLock> {
     if locked {
-        Err(bir_app_api::agent::HostLock::Locked(LOCKED.to_owned()))
+        Err(bir_app_api::host_lock::HostLock::Locked(LOCKED.to_owned()))
     } else if taxpayer_session {
-        Err(bir_app_api::agent::HostLock::TaxpayerSession(
+        Err(bir_app_api::host_lock::HostLock::TaxpayerSession(
             TAXPAYER_SESSION_REFUSED.to_owned(),
         ))
     } else {
@@ -159,7 +159,7 @@ pub fn admission(
 
 /// `admission` for what the engine thread knows now.
 #[cfg(feature = "agent")]
-fn admission_now() -> Result<(), bir_app_api::agent::HostLock> {
+fn admission_now() -> Result<(), bir_app_api::host_lock::HostLock> {
     let access = ACCESS.with(Cell::get);
     admission(access.locked, access.taxpayer_session)
 }
@@ -544,7 +544,7 @@ mod tests {
 
     #[test]
     fn the_lock_refuses_first_then_a_taxpayer_session_and_an_open_frame_is_admitted() {
-        use bir_app_api::agent::HostLock;
+        use bir_app_api::host_lock::HostLock;
         assert_eq!(
             admission(true, false),
             Err(HostLock::Locked(LOCKED.to_owned()))
