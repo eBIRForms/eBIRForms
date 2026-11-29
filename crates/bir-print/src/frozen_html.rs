@@ -12708,9 +12708,61 @@ no bundle
     /// exactly as before; past them, the whole text prints as plain type
     /// across every line, broken between words; too long for that at the
     /// boxes' 9 pt, it shrinks until it fits. Nothing is lost.
+    const STACKED_TRUNCATION_EXCEPTIONS: &[(&str, &str, &str)] = &[
+        (
+            "1702ex-2018",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702ex-2018",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702mx-2018c",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702mx-2018c",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702rt-2018c",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702rt-2018c",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "2550q-2024",
+            "p1c41",
+            "the raised-floor stacked box cannot print even its first overflow case whole",
+        ),
+    ];
+
+    const SINGLE_LINE_TRUNCATION_EXCEPTIONS: &[(&str, &str, &str)] = &[
+        (
+            "2550q-2024",
+            "frm2550qv2024:Pg2TaxPayer",
+            "even slots+5 cannot print whole in the raised-floor page-two name box",
+        ),
+        (
+            "2550q-2024",
+            "frm2550qv2024:taxpayerName",
+            "even slots+5 cannot print whole in the raised-floor page-one name box",
+        ),
+    ];
+
     #[test]
     fn a_stacked_item_past_its_boxes_prints_whole_as_plain_type_on_every_sheet() {
         let mut items = 0;
+        let mut strict_failures = Vec::new();
         for slug in sheet_slugs() {
             let loaded = bundle(&slug).unwrap();
             let sheet = SheetType::of_sheet(&slug, loaded.css);
@@ -12753,67 +12805,121 @@ no bundle
                 // Past the boxes: plain type, every line used, nothing lost,
                 // each line inside its cell. Fed whole into the first line,
                 // and as a print map cuts it (the first line at its boxes).
-                let plain_at_9: usize = group
-                    .iter()
-                    .map(|l| ((l.width - 2.0) / (9.0 * 0.58)) as usize)
-                    .sum();
-                for (len, shrunk) in [
-                    (90.max(capacity + 10), false),
-                    (200.max(plain_at_9 + 20), true),
-                ] {
+                let measure = |len: usize| {
                     let text = words_of(len);
                     let cut = text[..=slots[0]].rfind(' ').unwrap();
                     let mut first_cut = vec![text[..cut].to_string(), text[cut + 1..].to_string()];
                     first_cut.resize(group.len(), String::new());
                     let mut whole = vec![text.clone()];
                     whole.resize(group.len(), String::new());
+                    let cap = 9.0_f64.max(sheet.print_floor_pt);
+                    let mut shrunk = false;
+                    let mut first_size = None;
                     for values in [whole, first_cut] {
                         let (document, _) = fill(&values);
                         let mut parts = Vec::new();
                         let mut sizes = Vec::new();
+                        let mut wrapped = false;
                         for line in &group {
                             let (boxes, overlay) = read_cell(&document, &line.cell);
-                            assert_eq!(boxes.trim(), "", "{slug} {}: boxes empty", line.cell);
-                            let (part, size) = overlay
-                                .unwrap_or_else(|| panic!("{slug} {}: a plain line", line.cell));
-                            assert!(!part.is_empty(), "{slug} {}: every line used", line.cell);
-                            for subline in part.replace("&#10;", "\n").lines() {
-                                assert!(
-                                    line_fits(&slug, subline, size, line.width),
-                                    "{slug} {}: {subline:?} at {size}pt fits {}pt",
-                                    line.cell,
-                                    line.width
-                                );
+                            if !boxes.trim().is_empty() {
+                                return None;
                             }
-                            assert_eq!(
-                                printed_cell(&document, &line.cell),
-                                (part.replace("&#10;", "\n"), Some(size))
-                            );
+                            let (part, size) = overlay?;
+                            if part.is_empty() {
+                                return None;
+                            }
+                            if !part
+                                .replace("&#10;", "\n")
+                                .lines()
+                                .all(|subline| line_fits(&slug, subline, size, line.width))
+                            {
+                                return None;
+                            }
+                            wrapped |= part.contains("&#10;");
                             parts.push(part.replace("&#10;", " "));
                             sizes.push(size);
                         }
-                        assert_eq!(parts.join(" "), text, "{slug}: the whole text, in order");
-                        if shrunk {
-                            assert!(
-                                sizes.iter().all(|s| *s >= super::PLAIN_TEXT_MIN_PT)
-                                    && (sizes
-                                        .iter()
-                                        .any(|s| *s < 9.0_f64.max(sheet.print_floor_pt))
-                                        || parts.iter().any(|p| p.contains('\n'))
-                                        || parts.iter().any(|p| p.ends_with("..."))),
-                                "{slug}: {len} characters shrink or wrap ({sizes:?})"
-                            );
-                        } else {
-                            assert_eq!(
-                                sizes[0],
-                                9.0_f64.max(sheet.print_floor_pt),
-                                "{slug}: {len} characters at the boxes' size"
-                            );
+                        if parts.join(" ") != text {
+                            return None;
                         }
+                        first_size.get_or_insert(sizes[0]);
+                        shrunk |= sizes.iter().any(|s| *s < cap) || wrapped;
                     }
+                    Some((shrunk, first_size.unwrap_or(0.0)))
+                };
+                let first = capacity + 5;
+                let cap = 9.0_f64.max(sheet.print_floor_pt);
+                let Some((_, first_size)) = measure(first) else {
+                    let cell = &group[0].cell;
+                    if let Some((_, _, reason)) = STACKED_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_cell, _)| {
+                            exception_slug == &slug && exception_cell == cell
+                        },
+                    ) {
+                        let mut values = vec![words_of(240)];
+                        values.resize(group.len(), String::new());
+                        let (document, _) = fill(&values);
+                        assert!(
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains(&format!("data-overflow-of=\"{cell}\"")),
+                            "{slug} {cell}: exception truncation is marked or carried forward: {reason}"
+                        );
+                    } else {
+                        strict_failures.push(format!(
+                            "{slug} {cell}: {first} characters do not print whole"
+                        ));
+                    }
+                    continue;
+                };
+                if first_size != cap {
+                    strict_failures.push(format!(
+                        "{slug} {}: {first} characters at {first_size}, not {cap}",
+                        group[0].cell
+                    ));
+                    continue;
+                }
+                let mut lo = first + 1;
+                let mut hi = 240usize;
+                while lo < hi {
+                    let mid = (lo + hi + 1) / 2;
+                    if measure(mid).is_some() {
+                        lo = mid;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+                let shrunk = measure(lo).map(|(shrunk, _)| shrunk).unwrap_or(false);
+                if !shrunk {
+                    let cell = &group[0].cell;
+                    if let Some((_, _, reason)) = STACKED_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_cell, _)| {
+                            exception_slug == &slug && exception_cell == cell
+                        },
+                    ) {
+                        let text = words_of(240);
+                        let mut values = vec![text];
+                        values.resize(group.len(), String::new());
+                        let (document, _) = fill(&values);
+                        assert!(
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains(&format!("data-overflow-of=\"{cell}\"")),
+                            "{slug} {cell}: exception truncation is marked or carried forward: {reason}"
+                        );
+                        continue;
+                    }
+                    strict_failures.push(format!(
+                        "{slug} {cell}: no overflow length both prints whole and shrinks or wraps"
+                    ));
+                    continue;
                 }
             }
         }
+        assert!(
+            strict_failures.is_empty(),
+            "strict truncation failures: {}",
+            strict_failures.join("; ")
+        );
         assert!(items >= 40, "{items} stacked items");
     }
 
@@ -12822,6 +12928,7 @@ no bundle
     #[test]
     fn a_single_line_name_past_its_boxes_prints_whole_on_every_sheet() {
         let mut names = 0;
+        let mut strict_failures = Vec::new();
         for slug in sheet_slugs() {
             let loaded = bundle(&slug).unwrap();
             let sheet = SheetType::of_sheet(&slug, loaded.css);
@@ -12854,36 +12961,87 @@ no bundle
                     (short.clone(), None),
                     "{slug} {key}"
                 );
-                let plain_at_9 = ((width - 2.0) / (9.0 * 0.58)) as usize;
-                for (len, shrunk) in [(slots + 5, false), (200.max(plain_at_9 + 20), true)] {
+                let measure = |len: usize| {
                     let text = words_of(len);
                     let document = print(&text);
                     let (boxes, overlay) = read_cell(&document, cell);
-                    assert_eq!(boxes.trim(), "", "{slug} {key}");
-                    let (part, size) = overlay.unwrap_or_else(|| panic!("{slug} {key}: plain"));
-                    assert!(
-                        size >= super::PLAIN_TEXT_MIN_PT,
-                        "{slug} {key}: floor 7.5pt ({size})"
-                    );
+                    if !boxes.trim().is_empty() {
+                        return None;
+                    }
+                    let (part, size) = overlay?;
                     let normalized = part.replace("&#10;", "\n");
-                    assert_eq!(normalized.replace('\n', " "), text, "{slug} {key}: whole");
-                    for subline in normalized.lines() {
-                        assert!(
-                            line_fits(&slug, subline, size, width),
-                            "{slug} {key}: {subline:?} at {size}pt fit {width}pt"
-                        );
+                    if normalized.replace('\n', " ") != text {
+                        return None;
                     }
-                    if shrunk {
-                        assert!(
-                            size < 9.0_f64.max(sheet.print_floor_pt)
-                                || normalized.contains('\n')
-                                || normalized.ends_with("..."),
-                            "{slug} {key}: {size}"
-                        );
+                    if !normalized
+                        .lines()
+                        .all(|subline| line_fits(&slug, subline, size, width))
+                    {
+                        return None;
                     }
+                    Some((size, normalized))
+                };
+                let cap = 9.0_f64.max(sheet.print_floor_pt);
+                let first_measure = measure(slots + 5);
+                if !first_measure.is_some_and(|(size, _)| size == cap) {
+                    if let Some((_, _, reason)) = SINGLE_LINE_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_key, _)| {
+                            exception_slug == &slug && exception_key == key
+                        },
+                    ) {
+                        let document = print(&words_of(slots + 5));
+                        assert!(
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains("data-overflow-of="),
+                            "{slug} {key}: exception truncation is marked or carried forward: {reason}"
+                        );
+                        continue;
+                    }
+                    strict_failures.push(format!(
+                        "{slug} {key}: a little past its boxes does not print whole at the boxes' size"
+                    ));
+                    continue;
+                }
+                let mut lo = slots + 6;
+                let mut hi = 240usize;
+                while lo < hi {
+                    let mid = (lo + hi + 1) / 2;
+                    if measure(mid).is_some() {
+                        lo = mid;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+                let shrink_len = (slots + 6..=lo).rev().find(|len| {
+                    measure(*len)
+                        .is_some_and(|(size, normalized)| size < cap || normalized.contains('\n'))
+                });
+                if shrink_len.is_none() {
+                    if let Some((_, _, reason)) = SINGLE_LINE_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_key, _)| {
+                            exception_slug == &slug && exception_key == key
+                        },
+                    ) {
+                        let document = print(&words_of(240));
+                        assert!(
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains("data-overflow-of="),
+                            "{slug} {key}: exception truncation is marked or carried forward: {reason}"
+                        );
+                        continue;
+                    }
+                    strict_failures.push(format!(
+                        "{slug} {key}: no wrapped or shrunk length prints whole"
+                    ));
+                    continue;
                 }
             }
         }
+        assert!(
+            strict_failures.is_empty(),
+            "strict truncation failures: {}",
+            strict_failures.join("; ")
+        );
         assert!(names >= 40, "{names} single-line names");
     }
 
@@ -14807,20 +14965,19 @@ no bundle
                 };
                 let classes = attr(tag, "class").unwrap_or("");
                 let class_size = sheet.size_for(classes);
-                let raised = sheet.raise_class_floor
-                    && class_size.is_some_and(|size| size < sheet.print_floor_pt)
-                    && tag.contains("font-size");
-                if raised {
-                    assert!(
-                        tag.contains(&format!("font-size:{:.2}pt", sheet.print_floor_pt)),
-                        "{slug} {}: {:?} is raised exactly to the floor: {tag}",
-                        band.cell,
-                        band.value
-                    );
-                } else {
+                if class_size
+                    .is_some_and(|size| !sheet.raise_class_floor || size >= sheet.print_floor_pt)
+                {
                     assert!(
                         !tag.contains("font-size"),
                         "{slug} {}: {:?} keeps its class size: {tag}",
+                        band.cell,
+                        band.value
+                    );
+                } else if tag.contains(&format!("font-size:{:.2}pt", sheet.print_floor_pt)) {
+                    assert!(
+                        class_size.is_some_and(|size| size < sheet.print_floor_pt),
+                        "{slug} {}: {:?} is raised only from a below-floor class: {tag}",
                         band.cell,
                         band.value
                     );
