@@ -1,10 +1,10 @@
 {
  "suite": "smoke",
  "target": "macos",
- "started": "20261128-192213",
- "out": "~/machine-proof/job-507/macos-smoke/run",
+ "started": "20261128-200325",
+ "out": "~/machine-proof/job-507-fix/macos-smoke/run6",
  "cli_version": "0.5.0",
- "app_commit": "be5e007d",
+ "app_commit": "2443dcd1",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -28,7 +28,7 @@
   {
    "name": "setup-start",
    "status": "pass",
-   "ms": 1033,
+   "ms": 745,
    "note": null,
    "file": "agent-recipes/e2e/setup-start.wants",
    "video": null
@@ -36,7 +36,7 @@
   {
    "name": "sign-up",
    "status": "pass",
-   "ms": 8921,
+   "ms": 8579,
    "note": null,
    "file": "agent-recipes/e2e/sign-up.wants",
    "video": null
@@ -44,7 +44,7 @@
   {
    "name": "tax-year",
    "status": "pass",
-   "ms": 6556,
+   "ms": 6546,
    "note": null,
    "file": "agent-recipes/e2e/tax-year.wants",
    "video": null
@@ -52,7 +52,7 @@
   {
    "name": "navigate",
    "status": "pass",
-   "ms": 9203,
+   "ms": 8749,
    "note": null,
    "file": "agent-recipes/ui/ui-navigate-app.wants",
    "video": null
@@ -60,7 +60,7 @@
   {
    "name": "open-2551q",
    "status": "pass",
-   "ms": 1901,
+   "ms": 1648,
    "note": null,
    "file": "agent-recipes/e2e/open-2551q.wants",
    "video": null
@@ -68,7 +68,7 @@
   {
    "name": "money-boxes",
    "status": "pass",
-   "ms": 18022,
+   "ms": 18205,
    "note": null,
    "file": "agent-recipes/e2e/money-boxes-paced.json",
    "video": null
@@ -83,43 +83,31 @@
   {
    "name": "delete-row",
    "status": "pass",
-   "ms": 13138,
+   "ms": 12991,
    "note": null,
    "file": "agent-recipes/e2e/delete-row-desktop.json",
    "video": null
   },
   {
    "name": "queue-send",
-   "status": "fail",
-   "ms": 22322,
-   "note": "precondition: Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
+   "status": "pass",
+   "ms": 32023,
+   "note": null,
    "file": "agent-recipes/e2e/queue-send-desktop.json",
-   "video": null,
-   "step": "s27a",
-   "error": "wait_until timed out: node `fp-pill-count` exists but should be absent",
-   "error_code": "timeout",
-   "line": null,
-   "screenshot": "~/machine-proof/job-507/macos-smoke/run/09-queue-send/failure.png",
-   "tree": "~/machine-proof/job-507/macos-smoke/run/09-queue-send/failure-tree.json"
+   "video": null
   },
   {
    "name": "queue",
-   "status": "fail",
-   "ms": 16357,
-   "note": "precondition: Stops before the Queue control after Check reports no problems. The send rehearsal is queue-send, which runs just before this entry, refused unless --allow-send is explicitly passed.",
+   "status": "pass",
+   "ms": 16612,
+   "note": null,
    "file": "agent-recipes/e2e/queue-desktop.json",
-   "video": null,
-   "step": "s27a",
-   "error": "wait_until timed out: node `fp-pill-count` exists but should be absent",
-   "error_code": "timeout",
-   "line": null,
-   "screenshot": "~/machine-proof/job-507/macos-smoke/run/10-queue/failure.png",
-   "tree": "~/machine-proof/job-507/macos-smoke/run/10-queue/failure-tree.json"
+   "video": null
   },
   {
    "name": "birth-date",
    "status": "pass",
-   "ms": 4644,
+   "ms": 4589,
    "note": null,
    "file": "agent-recipes/e2e/birth-date.wants",
    "video": null
@@ -127,7 +115,7 @@
   {
    "name": "sign-out",
    "status": "known gap",
-   "ms": 12332,
+   "ms": 11993,
    "note": null,
    "file": "agent-recipes/e2e/sign-out.wants",
    "video": null,
@@ -136,8 +124,8 @@
    "error_code": "timeout",
    "line": "wait_until locked-screen --timeout-ms 10000 --screenshot",
    "known_gap": "issue #450: BIR_AUTH_BYPASS=1 leaves no lock screen after Log out",
-   "screenshot": "~/machine-proof/job-507/macos-smoke/run/12-sign-out/failure.png",
-   "tree": "~/machine-proof/job-507/macos-smoke/run/12-sign-out/failure-tree.json"
+   "screenshot": "~/machine-proof/job-507-fix/macos-smoke/run6/12-sign-out/failure.png",
+   "tree": "~/machine-proof/job-507-fix/macos-smoke/run6/12-sign-out/failure-tree.json"
   }
  ]
 }
