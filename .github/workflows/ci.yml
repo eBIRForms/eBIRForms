@@ -1,14 +1,15 @@
 name: CI
 
 # The lanes (docs/CI.md):
-# - The quick lane: a pull request, or a push to main or codex/**, runs the quick checks on Linux (formatting,
-#   clippy, the production-boundary check, the NSH type check, the Python script tests, legacy-guard); a script-input
-#   pull request also runs those Python tests on Windows. About ten minutes; this is what `ci-ok`, the one required
-#   status, reports.
+# - The quick lane runs when asked: marking a pull request ready for review, or a ci:ok labeled event. It runs the
+#   quick checks on Linux (formatting, clippy, the production-boundary check, the NSH type check, the Python script
+#   tests, legacy-guard); a script-input pull request also runs those Python tests on Windows. About ten minutes;
+#   this is what `ci-ok`, the one required status, reports. A push plans nothing (PR_SYNC_LANE=none): its run only
+#   takes the pull request's concurrency group, which cancels the stale run; a push to main or codex/** still runs it.
 # - A draft pull request runs nothing until it is marked ready (`ready_for_review` starts the quick lane), except that
-#   a ci:suite* label is an explicit request and runs even on a draft. A pull request that closes or merges runs
-#   nothing either; its `closed` run only takes the pull request's concurrency group, which cancels the runs still
-#   queued or running for it.
+#   a ci:ok or ci:suite* label is an explicit request and runs even on a draft. A pull request that closes or merges
+#   runs nothing either; its `closed` run only takes the pull request's concurrency group, which cancels the runs
+#   still queued or running for it.
 # - The test lane: a push to test/** (the branch name picks the systems), a manual run, and the nightly run on main
 #   run the test suites. Checks attach to the commit, so pushing a pull request's head to test/... shows the results
 #   on the pull request. `just ci-test [linux|windows|macos|all]` does that push.
@@ -22,9 +23,12 @@ on:
   pull_request:
     branches: [ "main", "gol/**", "codex/**", "feat/**" ]
     # `closed` runs nothing (every job's `if` is false for it, see `changes`), but it takes the pull request's
-    # concurrency group below and so cancels its runs still queued or running once it merges or closes. `labeled`
-    # reaches the planner; only the fixed ci:suite* names plan work.
-    types: [ opened, synchronize, reopened, ready_for_review, closed, labeled ]
+    # concurrency group below and so cancels its runs still queued or running once it merges or closes. A
+    # `synchronize` does the same and plans nothing (PR_SYNC_LANE=none): a push retires the stale run, and its own
+    # run takes only the small Linux planner job (`changes`). `labeled` reaches the planner: a ci:suite* name plans the suites, ci:ok plans the
+    # quick lane, any other label plans nothing. Opened and reopened plan nothing either; the first check a pull
+    # request gets is the ci:ok label or its ready_for_review event.
+    types: [ synchronize, ready_for_review, closed, labeled ]
   # Nightly safety net: everything, validation audits included, on all three systems. 18:00 UTC is 02:00 in Manila.
   schedule:
     - cron: "0 18 * * *"
@@ -59,13 +63,17 @@ env:
 # whose result nobody reads. A pull request's group is keyed on its number, not on github.ref, so its `closed` run
 # (whatever ref GitHub gives a merged pull request's event) lands in the same group and cancels what is still queued
 # or running for it. A ci:suite* labeled event joins that group: it replaces the quick run with quick + suites, and a
-# later push replaces it. A labeled event with any other name plans nothing, so it gets its own group (its run id)
-# and cancels nothing. main is the exception: every run there gets a group of its own (its run id) and is never
+# later push replaces it. A ci:ok labeled event joins it too: it is the pull request's current quick run, so it
+# cancels whatever stale run was there. The exception is a pull request that carries a ci:suite* label: the run in
+# its group may be that label's suite run on the current head (a push would have cancelled any older one), so ci:ok
+# then takes a group of its own and runs its quick checks beside it instead of cancelling the suites. A ci:suite*
+# label stays one request: ci:ok never plans the suites again. A labeled event with any other name plans nothing, so it gets its own group
+# (its run id) and cancels nothing. main is the exception: every run there gets a group of its own (its run id) and is never
 # cancelled. Four merges in three minutes used to cancel each other and leave main with no complete run; now each
 # merge gets its quick run, and a merge can no longer cancel the nightly or a manual complete run either.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' && github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' && github.event.label.name != 'ci:suite-all' && github.run_id || github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_id) || github.ref }}
-  cancel-in-progress: ${{ (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' || github.event.label.name == 'ci:suite-windows' || github.event.label.name == 'ci:suite-macos' || github.event.label.name == 'ci:suite-all') && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' && github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' && github.event.label.name != 'ci:suite-all' && (github.event.label.name != 'ci:ok' || contains(github.event.pull_request.labels.*.name, 'ci:suite') || contains(github.event.pull_request.labels.*.name, 'ci:suite-linux') || contains(github.event.pull_request.labels.*.name, 'ci:suite-windows') || contains(github.event.pull_request.labels.*.name, 'ci:suite-macos') || contains(github.event.pull_request.labels.*.name, 'ci:suite-all')) && github.run_id || github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_id) || github.ref }}
+  cancel-in-progress: ${{ (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' || github.event.label.name == 'ci:suite-windows' || github.event.label.name == 'ci:suite-macos' || github.event.label.name == 'ci:suite-all' || (github.event.label.name == 'ci:ok' && !(contains(github.event.pull_request.labels.*.name, 'ci:suite') || contains(github.event.pull_request.labels.*.name, 'ci:suite-linux') || contains(github.event.pull_request.labels.*.name, 'ci:suite-windows') || contains(github.event.pull_request.labels.*.name, 'ci:suite-macos') || contains(github.event.pull_request.labels.*.name, 'ci:suite-all')))) && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}
 
 jobs:
   # One job for both lanes, so the two never drift apart. In the quick lane it
@@ -641,6 +649,7 @@ jobs:
         IN_SUITES: ${{ inputs.suites }}
         IN_SCREENS: ${{ inputs.screens }}
         IN_SHARD: ${{ inputs.shard }}
+        PR_SYNC_LANE: "none"
       run: python3 -I scripts/ci_plan.py
 
     # A docs-only quick run needs no second runner for the legacy scans: this
@@ -917,7 +926,7 @@ jobs:
   # never adds a second `ci-ok` result to the required check. The separate
   # tests-ok job below is the suite label's proof.
   ci-ok:
-    name: ${{ needs.changes.outputs.lane == 'none' && 'label-ignored' || github.event_name == 'pull_request' && github.event.action == 'closed' && 'closed' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' && github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' && github.event.label.name != 'ci:suite-all') && 'label-ignored' || (github.event_name == 'pull_request' && github.event.pull_request.draft && github.event.action != 'labeled') && 'not-ready' || ((github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/test/'))) && 'ci-ok' || 'tests-ok') }}
+    name: ${{ needs.changes.outputs.lane == 'none' && 'label-ignored' || github.event_name == 'pull_request' && github.event.action == 'closed' && 'closed' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' && github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' && github.event.label.name != 'ci:suite-all' && github.event.label.name != 'ci:ok') && 'label-ignored' || (github.event_name == 'pull_request' && github.event.pull_request.draft && github.event.action != 'labeled') && 'not-ready' || ((github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/test/'))) && 'ci-ok' || 'tests-ok') }}
     needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, validation-rules-v1, validation-rules-v2, legacy-guard ]
     if: ${{ !cancelled() && needs.changes.outputs.lane != 'none' && (github.event_name != 'pull_request' || (github.event.pull_request.state != 'closed' && github.event.action != 'closed' && (!github.event.pull_request.draft || github.event.action == 'labeled'))) }}
     runs-on: ubuntu-22.04

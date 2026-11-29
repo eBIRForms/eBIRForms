@@ -180,7 +180,8 @@ def main(argv: list[str]) -> int:
     if command == "env" and not rest:
         line, note = env_lines(os.environ)
         print(note, file=sys.stderr)
-        print(line)
+        # Command substitution strips \n but not a Windows \r; this line is eval'd by bash.
+        sys.stdout.buffer.write((line + "\n").encode("ascii"))
         return 0
     if command == "check" and len(rest) == 1:
         ok, message = check(Path(rest[0]), os.environ)
