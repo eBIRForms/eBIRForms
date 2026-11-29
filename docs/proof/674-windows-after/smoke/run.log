@@ -1,0 +1,19 @@
+2026-11-29T02:47:47.764Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261129-024746.db	started	0ms
+2026-11-29T03:05:20.691Z	wait	window plane	ready	1052921ms
+2026-11-29T03:05:21.164Z	wait	data plane	ready	38ms
+2026-11-29T03:05:21.201Z	app.info	database	test	36ms
+2026-11-29T03:05:21.851Z	recipe	setup-start	pass	649ms
+2026-11-29T03:05:21.908Z	resolve	$tin_field	n11	55ms
+2026-11-29T03:05:28.813Z	recipe	sign-up	pass	6962ms
+2026-11-29T03:05:32.455Z	recipe	tax-year	pass	3642ms
+2026-11-29T03:05:40.870Z	recipe	navigate	pass	8414ms
+2026-11-29T03:05:49.606Z	recipe	open-2551q	pass	8736ms
+2026-11-29T03:06:06.592Z	recipe	money-boxes	pass	16986ms
+2026-11-29T03:06:18.147Z	recipe	sheet-press	pass	11555ms
+2026-11-29T03:06:18.262Z	resolve	$table	fp-table-drpATC1	110ms
+2026-11-29T03:06:22.423Z	recipe	delete-row	pass	4274ms
+2026-11-29T03:06:35.798Z	recipe	queue	pass	13375ms
+2026-11-29T03:06:39.243Z	recipe	birth-date	pass	3445ms
+2026-11-29T03:06:50.538Z	recipe	sign-out	known gap at s4: wait_until timed out: node `locked-screen` not found	11050ms
+2026-11-29T03:06:50.553Z	stop	app	stopped	14ms
+2026-11-29T03:06:51.056Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261129-024746.db	scratch database removed	0ms

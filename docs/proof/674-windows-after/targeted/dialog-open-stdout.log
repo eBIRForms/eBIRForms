@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "674-windows-dialog-open",
+  "fingerprint": "fnv1a64:facc37d124671a94",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "settings-visible",
+      "ok": true,
+      "elapsed_ms": 29
+    },
+    {
+      "id": "open-transfer",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 344
+    },
+    {
+      "id": "import-visible",
+      "ok": true,
+      "elapsed_ms": 218,
+      "screenshot": {
+        "path": "docs/proof/674-windows-after/targeted\\003-import-visible.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-file-dialog",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 596,
+      "screenshot": {
+        "path": "docs/proof/674-windows-after/targeted\\004-open-file-dialog.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "docs/proof/674-windows-after/targeted\\003-import-visible.png",
+      "ok": true
+    },
+    {
+      "path": "docs/proof/674-windows-after/targeted\\004-open-file-dialog.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1188
+}

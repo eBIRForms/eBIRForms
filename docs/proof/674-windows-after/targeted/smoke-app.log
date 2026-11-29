@@ -1,0 +1,12 @@
+build: app e7b3b7ac, nsh c47f05ef beside it, tool nsh 0.6.1 (c47f05e), cargo 1.99.0 (5f94df478 2026-08-27), folder C:\Users\Administrator\BuwizNsh\target-proof-e7b3b7ac
+✓ built the Rust crate nsh-app-ebirforms (15m 38s)
+✓ built App.tsx (1.5 MB js, 5.6 MB bytecode, 2.7s)
+✓ built the development host for Windows (1m 37s)
+• Windows (DEVINBOX) connected, build 1
+warn Windows: reveal: view 10022 is not laid out
+Entering debug mode. Use h or ? for help. 
+
+At C:\Users\Administrator\AppData\Local\Temp\just-7QC6bx\nsh-run-agent.ps1:1652 char:5
++     $code = $LASTEXITCODE
++     ~~~~~~~~~~~~~~~~~~~~~
+[DBG]: PS C:\Users\Administrator\repos\buwiz-forms-674-windows\nsh>> 

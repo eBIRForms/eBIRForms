@@ -1,0 +1,6 @@
+{
+  "error": "unsupported_op: recipe steps before the first wave: step `paste-replaces-selection` needs `paste`",
+  "error_code": "unsupported_op",
+  "hint": "check hello.features; this host does not offer the operation",
+  "ok": false
+}

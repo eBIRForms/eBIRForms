@@ -1,0 +1,15 @@
+{
+  "explicit_needs": false,
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "title": "674-windows-dialog-open",
+    "type": "object"
+  },
+  "name": "674-windows-dialog-open",
+  "ok": true,
+  "params": [],
+  "steps": 4
+}

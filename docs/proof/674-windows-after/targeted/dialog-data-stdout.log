@@ -1,0 +1,66 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "674-windows-dialog-data",
+  "fingerprint": "fnv1a64:acd012b2dcf9dc97",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "info",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 49,
+      "result": {
+        "app": "bir-shell",
+        "database": "test",
+        "mode": "desktop",
+        "profiles": []
+      }
+    },
+    {
+      "id": "save-demo",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 33,
+      "result": {
+        "created": true,
+        "name": "E2E SMOKE TAXPAYER",
+        "status": "ok",
+        "tin": "12345678800000"
+      }
+    },
+    {
+      "id": "select-demo",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 57,
+      "result": {
+        "candidates": [
+          {
+            "archived": false,
+            "branch": "00000",
+            "last4": "0000",
+            "name": "E2E SMOKE TAXPAYER",
+            "rdo": "040",
+            "selected": true,
+            "tin": "12345678800000"
+          }
+        ],
+        "selected": {
+          "tin": "12345678800000"
+        },
+        "status": "ok"
+      }
+    },
+    {
+      "id": "go-settings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 51,
+      "result": {
+        "view": "settings"
+      }
+    }
+  ],
+  "elapsed_ms": 191
+}

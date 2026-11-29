@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "name": "674-windows-dialog-data",
+  "app": "bir-shell",
+  "steps": [
+    {"id":"info","op":"invoke","name":"app.info"},
+    {"id":"save-demo","op":"invoke","name":"profile.save","args":{"tin":"12345678800000","name":"E2E SMOKE TAXPAYER","registered_address":"1 TEST ST","zip_code":"1000","rdo_code":"040","birth_date":"1990-01-15"},"needs":["info"]},
+    {"id":"select-demo","op":"invoke","name":"profile.set","args":{"tin":"12345678800000","view":"dashboard"},"needs":["save-demo"]},
+    {"id":"go-settings","op":"invoke","name":"nav.go","args":{"page":"settings"},"needs":["select-demo"]}
+  ]
+}

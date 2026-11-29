@@ -1,0 +1,1 @@
+error: unsupported_op: recipe steps before the first wave: step `paste-replaces-selection` needs `paste`

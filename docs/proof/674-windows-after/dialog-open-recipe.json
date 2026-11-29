@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "name": "674-windows-dialog-open",
+  "app": "bir-shell",
+  "steps": [
+    {"id":"settings-visible","op":"wait_until","target":"settings-nav-transfer","timeout_ms":10000},
+    {"id":"open-transfer","op":"click","target":"settings-nav-transfer"},
+    {"id":"import-visible","op":"wait_until","target":"settings-import-btn","timeout_ms":5000,"screenshot":true},
+    {"id":"open-file-dialog","op":"click","target":"settings-import-btn","screenshot":true}
+  ]
+}

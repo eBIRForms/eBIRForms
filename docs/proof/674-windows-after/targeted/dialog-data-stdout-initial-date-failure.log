@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "674-windows-dialog-data",
+  "fingerprint": "fnv1a64:1e664de152e8a565",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "info",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 37,
+      "result": {
+        "app": "bir-shell",
+        "database": "test",
+        "mode": "desktop",
+        "profiles": []
+      }
+    },
+    {
+      "id": "save-demo",
+      "ok": false,
+      "error": "`01/15/1990` is not a date (YYYY-MM-DD)",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 45
+    }
+  ],
+  "elapsed_ms": 82
+}

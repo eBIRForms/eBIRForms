@@ -1,0 +1,7 @@
+{
+  "delivery_status": "delivery_uncertain",
+  "error": "shutdown is unsupported for an attached app; stop the host process instead",
+  "error_code": "host_error",
+  "ok": false
+}
+error: shutdown is unsupported for an attached app; stop the host process instead

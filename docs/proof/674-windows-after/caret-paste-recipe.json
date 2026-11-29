@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "name": "674-windows-caret-paste",
+  "app": "bir-shell",
+  "steps": [
+    {"id":"setup-visible","op":"wait_until","target":"setup-solo","timeout_ms":30000},
+    {"id":"choose-just-me","op":"click","target":"setup-solo"},
+    {"id":"name-visible","op":"wait_until","target":"new-tp-name","timeout_ms":5000},
+    {"id":"seed-name","op":"set_value","target":"new-tp-name","value":"abcdef"},
+    {"id":"left-one","op":"key","target":"new-tp-name","key":"left"},
+    {"id":"left-two","op":"key","target":"new-tp-name","key":"left"},
+    {"id":"type-mid-string","op":"type","target":"new-tp-name","text":"X","key_delay_ms":80},
+    {"id":"mid-string-proof","op":"assert","target":"new-tp-name","value":"abcdXef","screenshot":true},
+    {"id":"select-all","op":"key","target":"new-tp-name","key":"mod+a"},
+    {"id":"type-replaces-selection","op":"type","target":"new-tp-name","text":"repl","key_delay_ms":80},
+    {"id":"selection-type-proof","op":"assert","target":"new-tp-name","value":"repl","screenshot":true},
+    {"id":"paste-reset","op":"set_value","target":"new-tp-name","value":"abcdef"},
+    {"id":"select-left-one","op":"key","target":"new-tp-name","key":"shift+left"},
+    {"id":"select-left-two","op":"key","target":"new-tp-name","key":"shift+left"},
+    {"id":"paste-replaces-selection","op":"key","target":"new-tp-name","key":"mod+v"},
+    {"id":"type-after-paste","op":"type","target":"new-tp-name","text":"Z","key_delay_ms":80},
+    {"id":"paste-caret-proof","op":"assert","target":"new-tp-name","value":"abcdXYZ","screenshot":true}
+  ]
+}

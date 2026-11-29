@@ -1,0 +1,1 @@
+error: `mod+v` pastes the system clipboard, which was not set by this run: give the text with the paste op instead (it pastes that text, not the clipboard)

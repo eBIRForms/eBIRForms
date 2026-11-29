@@ -1,0 +1,116 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "674-windows-caret-paste",
+  "fingerprint": "fnv1a64:16722d7aa558e75b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "setup-visible",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "choose-just-me",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 473
+    },
+    {
+      "id": "name-visible",
+      "ok": true,
+      "elapsed_ms": 37
+    },
+    {
+      "id": "seed-name",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 623
+    },
+    {
+      "id": "left-one",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 344
+    },
+    {
+      "id": "left-two",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 320
+    },
+    {
+      "id": "type-mid-string",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 348
+    },
+    {
+      "id": "mid-string-proof",
+      "ok": true,
+      "elapsed_ms": 232,
+      "screenshot": {
+        "path": "docs/proof/674-windows-after/targeted\\008-mid-string-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "select-all",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 338
+    },
+    {
+      "id": "type-replaces-selection",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1490
+    },
+    {
+      "id": "selection-type-proof",
+      "ok": true,
+      "elapsed_ms": 214,
+      "screenshot": {
+        "path": "docs/proof/674-windows-after/targeted\\011-selection-type-proof.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "paste-reset",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 336
+    },
+    {
+      "id": "select-left-one",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 356
+    },
+    {
+      "id": "select-left-two",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 344
+    },
+    {
+      "id": "paste-replaces-selection",
+      "ok": false,
+      "error": "`mod+v` pastes the system clipboard, which was not set by this run: give the text with the paste op instead (it pastes that text, not the clipboard)",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 105
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "docs/proof/674-windows-after/targeted\\008-mid-string-proof.png",
+      "ok": true
+    },
+    {
+      "path": "docs/proof/674-windows-after/targeted\\011-selection-type-proof.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 5577
+}
