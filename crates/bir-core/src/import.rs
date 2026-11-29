@@ -712,9 +712,6 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                         // edited, queued and cancelled again, and no carried
                         // claim makes later imports skip it.
                         let was_queued = status.eq_ignore_ascii_case("queued");
-                        if was_queued {
-                            counts.queued_as_draft += 1;
-                        }
                         if incoming_updated_at.is_none() {
                             counts.undated += 1;
                         }
@@ -886,6 +883,9 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                                     Ok(_) => {
                                         inserted_row_ids.push(db.conn.last_insert_rowid());
                                         counts.restored += 1;
+                                        if was_queued {
+                                            counts.queued_as_draft += 1;
+                                        }
                                     }
                                     Err(rusqlite::Error::SqliteFailure(error, _))
                                         if error.code
@@ -984,6 +984,9 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                                         ],
                                     )?;
                                     counts.restored += 1;
+                                    if was_queued {
+                                        counts.queued_as_draft += 1;
+                                    }
                                 } else {
                                     counts.kept_newer += 1;
                                     if mid_send {
@@ -3617,6 +3620,35 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].3, "Submitted", "never lowered by a file's Queued");
         assert_eq!(counts.kept_newer, 1);
+    }
+
+    /// A repeat import keeps the draft it restored the first time: the
+    /// backup copy did not newly "come in as a draft" on the second pass.
+    #[test]
+    fn import_repeat_queued_row_is_not_counted_as_newly_restored_draft() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Queued",
+                serde_json::json!({"status": "Queued", "mine": false}),
+                Some("2024-06-01T00:00:00Z"),
+                Some("Q1"),
+            )],
+        );
+        let first = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(first.queued_as_draft, 1);
+        let second = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(second.restored, 0);
+        assert_eq!(second.queued_as_draft, 0);
+        assert_eq!(second.kept_newer, 1);
     }
 
     /// Rank with dry runs: a newer dry-run Submitted never displaces the
