@@ -625,7 +625,7 @@ impl std::fmt::Debug for TaxpayerProfile {
         f.debug_struct("TaxpayerProfile")
             .field("id", &self.id)
             .field("full_name", &"•••")
-            .field("tin", &self.tin)
+            .field("tin", &"•••")
             .field("rdo_code", &self.rdo_code)
             .field("line_of_business", &"•••")
             .field("registered_address", &"•••")
@@ -1543,7 +1543,7 @@ mod tests {
             assert!(!debug.contains(secret), "{secret} in {debug}");
         }
         assert!(debug.contains("full_name: \"•••\""), "{debug}");
-        assert!(debug.contains("***-***-789"), "{debug}");
+        assert!(debug.contains("tin: \"•••\""), "{debug}");
     }
 
     #[test]
