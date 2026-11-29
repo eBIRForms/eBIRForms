@@ -1920,7 +1920,14 @@ const INDEXED_SELECTS: &[(&str, &str, &str, &str, usize, &str)] = &[(
 /// `(form code, key, draft path, [(official value, draft value)], evidence)`.
 /// The blank write is a binding-only empty choice: it clears the draft field
 /// while the page's own `Choose…` stays outside the schema's meaningful list.
-const REVIEWED_CLOSED_SELECTS: &[(&str, &str, &str, &[(&str, &str)], &str)] = &[(
+type ReviewedClosedSelect = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+);
+const REVIEWED_CLOSED_SELECTS: &[ReviewedClosedSelect] = &[(
     "2551Q",
     "frm2551Qv2018:txtTaxReliefSpecify",
     "/tax_relief_specification",
