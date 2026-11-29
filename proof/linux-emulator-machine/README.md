@@ -32,8 +32,18 @@ Safety: desktop app runs use `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPAS
 | mock account and adb reverse | PASS | mock account listens on loopback `127.0.0.1:3008`; `adb reverse tcp:3008 tcp:3008` exit 0; taps are visible (`show_touches=1`) |
 | raw Android `nsh run --target android --port 8792` | PASS | built x86_64, armeabi-v7a, and arm64-v8a; installed the development host on `emulator-5554`; first screen captured in `media/android-first-screen.png` |
 
-Remaining machine proof is in progress.
+| gpui-agent Android machine proof | PASS | `machine-first-run` passed in 3,977 ms through gpui-agent; screenshots and `media/gpui-machine-first-run.mp4` committed; `report.md`/`report.json` copied here |
+
+Environment note: the first gpui-agent attempts exposed host-side build dependencies missing from Ubuntu 22.04 (`gstreamer`, GTK4, WebKitGTK 6). After installing the available development packages, GTK 4.6 was still too old for NSH's host-side describe binary, so the successful gpui-agent run used a machine-local `nsh` launcher shim into the repository-written pinned `~/BuwizNsh/nsh2404.sh` Ubuntu 24.04 container. This did not install, update, or replace the pinned NSH kit; `nsh 0.6.1 (8c78cfd)` remained the tool under test.
 
 ## First screen
 
 ![Android first screen](media/android-first-screen.png)
+
+## gpui-agent machine proof
+
+![gpui first-run screen](media/gpui-first-run-before.png)
+
+![gpui New taxpayer screen](media/gpui-new-taxpayer.png)
+
+Screen recording with taps shown: `media/gpui-machine-first-run.mp4`.
