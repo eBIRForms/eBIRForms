@@ -145,77 +145,84 @@
    "id": "s22"
   },
   {
+   "id": "s23",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
    "op": "click",
    "target": "nb-new",
-   "id": "s23"
+   "id": "s24"
   },
   {
    "op": "wait_until",
    "target": "new-return-2551Q",
    "timeout_ms": 5000,
-   "id": "s24"
-  },
-  {
-   "op": "click",
-   "target": "new-return-2551Q",
    "id": "s25"
   },
   {
    "op": "click",
-   "target": "new-return-open",
+   "target": "new-return-2551Q",
    "id": "s26"
+  },
+  {
+   "op": "click",
+   "target": "new-return-open",
+   "id": "s27"
   },
   {
    "op": "wait_until",
    "target": "form-page",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s27"
+   "id": "s28"
   },
   {
    "op": "click",
    "target": "nb-avatar",
-   "id": "s28"
+   "id": "s29"
   },
   {
    "op": "wait_until",
    "target": "nb-menu-settings",
    "timeout_ms": 5000,
-   "id": "s29"
+   "id": "s30"
   },
   {
    "op": "click",
    "target": "nb-menu-settings",
-   "id": "s30"
+   "id": "s31"
   },
   {
    "op": "wait_until",
    "target": "settings-account-sign-out",
    "timeout_ms": 10000,
-   "id": "s31"
+   "id": "s32"
   },
   {
    "op": "click",
    "target": "settings-account-sign-out",
-   "id": "s32"
+   "id": "s33"
   },
   {
    "op": "wait_until",
    "target": "settings-sign-out-yes",
    "timeout_ms": 5000,
-   "id": "s33"
+   "id": "s34"
   },
   {
    "op": "click",
    "target": "settings-sign-out-yes",
-   "id": "s34"
+   "id": "s35"
   },
   {
    "op": "wait_until",
    "target": "gate-start",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s35"
+   "id": "s36"
   }
  ]
 }
