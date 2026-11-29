@@ -8,14 +8,19 @@ const WIDE = { width: 1440, height: 900, platform: "macos" as const };
 
 test("desktop: money, percent, integer, TIN and date boxes take the keyboard from their ref", async () => {
   const app = await open(ENTRY, WIDE);
+  await app.press("id:go-money");
+  await app.keyboard.press("5");
+  await app.waitUntil(() => app.value("id:f-money") === "5");
+  expect(readout(app, "Money:")).toBe("Money: empty");
+  await app.press("id:go-pct");
+  await app.waitUntil(() => readout(app, "Money:") === "Money: 5");
   for (const [go, key, shown] of [
-    ["go-money", "Money:", "Money: 5"],
     ["go-pct", "Pct:", "Pct: 5"],
     ["go-int", "Int:", "Int: 5"],
     ["go-tin", "Tin:", "Tin: 5"],
     ["go-date", "Date:", "Date: 5"],
   ] as const) {
-    await app.press(`id:${go}`);
+    if (go !== "go-pct") await app.press(`id:${go}`);
     await app.keyboard.press("5");
     await app.waitUntil(() => readout(app, key) === shown);
   }

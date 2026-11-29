@@ -326,6 +326,8 @@ function MaskedField(props: MaskedProps) {
   // The visible text when this focus began: what an edit is compared with. A refusal can leave
   // the box showing the filer's text while the outside value is still blank, so the two are not always one.
   let focusText = "";
+  let focusTextValue = "";
+  let focusTextReadable = true;
   // F6 (Windows and Linux): an outside write into the unfocused box, followed closely by keyboard focus, can collapse select-all.
   let outsideWriteAt = 0;
   let armWindowsReselect = false;
@@ -397,6 +399,8 @@ function MaskedField(props: MaskedProps) {
       outsideAfterEmpty = false;
       commaState = initialCommaState(prev);
       focusText = prev;
+      focusTextValue = commaValueOf(prev, true);
+      focusTextReadable = commaValid(prev, true);
       props.field.onFocus?.();
     }
     typedThisFocus = true;
@@ -410,10 +414,13 @@ function MaskedField(props: MaskedProps) {
       // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
       text.set(raw);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
-      // A key and its Backspace are no edit: the exact text the focus began with still wins on leaving. Numeric
-      // equality is not enough: retyping 1250000.5 over a held 1,250,000.50 is an edit the leave reports once.
-      // Compare text, not its focused reading: a decimal comma is not readable until the leave, but typing it is an edit.
-      edited = raw !== focusText;
+      // A key and its Backspace, or typing back the same amount in another layout, is no edit: the outside answer still
+      // wins on leaving. A decimal comma is not readable until the leave, so it falls back to exact text comparison.
+      // A zero placeholder is the zero amount already, so writing zeroes over it is no edit either.
+      const typedRead = commaValueOf(raw, false);
+      edited = commaValid(raw, false) && focusTextReadable
+        ? !(same(typedRead, focusTextValue) || (focusText.trim() === "" && zeroAmount(focusValue) && zeroSame(typedRead, focusValue)))
+        : raw !== focusText;
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -615,6 +622,8 @@ function MaskedField(props: MaskedProps) {
         const before = untracked(text);
         commaState = initialCommaState(before);
         focusText = before;
+        focusTextValue = commaValueOf(before, true);
+        focusTextReadable = commaValid(before, true);
         // One of exactly two deliberate selection writes in typed boxes: the page's own focus(), never platform focus.
         if (programmaticFocus) {
           const length = untracked(text).length;

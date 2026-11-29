@@ -8,13 +8,15 @@ import { readout } from "./harness";
 const WIDE = { width: 800, height: 600, platform: "macos" as const };
 const read = (app: App, key: string) => readout(app, key);
 
-test("the clear gesture empties a nonzero box and reports empty; typing then starts from nothing", async () => {
+test("the clear gesture empties a nonzero box; typing reports once when the box is left", async () => {
   const app = await open("./select.fixture.tsx", WIDE);
   await app.clear("id:s-some");
   expect(app.value("id:s-some")).toBe("");
-  expect(read(app, "Some:")).toBe("Some: empty");
+  expect(read(app, "Some:")).toBe("Some: 1250");
   await app.type("id:s-some", "250");
   expect(app.value("id:s-some")).toBe("250");
+  expect(read(app, "Some:")).toBe("Some: 1250");
+  await app.type("id:s-free", "x");
   expect(read(app, "Some:")).toBe("Some: 250");
 });
 
@@ -51,19 +53,26 @@ test("focus writes nothing and reports nothing in an untouched zero box", async 
 
 test("the first key is the number in money, percent and count on focus and Tab entry", async () => {
   const app = await open("./select.fixture.tsx", WIDE);
-  for (const [before, id, key] of [
-    ["s-some", "s-zero", "Zero:"],
-    ["s-zero", "s-rate", "Rate:"],
-    ["s-rate", "s-count", "Count:"],
-  ] as const) {
-    await app.type(`id:${before}`, "");
-    await app.keyboard.press("tab");
-    await app.keyboard.press("4");
-    expect(app.value(`id:${id}`)).toBe("4");
-    await app.keyboard.press("2");
-    expect(app.value(`id:${id}`)).toBe("42");
-    expect(read(app, key)).toBe(`${key} 42`);
-  }
+  await app.type("id:s-some", "");
+  await app.keyboard.press("tab");
+  await app.keyboard.press("4");
+  expect(app.value("id:s-zero")).toBe("4");
+  await app.keyboard.press("2");
+  expect(app.value("id:s-zero")).toBe("42");
+  expect(read(app, "Zero:")).toBe("Zero: 0");
+  await app.keyboard.press("tab");
+  expect(read(app, "Zero:")).toBe("Zero: 42");
+  await app.keyboard.press("4");
+  expect(app.value("id:s-rate")).toBe("4");
+  await app.keyboard.press("2");
+  expect(app.value("id:s-rate")).toBe("42");
+  expect(read(app, "Rate:")).toBe("Rate: 42");
+  await app.keyboard.press("tab");
+  await app.keyboard.press("4");
+  expect(app.value("id:s-count")).toBe("4");
+  await app.keyboard.press("2");
+  expect(app.value("id:s-count")).toBe("42");
+  expect(read(app, "Count:")).toBe("Count: 42");
 });
 
 test("the macOS same-turn order and the Windows 0 ms click burst read the first input as the number", async () => {
@@ -76,9 +85,11 @@ test("the macOS same-turn order and the Windows 0 ms click burst read the first 
     ] as const) {
       await app.press(`id:${button}`);
       await app.clock?.runFor(30);
-      await app.waitUntil(() => readout(app, key) === `${key} 15`);
+      if (key === "Zero:") await app.waitUntil(() => app.value(`id:${id}`) === "15");
+      else await app.waitUntil(() => readout(app, key) === `${key} 15`);
       expect(app.value(`id:${id}`)).toBe("15");
     }
+    expect(read(app, "Zero:")).toBe("Zero: 15");
     await app.dispose();
   }
 });
@@ -90,6 +101,8 @@ test("the iPad first digit at 120, 200 and 400 ms after focus is the number", as
     await app.clock?.runFor(ms);
     await app.keyboard.press("1");
     expect(app.value("id:s-zero")).toBe("1");
+    expect(read(app, "Zero:")).toBe("Zero: 0");
+    await app.type("id:s-free", "x");
     expect(read(app, "Zero:")).toBe("Zero: 1");
     await app.dispose();
   }
@@ -98,14 +111,15 @@ test("the iPad first digit at 120, 200 and 400 ms after focus is the number", as
 test("input delivered before the focus callback reads as the number in money, percent and count", async () => {
   for (const clock of [true, false]) {
     const app = await open("./select.fixture.tsx", clock ? { ...WIDE, clock: {} } : WIDE);
-    for (const [button, key] of [
-      ["s-zero-input-first", "Zero:"],
-      ["s-rate-input-first", "Rate:"],
-      ["s-count-input-first", "Count:"],
+    for (const [button, id, key] of [
+      ["s-zero-input-first", "s-zero", "Zero:"],
+      ["s-rate-input-first", "s-rate", "Rate:"],
+      ["s-count-input-first", "s-count", "Count:"],
     ] as const) {
       await app.press(`id:${button}`);
       await app.clock?.runFor(30);
-      await app.waitUntil(() => readout(app, key) === `${key} 15`);
+      if (key === "Zero:") await app.waitUntil(() => app.value(`id:${id}`) === "15");
+      else await app.waitUntil(() => readout(app, key) === `${key} 15`);
     }
     await app.type("id:s-free", "x");
     await app.clock?.runFor(30);
