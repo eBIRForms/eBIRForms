@@ -22,7 +22,7 @@ import { DRY_RUN_WORD, isDryRun } from "../lib/statusWord";
 import { POLL, startPolls } from "../lib/poll";
 import { addRecent, bumpRecent, loadRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
-import { leaveFocusedAmountsNow } from "../screens/form/session";
+import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
@@ -1225,7 +1225,7 @@ function endSession(message?: string): void {
     return;
   }
   // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
-  leaveFocusedAmountsNow();
+  formUi.leaveFocused();
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
@@ -1451,6 +1451,8 @@ function lockCloud(): void {
   } catch {
     // The host already locked the process.
   }
+  // The focused amount is part of the frame the account gate hides: leave it before the gate can take the keys.
+  formUi.leaveFocused();
   batch(() => {
     for (const hook of cloudLockHooks) hook();
     gateError.set(null);

@@ -105,7 +105,7 @@ function fakeAccount(p: Params): void {
   if (p.open2551Q) {
     const realFill = bir.screen_form_fill;
     h.screen_form_fill = (...args: Parameters<typeof bir.screen_form_fill>) => {
-      if ("frm2551Qv2018:txt15" in (args[2] ?? {})) txt15FillLocks.set([...txt15FillLocks(), app.appLocked() ? "locked" : "unlocked"]);
+      if ("frm2551Qv2018:txt15" in (args[2] ?? {})) txt15FillLocks.set([...txt15FillLocks(), app.appLocked() ? "locked" : app.cloudLocked() ? "cloud" : "unlocked"]);
       return realFill(...args);
     };
   }
@@ -211,7 +211,8 @@ function Open2551QProbe() {
   };
   effect(() => {
     if (!app.booted()) return;
-    if (!app.appLocked()) {
+    const locked = app.appLocked() || app.cloudLocked();
+    if (!locked) {
       unlockedOnce = true;
       return;
     }

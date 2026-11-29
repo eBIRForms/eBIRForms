@@ -177,6 +177,7 @@ export function FormPage(props: FormPageProps) {
       target: () => ({ tin: props.tin, formCode: props.formCode, year: props.year, period: props.period }),
       ready: () => s.ready(),
       choose: (edits, clear) => s.choose(edits, clear),
+      leaveFocused: () => s.leaveFocusedNow(true),
     }),
   );
 
