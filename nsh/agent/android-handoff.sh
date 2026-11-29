@@ -92,10 +92,6 @@ plug)
             if [ "$seen_pid" = "__unset__" ]; then
                 seen_pid="$pid"
             elif [ -n "$pid" ] && [ "$pid" != "$seen_pid" ]; then
-                # The first launch's process has read and deleted the data plane's token by now: store it again
-                # for the process the relaunch starts (its take_token waits for it). Rewriting the same value
-                # early is harmless.
-                printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
                 # The window plane reads its switch and address from the launch intent's extras (AgentBridge
                 # .agentConfig): nsh's first launch carried none. Relaunch the activity on the same dev-server
                 # url — -S force-stops the first process.
@@ -104,6 +100,10 @@ plug)
                     --es url "ws://127.0.0.1:$devport/ws" \
                     --es GPUI_AGENT 1 \
                     --es GPUI_AGENT_ADDR "127.0.0.1:$port" >/dev/null 2>&1 || true
+                # The data plane's settings are in dev.env, so the first launch can consume the token the
+                # installer writer already stored. Put it back only after that process is force-stopped; the
+                # relaunched process's take_token waits for it.
+                printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
                 exit 0
             fi
         fi

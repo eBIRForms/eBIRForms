@@ -150,6 +150,9 @@ GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
 check "a new pid relaunches the activity" [ -e "$work/am-started" ]
 check "with the agent extras and the dev port" grep -q "am start -S -n com.longbridge.nsh.host/com.longbridge.nsh.DevActivity --es url ws://127.0.0.1:8347/ws --es GPUI_AGENT 1 --es GPUI_AGENT_ADDR 127.0.0.1:17421" "$FAKE_LOG"
 check "and the window token was stored" [ -s "$work/writes" ]
+am_line="$(grep -n 'shell am start' "$FAKE_LOG" | cut -d: -f1)"
+agent_line="$(grep -n 'files/nsh/dev.goldcoders.bir/agent-token.new' "$FAKE_LOG" | cut -d: -f1)"
+check "the data token is rewritten only after the first process is replaced" [ -n "$am_line" ] && [ -n "$agent_line" ] && [ "$agent_line" -gt "$am_line" ]
 kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"
 
 # No host ever comes up while the launcher lives: nothing is launched.
