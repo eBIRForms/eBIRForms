@@ -1,5 +1,7 @@
 # two-accounts, plain after A signs back in: the arrival at Home is proven HERE;
 # A sees its own again and none of B's.
+wait_until tab-home --timeout-ms 30000
+click tab-home
 wait_until home --timeout-ms 30000 --screenshot
 wait_until home --timeout-ms 15000
 wait_until home-tp-$tin_root_a --timeout-ms 10000 --screenshot
