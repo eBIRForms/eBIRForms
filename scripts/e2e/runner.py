@@ -2384,10 +2384,14 @@ def powershell_quote(text):
 
 def command_for_user(command):
     """`command` as a command line the user can paste into the shell docs/proof/E2E.md names: PowerShell on Windows,
-    a POSIX shell elsewhere. A quoted first word needs PowerShell's call operator `&`."""
+    a POSIX shell elsewhere. A bare first word stays bare so simple commands paste into cmd too; a quoted first word
+    needs PowerShell's call operator `&`."""
     parts = [str(part) for part in command]
     if os.name == "nt":
-        return "& " + " ".join(powershell_quote(part) for part in parts)
+        rendered = " ".join(powershell_quote(part) for part in parts)
+        if parts and powershell_quote(parts[0]) != parts[0]:
+            return "& " + rendered
+        return rendered
     return shlex.join(parts)
 
 

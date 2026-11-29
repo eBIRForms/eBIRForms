@@ -1676,6 +1676,9 @@ class AccountsMockTests(unittest.TestCase):
         command = ["C:\\Android SDK\\platform-tools\\adb.exe", "-s", "emulator-5554", "shell", "run-as",
                    E2E.ANDROID_HOST, "rm", "-f", E2E.ANDROID_DEV_ENV]
         with mock.patch.object(E2E, "os", types.SimpleNamespace(name="nt")):
+            self.assertEqual(E2E.command_for_user(["adb"] + command[1:]),
+                             "adb -s emulator-5554 shell run-as "
+                             "com.longbridge.nsh.host rm -f files/nsh/dev.goldcoders.bir/dev.env")
             self.assertEqual(E2E.command_for_user(command),
                              "& 'C:\\Android SDK\\platform-tools\\adb.exe' -s emulator-5554 shell run-as "
                              "com.longbridge.nsh.host rm -f files/nsh/dev.goldcoders.bir/dev.env")
