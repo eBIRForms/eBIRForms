@@ -249,11 +249,13 @@ pub(super) fn fill(
                 tax_due: 0.0,
             });
         }
-        let current = &mut typed.schedule_1[row];
+        let current_amount = typed.schedule_1[row].taxable_amount;
         if choice.trim().is_empty() {
+            let current = &mut typed.schedule_1[row];
             current.atc.clear();
             current.atc_description.clear();
             current.tax_rate = 0.0;
+            current.recompute();
         } else {
             let option = atc_2551q_options()["options"]
                 .as_array()
@@ -271,10 +273,11 @@ pub(super) fn fill(
             }
             let mut chosen = form_2551q::Schedule1Row::new(code)
                 .ok_or_else(|| format!("ATC {code} is not in this return's list."))?;
-            chosen.taxable_amount = current.taxable_amount;
-            *current = chosen;
+            chosen.taxable_amount = current_amount;
+            chosen.recompute();
+            typed.schedule_1[row] = chosen;
         }
-        current.recompute();
+        typed.recompute(None);
         *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
         return Ok(());
     }
