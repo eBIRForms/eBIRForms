@@ -17,6 +17,6 @@ Print-preview screenshots:
 
 - `print-special-rate.png` — the real Linux print preview writes `SPECIAL RATE`, not `1`.
 - `print-international-tax-treaty.png` — the real Linux print preview writes `INTERNATIONAL TAX TREATY`, not `2`; the 25-character label overflows the 16-slot comb as its own printed line.
-- `linux-proof.mp4` — a 9.3-second ffmpeg-encoded evidence sequence from the proof screenshots, under the requested two minutes.
+- `linux-proof.mp4` — a 25.2-second real x11grab recording of the Linux window proof, under the requested two minutes.
 
-gpui-agent-cli 0.5.0 cannot target the app's separate preview window on Linux, so the two print-preview images were captured through the app's own real-window test capture after the same saved draft states were prepared. They supplement the gpui-agent proof rather than replacing it.
+The two print-preview images were captured through the app's own real-window test capture after the same saved draft states were prepared. They supplement the gpui-agent proof rather than replacing it. gpui-agent-cli 0.5.0 cannot target the app's separate preview window on Linux.
