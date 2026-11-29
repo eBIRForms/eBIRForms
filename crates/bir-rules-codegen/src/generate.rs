@@ -390,7 +390,11 @@ fn render_snapshot_module(snapshot: &AuditedSnapshot) -> Result<String> {
         .expect("canonical JSON is valid UTF-8");
     let mut output = generated_banner();
     output.push_str(
-        "use crate::serialization::SerializationArtifactTarget;\n\
+        "#[allow(unused_imports)]\n\
+         use crate::serialization::{\n\
+         \x20   AbsentValuePolicy, BlankValuePolicy, BodyCodec, ExactDatePattern,\n\
+         \x20   SerializationArtifactTarget,\n\
+         };\n\
          use crate::serialization_contract::*;\n\
          use crate::static_ir::*;\n\
          use crate::{\n\
