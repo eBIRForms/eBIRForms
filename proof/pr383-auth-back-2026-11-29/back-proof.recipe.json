@@ -1,0 +1,27 @@
+{
+ "name": "android-auth-back-proof",
+ "sign_in": true,
+ "steps": [
+  {"id":"start","op":"wait_until","target":"gate-start","timeout_ms":30000,"screenshot":true},
+  {"id":"open-email","op":"press","target":"gate-start-continue"},
+  {"id":"email-page","op":"wait_until","target":"gate-email-page","timeout_ms":8000,"screenshot":true},
+  {"id":"back-email","op":"system","action":"back","screenshot":true},
+  {"id":"type-email","op":"type","target":"gate-email","text":"$email"},
+  {"id":"send-code","op":"press","target":"gate-continue"},
+  {"id":"code-page","op":"wait_until","target":"gate-code-page","timeout_ms":18000,"screenshot":true},
+  {"id":"back-code","op":"system","action":"back","screenshot":true},
+  {"id":"code-input","op":"type","target":"gate-code-boxes","text":"$code"},
+  {"id":"setup-choice","op":"wait_until","target":"setup-card","timeout_ms":25000,"screenshot":true},
+  {"id":"choose-helpdesk","op":"press","target":"setup-helpdesk"},
+  {"id":"pin-page","op":"wait_until","target":"setup-pin-card","timeout_ms":8000,"screenshot":true},
+  {"id":"back-pin","op":"system","action":"back","screenshot":true},
+  {"id":"pin","op":"type","target":"setup-admin-pin","text":"1234"},
+  {"id":"pin-continue","op":"press","target":"setup-pin-submit"},
+  {"id":"key-page","op":"wait_until","target":"setup-key-card","timeout_ms":8000,"screenshot":true},
+  {"id":"back-key","op":"system","action":"back","screenshot":true},
+  {"id":"correct-pin","op":"set_value","target":"setup-admin-pin","text":"5678"},
+  {"id":"corrected-continue","op":"press","target":"setup-pin-submit"},
+  {"id":"same-key-page","op":"wait_until","target":"setup-key-card","timeout_ms":8000,"screenshot":true},
+  {"id":"back-choice","op":"system","action":"back","screenshot":true}
+ ]
+}

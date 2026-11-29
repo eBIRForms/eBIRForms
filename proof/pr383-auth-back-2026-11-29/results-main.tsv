@@ -1,0 +1,7 @@
+a0-first-page-back	left-app
+a-email-page-back	gate-start
+b-code-page-back	gate-email-page
+c-pin-page-back	left-app
+d-recovery-key-back	left-app
+d-corrected-pin-same-key	not-applicable-left-app
+e-choice-page-back	left-app

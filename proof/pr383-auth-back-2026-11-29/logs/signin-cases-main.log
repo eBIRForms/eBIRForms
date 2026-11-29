@@ -1,0 +1,267 @@
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "hello": {
+    "protocol": 2,
+    "app": "Native Shell",
+    "platform": "mobile",
+    "os": "android",
+    "ready": true,
+    "deliveries": [
+      "semantic"
+    ],
+    "auth": "required",
+    "executable": "app_process64",
+    "features": [
+      "press",
+      "scroll",
+      "drag",
+      "swipe",
+      "long_press",
+      "system.back",
+      "software_keyboard",
+      "paste",
+      "system.rotate",
+      "system.keyboard_show",
+      "system.keyboard_hide",
+      "press_within",
+      "assert_states"
+    ],
+    "framework": "nsh",
+    "device": {
+      "form_factor": "phone",
+      "width": 411.4285583496094,
+      "height": 914.2857055664062,
+      "orientation": "portrait",
+      "input": "trusted"
+    }
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "3",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": false,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "1",
+  "ok": true
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_unverified"
+}
+a-email-page-back	gate-start
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "hello": {
+    "protocol": 2,
+    "app": "Native Shell",
+    "platform": "mobile",
+    "os": "android",
+    "ready": true,
+    "deliveries": [
+      "semantic"
+    ],
+    "auth": "required",
+    "executable": "app_process64",
+    "features": [
+      "press",
+      "scroll",
+      "drag",
+      "swipe",
+      "long_press",
+      "system.back",
+      "software_keyboard",
+      "paste",
+      "system.rotate",
+      "system.keyboard_show",
+      "system.keyboard_hide",
+      "press_within",
+      "assert_states"
+    ],
+    "framework": "nsh",
+    "device": {
+      "form_factor": "phone",
+      "width": 411.4285583496094,
+      "height": 914.2857055664062,
+      "orientation": "portrait",
+      "input": "trusted"
+    }
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "3",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": false,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "1",
+  "ok": true
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": true,
+    "value": "juana+before@example.com",
+    "focused": false,
+    "enabled": true,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "3",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": false,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "1",
+  "ok": true
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_unverified"
+}
+b-code-page-back	gate-email-page
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "3",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": false,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "1",
+  "ok": true
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": true,
+    "value": "2",
+    "focused": false,
+    "enabled": true,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": true,
+    "value": "24",
+    "focused": false,
+    "enabled": true,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": true,
+    "value": "246",
+    "focused": false,
+    "enabled": true,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": true,
+    "value": "2468",
+    "focused": false,
+    "enabled": true,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": true,
+    "value": "24681",
+    "focused": false,
+    "enabled": true,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "2",
+  "ok": true,
+  "delivery_status": "delivered_verified",
+  "after": {
+    "exists": false,
+    "changed": true
+  }
+}
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "v": 2,
+  "id": "1",
+  "ok": true
+}
