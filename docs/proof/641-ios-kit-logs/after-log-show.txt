@@ -1,3 +1,3 @@
 Timestamp               Ty Process[PID:TID]
-2026-11-29 06:32:41.660 Df nsh-ios-app-describe[30232:9ae81] [com.apple.FileURL:default] kExcludedFromBackupXattrName set on path: /Users/devin/Library/Developer/CoreSimulator/Devices/405F45A9-B471-47B7-A5D9-E545EA624713/data/Library/Application Support/dev.goldcoders.bir
-2026-11-29 06:32:41.712 E  nsh-ios-app-describe[30232:9ae81] [nsh-ios-app-describe:nsh_ios_app] cannot read the app bundle in /private/tmp/probe-***-***-789-000-POSITIVE-CONTROL/nsh: No such file or directory (os error 2)
+2026-11-29 07:03:56.996 Df nsh-ios-app-describe[74765:ef214] [com.apple.FileURL:default] kExcludedFromBackupXattrName set on path: /Users/devin/Library/Developer/CoreSimulator/Devices/405F45A9-B471-47B7-A5D9-E545EA624713/data/Library/Application Support/dev.goldcoders.bir
+2026-11-29 07:03:57.080 E  nsh-ios-app-describe[74765:ef214] [nsh-ios-app-describe:nsh_ios_app] cannot read the app bundle in /private/tmp/probe-***-***-789-000-POSITIVE-CONTROL/nsh: No such file or directory (os error 2)

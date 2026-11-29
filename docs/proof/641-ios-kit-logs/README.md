@@ -10,10 +10,10 @@ Before (`8372370ddec24094b58d37b85845b2d37f88dfad`, control registration suppres
 2026-11-29 06:30:20.305 E  nsh-ios-app-describe[6980:8de47] [nsh-ios-app-describe:nsh_ios_app] cannot read the app bundle in /private/tmp/probe-123-456-789-000-POSITIVE-CONTROL/nsh: No such file or directory (os error 2)
 ```
 
-After (`1257618fef234e0b576a770d76b115b955d07715`, same probe):
+After (`56bc1ceb942132b393c26b9d9c295b727aebce35`, final head, same probe):
 
 ```text
-2026-11-29 06:32:41.712 E  nsh-ios-app-describe[30232:9ae81] [nsh-ios-app-describe:nsh_ios_app] cannot read the app bundle in /private/tmp/probe-***-***-789-000-POSITIVE-CONTROL/nsh: No such file or directory (os error 2)
+2026-11-29 07:03:57.080 E  nsh-ios-app-describe[74765:ef214] [nsh-ios-app-describe:nsh_ios_app] cannot read the app bundle in /private/tmp/probe-***-***-789-000-POSITIVE-CONTROL/nsh: No such file or directory (os error 2)
 ```
 
 The before line carries the whole invented TIN; the after line masks it as `***-***-789-000` while preserving `POSITIVE-CONTROL`. Raw captures are in `before-log-show.txt` and `after-log-show.txt`.
