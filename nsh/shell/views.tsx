@@ -35,6 +35,7 @@ function FormView(props: { target: FormTarget }) {
       key={props.target.key}
       mode={props.target.mode}
       snapshotId={props.target.snapshotId}
+      openParts={props.target.openParts}
       onClose={() => app.back()}
       onOpenReturn={(t) => app.retarget(t)}
       onOpenProfile={(section, year) => app.go("profile", { edit: section, year, fromForm: true })}
