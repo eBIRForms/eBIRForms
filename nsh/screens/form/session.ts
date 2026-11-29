@@ -1976,7 +1976,8 @@ export class FormSession {
    * old number and the box got it back. A refused blank in a money, percent or integer box is staged as the host's cleared
    * value instead, zero, and `edits` is changed to say so (the caller applies and records what the host took). The draft and
    * the box then agree, and a box the host does hold blank (a nullable amount, a schedule row cell, a text) stays blank:
-   * only a refusal asks again. `cleared` lists the boxes that now hold zero: applyFill shows it in them.
+   * only a refusal asks again. When the host itself reads the blank as zero (2551Q Item 15), the accepted write is
+   * listed the same way. `cleared` lists the boxes that now hold zero: applyFill shows it in them.
    */
   private fill(draft: object, edits: Record<string, string>): Filled {
     const r = this.fillOnce(draft, edits);
@@ -2010,19 +2011,28 @@ export class FormSession {
     // when the fill is held for a removal the filer must confirm.
     if (forget.length) this.st.forget = [];
     if (r.removes) return r;
-    const refused = Object.keys(r.rejected || {}).filter((k) => k in edits && String(edits[k]).trim() === "" && NUMBER_KINDS.has(this.kindOf.get(k) ?? ""));
-    if (!refused.length) return r;
+    // A blank number write the host itself reads as zero (2551Q Item 15) is the same visual clear as the refusal
+    // chain below: sameNumber alone would call the blank and the zero equal, leaving the box blank.
+    const acceptedZero = Object.keys(edits).filter((k) => {
+      if (String(edits[k]).trim() !== "" || !NUMBER_KINDS.has(this.kindOf.get(k) ?? "") || k in (r.rejected || {})) return false;
+      const stored = String((r.values || {})[k] ?? "");
+      return stored.trim() !== "" && sameNumber("0", stored);
+    });
+    for (const k of acceptedZero) edits[k] = CLEARED;
+    const withAcceptedZero: Filled = acceptedZero.length ? { ...r, cleared: acceptedZero } : r;
+    const refused = Object.keys(withAcceptedZero.rejected || {}).filter((k) => k in edits && String(edits[k]).trim() === "" && NUMBER_KINDS.has(this.kindOf.get(k) ?? ""));
+    if (!refused.length) return withAcceptedZero;
     const zero = Object.fromEntries(refused.map((k) => [k, CLEARED]));
-    const z: Filled = bir.screen_form_fill(code, r.draft, zero, this.unlockedFor(zero));
+    const z: Filled = bir.screen_form_fill(code, withAcceptedZero.draft, zero, this.unlockedFor(zero));
     const cleared = refused.filter((k) => !(k in (z.rejected || {})));
-    if (!cleared.length) return r;
+    if (!cleared.length) return withAcceptedZero;
     // The first answer's refusals stay for the boxes that could not be cleared either.
-    const rejected = { ...r.rejected };
+    const rejected = { ...withAcceptedZero.rejected };
     for (const k of cleared) {
       delete rejected[k];
       edits[k] = CLEARED;
     }
-    return { ...z, rejected, cleared };
+    return { ...z, rejected, cleared: [...acceptedZero, ...cleared] };
   }
 
   /** Take what the host applied for edits. */
