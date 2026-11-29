@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import store_gmail  # noqa: E402
+from shell_util import bash_path, script_bash
 
 JUSTFILE = (ROOT / "justfile").read_text(encoding="utf-8")
 # Made-up values in Google's shapes, put together at run time so no secret scanner reads one in this file; no real id
@@ -44,34 +45,6 @@ def fake_app(root: Path, *payloads: bytes) -> Path:
     return app
 
 
-def bash_path(path):
-    """`path` as one bash word; Git Bash understands Windows paths with forward slashes."""
-    text = str(path)
-    if os.name == "nt":
-        text = text.replace("\\", "/")
-    return shlex.quote(text)
-
-
-def script_bash():
-    """The bash these shell fragments expect: on Windows, Git Bash rather than WSL's System32 bash."""
-    if os.name != "nt":
-        return shutil.which("bash")
-    candidates = []
-    git = shutil.which("git")
-    if git:
-        git_path = Path(git).resolve()
-        if git_path.parent.name.lower() == "cmd":
-            root = git_path.parent.parent
-            candidates.extend((root / "bin" / "bash.exe", root / "usr" / "bin" / "bash.exe"))
-    for variable in ("ProgramFiles", "ProgramFiles(x86)"):
-        folder = os.environ.get(variable)
-        if folder:
-            candidates.extend((Path(folder) / "Git" / "bin" / "bash.exe",
-                               Path(folder) / "Git" / "usr" / "bin" / "bash.exe"))
-    for candidate in candidates:
-        if candidate.is_file():
-            return str(candidate)
-    return None
 
 
 class SwitchTests(unittest.TestCase):

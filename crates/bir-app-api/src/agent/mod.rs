@@ -212,18 +212,28 @@ pub fn say(line: &str) {
     );
 }
 
-/// Answer the whole batch with the sign-in error when the account gate is
-/// locked, and do no host work. `Some` is the batch to run.
+/// While the account gate is locked, answer everything but the handshake and the redacted launch-guard probe with
+/// the sign-in error. Those two do no host work. `Some` is the batch to run.
 pub fn admit(batch: Vec<MailboxRequest>) -> Option<Vec<MailboxRequest>> {
     if let Err(error) = crate::account_gate::ensure_unlocked() {
         let message = error.to_string();
-        for posted in batch {
-            let id = posted.request.id.clone();
-            posted.reply(gpui_agent::Response::err(id, message.clone()));
-        }
-        return None;
+        let (allowed, refused): (Vec<_>, Vec<_>) = batch
+            .into_iter()
+            .partition(|posted| dataless_while_locked(&posted.request.op));
+        refuse(refused, &message);
+        return (!allowed.is_empty()).then_some(allowed);
     }
     Some(batch)
+}
+
+/// The requests that are safe while every account and host lock is up: the handshake, and the launch guard's
+/// redacted names/presence probe. Neither opens the database, reads a profile nor queues a UI action.
+fn dataless_while_locked(op: &gpui_agent::protocol::Op) -> bool {
+    match op {
+        gpui_agent::protocol::Op::Hello => true,
+        gpui_agent::protocol::Op::Invoke { name, .. } => name == "app.env_guard",
+        _ => false,
+    }
 }
 
 /// Make `queue` the one `bir.agent_take` reads ([`pop_command`]).
@@ -261,8 +271,9 @@ pub fn drain(
 }
 
 /// [`drain`] for a host that has a say of its own, after the account gate: `gate` is asked once per waiting batch and an
-/// `Err` answers every request of it with that sentence, doing no host work (the NSH app refuses while its sign-in lock is up
-/// or a taxpayer is signed in; the old shell has no such state and calls [`drain`]).
+/// `Err` answers every request of it with that sentence except the handshake and the redacted launch-guard probe, which do no
+/// host work (the NSH app refuses while its sign-in lock is up or a taxpayer is signed in; the old shell has no such state and
+/// calls [`drain`]).
 pub fn drain_gated(
     mailbox: &AgentMailbox,
     session: &std::cell::RefCell<Session>,
@@ -277,14 +288,23 @@ pub fn drain_gated(
     // checked on each batch, including after a cached database, so signing
     // out locks the tools again. The test bypass is the gate's own: both
     // EBIR_TEST_ENV=1 and BIR_AUTH_BYPASS=1, and only in debug builds.
-    let Some(batch) = admit(batch) else {
+    let Some(mut batch) = admit(batch) else {
         return false;
     };
     if let Err(message) = gate() {
-        refuse(batch, &message);
-        return false;
+        let (allowed, refused): (Vec<_>, Vec<_>) = batch
+            .into_iter()
+            .partition(|posted| dataless_while_locked(&posted.request.op));
+        refuse(refused, &message);
+        if allowed.is_empty() {
+            return false;
+        }
+        batch = allowed;
     }
-    if session.borrow().needs_db() {
+    let host_work = batch
+        .iter()
+        .any(|posted| !dataless_while_locked(&posted.request.op));
+    if host_work && session.borrow().needs_db() {
         match crate::bir_module::database_handle() {
             Ok(handle) => session.borrow_mut().set_db(handle),
             Err(error) => {
@@ -297,7 +317,9 @@ pub fn drain_gated(
             }
         }
     }
-    session.borrow_mut().set_tree(tree());
+    if host_work {
+        session.borrow_mut().set_tree(tree());
+    }
     let mut quit = false;
     for posted in batch {
         if let Err(response) = authorize_request(&posted.request, None, None) {
@@ -563,13 +585,20 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_account_refuses_every_posted_tool() {
+    fn a_locked_account_admits_only_the_handshake_and_redacted_env_guard() {
         use std::time::Duration;
 
         use gpui_agent::protocol::{Op, Request};
 
         let mailbox = AgentMailbox::new();
         let hello = mailbox.push(Request::new("hello", Op::Hello));
+        let guard = mailbox.push(Request::new(
+            "guard",
+            Op::Invoke {
+                name: "app.env_guard".into(),
+                args: serde_json::json!({}),
+            },
+        ));
         let invoke = mailbox.push(Request::new(
             "list",
             Op::Invoke {
@@ -577,21 +606,26 @@ mod tests {
                 args: serde_json::json!({}),
             },
         ));
-        crate::account_gate::force_locked(|| {
-            assert!(admit(mailbox.take()).is_none());
-        });
-        for response in [hello, invoke] {
-            let response = response.recv_timeout(Duration::from_millis(200)).unwrap();
-            assert!(!response.ok);
-            assert_eq!(
-                response.error.as_deref(),
-                Some(crate::account_gate::LOCKED_MESSAGE)
-            );
+        let admitted = crate::account_gate::force_locked(|| admit(mailbox.take())).unwrap();
+        assert_eq!(admitted.len(), 2);
+        assert!(matches!(admitted[0].request.op, Op::Hello));
+        assert!(matches!(
+            &admitted[1].request.op,
+            Op::Invoke { name, .. } if name == "app.env_guard"
+        ));
+        let response = invoke.recv_timeout(Duration::from_millis(200)).unwrap();
+        assert!(!response.ok);
+        assert_eq!(
+            response.error.as_deref(),
+            Some(crate::account_gate::LOCKED_MESSAGE)
+        );
+        for pending in [hello, guard] {
+            assert!(pending.recv_timeout(Duration::from_millis(20)).is_err());
         }
     }
 
     #[test]
-    fn a_host_gate_refuses_every_posted_tool_and_does_no_host_work() {
+    fn a_host_gate_admits_only_dataless_tools_and_does_no_host_work() {
         use std::cell::RefCell;
         use std::time::Duration;
 
@@ -615,11 +649,11 @@ mod tests {
             || Err("The app is locked.".to_owned()),
         );
         assert!(!quit);
-        for response in [hello, invoke] {
-            let response = response.recv_timeout(Duration::from_millis(200)).unwrap();
-            assert!(!response.ok);
-            assert_eq!(response.error.as_deref(), Some("The app is locked."));
-        }
+        let response = invoke.recv_timeout(Duration::from_millis(200)).unwrap();
+        assert!(!response.ok);
+        assert_eq!(response.error.as_deref(), Some("The app is locked."));
+        let hello = hello.recv_timeout(Duration::from_millis(200)).unwrap();
+        assert!(hello.ok, "{hello:?}");
         assert!(session.borrow().needs_db(), "no database was opened for it");
         // Nothing waiting: the gate is not even asked.
         assert!(!drain_gated(

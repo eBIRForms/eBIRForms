@@ -31,8 +31,8 @@
 #
 # Then:
 #   just mock-account &
-#   ~/BuwizNsh/nsh2404.sh nsh run --target linux
-#   emulator -avd buwiz & ~/BuwizNsh/nsh2404.sh nsh run --target android
+#   BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 ~/BuwizNsh/nsh2404.sh nsh run --target linux
+#   emulator -avd buwiz & BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 ~/BuwizNsh/nsh2404.sh nsh run --target android
 #
 set -euo pipefail
 
@@ -258,7 +258,8 @@ exec docker run --rm -i "${tty[@]}" "${android[@]}" "${git_env[@]}" --network ho
   -e RANLIB_x86_64_linux_android="$RANLIB" -e RANLIB_aarch64_linux_android="$RANLIB" -e RANLIB_armv7_linux_androideabi="$RANLIB" \
   -e DISPLAY="$display" -e XDG_RUNTIME_DIR="/run/user/$uid" \
   -e DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
-  -e BUWIZ_NO_KEYCHAIN=1 -e EBIR_TEST_ENV=1 -e BIR_AUTH_BYPASS=1 -e BIR_SFTP_DRY_RUN=1 \
+  -e BUWIZ_NO_KEYCHAIN=1 -e EBIR_TEST_ENV=1 -e BIR_SFTP_DRY_RUN=1 \
+  -e BIR_AUTH_BYPASS -e BIR_DOTENV_SKIP \
   -e GPUI_AGENT -e GPUI_AGENT_ADDR -e GPUI_AGENT_TOKEN -e BIR_DATABASE_PATH -e BUWIZ_ANDROID_DEV \
   -e CARGO -e NSH_REAL_CARGO \
   "${urls[@]}" -e BUWIZ_TRUST_KEYS \

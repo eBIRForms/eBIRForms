@@ -49,7 +49,7 @@ pub fn log_line_level(line: &str) -> LogLineLevel {
 /// `DEVELOPER_MODE=true`, or the Dev Mode "Verbose logs" switch (read here,
 /// before the database is open, so it takes effect at startup).
 pub fn developer_mode_enabled() -> bool {
-    let _ = dotenvy::dotenv();
+    let _ = crate::env_file::load_dotenv();
     std::env::var("DEVELOPER_MODE")
         .map(|value| value.eq_ignore_ascii_case("true"))
         .unwrap_or(false)
@@ -135,7 +135,7 @@ pub fn with_thread_subscriber<T>(options: InstallOptions, body: impl FnOnce() ->
 }
 
 fn subscriber(options: InstallOptions) -> impl tracing::Subscriber + Send + Sync {
-    let _ = dotenvy::dotenv();
+    let _ = crate::env_file::load_dotenv();
     let env_filter = EnvFilter::try_from_default_env()
         .or_else(|_| EnvFilter::try_new(options.default_filter))
         .unwrap_or_else(|_| EnvFilter::new("error"));
@@ -2960,5 +2960,66 @@ fn fourth(tin: String) {
                 );
             },
         );
+    }
+    /// A test launch removes or pins the safety variables, then the app reads
+    /// the repository `.env` again at startup (`developer_mode_enabled` is the
+    /// first such read in a launch). A planted `.env` naming live sending or
+    /// the sign-in bypass must not put a removed variable back. The launcher
+    /// names the keys it owns in `BIR_DOTENV_SKIP` (names only, never values).
+    /// Runs in a child process: the read is process-wide, as is the directory
+    /// it is made from.
+    #[test]
+    fn a_planted_dotenv_does_not_defeat_the_launch_guards() {
+        const CHILD: &str = "BIR_DOTENV_GUARD_CHILD";
+        const DIR: &str = "BIR_DOTENV_GUARD_DIR";
+        const GUARDED: [&str; 5] = [
+            "BUWIZ_NO_KEYCHAIN",
+            "EBIR_TEST_ENV",
+            "BIR_AUTH_BYPASS",
+            "BIR_SFTP_DRY_RUN",
+            "BIR_SFTP_LIVE",
+        ];
+        if std::env::var_os(CHILD).is_none() {
+            let folder = tempfile::tempdir().unwrap();
+            std::fs::write(
+                folder.path().join(".env"),
+                "BIR_SFTP_LIVE=invented-not-a-real-value\n\
+                 BIR_AUTH_BYPASS=invented-not-a-real-value\n\
+                 EBIR_TEST_ENV=invented-not-a-real-value\n\
+                 BIR_SFTP_DRY_RUN=invented-not-a-real-value\n\
+                 BUWIZ_NO_KEYCHAIN=invented-not-a-real-value\n",
+            )
+            .unwrap();
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command
+                .args([
+                    "--exact",
+                    "logging::tests::a_planted_dotenv_does_not_defeat_the_launch_guards",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .env(DIR, folder.path())
+                .env("BIR_DOTENV_SKIP", GUARDED.join(","))
+                .current_dir(folder.path());
+            for name in GUARDED {
+                command.env_remove(name);
+            }
+            let output = command.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        std::env::set_current_dir(std::env::var_os(DIR).unwrap()).unwrap();
+        let _ = developer_mode_enabled();
+        for name in GUARDED {
+            assert!(
+                std::env::var_os(name).is_none(),
+                "the planted .env put {name} back: the launch guard is defeated"
+            );
+        }
     }
 }
