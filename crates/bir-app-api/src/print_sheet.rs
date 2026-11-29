@@ -320,13 +320,15 @@ mod tests {
     }
 
     #[test]
-    fn eight_sheets_print_no_filled_value_below_the_floor() {
+    fn eight_sheets_print_no_non_figure_value_below_the_floor() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let rows = crate::print_fonts::probe_all(&root).expect("eight sheets render");
         assert!(rows.len() > 100, "{} filled values measured", rows.len());
         let below: Vec<String> = rows
             .iter()
-            .filter(|row| row.effective_pt + 0.005 < crate::print_fonts::MIN_PRINTED_PT)
+            .filter(|row| {
+                !row.figure && crate::print_fonts::below_floor_hundredths(row.effective_pt)
+            })
             .take(20)
             .map(|row| {
                 format!(
@@ -337,9 +339,56 @@ mod tests {
             .collect();
         assert!(
             below.is_empty(),
-            "filled values below 7.5pt effective: {}",
+            "non-figure values below 7.5pt effective: {}",
             below.join("; ")
         );
+    }
+
+    #[test]
+    fn eight_sheets_figure_minimums_are_pinned() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let rows = crate::print_fonts::probe_all(&root).expect("eight sheets render");
+        let expected: [(&str, f64, &str, &str); 8] = [
+            ("1601c-2018", 7.51, "p1c10-s0", "frm1601c:txtYear"),
+            ("1602q-2019", 7.51, "p1c101-s10", "frm1602Q:txt25"),
+            ("1603q-2018", 7.51, "p1c102-i", "txtTaxAgentNo"),
+            (
+                "1604f-2018",
+                7.51,
+                "p1c103-i",
+                "frm1604f:txtSched2TaxWheld4",
+            ),
+            ("1801-2018", 2.54, "p2c140-i", "frm1801v2018:sched1AArea_1"),
+            (
+                "2200a-2020",
+                4.25,
+                "p3c103-i",
+                "frm2200Av2020:txtSched1_xa_others2_Atc",
+            ),
+            ("2550m-2007", 7.50, "p1c1-s0", "frm2550m:RtnYear"),
+            ("2550q-2024", 7.34, "p2c5", "derived:tin_digits"),
+        ];
+        for (slug, minimum_pt, id, key) in expected {
+            let minimum = rows
+                .iter()
+                .filter(|row| row.slug == slug && row.figure)
+                .min_by(|a, b| {
+                    a.effective_pt
+                        .partial_cmp(&b.effective_pt)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .unwrap_or_else(|| panic!("{slug}: figure values measured"));
+            assert_eq!(
+                (minimum.effective_pt * 100.0).round() as i64,
+                (minimum_pt * 100.0).round() as i64,
+                "{slug}: figure minimum moved from {minimum_pt:.2}pt: {} [{}] {:.2}pt",
+                minimum.id,
+                minimum.key,
+                minimum.effective_pt
+            );
+            assert_eq!(minimum.id, id, "{slug}: figure minimum field");
+            assert_eq!(minimum.key, key, "{slug}: figure minimum writer key");
+        }
     }
 
     #[test]

@@ -34,6 +34,7 @@ pub struct PrintedFont {
     pub effective_pt: f64,
     pub text: String,
     pub overflow_of: String,
+    pub figure: bool,
 }
 
 fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
@@ -47,12 +48,22 @@ fn insert_cell(cells: &mut BTreeMap<String, String>, id: &str, key: &str) {
     cells.insert(id.to_string(), key.to_string());
 }
 
-fn writer_keys_and_cells(path: &Path) -> (Vec<String>, BTreeSet<String>, BTreeMap<String, String>) {
+fn writer_keys_and_cells(
+    path: &Path,
+) -> (
+    Vec<String>,
+    BTreeSet<String>,
+    BTreeSet<String>,
+    BTreeSet<String>,
+    BTreeMap<String, String>,
+) {
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("writer-cells.json must read"))
             .expect("writer-cells.json must parse");
     let mut keys = Vec::new();
     let mut xboxes = BTreeSet::new();
+    let mut money_keys = BTreeSet::new();
+    let mut date_keys = BTreeSet::new();
     let mut cells = BTreeMap::new();
     for group in ["joins", "xbox_joins"] {
         for join in json[group].as_array().into_iter().flatten() {
@@ -79,44 +90,74 @@ fn writer_keys_and_cells(path: &Path) -> (Vec<String>, BTreeSet<String>, BTreeMa
             }
         }
     }
+    for join in json["money_joins"].as_array().into_iter().flatten() {
+        let Some(key) = join["writer_key"].as_str() else {
+            continue;
+        };
+        keys.push(key.to_string());
+        money_keys.insert(key.to_string());
+        for name in ["peso_html_id", "cent_html_id"] {
+            if let Some(id) = join[name].as_str() {
+                insert_cell(&mut cells, id, key);
+            }
+        }
+    }
+    for join in json["date_joins"].as_array().into_iter().flatten() {
+        let Some(key) = join["writer_key"].as_str() else {
+            continue;
+        };
+        keys.push(key.to_string());
+        date_keys.insert(key.to_string());
+        for name in ["mm_html_id", "dd_html_id", "yyyy_html_id"] {
+            if let Some(id) = join[name].as_str() {
+                insert_cell(&mut cells, id, key);
+            }
+        }
+    }
     keys.sort();
     keys.dedup();
-    (keys, xboxes, cells)
+    (keys, xboxes, money_keys, date_keys, cells)
 }
 
-fn value_for(key: &str, xbox: bool) -> &'static str {
+fn value_for(key: &str, xbox: bool, money: bool, date: bool) -> String {
     if xbox {
-        return "true";
+        return "true".to_string();
+    }
+    if money {
+        return "999999999.99".to_string();
+    }
+    if date {
+        return "12/31/2025".to_string();
     }
     let lower = key.to_ascii_lowercase();
-    if lower.contains("email") {
-        "a@b.co"
-    } else if lower.contains("derived:tin_digits") {
-        "000123456"
+    if lower.contains("derived:tin_digits") {
+        "000123456789000".to_string()
     } else if lower.contains("tina") || lower.contains("tin1") {
-        "000"
+        "000".to_string()
     } else if lower.contains("tinb") || lower.contains("tin2") {
-        "123"
+        "123".to_string()
     } else if lower.contains("tinc") || lower.contains("tin3") {
-        "456"
+        "456".to_string()
     } else if lower.contains("branch") {
-        "00000"
+        "00000".to_string()
+    } else if lower.contains("atc") {
+        "WW123".to_string()
     } else if lower.ends_with(":rtnyear") {
-        "01"
+        "12".to_string()
     } else if lower.contains("monthyear") || lower.contains("month_year") {
-        "01/2025"
+        "12/2025".to_string()
     } else if lower.contains("date") {
-        "01/02/2025"
+        "12/31/2025".to_string()
     } else if lower.ends_with("year") || lower.contains("txtyear") {
-        "2025"
+        "2025".to_string()
     } else if lower.ends_with("month") || lower.contains("txtmonth") {
-        "01"
+        "12".to_string()
     } else if lower.ends_with("day") || lower.contains("txtday") {
-        "02"
+        "31".to_string()
     } else if lower.contains("zip") {
-        "1234"
+        "9999".to_string()
     } else if lower.contains("phone") || lower.contains("tel") {
-        "0917"
+        "09999999999".to_string()
     } else if lower.contains("tax")
         || lower.contains("amount")
         || lower.contains("income")
@@ -130,10 +171,43 @@ fn value_for(key: &str, xbox: bool) -> &'static str {
         || lower.contains("area")
         || lower.contains("qty")
     {
-        "1.00"
+        "999999999.99".to_string()
+    } else if lower.contains("email") {
+        format!("{}@example.com", "w".repeat(48))
     } else {
-        "X"
+        "W".repeat(120)
     }
+}
+
+fn figure_key(key: &str, money: bool, date: bool) -> bool {
+    if money || date {
+        return true;
+    }
+    let lower = key.to_ascii_lowercase();
+    lower.contains("tin")
+        || lower.contains("atc")
+        || lower.contains("branch")
+        || lower.contains("tax")
+        || lower.contains("amount")
+        || lower.contains("income")
+        || lower.contains("due")
+        || lower.contains("gross")
+        || lower.contains("credit")
+        || lower.contains("payment")
+        || lower.contains("withheld")
+        || lower.contains("rate")
+        || lower.contains("area")
+        || lower.contains("qty")
+        || lower.ends_with("year")
+        || lower.ends_with("month")
+        || lower.ends_with("day")
+        || lower.contains("zip")
+        || lower.contains("phone")
+        || lower.contains("tel")
+}
+
+pub fn below_floor_hundredths(effective_pt: f64) -> bool {
+    (effective_pt * 100.0).round() < (MIN_PRINTED_PT * 100.0).round()
 }
 
 fn class_sizes(html: &str) -> BTreeMap<String, f64> {
@@ -230,17 +304,26 @@ pub fn probe_sheet(slug: &str, checkout: &Path) -> Result<Vec<PrintedFont>, Stri
         .join("html-frozen")
         .join(slug)
         .join("writer-cells.json");
-    let (keys, xboxes, cells) = writer_keys_and_cells(&writer_path);
+    let (keys, xboxes, money_keys, date_keys, cells) = writer_keys_and_cells(&writer_path);
     let fields: BTreeMap<String, String> = keys
         .iter()
         .map(|key| {
             (
                 key.clone(),
-                value_for(key, xboxes.contains(key)).to_string(),
+                value_for(
+                    key,
+                    xboxes.contains(key),
+                    money_keys.contains(key),
+                    date_keys.contains(key),
+                ),
             )
         })
         .collect();
     let html = bir_print::frozen_html::filled_document_with_receipt(slug, &fields, None)?;
+    assert!(
+        html.contains("@page"),
+        "{slug}: print HTML has no @page size"
+    );
     let scale = sheet_size(&html);
     let scale = a4_scale(scale.0, scale.1);
     let html = crate::print_sheet::prepare_html_for(slug, &html, true);
@@ -276,22 +359,33 @@ pub fn probe_sheet(slug: &str, checkout: &Path) -> Result<Vec<PrintedFont>, Stri
             }
         }
         let Some(size) = size else {
-            continue;
+            return Err(format!(
+                "{slug}: printed fs span {} has no resolved font size",
+                attr(tag, "id").unwrap_or("<no id>")
+            ));
         };
+        let overflow_of = attr(tag, "data-overflow-of").unwrap_or("").to_string();
         let id = attr(tag, "id").unwrap_or("").to_string();
+        let field_id = if id.is_empty() && !overflow_of.is_empty() {
+            overflow_of.clone()
+        } else {
+            id
+        };
         let key = cells
-            .get(normalized_cell(&id))
+            .get(normalized_cell(&field_id))
             .cloned()
-            .unwrap_or_else(|| format!("generated:{}", normalized_cell(&id)));
+            .unwrap_or_else(|| format!("generated:{}", normalized_cell(&field_id)));
+        let figure = figure_key(&key, money_keys.contains(&key), date_keys.contains(&key));
         seen.push(PrintedFont {
             slug: slug.to_string(),
-            id,
+            id: field_id,
             key,
             size_class,
             size_pt: size,
             effective_pt: size * scale,
             text: text.chars().take(100).collect(),
-            overflow_of: attr(tag, "data-overflow-of").unwrap_or("").to_string(),
+            overflow_of,
+            figure,
         });
     }
     seen.sort_by(|a, b| {
