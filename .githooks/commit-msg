@@ -15,7 +15,7 @@ else
     exit 0
 fi
 case "$python_choice" in
-    python)  exec python "$root/scripts/commit_message_paths.py" message-file "$1" ;;
-    py)      exec py -3 "$root/scripts/commit_message_paths.py" message-file "$1" ;;
-    python3) exec python3 "$root/scripts/commit_message_paths.py" message-file "$1" ;;
+    python)  exec python -I "$root/scripts/commit_message_paths.py" message-file "$1" ;;
+    py)      exec py -3 -I "$root/scripts/commit_message_paths.py" message-file "$1" ;;
+    python3) exec python3 -I "$root/scripts/commit_message_paths.py" message-file "$1" ;;
 esac

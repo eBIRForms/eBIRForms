@@ -246,6 +246,52 @@ class LocalPathPatternTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.assertTrue(has_absolute_local_path(message))
 
+    def test_unicode_account_names_are_refused(self):
+        messages = [
+            "built in /Users/renée/project",
+            "built in /home/özgür/project",
+            r"built in C:\Users\Renée\project",
+        ]
+        for message in messages:
+            with self.subTest(message=message):
+                self.assertTrue(has_absolute_local_path(message))
+
+    def test_escaped_and_mixed_path_forms_are_refused(self):
+        messages = [
+            r"built in C:\\Users\\alice\\project",
+            r"built in C:/Users/alice/project",
+            r"built in C:\Users/alice\\project",
+            r"built in c:/users/alice",
+            r"built in \\wsl$\Ubuntu\home\alice\project",
+            r"built in \\wsl.localhost\Ubuntu\home\alice",
+            "built in vscode://file/Users/alice/project",
+            "built in vscode://file/c:/Users/alice/project",
+            "built in file:///C:/Users/alice/project",
+            "built in //home/alice/project",
+            r"built in \/home/alice/project",
+        ]
+        for message in messages:
+            with self.subTest(message=message):
+                self.assertTrue(has_absolute_local_path(message))
+
+    def test_documented_placeholders_and_ordinary_prose_pass(self):
+        messages = [
+            "use /home/user/project",
+            "use /home/username/project",
+            "use /Users/name/project",
+            "use /Users/USER/project",
+            "use /Users/example/project",
+            "use /home/a/project",
+            "use /Users/z/project",
+            "the web route is /home/index.html",
+            "shared files live in /Users/Shared/tools",
+            "Merge branch 'topic' of /home/alice/repo into main",
+            "The CI account is /home/runner.",
+        ]
+        for message in messages:
+            with self.subTest(message=message):
+                self.assertFalse(has_absolute_local_path(message))
+
     def test_windows_short_names_of_allowed_ci_users_pass(self):
         for message in (
             r"built in C:\Users\RUNNER~1\AppData\Local\Temp",
@@ -460,6 +506,121 @@ class CommitRangeTests(unittest.TestCase):
             self.assertIn(f"offending line: built in {bad_path}", bad_result.stderr)
             self.assertIn("--no-verify skips the local hook", bad_result.stderr)
             self.assertNotIn("bad object", bad_result.stderr)
+
+
+    def test_pre_push_without_main_scans_the_whole_new_branch_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            bad_path = "/Users/alice/project"
+            bad = commit(repo, hooks, f"built in {bad_path}")
+            clean = commit(repo, hooks, "clean tip")
+            input_line = f"refs/heads/topic {clean} refs/heads/topic {'0' * 40}\n"
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "pre-push"],
+                cwd=repo,
+                input=input_line,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(bad, result.stderr)
+            self.assertIn(f"offending line: built in {bad_path}", result.stderr)
+
+    def test_pre_push_missing_existing_remote_tip_without_main_fails_loudly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            clean = commit(repo, hooks, "clean tip")
+            missing_remote_tip = "1" * 40
+            input_line = f"refs/heads/topic {clean} refs/heads/topic {missing_remote_tip}\n"
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "pre-push"],
+                cwd=repo,
+                input=input_line,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("fetch", result.stderr.lower())
+            self.assertIn("could not scan pushed commit messages", result.stderr)
+
+    def test_pre_push_scans_an_annotated_tags_own_message(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            commit(repo, hooks, "clean tagged commit")
+            bad_path = "/Users/alice/project"
+            git(repo, hooks, "tag", "-a", "v1", "-m", f"tagged from {bad_path}")
+            tag = git(repo, hooks, "rev-parse", "v1").stdout.strip()
+            input_line = f"refs/tags/v1 {tag} refs/tags/v1 {'0' * 40}\n"
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "pre-push"],
+                cwd=repo,
+                input=input_line,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(tag, result.stderr)
+            self.assertIn(f"offending line: tagged from {bad_path}", result.stderr)
+
+    def test_merged_upstream_main_commits_are_not_scanned_again(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            base = commit(repo, hooks, "clean base")
+            git(repo, hooks, "branch", "main", base)
+            old_topic_tip = commit(repo, hooks, "topic work")
+            git(repo, hooks, "checkout", "-q", "-b", "upstream-work", base)
+            public_bad_path = "/Users/alice/project"
+            public_upstream_tip = commit(repo, hooks, f"published in {public_bad_path}")
+            git(repo, hooks, "update-ref", "refs/remotes/upstream/main", public_upstream_tip)
+            git(repo, hooks, "checkout", "-q", "topic")
+            git(repo, hooks, "merge", "--no-edit", "refs/remotes/upstream/main")
+            head = git(repo, hooks, "rev-parse", "HEAD").stdout.strip()
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "range", old_topic_tip, head],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn(public_bad_path, result.stderr)
+
+
+    def test_unpublished_local_main_commits_are_still_scanned(self):
+        with tempfile.TemporaryDirectory() as directory:
+            repo, hooks = make_git_repo(Path(directory))
+            base = commit(repo, hooks, "clean base")
+            git(repo, hooks, "branch", "main", base)
+            old_topic_tip = commit(repo, hooks, "topic work")
+            git(repo, hooks, "checkout", "-q", "main")
+            unpublished_bad_path = "/Users/alice/project"
+            unpublished_bad = commit(repo, hooks, f"unpublished in {unpublished_bad_path}")
+            git(repo, hooks, "checkout", "-q", "topic")
+            git(repo, hooks, "merge", "--no-edit", "main")
+            head = git(repo, hooks, "rev-parse", "HEAD").stdout.strip()
+
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "range", old_topic_tip, head],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(unpublished_bad, result.stderr)
+            self.assertIn(f"offending line: unpublished in {unpublished_bad_path}", result.stderr)
 
 
 class HookTests(unittest.TestCase):
@@ -1090,6 +1251,15 @@ class InstallerTests(unittest.TestCase):
 
 
 class RepositoryPolicyTests(unittest.TestCase):
+    def test_the_hooks_run_the_scanner_isolated(self):
+        for name in ("commit-msg", "pre-push"):
+            hook = (ROOT / ".githooks" / name).read_text(encoding="utf-8")
+            with self.subTest(hook=name):
+                self.assertIn('python "$root/scripts/commit_message_paths.py"', hook.replace(" -I ", " "))
+                self.assertIn('python -I "$root/scripts/commit_message_paths.py"', hook)
+                self.assertIn('py -3 -I "$root/scripts/commit_message_paths.py"', hook)
+                self.assertIn('python3 -I "$root/scripts/commit_message_paths.py"', hook)
+
     def test_the_hooks_accept_python_37_which_the_scanner_supports(self):
         for name in ("commit-msg", "pre-push"):
             hook = (ROOT / ".githooks" / name).read_text(encoding="utf-8")
@@ -1111,16 +1281,20 @@ class RepositoryPolicyTests(unittest.TestCase):
         self.assertIn("PR_HEAD: ${{ github.event.pull_request.head.sha }}", changes)
         self.assertIn('python3 -I scripts/commit_message_paths.py range --public-log "$PR_BASE" "$PR_HEAD"', changes)
 
-    def test_setup_scripts_install_the_hooks_for_an_explicit_repository_root(self):
+    def test_setup_scripts_warn_and_continue_when_hook_install_fails(self):
         linux = (ROOT / "scripts/setup-linux.sh").read_text(encoding="utf-8")
         macos = (ROOT / "scripts/setup-macos.sh").read_text(encoding="utf-8")
         windows = (ROOT / "scripts/setup-windows.ps1").read_text(encoding="utf-8")
-        self.assertIn('python3 "$SCRIPT_DIR/install_git_hooks.py" "$REPO_ROOT"', linux)
-        self.assertIn('python3 "$REPO_ROOT/scripts/install_git_hooks.py" "$REPO_ROOT"', macos)
+        self.assertIn('if ! python3 "$SCRIPT_DIR/install_git_hooks.py" "$REPO_ROOT"; then', linux)
+        self.assertIn('warn "git hook install failed; continuing without repository commit-message hooks"', linux)
+        self.assertIn('if ! python3 "$REPO_ROOT/scripts/install_git_hooks.py" "$REPO_ROOT"; then', macos)
+        self.assertIn('warn "git hook install failed; continuing without repository commit-message hooks"', macos)
         self.assertIn(
             "python (Join-Path $PSScriptRoot 'install_git_hooks.py') (Split-Path $PSScriptRoot -Parent)",
             windows,
         )
+        self.assertIn('Write-Warning "git hook install failed; continuing without repository commit-message hooks"', windows)
+        self.assertNotIn('Exit-Native "git hook install failed"', windows)
 
     def test_crew_rules_forbid_absolute_local_paths_in_public_text(self):
         rules = (ROOT / "crew/RULES.md").read_text(encoding="utf-8")

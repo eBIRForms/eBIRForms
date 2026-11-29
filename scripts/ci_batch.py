@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -40,6 +41,7 @@ if SCRIPT_DIRECTORY not in sys.path:
     sys.path.insert(0, SCRIPT_DIRECTORY)
 
 import ci_plan  # noqa: E402
+from commit_message_paths import first_offending_line  # noqa: E402
 
 REPO = "hexuria/buwiz-forms"
 SYSTEMS = ("linux-windows", "linux", "windows", "macos", "all")
@@ -993,6 +995,7 @@ def merge_commands(git: Git, github, branch: str, *, require_green: bool = True,
         if verdict != "green":
             raise BatchError(f"{branch} is {verdict}, not green: nothing to merge (just ci-batch-status {branch})")
     moved = []
+    titles = {}
     main_sha, _ = github.main()
     if main_sha != record.main:
         moved.append(f"main moved: the batch is on {record.main}, main is now {main_sha}")
@@ -1002,12 +1005,23 @@ def merge_commands(git: Git, github, branch: str, *, require_green: bool = True,
             moved.append(why)
         elif current.head != pull.head:
             moved.append(f"#{pull.number} moved: the batch has {pull.head}, its head is now {current.head}")
+        else:
+            titles[pull.number] = current.title
     if moved:
         raise BatchError("the batch's proof no longer holds; run the batch again:\n  " + "\n  ".join(moved)
                          + f"\n  just ci-batch {record.system} " + " ".join(str(n) for n in record.numbers()))
+    for pull in record.pulls:
+        if first_offending_line(titles[pull.number]) is not None:
+            raise BatchError(
+                f"#{pull.number}'s pull-request title carries an absolute local path; "
+                "reword it before merging"
+            )
     repo = getattr(github, "repo", REPO)
-    commands = [f"gh pr merge {pull.number} --repo {repo} --squash --match-head-commit {pull.head}"
-                for pull in record.pulls]
+    commands = [
+        f"gh pr merge {pull.number} --repo {repo} --squash --match-head-commit {pull.head}"
+        f" --body {shlex.quote(titles[pull.number])}"
+        for pull in record.pulls
+    ]
     say(f"# {branch} is green, and main ({record.main}) and every head are unchanged.")
     say("# Run these in this order, one after another, with nothing else merged in between:")
     for command in commands:

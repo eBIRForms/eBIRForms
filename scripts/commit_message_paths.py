@@ -19,17 +19,20 @@ ZERO_SHA = "0" * 40
 
 # A path starts at a boundary: not in the middle of a relative path (src/home/…). A local file URL is a boundary
 # too, but only when its case-insensitive "file" starts a word: xfile:// and profile:// are not file URLs.
-POSIX_HOME_PATTERN = re.compile(r"(?P<root>/Users/|/home/|/var/home/)(?P<name>[A-Za-z0-9._-]+)(?![A-Za-z0-9._-])")
-WINDOWS_MOUNT_HOME_START_PATTERN = re.compile(r"/c/Users/|/mnt/c/Users/|/cygdrive/c/Users/", re.IGNORECASE)
-WINDOWS_HOME_START_PATTERN = re.compile(r"(?:\\\\\?\\)?c:\\Users\\", re.IGNORECASE)
-WINDOWS_SPACED_NAME_PATTERN = re.compile(r"(?P<name>[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)+)(?=\\|[\"'])")
-WINDOWS_NAME_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9._~-]+")
+POSIX_HOME_PATTERN = re.compile(r"(?P<root>/Users/|/home/|/var/home/)(?P<name>[\w.-]+)(?![\w.-])")
+WINDOWS_MOUNT_HOME_START_PATTERN = re.compile(r"/c/+Users/+|/mnt/+c/+Users/+|/cygdrive/+c/+Users/+", re.IGNORECASE)
+WINDOWS_HOME_START_PATTERN = re.compile(r"(?:[\\/]{2}\?[\\/]+)?c:[\\/]+Users[\\/]+", re.IGNORECASE)
+WSL_HOME_START_PATTERN = re.compile(r"[\\/]{2}wsl(?:\$|\.localhost)[\\/]+[^\\/]+[\\/]+home[\\/]+", re.IGNORECASE)
+WINDOWS_SPACED_NAME_PATTERN = re.compile(r"(?P<name>[\w.-]+(?: [\w.-]+)+)(?=\\|[\"'])")
+WINDOWS_NAME_TOKEN_PATTERN = re.compile(r"[\w.~-]+")
 VOLUME_PATTERN = re.compile(r"/Volumes/(?!…)")
 ALLOWED_POSIX_HOME_NAMES = {
-    "/Users/": {"runner", "devin", "you"},
-    "/home/": {"runner", "ubuntu"},
-    "/var/home/": {"runner", "ubuntu"},
+    "/Users/": {"runner", "devin", "you", "name", "USER", "example", "Shared"},
+    "/home/": {"runner", "ubuntu", "user", "username", "shared"},
+    "/var/home/": {"runner", "ubuntu", "user", "username", "shared"},
 }
+WEB_ROUTE_SUFFIXES = (".html", ".htm")
+GIT_GENERATED_MERGE_PATTERN = re.compile(r"^Merge (?:branch|remote-tracking branch) .+ of ", re.IGNORECASE)
 ALLOWED_WINDOWS_HOME_NAMES = {"runneradmin"}
 PATH_BODY_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._~/")
 WINDOWS_PATH_BODY_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_\\/")
@@ -48,10 +51,22 @@ def file_url_boundary(message: str, index: int) -> bool:
     return False
 
 
+def editor_file_url_boundary(message: str, index: int) -> bool:
+    prefix_text = message[:index].lower()
+    match = re.search(r"(?:^|[^a-z0-9])(?:vscode|vscode-insiders|cursor|zed)://file$", prefix_text)
+    return match is not None
+
+
 def posix_path_boundary(message: str, index: int) -> bool:
+    if index > 0 and message[index - 1] == "/":
+        start = index
+        while start > 0 and message[start - 1] == "/":
+            start -= 1
+        if index - start == 1:
+            return posix_path_boundary(message, start)
     if index == 0 or message[index - 1] not in PATH_BODY_CHARS:
         return True
-    return file_url_boundary(message, index)
+    return file_url_boundary(message, index) or editor_file_url_boundary(message, index)
 
 
 def windows_path_boundary(message: str, index: int) -> bool:
@@ -93,7 +108,17 @@ def windows_home_is_disallowed(message: str, start: int) -> bool:
     return not allowed_windows_home_name(name)
 
 
+def allowed_posix_home_name(root: str, name: str) -> bool:
+    if name in ALLOWED_POSIX_HOME_NAMES[root]:
+        return True
+    if len(name) == 1 and name.isalpha():
+        return True
+    return root == "/home/" and name.lower().endswith(WEB_ROUTE_SUFFIXES)
+
+
 def has_absolute_local_path(message: str) -> bool:
+    if GIT_GENERATED_MERGE_PATTERN.match(message):
+        return False
     for match in VOLUME_PATTERN.finditer(message):
         if posix_path_boundary(message, match.start()):
             return True
@@ -101,13 +126,14 @@ def has_absolute_local_path(message: str) -> bool:
         if not posix_path_boundary(message, match.start()):
             continue
         name = home_name_for_compare(match.group("name"), message, match.end("name"))
-        if name not in ALLOWED_POSIX_HOME_NAMES[match.group("root")]:
+        if not allowed_posix_home_name(match.group("root"), name):
             return True
-    for pattern in (WINDOWS_MOUNT_HOME_START_PATTERN, WINDOWS_HOME_START_PATTERN):
+    for pattern in (WINDOWS_MOUNT_HOME_START_PATTERN, WINDOWS_HOME_START_PATTERN, WSL_HOME_START_PATTERN):
         for match in pattern.finditer(message):
             boundary = posix_path_boundary if pattern is WINDOWS_MOUNT_HOME_START_PATTERN else windows_path_boundary
-            if boundary(message, match.start()) and windows_home_is_disallowed(message, match.end()):
-                return True
+            if pattern is WSL_HOME_START_PATTERN or boundary(message, match.start()):
+                if windows_home_is_disallowed(message, match.end()):
+                    return True
     return False
 
 
@@ -167,8 +193,17 @@ def scan_range(base: str, head: str, cwd: Path | None = None, runner: Runner = s
     return scan_messages(log_messages_not_in(head, exclusions, cwd, runner))
 
 
+PUBLISHED_MAIN_REF_CANDIDATES = (
+    "origin/main",
+    "refs/remotes/origin/main",
+    "upstream/main",
+    "refs/remotes/upstream/main",
+)
+MAIN_REF_CANDIDATES = (*PUBLISHED_MAIN_REF_CANDIDATES, "main")
+
+
 def merge_base(head: str, cwd: Path | None, runner: Runner = subprocess.run) -> str | None:
-    for candidate in ("origin/main", "main"):
+    for candidate in MAIN_REF_CANDIDATES:
         result = runner(
             ["git", "merge-base", candidate, head],
             cwd=cwd,
@@ -184,14 +219,28 @@ def merge_base(head: str, cwd: Path | None, runner: Runner = subprocess.run) -> 
 
 
 def published_main_refs(cwd: Path | None, runner: Runner) -> list[str]:
-    result = runner(
-        ["git", "rev-parse", "--verify", "--quiet", "origin/main"],
-        cwd=cwd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
-    return ["origin/main"] if result.returncode == 0 else []
+    refs = []
+    seen = set()
+    for candidate in PUBLISHED_MAIN_REF_CANDIDATES:
+        result = runner(
+            ["git", "rev-parse", "--verify", "--quiet", candidate],
+            cwd=cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        if result.returncode == 0:
+            resolved = process_output_text(result.stdout).strip()
+            if resolved not in seen:
+                seen.add(resolved)
+                refs.append(candidate)
+    return refs
+
+
+def process_output_text(output: bytes | str) -> str:
+    if isinstance(output, bytes):
+        return output.decode("utf-8", errors="replace")
+    return str(output)
 
 
 def object_exists(sha: str, cwd: Path | None, runner: Runner = subprocess.run) -> bool:
@@ -203,6 +252,37 @@ def object_exists(sha: str, cwd: Path | None, runner: Runner = subprocess.run) -
         check=False,
     )
     return result.returncode == 0
+
+
+def object_type(sha: str, cwd: Path | None, runner: Runner = subprocess.run) -> str | None:
+    result = runner(
+        ["git", "cat-file", "-t", sha],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    return process_output_text(result.stdout).strip()
+
+
+def annotated_tag_message(sha: str, cwd: Path | None, runner: Runner = subprocess.run) -> str | None:
+    result = runner(
+        ["git", "cat-file", "tag", sha],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    if result.returncode != 0:
+        return None
+    raw = result.stdout if isinstance(result.stdout, bytes) else str(result.stdout).encode("utf-8")
+    return raw.split(b"\n\n", 1)[1].decode("utf-8", errors="replace") if b"\n\n" in raw else ""
+
+
+def tip_messages(head: str, cwd: Path | None, runner: Runner) -> list[tuple[str, str]]:
+    return git_commit_messages(["log", "-1", "--no-show-signature", "--format=%H%x00%B%x00", head], cwd, runner)
 
 
 def scan_pre_push(lines: Iterable[str], cwd: Path | None = None, runner: Runner = subprocess.run) -> list[tuple[str, str]]:
@@ -217,12 +297,18 @@ def scan_pre_push(lines: Iterable[str], cwd: Path | None = None, runner: Runner 
         if not re.fullmatch(r"[0-9a-fA-F]{40}", local_sha) or local_sha == ZERO_SHA:
             continue
         exclusions = list(published)
+        remote_tip_is_missing = False
         if re.fullmatch(r"[0-9a-fA-F]{40}", remote_sha) and remote_sha != ZERO_SHA and object_exists(remote_sha, cwd, runner):
             exclusions.insert(0, remote_sha)
         else:
+            remote_tip_is_missing = bool(re.fullmatch(r"[0-9a-fA-F]{40}", remote_sha) and remote_sha != ZERO_SHA)
             base = merge_base(local_sha, cwd, runner)
             if base:
                 exclusions.insert(0, base)
+        if _local_ref.startswith("refs/tags/") and object_type(local_sha, cwd, runner) == "tag":
+            tag_message = annotated_tag_message(local_sha, cwd, runner)
+            if tag_message is not None:
+                bad.extend(scan_messages([(local_sha, tag_message)]))
         if exclusions:
             key = (local_sha, tuple(exclusions))
             if key in seen:
@@ -231,7 +317,15 @@ def scan_pre_push(lines: Iterable[str], cwd: Path | None = None, runner: Runner 
             bad.extend(scan_messages(log_messages_not_in(local_sha, exclusions, cwd, runner)))
         elif local_sha not in seen:
             seen.add(local_sha)
-            bad.extend(scan_messages(commit_message(local_sha, cwd, runner)))
+            if remote_tip_is_missing:
+                raise RuntimeError(
+                    "the remote tip is not available locally and no main reference can choose the scan range; "
+                    "fetch the destination ref, then push again"
+                )
+            if _local_ref.startswith("refs/tags/"):
+                bad.extend(scan_messages(tip_messages(local_sha, cwd, runner)))
+            else:
+                bad.extend(scan_messages(log_messages_not_in(local_sha, [], cwd, runner)))
     return bad
 
 
@@ -250,12 +344,6 @@ def report_bad_commits(bad: Iterable[tuple[str, str]], public_log: bool = False)
 
 
 SCISSORS_BODY = "-" * 24 + " >8 " + "-" * 24
-
-
-def process_output_text(output: bytes | str) -> str:
-    if isinstance(output, bytes):
-        return output.decode("utf-8", errors="replace")
-    return str(output)
 
 
 def inside_git_repository(cwd: Path | None, runner: Runner = subprocess.run) -> bool:
