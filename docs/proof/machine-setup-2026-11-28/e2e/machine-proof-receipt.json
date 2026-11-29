@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "buwiz-machine-proof",
+  "fingerprint": "fnv1a64:5a1a554b0f5c36e8",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "first-run",
+      "ok": true,
+      "elapsed_ms": 110,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/001-first-run.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "start",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 515
+    },
+    {
+      "id": "taxpayer-form",
+      "ok": true,
+      "elapsed_ms": 180,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/003-taxpayer-form.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/001-first-run.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/003-taxpayer-form.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 807
+}

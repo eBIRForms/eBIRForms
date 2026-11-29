@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "description": "Build-machine proof for every target: on a fresh scratch database, gpui-agent reaches first-run setup, presses Just me, and the New taxpayer form opens. Run with `just e2e <target> machine-proof`; no send step, no platform variant needed.",
+  "recipes": [
+    {
+      "name": "machine-proof",
+      "file": "../machine-proof.json",
+      "required": true
+    }
+  ]
+}
