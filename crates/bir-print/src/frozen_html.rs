@@ -6242,10 +6242,14 @@ fn apply_rule6_specify_bands(
                 // (1601C item 20, 2551Q item 17 — white there reads as a hole).
                 if let Some((first_left, _)) = spans.first().copied() {
                     greys = vec![(first_left, (row_x1 - first_left).max(1.0))];
-                }
-                grey_edges = spans.iter().map(|(l, _)| *l).collect();
-                if let Some((l, w)) = spans.last() {
-                    grey_edges.push(l + w);
+                    // Only the grey span's OUTER edges redraw through the
+                    // strip — the divider against the white text area and the
+                    // right border; the columns' inner dividers stay covered
+                    // by the grey.
+                    grey_edges.push(first_left);
+                    if let Some((l, w)) = spans.last() {
+                        grey_edges.push(l + w);
+                    }
                 }
                 row_cells_bottom = value_cells
                     .iter()
@@ -6842,8 +6846,8 @@ fn shift_page_and_insert_rule6(
             // rule above and below — drawn OVER the sheet's line work, so the
             // item-number column's divider and the cell's grey stub stop at
             // the strip's rules by design. ONLY the amount columns are grey
-            // (one continuous span, decimal separator included), their
-            // dividers and right border redrawn unbroken through the strip.
+            // (one continuous span, decimal separator included), its left
+            // divider and right border redrawn unbroken through the strip.
             fills.push_str(&format!(
                 "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"#ffffff\"/>",
                 x0 + 1.0,
@@ -6860,10 +6864,11 @@ fn shift_page_and_insert_rule6(
                     (h - 0.5).max(1.0)
                 ));
             }
-            // The grey columns' dividers and right border run through the
-            // strip at the sheet's own position and weight: the vertical rule
-            // at each column edge touching the cut — never the comb ticks,
-            // the strip holds no numbers.
+            // The grey span's outer edges — the divider against the white
+            // text area and the right border — run through the strip at the
+            // sheet's own position and weight: the vertical rule at each edge
+            // touching the cut. The columns' inner dividers stay covered by
+            // the grey, and never the comb ticks — the strip holds no numbers.
             for ex in &ins.grey_edges {
                 let found = verticals.iter().find(|&&(vx, vy, vw, vh)| {
                     *ex >= vx - 1.0
@@ -16171,7 +16176,9 @@ mod donor_estate_print_tests {
     /// The greyed span of a strip is CONTINUOUS from the first amount column
     /// to the right border — the decimal separator column between the pesos
     /// and centavos boxes greys too (1601C item 20, 2551Q item 17; 1701 item
-    /// 19 has no such column but its span is equally continuous).
+    /// 19 has no such column but its span is equally continuous). Only the
+    /// span's outer edges redraw as black verticals: no inner column divider
+    /// shows inside the grey.
     #[test]
     fn rule6_strip_grey_is_continuous_to_the_right_border() {
         for (slug, cell) in [
@@ -16214,10 +16221,31 @@ mod donor_estate_print_tests {
                         greys.push((y, x, x + w));
                     }
                 }
+                // this group's black verticals (the strip rules and borders)
+                let mut blacks: Vec<(f64, f64, f64, f64)> = Vec::new();
+                for m in group.match_indices("<rect ") {
+                    let rs = m.0;
+                    let Some(e) = group[rs..].find('>') else {
+                        break;
+                    };
+                    let tag = &group[rs..rs + e + 1];
+                    if !tag.contains("fill=\"#000000\"") {
+                        continue;
+                    }
+                    let num =
+                        |a: &str| super::attr(tag, a).and_then(|v| v.parse::<f64>().ok());
+                    if let (Some(x), Some(y), Some(w), Some(h)) =
+                        (num("x"), num("y"), num("width"), num("height"))
+                    {
+                        if w <= 1.6 {
+                            blacks.push((x, y, w, h));
+                        }
+                    }
+                }
                 // for each strip row: exactly one continuous grey span, and
                 // its right edge reaches the strip's right border within a hair
                 let strips = rule6_strip_frames(&html);
-                for &(x0, x1, sy, _sh) in &strips {
+                for &(x0, x1, sy, sh) in &strips {
                     let row: Vec<_> = greys
                         .iter()
                         .filter(|(gy, _, _)| (gy - sy).abs() < 1.5)
@@ -16239,6 +16267,30 @@ mod donor_estate_print_tests {
                         x1 - 1.2
                     );
                     assert!(*gl > x0, "{slug} {cell}: grey starts inside the strip");
+                    // Across the strip row the grey span's only black
+                    // verticals are its left divider and right border — the
+                    // amount columns' inner dividers stay covered by the grey.
+                    let mut inner = Vec::new();
+                    let mut left_edge = false;
+                    for &(vx, vy, vw, vh) in &blacks {
+                        if vy >= sy + sh || vy + vh <= sy {
+                            continue;
+                        }
+                        if vx > *gl + 2.0 && vx + vw < *gr - 2.0 {
+                            inner.push(vx);
+                        }
+                        if (vx - *gl).abs() < 2.0 {
+                            left_edge = true;
+                        }
+                    }
+                    assert!(
+                        inner.is_empty(),
+                        "{slug} {cell}: inner column dividers redraw inside the grey at x {inner:?}"
+                    );
+                    assert!(
+                        left_edge,
+                        "{slug} {cell}: the grey span's left divider redraws at its left edge"
+                    );
                 }
             }
             assert!(checked, "{slug} {cell}: a greyed strip row was examined");
@@ -16246,8 +16298,8 @@ mod donor_estate_print_tests {
     }
 
     /// The strip holds no numbers, so it must not look like a comb: inside
-    /// the strip the only black verticals are the two amount columns'
-    /// divider, their right border and the side edges — never the row's comb
+    /// the strip the only black verticals are the grey span's left divider,
+    /// its right border and the side edges — never the row's comb
     /// ticks. Positive control: the row above the strip HAS ticks.
     #[test]
     fn rule6_strip_shows_no_comb_ticks() {
