@@ -69,8 +69,8 @@
   {
    "id": "s11",
    "op": "set_value",
-   "target": "new-tp-phone",
-   "value": "09171112222"
+   "target": "new-tp-email",
+   "value": "alice-tp@example.com"
   },
   {
    "id": "s12",
