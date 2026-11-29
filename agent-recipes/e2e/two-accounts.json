@@ -42,7 +42,7 @@
       "textfield"
      ],
      "name_regex": "^TIN, 9 digits",
-     "after": "s7"
+     "after": "s6"
     }
    }
   },
@@ -73,7 +73,7 @@
       "textfield"
      ],
      "name_regex": "^TIN, 9 digits",
-     "after": "s7"
+     "after": "s6"
     }
    }
   },

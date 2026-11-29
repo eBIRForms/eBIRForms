@@ -1,7 +1,6 @@
-# two-accounts, plain after A's sign-in: the arrival at Home is proven HERE (a sign-in
+# two-accounts, plain after A's sign-in: the gate opening into first-run setup is proven HERE (a sign-in
 # recipe may not assert Home), then A's tax profile, a draft, and sign-out.
-wait_until home --timeout-ms 30000 --screenshot
-wait_until setup-solo --timeout-ms 30000
+wait_until setup-solo --timeout-ms 30000 --screenshot
 click setup-solo
 wait_until new-tp-name --timeout-ms 5000
 click new-tp-start-trigger
