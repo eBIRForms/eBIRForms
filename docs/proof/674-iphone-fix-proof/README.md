@@ -42,3 +42,23 @@ The counted-selection path is not implicated by this evidence. In the instrument
 A correct fix cannot be made solely in hexuria/nsh for this gpui-agent proof path: the missing dynamic-dispatch forwarding method is in hexuria/nsh-gpui-agent's iOS wrapper at pinned rev `db0e4ac`. The minimal repair is to use a plug rev containing the focus forwarding (for example `b0c1a5f`) or backport that focus forwarding to the plug rev line used by PR 674, then rerun this same iPhone suite.
 
 All app runs used the scratch database and `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`; app.info reported database `test`. No Queue, Send or Submit was pressed.
+
+## Pin-fix proof (`kit/pin-buwiz-next` head `7debef50f`)
+
+`pin-fix/` is the same iPhone 17 Pro/iOS 26.5 `674-iphone` suite after changing only the app's nsh-gpui-agent pin from `db0e4ac6127078a05751149f0ec6bed68204f911` to `b0c1a5f2e0a23d9b37a8c3059fac52c0c9feae0b` (with the matching lock entries). The app was built from commit `7debef50f`; the sibling nsh was `c47f05efb2aa2f3f8e6028400a51a060d24e16a6` plus temporary diagnostic logging only.
+
+Result: 7 pass, 0 fail. `amount-caret` passes: paste `500.` then type `25` reads `500.25`; the second amount flow reaches formatted `1,234.56`. `pin-fix/report.md` has the suite matrix and `pin-fix/amount-caret/` has the screenshots/receipt.
+
+`pin-fix/nsh-diag.log` shows the repaired ordering directly. For input 4160:
+
+```text
+input 4160 focused true
+agent focused Some(4160)
+input 4160 changed "500."
+agent focused Some(4160)
+input 4160 changed "500.2"
+agent focused Some(4160)
+input 4160 changed "500.25"
+```
+
+There are no amount-field counted `select` or controlled `set_text` writes between paste and typing. The TIN mask still emits counted `set_text`/`select` pairs with matching counts, and the final blur formats `1234.56` to `1,234.56` as before.
