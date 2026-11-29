@@ -78,23 +78,23 @@ for (const size of SIZES) {
     const app = await gallery(size.options);
     expect(app.value("id:fp-money")).toBe("1,250,000.50");
     await app.clear("id:fp-money");
-    await app.type("id:fp-money", "1250000");
-    expect(app.value("id:fp-money")).toBe("1250000");
+    await app.type("id:fp-money", "1250001");
+    expect(app.value("id:fp-money")).toBe("1250001");
     // #682: while the box has the keys nothing is reported, as the official program does.
     expect(edit(app, "money")).toBe("");
     await app.type("id:fp-money", ".5");
-    expect(app.value("id:fp-money")).toBe("1250000.5");
+    expect(app.value("id:fp-money")).toBe("1250001.5");
     expect(edit(app, "money")).toBe("");
     await app.type("id:fp-name", " ");
     expect(blurs(app, "money")).toBe(1);
-    expect(edit(app, "money")).toBe("1250000.5");
-    expect(app.value("id:fp-money")).toBe("1,250,000.50");
+    expect(edit(app, "money")).toBe("1250001.5");
+    expect(app.value("id:fp-money")).toBe("1,250,001.50");
     // Whole pesos show no centavos.
     expect(app.value("id:fp-whole")).toBe("48,000");
     // A pasted amount with the peso sign and separators is the plain number, reported on the leave.
     await app.clear("id:fp-money");
     await app.paste("id:fp-money", { text: "₱ 2,500.75" });
-    expect(edit(app, "money")).toBe("1250000.5");
+    expect(edit(app, "money")).toBe("1250001.5");
     await app.type("id:fp-name", " ");
     expect(edit(app, "money")).toBe("2500.75");
   });
