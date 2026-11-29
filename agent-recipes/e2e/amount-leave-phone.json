@@ -66,8 +66,8 @@
    "id": "case1-total",
    "op": "assert",
    "target": "fp-frm2551Qv2018:txt18",
-   "value": "$amount_shown",
-   "screenshot": true
+   "screenshot": true,
+   "name": "Total Tax Credits/Payments: $amount_shown"
   },
   {
    "id": "case2-fast",
