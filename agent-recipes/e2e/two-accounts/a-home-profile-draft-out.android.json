@@ -136,33 +136,38 @@
    "id": "s22"
   },
   {
+   "id": "s23",
+   "op": "click",
+   "target": "settings-nav-account"
+  },
+  {
    "op": "wait_until",
    "target": "settings-account-sign-out",
    "timeout_ms": 10000,
-   "id": "s23"
+   "id": "s24"
   },
   {
    "op": "click",
    "target": "settings-account-sign-out",
-   "id": "s24"
+   "id": "s25"
   },
   {
    "op": "wait_until",
    "target": "settings-sign-out-yes",
    "timeout_ms": 5000,
-   "id": "s25"
+   "id": "s26"
   },
   {
    "op": "click",
    "target": "settings-sign-out-yes",
-   "id": "s26"
+   "id": "s27"
   },
   {
    "op": "wait_until",
    "target": "gate-start",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s27"
+   "id": "s28"
   }
  ]
 }
