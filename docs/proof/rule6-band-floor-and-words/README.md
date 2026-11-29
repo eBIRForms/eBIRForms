@@ -12,7 +12,7 @@ band row. The fill is the natural `words_of(200)` (the golden fills' own
   truncation). The truncated second line ends mid-word: "…BUILDING BONIFACIO
   GLOB..." — the fragment GLOB prints as if it were a word of its own.
 - **after-*.png** — rendered from this branch. The same fill ends on the
-  whole word, then "…": "…BUILDING BONIFACIO...", the whole value carried to
+  whole word, then "...": "…BUILDING BONIFACIO...", the whole value carried to
   the additional sheet.
 
 1701 item 9 and 1701MS other credits show the change side by side. The

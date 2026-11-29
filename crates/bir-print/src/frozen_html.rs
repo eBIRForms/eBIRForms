@@ -710,6 +710,12 @@ fn is_word_space(c: char) -> bool {
     c == ' ' || c == '\u{a0}'
 }
 
+/// Whether `c` ends a word for the print's own wrapping: a no-break space
+/// takes a space's width, but is not a line-break opportunity.
+fn is_breakable_whitespace(c: char) -> bool {
+    c.is_whitespace() && c != '\u{a0}'
+}
+
 /// The face a sheet sets its `.fi` inputs in (form.css `font-family`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Face {
@@ -1114,10 +1120,10 @@ fn truncate_with_ellipsis_mode(
     // fit reached. A single word longer than the room still cuts at the
     // character: there is no whole word to keep.
     if whole_words && best_end < text.len() {
-        let at_word_end = text[best_end..].starts_with(char::is_whitespace)
-            || text[..best_end].ends_with(char::is_whitespace);
+        let at_word_end = text[best_end..].starts_with(is_breakable_whitespace)
+            || text[..best_end].ends_with(is_breakable_whitespace);
         if !at_word_end {
-            if let Some(space) = prefix.rfind(char::is_whitespace) {
+            if let Some(space) = prefix.rfind(is_breakable_whitespace) {
                 let word_end = prefix[..space].trim_end();
                 if !word_end.is_empty() {
                     return Some(format!("{word_end}..."));
@@ -1164,7 +1170,7 @@ fn fit_two_lines(
 
     let mut had_space = false;
     for (idx, ch) in text.char_indices() {
-        if ch.is_whitespace() {
+        if is_breakable_whitespace(ch) {
             had_space = true;
             let l1 = text[..idx].trim_end();
             let l2 = text[idx + ch.len_utf8()..].trim_start();
@@ -1205,16 +1211,18 @@ fn wrap_and_truncate_two_lines_mode(
         let slice = text[..end].trim_end();
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
-            if ch.is_whitespace() {
+            if is_breakable_whitespace(ch) {
                 last_fit_space = Some(idx);
             }
         } else if !ch.is_whitespace() {
             break;
         }
     }
-    let split_at = last_fit_space
-        .filter(|&pos| !text[..pos].trim_end().is_empty())
-        .unwrap_or(last_fit_char);
+    let split_at_space = last_fit_space.filter(|&pos| !text[..pos].trim_end().is_empty());
+    if whole_words && split_at_space.is_none() {
+        return None;
+    }
+    let split_at = split_at_space.unwrap_or(last_fit_char);
     if split_at == 0 || split_at >= text.len() {
         return None;
     }
@@ -5113,6 +5121,7 @@ fn writer_input_claim_conflicts<'a>(
     let grouped = grouped_input_indices(&tags);
     let mut claims: BTreeMap<usize, Vec<(&str, bool)>> = BTreeMap::new();
     for key in cells.joined_keys() {
+        claim_input_group(&grouped, &mut claims, key, true, key);
         claim_writer_key_inputs(&tags, &grouped, cells, key, true, &mut claims);
     }
     claims
@@ -11839,6 +11848,72 @@ mod tests {
         assert_eq!(cut_y, 112.0, "the band keeps its line");
     }
 
+    /// The narrowing floor is inclusive: exactly 120.0 pt narrows in place,
+    /// while 119.9 pt moves the band below the obstructing cell.
+    #[test]
+    fn rule6_band_floor_boundary_is_119_9_against_120_0() {
+        for (width, narrow_in_place) in [(119.9, false), (120.0, true)] {
+            let x0 = 14.0;
+            let left = x0 + width + 5.0;
+            let cells = vec![
+                ("c1".to_string(), x0, 100.0, 312.0, 12.0),
+                ("c2".to_string(), left, 99.0, 100.0, 30.0),
+            ];
+            let (x1, cut_y) = super::rule6_place_band(x0, 590.0, 112.0, "c1", &cells);
+            if narrow_in_place {
+                assert_eq!(x1, left - 2.0, "{width} pt must narrow in place");
+                assert_eq!(cut_y, 112.0, "{width} pt must keep its line");
+            } else {
+                assert_eq!(x1, 590.0, "{width} pt must not narrow in place");
+                assert!(
+                    cut_y >= 129.5,
+                    "{width} pt must move below the obstructing cell, cut_y {cut_y}"
+                );
+            }
+        }
+    }
+
+    /// Every Rule 6 field declared by every sheet starts at or above the
+    /// band floor, even when no fill in the tests happens to trigger it.
+    #[test]
+    fn every_rule6_field_width_on_every_sheet_is_at_least_the_floor() {
+        const START_TAG: &str = "<script type=\"application/json\" id=\"formgen-page-layout\">";
+        let mut checked = 0usize;
+        let mut narrow = Vec::new();
+        for slug in sheet_slugs() {
+            let html = bundle(&slug).unwrap().html;
+            let Some(s_at) = html.find(START_TAG) else {
+                continue;
+            };
+            let json_start = s_at + START_TAG.len();
+            let Some(e_rel) = html[json_start..].find("</script>") else {
+                continue;
+            };
+            let layout: super::Rule6PageLayoutDoc =
+                serde_json::from_str(&html[json_start..json_start + e_rel])
+                    .unwrap_or_else(|err| panic!("{slug}: bad formgen-page-layout: {err}"));
+            for page in &layout.pages {
+                for field in &page.rule6_fields {
+                    checked += 1;
+                    let width = super::rule6_band_width(field.x0, field.x1);
+                    if width < super::RULE6_BAND_FLOOR_PT {
+                        narrow.push(format!(
+                            "{slug} page {} {}: {:.2} pt",
+                            page.page, field.cell_id, width
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked > 0, "no Rule 6 fields were scanned");
+        assert!(
+            narrow.is_empty(),
+            "Rule 6 fields under the {:.1} pt floor:\n{}",
+            super::RULE6_BAND_FLOOR_PT,
+            narrow.join("\n")
+        );
+    }
+
     /// A truncated Rule 6 band ends on a whole word, then the ellipsis: a
     /// fragment cut mid-word would print as if it were a word of its own.
     #[test]
@@ -11881,6 +11956,53 @@ mod tests {
             });
             assert!(whole, "{word:?} is cut mid-word in {value:?}");
         }
+    }
+
+    /// When a Rule 6 value's first word is longer than the band's room,
+    /// there is no clean first-line wrap. The band falls back to one marked
+    /// truncated line instead of printing an unmarked mid-word fragment.
+    #[test]
+    fn rule6_first_word_longer_than_room_falls_back_to_a_marked_single_line() {
+        let text = format!("{} TAIL", "A".repeat(140));
+        let mut fields = BTreeMap::new();
+        fields.insert("frm1701:txtPg4IPart7_9Specify".to_string(), text);
+        let html = filled_document("1701-2018", &fields).unwrap();
+        let tags = super::input_tags(&html);
+        let band = tags
+            .iter()
+            .find(|t| t.tag.contains("data-overflow-of=\"p4c213\""))
+            .expect("1701 item 9 Rule 6 band")
+            .tag;
+        let value = super::attr(band, "value").unwrap().replace("&#10;", "\n");
+        assert!(
+            !value.contains('\n'),
+            "the unbreakable first word must not wrap into an unmarked mid-word first line: {value:?}"
+        );
+        assert!(
+            value.ends_with("..."),
+            "the single truncated line must be marked: {value:?}"
+        );
+        assert_eq!(
+            super::attr(band, "data-overflow-warning"),
+            Some("text-truncated")
+        );
+    }
+
+    /// A no-break space is not a line-break opportunity, so the whole-word
+    /// back-off must not treat it as the end of a word.
+    #[test]
+    fn whole_word_backoff_does_not_break_at_a_no_break_space() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let target = "ALPHA\u{a0}BE";
+        let next = "ALPHA\u{a0}BET";
+        let target_room = sheet.width(letter, &format!("{target}..."), 10.0);
+        let next_room = sheet.width(letter, &format!("{next}..."), 10.0);
+        let room = (target_room + next_room) / 2.0;
+        let got = super::truncate_with_ellipsis_mode(&sheet, letter, room, text, 10.0, true)
+            .expect("the target prefix plus ellipsis fits");
+        assert_eq!(got, format!("{target}..."));
     }
 
     /// Goldens: every sheet's long-text print pinned exactly
@@ -13671,6 +13793,23 @@ mod donor_estate_print_tests {
         let conflicts = writer_input_claim_conflicts(html, &cells);
         let (index, keys) = conflicts.first().expect("one conflicting input");
         assert_eq!(input_tags(html)[*index].name, "p1c1");
+        assert!(keys.contains("writer.one"));
+        assert!(keys.contains("writer.two"));
+    }
+
+    #[test]
+    fn writer_key_input_name_is_scanned_as_a_direct_claim() {
+        let html = r#"<input type="text" id="writer-one-i" name="writer.one"><input type="text" id="p1c1-i" name="p1c1">"#;
+        let mut cells = WriterCells::empty();
+        cells
+            .joins
+            .insert("writer.one".to_string(), vec!["p1c1".to_string()]);
+        cells
+            .joins
+            .insert("writer.two".to_string(), vec!["writer.one".to_string()]);
+        let conflicts = writer_input_claim_conflicts(html, &cells);
+        let (index, keys) = conflicts.first().expect("one conflicting input");
+        assert_eq!(input_tags(html)[*index].name, "writer.one");
         assert!(keys.contains("writer.one"));
         assert!(keys.contains("writer.two"));
     }
