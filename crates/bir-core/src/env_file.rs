@@ -42,18 +42,37 @@ pub fn load_dotenv() -> Result<PathBuf, dotenvy::Error> {
     Ok(path)
 }
 
+/// Windows environment variable names are case-insensitive (`bir_sftp_live`
+/// is `BIR_SFTP_LIVE` there): the skip set and the existence check compare
+/// upper-case names, so a lower-case `.env` key cannot slip a guarded name
+/// past either. Everywhere else names are case-sensitive, as the shell's are.
+#[cfg(windows)]
+fn canon(name: &str) -> String {
+    name.to_uppercase()
+}
+
+#[cfg(not(windows))]
+fn canon(name: &str) -> String {
+    name.to_owned()
+}
+
 fn load_dotenv_path(path: &Path) -> Result<(), dotenvy::Error> {
     let bytes = fs::read(path).map_err(dotenvy::Error::Io)?;
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
-    let skipped: BTreeSet<String> = skip_keys().into_iter().collect();
+    let skipped: BTreeSet<String> = skip_keys().iter().map(|name| canon(name)).collect();
+    let present: BTreeSet<String> = env::vars_os()
+        .filter_map(|(name, _)| name.into_string().ok())
+        .map(|name| canon(&name))
+        .collect();
     for item in dotenvy::from_read_iter(bytes) {
         let (key, value) = item?;
-        if skipped.contains(&key) || env::var(&key).is_ok() {
+        if skipped.contains(&canon(&key)) || present.contains(&canon(&key)) {
             continue;
         }
         // SAFETY: this replaces dotenvy's own load at the same startup configuration point. The app's callers use it
-        // before their worker runtime starts, and applying one parsed key is not synchronized with concurrent env
-        // reads in tests only, which temp_env serializes.
+        // before their worker runtime starts; tests reach it through `with_thread_subscriber` too, which several
+        // parallel tests can run at once, so applying one parsed key races concurrent env reads there exactly as
+        // dotenvy's own load would — temp_env serializes the tests that depend on it.
         unsafe { env::set_var(key, value) };
     }
     Ok(())
@@ -91,6 +110,37 @@ mod tests {
                 "BIR_SFTP_HOST",
                 "SENTINEL_KEY"
             ]
+        );
+    }
+
+    /// A lower- or mixed-case `.env` spelling of a guarded name must not
+    /// restore it where the platform reads names case-insensitively. On
+    /// Windows the comparison upper-cases both sides; elsewhere the exact
+    /// spelling is a different variable, as the shell treats it.
+    #[test]
+    fn a_mixed_case_key_follows_the_platforms_case_rule() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(".env");
+        fs::write(&file, "bir_sftp_live=invented-not-a-real-value\n").unwrap();
+        temp_env::with_vars(
+            [
+                (DOTENV_SKIP_ENV, Some("BIR_SFTP_LIVE")),
+                ("BIR_SFTP_LIVE", None),
+                ("bir_sftp_live", None),
+            ],
+            || {
+                load_dotenv_path(&file).unwrap();
+                if cfg!(windows) {
+                    assert!(env::var_os("BIR_SFTP_LIVE").is_none());
+                    assert!(env::var_os("bir_sftp_live").is_none());
+                } else {
+                    assert!(env::var_os("BIR_SFTP_LIVE").is_none());
+                    assert_eq!(
+                        env::var("bir_sftp_live").as_deref(),
+                        Ok("invented-not-a-real-value")
+                    );
+                }
+            },
         );
     }
 
