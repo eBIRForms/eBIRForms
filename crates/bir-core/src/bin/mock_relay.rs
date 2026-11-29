@@ -96,7 +96,10 @@ async fn main() -> ExitCode {
     let relay = match MockRelay::start(addr, config).await {
         Ok(relay) => relay,
         Err(error) => {
-            eprintln!("mock_relay: cannot listen on {addr}: {error}");
+            eprintln!(
+                "mock_relay: cannot listen on {addr}: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::FAILURE;
         }
     };
