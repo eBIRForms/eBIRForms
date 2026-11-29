@@ -224,7 +224,7 @@ impl Schedule1Row {
 }
 
 /// Complete draft or filed return for Form 2551Q.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Form2551QDraft {
     /// Database row ID (None before first save)
     pub id: Option<i64>,
@@ -456,6 +456,18 @@ pub struct Form2551QDraft {
     #[serde(default)]
     pub payment_receipt_path: Option<String>,
 }
+impl_masked_format!(
+    Form2551QDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email;
+    id,
+    taxable_year,
+    quarter
+);
 
 /// The page's 2551Q profile boxes (their keys) and the draft field each
 /// writes: what `profile_edits` names.
@@ -947,6 +959,11 @@ impl Form2551QDraft {
         // the model too, so no typed amount can lie dormant in a draft.
         if !self.is_amended || matches!(self.item_13_election, Item13Election::EightPercent) {
             self.tax_paid_previous = 0.0;
+        }
+        // `2551q-treaty-toggle`: Item 12 = No disables and clears the relief
+        // selector; turning it back on starts blank.
+        if !self.tax_relief {
+            self.tax_relief_specification.clear();
         }
 
         // Line 18: Total Tax Credits = Line 15 + Line 16 (if amended) + Line 17
@@ -1696,7 +1713,13 @@ impl Form2551QDraft {
         let address = self.registered_address.trim().to_uppercase();
         let (line1, line2) = super::print_map::split_print_line(&address, 40);
         let specify = if self.tax_relief {
-            self.tax_relief_specification.trim().to_string()
+            match crate::validation::official_tax_relief_code(&self.tax_relief_specification, false)
+                .as_deref()
+            {
+                Some("1") => "Special Rate".to_string(),
+                Some("2") => "International Tax Treaty".to_string(),
+                _ => self.tax_relief_specification.trim().to_string(),
+            }
         } else {
             String::new()
         };
@@ -1899,10 +1922,9 @@ impl FormValidator for Form2551QDraft {
         }
 
         // `2551q-validate-treaty`: official rejects relief-Yes with the
-        // selector at index zero. `txtTaxReliefSpecify` is a select whose
-        // options are `0` (blank), `1` Special Rate and `2` International Tax
-        // Treaty (HTA L874–879; no "Both", unlike 1601C), so anything that
-        // does not map to 1 or 2 is a value official cannot submit.
+        // selector at index zero. `txtTaxReliefSpecify` is a closed select
+        // whose meaningful options are exactly `1` Special Rate and `2`
+        // International Tax Treaty (HTA L874–879; no "Both" or free text).
         if self.tax_relief
             && crate::validation::official_tax_relief_code(&self.tax_relief_specification, false)
                 .is_none()
@@ -3227,7 +3249,7 @@ mod tests {
                 .any(|(field, _)| field == "other_tax_credit_description")
         );
 
-        draft.tax_relief_specification = "Special Rate".to_string();
+        draft.tax_relief_specification = "1".to_string();
         draft.other_tax_credit_description = "Prior payment".to_string();
         let errors = draft.validate();
         assert!(
@@ -4896,8 +4918,9 @@ mod tests {
         draft.tax_relief = true;
 
         // `txtTaxReliefSpecify` options: 0 (blank), 1 Special Rate, 2
-        // International Tax Treaty (HTA L874–879).
-        for spec in ["1", "2", "Special Rate", "International Tax Treaty"] {
+        // International Tax Treaty (HTA L874–879). The draft holds the two
+        // numeric values, not their captions.
+        for spec in ["1", "2"] {
             draft.tax_relief_specification = spec.to_string();
             assert!(
                 draft
@@ -4917,9 +4940,27 @@ mod tests {
             "a relief-Yes return with the selector unselected must be rejected"
         );
 
+        // Stored captions and aliases of older drafts map to the two official
+        // codes, as the official XML writer has always done.
+        for spec in [
+            "Special Rate",
+            "International Tax Treaty",
+            "special",
+            "tax treaty",
+        ] {
+            draft.tax_relief_specification = spec.to_string();
+            assert!(
+                draft
+                    .validate()
+                    .iter()
+                    .all(|(field, _)| field != "tax_relief_specification"),
+                "stored caption/alias {spec:?} should validate"
+            );
+        }
+
         // "0" is the unselected option; 2551Q has no "Both"; free text is not
-        // an option official can submit.
-        for spec in ["0", "3", "Both", "Special law 123"] {
+        // a value official can submit.
+        for spec in ["0", "3", "Both", "", "Special law 123"] {
             draft.tax_relief_specification = spec.to_string();
             assert!(
                 draft
@@ -4929,6 +4970,39 @@ mod tests {
                 "spec {spec:?} must be rejected"
             );
         }
+    }
+
+    #[test]
+    fn queued_tax_relief_caption_aliases_file_codes_and_print_labels() {
+        let mut draft = make_draft(50_000.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "Special Rate".to_string();
+        draft.recompute(None);
+        draft.transition_to_queued().expect("caption draft queues");
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "a queued stored caption must pass pre-submission validation"
+        );
+        assert_eq!(
+            draft.to_bir_field_map()["frm2551Qv2018:txtTaxReliefSpecify"],
+            "1"
+        );
+
+        draft.tax_relief_specification = "tax treaty".to_string();
+        assert_eq!(
+            draft.to_print_field_map()["derived:line:tax_relief_specify"],
+            "International Tax Treaty"
+        );
+    }
+
+    #[test]
+    fn tax_relief_no_clears_the_specification() {
+        let mut draft = make_draft(50_000.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "2".to_string();
+        draft.tax_relief = false;
+        draft.recompute(None);
+        assert_eq!(draft.tax_relief_specification, "");
     }
 
     #[test]

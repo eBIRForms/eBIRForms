@@ -10,7 +10,7 @@ pub struct Form2307IncomePayment {
 }
 
 /// Certificate of Creditable Tax Withheld at Source
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Form2307Draft {
     pub id: Option<i64>,
     pub payee_tin: String,
@@ -28,6 +28,14 @@ pub struct Form2307Draft {
     pub created_at: String,
     pub updated_at: String,
 }
+impl_masked_format!(
+    Form2307Draft,
+    payee_tin,
+    payee_name,
+    payor_tin,
+    payor_name;
+    id
+);
 
 impl Form2307Draft {
     pub fn recompute(&mut self) {

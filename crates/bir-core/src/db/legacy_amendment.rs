@@ -327,7 +327,7 @@ impl Database {
         let dry_run = is_dry_run(&previous_status, current.submitted_dry_run());
         if dry_run && replacement.is_some() {
             return Err(DbError::Other(format!(
-                "This {} return was a dry run: nothing reached the BIR, so there is no filed return to amend",
+                "Test send: not filed. Nothing reached the BIR. This {} return has no filed original to amend",
                 F::FORM_CODE
             )));
         }
@@ -588,6 +588,7 @@ mod tests {
             );
             assert_eq!(snap.submitted_xml, sent.submitted_payload);
             assert_eq!(snap.payload_source, SnapshotPayloadSource::Stored);
+            assert_eq!(snap.submitted_at, sent.submitted_at);
             assert_eq!(snap.submission_filename, sent.submission_filename);
             assert_eq!(snap.receipt_id, if confirmed { Some(7) } else { None });
             assert_eq!(snap.draft_json, raw);
@@ -611,6 +612,7 @@ mod tests {
                 .unwrap();
             assert_eq!(snap.form_code, "2551Q");
             assert_eq!(snap.period_key, "Q1");
+            assert_eq!(snap.submitted_at, sent.submitted_at);
             assert_eq!(snap.submitted_xml, sent.submitted_payload);
             assert_eq!(snap.payload_source, SnapshotPayloadSource::Stored);
             let stored: Form2551QDraft = serde_json::from_str(&row(&db, "2551Q").1).unwrap();
@@ -695,7 +697,10 @@ mod tests {
             .save_1601c_amendment(&amended, &base)
             .unwrap_err()
             .to_string();
-        assert!(error.contains("dry run"), "{error}");
+        assert!(
+            error.contains("Test send: not filed. Nothing reached the BIR."),
+            "{error}"
+        );
         assert_eq!(row(&db, "1601C"), before);
 
         let db = Database::open_in_memory_for_tests().unwrap();
@@ -714,7 +719,10 @@ mod tests {
             .save_2551q_amendment(&amended, &base)
             .unwrap_err()
             .to_string();
-        assert!(error.contains("dry run"), "{error}");
+        assert!(
+            error.contains("Test send: not filed. Nothing reached the BIR."),
+            "{error}"
+        );
         assert_eq!(row(&db, "2551Q"), before);
         assert_eq!(snapshot_count(&db), 0);
     }

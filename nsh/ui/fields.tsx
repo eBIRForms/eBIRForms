@@ -1,4 +1,4 @@
-// Text entry: TextField (the one wrapper of nsh/base's Input), Field and FieldGrid, FormActions, PinCells (OtpInput),
+// Text entry: TextField (the one wrapper of nsh/base's Input), Field and FieldGrid, FormActions, PinCells/DigitCells (a text input over drawn cells; OtpInput in a terminal),
 // and the masked fields on TextField: TinInput, MoneyInput, PercentInput, IntInput, DateField. The masks' rules are in
 // mask.ts (pure, tested); here they meet the input: the text is controlled, the caret is put back after a reformat, and
 // the selection the input reported before each edit goes to the mask so the edit is read exactly (NSH: onKeyPress comes
@@ -841,12 +841,15 @@ export interface DateFieldProps extends MaskedFieldProps {
   calendarStart?: string;
   hideCalendar?: boolean;
   numericDisplay?: boolean;
+  /** Typed text is reported once when the box is left, never key by key; a calendar pick still reports at once. */
+  commitOnBlur?: boolean;
   onPick?: (iso: string) => void;
 }
 
 /**
  * A date typed as text or picked from a calendar: the draft gets MM/DD/YYYY as soon as the text reads as a date,
  * leaving the box shows it as "Dec 10, 2020", and a text that is no date shows its message only after leaving the box.
+ * With commitOnBlur the draft hears the typing once, on that leave; a calendar pick still reports at once.
  */
 export function DateField(props: DateFieldProps) {
   const focused = signal(false);
@@ -854,6 +857,11 @@ export function DateField(props: DateFieldProps) {
   const open = signal(false);
   let box: InputRef | undefined;
   let programmaticFocus = false;
+  let changedWhileFocused = false;
+  const typedAnswer = (v: string) => {
+    const d = parseTypedDate(v);
+    return d ? formatMDY(d) : v;
+  };
   const long = (v: string) => {
     const d = parseTypedDate(v);
     return d ? props.numericDisplay ? formatMDY(d) : formatLongDate(d) : v;
@@ -863,7 +871,11 @@ export function DateField(props: DateFieldProps) {
     const v = props.value ?? "";
     const now = untracked(text);
     const d = parseTypedDate(now);
-    if ((d ? formatMDY(d) : now) !== v) text.set(untracked(focused) ? v : long(v));
+    // With commitOnBlur, while the box holds the keys its text stays in the box; a host write or a refusal is picked up on leave.
+    if ((d ? formatMDY(d) : now) !== v) {
+      if (!untracked(focused)) text.set(long(v));
+      else if (!props.commitOnBlur) text.set(v);
+    }
   });
   const iso = () => {
     const d = parseTypedDate(text());
@@ -906,6 +918,7 @@ export function DateField(props: DateFieldProps) {
       keyboardType="numbers-and-punctuation"
       onChange={(raw) => {
         edited.set(true);
+        changedWhileFocused = true;
         text.set(raw);
         const d = parseTypedDate(raw);
         const answer = d ? formatMDY(d) : raw;
@@ -915,10 +928,11 @@ export function DateField(props: DateFieldProps) {
           text.set(answer);
           box?.setSelection(answer.length, answer.length);
         }
-        props.onChange(answer);
+        if (!props.commitOnBlur) props.onChange(answer);
       }}
       onFocus={() => {
         focused.set(true);
+        changedWhileFocused = false;
         // The long form becomes the numeric date while the box has the keys.
         const d = parseTypedDate(text());
         if (d) text.set(formatMDY(d));
@@ -930,10 +944,20 @@ export function DateField(props: DateFieldProps) {
         props.onFocus?.();
       }}
       onBlur={() => {
+        const raw = text();
+        const answer = typedAnswer(raw);
+        if (props.commitOnBlur && changedWhileFocused) props.onChange(answer);
+        changedWhileFocused = false;
         programmaticFocus = false;
         focused.set(false);
-        text.set(long(text()));
+        text.set(long(raw));
         props.onBlur?.();
+        if (props.commitOnBlur) {
+          const held = props.value ?? "";
+          // A local one-date refusal has already rolled the draft and its box value back; a later host refusal
+          // reaches the unfocused value sync above. This copy follows the synchronous rollback even when blank.
+          if (typedAnswer(held) !== answer) text.set(long(held));
+        }
       }}
       trailing={
         <If when={!props.hideCalendar && !props.locked && !props.disabled}>
@@ -951,6 +975,7 @@ export function DateField(props: DateFieldProps) {
               if (!v) return;
               text.set(focused() || props.numericDisplay ? formatMDY(v) : formatLongDate(v));
               edited.set(true);
+              changedWhileFocused = false;
               if (props.onPick) props.onPick(iso);
               else props.onChange(formatMDY(v));
             }}
@@ -989,34 +1014,94 @@ export interface PinCellsProps {
   large?: { width: number };
 }
 
-/** PIN and one-time-code cells: 32-point boxes (44 on touch), radius 8, the accent on the cell that takes the next digit. */
-export function PinCells(props: PinCellsProps) {
-  // PinCells draws OtpInput's composition itself instead of using nsh/base's OtpInput, so the testID sits on the text
-  // field itself. OtpInput's testID lands on its root, a plain view: the field that takes the keys is the transparent
-  // input inside it, whose id is generated, and a driver that types only into an input node (gpui-agent's
-  // `type gate-code-boxes …`, hexuria/gpui-agent#135) finds no input at the testID. Here the Input over the cells is
-  // the node the testID names; as in OtpInput it is transparent and owns the keyboard, and the cells drawn under it
-  // show the code. The editing is the kit's (nsh-base otp_input.rs) ported exactly: the characters the field lost at
-  // its end are removed from the code, the digits it gained are appended while the code is short, and text bringing
-  // `length` digits or more at once (a paste, the one-time-code autofill) REPLACES the code with its first `length` —
-  // never joined onto what the boxes hold, so a whole code is sent once, as itself.
+type DigitCellEditProps = {
+  length: number;
+  value: string;
+  onChange: (value: string) => void;
+  onComplete?: (value: string) => void;
+  masked?: boolean;
+  error?: boolean;
+  disabled?: boolean;
+  label: string;
+  testID?: string;
+  focusRef?: (focus: () => void) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  groups: number;
+  outerClass?: string;
+  outerStyle?: { gap: number };
+  groupClass: string;
+  cellBaseClass: string;
+  cellSizeClass?: string;
+  cellStyle?: { width: number; height: number };
+  digitClass: string;
+  caretClass: string;
+};
+
+/** `ch` as an ASCII digit: itself, or a full-width digit's (an East Asian input method's), as the kit's digit mapping. */
+function cellDigit(ch: string): string | null {
+  if (ch >= "0" && ch <= "9") return ch;
+  const full = (ch.codePointAt(0) ?? 0) - 0xff10;
+  return full >= 0 && full <= 9 ? String(full) : null;
+}
+
+/** What the field lost at its end and what it gained, from `before` to `after` (the kit's diff). */
+function cellDiff(before: string, after: string): [number, string] {
+  const b = [...before];
+  const a = [...after];
+  let prefix = 0;
+  while (prefix < b.length && prefix < a.length && b[prefix] === a[prefix]) prefix++;
+  return [b.length - prefix, a.slice(prefix).join("")];
+}
+
+/** The kit's edit: digits append while the code is short; `length` digits at once replace the code. */
+function cellEdit(shown: string, deleted: number, inserted: string, length: number): string {
+  const digits = [...inserted].map(cellDigit).filter((d): d is string => d !== null);
+  if (length > 0 && digits.length >= length) return digits.slice(0, length).join("");
+  const chars = [...shown];
+  chars.length = Math.max(0, chars.length - deleted);
+  for (const d of digits) {
+    if (chars.length >= length) break;
+    chars.push(d);
+  }
+  return chars.join("");
+}
+
+/** The rows of cell indexes for `length` cells in `count` groups, rebuilt whenever either input changes. */
+function cellRows(length: number, count: number): number[][] {
+  const groups = Math.max(1, Math.min(count, Math.max(1, length)));
+  const per = Math.ceil(length / groups);
+  const rows: number[][] = [];
+  for (let g = 0; g < groups; g++) {
+    const row: number[] = [];
+    for (let ix = g * per; ix < Math.min((g + 1) * per, length); ix++) row.push(ix);
+    if (row.length) rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * One transparent text input over digit cells, for graphical platforms. The input carries the testID and owns the keys;
+ * the cells under it are the drawing. A terminal uses nsh/base's OtpInput instead, keeping its text-only layout.
+ */
+function DigitCellInput(props: DigitCellEditProps) {
+  const len = () => Math.max(1, props.length);
   const focused = signal(false);
   const caretOn = signal(true);
-  const initial = digitsOnly(props.value ?? "").slice(0, props.length);
+  const initial = digitsOnly(props.value ?? "").slice(0, len());
   const field = signal(initial);
-  // The code as the user edited it: edits build on this, not on the controlled `value`, which comes back a JS turn
-  // late. `echoes` are the codes reported and not yet seen come back as `value` (the kit's echoed()).
+  // The code as the user edited it: edits build on this, not on the controlled `value`, which can come back a JS turn late.
   let typed = initial;
   let echoes: string[] = [];
   let input: InputRef | undefined;
   let blink: ReturnType<typeof setInterval> | undefined;
   let hold: ReturnType<typeof setTimeout> | undefined;
+  let correct: ReturnType<typeof setTimeout> | undefined;
   cleanup(() => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
+    if (correct) clearTimeout(correct);
   });
-  // The caret (the kit's BlinkCursor): solid after an edit for 300 ms, then hidden and shown for 500 ms each;
-  // steady when the user asked for less motion.
   const startBlink = (holdMs: number) => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
@@ -1028,10 +1113,9 @@ export function PinCells(props: PinCellsProps) {
       blink = setInterval(() => caretOn.set(!untracked(caretOn)), 500);
     }, holdMs);
   };
-  // A value set from outside (a screen emptying the boxes) is the code edits apply to and the field's text, unless it
-  // is a change the user made coming back: newer keys may have built on it already.
+  // A value or length set from outside is the code edits apply to and the field's text, unless it is the user's own edit echoing back.
   effect(() => {
-    const value = digitsOnly(props.value ?? "").slice(0, props.length);
+    const value = digitsOnly(props.value ?? "").slice(0, len());
     const at = echoes.indexOf(value);
     if (at >= 0) {
       echoes = echoes.slice(at + 1);
@@ -1039,54 +1123,27 @@ export function PinCells(props: PinCellsProps) {
     }
     echoes = [];
     typed = value;
+    if (correct) clearTimeout(correct);
+    correct = undefined;
     if (untracked(field) !== value) field.set(value);
   });
-  const digitOf = (ch: string): string | null => {
-    if (ch >= "0" && ch <= "9") return ch;
-    // A full-width digit (an East Asian input method's) is its ASCII one, as gpui-base's to_digit_char maps it.
-    const full = (ch.codePointAt(0) ?? 0) - 0xff10;
-    return full >= 0 && full <= 9 ? String(full) : null;
-  };
-  // What the field lost at its end (characters) and what it gained, from `before` to `after` (the kit's diff()).
-  const diff = (before: string, after: string): [number, string] => {
-    const b = [...before];
-    const a = [...after];
-    let prefix = 0;
-    while (prefix < b.length && prefix < a.length && b[prefix] === a[prefix]) prefix++;
-    return [b.length - prefix, a.slice(prefix).join("")];
-  };
-  // The code after an edit of `shown` that removed `deleted` characters at its end and inserted `inserted`
-  // (the kit's edit()): digits appended while the code is short, or `length` of them at once replacing it.
-  const edit = (shown: string, deleted: number, inserted: string): string => {
-    const digits = [...inserted].map(digitOf).filter((d): d is string => d !== null);
-    if (props.length > 0 && digits.length >= props.length) return digits.slice(0, props.length).join("");
-    const chars = [...shown];
-    chars.length = Math.max(0, chars.length - deleted);
-    for (const d of digits) {
-      if (chars.length >= props.length) break;
-      chars.push(d);
-    }
-    return chars.join("");
-  };
   const change = (raw: string) => {
+    if (correct) clearTimeout(correct);
+    correct = undefined;
     const before = untracked(field);
-    const [deleted, inserted] = diff(before, raw);
+    const [deleted, inserted] = cellDiff(before, raw);
     const shown = typed;
-    const next = edit(shown, deleted, inserted);
-    // Put the field right before the page hears the edit. A page can answer a complete code by clearing the boxes in
-    // the same call (a wrong PIN, PINs that do not match); correcting after that answer would put the cleared code
-    // back into the input, and the next key would be composed over the stale text.
+    const next = cellEdit(shown, deleted, inserted, len());
+    // Correct the native field before the page hears the edit, so a page that clears a complete code cannot have it restored after that answer.
     if (next === raw) {
       if (untracked(field) !== next) field.set(next);
     } else if (next !== before) {
-      // The binding's last value differs: setting it sends it.
       field.set(next);
       input?.setSelection(next.length, next.length);
     } else {
-      // The binding's last value is the code already (the edit changed nothing): the field's text goes there first,
-      // then back, in a run of its own, so the field gets the code (the masked fields' trick, above).
       field.set(raw);
-      setTimeout(() => {
+      correct = setTimeout(() => {
+        correct = undefined;
         field.set(next);
         input?.setSelection(next.length, next.length);
       }, 0);
@@ -1097,45 +1154,30 @@ export function PinCells(props: PinCellsProps) {
       echoes.push(next);
       startBlink(300);
       props.onChange(next);
-      if ([...next].length === props.length) props.onComplete?.(next);
+      if ([...next].length === len()) props.onComplete?.(next);
     }
   };
-  const groups: number[][] = [];
-  {
-    const count = props.length === 6 ? 2 : 1;
-    const per = Math.ceil(props.length / count);
-    for (let g = 0; g < count; g++) {
-      const row: number[] = [];
-      for (let ix = g * per; ix < Math.min((g + 1) * per, props.length); ix++) row.push(ix);
-      if (row.length) groups.push(row);
-    }
-  }
-  const code = () => digitsOnly(props.value ?? "").slice(0, props.length);
-  const active = () => Math.min(code().length, props.length - 1);
+  const rows = () => cellRows(len(), props.groups);
+  const code = () => digitsOnly(props.value ?? "").slice(0, len());
+  const active = () => Math.min(code().length, len() - 1);
   const cellClass = (ix: number) =>
     cx(
-      "items-center justify-center rounded-(--radius-row) border bg-card",
+      props.cellBaseClass,
       focused() && !props.disabled && active() === ix ? "border-accent-blue" : props.error ? "border-danger" : "border-border-strong",
-      props.large ? undefined : cx(TOUCH ? "h-12 w-11" : "size-8"),
+      props.cellSizeClass,
     );
   return (
-    <View class={cx("relative flex-row", props.large ? "gap-3.5" : "gap-3", props.disabled && "opacity-50")}>
-      <View testID={props.testID ? `${props.testID}-cells` : undefined} class={cx("flex-row", props.large ? "gap-3.5" : "gap-3")} accessibilityElementsHidden>
-        <Each of={groups} key={(row) => row[0]}>
+    <View class={cx("relative flex-row", props.outerClass, props.disabled && "opacity-50")} style={props.outerStyle}>
+      <View testID={props.testID ? `${props.testID}-cells` : undefined} class={cx("flex-row", props.outerClass)} style={props.outerStyle} accessibilityElementsHidden>
+        <Each of={rows()} key={(row) => row[0]}>
           {(row) => (
-            <View class="flex-row gap-1.5">
+            <View class={props.groupClass}>
               <Each of={row()} key={(ix) => ix}>
                 {(ix) => (
-                  <View class={cellClass(ix())} style={props.large ? { width: props.large.width, height: 56 } : undefined}>
-                    <Text class={cx("font-semibold tabular-nums text-foreground", props.large ? "text-[23px]" : "text-emph")}>
-                      {code().charAt(ix()) ? (props.masked ? "\u{2022}" : code().charAt(ix())) : ""}
-                    </Text>
+                  <View testID={props.testID ? `${props.testID}-cell-${ix()}` : undefined} class={cellClass(ix())} style={props.cellStyle}>
+                    <Text class={props.digitClass}>{code().charAt(ix()) ? (props.masked ? "\u{2022}" : code().charAt(ix())) : ""}</Text>
                     <If when={focused() && !props.disabled && !code().charAt(ix()) && active() === ix()}>
-                      <View
-                        testID={props.testID ? `${props.testID}-caret` : undefined}
-                        class={props.large ? "h-6 w-0.5 rounded-full bg-foreground" : "h-4 w-0.5 rounded-full bg-foreground"}
-                        style={{ opacity: caretOn() ? 1 : 0 }}
-                      />
+                      <View testID={props.testID ? `${props.testID}-caret` : undefined} class={props.caretClass} style={{ opacity: caretOn() ? 1 : 0 }} />
                     </If>
                   </View>
                 )}
@@ -1177,10 +1219,66 @@ export function PinCells(props: PinCellsProps) {
         autoCorrect={false}
         autoCapitalize="none"
         caret={false}
-        accessibilityLabel={`${props.label}, ${props.length} digits`}
+        accessibilityLabel={`${props.label}, ${len()} digits`}
         class="absolute inset-0 border-0 bg-transparent p-0 text-transparent selection:bg-transparent"
       />
     </View>
+  );
+}
+
+/** PIN and one-time-code cells: 32-point boxes (44 on touch), radius 8, the accent on the cell that takes the next digit. */
+export function PinCells(props: PinCellsProps) {
+  // A terminal keeps the kit OtpInput's text-only layout. Elsewhere the app's composition puts the testID on the text input itself.
+  if (platform.idiom === "terminal") {
+    return (
+      <OtpInput
+        testID={props.testID}
+        ref={(r: OtpInputRef) => props.focusRef?.(() => r.focus())}
+        onFocus={() => props.onFocus?.()}
+        onBlur={() => props.onBlur?.()}
+        length={props.length}
+        value={props.value}
+        onChange={(e) => props.onChange(digitsOnly(e.value))}
+        onComplete={(e) => props.onComplete?.(digitsOnly(e.value))}
+        masked={props.masked}
+        disabled={props.disabled}
+        groups={props.length === 6 ? 2 : 1}
+        accessibilityLabel={`${props.label}, ${props.length} digits`}
+        class={cx("flex-row disabled:opacity-50", props.large ? "gap-3.5" : "gap-3")}
+        groupClass="flex-row gap-1.5"
+        cellClass={cx(
+          "items-center justify-center rounded-(--radius-row) border bg-card font-semibold tabular-nums text-foreground focus:border-accent-blue",
+          props.error ? "border-danger" : "border-border-strong",
+          props.large ? undefined : cx("text-emph", TOUCH ? "h-12 w-11" : "size-8"),
+        )}
+        cellStyle={props.large ? { width: props.large.width, height: 56, fontSize: 23 } : undefined}
+        caretClass={props.large ? "h-6 w-0.5 rounded-full bg-foreground" : "h-4 w-0.5 rounded-full bg-foreground"}
+      />
+    );
+  }
+  return (
+    <DigitCellInput
+      length={props.length}
+      value={props.value}
+      onChange={props.onChange}
+      onComplete={props.onComplete}
+      masked={props.masked}
+      error={props.error}
+      disabled={props.disabled}
+      label={props.label}
+      testID={props.testID}
+      focusRef={props.focusRef}
+      onFocus={props.onFocus}
+      onBlur={props.onBlur}
+      groups={props.length === 6 ? 2 : 1}
+      outerClass={props.large ? "gap-3.5" : "gap-3"}
+      groupClass="flex-row gap-1.5"
+      cellBaseClass="items-center justify-center rounded-(--radius-row) border bg-card"
+      cellSizeClass={props.large ? undefined : cx(TOUCH ? "h-12 w-11" : "size-8")}
+      cellStyle={props.large ? { width: props.large.width, height: 56 } : undefined}
+      digitClass={cx("font-semibold tabular-nums text-foreground", props.large ? "text-[23px]" : "text-emph")}
+      caretClass={props.large ? "h-6 w-0.5 rounded-full bg-foreground" : "h-4 w-0.5 rounded-full bg-foreground"}
+    />
   );
 }
 
@@ -1212,37 +1310,74 @@ const DIGIT_CELL_GAP = 3;
 const DIGIT_GROUP_GAP = 17;
 
 /**
- * The digits of a TIN or a branch code as one cell each (the old DigitCells): one OtpInput of `length` cells, drawn in `groups`
+ * The digits of a TIN or a branch code as one cell each (the old DigitCells): one input of `length` cells, drawn in `groups`
  * groups with a dash between them, so 000-123-453 is nine cells in three groups. The last digit calls onComplete (the screen moves
- * the keys on, see focusRef). nsh/base's OtpInput draws the gap between its groups but not a mark in it: the dashes are texts laid
- * over those gaps (the groups' widths are fixed, so their places are known) that take no press.
+ * the keys on, see focusRef). In a terminal nsh/base's OtpInput keeps its text-only layout; elsewhere the input itself carries the
+ * testID so a real-window driver can type into it. The dashes are texts laid over the group gaps and take no press.
  */
 export function DigitCells(props: DigitCellsProps) {
   const groups = () => Math.max(1, props.groups ?? 1);
   const per = () => Math.ceil(props.length / groups());
   const groupWidth = () => per() * DIGIT_CELL.w + (per() - 1) * DIGIT_CELL_GAP;
   const dashes = () => Array.from({ length: groups() - 1 }, (_, i) => i);
+  if (platform.idiom === "terminal") {
+    return (
+      <View class="relative self-start">
+        <OtpInput
+          testID={props.testID}
+          ref={(r: OtpInputRef) => props.focusRef?.(() => r.focus())}
+          length={props.length}
+          value={props.value}
+          onChange={(e) => props.onChange(digitsOnly(e.value).slice(0, props.length))}
+          onComplete={(e) => props.onComplete?.(digitsOnly(e.value).slice(0, props.length))}
+          onBlur={() => props.onBlur?.()}
+          disabled={props.disabled}
+          groups={groups()}
+          accessibilityLabel={`${props.label}, ${props.length} digits`}
+          class="flex-row disabled:opacity-50"
+          style={{ gap: DIGIT_GROUP_GAP }}
+          groupClass="flex-row gap-0.75"
+          cellClass={cx(
+            "items-center justify-center rounded-(--radius-ctl) border bg-card text-emph font-semibold tabular-nums text-foreground focus:border-accent-blue",
+            props.error ? "border-danger" : "border-border-strong",
+          )}
+          cellStyle={{ width: DIGIT_CELL.w, height: DIGIT_CELL.h }}
+          caretClass="h-3.5 w-0.5 rounded-full bg-foreground"
+        />
+        <Each of={dashes()}>
+          {(i) => (
+            <View
+              testID={props.testID ? `${props.testID}-dash-${i() + 1}` : undefined}
+              class="absolute top-0 bottom-0 items-center justify-center"
+              style={{ left: (i() + 1) * groupWidth() + i() * DIGIT_GROUP_GAP, width: DIGIT_GROUP_GAP, pointerEvents: "none" }}
+            >
+              <Text tone="fg3">-</Text>
+            </View>
+          )}
+        </Each>
+      </View>
+    );
+  }
   return (
     <View class="relative self-start">
-      <OtpInput
-        testID={props.testID}
-        ref={(r: OtpInputRef) => props.focusRef?.(() => r.focus())}
+      <DigitCellInput
         length={props.length}
         value={props.value}
-        onChange={(e) => props.onChange(digitsOnly(e.value).slice(0, props.length))}
-        onComplete={(e) => props.onComplete?.(digitsOnly(e.value).slice(0, props.length))}
-        onBlur={() => props.onBlur?.()}
+        onChange={(v) => props.onChange(v.slice(0, props.length))}
+        onComplete={(v) => props.onComplete?.(v.slice(0, props.length))}
+        onBlur={props.onBlur}
+        error={props.error}
         disabled={props.disabled}
+        label={props.label}
+        testID={props.testID}
+        focusRef={props.focusRef}
         groups={groups()}
-        accessibilityLabel={`${props.label}, ${props.length} digits`}
-        class="flex-row disabled:opacity-50"
-        style={{ gap: DIGIT_GROUP_GAP }}
+        outerClass=""
+        outerStyle={{ gap: DIGIT_GROUP_GAP }}
         groupClass="flex-row gap-0.75"
-        cellClass={cx(
-          "items-center justify-center rounded-(--radius-ctl) border bg-card text-emph font-semibold tabular-nums text-foreground focus:border-accent-blue",
-          props.error ? "border-danger" : "border-border-strong",
-        )}
+        cellBaseClass="items-center justify-center rounded-(--radius-ctl) border bg-card"
         cellStyle={{ width: DIGIT_CELL.w, height: DIGIT_CELL.h }}
+        digitClass="text-emph font-semibold tabular-nums text-foreground"
         caretClass="h-3.5 w-0.5 rounded-full bg-foreground"
       />
       <Each of={dashes()}>

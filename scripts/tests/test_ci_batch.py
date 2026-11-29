@@ -1118,13 +1118,13 @@ class AfterTheBuildTests(BatchTestCase):
 
     def test_merge_refuses_a_pull_title_with_a_local_path(self):
         self.runs()
-        self.github.overrides = {1: {"title": "built in /Users/alice/project"}}
+        self.github.overrides = {1: {"title": "built in /Users/" + "alice/project"}}
         with self.assertRaisesRegex(ci_batch.BatchError, "absolute local path"):
             self.merge()
 
     def test_merge_refuses_a_pull_body_with_a_local_path(self):
         self.runs()
-        self.github.overrides = {1: {"body": "built in /Users/alice/project"}}
+        self.github.overrides = {1: {"body": "built in /Users/" + "alice/project"}}
         with self.assertRaisesRegex(ci_batch.BatchError, "absolute local path"):
             self.merge()
 

@@ -39,7 +39,7 @@ impl SnapshotPayloadSource {
 }
 
 /// One kept copy of a return as BIR received it.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct AmendmentSnapshot {
     pub id: i64,
     pub form_code: String,
@@ -61,7 +61,7 @@ pub struct AmendmentSnapshot {
 }
 
 /// Fields of a snapshot to insert.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct NewAmendmentSnapshot<'a> {
     pub form_code: &'a str,
     pub tin: &'a str,
