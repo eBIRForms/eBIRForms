@@ -78,9 +78,6 @@
    "fallback": {
     "phone": "money-boxes-phone.json",
     "file": "money-boxes.wants"
-   },
-   "known_gap": {
-    "phone": "gap 3: injected paced digits still land as permutations in the money box on iOS even after #403 and even clicking the box first (500.25 read back as .52500 / .52005 / 520.05, gpui-agent-cli 0.4.1); a person's keyed input needs the software keyboard host feature (nsh-gpui-agent#11), which this build does not have"
    }
   },
   {
