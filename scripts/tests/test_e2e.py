@@ -285,10 +285,10 @@ class SafetyTests(unittest.TestCase):
     def test_the_unix_agent_recipe_exports_the_dotenv_guard_after_its_env_changes(self):
         body = (ROOT / "justfile").read_text(encoding="utf-8")
         recipe = body[body.index("nsh-run-agent target db="):body.index("# Windows: the same in PowerShell")]
-        self.assertIn("BIR_DOTENV_SKIP", recipe)
+        self.assertIn("source scripts/dotenv-skip-guard.sh", recipe)
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
-        self.assertLess(recipe.index("unset BIR_SFTP_LIVE"), recipe.index("BIR_DOTENV_SKIP"))
-        self.assertLess(recipe.index("BIR_DOTENV_SKIP"), recipe.index("exec nsh run"))
+        self.assertLess(recipe.index("unset BIR_SFTP_LIVE"), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("exec nsh run"))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
