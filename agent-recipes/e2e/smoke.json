@@ -133,6 +133,12 @@
    "desktop": "queue-desktop.json",
    "phone": "queue-phone.json",
    "linux": "queue-linux.json",
+   "send_variants": {
+    "windows": "queue-after-send-windows.wants",
+    "desktop": "queue-after-send-desktop.json",
+    "phone": "queue-after-send-phone.json",
+    "linux": "queue-after-send-linux.json"
+   },
    "needs_feature": {
     "ios": "system.keyboard_hide"
    }

@@ -188,6 +188,9 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 **Flow.**
 - `required`: a failure stops the suite.
 - `send`, `sign_in`: see Safety.
+- `send_variants`: variant files to use only in an `--allow-send` run, in the same target/form-factor shape as the
+  entry's variants. Use it when an earlier send rehearsal has already answered one-shot profile cards the no-send
+  variant still has to answer.
 - `plane`: `"data"` for data-plane invokes.
 - `timeout_s`: the recipe's time limit (900 s by default).
 

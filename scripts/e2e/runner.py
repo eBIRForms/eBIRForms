@@ -613,8 +613,19 @@ def variant(entry, form_factor, target):
     return entry.get("file")
 
 
+def planned_variant(entry, form_factor, target, allow_send=False):
+    """The file `plan_entry` runs. `send_variants` is the same shape as an entry's variant keys and replaces them only
+    in an --allow-send run, for a recipe whose earlier send rehearsal has already answered one-shot profile cards."""
+    if allow_send and isinstance(entry.get("send_variants"), dict):
+        return variant(entry["send_variants"], form_factor, target) or variant(entry, form_factor, target)
+    return variant(entry, form_factor, target)
+
+
 def entry_files(entry):
     names = [entry[key] for key in VARIANT_KEYS if entry.get(key)]
+    send_variants = entry.get("send_variants")
+    if isinstance(send_variants, dict):
+        names += [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)]
     if entry.get("fallback"):
         names += [value for value in entry["fallback"].values()] if isinstance(entry["fallback"], dict) else [
             entry["fallback"]]
@@ -679,11 +690,14 @@ def check_suite(suite, feature_check="static", indexed_entries=None):
                     problems.append(f"{where}: {file}: key_delay_ms on {step.get('op')} (only type is paced)")
             for context in feature_check_contexts(feature_check):
                 target, form_factor = context["target"], context["form_factor"]
-                primary = variant(entry, form_factor, target)
+                primaries = {variant(entry, form_factor, target)}
+                if isinstance(entry.get("send_variants"), dict):
+                    primaries.add(variant(entry["send_variants"], form_factor, target))
+                primaries.discard(None)
                 fallback = fallback_variant(entry, form_factor) if feature_check == "static" else None
-                if file not in {primary, fallback}:
+                if file not in primaries | {fallback}:
                     continue
-                fallback_only = file == fallback and file != primary
+                fallback_only = file == fallback and file not in primaries
                 features = set(context.get("features") or ())
                 for position, step in enumerate(steps, 1):
                     feature = step_feature(step)
@@ -1137,7 +1151,7 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
 def plan_entry(entry, suite, context):
     """What to do with `entry` on this host: (file or None, note or None, status-if-not-run or None)."""
     form_factor, target = context["form_factor"], context["target"]
-    file = variant(entry, form_factor, target)
+    file = planned_variant(entry, form_factor, target, context.get("allow_send"))
     if not file:
         return None, f"no {form_factor} variant", "skipped"
     reasons = []

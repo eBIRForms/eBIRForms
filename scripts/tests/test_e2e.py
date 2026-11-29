@@ -399,6 +399,10 @@ class SuiteTests(unittest.TestCase):
         queue = next(entry for entry in suite["recipes"] if entry["name"] == "queue")
         queue_send = next(entry for entry in suite["recipes"] if entry["name"] == "queue-send")
         self.assertEqual((queue["linux"], queue_send["linux"]), ("queue-linux.json", "queue-send-linux.json"))
+        self.assertEqual(queue["send_variants"]["windows"], "queue-after-send-windows.wants")
+        self.assertEqual(queue["send_variants"]["desktop"], "queue-after-send-desktop.json")
+        self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
+        self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
 
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
@@ -463,7 +467,8 @@ class SuiteTests(unittest.TestCase):
             return steps
 
         for path, opener in (("queue-desktop.json", "sb-new"), ("queue-phone.json", "nb-new"),
-                             ("queue-linux.json", "nb-new")):
+                             ("queue-linux.json", "nb-new"), ("queue-after-send-desktop.json", "sb-new"),
+                             ("queue-after-send-phone.json", "nb-new"), ("queue-after-send-linux.json", "nb-new")):
             steps = json_open(path, opener, 2)
             check = next(i for i, step in enumerate(steps) if step.get("target") == "fp-check")
             precondition = steps[check + 1]
@@ -484,6 +489,11 @@ class SuiteTests(unittest.TestCase):
         send_windows = (ROOT / "agent-recipes" / "e2e" / "queue-send-windows.wants").read_text(encoding="utf-8")
         self.assertLess(send_windows.index("click sb-new"), send_windows.index("click new-return-period-opt-3"))
         self.assertLess(send_windows.index("click new-return-period-opt-3"), send_windows.index("wait_until form-page"))
+        after_windows = (ROOT / "agent-recipes" / "e2e" / "queue-after-send-windows.wants").read_text(encoding="utf-8")
+        self.assertLess(after_windows.index("click sb-new"), after_windows.index("click new-return-period-opt-2"))
+        self.assertLess(after_windows.index("click new-return-period-opt-2"), after_windows.index("wait_until form-page"))
+        self.assertLess(after_windows.index("click fp-check"), after_windows.index("wait_until fp-pill-count"))
+        self.assertLess(after_windows.index("wait_until fp-pill-count"), after_windows.index("wait_until fp-queue"))
 
     def test_android_queue_hides_the_keyboard_after_typing_and_money_boxes_waits_ready(self):
         steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / "queue-phone.json")
@@ -506,9 +516,7 @@ class SuiteTests(unittest.TestCase):
         suite = E2E.load_suite("smoke")
         for name in ("queue", "queue-send"):
             entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
-            files = sorted({value for key, value in entry.items()
-                            if key in ("desktop", "windows", "linux", "macos", "phone", "android", "ios", "file")
-                            and isinstance(value, str)})
+            files = sorted(set(E2E.entry_files(entry)))
             self.assertTrue(files, name)
             for file in files:
                 with self.subTest(recipe=name, file=file):
@@ -558,9 +566,29 @@ class SuiteTests(unittest.TestCase):
                 self.assertTrue(answers and answers[0] < check,
                                 f"{file} answers the EOPT tier at Item 20 before Check")
 
+    def test_after_send_queue_variants_skip_the_one_shot_profile_cards(self):
+        base = ROOT / "agent-recipes" / "e2e"
+        for file in ("queue-after-send-desktop.json", "queue-after-send-linux.json", "queue-after-send-phone.json"):
+            with self.subTest(file=file):
+                text = (base / file).read_text(encoding="utf-8")
+                self.assertNotIn("fp-set-profile-income_tax_election", text)
+                self.assertNotIn("fp-election-eight_percent", text)
+                self.assertNotIn("fp-election-save", text)
+        windows = (base / "queue-after-send-windows.wants").read_text(encoding="utf-8")
+        self.assertNotIn("fp-ask-tax_classification-choices", windows)
+        self.assertNotIn("fp-ask-eopt_tier-choices", windows)
+        for file, needle in (("queue-desktop.json", "fp-set-profile-income_tax_election"),
+                             ("queue-linux.json", "fp-election-eight_percent"),
+                             ("queue-phone.json", "fp-election-eight_percent")):
+            self.assertIn(needle, (base / file).read_text(encoding="utf-8"), file)
+        fresh_windows = (base / "queue-windows.wants").read_text(encoding="utf-8")
+        self.assertIn("fp-ask-tax_classification-choices", fresh_windows)
+        self.assertIn("fp-ask-eopt_tier-choices", fresh_windows)
+
     def test_linux_queue_files_are_the_phone_files_minus_keyboard_hide(self):
         for phone_file, linux_file in (("queue-phone.json", "queue-linux.json"),
-                                       ("queue-send-phone.json", "queue-send-linux.json")):
+                                       ("queue-send-phone.json", "queue-send-linux.json"),
+                                       ("queue-after-send-phone.json", "queue-after-send-linux.json")):
             with self.subTest(linux=linux_file):
                 assert_minus_keyboard_hide_equals(self, phone_file, linux_file)
 
@@ -840,6 +868,13 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(E2E.plan_entry(split, {}, {**base, "target": target, "form_factor": factor,
                                                         "cli_version": "0.4.0"})[0], file, target)
         self.assertEqual(sorted(E2E.entry_files(own)), ["a.wants", "d.wants", "p.json"])
+
+        conditional = {"name": "queue", "windows": "fresh.wants",
+                       "send_variants": {"windows": "after-send.wants", "desktop": "after-send-desktop.json"}}
+        host = {**base, "target": "windows", "form_factor": "desktop", "cli_version": "0.4.1"}
+        self.assertEqual(E2E.plan_entry(conditional, {}, host)[0], "fresh.wants")
+        self.assertEqual(E2E.plan_entry(conditional, {}, {**host, "allow_send": True})[0], "after-send.wants")
+        self.assertEqual(sorted(E2E.entry_files(conditional)), ["after-send-desktop.json", "after-send.wants", "fresh.wants"])
 
     def test_a_run_checks_features_from_the_window_hello(self):
         recipe = {"v": 1, "name": "within", "steps": [
