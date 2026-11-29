@@ -22,6 +22,7 @@ function App() {
       <Text testID="r-pin">{`Pin: ${pin() || "empty"}`}</Text>
       <Text testID="r-done">{`Done: ${done()}`}</Text>
       <Text testID="r-focus">{`Focus: ${lastFocus()}`}</Text>
+      <Text testID="r-dynamic">{`Dynamic: ${dynamicCode() || "empty"}`}</Text>
       <DigitCells
         testID="c-tin"
         label="TIN"

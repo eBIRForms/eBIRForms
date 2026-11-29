@@ -64,7 +64,13 @@ for (const size of SIZES) {
     expect(app.count("id:c-dynamic-cell-5")).toBe(1);
     expect(app.count("id:c-dynamic-cell-6")).toBe(0);
     await app.press("id:c-length-7");
-    expect(app.count("id:c-dynamic-cell-6")).toBe(1);
+    await app.waitFor("id:c-dynamic-cell-6");
+    for (const digit of "1234567") {
+      await app.type("id:c-dynamic", digit);
+      await app.wait(90);
+    }
+    expect(readout(app, "Dynamic:")).toBe("Dynamic: 1234567");
+    expect(app.value("id:c-dynamic")).toBe("1234567");
   });
 
   test(`${size.name}: a seventh digit is not hidden: Backspace still changes what shows`, async () => {
