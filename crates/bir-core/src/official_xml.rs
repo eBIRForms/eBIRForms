@@ -186,8 +186,13 @@ pub fn layout(form_id: &str) -> Result<&'static OfficialLayout, OfficialXmlError
             LAYOUTS
                 .iter()
                 .map(|(id, json)| {
-                    let layout: OfficialLayout = serde_json::from_str(json)
-                        .unwrap_or_else(|error| panic!("invalid official layout {id}: {error}"));
+                    let layout: OfficialLayout =
+                        serde_json::from_str(json).unwrap_or_else(|error| {
+                            panic!(
+                                "invalid official layout {id}: {}",
+                                crate::logging::redact_secrets(&error.to_string())
+                            )
+                        });
                     (*id, layout)
                 })
                 .collect()
