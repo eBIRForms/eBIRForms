@@ -555,12 +555,7 @@ mod tests {
     #[test]
     fn notices_warn_on_each_item_18_pair_and_clear_on_nonzero_tax() {
         let kind = AgentFormKind::Queueable(QueueableKind::Form2550M);
-        type NoticeCase = (
-            &'static str,
-            &'static str,
-            fn(&mut Form2550MDraft, f64, f64),
-        );
-        let cases: &[NoticeCase] = &[
+        let cases: &[(&str, &str, fn(&mut Form2550MDraft, f64, f64))] = &[
             ("18F", "frm2550m:txtTax18F", |f, b, t| {
                 f.domestic_goods = b;
                 f.domestic_goods_input_tax = t;

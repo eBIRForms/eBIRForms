@@ -2053,7 +2053,7 @@ mod tests {
             )
             .unwrap();
         assert!(invalidated_at.is_some());
-        type RuleMigrationAudit = (
+        let audit: (
             Option<String>,
             Option<String>,
             Option<String>,
@@ -2063,8 +2063,7 @@ mod tests {
             String,
             String,
             String,
-        );
-        let audit: RuleMigrationAudit = database
+        ) = database
             .conn
             .query_row(
                 "SELECT from_rule_set_form_code,

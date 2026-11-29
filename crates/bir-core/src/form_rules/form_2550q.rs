@@ -875,7 +875,6 @@ impl std::error::Error for Form2550QLiveValidationFailure {}
 /// A completed live evaluation with its authorization boundary encoded in the
 /// variant. Official compatibility can only inhabit the diagnostic variant.
 #[cfg(test)]
-#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Form2550QLiveEvaluation {
     OfficialDiagnostic(EvaluationResult),
@@ -905,7 +904,6 @@ impl Form2550QLiveEvaluation {
 /// Unavailable, incomplete, and failed states contain neither a report nor a
 /// serialization artifact.
 #[cfg(test)]
-#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Form2550QLiveValidationState {
     Unavailable {

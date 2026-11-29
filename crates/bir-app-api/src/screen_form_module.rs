@@ -5606,7 +5606,6 @@ pub(crate) fn removes(
 /// shut on `draft` (corpus `enabled_when` conditions and host module gates).
 /// Blank and untick writes are clears and are never refused by a gate,
 /// except shut Item 21 of a 1606 (it writes Item 28A through their shared amount).
-#[cfg(feature = "agent")]
 pub(crate) fn page_gate_refusal(
     kind: AgentFormKind,
     draft: &Value,
@@ -18100,7 +18099,7 @@ mod tests {
             }
         }
         let recompute_gated: std::collections::BTreeSet<&str> = AgentFormKind::from_code(code)
-            .map(bir_core::forms::agent::gated_rows::keys)
+            .map(|kind| bir_core::forms::agent::gated_rows::keys(kind))
             .unwrap_or_default()
             .into_iter()
             .collect();

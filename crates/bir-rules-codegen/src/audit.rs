@@ -8923,10 +8923,10 @@ mod scoped_evaluation_contract_tests {
         .expect("scoped test document deserializes")
     }
 
-    fn calculation_output_mut(
-        document: &mut RuleSetDocument,
+    fn calculation_output_mut<'a>(
+        document: &'a mut RuleSetDocument,
         calculation_index: usize,
-    ) -> &mut BTreeMap<String, JsonValue> {
+    ) -> &'a mut BTreeMap<String, JsonValue> {
         let calculation = document.calculations[calculation_index]
             .object_mut()
             .unwrap();

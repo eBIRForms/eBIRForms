@@ -1512,8 +1512,7 @@ fn form_1701q_item_42_prints_the_uploads_centavos() {
 /// `9...`, 2200-AN's Schedule 1B Others ATC `X...`).
 #[test]
 fn tins_and_atcs_print_whole_on_the_page() {
-    type PrintCase<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
-    let cases: [PrintCase<'_>; 4] = [
+    let cases: [(&str, &str, &[(&str, &str)]); 4] = [
         (
             "1600PT-062025",
             "1600-pt-2018",

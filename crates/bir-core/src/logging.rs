@@ -988,9 +988,6 @@ mod tests {
                 tainted.push(found[1].to_string());
             }
         }
-        let assignment =
-            Regex::new(r"let\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*format!\s*\(\s*$")
-                .expect("static format assignment regex");
         for (body_start, end) in format_macro_ranges(code) {
             let body = remove_safe_calls(code[body_start..end.saturating_sub(1)].to_string());
             let risky = identifier_occurrences(&body).into_iter().any(|(_, ident)| {
@@ -1001,6 +998,9 @@ mod tests {
             }
             let before_start = body_start.saturating_sub(140);
             let before = &code[before_start..body_start];
+            let assignment =
+                Regex::new(r"let\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*format!\s*\(\s*$")
+                    .expect("static format assignment regex");
             if let Some(captures) = assignment.captures(before.trim_end()) {
                 tainted.push(captures[1].to_string());
             }
@@ -1062,7 +1062,11 @@ mod tests {
         variables
     }
 
-    fn macro_strings(lexed: &LexedSource, start: usize, end: usize) -> impl Iterator<Item = &str> {
+    fn macro_strings<'a>(
+        lexed: &'a LexedSource,
+        start: usize,
+        end: usize,
+    ) -> impl Iterator<Item = &'a str> {
         lexed
             .strings
             .iter()

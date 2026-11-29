@@ -97,10 +97,10 @@ fn no_amount_bound_box_types_as_int_on_any_form() {
             if t != "int" {
                 continue;
             }
-            if let Some(bound) = def.bindings.get(key)
-                && matches!(bound.binding, Binding::Amount { .. })
-            {
-                offenders.push(format!("{code}:{key}"));
+            if let Some(bound) = def.bindings.get(key) {
+                if matches!(bound.binding, Binding::Amount { .. }) {
+                    offenders.push(format!("{code}:{key}"));
+                }
             }
         }
     }

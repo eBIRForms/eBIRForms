@@ -390,8 +390,7 @@ fn render_snapshot_module(snapshot: &AuditedSnapshot) -> Result<String> {
         .expect("canonical JSON is valid UTF-8");
     let mut output = generated_banner();
     output.push_str(
-        "#[allow(unused_imports)]\n\
-         use crate::serialization::{\n\
+        "use crate::serialization::{\n\
          \x20   AbsentValuePolicy, BlankValuePolicy, BodyCodec, ExactDatePattern,\n\
          \x20   SerializationArtifactTarget,\n\
          };\n\
@@ -1266,9 +1265,9 @@ mod tests {
         assert_eq!(artifacts.len(), 3);
         assert!(artifacts.iter().all(|artifact| {
             artifact["official"]["state"] == "documented_only"
-                && artifact
-                    .get("nodes")
-                    .is_none_or(|nodes| nodes.as_array().is_some_and(|nodes| nodes.is_empty()))
+                && artifact.get("nodes").map_or(true, |nodes| {
+                    nodes.as_array().is_some_and(|nodes| nodes.is_empty())
+                })
         }));
     }
 

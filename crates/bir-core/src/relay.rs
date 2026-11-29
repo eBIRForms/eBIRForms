@@ -482,6 +482,7 @@ mod tests {
                 let mut config = SubmitConfig::new(&url).unwrap();
                 config.install_id = Some(install.into());
                 config.platform = Some("macos".into());
+                use bir_submit::secrets::SecretStore;
                 struct Shared(Arc<bir_submit::secrets::MemoryStore>);
                 impl bir_submit::secrets::SecretStore for Shared {
                     fn get(
