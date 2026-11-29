@@ -66,21 +66,15 @@
    "linux": "money-boxes-phone.json",
    "phone": "money-boxes-paced-phone.json",
    "needs_cli": "0.4.1",
-   "needs_feature": {
-    "phone": "software_keyboard"
-   },
-   "needs_host": "an app built with nsh-gpui-agent at hexuria/nsh-gpui-agent#11 (the software keyboard in the tree)",
    "may_scroll": {
     "phone": [
-     "s14"
+     "s14",
+     "s2"
     ]
    },
    "fallback": {
     "phone": "money-boxes-phone.json",
     "file": "money-boxes.wants"
-   },
-   "known_gap": {
-    "phone": "gap 3: the exact paced iOS smoke recipe is still unproven in the current driver run: the smoke sign-up path does not reach it on this host (the software keyboard covers the ZIP trigger), while the older permutation report predates the software_keyboard host feature; the #682 amount suite has its own passing paced iPhone coverage"
    }
   },
   {

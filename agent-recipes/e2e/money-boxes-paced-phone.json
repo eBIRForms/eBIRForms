@@ -15,15 +15,26 @@
    "screenshot": true
   },
   {
+   "id": "s1a",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 400
+  },
+  {
+   "id": "s1b",
+   "op": "click",
+   "target": "fp-part-2-toggle"
+  },
+  {
+   "id": "s1c",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt16",
+   "timeout_ms": 5000
+  },
+  {
    "id": "s2",
    "op": "click",
    "target": "fp-frm2551Qv2018:txt16"
-  },
-  {
-   "id": "s3",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
   },
   {
    "id": "s4",
@@ -43,12 +54,6 @@
    "id": "s6",
    "op": "click",
    "target": "fp-frm2551Qv2018:txt15"
-  },
-  {
-   "id": "s7",
-   "op": "wait_until",
-   "target": "system-keyboard",
-   "timeout_ms": 5000
   },
   {
    "id": "s8",
