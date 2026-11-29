@@ -1218,7 +1218,9 @@ impl Form2200ADraft {
         for index in 0..self.others.len().max(FORM_2200A_PRINTED_OTHER_ROWS) {
             let row = self.other(index);
             let base = format!("txtSched1_xa_others{}", index + 1);
-            put(&format!("{base}_Check"), flag(!row.is_blank()));
+            // `_Check` is the official delete tick, not a row-in-use mark:
+            // both printed and runtime-added Others rows default it false.
+            put(&format!("{base}_Check"), flag(false));
             put(&format!("{base}_Atc"), row.atc_digits.trim().to_string());
             put(&format!("{base}_Desc"), row.description.trim().to_string());
             put(&format!("{base}_Bracket"), row.bracket.trim().to_string());
@@ -1819,6 +1821,22 @@ mod tests {
     }
 
     #[test]
+    fn used_others_rows_keep_the_delete_tick_at_the_official_default() {
+        let mut draft = sample();
+        let row = draft.other_mut(0).expect("first Others row");
+        row.atc_digits = "997".to_string();
+        row.description = "Added product".to_string();
+        row.bracket = "Per liter".to_string();
+        row.rate = "10".to_string();
+        row.amounts.taxable = 100.0;
+        row.amounts.tax_due = 10.0;
+        draft.recompute();
+
+        let fields = draft.to_bir_field_map();
+        assert_eq!(fields["frm2200Av2020:txtSched1_xa_others1_Check"], "false");
+    }
+
+    #[test]
     fn fourth_and_fifth_others_rows_are_written_and_totalled() {
         let mut draft = sample();
         for (index, atc, due) in [(3, "997", 44.0), (4, "998", 55.0)] {
@@ -1835,7 +1853,7 @@ mod tests {
         draft.recompute();
 
         let fields = draft.to_bir_field_map();
-        assert_eq!(fields["frm2200Av2020:txtSched1_xa_others4_Check"], "true");
+        assert_eq!(fields["frm2200Av2020:txtSched1_xa_others4_Check"], "false");
         assert_eq!(fields["frm2200Av2020:txtSched1_xa_others4_Atc"], "997");
         assert_eq!(
             fields["frm2200Av2020:txtSched1_xa_others5_Desc"],

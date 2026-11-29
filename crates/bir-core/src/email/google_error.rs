@@ -45,13 +45,25 @@ pub(crate) fn failed_request(what: &str, status: impl std::fmt::Display, body: &
     }
 }
 
-/// The browser could not be opened for a Google sign-in. Only the kind of failure: the `open` crate's error text
-/// names the command it ran, and that command line holds the consent link.
-pub(crate) fn browser_not_opened(error: &std::io::Error) -> String {
-    format!(
-        "Could not open the browser for the Google sign-in ({:?})",
-        error.kind()
-    )
+/// What the person is told when the browser cannot be opened for a Google sign-in.
+pub const BROWSER_NOT_OPENED_MESSAGE: &str = "The browser did not open for the Google sign-in";
+
+/// The browser could not be opened for a Google sign-in. The underlying opener error can carry the command line,
+/// and that command line holds the consent link, so it is deliberately not part of this error.
+#[derive(Debug)]
+pub struct BrowserNotOpened;
+
+impl std::fmt::Display for BrowserNotOpened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(BROWSER_NOT_OPENED_MESSAGE)
+    }
+}
+
+impl std::error::Error for BrowserNotOpened {}
+
+/// The browser-open failure as its own error kind, with the opener's detail dropped before it can carry the consent link.
+pub(crate) fn browser_not_opened<E>(_: &E) -> anyhow::Error {
+    anyhow::Error::new(BrowserNotOpened)
 }
 
 #[cfg(test)]
@@ -111,17 +123,19 @@ mod tests {
     }
 
     #[test]
-    fn a_browser_failure_names_only_its_kind() {
+    fn a_browser_failure_is_its_own_kind_and_never_carries_the_link() {
         let link =
             "https://accounts.google.com/o/oauth2/v2/auth?client_id=x&code_challenge=c&state=s";
         let error = std::io::Error::other(format!("Launcher \"xdg-open\" \"{link}\" failed"));
-        let text = browser_not_opened(&error);
+        let error = browser_not_opened(&error);
+        let text = error.to_string();
+        assert_eq!(text, BROWSER_NOT_OPENED_MESSAGE);
+        assert!(error.downcast_ref::<BrowserNotOpened>().is_some());
         assert!(
             !text.contains("state=")
                 && !text.contains("code_challenge=")
                 && !text.contains("xdg-open"),
             "{text}"
         );
-        assert!(text.contains("Other"), "{text}");
     }
 }

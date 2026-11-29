@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "machine-data-plane",
+  "fingerprint": "fnv1a64:6c244e919a3c13fa",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "info",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 39,
+      "result": {
+        "app": "bir-shell",
+        "database": "test",
+        "mode": "desktop",
+        "profiles": []
+      }
+    },
+    {
+      "id": "profiles",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 33,
+      "result": []
+    }
+  ],
+  "elapsed_ms": 73
+}

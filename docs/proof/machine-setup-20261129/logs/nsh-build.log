@@ -1,0 +1,2 @@
+✓ built the Rust crate nsh-app-ebirforms (320ms, 1 warning: -v shows it)
+✓ built App.tsx into .nsh/out (1.2 MB js, 3.6 MB bytecode, 66 assets, 232ms)
