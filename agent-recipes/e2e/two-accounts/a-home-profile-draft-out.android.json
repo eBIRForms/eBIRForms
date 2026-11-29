@@ -63,23 +63,17 @@
   },
   {
    "id": "s10",
-   "op": "set_value",
-   "target": "new-tp-phone",
-   "value": "09171112222"
-  },
-  {
-   "id": "s11",
-   "op": "set_value",
-   "target": "new-tp-email",
-   "value": "alice-tp@example.com"
-  },
-  {
-   "id": "s12",
    "op": "system",
    "action": "keyboard_hide"
   },
   {
-   "id": "s13",
+   "id": "s11",
+   "op": "scroll",
+   "target": "auth-scroll",
+   "dy": -900
+  },
+  {
+   "id": "s12",
    "op": "press",
    "target": "new-tp-save",
    "screenshot": true
@@ -87,17 +81,17 @@
   {
    "op": "click",
    "target": "tab-home",
-   "id": "s14"
+   "id": "s13"
   },
   {
    "op": "wait_until",
    "target": "home-tp-$tin_root_a",
    "timeout_ms": 10000,
    "screenshot": true,
-   "id": "s15"
+   "id": "s14"
   },
   {
-   "id": "s16",
+   "id": "s15",
    "op": "wait_until",
    "target": "toast",
    "exists": false,
@@ -106,49 +100,49 @@
   {
    "op": "click",
    "target": "nb-new",
-   "id": "s17"
+   "id": "s16"
   },
   {
    "op": "wait_until",
    "target": "new-return-2551Q",
    "timeout_ms": 5000,
-   "id": "s18"
+   "id": "s17"
   },
   {
    "op": "click",
    "target": "new-return-2551Q",
-   "id": "s19"
+   "id": "s18"
   },
   {
    "op": "click",
    "target": "new-return-open",
-   "id": "s20"
+   "id": "s19"
   },
   {
    "op": "wait_until",
    "target": "form-page",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s21"
+   "id": "s20"
   },
   {
    "op": "click",
    "target": "nb-avatar",
-   "id": "s22"
+   "id": "s21"
   },
   {
    "op": "wait_until",
    "target": "nb-menu-settings",
    "timeout_ms": 5000,
-   "id": "s23"
+   "id": "s22"
   },
   {
    "op": "click",
    "target": "nb-menu-settings",
-   "id": "s24"
+   "id": "s23"
   },
   {
-   "id": "s25",
+   "id": "s24",
    "op": "click",
    "target": "settings-nav-account"
   },
@@ -156,30 +150,30 @@
    "op": "wait_until",
    "target": "settings-account-sign-out",
    "timeout_ms": 10000,
-   "id": "s26"
+   "id": "s25"
   },
   {
    "op": "click",
    "target": "settings-account-sign-out",
-   "id": "s27"
+   "id": "s26"
   },
   {
    "op": "wait_until",
    "target": "settings-sign-out-yes",
    "timeout_ms": 5000,
-   "id": "s28"
+   "id": "s27"
   },
   {
    "op": "click",
    "target": "settings-sign-out-yes",
-   "id": "s29"
+   "id": "s28"
   },
   {
    "op": "wait_until",
    "target": "gate-start",
    "timeout_ms": 20000,
    "screenshot": true,
-   "id": "s30"
+   "id": "s29"
   }
  ]
 }
