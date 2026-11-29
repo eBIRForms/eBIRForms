@@ -9,6 +9,7 @@ import importlib.util
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -46,19 +47,55 @@ class VersionTests(unittest.TestCase):
         self.assertFalse(E2E.version_at_least(None, "0.4.1"))
         self.assertFalse(E2E.version_at_least("main", "0.4.1"))
 
-    def test_installed_version_comes_from_the_override_then_cargo_then_the_lock(self):
-        self.assertEqual(E2E.installed_cli_version({"E2E_GPUI_AGENT_CLI_VERSION": "v0.4.1"}), "0.4.1")
+    def test_installed_version_comes_from_the_override_without_running_the_cli(self):
+        calls = []
 
-        class Listed:
-            stdout = "gpui-agent-cli v0.4.0:\n    gpui-agent\nripgrep v14.1.0:\n    rg\n"
+        def run(*args, **kwargs):
+            calls.append(args)
+            raise AssertionError("the override must answer first")
 
-        self.assertEqual(E2E.installed_cli_version({}, run=lambda *a, **k: Listed()), "0.4.0")
+        self.assertEqual(
+            E2E.installed_cli_version(
+                "missing-gpui-agent",
+                env={"E2E_GPUI_AGENT_CLI_VERSION": "v0.4.1"},
+                run=run,
+            ),
+            "0.4.1",
+        )
+        self.assertEqual(calls, [])
 
-        def no_cargo(*a, **k):
-            raise OSError("no cargo")
+    @unittest.skipUnless(os.name == "posix", "the stand-in CLI is a POSIX script")
+    def test_installed_version_comes_from_the_binary_not_cargos_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            fake = Path(folder) / "gpui-agent"
+            fake.write_text(
+                f"#!{sys.executable}\n"
+                "import sys\n"
+                "if sys.argv[1:] == ['--version']:\n"
+                "    print('gpui-agent-cli 0.5.0')\n",
+                encoding="utf-8",
+            )
+            fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+            calls = []
 
-        self.assertEqual(E2E.installed_cli_version({}, run=no_cargo), E2E.pinned_gpui_agent_version())
-        self.assertRegex(E2E.pinned_gpui_agent_version() or "", r"^\d+\.\d+\.\d+$")
+            def run(args, **kwargs):
+                calls.append(args)
+                if args[:3] == ["cargo", "install", "--list"]:
+                    class Listed:
+                        stdout = "gpui-agent-cli v0.4.1:\n    gpui-agent\n"
+                        returncode = 0
+                    return Listed()
+                return subprocess.run(args, **kwargs)
+
+            self.assertEqual(E2E.installed_cli_version(str(fake), env={}, run=run), "0.5.0")
+            self.assertEqual(calls, [[str(fake), "--version"]])
+
+    def test_a_missing_binary_is_unknown_and_refuses_needs_cli(self):
+        with tempfile.TemporaryDirectory() as folder:
+            missing = str(Path(folder) / "gpui-agent")
+            version = E2E.installed_cli_version(missing, env={})
+        self.assertEqual(version, "unknown")
+        self.assertFalse(E2E.version_at_least(version, "0.5.0"))
 
 
 class RecipeReadingTests(unittest.TestCase):
@@ -87,6 +124,22 @@ class RecipeReadingTests(unittest.TestCase):
         self.assertTrue(typed and all(s["key_delay_ms"] == 80 for s in typed))
         self.assertEqual(E2E.placeholders(ROOT / "agent-recipes" / "e2e" / "money-boxes-paced.json"),
                          {"prior", "amount", "amount_shown"})
+
+    def test_a_step_node_reference_is_no_param_and_keeps_its_step_in_the_same_slice(self):
+        # gpui-agent 0.5.0: `$<step>.node` names the node a scroll_until step matched; the runner neither asks for
+        # it as a param nor cuts a recipe between the step and its user.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "find.json"
+            path.write_text(json.dumps({"name": "find", "params": ["row"], "steps": [
+                {"id": "find", "op": "scroll_until", "target": "list", "pattern": "$row", "dy": 200},
+                {"id": "hold", "op": "long_press", "target": "${find}.node"},
+                {"id": "press", "op": "click", "target": "$find.node"},
+            ]}), encoding="utf-8")
+            self.assertEqual(E2E.placeholders(path), {"row"})
+            self.assertEqual(E2E.recipe_step_params(path), [{"row"}, set(), set()])
+            steps, ids = E2E.recipe_steps(path), E2E.step_ids(path)
+            self.assertEqual(E2E.needs_edges_cut(steps, ids, 1), [("find", "hold"), ("find", "press")])
+            self.assertEqual(E2E.needs_edges_cut(steps, ids, 2), [("find", "press")])
 
     def test_bind_keeps_a_doubled_dollar_literal(self):
         self.assertEqual(E2E.bind("$table-add", {"table": "fp-table-x"}), "fp-table-x-add")
@@ -293,6 +346,62 @@ class SuiteTests(unittest.TestCase):
                          "unique name", "does not exist"):
             self.assertIn(expected, problems)
 
+    def test_a_step_that_scrolled_without_may_scroll_fails(self):
+        # The plug scrolls an occluded press's target clear and retries (#28): a step written to fail when a layout
+        # moved its target under something could pass that way, so it fails unless the suite allows it.
+        phone = {"target": "android", "form_factor": "phone"}
+        receipt = {"ok": True, "steps": [
+            {"id": "s13", "ok": True, "result": {"changed": True}},
+            {"id": "s14", "ok": True, "result": {"scrolled": 1}},
+        ]}
+        scrolled, failure = E2E.scroll_check(receipt, {"name": "money-boxes"}, phone)
+        self.assertEqual(scrolled, {"s14": 1})
+        self.assertEqual(failure, ("s14", "this step scrolled 1 time(s) to reach its target; add 's14' to this suite "
+                                          "entry's \"may_scroll\" if that is intended"))
+
+    def test_a_step_allowed_to_scroll_passes_and_its_count_is_recorded(self):
+        phone = {"target": "android", "form_factor": "phone"}
+        receipt = {"ok": True, "steps": [{"id": "s14", "ok": True, "result": {"scrolled": 2}}]}
+        for may_scroll in (["s14"], {"phone": ["s14"]}, {"android": ["s14"]}):
+            with self.subTest(may_scroll=may_scroll):
+                scrolled, failure = E2E.scroll_check(receipt, {"may_scroll": may_scroll}, phone)
+                self.assertEqual((scrolled, failure), ({"s14": 2}, None))
+        # Allowed on a phone is not allowed on a desktop.
+        desktop = {"target": "macos", "form_factor": "desktop"}
+        self.assertIsNotNone(E2E.scroll_check(receipt, {"may_scroll": {"phone": ["s14"]}}, desktop)[1])
+
+    def test_a_step_refused_after_scrolling_records_its_scrolls(self):
+        # The plug answers only an error then ("occluded_by: 9 after 2 scroll(s) towards the middle"): the count is
+        # read from it, so a failed step's scrolls show in the report too.
+        context = {"target": "android", "form_factor": "phone"}
+        receipt = {"ok": False, "steps": [
+            {"id": "s5", "ok": False, "error": "occluded_by: cover after 2 scroll(s) towards the middle"},
+        ]}
+        self.assertEqual(E2E.scroll_check(receipt, {"may_scroll": ["s5"]}, context), ({"s5": 2}, None))
+        self.assertEqual(E2E.scroll_check(receipt, {}, context)[0], {"s5": 2})
+        refused = {"ok": False, "steps": [{"id": "s5", "ok": False, "error": "occluded_by: cover"}]}
+        self.assertEqual(E2E.scroll_check(refused, {}, context), ({}, None))
+
+    def test_a_step_that_did_not_scroll_is_untouched(self):
+        context = {"target": "linux", "form_factor": "desktop"}
+        for result in (None, {}, {"changed": True}, {"scrolled": 0}, {"scrolled": True}, "text"):
+            with self.subTest(result=result):
+                receipt = {"ok": True, "steps": [{"id": "s1", "ok": True, "result": result}]}
+                self.assertEqual(E2E.scroll_check(receipt, {}, context), ({}, None))
+        self.assertEqual(E2E.scroll_check(None, {}, context), ({}, None))
+
+    def test_may_scroll_names_steps_its_recipes_have(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "press.json", json.dumps({"name": "p", "steps": [
+                {"id": "s14", "op": "click", "target": "x"}]}))
+            good = suite_of(folder, [{"name": "p", "phone": "press.json", "may_scroll": {"phone": ["s14"]}}])
+            self.assertEqual(E2E.check_suite(good), [])
+            for may_scroll, expected in (({"phone": ["s99"]}, "may_scroll names 's99'"),
+                                         ({"phone": "s14"}, "may_scroll is a list of step ids"),
+                                         (True, "may_scroll is a list of step ids")):
+                suite = suite_of(folder, [{"name": "p", "phone": "press.json", "may_scroll": may_scroll}])
+                self.assertIn(expected, "\n".join(E2E.check_suite(suite)))
+
     def test_a_parameter_used_at_or_before_its_after_step_is_refused_by_check(self):
         cases = [
             ("click $table-add\nclick expose-table\nclick $table-delete\n", "s1"),
@@ -358,6 +467,20 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(E2E.plan_entry(split, {}, {**base, "target": target, "form_factor": factor,
                                                         "cli_version": "0.4.0"})[0], file, target)
         self.assertEqual(sorted(E2E.entry_files(own)), ["a.wants", "d.wants", "p.json"])
+
+    def test_android_420s_home_steps_are_gated_on_the_host_feature(self):
+        """The real android-420 suite: a host without system.background (every pinned host today) skips the
+        money-home recipe with a plain line instead of dying unsupported_op inside it."""
+        suite = E2E.load_suite(str(ROOT / "agent-recipes" / "e2e" / "android-420.json"))
+        entry = next(r for r in suite["recipes"] if r["name"] == "money-home")
+        base = {"features": [], "allow_send": False, "env": {}, "cli_version": "0.4.1"}
+        context = {**base, "target": "android", "form_factor": "phone"}
+        file, note, status = E2E.plan_entry(entry, suite, context)
+        self.assertEqual((file, status), (None, "needs"))
+        self.assertIn("system.background", note)
+        # A host listing the feature runs it.
+        file, note, status = E2E.plan_entry(entry, suite, {**context, "features": ["system.background"]})
+        self.assertEqual((file, status), ("android-420-money-home.json", None))
 
 
 class SnapshotTests(unittest.TestCase):

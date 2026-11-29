@@ -567,6 +567,44 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
     rows_annual_individual::mark_pools(form, code);
     // 1701 Part VIII item 6's hint from Part VII item 8 (P4-10).
     rows_annual_individual::mark_from(form, code);
+    extend_dynamic_schedule_rows(form, code);
+}
+
+/// 2200A's official runtime appends Others rows without a source cap. This
+/// version accepts twelve rows. The extracted schema knows only the three
+/// printed rows; row 13 stays visible only so a write there is refused with
+/// the cap sentence instead of silently doing nothing.
+fn extend_dynamic_schedule_rows(form: &mut Value, code: &str) {
+    if code != "2200A" {
+        return;
+    }
+    for item in form["parts"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .flat_map(|part| part["items"].as_array_mut().into_iter().flatten())
+    {
+        if item["keys"][0][0] != "frm2200Av2020:txtSched1_xa_others1_Atc" {
+            continue;
+        }
+        let first: Vec<String> = item["keys"][0]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        let keys = item["keys"].as_array_mut().unwrap();
+        for row in 4..=13 {
+            keys.push(Value::Array(
+                first
+                    .iter()
+                    .map(|key| Value::from(key.replace("others1_", &format!("others{row}_"))))
+                    .collect(),
+            ));
+        }
+        item["rows"] = Value::from(13);
+    }
 }
 
 /// What a number box holds, from the draft field it writes and its label:
@@ -3851,6 +3889,9 @@ fn lock_note_for(code: &str, key: &str, reason: &str) -> &'static str {
     if let Some(note) = rows_annual_corporate::live_lock_note(reason) {
         return note;
     }
+    if let Some(note) = bir_core::forms::agent::gated_rows::lock_note(code, key, reason) {
+        return note;
+    }
     match lock_note(reason) {
         NOTE_NOT_YET if assigned_to_open(code, key) => NOTE_ASSIGNED,
         note => note,
@@ -5512,6 +5553,14 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
             }
         }
     }
+    for clearance in bir_core::forms::agent::gated_rows::clearances(kind, &before, &draft) {
+        inline_clearances.insert(clearance.gate.clone());
+        for key in clearance.keys {
+            if relocks.contains_key(key) {
+                relock_notes.insert(key.to_string(), json!(clearance.text.clone()));
+            }
+        }
+    }
     remember_inline_clearances(clearance_report_id, &inline_clearances);
     put_sample_mark(&mut draft, sample.as_ref());
     put_amendment_mark(&mut draft, amendment);
@@ -5575,6 +5624,7 @@ pub(crate) fn page_gate_refusal(
     }
     if value.is_null()
         || value.as_str().is_some_and(agent::carry::is_blank_value)
+        || value.as_f64() == Some(0.0)
         || is_unticked(value)
     {
         return None;
@@ -5583,6 +5633,9 @@ pub(crate) fn page_gate_refusal(
         && key == bir_core::forms::agent::draft_locks::item16_2551q::KEY
         && let Some(reason) = bir_core::forms::agent::draft_locks::item16_2551q::lock_reason(draft)
     {
+        return Some(reason.to_string());
+    }
+    if let Some(reason) = bir_core::forms::agent::gated_rows::lock_reason(kind, draft, key) {
         return Some(reason.to_string());
     }
     if kind.form_code() == "1606"
@@ -5776,6 +5829,29 @@ fn apply_screen_edits_here(
             )
         });
     }
+    // When a batch touches a recompute-gated box, judge its controlling
+    // choices first rather than trusting the key order a page replay sent.
+    // Other writes keep their relative order: a gated entry can itself be
+    // the condition that opens a later ordinary box (1701MS item 20 follows
+    // the Schedule B1 amount), so moving every gated box to the end would
+    // invert that dependency. A closing choice still makes the gated write
+    // refuse, so no dormant value can slip through an atomic batch.
+    let recompute_gated: std::collections::BTreeSet<&str> =
+        bir_core::forms::agent::gated_rows::keys(kind)
+            .into_iter()
+            .collect();
+    if planned
+        .iter()
+        .any(|(key, _)| recompute_gated.contains(key.as_str()))
+    {
+        let def = kind.definition();
+        planned.sort_by_key(|(key, _)| {
+            usize::from(!matches!(
+                def.bindings.get(key).map(|bound| &bound.binding),
+                Some(bir_core::forms::agent::Binding::Choice { .. })
+            ))
+        });
+    }
     // The draft paths this batch's picks write — a member's pick, a group
     // box's option, a filer-type step. The value a choice box was sent, as
     // its binding spells it ("true"/"false"/an option value).
@@ -5920,6 +5996,21 @@ fn apply_screen_edits_here(
             && let Some(reason) = set_refusal(def, &key)
         {
             rejected.insert(key.clone(), Value::String(reason));
+            continue;
+        }
+        // A schedule/specification box whose own recompute clears its probe
+        // is shut with the official condition, judged after this batch's
+        // earlier answers. Blank writes stay clears.
+        if let Some(value) = sent.get(&key)
+            && !value.is_null()
+            && value
+                .as_str()
+                .is_none_or(|text| !agent::carry::is_blank_value(text))
+            && value.as_f64() != Some(0.0)
+            && !is_unticked(value)
+            && let Some(reason) = bir_core::forms::agent::gated_rows::lock_reason(kind, draft, &key)
+        {
+            rejected.insert(key.clone(), json!(reason));
             continue;
         }
         // 1701Q's spouse part while it is closed says what opens it, its
@@ -7419,6 +7510,7 @@ fn screen_form_amend(
             .ok_or_else(|| host_error(format!("no taxpayer profile with TIN {tin}")))?;
         let filed =
             load_draft(db, kind, &profile, year, period, false, exact).map_err(host_error)?;
+        let filed_id = filed["id"].clone();
         let status = agent::identity(kind, &filed).map_err(host_error)?.status;
         let updated_at = filed["updated_at"]
             .as_str()
@@ -7443,14 +7535,7 @@ fn screen_form_amend(
         let from_profile =
             load_draft(db, kind, &profile, year, period, true, None).map_err(host_error)?;
         let carried = carry_forward::open_fields(db, kind, &tin, &amended);
-        Ok((
-            amended,
-            from_profile,
-            status,
-            updated_at,
-            filed["id"].clone(),
-            carried,
-        ))
+        Ok((amended, from_profile, status, updated_at, filed_id, carried))
     })?;
     Ok(async move {
         let mut opened = on_large_stack(move || {
@@ -7621,18 +7706,12 @@ fn screen_form_print(arguments: &HostArguments) -> HostResult {
     let year = identity.taxable_year;
     with_database(|db| {
         let (fields, receipt) = print_map(db, kind, &draft)?;
-        let profile = db
-            .get_profile_by_tin(&identity.tin)
-            .ok()
-            .flatten()
-            .map(|p| p.full_name.clone());
         crate::bir_module::open_print_preview(
             slug,
             kind.form_code(),
             year,
             &fields,
             receipt.as_ref(),
-            profile,
         )
     })
 }
@@ -7707,18 +7786,12 @@ fn screen_form_print_sample(arguments: &HostArguments) -> HostResult {
     let identity = agent::identity(kind, &draft).map_err(host_error)?;
     with_database(|db| {
         let (fields, receipt) = page_print_map(db, kind, &draft, sample.as_ref())?;
-        let profile = db
-            .get_profile_by_tin(&identity.tin)
-            .ok()
-            .flatten()
-            .map(|p| p.full_name.clone());
         crate::bir_module::open_print_preview(
             slug,
             kind.form_code(),
             identity.taxable_year,
             &fields,
             receipt.as_ref(),
-            profile,
         )
     })
 }
@@ -8293,6 +8366,9 @@ mod tests {
     // Every form's RDO box offers the RDO catalog, never 1601C's leftover
     // "000" option script; "000" is no RDO.
     mod rdo_lists;
+    // Gated schedule/specification boxes across the annual, creditable and
+    // percentage returns.
+    mod gated_rows;
     // Inline clearings shown by a fill are acknowledged by its save.
     mod inline_clearances;
 
@@ -11029,8 +11105,8 @@ mod tests {
         assert_eq!(codes(&refused["draft"]), ["VB010", "VS010"]);
     }
 
-    /// N04: 1601C Schedule I is one table of its three printed rows, and
-    /// Previous Month/s (which the probe left unbound) saves.
+    /// N04: 1601C Schedule I shows the three printed rows plus this version's
+    /// runtime rows through 12; row 13 remains only to carry the cap refusal.
     #[test]
     fn rows_1601c_schedule_i_table_saves() {
         setup();
@@ -11045,7 +11121,7 @@ mod tests {
             .iter()
             .find(|it| it["keys"][0][0] == "frm1601c:sched1:txtMonthYear0")
             .expect("Schedule I table");
-        assert_eq!(table["rows"], 3);
+        assert_eq!(table["rows"], 13);
         assert_eq!(table["cols"][0]["l"], "1 Previous Month/s (MM/YYYY)");
         assert_eq!(table["cols"][4]["t"], "money");
         assert!(table["cols"][6].get("c").is_some());
@@ -11105,12 +11181,210 @@ mod tests {
         );
         assert_eq!(blank["draft"]["schedule_1"].as_array().unwrap().len(), 1);
 
-        save("1601C", &filled["draft"]);
+        let fourth = fill(
+            "1601C",
+            &blank["draft"],
+            json!({
+                "frm1601c:sched1:txtMonthYear3": "07/2026",
+                "frm1601c:sched1:txtDatePaid3": "08/10/2026",
+                "frm1601c:sched1:txtTaxPaid3": "2000",
+                "frm1601c:sched1:txtShouldTaxDue3": "2500",
+            }),
+        );
+        assert_eq!(fourth["rejected"], json!({}));
+        assert_eq!(
+            fourth["draft"]["schedule_1"][3]["previous_month"],
+            "07/2026"
+        );
+
+        let capped = fill(
+            "1601C",
+            &fourth["draft"],
+            json!({"frm1601c:sched1:txtMonthYear12": "09/2026"}),
+        );
+        assert_eq!(
+            capped["rejected"]["frm1601c:sched1:txtMonthYear12"],
+            "This schedule takes up to 12 rows in this version."
+        );
+        let huge = fill(
+            "1601C",
+            &fourth["draft"],
+            json!({"frm1601c:sched1:txtMonthYear999999999": "09/2026"}),
+        );
+        assert_eq!(
+            huge["rejected"]["frm1601c:sched1:txtMonthYear999999999"],
+            "This schedule takes up to 12 rows in this version."
+        );
+
+        save("1601C", &fourth["draft"]);
         let reopened = open("1601C", 7);
         assert_eq!(
             reopened["values"]["frm1601c:sched1:txtMonthYear0"],
             "05/2026"
         );
+        assert_eq!(
+            reopened["values"]["frm1601c:sched1:txtMonthYear3"],
+            "07/2026"
+        );
+    }
+
+    #[test]
+    fn month_year_1601c_cap_is_enforced_before_resize() {
+        setup();
+        let mut draft = open("1601C", 7)["draft"].clone();
+        let error = super::catalogs::fill_1601c_month_year(&mut draft, 1000, &json!("09/2026"))
+            .expect_err("the direct fill refuses out-of-cap rows before resizing");
+        assert_eq!(error, "This schedule takes up to 12 rows in this version.");
+        assert!(draft["schedule_1"].as_array().unwrap().len() < 1001);
+    }
+
+    /// The assistant writes the same runtime rows the page exposes, and the
+    /// computed field map carries them to the upload writers.
+    #[test]
+    fn dynamic_schedule_rows_are_assistant_writable() {
+        use bir_core::forms::agent::{self, AgentFormKind};
+        setup();
+
+        let kind = AgentFormKind::from_code("1601C").unwrap();
+        let mut draft = open("1601C", 7)["draft"].clone();
+        for (row, month) in [(3, "04/2026"), (4, "03/2026")] {
+            agent::fill(
+                kind,
+                &mut draft,
+                &format!("frm1601c:sched1:txtMonthYear{row}"),
+                &json!(month),
+                None,
+            )
+            .unwrap();
+            agent::fill(
+                kind,
+                &mut draft,
+                &format!("frm1601c:sched1:txtTaxPaid{row}"),
+                &json!("100.00"),
+                None,
+            )
+            .unwrap();
+        }
+        agent::compute(kind, &mut draft).unwrap();
+        let map = agent::field_map(kind, &draft).unwrap();
+        assert_eq!(map["frm1601c:sched1:txtMonthYear3"], "04/2026");
+        assert_eq!(map["frm1601c:sched1:txtMonthYear4"], "03/2026");
+
+        let kind = AgentFormKind::from_code("2200A").unwrap();
+        let mut draft = open("2200A", 1)["draft"].clone();
+        for row in 1..=5 {
+            for (column, value) in [
+                ("Atc", "997"),
+                ("Desc", "ASSISTANT PRODUCT"),
+                ("Bracket", "PER LITER"),
+                ("Rate", "10"),
+                ("Taxable", "440.00"),
+                ("Due", "44.00"),
+            ] {
+                agent::fill(
+                    kind,
+                    &mut draft,
+                    &format!("frm2200Av2020:txtSched1_xa_others{row}_{column}"),
+                    &json!(value),
+                    None,
+                )
+                .unwrap();
+            }
+        }
+        agent::compute(kind, &mut draft).unwrap();
+        let map = agent::field_map(kind, &draft).unwrap();
+        assert_eq!(
+            map["frm2200Av2020:txtSched1_xa_others4_Desc"],
+            "ASSISTANT PRODUCT"
+        );
+        assert_eq!(map["frm2200Av2020:txtSched1_xa_others5_Due"], "44.00");
+
+        let mut sparse = open("2200A", 1)["draft"].clone();
+        let error = agent::fill(
+            kind,
+            &mut sparse,
+            "frm2200Av2020:txtSched1_xa_others4_Atc",
+            &json!("997"),
+            None,
+        )
+        .expect_err("a new Others row needs the earlier rows complete");
+        assert_eq!(error, "ATC is required in row #1");
+
+        let mut partial = sparse.clone();
+        for (column, value, sentence) in [
+            ("Atc", "997", "Description is required in row #1"),
+            (
+                "Desc",
+                "X",
+                "Tax Bracket/Unit of Measure is required in row #1",
+            ),
+            (
+                "Bracket",
+                "PER LITER",
+                "Applicable Tax Rate is required in row #1",
+            ),
+        ] {
+            agent::fill(
+                kind,
+                &mut partial,
+                &format!("frm2200Av2020:txtSched1_xa_others1_{column}"),
+                &json!(value),
+                None,
+            )
+            .unwrap();
+            let error = agent::fill(
+                kind,
+                &mut partial,
+                "frm2200Av2020:txtSched1_xa_others4_Atc",
+                &json!("997"),
+                None,
+            )
+            .expect_err("row four still needs row one complete");
+            assert_eq!(error, sentence);
+        }
+
+        let mut invalid = open("2200A", 1)["draft"].clone();
+        invalid["others"] = json!([{"atc_digits":"99"}]);
+        assert_eq!(
+            agent::dynamic_schedule_write_refusal(
+                kind,
+                &invalid,
+                "frm2200Av2020:txtSched1_xa_others4_Atc",
+                &json!("997"),
+            ),
+            Some("Please supply valid ATC Code for row #1".to_string())
+        );
+
+        let mut row_two_positive = open("2200A", 1)["draft"].clone();
+        agent::fill(
+            kind,
+            &mut row_two_positive,
+            "frm2200Av2020:txtSched1_xa_others2_Desc",
+            &json!("ROW TWO"),
+            None,
+        )
+        .expect("a printed row stays writable while row one is incomplete");
+
+        let mut existing_row_four = row_two_positive.clone();
+        existing_row_four["others"] = json!([{}, {}, {}, {"description":"LEGACY ROW"}]);
+        agent::fill(
+            kind,
+            &mut existing_row_four,
+            "frm2200Av2020:txtSched1_xa_others4_Bracket",
+            &json!("PER LITER"),
+            None,
+        )
+        .expect("an already-started runtime row stays editable");
+
+        let error = agent::fill(
+            kind,
+            &mut sparse,
+            "frm2200Av2020:txtSched1_xa_others13_Atc",
+            &json!("997"),
+            None,
+        )
+        .expect_err("row thirteen is past this version's cap");
+        assert_eq!(error, "This schedule takes up to 12 rows in this version.");
     }
 
     /// N04: 2200P rows added past the 27 official ones save. The page
@@ -16834,7 +17108,19 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("{code} previews as a sample: {error}"));
             let path = path["path"].as_str().expect("a preview path");
-            assert!(std::path::Path::new(path).exists(), "{code}: {path}");
+            assert!(
+                !std::path::Path::new(path).exists(),
+                "{code}: the filled preview is deleted once read: {path}"
+            );
+            assert_eq!(
+                std::path::Path::new(path).parent(),
+                Some(
+                    bir_core::platform::data_dir()
+                        .join(bir_core::rooms::PREVIEWS_DIR)
+                        .as_path()
+                ),
+                "{code}: the preview is in the app's previews folder: {path}"
+            );
             assert_eq!(
                 stored(),
                 before,
@@ -17812,10 +18098,22 @@ mod tests {
                 }
             }
         }
+        let recompute_gated: std::collections::BTreeSet<&str> = AgentFormKind::from_code(code)
+            .map(|kind| bir_core::forms::agent::gated_rows::keys(kind))
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
         for (key, t, draws) in boxes {
             let Some(why) = locked(&key) else {
                 continue;
             };
+            // This pull request's recompute gates intentionally shut a blank
+            // box with the official opening condition; their own tests cover
+            // refusal, clearing and the note. They are not the legacy silent
+            // blanks this regression list pins.
+            if recompute_gated.contains(key.as_str()) {
+                continue;
+            }
             if t == "hidden" || reason(&key, draws) {
                 continue;
             }
@@ -18463,9 +18761,9 @@ mod tests {
     /// for 1701MS (PR 7): item 16B's From and To are bound now and refused
     /// with the spouse gate's words until the return is joint.
     const DATE_BOXES_LOCKED_FOR_OTHER_REASONS: &[&str] = &[
-        "1701MS frm1701MS:txtTaxpayerNo16a1: cleared to \"\"",
-        "1701MS frm1701MS:txtTaxpayerNo16a: cleared to \"\"",
-        "1707 frm1707:txtPg2P4Sch1I8DateCollection: cleared to \"\"",
+        "1701MS frm1701MS:txtTaxpayerNo16a1: Item 12 column A is Exempt or Special/Preferential Rate.",
+        "1701MS frm1701MS:txtTaxpayerNo16a: Item 12 column A is Exempt or Special/Preferential Rate.",
+        "1707 frm1707:txtPg2P4Sch1I8DateCollection: Item 9 transaction is Installment Sale.",
         // PR 8: 1707A's printed row 4 says the form computes it (from the
         // continuation rows), with what it waits for.
         "1707A frm1707Av2021:txtS1C1DateOfTransactionI4: computed by BIR's own formulas",
@@ -20362,7 +20660,9 @@ mod tests {
                 // computed current-year row (40).
                 ("1701", 130),
                 ("1701A", 17),
-                ("1701MS", 52),
+                // Plus 1 fewer at this head: Part V Item 6 column A is a
+                // true lock while shut, not merely a faded probe-cleared box.
+                ("1701MS", 51),
                 // 8 for 1706 (PR 9): items 8 and 9, item 11's list,
                 // Schedule 2's specification and item 18's two boxes.
                 ("1706", 8),

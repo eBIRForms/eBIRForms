@@ -20,7 +20,9 @@
 // its rows' last measured height as an empty box, and its list is made again as it comes near.
 // The pill names the part at the top of the viewport: the scroll offset against the part cards' laid-out tops.
 import type { Accessor, ListRef, ScrollRef, ViewRef } from "nsh";
-import { cleanup, computed, effect, keymap, List, Scroll, signal, untracked, View, windowSize } from "nsh";
+import { cleanup, computed, effect, keymap, List, openUrl, Scroll, signal, untracked, View, windowSize } from "nsh";
+import { markAccountSiteOpened } from "../taxpayer/tins";
+import type { SendState } from "../../bir";
 import { BREAK, SIZE } from "../../theme/tokens";
 import {
   AppButton,
@@ -95,6 +97,15 @@ function kitIcon(name: string | undefined): IconName | undefined {
   return name && name in ICONS ? (name as IconName) : undefined;
 }
 
+function sameSend(a: SendState | null, b: SendState | null): boolean {
+  if (!a || !b) return a === b;
+  return a.stage === b.stage && a.line === b.line && a.code === b.code && a.next_try_at === b.next_try_at && a.can_resolve === b.can_resolve;
+}
+
+function sendKey(send: SendState | null | undefined): string {
+  return send ? [send.stage, send.line, send.code, send.next_try_at, send.can_resolve].join("\u001f") : "none";
+}
+
 export function FormPage(props: FormPageProps) {
   const hooks: SessionHooks = {
     toast: (message, o) => {
@@ -118,13 +129,19 @@ export function FormPage(props: FormPageProps) {
   void s.open().then(() => s.notesDrawn());
   cleanup(() => s.dispose());
 
-  // The submission worker sends a Queued return and tells nobody. The frame reads its lists again (its Queued watch and polls, and a queue
-  // action at once and after 1, 3 and 10 s), so while this page says Queued it looks at what the lists hold: once they no longer list this
-  // return as Queued, the session reads it again (the page stays drawn) and shows what is stored. The lists are read only while the page says
-  // Queued, nothing here asks the host itself or runs a timer, and the effect ends with the page. A page the lists keep disagreeing with
-  // reads once: `behind` is a boolean, so only its change moves the effect, not each look of the frame at the lists.
+  // The submission worker sends or reschedules a Queued return and tells nobody. The frame reads its lists again (its Queued watch and polls,
+  // and a queue action at once and after 1, 3 and 10 s), so while this page says Queued it looks at what the lists hold: once they no longer
+  // list this return as Queued, or their send state is not the one this page drew, the session reads it again (the page stays drawn) and shows
+  // what is stored. The lists are read only while the page says Queued, nothing here asks the host itself or runs a timer, and the effect ends
+  // with the page. A page the lists keep disagreeing with reads once: the row/session pair is the effect's value, so only a changed
+  // disagreement reads again, not each look, and a jump past a middle state still reads again.
   const shownQueued = computed(() => s.queuedShown());
-  const behind = computed(() => shownQueued() && !store.returns("filed").some((r) => r.status === "Queued" && s.isReturn(r.id)));
+  const behind = computed(() => {
+    if (!shownQueued()) return "";
+    const row = store.returns("filed").find((r) => s.isReturn(r.id));
+    if (row && row.status === "Queued" && sameSend(row.send, s.queuedSend())) return "";
+    return `${row?.status ?? "missing"}|${sendKey(row?.send)}>${sendKey(s.queuedSend())}`;
+  });
   effect(() => {
     if (behind()) untracked(() => s.refreshQueued());
   });
@@ -415,7 +432,7 @@ function Header(props: { s: FormSession; narrow: Accessor<boolean> }) {
               }
               onPress={() => s.check()}
             />
-            <AppButton testID="fp-queue" size="sm" icon="send" label="Queue" variant={formUi.reviewing() ? "primary" : undefined} disabled={h().loading} onPress={() => s.queue()} />
+            <AppButton testID="fp-queue" size="sm" icon="send" label="Queue" variant={formUi.reviewing() ? "primary" : undefined} disabled={h().loading || s.queueBusy()} onPress={() => s.queue()} />
           </If>
           <If when={h().status === "Queued" && !h().sample && !h().canResolve && !h().checkingSend}>
             <AppButton testID="fp-cancel-queue" size="sm" label="Cancel queue" onPress={() => s.cancelQueue()} />
@@ -482,6 +499,9 @@ function Notes(props: { s: FormSession }) {
       </If>
       <If when={h().submittedLine}>
         <Text testID="fp-send-line" variant="meta" tone="fg2">{h().submittedLine}</Text>
+      </If>
+      <If when={h().queueDropNote}>
+        <Text testID="fp-queue-drop" variant="meta" tone="fg2">{h().queueDropNote}</Text>
       </If>
       <If when={h().canResolve}>
         <View class="flex-row flex-wrap items-center gap-2">
@@ -923,6 +943,10 @@ function Dialogs(props: { s: FormSession }) {
     const v = o();
     return v?.kind === "queue-confirm" ? v.warns : [];
   };
+  const blocked = () => {
+    const v = o();
+    return v?.kind === "tin-blocked" ? v.row : null;
+  };
   const resolving = () => {
     const v = o();
     return v?.kind === "resolve-confirm" ? v : null;
@@ -997,6 +1021,64 @@ function Dialogs(props: { s: FormSession }) {
           )}
         </If>
       </Dialog>
+      <Dialog testID="tin-queue-blocked" width={420} open={kind("tin-blocked") && !phone()} onOpenChange={(open) => !open && s.dismissTinBlocked()}>
+        <If when={blocked()}>
+          {(row) => (
+            <View class="gap-3 p-5">
+              <Text variant="title">{row().state === "pending" ? "This TIN is waiting to be verified" : row().state === "fix" ? "This TIN needs a step on your account" : "This TIN is not activated"}</Text>
+              <If when={row().message}>
+                <Text testID="tin-blocked-message" variant="control">{row().message}</Text>
+              </If>
+              <If when={row().test_only}>
+                <Text variant="meta" tone="fg2">A test TIN sends nothing to the BIR.</Text>
+              </If>
+              <If when={row().state === "fix" && row().action_url}>
+                <AppButton
+                  testID="tin-blocked-action"
+                  variant="primary"
+                  block
+                  label="Fix on your account"
+                  onPress={() => {
+                    // The list is asked fresh when the app becomes active on the filer's return, not at open.
+                    markAccountSiteOpened();
+                    void openUrl(row().action_url!);
+                  }}
+                />
+              </If>
+              <AppButton testID="tin-blocked-close" block label="Close" onPress={() => s.dismissTinBlocked()} />
+            </View>
+          )}
+        </If>
+      </Dialog>
+      <Sheet testID="tin-queue-blocked-sheet" open={kind("tin-blocked") && phone()} onOpenChange={(open) => !open && s.dismissTinBlocked()}>
+        <If when={blocked()}>
+          {(row) => (
+            <View class="gap-3">
+              <Text variant="title">{row().state === "pending" ? "This TIN is waiting to be verified" : row().state === "fix" ? "This TIN needs a step on your account" : "This TIN is not activated"}</Text>
+              <If when={row().message}>
+                <Text testID="tin-blocked-message" variant="control">{row().message}</Text>
+              </If>
+              <If when={row().test_only}>
+                <Text variant="meta" tone="fg2">A test TIN sends nothing to the BIR.</Text>
+              </If>
+              <If when={row().state === "fix" && row().action_url}>
+                <AppButton
+                  testID="tin-blocked-action"
+                  variant="primary"
+                  block
+                  label="Fix on your account"
+                  onPress={() => {
+                    // The list is asked fresh when the app becomes active on the filer's return, not at open.
+                    markAccountSiteOpened();
+                    void openUrl(row().action_url!);
+                  }}
+                />
+              </If>
+              <AppButton testID="tin-blocked-close" block label="Close" onPress={() => s.dismissTinBlocked()} />
+            </View>
+          )}
+        </If>
+      </Sheet>
       <Dialog testID="queue-confirm" width={420} open={kind("queue-confirm")} onOpenChange={(open) => !open && s.cancelQueueConfirm()}>
         <View class="gap-3 p-5">
           <Text variant="title">Queue this return?</Text>

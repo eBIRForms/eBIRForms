@@ -285,7 +285,7 @@ async fn run_queue_tick_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
                 crate::db::AlertAction::None,
             );
         }
-        crate::notification::send_notification(TITLE, BODY);
+        crate::notification::notify(crate::notification::NotificationKind::Heartbeat);
     }
 
     if global_cron_enabled {
@@ -387,9 +387,16 @@ async fn process_google_calendar_sync(db: Arc<Mutex<Database>>, stop: &CronStop)
         match result {
             Ok(report) => info!(
                 "Google Calendar sync for {}: {} inserted, {} updated, {} deleted",
-                tin, report.inserted, report.updated, report.deleted
+                crate::logging::tin_for_log(tin),
+                report.inserted,
+                report.updated,
+                report.deleted
             ),
-            Err(error) => warn!("Google Calendar sync failed for {}: {}", tin, error),
+            Err(error) => warn!(
+                "Google Calendar sync failed for {}: {}",
+                crate::logging::tin_for_log(tin),
+                error
+            ),
         }
     }
     let all_succeeded = results.iter().all(|(_, result)| result.is_ok());
@@ -890,7 +897,7 @@ async fn process_queued_1601c_with_transport<T: SubmissionTransport>(
     info!(
         "Cron: Attempting to submit queued 1601C {} for {}",
         draft.period_code(),
-        draft.tin
+        crate::logging::tin_for_log(&draft.tin)
     );
     let filename = draft.default_submission_filename();
     let xml_payload = match draft.try_to_bir_xml_payload() {
@@ -1265,7 +1272,7 @@ async fn process_queued_queueable<F: QueueableForm, T: SubmissionTransport>(
         "Cron: Attempting to submit queued {} {} for {}",
         F::FORM_CODE,
         draft.period_code(),
-        draft.tin()
+        crate::logging::tin_for_log(draft.tin())
     );
     let filename = draft.submission_filename();
     let payload = match draft.official_payload() {
@@ -1460,24 +1467,26 @@ fn finish_sent_queueable<F: QueueableForm>(
         info!(
             "Cron: dry run: simulated submission of queued {} {} (nothing sent to BIR)",
             F::FORM_CODE,
-            filename
+            crate::logging::submission_filename_for_log(filename.as_str())
         );
     } else {
         info!(
             "Cron: Successfully submitted queued {} {}",
             F::FORM_CODE,
-            filename
+            crate::logging::submission_filename_for_log(filename.as_str())
         );
     }
     let period_label = queueable_period_label(&draft);
-    let (notice_title, notice_body) = submission_notice(
+    let (notice_title, notice_body) = submission_alert_text(
         profile,
         F::FORM_CODE,
         &period_label,
         &chrono::Local::now(),
         skip_email_poll,
     );
-    crate::notification::send_notification(&notice_title, &notice_body);
+    crate::notification::notify(crate::notification::NotificationKind::ReturnSent {
+        dry_run: skip_email_poll,
+    });
     let submitted_file = filename.clone();
     // Keep the exact bytes that were encrypted for PUT, so an
     // amendment can later snapshot what BIR received.
@@ -1763,7 +1772,7 @@ async fn process_queued_2551q_with_transport<T: SubmissionTransport>(
     info!(
         "Cron: Attempting to submit queued form {} for {}",
         draft.period_code(),
-        current_profile.tin.full()
+        crate::logging::tin_for_log(&current_profile.tin.full())
     );
 
     let filename = draft.default_submission_filename();
@@ -1974,20 +1983,25 @@ fn finish_sent_2551q(
     if skip_email_poll {
         info!(
             "Cron: dry run: simulated submission of queued form {} (nothing sent to BIR)",
-            filename
+            crate::logging::submission_filename_for_log(filename.as_str())
         );
     } else {
-        info!("Cron: Successfully submitted queued form {}", filename);
+        info!(
+            "Cron: Successfully submitted queued form {}",
+            crate::logging::submission_filename_for_log(filename.as_str())
+        );
     }
     let period_label = quarterly_period_label(draft.taxable_year, draft.quarter);
-    let (notice_title, notice_body) = submission_notice(
+    let (notice_title, notice_body) = submission_alert_text(
         current_profile,
         "2551Q",
         &period_label,
         &chrono::Local::now(),
         skip_email_poll,
     );
-    crate::notification::send_notification(&notice_title, &notice_body);
+    crate::notification::notify(crate::notification::NotificationKind::ReturnSent {
+        dry_run: skip_email_poll,
+    });
     // Keep the exact bytes that were encrypted for PUT.
     if let Some(xml_payload) = xml_payload {
         draft.submitted_payload = Some(xml_payload);
@@ -2291,13 +2305,36 @@ pub const TEST_SENT_LINE: &str = "Test send. Nothing reached the BIR.";
 /// The first words of a test send's notice title.
 const TEST_SEND_TITLE: &str = "Test send";
 
-/// Desktop banner for a successful PUT: who, which return, when — not the
-/// IAF filename, which says none of that at a glance. Returns `(title, body)`.
-/// A `dry_run` send reached nobody: its title leads with "Test send", so a
-/// phone banner that cuts a long registered name off still shows it, and its
-/// body's first line is [`TEST_SENT_LINE`]. It never says the return was
-/// submitted, sent or filed.
+/// The generic desktop banner for a successful PUT. It deliberately knows
+/// nothing about the taxpayer, TIN, form, period or mailbox: those details are
+/// only in the in-app Notifications page. The arguments stay in the signature
+/// of this long-standing helper so every caller is forced to reconsider which
+/// text it needs; production callers use [`submission_alert_text`] for the
+/// detailed page and `notification::notify` for the OS banner.
 pub fn submission_notice<Tz: chrono::TimeZone>(
+    profile: &TaxpayerProfile,
+    form_code: &str,
+    period_label: &str,
+    sent_at: &chrono::DateTime<Tz>,
+    dry_run: bool,
+) -> (String, String)
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let _ = (profile, form_code, period_label, sent_at);
+    let (title, body) =
+        crate::notification::banner_text(crate::notification::NotificationKind::ReturnSent {
+            dry_run,
+        });
+    (title.to_string(), body.to_string())
+}
+
+/// The detailed submission text kept on the in-app Notifications page: who,
+/// which return, when — not the IAF filename, which says none of that at a
+/// glance. Returns `(title, body)`. A `dry_run` send reached nobody: its title
+/// leads with "Test send" and its body's first line is [`TEST_SENT_LINE`]. It
+/// never says the return was submitted, sent or filed.
+pub(crate) fn submission_alert_text<Tz: chrono::TimeZone>(
     profile: &TaxpayerProfile,
     form_code: &str,
     period_label: &str,
@@ -2330,11 +2367,38 @@ where
     )
 }
 
-/// Banner for a BIR receipt confirmation. The date and time are **BIR's**
-/// (from the confirmation email), not when the poll found the mail.
-/// `received_at` is that date and time as one string, e.g.
-/// `12 September 2026, 11:43 AM`.
+/// The generic desktop banner for a BIR receipt confirmation. It carries no
+/// taxpayer detail; [`confirmation_alert_text`] is the detailed text kept on
+/// the in-app Notifications page.
 pub fn confirmation_notice(
+    taxpayer_name: &str,
+    tin_formatted: &str,
+    form_code: &str,
+    period_label: &str,
+    bir_filename: &str,
+    received_at: &str,
+    mailbox: &str,
+) -> (String, String) {
+    let _ = (
+        taxpayer_name,
+        tin_formatted,
+        form_code,
+        period_label,
+        bir_filename,
+        received_at,
+        mailbox,
+    );
+    let (title, body) = crate::notification::banner_text(
+        crate::notification::NotificationKind::ConfirmationArrived,
+    );
+    (title.to_string(), body.to_string())
+}
+
+/// The detailed confirmation text kept on the in-app Notifications page. The
+/// date and time are **BIR's** (from the confirmation email), not when the
+/// poll found the mail. `received_at` is that date and time as one string,
+/// e.g. `12 September 2026, 11:43 AM`.
+pub(crate) fn confirmation_alert_text(
     taxpayer_name: &str,
     tin_formatted: &str,
     form_code: &str,
@@ -2464,6 +2528,53 @@ pub fn schedule_email_poll(
     }
 }
 
+/// Queue the confirmation poll again for every return on `inbox` that still waits for the BIR's email. Polls are
+/// scheduled only when a send finishes, so once the inbox's way in changes (an app password saved, tracking switched
+/// on, a connection verified) nothing else would bring back a poll that ended, for example the one a Google grant this
+/// build cannot renew archived. [`schedule_email_poll`] keeps one job per return and skips an inbox whose tracking is
+/// off. Returns how many returns were looked at.
+/// Reconnect: a new Google grant for `inbox` is saved for the profiles on it, and the returns still waiting for the
+/// BIR's email are polled again through it (as after Verify).
+pub fn persist_google_grant_and_resume_polls(
+    db_guard: &Database,
+    inbox: &str,
+    access_token: &str,
+    refresh_token: &str,
+    source_tin: Option<&str>,
+) -> Result<crate::db::InboxOAuthPersistResult, crate::db::DbError> {
+    let saved =
+        db_guard.persist_google_oauth_for_inbox(inbox, access_token, refresh_token, source_tin)?;
+    reschedule_email_polls_for_inbox(db_guard, inbox);
+    Ok(saved)
+}
+
+pub fn reschedule_email_polls_for_inbox(db_guard: &Database, inbox: &str) -> usize {
+    let mut seen = 0;
+    let profiles = db_guard.list_profiles().unwrap_or_default();
+    for profile in profiles
+        .iter()
+        .filter(|profile| crate::profile::inbox_emails_match(profile.inbox_email(), inbox))
+    {
+        let tin = profile.tin.full();
+        for draft in db_guard
+            .returns_awaiting_bir_email(&tin, chrono::Utc::now())
+            .unwrap_or_default()
+        {
+            seen += 1;
+            schedule_email_poll(
+                profile,
+                form_code_from_form_type(&draft.form_code),
+                &draft.tin,
+                draft.taxable_year,
+                draft.month,
+                draft.quarter,
+                db_guard,
+            );
+        }
+    }
+    seen
+}
+
 /// The words kept on a return whose send ended with an unknown outcome, before the transport's own reason.
 pub const OUTCOME_UNKNOWN: &str = "The BIR may have received this return. Check for the BIR's confirmation email before sending it again.";
 
@@ -2485,20 +2596,25 @@ fn finish_sent_1601c(
     if skip_email_poll {
         info!(
             "Cron: dry run: simulated submission of queued 1601C {} (nothing sent to BIR)",
-            filename
+            crate::logging::submission_filename_for_log(filename.as_str())
         );
     } else {
-        info!("Cron: Successfully submitted queued 1601C {}", filename);
+        info!(
+            "Cron: Successfully submitted queued 1601C {}",
+            crate::logging::submission_filename_for_log(filename.as_str())
+        );
     }
     let period_label = monthly_period_label(draft.taxable_year, draft.month);
-    let (notice_title, notice_body) = submission_notice(
+    let (notice_title, notice_body) = submission_alert_text(
         profile,
         "1601C",
         &period_label,
         &chrono::Local::now(),
         skip_email_poll,
     );
-    crate::notification::send_notification(&notice_title, &notice_body);
+    crate::notification::notify(crate::notification::NotificationKind::ReturnSent {
+        dry_run: skip_email_poll,
+    });
     let submitted_file = filename.clone();
     // Keep the exact bytes that were encrypted for PUT, so an
     // amendment can later snapshot what BIR received.
@@ -2627,20 +2743,22 @@ fn release_unaccepted(
     settle: impl FnOnce(&Database, String, NoReceipt) -> Result<bool, crate::db::DbError>,
 ) {
     let how = error.no_receipt();
+    let error_text = error.to_string();
+    let error_for_log = crate::logging::redact_external_text_for_log(&error_text);
     let note = match how {
         NoReceipt::Unknown => {
             warn!(
                 category = error.category(),
                 "Cron: {form_code} {period} PUT ended after the network claim; outcome is unknown and the return is not sent again"
             );
-            format!("{OUTCOME_UNKNOWN} ({error})")
+            format!("{OUTCOME_UNKNOWN} ({error_text})")
         }
         _ => {
             warn!(
                 category = error.category(),
-                "Cron: {form_code} {period} was not sent: {error}"
+                "Cron: {form_code} {period} was not sent: {error_for_log}"
             );
-            error.to_string()
+            error_text
         }
     };
     if let Ok(db_guard) = lock_timing::lock(db) {
@@ -2929,6 +3047,11 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
                         warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
                         success = false;
                         job.output_log = Some(log);
+                        // A failure that leaves nothing pending (a Google grant this build cannot renew, an address
+                        // with no profile) ends the job rather than failing the same way every interval.
+                        if !still_pending {
+                            job.status = "Archived".to_string();
+                        }
                     }
                 } else {
                     // Unreachable in the App Store build (such jobs are
@@ -3253,6 +3376,53 @@ mod tests {
     }
 
     #[test]
+    fn submission_alert_text_keeps_taxpayer_tin_form_period_and_time() {
+        let profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        let sent_at = chrono::Local
+            .with_ymd_and_hms(2026, 9, 12, 15, 17, 25)
+            .unwrap();
+        let (title, body) = submission_alert_text(&profile, "1601C", "09/26", &sent_at, false);
+        assert_eq!(title, "1601C 09/26 submitted \u{2014} Juan Dela Cruz");
+        assert_eq!(
+            body,
+            "TIN 000-000-000-00000\nSent 03:17 PM, 12 Sep 2026\nFiled under filer@example.com"
+        );
+    }
+
+    #[test]
+    fn submission_alert_text_marks_dry_run_without_claiming_filing() {
+        let profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        let sent_at = chrono::Local
+            .with_ymd_and_hms(2026, 9, 12, 15, 17, 25)
+            .unwrap();
+        let (title, body) = submission_alert_text(&profile, "1601C", "09/26", &sent_at, true);
+        assert_eq!(title, "Test send: 1601C 09/26 \u{2014} Juan Dela Cruz");
+        assert_eq!(
+            body,
+            "Test send. Nothing reached the BIR.\nTIN 000-000-000-00000\nTested 03:17 PM, 12 Sep 2026"
+        );
+        assert_never_filed_alert(&title, &body);
+    }
+
+    #[test]
+    fn confirmation_alert_text_keeps_the_detailed_in_app_text() {
+        let (title, body) = confirmation_alert_text(
+            "Juan Dela Cruz",
+            "000-000-000-00000",
+            "1601C",
+            "10/26",
+            "00000000000000-1601Cv2018-102026.xml",
+            "12 September 2026, 11:43 AM",
+            "filer@example.com",
+        );
+        assert_eq!(title, "BIR received 1601C 10/26 \u{2014} Juan Dela Cruz");
+        assert_eq!(
+            body,
+            "TIN 000-000-000-00000\nFile 00000000000000-1601Cv2018-102026.xml\nReceived by BIR 12 September 2026, 11:43 AM\nConfirmation in filer@example.com"
+        );
+    }
+
+    #[test]
     fn submission_notice_marks_dry_run_in_title_and_body() {
         let profile = crate::filing_queue::mandatory_lab_1601c_profile();
         let sent_at = chrono::FixedOffset::east_opt(8 * 3600)
@@ -3260,12 +3430,12 @@ mod tests {
             .with_ymd_and_hms(2026, 9, 12, 15, 17, 25)
             .unwrap();
         let (title, body) = submission_notice(&profile, "1601C", "09/26", &sent_at, true);
-        assert_eq!(title, "Test send: 1601C 09/26 \u{2014} Juan Dela Cruz");
+        assert_eq!(title, "eBIRForms");
         assert_eq!(
             body,
-            "Test send. Nothing reached the BIR.\nTIN 000-000-000-00000\nTested 03:17 PM, 12 Sep 2026"
+            "Test send. Nothing reached the BIR. Open eBIRForms to see it."
         );
-        assert_never_filed_notice(&title, &body);
+        assert_no_identity_in_notice(&title, &body);
     }
 
     /// A phone banner shows the title's first few words and cuts the rest: a test send's title leads with "Test
@@ -3280,16 +3450,30 @@ mod tests {
             .with_ymd_and_hms(2026, 9, 12, 15, 17, 25)
             .unwrap();
         let (title, body) = submission_notice(&profile, "1601C", "09/26", &sent_at, true);
-        let banner: String = title.chars().take(20).collect();
-        assert_eq!(banner, "Test send: 1601C 09/");
-        assert_eq!(body.lines().next(), Some(TEST_SENT_LINE));
-        assert_never_filed_notice(&title, &body);
+        assert_eq!(title, "eBIRForms");
+        assert_eq!(
+            body,
+            "Test send. Nothing reached the BIR. Open eBIRForms to see it."
+        );
+        assert!(!body.contains(&profile.full_name), "{body}");
+        assert_no_identity_in_notice(&title, &body);
     }
 
-    /// A test send's notice leads with "Test send" in the title, carries the app's one sentence for it as a line of
-    /// its own (the OS notice's first; the stored alert names the taxpayer above it), and never says the return was
-    /// submitted, sent or filed.
-    fn assert_never_filed_notice(title: &str, body: &str) {
+    /// The OS banner is a fixed sentence: neither the taxpayer's name nor any
+    /// spelling of the TIN can be in it. The Notifications page keeps the
+    /// detailed alert; the banner only says where to look.
+    fn assert_no_identity_in_notice(title: &str, body: &str) {
+        for text in [title, body] {
+            assert!(!text.contains("Juan Dela Cruz"), "{text}");
+            for tin in ["00000000000000", "000-000-000-00000", "000-000-000"] {
+                assert!(!text.contains(tin), "{tin} in {text}");
+            }
+        }
+    }
+
+    /// The stored test-send alert still leads with its mark and never says
+    /// the return was submitted, sent or filed; only the OS banner is generic.
+    fn assert_never_filed_alert(title: &str, body: &str) {
         assert!(title.starts_with("Test send: "), "{title}");
         assert!(body.lines().any(|line| line == TEST_SENT_LINE), "{body}");
         for text in [title, body] {
@@ -3308,11 +3492,9 @@ mod tests {
             .with_ymd_and_hms(2026, 9, 12, 15, 17, 25)
             .unwrap();
         let (title, body) = submission_notice(&profile, "1601C", "09/26", &sent_at, false);
-        assert_eq!(title, "1601C 09/26 submitted \u{2014} Juan Dela Cruz");
-        assert_eq!(
-            body,
-            "TIN 000-000-000-00000\nSent 03:17 PM, 12 Sep 2026\nFiled under filer@example.com"
-        );
+        assert_eq!(title, "eBIRForms");
+        assert_eq!(body, "A return was sent. Open eBIRForms to see it.");
+        assert_no_identity_in_notice(&title, &body);
     }
 
     #[test]
@@ -3326,11 +3508,12 @@ mod tests {
             "12 September 2026, 11:43 AM",
             "filer@example.com",
         );
-        assert_eq!(title, "BIR received 1601C 10/26 \u{2014} Juan Dela Cruz");
+        assert_eq!(title, "eBIRForms");
         assert_eq!(
             body,
-            "TIN 000-000-000-00000\nFile 00000000000000-1601Cv2018-102026.xml\nReceived by BIR 12 September 2026, 11:43 AM\nConfirmation in filer@example.com"
+            "BIR's confirmation arrived. Open eBIRForms to see it."
         );
+        assert_no_identity_in_notice(&title, &body);
         assert_eq!(
             display_received_at("2026-09-12", "12:11:00"),
             "12 September 2026, 12:11 PM"
@@ -4069,6 +4252,103 @@ mod tests {
         );
     }
 
+    #[test]
+    fn queued_1601c_attempt_masks_a_compact_13_digit_tin_in_the_log_file() {
+        let profile = test_profile();
+        let mut queued = Form1601CDraft::new_from_profile(&profile, 2024, 5);
+        queued.tin = "1234567890000".to_string();
+        queued.any_taxes_withheld = false;
+        queued
+            .transition_to_queued()
+            .expect("a compact 13-digit submission TIN is accepted today");
+        let db = Arc::new(Mutex::new(
+            Database::open_in_memory_for_tests()
+                .expect("the in-memory cron database should initialize"),
+        ));
+        let id = db
+            .lock()
+            .expect("the cron database should not be poisoned")
+            .save_queued_1601c_draft(&queued)
+            .expect("the reviewed 1601C queue snapshot should persist");
+        let summary = queued_1601c_summary(id, &queued);
+        let transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+        let dir = tempfile::tempdir().unwrap();
+        let options = crate::logging::InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: crate::logging::shell_filter(false),
+        };
+
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                crate::logging::with_thread_subscriber(options, || {
+                    tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("the cron test runtime should build")
+                        .block_on(process_queued_1601c_with_transport(
+                            &summary, &profile, db, &transport,
+                        ));
+                });
+            },
+        );
+
+        let path = crate::log_files::today_log_path(dir.path());
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        assert!(
+            text.contains("Cron: Attempting to submit queued 1601C"),
+            "{text}"
+        );
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+    }
+
+    #[test]
+    fn relay_server_text_is_masked_in_the_cron_log_file() {
+        let db = Arc::new(Mutex::new(
+            Database::open_in_memory_for_tests()
+                .expect("the in-memory cron database should initialize"),
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        let options = crate::logging::InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: crate::logging::shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                crate::logging::with_thread_subscriber(options, || {
+                    release_unaccepted(
+                        "1601C",
+                        "052024",
+                        &crate::transport::TransportError::Refused(
+                            "TIN 1234567890000 refused; write payroll.team@example.com".into(),
+                        ),
+                        &db,
+                        |_, _, _| Ok(true),
+                    );
+                });
+            },
+        );
+        let path = crate::log_files::today_log_path(dir.path());
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+        assert!(text.contains("was not sent"), "{text}");
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
+    }
+
     #[tokio::test]
     async fn process_queued_1601c_dry_run_submits_without_email_poll() {
         let mut profile = test_profile();
@@ -4738,7 +5018,64 @@ mod tests {
     }
 
     fn json_retry_past() -> serde_json::Value {
-        serde_json::Value::String((Utc::now() - chrono::Duration::minutes(1)).to_rfc3339())
+        serde_json::Value::String("1999-01-01T00:00:00Z".to_string())
+    }
+
+    /// A return queued while the worker was away has not missed a retry: it has never been tried. Its first
+    /// send is due as soon as a worker can make it.
+    #[tokio::test]
+    async fn process_queued_1601c_first_send_after_restart_is_not_deferred() {
+        let profile = test_profile();
+        let (db, queued, summary) = stored_queued_1601c(&profile);
+        let mut value: serde_json::Value =
+            serde_json::from_str(&stored_json(&db, "1601C", &queued.tin)).unwrap();
+        value["next_retry_at"] =
+            serde_json::Value::String((Utc::now() - chrono::Duration::minutes(6)).to_rfc3339());
+        db.lock()
+            .unwrap()
+            .conn
+            .execute(
+                "UPDATE form_drafts SET data_json = ?1 WHERE form_code = '1601C' AND tin = ?2",
+                rusqlite::params![value.to_string(), queued.tin],
+            )
+            .unwrap();
+        let transport = RecordingSubmissionTransport::relay(TestTransportOutcome::Success);
+        process_queued_1601c_with_transport(&summary, &profile, db.clone(), &transport).await;
+        assert_eq!(transport.calls().len(), 1, "the first send is not a retry");
+    }
+
+    /// A retry missed while the worker was away is due the moment the worker wakes: it is sent in that
+    /// same pass. The page never names its past stored time; `sendWords` says the try is happening now.
+    #[tokio::test]
+    async fn process_queued_1601c_missed_retry_is_sent_in_the_same_pass() {
+        let profile = test_profile();
+        let (db, queued, summary) = stored_queued_1601c(&profile);
+        let mut value: serde_json::Value =
+            serde_json::from_str(&stored_json(&db, "1601C", &queued.tin)).unwrap();
+        value["next_retry_at"] = json_retry_past();
+        value["submission_attempts"] = serde_json::json!(1);
+        db.lock()
+            .unwrap()
+            .conn
+            .execute(
+                "UPDATE form_drafts SET data_json = ?1 WHERE form_code = '1601C' AND tin = ?2",
+                rusqlite::params![value.to_string(), queued.tin],
+            )
+            .unwrap();
+        let transport = RecordingSubmissionTransport::relay(TestTransportOutcome::Success);
+        process_queued_1601c_with_transport(&summary, &profile, db.clone(), &transport).await;
+        assert_eq!(
+            transport.calls().len(),
+            1,
+            "a missed retry is sent in the pass that finds it"
+        );
+        let sent = db
+            .lock()
+            .unwrap()
+            .get_1601c_draft(&queued.tin, queued.taxable_year, queued.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(sent.status, FilingStatus::Submitted);
     }
 
     fn stored_queued_1601c(
@@ -4764,7 +5101,7 @@ mod tests {
             .iter()
             .find(|alert| alert.kind.starts_with("form_submitted:"))
             .unwrap();
-        assert_never_filed_notice(&notice.title, &notice.detail);
+        assert_never_filed_alert(&notice.title, &notice.detail);
     }
 
     /// A 503 from the relay after the claim: it kept nothing, so the claim goes, the return stays Queued with a
@@ -4853,6 +5190,40 @@ mod tests {
         assert!(!stored_json(&db, "1601C", &queued.tin).contains("submitted_via_relay"));
     }
 
+    /// 2551Q uses the same queue clock as 1601C: a retry missed while the worker was away is due now.
+    #[tokio::test]
+    async fn process_queued_2551q_missed_retry_is_sent_in_the_same_pass() {
+        let db = test_db();
+        let (queued, summary) = stored_queued_2551q(&db);
+        let mut value: serde_json::Value =
+            serde_json::from_str(&stored_json(&db, "2551Q", &queued.tin)).unwrap();
+        value["next_retry_at"] = json_retry_past();
+        value["submission_attempts"] = serde_json::json!(1);
+        db.lock()
+            .unwrap()
+            .conn
+            .execute(
+                "UPDATE form_drafts SET data_json = ?1 WHERE form_code = '2551Q' AND tin = ?2",
+                rusqlite::params![value.to_string(), queued.tin],
+            )
+            .unwrap();
+        let transport = RecordingSubmissionTransport::relay(TestTransportOutcome::Success);
+        process_queued_2551q_with_transport(&summary, &reviewed_profile(), db.clone(), &transport)
+            .await;
+        assert_eq!(
+            transport.calls().len(),
+            1,
+            "a missed 2551Q retry is sent in the pass that finds it"
+        );
+        let sent = db
+            .lock()
+            .unwrap()
+            .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+            .unwrap()
+            .unwrap();
+        assert_eq!(sent.status, FilingStatus::Submitted);
+    }
+
     #[tokio::test]
     async fn process_queued_2551q_relay_unavailable_releases_the_claim_and_retries() {
         let db = test_db();
@@ -4908,6 +5279,42 @@ mod tests {
                 .as_deref()
                 .is_some_and(|e| e.contains("refused"))
         );
+    }
+
+    /// The generic queueable processor uses the same queue clock: a missed retry is not deferred.
+    #[tokio::test]
+    async fn generic_worker_missed_retry_is_sent_in_the_same_pass() {
+        let profile = test_profile();
+        let db = test_db();
+        let (queued, summary) = queued_test_form(&db);
+        let mut value: serde_json::Value =
+            serde_json::from_str(&stored_json(&db, TestForm::CODE, queued.tin())).unwrap();
+        value["next_retry_at"] = json_retry_past();
+        value["submission_attempts"] = serde_json::json!(1);
+        db.lock()
+            .unwrap()
+            .conn
+            .execute(
+                "UPDATE form_drafts SET data_json = ?1 WHERE form_code = ?2 AND tin = ?3",
+                rusqlite::params![value.to_string(), TestForm::CODE, queued.tin()],
+            )
+            .unwrap();
+        let transport = RecordingSubmissionTransport::relay(TestTransportOutcome::Success);
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+        assert_eq!(
+            transport.calls().len(),
+            1,
+            "a missed generic retry is sent in the pass that finds it"
+        );
+        let sent = stored_test_form(&db, &queued);
+        assert_eq!(sent.lifecycle.status, FilingStatus::Submitted);
     }
 
     #[tokio::test]
@@ -5211,7 +5618,7 @@ mod tests {
             assert_eq!(state.poll_jobs, 0, "{path}: no BIR email is coming");
             assert_eq!(state.sent_again, 0, "{path}");
             let (title, detail) = state.notice.expect("the submission notice");
-            assert_never_filed_notice(&title, &detail);
+            assert_never_filed_alert(&title, &detail);
         }
     }
 
@@ -5768,7 +6175,7 @@ mod tests {
 
         let expected_retry_at = failed.next_retry_at.clone();
         let mut retryable = failed.clone();
-        retryable.next_retry_at = Some("1999-01-01T00:00:00Z".to_string());
+        retryable.next_retry_at = Some((Utc::now() - chrono::Duration::minutes(1)).to_rfc3339());
         assert!(
             db.lock()
                 .expect("the cron database should not be poisoned")
@@ -5972,6 +6379,214 @@ mod tests {
                 .iter()
                 .all(|job| !is_email_poll_job(job)),
             "dry-run source must skip IMAP"
+        );
+    }
+
+    /// `draft` sent for real by the worker's own path (queued, claimed, Submitted now): only a Draft may use the generic
+    /// save, so a sent return is made the way the worker makes one.
+    fn sent_lab_1601c(db: &Database, draft: Form1601CDraft) {
+        sent_lab_1601c_via(db, draft, false);
+    }
+
+    /// As `sent_lab_1601c`; `mock_relay` marks the send as one to the local mock relay, as the worker does.
+    fn sent_lab_1601c_via(db: &Database, mut draft: Form1601CDraft, mock_relay: bool) {
+        draft.transition_to_queued().expect("the lab return queues");
+        db.save_queued_1601c_draft(&draft)
+            .expect("the queued return is saved");
+        let claim = db
+            .claim_queued_1601c_submission(
+                &draft.tin,
+                draft.taxable_year,
+                draft.month,
+                &draft.queued_submission_fingerprint,
+                &draft.next_retry_at,
+                0,
+            )
+            .expect("the queued return is claimed");
+        let crate::db::Claim1601CSubmissionResult::Claimed {
+            draft: mut claimed,
+            token,
+        } = claim
+        else {
+            panic!("expected a claim");
+        };
+        claimed.transition_to_submitted(draft.default_submission_filename(), false);
+        claimed.submitted_via_relay = mock_relay;
+        db.finish_claimed_1601c_submission(&claimed, &token)
+            .expect("the send is finished");
+    }
+
+    /// #504 W1: a return still waiting for the BIR's email gets its poll back when the inbox's way in changes (here
+    /// after the poll a Google grant this build cannot renew had archived); a return never sent gets none, the inbox is
+    /// matched whatever its case, and a second call keeps one job per return.
+    #[test]
+    fn a_waiting_return_is_polled_again_when_the_inbox_changes() {
+        let db = Database::open_in_memory_for_tests()
+            .expect("the in-memory cron database should initialize");
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_tracking_enabled = true;
+        profile.imap_email = Some("filer@example.com".to_string());
+        db.save_profile(profile).expect("the profile is saved");
+        sent_lab_1601c(&db, crate::filing_queue::mandatory_lab_1601c_draft());
+        let draft_only = crate::filing_queue::mandatory_lab_1601c_draft_for(2026, 10);
+        db.save_1601c_draft(&draft_only)
+            .expect("the draft is saved");
+        let polls = |db: &Database| -> Vec<Job> {
+            db.list_jobs()
+                .expect("the jobs are listed")
+                .into_iter()
+                .filter(|job| is_email_poll_job(job) && job.status != "Archived")
+                .collect()
+        };
+        assert!(polls(&db).is_empty(), "no poll before the inbox changes");
+
+        assert_eq!(
+            reschedule_email_polls_for_inbox(&db, "Filer@Example.com"),
+            1
+        );
+        let queued = polls(&db);
+        assert_eq!(queued.len(), 1, "one poll, for the sent return only");
+        assert_eq!(queued[0].status, "Queued");
+        assert!(
+            queued[0].name.contains("1601C Sep 2026"),
+            "{}",
+            queued[0].name
+        );
+        assert_eq!(
+            queued[0].command.as_deref(),
+            Some("bir_poll_email filer@example.com")
+        );
+
+        reschedule_email_polls_for_inbox(&db, "filer@example.com");
+        assert_eq!(polls(&db).len(), 1, "still one job per return");
+    }
+
+    /// #504 review: Reconnect brings back the poll a Google grant this build could not renew had archived.
+    #[test]
+    fn reconnect_brings_back_an_archived_poll() {
+        let db = Database::open_in_memory_for_tests()
+            .expect("the in-memory cron database should initialize");
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_tracking_enabled = true;
+        profile.imap_email = Some("filer@example.com".to_string());
+        let tin = profile.tin.full();
+        db.save_profile(profile).expect("the profile is saved");
+        sent_lab_1601c(&db, crate::filing_queue::mandatory_lab_1601c_draft());
+        reschedule_email_polls_for_inbox(&db, "filer@example.com");
+        let mut job = db
+            .list_jobs()
+            .expect("the jobs are listed")
+            .into_iter()
+            .find(is_email_poll_job)
+            .expect("the waiting return has a poll");
+        job.status = "Archived".to_string();
+        db.save_job(job).expect("the poll is archived");
+        let live = |db: &Database| {
+            db.list_jobs()
+                .expect("the jobs are listed")
+                .into_iter()
+                .filter(|job| is_email_poll_job(job) && job.status == "Queued")
+                .count()
+        };
+        assert_eq!(live(&db), 0);
+
+        persist_google_grant_and_resume_polls(
+            &db,
+            "filer@example.com",
+            "access-new",
+            "refresh-new",
+            Some(&tin),
+        )
+        .expect("the grant is saved");
+        assert_eq!(live(&db), 1, "the waiting return is polled again");
+    }
+
+    /// #508 review: the re-queue after a change of the inbox's way in follows the send-time window. A return sent 40
+    /// days ago gets no poll back; the same return sent today does.
+    #[test]
+    fn a_return_past_the_window_gets_no_poll_back() {
+        let db = Database::open_in_memory_for_tests()
+            .expect("the in-memory cron database should initialize");
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_tracking_enabled = true;
+        profile.imap_email = Some("filer@example.com".to_string());
+        db.save_profile(profile).expect("the profile is saved");
+        let draft = crate::filing_queue::mandatory_lab_1601c_draft();
+        let tin = draft.tin.clone();
+        sent_lab_1601c(&db, draft);
+        let queued = |db: &Database| {
+            db.list_jobs()
+                .expect("the jobs are listed")
+                .into_iter()
+                .filter(|job| is_email_poll_job(job) && job.status == "Queued")
+                .count()
+        };
+
+        let long_ago = (chrono::Utc::now() - chrono::Duration::days(40)).to_rfc3339();
+        db.set_sent_at_for_tests(&tin, Some(&long_ago));
+        reschedule_email_polls_for_inbox(&db, "filer@example.com");
+        assert_eq!(
+            queued(&db),
+            0,
+            "a return past the window is not polled again"
+        );
+
+        db.set_sent_at_for_tests(&tin, Some(&chrono::Utc::now().to_rfc3339()));
+        reschedule_email_polls_for_inbox(&db, "filer@example.com");
+        assert_eq!(queued(&db), 1, "the same return sent today is");
+    }
+
+    /// #504 review: a send to the local mock relay never had a poll (the worker skips it), so a change of the inbox's
+    /// way in queues none for it either; a real send beside it still gets its poll.
+    #[test]
+    fn a_mock_relay_send_gets_no_poll_back() {
+        let db = Database::open_in_memory_for_tests()
+            .expect("the in-memory cron database should initialize");
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_tracking_enabled = true;
+        profile.imap_email = Some("filer@example.com".to_string());
+        db.save_profile(profile).expect("the profile is saved");
+        sent_lab_1601c_via(&db, crate::filing_queue::mandatory_lab_1601c_draft(), true);
+        let tin = crate::filing_queue::mandatory_lab_1601c_draft().tin;
+        assert!(
+            db.returns_awaiting_bir_email(&tin, chrono::Utc::now())
+                .expect("the waiting returns are listed")
+                .is_empty(),
+            "a mock relay send is not waiting for the BIR's email"
+        );
+        sent_lab_1601c(
+            &db,
+            crate::filing_queue::mandatory_lab_1601c_draft_for(2026, 10),
+        );
+        assert_eq!(
+            db.returns_awaiting_bir_email(&tin, chrono::Utc::now())
+                .expect("the waiting returns are listed")
+                .len(),
+            1,
+            "the real send is"
+        );
+    }
+
+    /// With tracking off the inbox is not watched, so nothing is queued however it changes.
+    #[test]
+    fn an_inbox_with_tracking_off_gets_no_poll_back() {
+        let db = Database::open_in_memory_for_tests()
+            .expect("the in-memory cron database should initialize");
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_tracking_enabled = false;
+        profile.imap_email = Some("filer@example.com".to_string());
+        db.save_profile(profile).expect("the profile is saved");
+        sent_lab_1601c(&db, crate::filing_queue::mandatory_lab_1601c_draft());
+
+        assert_eq!(
+            reschedule_email_polls_for_inbox(&db, "filer@example.com"),
+            1
+        );
+        assert!(
+            db.list_jobs()
+                .expect("the jobs are listed")
+                .iter()
+                .all(|job| !is_email_poll_job(job))
         );
     }
 

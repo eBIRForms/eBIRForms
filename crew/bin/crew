@@ -7,6 +7,7 @@ contributor can run it before any package or virtual environment exists.
 
 import argparse
 import configparser
+import hashlib
 import json
 import os
 import re
@@ -61,6 +62,7 @@ class Settings:
 
 VERDICT_NOTE = ("a note for people and dashboards, not a gate: GitHub's own permissions and "
                 "branch protection decide who can merge")
+LOCAL_INSTRUCTION_FILENAMES = ("AGENTS.local.md", "CLAUDE.local.md")
 
 
 def python_command_name():
@@ -114,6 +116,8 @@ def claude_disallowed_tools(tree, gitdir, common_dir):
         "Edit(.git/**)", "Write(.git/**)",
         "Edit(**/.git/**)", "Write(**/.git/**)",
     ]
+    for name in LOCAL_INSTRUCTION_FILENAMES:
+        parts.extend(["Edit(**/{0})".format(name), "Write(**/{0})".format(name)])
     for form in permission_path_forms(tree):
         parts.extend([
             "Edit({0}/crew/bin)".format(form), "Write({0}/crew/bin)".format(form),
@@ -123,6 +127,11 @@ def claude_disallowed_tools(tree, gitdir, common_dir):
             "Edit({0}/**/.git)".format(form), "Write({0}/**/.git)".format(form),
             "Edit({0}/**/.git/**)".format(form), "Write({0}/**/.git/**)".format(form),
         ])
+        for name in LOCAL_INSTRUCTION_FILENAMES:
+            parts.extend([
+                "Edit({0}/{1})".format(form, name), "Write({0}/{1})".format(form, name),
+                "Edit({0}/**/{1})".format(form, name), "Write({0}/**/{1})".format(form, name),
+            ])
     for form in permission_path_forms(gitdir):
         parts.extend([
             "Edit({0})".format(form), "Write({0})".format(form),
@@ -141,6 +150,129 @@ def claude_disallowed_tools(tree, gitdir, common_dir):
         "Bash(git archive*)", "Bash(git bundle*)", "Bash(git config*)", "Bash(git worktree*)",
     ])
     return ",".join(parts)
+
+
+GIT_READ_WORDS = ("log", "show", "diff", "status", "ls-remote", "rev-parse")
+LAUNCHER_READ_VERBS = ("doctor", "status", "state path", "lint", "sync --check")
+GH_READ_PREFIXES = (
+    "gh pr list", "gh pr view", "gh pr checks", "gh pr diff",
+    "gh run list", "gh run view", "gh release view", "gh issue view",
+)
+READONLY_SHELL_COMMANDS = ("grep", "ls", "cat", "head", "tail", "wc", "diff", "date")
+GIT_WRITE_WORDS = (
+    "push", "add", "commit", "switch", "checkout", "fetch", "pull", "rebase", "tag", "config",
+    "worktree", "restore", "stash", "branch", "apply", "am", "cherry-pick", "reset", "clean",
+    "clone", "init", "remote", "update-index", "write-tree", "commit-tree", "hash-object", "gc",
+    "prune", "format-patch", "archive", "bundle", "notes", "replace", "submodule",
+)
+GH_WRITE_PREFIXES = (
+    "gh pr create", "gh pr merge", "gh pr close", "gh pr reopen", "gh pr edit", "gh pr comment",
+    "gh pr review", "gh pr checkout", "gh pr ready", "gh pr lock", "gh pr unlock",
+    "gh run cancel", "gh run rerun", "gh run delete", "gh run download",
+    "gh issue create", "gh issue edit", "gh issue close", "gh issue reopen", "gh issue comment",
+    "gh issue delete", "gh issue pin", "gh issue unpin", "gh issue transfer",
+    "gh release create", "gh release edit", "gh release delete", "gh release upload",
+    "gh release download", "gh release delete-asset",
+    "gh secret", "gh auth", "gh repo", "gh gist", "gh workflow",
+)
+def unique_strings(parts):
+    result = []
+    for part in parts:
+        if part not in result:
+            result.append(part)
+    return result
+
+
+def git_location_forms(path):
+    normal = permission_path(path)
+    forms = [normal]
+    quoted = shlex.quote(normal)
+    if quoted != normal and quoted not in forms:
+        forms.append(quoted)
+    return forms
+
+
+
+def readonly_scoped_git_paths(tree, state_dir):
+    return unique_strings([permission_path(tree), permission_path(state_dir)])
+
+
+def crew_git_readonly_commands(python, verb, scoped):
+    commands = ["{0} crew/bin/crew git {1}".format(python, verb)]
+    for base in scoped:
+        for location in git_location_forms(base):
+            commands.append("{0} crew/bin/crew git -C {1} {2}".format(python, location, verb))
+    return commands
+
+
+def claude_readonly_conductor_allowed_tools(tree, role_dir, state_dir):
+    parts = ["Read", "Glob", "Grep"]
+    outbox = Path(role_dir) / "outbox"
+    for form in permission_path_forms(outbox):
+        parts.extend(["Edit({0}/**)".format(form), "Write({0}/**)".format(form)])
+    for command in READONLY_SHELL_COMMANDS:
+        parts.append("Bash({0}:*)".format(command))
+    scoped = readonly_scoped_git_paths(tree, state_dir)
+    for python in ("python3", "python"):
+        for verb in LAUNCHER_READ_VERBS:
+            parts.append("Bash({0} crew/bin/crew {1})".format(python, verb))
+        parts.append("Bash({0} crew/bin/crew api GET:*)".format(python))
+        for verb in GIT_READ_WORDS:
+            for command in crew_git_readonly_commands(python, verb, scoped):
+                parts.append("Bash({0}:*)".format(command))
+    for prefix in GH_READ_PREFIXES:
+        parts.append("Bash({0}:*)".format(prefix))
+    return ",".join(unique_strings(parts))
+
+
+def claude_readonly_conductor_disallowed_tools(tree, state_dir, gitdir, common_dir):
+    parts = [part for part in claude_disallowed_tools(tree, gitdir, common_dir).split(",")
+             if part != "Bash(gh release:*)"]
+    scoped = readonly_scoped_git_paths(tree, state_dir)
+    for verb in GIT_WRITE_WORDS:
+        parts.append("Bash(git {0}:*)".format(verb))
+        for base in scoped:
+            for location in git_location_forms(base):
+                parts.append("Bash(git -C {0} {1}:*)".format(location, verb))
+    for prefix in GH_WRITE_PREFIXES:
+        parts.append("Bash({0}:*)".format(prefix))
+    parts.extend(["Bash(gh api:*)", "Bash(cargo:*)", "Bash(nsh:*)", "Bash(rm:*)"])
+    return ",".join(unique_strings(parts))
+
+
+def devin_readonly_conductor_permissions(tree, role_dir, state_dir, gitdir, common_dir):
+    tree_text = permission_path(tree)
+    state_text = permission_path(state_dir)
+    outbox = permission_path(Path(role_dir) / "outbox")
+    gitdir = permission_path(gitdir)
+    common_dir = permission_path(common_dir)
+    allow = ["Write({0})".format(outbox), "Write({0}/**)".format(outbox)]
+    allow.extend("Exec({0})".format(command) for command in READONLY_SHELL_COMMANDS)
+    scoped = unique_strings([tree_text, state_text])
+    for python in ("python3", "python"):
+        for verb in LAUNCHER_READ_VERBS:
+            allow.append("Exec({0} crew/bin/crew {1})".format(python, verb))
+        allow.append("Exec({0} crew/bin/crew api GET)".format(python))
+        for verb in GIT_READ_WORDS:
+            allow.extend("Exec({0})".format(command)
+                         for command in crew_git_readonly_commands(python, verb, scoped))
+    allow.extend("Exec({0})".format(prefix) for prefix in GH_READ_PREFIXES)
+
+    deny = [
+        "Write({0}/.git)".format(tree_text), "Write({0}/.git/**)".format(tree_text),
+        "Write({0}/**/.git)".format(tree_text), "Write({0}/**/.git/**)".format(tree_text),
+        "Write({0})".format(gitdir), "Write({0}/**)".format(gitdir),
+        "Write({0})".format(common_dir), "Write({0}/**)".format(common_dir),
+        "Write({0}/crew/bin)".format(tree_text), "Write({0}/crew/bin/**)".format(tree_text),
+    ] + devin_local_instruction_denies(tree_text)
+    for verb in GIT_WRITE_WORDS:
+        deny.append("Exec(git {0})".format(verb))
+        for base in scoped:
+            for location in git_location_forms(base):
+                deny.append("Exec(git -C {0} {1})".format(location, verb))
+    deny.extend("Exec({0})".format(prefix) for prefix in GH_WRITE_PREFIXES)
+    deny.extend(["Exec(gh api)", "Exec(cargo)", "Exec(nsh)", "Exec(rm)"])
+    return {"allow": unique_strings(allow), "deny": unique_strings(deny)}
 
 
 def repo_root():
@@ -199,17 +331,41 @@ def expand_path(value, root):
     return path
 
 
-def settings_file_root(root):
+def settings_file_candidates(root):
     root = Path(root)
-    if (root / "crew.local.ini").exists():
-        return root
+    candidates = [root / "crew.local.ini"]
     try:
         main_root = git_common_dir(root).parent
     except CrewError:
-        return root
-    if (main_root / "crew.local.ini").exists():
-        return main_root
-    return root
+        main_root = root
+        git_file = root / ".git"
+        try:
+            first = git_file.read_text(encoding="utf-8", errors="replace").splitlines()[0]
+        except (OSError, IndexError):
+            first = ""
+        if git_file.is_file() and first.startswith("gitdir:"):
+            admin = Path(first.split(":", 1)[1].strip())
+            if not admin.is_absolute():
+                admin = root / admin
+            if admin.parent.name == "worktrees" and admin.parent.parent.name == ".git":
+                main_root = admin.parent.parent.parent
+    main_file = main_root / "crew.local.ini"
+    if main_file not in candidates:
+        candidates.append(main_file)
+    return candidates
+
+
+def settings_file_lookup(root):
+    candidates = settings_file_candidates(root)
+    for candidate in candidates:
+        if candidate.exists():
+            return candidate, candidates
+    return None, candidates
+
+
+def settings_file_root(root):
+    found, _candidates = settings_file_lookup(root)
+    return found.parent if found is not None else Path(root)
 
 
 def load_settings(root):
@@ -441,9 +597,25 @@ def version_line(command):
         return path, "version unavailable"
 
 
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(str(path), "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def cmd_doctor(args):
     root = repo_root()
     settings = load_settings(root)
+    settings_file, settings_candidates = settings_file_lookup(root)
+    if settings_file is not None:
+        print("crew.local.ini: {0}".format(settings_file.resolve()))
+    else:
+        looked = ", ".join(str(path.resolve()) for path in settings_candidates)
+        print("crew.local.ini: none found, looked in: {0}".format(looked))
+    for path in local_instruction_files(root):
+        print("local instruction file: {0} sha256 {1}".format(path.resolve(), sha256_file(path)))
     found = {}
     for name, command in (("claude", settings.claude_command), ("devin", settings.devin_command)):
         path, version = version_line(command)
@@ -542,6 +714,46 @@ def same_checkout_path(first, second):
     return first_text == second_text
 
 
+def local_instruction_files(tree):
+    root = Path(tree)
+    found = []
+    errors = []
+
+    def remember_error(error):
+        errors.append(error)
+
+    for dirpath, dirnames, filenames in os.walk(str(root), onerror=remember_error):
+        dirnames[:] = [name for name in dirnames if name.casefold() != ".git"]
+        by_casefold = dict((filename.casefold(), filename) for filename in filenames)
+        for name in LOCAL_INSTRUCTION_FILENAMES:
+            actual = by_casefold.get(name.casefold())
+            if actual is not None:
+                found.append(Path(dirpath) / actual)
+    if errors:
+        raise CrewError("cannot inspect the worktree for local instruction files: {0}".format(errors[0]))
+    return sorted(found, key=lambda path: str(path))
+
+
+def enforce_no_local_instruction_files(tree, command, allow=False):
+    if allow:
+        return
+    root = Path(tree)
+    found = local_instruction_files(root)
+    if not found:
+        return
+    names = []
+    for path in found:
+        try:
+            names.append(path.relative_to(root).as_posix())
+        except ValueError:
+            names.append(str(path))
+    hint = ""
+    if command == "crew start":
+        hint = "; pass --allow-local-instructions only in your own conductor checkout"
+    raise CrewError("{0} refuses a worktree containing {1}: {2}{3}".format(
+        command, " or ".join(LOCAL_INSTRUCTION_FILENAMES), ", ".join(names), hint))
+
+
 def worker_tree(root, args):
     if not args.worktree:
         raise CrewError("crew run refuses the conductor's own checkout; pass --worktree naming a different git worktree")
@@ -554,6 +766,16 @@ def worker_tree(root, args):
     if git_common_dir(tree) != git_common_dir(root):
         raise CrewError("crew run worktree must be a different git worktree of the same repository")
     return tree
+
+
+def devin_local_instruction_denies(tree_text):
+    denies = []
+    for name in LOCAL_INSTRUCTION_FILENAMES:
+        denies.extend([
+            "Write({0}/{1})".format(tree_text, name),
+            "Write({0}/**/{1})".format(tree_text, name),
+        ])
+    return denies
 
 
 def devin_permissions(tree, role_dir, gitdir, common_dir):
@@ -572,7 +794,7 @@ def devin_permissions(tree, role_dir, gitdir, common_dir):
     ]
     crew_file_denies = [
         "Write({0}/crew/bin)".format(tree), "Write({0}/crew/bin/**)".format(tree),
-    ]
+    ] + devin_local_instruction_denies(tree)
     # Python remains narrow here, but no command allow-list is a credential fence: the fence is
     # the restricted token, branch protection or the sandbox.
     python_rules = []
@@ -612,7 +834,7 @@ def temporary_text_file(prefix, text):
     return name
 
 
-def write_devin_config(settings, tree, role_dir):
+def write_devin_config(settings, tree, role_dir, permissions=None):
     data = {}
     source = settings.devin_config
     if source.exists():
@@ -620,7 +842,8 @@ def write_devin_config(settings, tree, role_dir):
             data = json.loads(source.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise CrewError("cannot read Devin config {0}: {1}".format(source, exc))
-    ours = devin_permissions(tree, role_dir, git_admin_dir(tree), git_common_dir(tree))
+    ours = permissions if permissions is not None else devin_permissions(
+        tree, role_dir, git_admin_dir(tree), git_common_dir(tree))
     old_permissions = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
     deny = []
     for entry in list(old_permissions.get("deny", [])) + ours["deny"]:
@@ -756,13 +979,16 @@ def cmd_run(args):
     settings = load_settings(root)
     role, engine, model = worker_choices(root, settings, args.role, args)
     tree = worker_tree(root, args)
+    enforce_no_local_instruction_files(tree, "crew run")
     task_path = user_path(args.task_file, os.getcwd())
     task_text = read_required(task_path, "task file")
     name = task_name(task_path)
     role_dir = settings.state_dir / "roles" / role.name
     inbox = role_dir / "inbox"
     outbox = role_dir / "outbox"
-    inbox.mkdir(parents=True, exist_ok=True)
+    read_only = role.name == "conductor"
+    if not read_only:
+        inbox.mkdir(parents=True, exist_ok=True)
     outbox.mkdir(parents=True, exist_ok=True)
     log = outbox / (name + ".run.log")
     prompt = compose_prompt(root, settings, role.name, task_text, tree=tree)
@@ -792,13 +1018,19 @@ def cmd_run(args):
                     old_handlers[signum] = signal.getsignal(signum)
                     signal.signal(signum, signal_cleanup)
         try:
-            config = write_devin_config(settings, tree, role_dir.resolve())
+            permissions = None
+            if read_only:
+                permissions = devin_readonly_conductor_permissions(
+                    tree, role_dir.resolve(), settings.state_dir, git_admin_dir(tree), git_common_dir(tree))
+            config = write_devin_config(settings, tree, role_dir.resolve(), permissions=permissions)
             prompt_file = temporary_text_file("crew-prompt-", prompt)
             argv = engine_command(settings, engine) + ["-p"]
             if model:
                 argv += ["--model", model]
-            argv += ["--config", config, "--permission-mode", "accept-edits",
-                     "--respect-workspace-trust", "false", "--prompt-file", prompt_file]
+            argv += ["--config", config]
+            if not read_only:
+                argv += ["--permission-mode", "accept-edits"]
+            argv += ["--respect-workspace-trust", "false", "--prompt-file", prompt_file]
             code = run_logged(argv, tree, log, env=env)
         finally:
             cleanup_temp()
@@ -811,9 +1043,15 @@ def cmd_run(args):
             argv += ["--model", model]
         gitdir = git_admin_dir(tree)
         common_dir = git_common_dir(tree)
-        argv += ["--permission-mode", "acceptEdits", "--allowedTools", claude_allowed_tools(tree, role_dir),
-                 "--disallowedTools", claude_disallowed_tools(tree, gitdir, common_dir), "--setting-sources=",
-                 "--add-dir", str(role_dir.resolve())]
+        if read_only:
+            allowed = claude_readonly_conductor_allowed_tools(tree, role_dir, settings.state_dir)
+            disallowed = claude_readonly_conductor_disallowed_tools(
+                tree, settings.state_dir, gitdir, common_dir)
+            argv += ["--allowedTools", allowed, "--disallowedTools", disallowed]
+        else:
+            argv += ["--permission-mode", "acceptEdits", "--allowedTools", claude_allowed_tools(tree, role_dir),
+                     "--disallowedTools", claude_disallowed_tools(tree, gitdir, common_dir)]
+        argv += ["--setting-sources=", "--add-dir", str(role_dir.resolve())]
         code = run_logged(argv, tree, log, env=env, input_text=prompt)
     print("crew: {0} finished {1} (exit {2}); log {3}".format(role.name, name, code, log))
     return code
@@ -831,6 +1069,7 @@ def engine_command(settings, engine):
 
 def cmd_start(args):
     root = repo_root()
+    enforce_no_local_instruction_files(root, "crew start", allow=args.allow_local_instructions)
     settings = load_settings(root)
     engine = args.engine or settings.engine
     if not engine:
@@ -838,26 +1077,131 @@ def cmd_start(args):
     command = engine_command(settings, engine)
     task = "Re-instate from files: follow crew/playbooks/restart.md."
     prompt = compose_prompt(root, settings, args.role, task)
+    role = role_from_repo(root, args.role)
+    role_dir = settings.state_dir / "roles" / role.name
     prompt_file = None
+    config = None
     if engine == "claude":
-        argv = command + [prompt]
+        argv = list(command)
+        if args.read_only:
+            gitdir = git_admin_dir(root)
+            common_dir = git_common_dir(root)
+            argv += [
+                "--allowedTools", claude_readonly_conductor_allowed_tools(root, role_dir, settings.state_dir),
+                "--disallowedTools", claude_readonly_conductor_disallowed_tools(
+                    root, settings.state_dir, gitdir, common_dir),
+            ]
+        argv += ["--setting-sources=", "--add-dir", str(role_dir.resolve())]
+        argv.append(prompt)
     else:
         handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="crew-prompt-", delete=False)
         with handle:
             handle.write(prompt)
         prompt_file = handle.name
-        argv = command + ["--prompt-file", prompt_file]
+        argv = list(command)
+        if args.read_only:
+            permissions = devin_readonly_conductor_permissions(
+                root, role_dir.resolve(), settings.state_dir, git_admin_dir(root), git_common_dir(root))
+            config = write_devin_config(settings, root, role_dir.resolve(), permissions=permissions)
+            argv += ["--config", config, "--respect-workspace-trust", "false"]
+        argv += ["--prompt-file", prompt_file]
     if args.print_command:
         print(command_line(argv))
         return 0
     try:
         return call_process(argv, cwd=str(root))
     finally:
-        if prompt_file:
-            try:
-                os.unlink(prompt_file)
-            except OSError:
-                pass
+        remove_quietly(config)
+        remove_quietly(prompt_file)
+
+
+def validate_api_path(path):
+    if not path or path != path.strip():
+        raise CrewError("crew api needs a non-empty API path")
+    if path.startswith("-"):
+        raise CrewError("crew api refuses an API path that looks like a flag")
+    if "://" in path:
+        raise CrewError("crew api needs an API path, not a URL")
+    decoded = urllib.parse.unquote(path).split("?", 1)[0]
+    segments = [segment for segment in decoded.split("/") if segment]
+    if any(segment.casefold() == "graphql" for segment in segments):
+        raise CrewError("crew api refuses graphql")
+    return path
+
+
+def cmd_api(args):
+    if args.method != "GET":
+        raise CrewError("crew api is GET-only: {0}".format(args.method))
+    path = validate_api_path(args.path)
+    gh = shutil.which("gh")
+    if not gh:
+        raise CrewError("gh not found on PATH")
+    try:
+        return call_process([gh, "api", "--method", "GET", path])
+    except OSError as exc:
+        raise CrewError("could not start gh: {0}".format(exc))
+
+
+def output_option(token):
+    if token.startswith("--"):
+        name = token.split("=", 1)[0]
+        return len(name) >= 4 and "--output".startswith(name)
+    return token == "-o" or token.startswith("-o")
+
+
+def write_tree_option(token):
+    if not token.startswith("--"):
+        return False
+    name = token.split("=", 1)[0]
+    return len(name) > 2 and "--write-tree".startswith(name)
+
+
+def dangerous_read_git_option(token):
+    return (output_option(token) or write_tree_option(token) or
+            token.startswith("--ext") or token.startswith("--textc"))
+
+
+def crew_git_invocation(words):
+    words = list(words)
+    if not words:
+        raise CrewError("crew git needs a read-only git verb")
+    location = None
+    if words[0] == "-C":
+        if len(words) < 3 or not words[1]:
+            raise CrewError("crew git -C needs a path and a read-only git verb")
+        location = words[1]
+        words = words[2:]
+    if not words:
+        raise CrewError("crew git needs a read-only git verb")
+    verb = words[0]
+    if verb not in GIT_READ_WORDS:
+        raise CrewError("crew git allows only these read-only verbs: {0}".format(", ".join(GIT_READ_WORDS)))
+    rest = words[1:]
+    for token in rest:
+        if dangerous_read_git_option(token):
+            raise CrewError("crew git refuses {0}".format(token))
+    argv = [tool_path("git"), "--no-pager"]
+    if location is not None:
+        argv.extend(["-C", location])
+    argv.append(verb)
+    if verb in ("log", "show", "diff"):
+        argv.extend(["--no-textconv", "--no-ext-diff"])
+    argv.extend(rest)
+    return argv
+
+
+def cmd_git(args):
+    words = list(args.git_args)
+    if args.cwd:
+        words = ["-C", args.cwd] + words
+    argv = crew_git_invocation(words)
+    env = os.environ.copy()
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    env["GIT_PAGER"] = "cat"
+    try:
+        return call_process(argv, env=env)
+    except OSError as exc:
+        raise CrewError("could not start git: {0}".format(exc))
 
 
 def pr_check_rows(gh, number, repo):
@@ -937,6 +1281,61 @@ def markdown_files(folder):
     return [path for path in folder.glob("*.md") if path.is_file()]
 
 
+def crew_repositories(root):
+    path = Path(root) / "crew" / "REPOS.md"
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    repos = []
+    for line in lines:
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if cells and github_repository_parts(cells[0]) and cells[0] not in repos:
+            repos.append(cells[0])
+    return repos
+
+
+def verdict_file_head(path):
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        if line.startswith("head:"):
+            return line.split(":", 1)[1].strip()
+    return ""
+
+
+def review_needed_lines(root, settings):
+    gh = shutil.which("gh")
+    if not gh:
+        return []
+    lines = []
+    outbox = settings.state_dir / "roles" / "reviewer" / "outbox"
+    for repo in crew_repositories(root):
+        rows = gh_json([gh, "pr", "list", "--repo", repo, "--state", "open",
+                        "--json", "number,headRefOid", "--limit", "1000"])
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            number = row.get("number")
+            head = str(row.get("headRefOid", ""))
+            verdict_path = outbox / verdict_file_name(repo, number)
+            verdict_head = verdict_file_head(verdict_path)
+            if not verdict_head:
+                reason = "no verdict"
+            elif verdict_head != head:
+                reason = "verdict head {0}".format(verdict_head)
+            else:
+                continue
+            lines.append("needs a review: {0}#{1} head {2} ({3})".format(repo, number, head, reason))
+    return lines
+
+
 def cmd_status(args):
     root = repo_root()
     settings = load_settings(root)
@@ -959,6 +1358,8 @@ def cmd_status(args):
             first = lines[0] if lines else "-"
         print("{0:<14} tasks {1:<3} results {2:<3} last: {3} state: {4}".format(
             name, len(inbox), len(outbox), newest, first))
+    for line in review_needed_lines(root, settings):
+        print(line)
     return 0
 
 
@@ -1014,7 +1415,7 @@ def queue_waiting(state_dir):
         data = json.loads((Path(state_dir) / "queue.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    waiting = data.get("waiting", [])
+    waiting = data.get("queue", data.get("waiting", []))
     return waiting if isinstance(waiting, list) else []
 
 
@@ -1586,7 +1987,7 @@ def init_state(root, settings):
             (role_dir / "inbox").mkdir(parents=True, exist_ok=True)
             (role_dir / "outbox").mkdir(parents=True, exist_ok=True)
             write_once(role_dir / "STATE.md", "# {0} state\n\nNothing open.\n".format(role.name))
-    write_once(state / "queue.json", '{"waiting": [], "batch": null}\n')
+    write_once(state / "queue.json", '{"queue": [], "batch": null}\n')
     write_once(state / "LOG.md", "# crew log\n")
     write_once(state / "HELD.md", "# held machines\n")
     write_once(state / ".watch-seen", "")
@@ -1618,6 +2019,68 @@ def validate_state_checkout_remote(root, settings, state):
             if same_remote_identity(actual, code.stdout.strip()):
                 raise CrewError("state_remote must not be the code repository remote: {0}".format(actual))
 
+def github_remote_owner_repo(value):
+    text = value.strip()
+    parsed = urllib.parse.urlparse(text)
+    token = None
+    if parsed.scheme in ("http", "https", "ssh", "git") and parsed.netloc:
+        host = parsed.netloc.rsplit("@", 1)[-1].split(":", 1)[0].lower()
+        if host == "github.com":
+            parts = [part for part in parsed.path.split("/") if part]
+            if len(parts) >= 2:
+                name = parts[-1][:-4] if parts[-1].endswith(".git") else parts[-1]
+                token = parts[-2] + "/" + name
+    else:
+        match = re.match(r"^(?:[^@\s]+@)?([^:\s]+):([^/\s]+)/(.+?)(?:\.git)?/?$", text)
+        if match and match.group(1).lower() == "github.com":
+            token = match.group(2) + "/" + match.group(3)
+    return github_repository_parts(token) if token else None
+
+
+def state_origin_push_url(state):
+    result = git_text(state, ["remote", "get-url", "--push", "origin"], check=False)
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    return result.stdout.strip().splitlines()[0]
+
+
+def state_remote_visibility(root, remote, state):
+    resolved = resolve_state_remote(root, remote)
+    push_url = state_origin_push_url(state)
+    if not push_url or not same_remote_identity(push_url, resolved):
+        return None
+    parts = github_remote_owner_repo(push_url)
+    if not parts:
+        return None
+    gh = shutil.which("gh")
+    if not gh:
+        return None
+    owner, name = parts
+    try:
+        result = run_process([gh, "api", "--method", "GET", "repos/{0}/{1}".format(owner, name),
+                              "--jq", ".visibility"],
+                             capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    visibility = result.stdout.strip().lower()
+    return visibility if visibility in ("private", "public", "internal") else None
+
+
+def append_conductor_state_log(state):
+    path = Path(state) / "LOG.md"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        text = "# crew log\n"
+    if text and not text.endswith("\n"):
+        text += "\n"
+    stamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+    text += "{0} conductor: STATE.md changed (crew state push)\n".format(stamp)
+    path.write_text(text, encoding="utf-8")
+
+
 def state_push(root, settings):
     validate_state_branch(settings)
     if not settings.state_remote:
@@ -1631,19 +2094,30 @@ def state_push(root, settings):
     names = git_text(state, ["diff", "--cached", "--name-only"], check=False)
     if names.returncode != 0:
         raise CrewError("git diff failed in the state checkout")
+    staged = [line.replace(os.sep, "/") for line in names.stdout.splitlines()]
+    if "roles/conductor/STATE.md" in staged:
+        append_conductor_state_log(state)
+        git_text(state, ["add", "LOG.md"])
+        names = git_text(state, ["diff", "--cached", "--name-only"], check=False)
+        if names.returncode != 0:
+            raise CrewError("git diff failed in the state checkout")
+    private_remote = state_remote_visibility(root, settings.state_remote, state) == "private"
+    if private_remote:
+        print("state remote is private: public-safety check skipped")
     allowed_repos, known_owners = repository_context(root)
     findings = []
-    for relative in names.stdout.splitlines():
-        path = state / relative
-        if not path.is_file():
-            continue
-        try:
-            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            continue
-        for number, line in enumerate(lines, 1):
-            for reason in privacy_reasons(line, settings.deny_words, allowed_repos, known_owners):
-                findings.append("{0}:{1}: {2}".format(relative.replace(os.sep, "/"), number, reason))
+    if not private_remote:
+        for relative in names.stdout.splitlines():
+            path = state / relative
+            if not path.is_file():
+                continue
+            try:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for number, line in enumerate(lines, 1):
+                for reason in privacy_reasons(line, settings.deny_words, allowed_repos, known_owners):
+                    findings.append("{0}:{1}: {2}".format(relative.replace(os.sep, "/"), number, reason))
     if findings:
         raise CrewError("state push privacy check failed\n" + "\n".join(findings))
     diff = git_text(state, ["diff", "--cached", "--quiet"], check=False)
@@ -1741,9 +2215,21 @@ def build_parser():
     prompt.set_defaults(func=cmd_prompt)
     sub.add_parser("doctor", help="report what this checkout can do").set_defaults(func=cmd_doctor)
     sub.add_parser("status", help="summarize role inboxes, outboxes and state").set_defaults(func=cmd_status)
+    api = sub.add_parser("api", help="read GitHub through the API with a fixed GET method")
+    api.add_argument("method")
+    api.add_argument("path")
+    api.set_defaults(func=cmd_api)
+    git = sub.add_parser("git", help="run a read-only git verb with unsafe diff features off")
+    git.add_argument("-C", dest="cwd", help="run in this worktree or state checkout")
+    git.add_argument("git_args", nargs=argparse.REMAINDER)
+    git.set_defaults(func=cmd_git)
     start = sub.add_parser("start", help="start an interactive crew session")
     start.add_argument("--engine", choices=["claude", "devin"])
     start.add_argument("--role", default="conductor")
+    start.add_argument("--read-only", action="store_true",
+                       help="start with the read-only conductor permission profile")
+    start.add_argument("--allow-local-instructions", action="store_true",
+                       help="allow AGENTS.local.md or CLAUDE.local.md in your own conductor checkout")
     start.add_argument("--print", dest="print_command", action="store_true",
                        help="print the command line without starting it")
     start.set_defaults(func=cmd_start)
