@@ -1,0 +1,20 @@
+$ gpui-agent recipe validate agent-recipes/e2e/machine-ready.wants
+{
+  "explicit_needs": false,
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "title": "machine-ready",
+    "type": "object"
+  },
+  "name": "machine-ready",
+  "ok": true,
+  "params": [],
+  "steps": 3
+}
+
+$ just e2e check machine-proof
+python3 scripts/e2e 'check' 'machine-proof' 
+machine-proof.json: 1 recipes, 1 files validated by gpui-agent-cli 0.5.0, 0 problem(s)

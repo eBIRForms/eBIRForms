@@ -1,0 +1,7 @@
+build: app 608d51bf, nsh 8c78cfd6 beside it, tool nsh 0.6.1 (8c78cfd), cargo 1.99.0 (5f94df478 2026-08-27) (/Users/devin/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/cargo), folder /Users/devin/BuwizNsh/target-main-608d51bf
+✓ built the Rust crate nsh-app-ebirforms (1.2s)
+✓ built App.tsx (1.6 MB js, 5.7 MB bytecode, 156ms)
+✓ built the development host for macOS (692ms, 1 warning: -v shows it)
+• macOS (ip-172-16-5-2.us-west-2.compute.internal) connected, build 1
+• macOS (ip-172-16-5-2.us-west-2.compute.internal) disconnected
+error: recipe `nsh-run-agent` was terminated by signal 2
