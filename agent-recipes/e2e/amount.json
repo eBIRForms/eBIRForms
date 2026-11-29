@@ -61,6 +61,20 @@
     "phone": "software_keyboard"
    },
    "required": true
+  },
+  {
+   "name": "amount-click-end",
+   "desktop": "amount-click-end.json",
+   "phone": "amount-click-end-phone.json",
+   "needs_cli": "0.4.1",
+   "needs_feature": {
+    "phone": "software_keyboard"
+   },
+   "required": true,
+   "known_gap": {
+    "desktop": "gpui-agent-cli 0.5.0 cannot preserve a caret clicked at the end: every type/key action first presses the target centre, so the exact click-at-end case is covered by the headless #682 test instead",
+    "phone": "gpui-agent-cli 0.5.0 cannot preserve a caret tapped at the end: every type/key action first presses the target centre, so the exact click-at-end case is covered by the headless #682 test instead"
+   }
   }
  ]
 }
