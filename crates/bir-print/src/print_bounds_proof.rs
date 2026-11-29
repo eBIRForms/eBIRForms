@@ -880,9 +880,22 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
         let profile_dir = directory.path().join(format!("{slug}-chrome"));
         std::fs::write(&html_path, html).expect("write proof HTML");
         print_html_to_pdf(&browser, &html_path, &pdf_path, &profile_dir);
-        if std::env::var_os("BIR_PRINT_PROOF_KEEP").is_some() {
-            let _ = std::fs::copy(&html_path, format!("/tmp/proof-{slug}.html"));
-            let _ = std::fs::copy(&pdf_path, format!("/tmp/proof-{slug}.pdf"));
+        if let Some(keep_dir) = std::env::var_os("BIR_PRINT_PROOF_KEEP") {
+            // The variable names the directory the kept copies go into.
+            let keep_dir = PathBuf::from(keep_dir);
+            std::fs::create_dir_all(&keep_dir).unwrap_or_else(|err| {
+                panic!("BIR_PRINT_PROOF_KEEP: cannot create {}: {err}", keep_dir.display())
+            });
+            for artifact in [&html_path, &pdf_path] {
+                let target = keep_dir.join(artifact.file_name().expect("artifact file name"));
+                std::fs::copy(artifact, &target).unwrap_or_else(|err| {
+                    panic!(
+                        "BIR_PRINT_PROOF_KEEP: cannot copy {} to {}: {err}",
+                        artifact.display(),
+                        target.display()
+                    )
+                });
+            }
         }
 
         let lines = extract_text_bounds_recursive(&pdf_path);
