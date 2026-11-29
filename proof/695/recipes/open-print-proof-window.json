@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "name": "proof-695-open-print-preview",
+  "app": "bir-shell",
+  "steps": [
+    {
+      "id": "form-ready",
+      "op": "wait_until",
+      "target": "fp-print",
+      "timeout_ms": 30000,
+      "screenshot": true
+    },
+    {
+      "id": "open-preview",
+      "op": "click",
+      "target": "fp-print",
+      "screenshot": true
+    },
+    {
+      "id": "preview-ready",
+      "op": "wait_until",
+      "target": "print-window",
+      "timeout_ms": 30000,
+      "screenshot": true
+    },
+    {
+      "id": "zoom-100",
+      "op": "click",
+      "target": "print-zoom-100",
+      "screenshot": true
+    },
+    {
+      "id": "sheet-at-100",
+      "op": "wait_until",
+      "target": "print-sheet",
+      "timeout_ms": 10000,
+      "screenshot": true
+    },
+    {
+      "id": "make-print-pdf",
+      "op": "click",
+      "target": "print-print"
+    }
+  ]
+}

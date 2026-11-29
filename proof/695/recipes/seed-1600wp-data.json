@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "name": "proof-695-seed-1600wp-data",
+  "app": "bir-shell",
+  "params": ["tin", "year", "period", "day"],
+  "steps": [
+    {
+      "id": "app-info",
+      "op": "invoke",
+      "name": "app.info"
+    },
+    {
+      "id": "save-profile",
+      "op": "invoke",
+      "name": "profile.save",
+      "args": {
+        "tin": "$tin",
+        "name": "Sample Racing Club",
+        "taxpayer_type": "Corporation",
+        "rdo_code": "039",
+        "registered_address": "123 Sample St Quezon City",
+        "zip_code": "1100",
+        "phone": "0281234567",
+        "email": "sample.club@example.com"
+      },
+      "needs": ["app-info"]
+    },
+    {
+      "id": "open-1600wp",
+      "op": "invoke",
+      "name": "form.open",
+      "args": {
+        "tin": "$tin",
+        "code": "1600WP",
+        "year": "$year",
+        "period": "$period"
+      },
+      "needs": ["save-profile"]
+    },
+    {
+      "id": "fill-attestation-date",
+      "op": "invoke",
+      "name": "form.fill",
+      "args": {
+        "fields": {
+          "frm1600WP:DateWithholdingMonth": "06",
+          "frm1600WP:DateWithholdingDay": "$day",
+          "frm1600WP:DateWithholdingYear": "2025"
+        },
+        "source": "ai"
+      },
+      "needs": ["open-1600wp"]
+    },
+    {
+      "id": "fields-after-fill",
+      "op": "invoke",
+      "name": "form.fields",
+      "needs": ["fill-attestation-date"]
+    },
+    {
+      "id": "save-draft",
+      "op": "invoke",
+      "name": "form.save_draft",
+      "needs": ["fields-after-fill"]
+    }
+  ]
+}

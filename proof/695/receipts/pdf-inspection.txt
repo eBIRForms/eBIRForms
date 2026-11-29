@@ -1,0 +1,110 @@
+pages=1
+page1-mediabox=(0.0, 0.0, 594.75, 841.5)
+page1-text-begin
+(To be filled up by the BIR)
+DLN: PSIC:
+Republika ng Pilipinas 1600-WPKagawaran ng Pananalapi Kawanihan ng Rentas Internas
+BIR Form No
+Remittance Return of Percentage.
+Tax on Winnings and Prizes
+Withheld by Race Track Operators January 2010 (ENCS)
+Fill in all applicable spaces. Mark all appropriate boxes with an “X”.
+1 2 For the Period (MM/DD/YYYY) Amended Return? 3 No. of Sheet/s Attached 4
+Any Taxes Withheld?
+From To
+0 6 1 5 2 0 2 5 0 6 1 5 2 0 2 5 X 0 0
+Yes No Yes
+No
+Part I B a c k g r o u n d I n f o r m a t i o n
+5 TIN 6 RDO Code 1 2 3 4 5 6 7 8 8 0 0 0 0 0 0 3 9
+7
+Category of Withholding Agent
+Private Government
+8 Withholding Agent's Name (Last Name, First Name, Middle Name for Individuals)/(Registered Name for Non-Individuals)
+SAMPLE RACING CLUB
+9 Registered Address 123 SAMPLE ST QUEZON CITY
+10 Zip Code
+1 1 0 0
+11
+Are there payees availing of tax relief under Special Law or
+International Tax Treaty? Yes X
+No If yes, specify
+Part II C o m p u t a t i o n o f T a x
+*ATC NATURE OF PAYMENT TAX BASE RATE TAX REQUIRED TO BE
+WITHHELD
+WB 191 Tax on winnings from double, forecast/quinella and trifecta bets on horse races paid by
+4%
+Government Withholding Agent
+Tax on winnings or prizes paid to winners of winning horse race tickets other than double, forecast/
+WB 192 10%
+quinella and trifecta bets; & owners of winning race horses paid by Government Withholding Agent
+WB 193 Tax on winnings from double, forecast/quinella and trifecta bets on horse races paid by
+4%
+Private Withholding Agent
+WB 194 Tax on winnings or prizes paid to winners of winning horse race tickets other than double, forecast/
+quinella and trifecta bets; and owners of winning race horses paid by Private Withholding Agent
+10%
+12 13 Tax Required to be Withheld and Remitted
+Less: Tax Remitted in Return Previously Filed, if this is an amended return
+14 Tax Still Due/(Overremittance)
+12
+13
+14
+0.00
+0.00
+0.00
+15 Add: Penalties Surcharge Interest
+Compromise
+15A 0.00 15B 16 Total Amount Still Due / (Overremittance)(Sum of Items 14 & 15D)
+0.00 15C 0.00 15D
+16
+0.00
+0.00
+For late filers with overremittance, extend amount of penalties (Item 15D to 16).
+If overremittance, mark one box only: To be Refunded
+To be issued a Tax Credit Certificate
+ATTACHMENT TO BIR FORM 1600-WP - ALPHABETICAL LIST OF PAYEES (FORMAT ONLY) Page of
+FOR THE PERIOD (MM/DD/YYYY) WITHHOLDING WITHHOLDING AGENT
+FROM 0 6 1 5 2 0 2 5 TO
+0 6 1 5 2 0 2 5 AGENT TIN: 1 2 3 4 5 6 7 8 8 0 0 0 0 0
+NAME:
+Schedule 1.1 ALPHABETICAL LIST OF PAYEES FROM WHOM TAXES WERE WITHHELD (Attach additional sheet/s, if necessary)
+PAYEE DETAILS INCOME PAYMENT/TAX WITHHELD DETAILS SEQ. NO. *ATC
+TIN INDIVIDUAL/CORPORATION NATURE OF PAYMENT AMOUNT TAX RATE TAX REQUIRED
+TO BE WITHHELD
+(1) (2) (Including Branch Code)
+(3) (LAST NAME, FIRST NAME,
+MIDDLE NAME FOR INDIVIDUALS
+OR REGISTERED NAME FOR
+NON-INDIVIDUALS)
+(4) (5) (6) (7) (8)
+0.00
+0.00
+0.00
+0.00
+0.00
+0.00
+TOTAL P P
+0.00 0.00
+I declare, under the penalties of perjury that this return has been made in good faith, verified by me, and to the best of my knowledge and belief,
+is true and correct, pursuant to the provisions of the National Internal Revenue Code, as amended, and the regulations issued under authority thereof.
+17
+Taxpayer/Authorized Representative/Accredited Tax Agent Title/Position of Signatory
+TIN of Signatory
+Tax Agent Acc. No./Atty's Roll No. (if applicable) Date of Issuance
+Date of Expiry
+Part III D e t a i l s of P a y m e n t
+Stamp of Receiving Office/
+Particulars Drawee Bank/ Agency Date
+Number MM DD YYYY
+Amount AAB and Date of Receipt
+(RO's Signature/Bank
+18 Cash/ Bank 18A 18B 18C 18D
+Teller's Initial)
+Debit Memo
+19 Check 19 A
+20 Others 20A
+19B 20B 19C 20C 19D
+20D
+Machine Validation/Revenue Official Receipt Details (If not filed with the bank)
+page1-text-end

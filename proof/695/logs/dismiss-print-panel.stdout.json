@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "proof-695-dismiss-print-panel",
+  "fingerprint": "fnv1a64:03f6106385a35841",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "escape-print-panel",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 442
+    },
+    {
+      "id": "preview-still-open",
+      "ok": true,
+      "elapsed_ms": 239,
+      "screenshot": {
+        "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/002-preview-still-open.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/002-preview-still-open.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 681
+}

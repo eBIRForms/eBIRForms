@@ -1,0 +1,85 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "proof-695-open-print-preview",
+  "fingerprint": "fnv1a64:8df35f6fa1135c13",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "form-ready",
+      "ok": true,
+      "elapsed_ms": 275,
+      "screenshot": {
+        "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/001-form-ready.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "open-preview",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 731,
+      "screenshot": {
+        "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/002-open-preview.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "preview-ready",
+      "ok": true,
+      "elapsed_ms": 1088,
+      "screenshot": {
+        "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/003-preview-ready.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "zoom-100",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 728,
+      "screenshot": {
+        "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/004-zoom-100.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "sheet-at-100",
+      "ok": true,
+      "elapsed_ms": 429,
+      "screenshot": {
+        "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/005-sheet-at-100.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "make-print-pdf",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 964
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/001-form-ready.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/002-open-preview.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/003-preview-ready.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/004-zoom-100.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/695-visual/after/screenshots/recipe/005-sheet-at-100.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 4218
+}

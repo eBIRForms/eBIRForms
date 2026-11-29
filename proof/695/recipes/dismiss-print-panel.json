@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "name": "proof-695-dismiss-print-panel",
+  "app": "bir-shell",
+  "steps": [
+    {
+      "id": "escape-print-panel",
+      "op": "key",
+      "target": "print-print",
+      "key": "Escape"
+    },
+    {
+      "id": "preview-still-open",
+      "op": "wait_until",
+      "target": "print-window",
+      "timeout_ms": 5000,
+      "screenshot": true
+    }
+  ]
+}

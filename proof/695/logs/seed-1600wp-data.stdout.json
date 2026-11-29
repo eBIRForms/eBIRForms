@@ -1,0 +1,679 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "proof-695-seed-1600wp-data",
+  "fingerprint": "fnv1a64:e261170e64ba63c2",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "app-info",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 18,
+      "result": {
+        "app": "bir-shell",
+        "database": "test",
+        "mode": "desktop",
+        "profiles": []
+      }
+    },
+    {
+      "id": "save-profile",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 43,
+      "result": {
+        "created": true,
+        "name": "Sample Racing Club",
+        "status": "ok",
+        "tin": "12345678800000"
+      }
+    },
+    {
+      "id": "open-1600wp",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 107,
+      "result": {
+        "dry_run": null,
+        "form": "1600WP",
+        "period": 6,
+        "send": null,
+        "status": "Draft",
+        "tin": "12345678800000",
+        "year": 2025
+      }
+    },
+    {
+      "id": "fill-attestation-date",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 42,
+      "result": {
+        "applied": [
+          "frm1600WP:DateWithholdingDay"
+        ],
+        "filled": [
+          "frm1600WP:DateWithholdingDay"
+        ],
+        "form": "1600WP",
+        "kept_user_boxes": [],
+        "refused": {
+          "frm1600WP:DateWithholdingMonth": "`frm1600WP:DateWithholdingMonth` picks which return this is; reopen the form for another TIN or period",
+          "frm1600WP:DateWithholdingYear": "`frm1600WP:DateWithholdingYear` picks which return this is; reopen the form for another TIN or period"
+        },
+        "source": "ai"
+      }
+    },
+    {
+      "id": "fields-after-fill",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 186,
+      "result": {
+        "boxes": [
+          {
+            "field": "frm1600WP:DateWithholdingDay",
+            "item": "1",
+            "key": "frm1600WP:DateWithholdingDay",
+            "kind": "text",
+            "label": "DateWithholdingDay",
+            "required": true,
+            "source": "ai",
+            "value": "15"
+          },
+          {
+            "field": "frm1600WP:AmendedReturn",
+            "item": "2",
+            "key": "frm1600WP:AmendedReturn",
+            "kind": "radio",
+            "label": "AmendedReturn_1",
+            "options": [
+              {
+                "label": "AmendedReturn_1",
+                "value": "1"
+              },
+              {
+                "label": "AmendedReturn_2",
+                "value": "2"
+              }
+            ],
+            "required": true,
+            "value": "2"
+          },
+          {
+            "field": "frm1600WP:txtSheets",
+            "item": "3",
+            "key": "frm1600WP:txtSheets",
+            "kind": "text",
+            "label": "txtSheets",
+            "required": false,
+            "value": "0"
+          },
+          {
+            "field": "frm1600WP:AnyTaxHeld",
+            "item": "4",
+            "key": "frm1600WP:AnyTaxHeld",
+            "kind": "radio",
+            "label": "AnyTaxHeld_1",
+            "options": [
+              {
+                "label": "AnyTaxHeld_1",
+                "value": "1"
+              },
+              {
+                "label": "AnyTaxHeld_2",
+                "value": "2"
+              }
+            ],
+            "required": true,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:CategoryAgent",
+            "item": "7",
+            "key": "frm1600WP:CategoryAgent",
+            "kind": "radio",
+            "label": "CategoryAgent_P",
+            "options": [
+              {
+                "label": "CategoryAgent_P",
+                "value": "P"
+              },
+              {
+                "label": "CategoryAgent_G",
+                "value": "G"
+              }
+            ],
+            "required": true,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTax13",
+            "item": "13",
+            "key": "frm1600WP:txtTax13",
+            "kind": "text",
+            "label": "txtTax13",
+            "required": false,
+            "value": "0.00"
+          },
+          {
+            "field": "frm1600WP:txtTax15A",
+            "item": "15A",
+            "key": "frm1600WP:txtTax15A",
+            "kind": "text",
+            "label": "txtTax15A",
+            "required": false,
+            "value": "0.00"
+          },
+          {
+            "field": "frm1600WP:txtTax15B",
+            "item": "15B",
+            "key": "frm1600WP:txtTax15B",
+            "kind": "text",
+            "label": "txtTax15B",
+            "required": false,
+            "value": "0.00"
+          },
+          {
+            "field": "frm1600WP:txtTax15C",
+            "item": "15C",
+            "key": "frm1600WP:txtTax15C",
+            "kind": "text",
+            "label": "txtTax15C",
+            "required": false,
+            "value": "0.00"
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin1",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin1",
+            "kind": "text",
+            "label": "dtSched:txtTin1",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname1",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname1",
+            "kind": "text",
+            "label": "dtSched:txtFullname1",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode1",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode1",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode1",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount1",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount1",
+            "kind": "text",
+            "label": "dtSched:amount1",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin2",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin2",
+            "kind": "text",
+            "label": "dtSched:txtTin2",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname2",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname2",
+            "kind": "text",
+            "label": "dtSched:txtFullname2",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode2",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode2",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode2",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount2",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount2",
+            "kind": "text",
+            "label": "dtSched:amount2",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin3",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin3",
+            "kind": "text",
+            "label": "dtSched:txtTin3",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname3",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname3",
+            "kind": "text",
+            "label": "dtSched:txtFullname3",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode3",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode3",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode3",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount3",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount3",
+            "kind": "text",
+            "label": "dtSched:amount3",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin4",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin4",
+            "kind": "text",
+            "label": "dtSched:txtTin4",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname4",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname4",
+            "kind": "text",
+            "label": "dtSched:txtFullname4",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode4",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode4",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode4",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount4",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount4",
+            "kind": "text",
+            "label": "dtSched:amount4",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin5",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin5",
+            "kind": "text",
+            "label": "dtSched:txtTin5",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname5",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname5",
+            "kind": "text",
+            "label": "dtSched:txtFullname5",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode5",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode5",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode5",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount5",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount5",
+            "kind": "text",
+            "label": "dtSched:amount5",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin6",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin6",
+            "kind": "text",
+            "label": "dtSched:txtTin6",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname6",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname6",
+            "kind": "text",
+            "label": "dtSched:txtFullname6",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode6",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode6",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode6",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount6",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount6",
+            "kind": "text",
+            "label": "dtSched:amount6",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin7",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin7",
+            "kind": "text",
+            "label": "dtSched:txtTin7",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname7",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname7",
+            "kind": "text",
+            "label": "dtSched:txtFullname7",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode7",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode7",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode7",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount7",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount7",
+            "kind": "text",
+            "label": "dtSched:amount7",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin8",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin8",
+            "kind": "text",
+            "label": "dtSched:txtTin8",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname8",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname8",
+            "kind": "text",
+            "label": "dtSched:txtFullname8",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode8",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode8",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode8",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount8",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount8",
+            "kind": "text",
+            "label": "dtSched:amount8",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin9",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin9",
+            "kind": "text",
+            "label": "dtSched:txtTin9",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname9",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname9",
+            "kind": "text",
+            "label": "dtSched:txtFullname9",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode9",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode9",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode9",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount9",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount9",
+            "kind": "text",
+            "label": "dtSched:amount9",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtTin10",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtTin10",
+            "kind": "text",
+            "label": "dtSched:txtTin10",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:txtFullname10",
+            "item": "",
+            "key": "frm1600WP:dtSched:txtFullname10",
+            "kind": "text",
+            "label": "dtSched:txtFullname10",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:drpAtcCode10",
+            "item": "",
+            "key": "frm1600WP:dtSched:drpAtcCode10",
+            "kind": "text",
+            "label": "dtSched:drpAtcCode10",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:dtSched:amount10",
+            "item": "",
+            "key": "frm1600WP:dtSched:amount10",
+            "kind": "text",
+            "label": "dtSched:amount10",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase1",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase1",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 1",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase10",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase10",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 10",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase11",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase11",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 11",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase12",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase12",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 12",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase2",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase2",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 2",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase3",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase3",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 3",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase4",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase4",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 4",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase5",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase5",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 5",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase6",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase6",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 6",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase7",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase7",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 7",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase8",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase8",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 8",
+            "required": false,
+            "value": ""
+          },
+          {
+            "field": "frm1600WP:txtTaxBase9",
+            "item": "Part II",
+            "key": "frm1600WP:txtTaxBase9",
+            "kind": "text",
+            "label": "frm1600WP:txtTaxBase{index}, row 9",
+            "required": false,
+            "value": ""
+          }
+        ],
+        "computed": 61,
+        "dry_run": null,
+        "form": "1600WP",
+        "id": 1,
+        "read_only": 34,
+        "send": null,
+        "status": "Draft"
+      }
+    },
+    {
+      "id": "save-draft",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 52,
+      "result": {
+        "form": "1600WP",
+        "id": 1,
+        "saved": true,
+        "status": "Draft"
+      }
+    }
+  ],
+  "elapsed_ms": 451
+}
