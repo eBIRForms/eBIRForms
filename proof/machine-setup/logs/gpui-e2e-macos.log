@@ -1,0 +1,18 @@
+proof: gpui-agent machine-ready e2e on macos (recorded rerun)
+app-commit: 608d51bfe19336607e4469a70df2a3c7b1f07436
+nsh-commit: 8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf
+gpui-agent: gpui-agent-cli 0.5.0
+target-dir: /Users/devin/BuwizNsh/target-nsh
+started: 2026-11-29T01:18:27Z
+python3 scripts/e2e 'macos' 'machine-ready' --out /Users/devin/build-machine-proof/e2e-machine-ready-recording
+2026-11-29T01:18:27.280Z	launch	nsh-run-agent macos /Users/devin/BuwizNsh/agents/e2e-macos-20261128-171827.db	started	0ms
+2026-11-29T01:18:33.202Z	wait	window plane	ready	5919ms
+2026-11-29T01:18:33.243Z	wait	data plane	ready	40ms
+2026-11-29T01:18:33.280Z	app.info	database	test	36ms
+2026-11-29T01:18:34.105Z	recipe	first-run	pass	825ms
+2026-11-29T01:18:34.201Z	recipe	data-plane	pass	96ms
+2026-11-29T01:18:34.406Z	stop	app	stopped	204ms
+2026-11-29T01:18:34.407Z	clean	/Users/devin/BuwizNsh/agents/e2e-macos-20261128-171827.db	scratch database removed	0ms
+e2e machine-ready on macos: 2 pass. Report: /Users/devin/build-machine-proof/e2e-machine-ready-recording/report.md
+finished: 2026-11-29T01:18:34Z
+exit-code: 0

@@ -1,0 +1,17 @@
+{
+ "v": 1,
+ "description": "Build-machine readiness proof: launch the real app on a fresh scratch database, drive first-run setup through gpui-agent's window plane, and answer app.info/profile.list through the data plane. The same suite runs on macOS, Linux, Windows, iOS and Android with `just e2e <target> machine-ready`; it has no send step and types no secret.",
+ "recipes": [
+  {
+   "name": "first-run",
+   "file": "machine-first-run.wants",
+   "required": true
+  },
+  {
+   "name": "data-plane",
+   "file": "machine-data-plane.json",
+   "plane": "data",
+   "required": true
+  }
+ ]
+}

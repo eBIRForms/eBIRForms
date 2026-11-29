@@ -1,0 +1,20 @@
+{
+ "v": 1,
+ "name": "machine-data-plane",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "info",
+   "op": "invoke",
+   "name": "app.info"
+  },
+  {
+   "id": "profiles",
+   "op": "invoke",
+   "name": "profile.list",
+   "needs": [
+    "info"
+   ]
+  }
+ ]
+}
