@@ -56,18 +56,17 @@ Only what the pipeline writes — it is not a general HTML parser:
 - `.rl` SVG rule layer, in document order: `<rect fill>` and `<image href>`
   (base64 PNG data URLs) with `matrix(...)` transforms.
 - `.t` caption runs and `.fi.fs` field values: position, box, font family /
-  size / weight / italic / color, text-align, `midY` baseline, transform-origin.
+  size / weight / italic / color, text-align, exact baseline positioning,
+  transform-origin, and `letter-spacing` (matched via canvas measureText scaling).
 - `<style>` blocks: `#id` transform overrides, `.sheet>.page` fit transform,
   `.fhN` font classes, `.fi.fs`/`.fc` flex alignment, comb `.s` slots,
   `data-overflow-of` cell insets.
 
 ## Known gaps vs a browser
 
-- `letter-spacing` / `word-spacing` are not applied (canvas has no such
-  property). Per-form `scaleX` overrides were tuned on WebKit, so condensed
-  captions can drift a few tenths of a point.
+- `word-spacing` is not applied.
 - `transform-origin` percentages on `.t` runs fall back to 0 (runs have no
-  measurable width at parse time).
+  measurable width at parse time; all frozen forms use absolute point origins).
 - Anything the frozen CSS draws that is not a rect/image/text run (gradients,
   borders via `border-*`, pseudo-elements) is not reproduced — none appear in
   the current 43 forms' sheets.

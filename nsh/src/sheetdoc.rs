@@ -114,6 +114,8 @@ pub struct Text {
     /// print-override `#id{transform:...}` replaces the inline transform but
     /// keeps the inline `transform-origin`.
     pub transform: [f64; 6],
+    /// CSS `letter-spacing` in points, 0.0 when none.
+    pub letter_spacing: f64,
 }
 
 // ------------------------------------------------------------------------------------------------ small parsers
@@ -854,6 +856,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
     }).unwrap_or((0.0, 0.0));
     let x = ax + style.get("left").map(|v| pt(v)).unwrap_or(0.0);
     let y = ay + style.get("top").map(|v| pt(v)).unwrap_or(0.0);
+    let letter_spacing = style.get("letter-spacing").map(|v| pt(v)).unwrap_or(0.0);
     let Some(form) = page_mut(doc, frame.sheet, frame.page) else { return };
     form.texts.push(Text {
         id: frame.id,
@@ -871,6 +874,7 @@ fn emit_caption(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame
         mid_y: y + line_height / 2.0,
         origin,
         transform,
+        letter_spacing,
     });
 }
 
@@ -943,7 +947,21 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         .unwrap_or_else(|| "#000000".to_owned());
     // `.fi.fs` is `display:flex`; `.fc` sets `justify-content:center`, else
     // flex-start. (`text-align` does not apply inside a flex container.)
-    let align = if frame.classes.iter().any(|c| c == "fc") { 1 } else { 0 };
+    let align = if frame.classes.iter().any(|c| c == "fc")
+        || frame.style.get("text-align").is_some_and(|v| v == "center")
+    {
+        1
+    } else if frame.style.get("text-align").is_some_and(|v| v == "right") {
+        2
+    } else {
+        0
+    };
+    let letter_spacing = frame
+        .style
+        .get("letter-spacing")
+        .map(|v| pt(v))
+        .or_else(|| fh.map(|f| f.2))
+        .unwrap_or(0.0);
     // `align-items:center` puts the text's line box centre on the content
     // box's centre.
     let mid_y = cy + ch / 2.0;
@@ -971,6 +989,7 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
         mid_y,
         origin,
         transform,
+        letter_spacing,
     });
 }
 
@@ -985,7 +1004,7 @@ mod tests {
     #[test]
     fn dump_static_sheet() {
         let fields = std::collections::BTreeMap::new();
-        for slug in ["1604c-2018", "0605-1999"] {
+        for slug in ["1604c-2018", "0605-1999", "2551q-2018"] {
             let html = bir_print::frozen_html::filled_document_with_receipt(slug, &fields, None)
                 .expect("filled document");
             let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
@@ -1087,5 +1106,29 @@ mod tests {
         // Sheet is A4, page is Folio scaled on.
         assert!((sheet.width - 595.28).abs() < 0.01);
         assert!((page.transform[0] - 0.8781).abs() < 1e-3);
+    }
+
+    #[test]
+    fn parses_2551q_fields() {
+        let fields: BTreeMap<String, String> = [
+            ("p1c6", "00012345300000"),
+            ("p1c8", "JUANA SANTOS"),
+            ("p1c14", "1000.00"),
+        ]
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let html = bir_print::frozen_html::filled_document_with_receipt("2551q-2018", &fields, None)
+            .expect("filled document");
+        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            "2551q-2018", &html, true,
+        ));
+        let doc = parse(&html);
+        let page = &doc.sheets[0].pages[0];
+        for f in &page.fields {
+            if f.id.starts_with("p1c6") || f.id.starts_with("p1c14") {
+                eprintln!("FIELD: id={} text={:?} x={} y={} w={} h={} midY={} align={}", f.id, f.text, f.x, f.y, f.w, f.h, f.mid_y, f.align);
+            }
+        }
     }
 }

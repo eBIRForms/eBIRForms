@@ -1089,6 +1089,8 @@ pub struct SheetText {
     pub origin: Vec<f64>,
     /// The element's `transform` affine `[a,b,c,d,e,f]` (identity when none).
     pub transform: Vec<f64>,
+    /// CSS `letter-spacing` in points, 0.0 when none.
+    pub letter_spacing: f64,
 }
 
 fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
@@ -1108,6 +1110,7 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
         mid_y: t.mid_y,
         origin: t.origin.to_vec(),
         transform: t.transform.to_vec(),
+        letter_spacing: t.letter_spacing,
     }
 }
 

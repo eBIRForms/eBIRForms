@@ -5,6 +5,7 @@
 // The recorded calls are the text under the window (testID pd-log).
 import { host, mount, signal, Text, View } from "nsh";
 import "../../theme/fonts";
+import "../../theme/sheet-fonts";
 import type { PrintActions, SheetDocument } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
 import { previews } from "./store";
@@ -40,6 +41,7 @@ const SHEET_DOC: SheetDocument = {
               midY: 68,
               origin: [0, 6],
               transform: [1, 0, 0, 1, 0, 0],
+              letterSpacing: 0,
             },
           ],
           fields: [
@@ -59,6 +61,7 @@ const SHEET_DOC: SheetDocument = {
               midY: 106,
               origin: [100, 6],
               transform: [1, 0, 0, 1, 0, 0],
+              letterSpacing: 0,
             },
           ],
         },
