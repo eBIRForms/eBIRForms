@@ -8,7 +8,7 @@ This branch proves a fresh Linux build/test and Android emulator machine for hex
 
 App commit under test: `608d51bfe19336607e4469a70df2a3c7b1f07436` (`main` at clone time; this branch adds proof artifacts and the machine-first-run recipe only).
 
-Safety: every app run is a local dry-run test build with `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`; Android development builds use only the repository wrapper's permitted local test environment. `BIR_SFTP_LIVE` is never set, the mock account server is loopback-only, and no credential, token, certificate, key, or `.env` value is printed or committed.
+Safety: desktop app runs use `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`. The raw Android proof build uses the user-specified development environment `EBIR_TEST_ENV=1;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1`; the separate gpui-agent Android proof uses the repository's `nsh-run-agent` environment, which adds `BIR_AUTH_BYPASS=1` for unattended first-run automation. `BIR_SFTP_LIVE` is never set, the mock account server is loopback-only, and no credential, token, certificate, key, or `.env` value is printed or committed.
 
 ## Proof layout
 
@@ -27,5 +27,8 @@ Safety: every app run is a local dry-run test build with `BUWIZ_NO_KEYCHAIN=1 EB
 | gpui-agent recipe validation | PASS | `gpui-agent-cli 0.5.0`; `just e2e check machine-proof` validated 1 recipe, 1 file, 0 problems |
 | `xvfb-run -a just test` | PASS | completed with exit 0; no failed test-result lines in `logs/xvfb-just-test.log` |
 | Android emulator acceleration and boot | PASS | `KVM (version 12) is installed and usable.`; boot wait completed in 73 seconds without the SwiftShader fallback |
+| `scripts/setup-linux-nsh.sh` | PASS after retry | first run stopped because `platforms;android-35` was absent; installing that SDK platform fixed it without source edits, and the retry verified the pinned CLI, both Android runtimes, NDK, API 36, and AVD |
+| `~/BuwizNsh/nsh2404.sh nsh check` | PASS | `✓ checked nsh-app-ebirforms`; `✓ built the Rust crate nsh-app-ebirforms`; exit 0 |
+| mock account and adb reverse | PASS | mock account listens on loopback `127.0.0.1:3008`; `adb reverse tcp:3008 tcp:3008` exit 0; taps are visible (`show_touches=1`) |
 
 Remaining machine proof is in progress.
