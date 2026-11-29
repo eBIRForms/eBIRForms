@@ -113,6 +113,36 @@ test("desktop: an authenticator code signs a taxpayer in; Lock app and Log out b
   await app.waitFor("text:Signed out.");
 });
 
+test("desktop: the account lock leaves a focused amount first, and unlocking holds it", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { gate: true, demo: true, mode: "solo", firstRun: false, signOut: true, readout: false, years: true, open2551Q: true } } });
+  const unlock = async () => {
+    await app.waitFor("id:gate-start", { timeout: 15_000 });
+    await app.press("id:gate-start-continue");
+    await app.waitFor("id:gate-email-page");
+    await app.clear("id:gate-email");
+    await app.type("id:gate-email", "juana@example.com");
+    await app.press("id:gate-continue");
+    await app.waitFor("id:gate-code-page", { timeout: 15_000 });
+    await app.type("id:gate-code-boxes", "246810");
+    await app.waitFor("id:frame", { timeout: 15_000 });
+  };
+  await unlock();
+  await app.press("id:demo-open-2551q");
+  await app.waitFor("text:BIR Form 2551Q", { timeout: 15_000 });
+  const box = "id:fp-frm2551Qv2018:txt15";
+  for (let i = 0; i < 30 && !app.shows(box); i++) await app.scroll("id:form-scroll", 700).catch(() => {});
+  await app.waitFor(box, { timeout: 10_000 });
+  await app.clear(box);
+  await app.type(box, "500.25");
+  await app.press("id:demo-sign-out");
+  await app.waitFor("id:gate-start", { timeout: 10_000 });
+  // Before the gate takes the keys, the account lock itself has already put the typed amount in the return.
+  await app.waitFor("text:/txt15 probe: 500\.25 · txt15 fill: unlocked/", { timeout: 8_000 });
+  await unlock();
+  await app.waitFor(box, { timeout: 10_000 });
+  expect(app.value(box)).toBe("500.25");
+}, 60_000);
+
 test("desktop: Forgot PIN? lets the admin open a taxpayer, and the admin in with the recovery key", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", pins: { "000123453": "4321" }, readout: true } } });
   await app.waitFor("id:auth-card");
@@ -185,3 +215,27 @@ test("phone: the badge's menu locks the app and logs out, each back at the sign-
   await app.waitFor("id:auth-card");
   await app.waitFor("text:Signed out.");
 });
+
+test("desktop: Lock app leaves a focused amount first, and unlocking holds the typed amount", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...SOLO, readout: false, years: true, open2551Q: true } } });
+  await app.waitFor("id:auth-card");
+  await app.type("id:auth-tin", "000123453");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.waitFor("id:frame");
+  await app.press("id:demo-open-2551q");
+  await app.waitFor("text:BIR Form 2551Q", { timeout: 15_000 });
+  const box = "id:fp-frm2551Qv2018:txt15";
+  for (let i = 0; i < 30 && !app.shows(box); i++) await app.scroll("id:form-scroll", 700).catch(() => {});
+  await app.waitFor(box, { timeout: 10_000 });
+  await app.clear(box);
+  await app.type(box, "500.25");
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:auth-card", { timeout: 10_000 });
+  // Before the sign-in boxes take the keys, the lock itself has already put the typed amount in the return.
+  await app.waitFor("text:/txt15 probe: 500\\.25 · txt15 fill: unlocked/", { timeout: 8_000 });
+  await app.type("id:auth-tin", "000123453");
+  await app.type("id:auth-tp-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 10_000 });
+  await app.waitFor(box, { timeout: 10_000 });
+  expect(app.value(box)).toBe("500.25");
+}, 40_000);
