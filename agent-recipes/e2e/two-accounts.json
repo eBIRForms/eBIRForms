@@ -27,7 +27,7 @@
       "textfield"
      ],
      "name": "Sign-in code, 6 digits",
-     "after": "s6"
+     "after": "s8"
     }
    }
   },
@@ -59,7 +59,7 @@
       "textfield"
      ],
      "name": "Sign-in code, 6 digits",
-     "after": "s6"
+     "after": "s8"
     }
    }
   },
@@ -91,7 +91,7 @@
       "textfield"
      ],
      "name": "Sign-in code, 6 digits",
-     "after": "s6"
+     "after": "s8"
     }
    }
   },
