@@ -15,7 +15,7 @@ sqlcipher = ["bir-core/sqlcipher", "bir-print/sqlcipher"]
 # `nsh-app-ebirforms/agent`.
 agent = ["dep:reqwest", "dep:gpui-agent"]
 # The `bir` command (crates/bir-cli): the same session in a daemon with no window (clap CLI, pid file, detach). Needs `agent`.
-headless = ["agent", "dep:clap", "dep:dotenvy", "dep:socket2"]
+headless = ["agent", "dep:clap", "dep:socket2"]
 mas_build = ["bir-core/mas_build"]
 # Test helpers (`account_gate::force_locked`) for a host's own tests.
 test-support = []
@@ -32,7 +32,6 @@ futures = "0.3"
 # One rev for bir-mcp and the NSH app: they speak one protocol and one discovery format.
 gpui-agent = { workspace = true, optional = true }
 clap = { version = "4", features = ["derive"], optional = true }
-dotenvy = { workspace = true, optional = true }
 socket2 = { version = "0.6", optional = true }
 reqwest = { version = "0.12", features = ["rustls-tls", "blocking"], default-features = false, optional = true }
 serde = { version = "1", features = ["derive"] }
