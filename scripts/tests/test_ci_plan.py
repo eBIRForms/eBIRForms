@@ -467,6 +467,15 @@ class SuiteLabelTests(unittest.TestCase):
                 self.assertEqual(plan["nsh_systems"], [])
                 self.assertIn(f"quick-check label: {label}", plan["reasons"])
 
+    def test_the_ci_ok_label_on_a_pull_request_carrying_a_suite_label_still_plans_only_the_quick_checks(self):
+        # A ci:suite* label is one request, made by its own labeled event: ci:ok does not ask for the suites again.
+        # ci.yml's concurrency keeps the suite run going beside this one (see the concurrency test).
+        plan = self.labeled("ci:ok", "crates/bir-core/src/lib.rs", labels=("ci:suite-linux", "ci:ok"))
+
+        self.assertEqual(plan["lane"], "quick")
+        self.assertFalse(plan["check_tests"])
+        self.assertEqual(plan["nsh_systems"], [])
+
     def test_the_ci_ok_label_on_a_draft_is_an_explicit_request_and_runs(self):
         plan = self.labeled("ci:ok", "crates/bir-core/src/lib.rs", draft=True)
 
@@ -786,8 +795,12 @@ class WorkflowTests(unittest.TestCase):
                 "  cancel-in-progress: ${{ (" + suite_label_or_other_event + ") && "
                 "(github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}\n"
             )
-        self.assertIn(concurrency(" && github.event.label.name != 'ci:ok'",
-                                  " || github.event.label.name == 'ci:ok'"), CI)
+        # Except on a pull request that carries a ci:suite* label: there the run in the group may be that label's
+        # suite run, so ci:ok takes a group of its own and cancels nothing.
+        carries_suite = " || ".join(f"contains(github.event.pull_request.labels.*.name, '{name}')"
+                                    for name in ci_plan.SUITE_LABEL_SYSTEMS)
+        self.assertIn(concurrency(f" && (github.event.label.name != 'ci:ok' || {carries_suite})",
+                                  f" || (github.event.label.name == 'ci:ok' && !({carries_suite}))"), CI)
         self.assertIn(concurrency("", ""), NSH)
         for workflow in (CI, NSH):
             self.assertIn("run: python3 -I scripts/ci_plan.py", workflow)
