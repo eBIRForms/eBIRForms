@@ -623,7 +623,8 @@ mod tests {
             assert_eq!(carry_of(kind(code), key), why, "{code} {key}");
         }
         // One-off forms: an event date and every other box.
-        for (code, key) in [("0605", "frm0605:txtDueDate")] {
+        {
+            let (code, key) = ("0605", "frm0605:txtDueDate");
             if kind(code).definition().box_def(key).is_some() {
                 assert!(!carries(kind(code), key), "{code} {key}");
             }

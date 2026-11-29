@@ -3187,7 +3187,7 @@ fn every_shell_form_print_map_has_a_sheet_or_reviewed_reason() {
             let Some(bound) = kind.definition().bindings.get(&entry.key) else {
                 continue;
             };
-            let mut value = match &bound.binding {
+            let value = match &bound.binding {
                 agent::Binding::Text { date: Some(_), .. } => "06/15/2025",
                 agent::Binding::Text { .. } => "SAMPLE",
                 agent::Binding::Amount { .. } => "1234.50",

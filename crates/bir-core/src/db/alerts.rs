@@ -266,6 +266,49 @@ impl Database {
     }
 }
 
+/// Seed one alert of each shape, for verifying the Notifications page renders.
+///
+/// Real alerts only appear when something is actually broken, which makes the
+/// page awkward to check: the first attempt at verifying it produced an empty
+/// screen and it was not obvious whether that meant "working" or "broken".
+/// These give every severity and both action buttons something to draw.
+///
+/// Guarded by `debug_assertions` so it cannot ship. It is additive and
+/// idempotent - `record_alert` upserts, so repeated calls bump occurrences
+/// rather than multiplying rows - and clearing them is just Dismiss.
+#[cfg(debug_assertions)]
+impl Database {
+    pub fn seed_example_alerts(&self, tin: Option<&str>) -> Result<(), DbError> {
+        self.record_alert(
+            tin,
+            "example_error",
+            AlertSeverity::Error,
+            "Email confirmation checking has stopped",
+            "Google rejected the token refresh - invalid_grant: Token has been expired or \
+             revoked. Reconnect your Google account in Profile > Email Settings.",
+            AlertAction::ReconnectGoogleAccount,
+        )?;
+        self.record_alert(
+            None,
+            "example_warning",
+            AlertSeverity::Warning,
+            "A taxpayer profile could not be read",
+            "Profile #7 was skipped and is not shown in the sidebar. This usually means the \
+             database was written by a newer version of the app.",
+            AlertAction::OpenProfileManager,
+        )?;
+        self.record_alert(
+            tin,
+            "example_info",
+            AlertSeverity::Info,
+            "Quarterly filing window opens soon",
+            "2551Q for Q3 2026 becomes due on 25 October. No action needed yet.",
+            AlertAction::None,
+        )?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -549,48 +592,5 @@ mod tests {
         assert_eq!(a.severity, AlertSeverity::Error);
         assert_eq!(a.action, AlertAction::ReconnectGoogleAccount);
         assert_eq!(a.action.label(), Some("Reconnect Google Account"));
-    }
-}
-
-/// Seed one alert of each shape, for verifying the Notifications page renders.
-///
-/// Real alerts only appear when something is actually broken, which makes the
-/// page awkward to check: the first attempt at verifying it produced an empty
-/// screen and it was not obvious whether that meant "working" or "broken".
-/// These give every severity and both action buttons something to draw.
-///
-/// Guarded by `debug_assertions` so it cannot ship. It is additive and
-/// idempotent - `record_alert` upserts, so repeated calls bump occurrences
-/// rather than multiplying rows - and clearing them is just Dismiss.
-#[cfg(debug_assertions)]
-impl Database {
-    pub fn seed_example_alerts(&self, tin: Option<&str>) -> Result<(), DbError> {
-        self.record_alert(
-            tin,
-            "example_error",
-            AlertSeverity::Error,
-            "Email confirmation checking has stopped",
-            "Google rejected the token refresh - invalid_grant: Token has been expired or \
-             revoked. Reconnect your Google account in Profile > Email Settings.",
-            AlertAction::ReconnectGoogleAccount,
-        )?;
-        self.record_alert(
-            None,
-            "example_warning",
-            AlertSeverity::Warning,
-            "A taxpayer profile could not be read",
-            "Profile #7 was skipped and is not shown in the sidebar. This usually means the \
-             database was written by a newer version of the app.",
-            AlertAction::OpenProfileManager,
-        )?;
-        self.record_alert(
-            tin,
-            "example_info",
-            AlertSeverity::Info,
-            "Quarterly filing window opens soon",
-            "2551Q for Q3 2026 becomes due on 25 October. No action needed yet.",
-            AlertAction::None,
-        )?;
-        Ok(())
     }
 }
