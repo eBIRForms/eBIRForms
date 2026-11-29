@@ -30,5 +30,10 @@ Safety: desktop app runs use `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPAS
 | `scripts/setup-linux-nsh.sh` | PASS after retry | first run stopped because `platforms;android-35` was absent; installing that SDK platform fixed it without source edits, and the retry verified the pinned CLI, both Android runtimes, NDK, API 36, and AVD |
 | `~/BuwizNsh/nsh2404.sh nsh check` | PASS | `✓ checked nsh-app-ebirforms`; `✓ built the Rust crate nsh-app-ebirforms`; exit 0 |
 | mock account and adb reverse | PASS | mock account listens on loopback `127.0.0.1:3008`; `adb reverse tcp:3008 tcp:3008` exit 0; taps are visible (`show_touches=1`) |
+| raw Android `nsh run --target android --port 8792` | PASS | built x86_64, armeabi-v7a, and arm64-v8a; installed the development host on `emulator-5554`; first screen captured in `media/android-first-screen.png` |
 
 Remaining machine proof is in progress.
+
+## First screen
+
+![Android first screen](media/android-first-screen.png)
