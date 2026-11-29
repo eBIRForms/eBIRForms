@@ -245,7 +245,7 @@
    "id": "s33",
    "op": "wait_until",
    "target": "fp-status",
-   "name": "Dry run · read-only",
+   "name": "Test send: not filed",
    "timeout_ms": 20000,
    "screenshot": true
   }

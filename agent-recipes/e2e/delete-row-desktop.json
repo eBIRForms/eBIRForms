@@ -103,6 +103,11 @@
    "id": "s9"
   },
   {
+   "id": "s9a",
+   "op": "click",
+   "target": "fp-drpATC2-search"
+  },
+  {
    "op": "click",
    "target": "$table-delete",
    "id": "s10"

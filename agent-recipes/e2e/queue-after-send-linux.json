@@ -85,7 +85,8 @@
    "id": "s20",
    "op": "type",
    "target": "fp-frm2551Qv2018:telNo",
-   "text": "09170000000"
+   "text": "09170000000",
+   "key_delay_ms": 80
   },
   {
    "id": "s21",
@@ -96,7 +97,8 @@
    "id": "s22",
    "op": "type",
    "target": "fp-txtEmail#occurrence-1",
-   "text": "e2e@example.com"
+   "text": "e2e@example.com",
+   "key_delay_ms": 80
   },
   {
    "id": "s23",

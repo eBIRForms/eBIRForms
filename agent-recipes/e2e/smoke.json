@@ -72,10 +72,6 @@
    "phone": "money-boxes-paced-phone.json",
    "ios": "money-boxes-paced-ios.json",
    "needs_cli": "0.4.1",
-   "needs_feature": {
-    "phone": "software_keyboard"
-   },
-   "needs_host": "an app built with the software keyboard in the gpui-agent tree",
    "may_scroll": {
     "phone": [
      "s14",
@@ -88,9 +84,6 @@
    "fallback": {
     "phone": "money-boxes-phone.json",
     "file": "money-boxes.wants"
-   },
-   "known_gap": {
-    "phone": "hexuria/nsh-gpui-agent#15: paced injected digits can lose the caret race on iOS and land reordered in a money box"
    }
   },
   {
@@ -134,6 +127,7 @@
    "desktop": "queue-desktop.json",
    "phone": "queue-phone.json",
    "linux": "queue-linux.json",
+   "needs_cli": "0.4.1",
    "send_variants": {
     "windows": "queue-after-send-windows.wants",
     "desktop": "queue-after-send-desktop.json",
