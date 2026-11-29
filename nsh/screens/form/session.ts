@@ -1299,6 +1299,8 @@ export class FormSession {
       }
       s.rejected[date.month.k] = reason;
       s.boxMessages[date.month.k] = this.refusalText(date.month.k, reason);
+      // The write-once date gesture never reached the draft; its box goes back to what the draft still holds.
+      this.sValue.get(date.oneKey).set(this.shownText(date.oneKey));
       s.dirty = true;
       this.cancelAutosave();
       this.markUnsaved();
@@ -2123,7 +2125,9 @@ export class FormSession {
         s.unfixable.add(k);
         this.sValue.get(k).set(this.shownText(k));
       }
-      // B19: a fixable refusal keeps what was typed; the draft never took it.
+      // B19: a fixable refusal keeps what was typed in a text or amount box; a date box instead rolls back
+      // to the draft it never left, so the box, the return and the refusal note agree (#633).
+      if (this.kindOf.get(k) === "date") this.sValue.get(k).set(this.shownText(k));
     }
     if (allUnfixable && heldDirty !== null) {
       s.dirty = heldDirty;
