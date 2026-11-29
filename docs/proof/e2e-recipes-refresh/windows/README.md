@@ -28,5 +28,4 @@ Queue-send proof: `queue-send-receipt.json` has 26/26 steps ok. Its final synchr
 Evidence:
 - `report.md` and `report.json`: complete ordered suite result.
 - `queue-send-receipt.json`: queue-send step receipt.
-- `queue-send-before-queue.png`: queue-send state around the scripted Queue press.
 - `queue-send-end-state.png`: final queue-send state after the submitted-dry-run wait.
