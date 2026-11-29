@@ -69,7 +69,8 @@
   {
    "id": "s11",
    "op": "scroll",
-   "target": "new-tp-save"
+   "target": "auth-scroll",
+   "dy": 900
   },
   {
    "id": "s12",
