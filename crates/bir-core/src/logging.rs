@@ -265,9 +265,7 @@ fn redact_secrets_except_tins(input: &str) -> String {
     text = google_refresh_token()
         .replace_all(&text, "[redacted]")
         .into_owned();
-    text = labeled_secret()
-        .replace_all(&text, "$1[redacted]")
-        .into_owned();
+    text = mask_labeled_secrets(&text);
     // Dev start routes print `recovery key XXXX-XXXX-XXXX-XXXX` with a space,
     // which the labeled form (it wants `=` or `:`) does not catch.
     text = recovery_key_phrase()
@@ -614,11 +612,51 @@ fn masked_tin(token: &str) -> Option<String> {
 /// the database key and must not land in a log a person might attach to a report.
 const TEST_MASTER_KEY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+/// A token that is itself a secret label (`api_key:`): never a value.
+fn secret_label_token() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        Regex::new(
+            r#"(?i)^(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)["']?[=:]$"#,
+        )
+        .expect("secret label token pattern")
+    })
+}
+
+/// A labeled value is never the next line's `label:` token. The whitespace after the
+/// separator may cross a newline so `password:\nhunter2` is caught, but when what it
+/// lands on is itself a secret label the first label has no value: the token is left for
+/// its own match, so `password:\napi_key: X` still masks X. The scan position strictly
+/// advances — a match never starts before it — so the re-scan cannot loop.
+fn mask_labeled_secrets(input: &str) -> String {
+    let pattern = labeled_secret();
+    let mut out = String::with_capacity(input.len());
+    let mut pos = 0;
+    while pos < input.len() {
+        let Some(captures) = pattern.captures_at(input, pos) else {
+            break;
+        };
+        let whole = captures.get(0).unwrap();
+        let value = captures.get(2).unwrap();
+        if secret_label_token().is_match(value.as_str()) {
+            out.push_str(&input[pos..value.start()]);
+            pos = value.start();
+        } else {
+            out.push_str(&input[pos..whole.start()]);
+            out.push_str(captures.get(1).unwrap().as_str());
+            out.push_str("[redacted]");
+            pos = whole.end();
+        }
+    }
+    out.push_str(&input[pos..]);
+    out
+}
+
 fn labeled_secret() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN.get_or_init(|| {
         Regex::new(
-            r#"(?i)(\b(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)\b["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|\S+)"#,
+            r#"(?i)(\b(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)\b["']?\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)"#,
         )
         .expect("secret redaction pattern")
     })
@@ -730,6 +768,31 @@ where
 
 #[cfg(test)]
 mod tests {
+
+    /// A labeled value is never the next line's `label:` token: in "password:\napi_key: X"
+    /// the newline-crossing whitespace must not swallow `api_key:` as the password's value —
+    /// X is masked, and the one-line and value-on-next-line forms keep working.
+    /// Invented values only.
+    #[test]
+    fn a_labeled_value_is_never_the_next_lines_label() {
+        let cross = redact_external_text_for_log("password:\napi_key: X");
+        assert!(!cross.contains('X'), "the value is masked: {cross}");
+        assert!(
+            cross.contains("api_key:"),
+            "the next line's label survives: {cross}"
+        );
+        let newline_value = redact_external_text_for_log("password:\nhunter2");
+        assert!(
+            !newline_value.contains("hunter2"),
+            "newline value masked: {newline_value}"
+        );
+        let one_line = redact_external_text_for_log("password: hunter2");
+        assert!(
+            !one_line.contains("hunter2"),
+            "one-line value masked: {one_line}"
+        );
+    }
+
     use super::*;
 
     #[derive(Debug, PartialEq, Eq)]

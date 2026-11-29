@@ -2887,12 +2887,15 @@ pub const SHELL_JOBS_SUPPORTED: bool = !cfg!(feature = "mas_build");
 /// Another program's output is external text, masked as one whole text: a
 /// labeled secret can span a newline (`password:` on one line, its value on
 /// the next), which a per-line split would re-expose. The TIN normalization
-/// copies the text, so output without any ASCII digit — where no TIN shape
-/// can match — skips the TIN passes and keeps long captures cheap.
+/// copies the text, so output without any ASCII or full-width digit — where no
+/// TIN shape can match — skips the TIN passes and keeps long captures cheap.
 #[cfg(not(feature = "mas_build"))]
 fn redact_shell_output_for_log(output: &[u8]) -> String {
     let text = String::from_utf8_lossy(output);
-    if text.bytes().any(|byte| byte.is_ascii_digit()) {
+    if text
+        .chars()
+        .any(|ch| ch.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&ch))
+    {
         crate::logging::redact_external_text_for_log(&text)
     } else {
         crate::logging::redact_secret_text_without_tins_for_log(&text)
@@ -3231,6 +3234,18 @@ impl Drop for JobCleanup {
 
 #[cfg(test)]
 mod tests {
+
+    /// The TIN pass runs for full-width digits too: stdout whose only digits are a
+    /// full-width 13-digit TIN is still masked. Invented value only.
+    #[test]
+    fn full_width_digit_tins_are_masked_in_shell_output() {
+        let output = "tin \u{FF11}\u{FF12}\u{FF13}-\u{FF14}\u{FF15}\u{FF16}-\u{FF17}\u{FF18}\u{FF19}-\u{FF10}\u{FF10}\u{FF10}\u{FF10}".as_bytes();
+        let masked = redact_shell_output_for_log(output);
+        assert!(
+            masked.contains("***-***-"),
+            "the full-width TIN is masked: {masked}"
+        );
+    }
     fn shell_job(command: &str) -> crate::db::Job {
         crate::db::Job {
             id: None,
