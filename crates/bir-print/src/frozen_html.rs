@@ -4719,7 +4719,7 @@ fn fill_money_joins_with_sheet(
                         if offset == 0 && minus_outside {
                             val.insert_str(
                                 0,
-                                "<span class=\"fi fs fc\" style=\"position:absolute;left:-8pt;top:0;width:8pt;height:100%;font-size:8.52pt;font-weight:700\">-</span>",
+                                "<span class=\"fi fs fc\" style=\"position:absolute;left:-9pt;top:0.48pt;width:8pt;height:17.28pt;font-size:8.52pt;font-weight:700\">-</span>",
                             );
                         }
                         replacements.push((
@@ -9136,7 +9136,7 @@ mod tests {
             ["1", "2", "3", "4", "5", "6", "7", "8"],
             "all 8 digits fit in boxes, minus goes outside"
         );
-        assert!(doc.contains("position:absolute;left:-8pt"));
+        assert!(doc.contains("position:absolute;left:-9pt"));
     }
 
     #[test]

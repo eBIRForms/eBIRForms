@@ -889,13 +889,17 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     // alternate inset).
     let Some(anchor) = anchor_of(stack) else { return };
     let (mut bx, mut by, mut bw, mut bh) = box_of(stack, anchor);
-    let has_explicit_w = frame.style.contains_key("width");
-    let has_explicit_h = frame.style.contains_key("height");
-    if let Some(w) = frame.style.get("width").map(|v| pt(v)).filter(|v| *v > 0.0) {
-        bw = w;
+    let has_explicit_w = frame.style.get("width").is_some_and(|v| !v.contains('%'));
+    let has_explicit_h = frame.style.get("height").is_some_and(|v| !v.contains('%'));
+    if has_explicit_w {
+        if let Some(w) = frame.style.get("width").map(|v| pt(v)).filter(|v| *v > 0.0) {
+            bw = w;
+        }
     }
-    if let Some(h) = frame.style.get("height").map(|v| pt(v)).filter(|v| *v > 0.0) {
-        bh = h;
+    if has_explicit_h {
+        if let Some(h) = frame.style.get("height").map(|v| pt(v)).filter(|v| *v > 0.0) {
+            bh = h;
+        }
     }
     let inset = if frame.overflow && !has_explicit_w {
         css.overflow_inset.unwrap_or([0.75, 1.0, 0.75, 1.0])
@@ -1207,6 +1211,8 @@ mod tests {
         assert_eq!(item19_slots.len(), 12, "Item 19 12-digit negative amount must populate all 12 comb boxes");
         let minus_outside = page.fields.iter().find(|f| f.text == "-" && f.x < item19_slots[0].x);
         assert!(minus_outside.is_some(), "minus sign must be placed outside to the left of slot 0");
+        let minus = minus_outside.unwrap();
+        assert!((minus.y - item19_slots[0].y).abs() < 5.0, "minus sign must be on the same vertical line as item 19: {} vs {}", minus.y, item19_slots[0].y);
 
         // Test Rule 6 multi-line specify strip (Line 1 in cell, Line 2 and Line 3 on strip)
         draft.other_tax_credit = 500.0;
