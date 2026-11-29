@@ -76,3 +76,11 @@ test("the zoom choice is a pressable pair", async () => {
   await app.press("text:Fit width");
   expect(app.shows("id:print-sheet")).toBe(true);
 });
+
+test("the canvas path mounts the sheet's canvases; without sheetDoc the web view shows", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1");
+  const web = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "webview" } } });
+  await web.waitFor("id:print-window");
+  await web.waitFor("id:print-sheet");
+});

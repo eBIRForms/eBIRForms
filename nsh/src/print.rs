@@ -1005,6 +1005,152 @@ pub struct SheetImage {
     pub height: f64,
 }
 
+// ------------------------------------------------------------------------------------------------ the native sheet (the HTML->NSH spike)
+
+/// A preview's document parsed for native drawing: what `SheetPage` (TSX)
+/// paints with a canvas instead of a web view. Produced by `sheetdoc::parse`
+/// from the same static HTML the page loads.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetDocument {
+    /// One per `.sheet` (one printed page of paper).
+    pub sheets: Vec<SheetPaper>,
+}
+
+/// One `.sheet`: the paper box and the form pages fitted onto it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetPaper {
+    /// `data-preview-label` ("Page 1 of 2"), drawn as the sheet's corner tag on screen.
+    pub label: String,
+    /// A flow sheet grows with its content instead of a fixed A4 height.
+    pub flow: bool,
+    /// Paper size in points (595.28 x 840.89 for A4).
+    pub width: f64,
+    pub height: f64,
+    /// The form `.page`s on the paper, top to bottom.
+    pub pages: Vec<SheetFormPage>,
+}
+
+/// One `.page` (the form, e.g. 612x936 Folio) fitted onto its sheet.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetFormPage {
+    /// Form-page point -> sheet point affine `[a,b,c,d,e,f]`; apply with `ctx.transform`.
+    pub transform: Vec<f64>,
+    /// The `.rl` rule layer in document order.
+    pub rules: Vec<SheetRule>,
+    /// `.t` caption runs (they paint under the cells).
+    pub texts: Vec<SheetText>,
+    /// `.fi.fs` field values (they paint over the captions).
+    pub fields: Vec<SheetText>,
+}
+
+/// One `<rect>` or `<image>` of the `.rl` svg layer.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetRule {
+    /// `true` for `<image>` (draw `href`), `false` for `<rect>` (fill `fill`).
+    pub image: bool,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// The rect's CSS color (`#000000`).
+    pub fill: String,
+    /// The image's `data:` URI.
+    pub href: String,
+    /// The svg element's `matrix(...)`, identity `[1,0,0,1,0,0]` when absent.
+    pub matrix: Vec<f64>,
+}
+
+/// A positioned text run, resolved to points by `sheetdoc`.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetText {
+    /// The element id (`p1t0`, `p1c4-s2`), for tests.
+    pub id: String,
+    pub text: String,
+    /// Box top-left in form-page points (the field's content box, or the `.t` div's left/top).
+    pub x: f64,
+    pub y: f64,
+    /// The alignment box (fields only; 0 for captions).
+    pub w: f64,
+    pub h: f64,
+    /// Canvas font family ("Arimo", "Tinos").
+    pub family: String,
+    /// Font size in points.
+    pub size: f64,
+    /// Font weight (400/700).
+    pub weight: u16,
+    pub italic: bool,
+    /// CSS color (`#000000`).
+    pub color: String,
+    /// 0 left, 1 center, 2 right (canvas `textAlign`).
+    pub align: u32,
+    /// Pass with `textBaseline: "middle"`: the line box's vertical centre.
+    pub mid_y: f64,
+    /// `transform-origin` in points relative to (`x`, `y`).
+    pub origin: Vec<f64>,
+    /// The element's `transform` affine `[a,b,c,d,e,f]` (identity when none).
+    pub transform: Vec<f64>,
+}
+
+fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
+    SheetText {
+        id: t.id,
+        text: t.text,
+        x: t.x,
+        y: t.y,
+        w: t.w,
+        h: t.h,
+        family: t.family,
+        size: t.size,
+        weight: t.weight,
+        italic: t.italic,
+        color: t.color,
+        align: t.align,
+        mid_y: t.mid_y,
+        origin: t.origin.to_vec(),
+        transform: t.transform.to_vec(),
+    }
+}
+
+/// The static document parsed for the canvas preview (the HTML->NSH spike).
+fn sheet_document(html: &str) -> SheetDocument {
+    let doc = crate::sheetdoc::parse(html);
+    SheetDocument {
+        sheets: doc
+            .sheets
+            .into_iter()
+            .map(|s| SheetPaper {
+                label: s.label,
+                flow: s.flow,
+                width: s.width,
+                height: s.height,
+                pages: s
+                    .pages
+                    .into_iter()
+                    .map(|p| SheetFormPage {
+                        transform: p.transform.to_vec(),
+                        rules: p
+                            .rules
+                            .into_iter()
+                            .map(|r| SheetRule {
+                                image: r.image,
+                                x: r.x,
+                                y: r.y,
+                                w: r.w,
+                                h: r.h,
+                                fill: r.fill,
+                                href: r.href,
+                                matrix: r.matrix.to_vec(),
+                            })
+                            .collect(),
+                        texts: p.texts.into_iter().map(sheet_text).collect(),
+                        fields: p.fields.into_iter().map(sheet_text).collect(),
+                    })
+                    .collect(),
+            })
+            .collect(),
+    }
+}
+
 /// What a PDF holds (a probe for tests, and for the toolbar's "Saved" note).
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct PdfProbe {
@@ -2790,6 +2936,17 @@ impl Print {
             let _ = html;
             Err("This system shows the sheet in a web view.".to_owned())
         }
+    }
+
+    /// The sheets of `key`'s document parsed for native drawing: rules, captions
+    /// and field values in points, for the window's canvas (the HTML->NSH spike).
+    /// Every platform — it is pure parsing of the same static HTML, no web view.
+    /// Asked again after every change of the document.
+    pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
+        let (html, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
+        blocking(move || sheet_document(&html))
+            .await
+            .map_err(|error| error.to_string())
     }
 
     /// Prints the preview of `key`. macOS: makes the PDF of its document, then shows the system print panel (A4, no

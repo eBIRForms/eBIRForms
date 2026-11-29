@@ -5,11 +5,67 @@
 // The recorded calls are the text under the window (testID pd-log).
 import { host, mount, signal, Text, View } from "nsh";
 import "../../theme/fonts";
-import type { PrintActions } from "./native";
+import type { PrintActions, SheetDocument } from "./native";
 import { PreviewWindow } from "./PreviewWindow";
 import { previews } from "./store";
 
 const calls = signal<string[]>([]);
+
+/** The smallest document the canvas path draws: one A4 sheet, one page, a rule, a caption and a field value. */
+const SHEET_DOC: SheetDocument = {
+  sheets: [
+    {
+      label: "Page 1 of 1",
+      flow: false,
+      width: 595.28,
+      height: 841.89,
+      pages: [
+        {
+          transform: [0.8781, 0, 0, 0.8781, 28.9, -114.1],
+          rules: [{ image: false, x: 40, y: 40, w: 200, h: 2, fill: "#000000", href: "", matrix: [1, 0, 0, 1, 0, 0] }],
+          texts: [
+            {
+              id: "p1t0",
+              text: "BIR Form 2551Q",
+              x: 40,
+              y: 60,
+              w: 0,
+              h: 0,
+              family: "Arimo",
+              size: 12,
+              weight: 700,
+              italic: false,
+              color: "#000000",
+              align: 0,
+              midY: 68,
+              origin: [0, 6],
+              transform: [1, 0, 0, 1, 0, 0],
+            },
+          ],
+          fields: [
+            {
+              id: "p1f0",
+              text: "JUANA S. SANTOS",
+              x: 40,
+              y: 100,
+              w: 200,
+              h: 12,
+              family: "Arimo",
+              size: 8,
+              weight: 400,
+              italic: false,
+              color: "#000000",
+              align: 0,
+              midY: 106,
+              origin: [100, 6],
+              transform: [1, 0, 0, 1, 0, 0],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -45,6 +101,8 @@ function Demo() {
     stoppedWaiting(what) {
       calls.update((all) => [...all, `stopped ${what}`]);
     },
+    // `mode: "webview"` leaves the canvas path out, so the web-view branch stays covered.
+    ...(mode === "webview" ? {} : { sheetDoc: async () => SHEET_DOC }),
   };
   return (
     <View class="flex-1">
