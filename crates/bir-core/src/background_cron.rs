@@ -2884,6 +2884,26 @@ pub const SHELL_JOB_UNAVAILABLE_LOG: &str =
 /// App Store build, where `platform::run_shell_command` does not exist.
 pub const SHELL_JOBS_SUPPORTED: bool = !cfg!(feature = "mas_build");
 
+/// Another program's output is external text. Mask it one line at a time: a
+/// TIN cannot span a newline, and long captured output does not need one large
+/// normalization pass.
+#[cfg(not(feature = "mas_build"))]
+fn redact_shell_output_for_log(output: &[u8]) -> String {
+    let text = String::from_utf8_lossy(output);
+    text.split_inclusive('\n')
+        .map(crate::logging::redact_external_text_for_log)
+        .collect()
+}
+
+#[cfg(test)]
+pub(crate) fn tin_shell_command_for_tests() -> &'static str {
+    if cfg!(windows) {
+        "echo stdout carries tin 1234567890001 & echo stderr carries tin 1234567890002 1>&2 & exit /b 1"
+    } else {
+        "echo 'stdout carries tin 1234567890001'; echo 'stderr carries tin 1234567890002' >&2; exit 1"
+    }
+}
+
 /// A job whose command is run through the platform shell, as opposed to the
 /// built-in `bir_poll_email` command handled in-process.
 pub fn is_shell_command_job(command: Option<&str>) -> bool {
@@ -3067,12 +3087,8 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
                             // Another program's output is external text: a TIN
                             // written as 13 solid digits there must not ride the
                             // timestamp exception of the general log masking.
-                            let stdout_str = crate::logging::redact_external_text_for_log(
-                                &String::from_utf8_lossy(&output.stdout),
-                            );
-                            let stderr_str = crate::logging::redact_external_text_for_log(
-                                &String::from_utf8_lossy(&output.stderr),
-                            );
+                            let stdout_str = redact_shell_output_for_log(&output.stdout);
+                            let stderr_str = redact_shell_output_for_log(&output.stderr);
                             let log = format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
                             job.output_log = Some(log);
                             if output.status.success() {
@@ -3355,28 +3371,56 @@ mod tests {
     async fn shell_job_output_is_masked_as_tin_bearing_text() {
         use std::sync::{Arc, Mutex};
         let db = crate::db::Database::open_in_memory_for_tests().expect("db");
-        let command = "echo 'stdout carries tin 1234567890000'; \
-                       echo 'stderr carries tin 1234567890000' >&2; \
-                       exit 1";
-        let saved = db.save_job(shell_job(command)).expect("save");
+        let command = super::tin_shell_command_for_tests();
+        let mut job = shell_job(command);
+        job.cron_expr = None;
+        job.next_run_at = None;
+        let saved = db.save_job(job).expect("save");
         let db = Arc::new(Mutex::new(db));
 
         super::process_generic_jobs_until(db.clone(), &super::CronStop::new()).await;
 
-        let mut output_log = None;
+        let mut finished = None;
         for _ in 0..40 {
             let jobs = db.lock().unwrap().list_jobs().expect("list");
             if let Some(job) = jobs.iter().find(|job| job.id == saved.id) {
-                if job.output_log.is_some() {
-                    output_log = job.output_log.clone();
+                if job.status == "Failed" && job.output_log.is_some() {
+                    finished = Some(job.clone());
                     break;
                 }
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
-        let output_log = output_log.expect("the failed job records its output log");
-        assert!(!output_log.contains("1234567890000"), "{output_log}");
-        assert!(output_log.contains("***-***-789-0000"), "{output_log}");
+        let job = finished.expect("the job fails and records its output log");
+        assert_eq!(job.status, "Failed");
+        let output_log = job.output_log.expect("output log");
+        let stdout = output_log
+            .split("STDOUT:\n")
+            .nth(1)
+            .and_then(|rest| rest.split("\n\nSTDERR:\n").next())
+            .expect("stdout section");
+        let stderr = output_log
+            .split("\n\nSTDERR:\n")
+            .nth(1)
+            .expect("stderr section");
+        assert!(!stdout.contains("1234567890001"), "{output_log}");
+        assert!(stdout.contains("***-***-789-0001"), "{output_log}");
+        assert!(!stderr.contains("1234567890002"), "{output_log}");
+        assert!(stderr.contains("***-***-789-0002"), "{output_log}");
+    }
+
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn long_shell_output_is_masked_line_by_line() {
+        let filler = "x".repeat(2048);
+        let input = (0..80)
+            .map(|line| format!("{filler} line {line} tin 1234567890001\n"))
+            .collect::<String>();
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert_eq!(redacted.lines().count(), 80);
+        assert!(!redacted.contains("1234567890001"));
+        assert_eq!(redacted.matches("***-***-789-0001").count(), 80);
+        assert!(redacted.contains(&filler));
     }
 
     /// The App Store build must neither run nor delete a due shell job: the
