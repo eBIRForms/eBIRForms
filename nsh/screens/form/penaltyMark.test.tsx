@@ -68,6 +68,8 @@ test("penalty mark lifts on the typed component", async () => {
   // Clear the prefilled 0.00 first: app.type appends.
   await app.clear(box);
   await app.type(box, "1000");
+  // #682: the box writes once when it is left, so the edit's round trip starts at the leave.
+  await app.submit(box);
   await app.waitFor("text:✓ Saved", { timeout: 15_000 }).catch(() => {});
   for (let i = 0; i < 40 && app.count("id:fp-mark-info-frm1701:txtPg1I28A") !== 0; i++) await app.wait(250);
   expect(app.count("id:fp-mark-info-frm1701:txtPg1I28A")).toBe(0);

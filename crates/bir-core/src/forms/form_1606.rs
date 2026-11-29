@@ -222,7 +222,7 @@ pub enum Form1606Overremittance {
     TaxCreditCertificate,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1606Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -388,6 +388,17 @@ pub struct Form1606Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1606Draft,
+    tin,
+    seller_tin,
+    buyer_name,
+    seller_name,
+    buyer_address,
+    seller_address,
+    email;
+    id
+);
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.
 fn cents(value: f64) -> f64 {

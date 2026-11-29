@@ -229,7 +229,7 @@ pub fn classify_vat_registration_text(text: &str) -> VatRegistrationTextClassifi
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct CorRegistrationFacts {
     #[serde(default)]
     pub tin: Option<String>,
@@ -248,6 +248,14 @@ pub struct CorRegistrationFacts {
     #[serde(default)]
     pub line_of_business_description: String,
 }
+impl_pii_format!(
+    CorRegistrationFacts,
+    tin,
+    registered_name,
+    trade_name,
+    registered_address,
+    line_of_business_description
+);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CorDocumentRef {
@@ -617,7 +625,7 @@ impl std::fmt::Debug for TaxpayerProfile {
         f.debug_struct("TaxpayerProfile")
             .field("id", &self.id)
             .field("full_name", &"•••")
-            .field("tin", &self.tin)
+            .field("tin", &"•••")
             .field("rdo_code", &self.rdo_code)
             .field("line_of_business", &"•••")
             .field("registered_address", &"•••")
@@ -1535,7 +1543,7 @@ mod tests {
             assert!(!debug.contains(secret), "{secret} in {debug}");
         }
         assert!(debug.contains("full_name: \"•••\""), "{debug}");
-        assert!(debug.contains("***-***-789"), "{debug}");
+        assert!(debug.contains("tin: \"•••\""), "{debug}");
     }
 
     #[test]

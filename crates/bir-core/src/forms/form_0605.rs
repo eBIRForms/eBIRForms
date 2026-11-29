@@ -410,7 +410,7 @@ impl Form0605IndexedCode {
 }
 
 /// Complete editable draft for exact identity `0605v1999`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form0605Draft {
     pub id: Option<i64>,
 
@@ -513,6 +513,21 @@ pub struct Form0605Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form0605Draft,
+    tin,
+    taxpayer_name,
+    line_of_business,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    signatures;
+    id,
+    taxable_year,
+    quarter,
+    month
+);
 
 const fn default_quarter() -> u8 {
     1

@@ -1,0 +1,142 @@
+{
+ "v": 1,
+ "name": "e2e-amount-leave",
+ "app": "bir-shell",
+ "params": [
+  "prior",
+  "amount",
+  "amount_shown"
+ ],
+ "steps": [
+  {
+   "id": "wait-form",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
+   "id": "open-part2",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:amendedRtn_1",
+   "screenshot": true
+  },
+  {
+   "id": "scroll",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 400
+  },
+  {
+   "id": "part2",
+   "op": "click",
+   "target": "fp-part-2-toggle"
+  },
+  {
+   "id": "wait16",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt16",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "case1-click15",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txt15"
+  },
+  {
+   "id": "case1-slow",
+   "op": "type",
+   "target": "fp-frm2551Qv2018:txt15",
+   "text": "$amount",
+   "key_delay_ms": 400,
+   "screenshot": true
+  },
+  {
+   "id": "case1-leave",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txt16"
+  },
+  {
+   "id": "case1-shown",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt15",
+   "value": "$amount_shown",
+   "screenshot": true
+  },
+  {
+   "id": "case1-total",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt18",
+   "screenshot": true,
+   "name": "Total Tax Credits/Payments: $amount_shown"
+  },
+  {
+   "id": "case2-fast",
+   "op": "type",
+   "target": "fp-frm2551Qv2018:txt16",
+   "text": "$prior",
+   "screenshot": true
+  },
+  {
+   "id": "case2-leave",
+   "op": "press",
+   "target": "fp-frm2551Qv2018:txt15",
+   "within": {
+    "x": 180,
+    "y": 15
+   }
+  },
+  {
+   "id": "case2-shown",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt16",
+   "value": "$prior",
+   "screenshot": true
+  },
+  {
+   "id": "case4-type",
+   "op": "set_value",
+   "target": "fp-frm2551Qv2018:txt16",
+   "screenshot": true,
+   "value": "750"
+  },
+  {
+   "id": "case4-check",
+   "op": "click",
+   "target": "fp-check",
+   "screenshot": true
+  },
+  {
+   "id": "case4-seen",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt16",
+   "value": "750.00",
+   "screenshot": true
+  },
+  {
+   "id": "case5-click16",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txt16"
+  },
+  {
+   "id": "case5-long",
+   "op": "type",
+   "target": "fp-frm2551Qv2018:txt16",
+   "text": "12345678901234567890",
+   "key_delay_ms": 150,
+   "screenshot": true
+  },
+  {
+   "id": "case5-leave",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txt15",
+   "screenshot": true
+  },
+  {
+   "id": "case5-kept",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt16",
+   "value": "750.00",
+   "screenshot": true
+  }
+ ]
+}
