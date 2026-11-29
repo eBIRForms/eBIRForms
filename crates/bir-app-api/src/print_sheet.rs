@@ -218,8 +218,8 @@ mod tests {
     /// `prepare_html_for` -> `staticize`.
     #[test]
     fn attestation_dates_of_1600wp_print_in_their_comb_slots() {
-        let profile: bir_core::profile::TaxpayerProfile = serde_json::from_value(
-            serde_json::json!({
+        let profile: bir_core::profile::TaxpayerProfile =
+            serde_json::from_value(serde_json::json!({
                 "id": null,
                 "full_name": "Sample Racing Club",
                 "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
@@ -231,12 +231,10 @@ mod tests {
                 "email": "sample.club@example.com",
                 "default_form_type": "1600WP",
                 "taxpayer_type": "Corporation"
-            }),
-        )
-        .unwrap();
-        let mut draft = bir_core::forms::form_1600wp::Form1600WpDraft::new_from_profile(
-            &profile, 2025, 6,
-        );
+            }))
+            .unwrap();
+        let mut draft =
+            bir_core::forms::form_1600wp::Form1600WpDraft::new_from_profile(&profile, 2025, 6);
         draft.day = 15;
         let fields = draft.to_print_field_map();
         assert_eq!(
@@ -247,8 +245,7 @@ mod tests {
         let slug = "1600wp-2010";
         let html = bir_print::frozen_html::filled_document_with_receipt(slug, &fields, None)
             .expect("the 1600WP document must build");
-        let printed =
-            crate::static_html::staticize(&super::prepare_html_for(slug, &html, true));
+        let printed = crate::static_html::staticize(&super::prepare_html_for(slug, &html, true));
         let slot = |cell: &str, index: usize| -> Option<String> {
             let marker = format!("id=\"{cell}-i{index}\"");
             let at = printed.find(&marker)?;
@@ -258,7 +255,9 @@ mod tests {
             Some(rest[open..close].trim().to_string())
         };
         let digits = |cell: &str, count: usize| -> String {
-            (0..count).map(|index| slot(cell, index).unwrap_or_default()).collect()
+            (0..count)
+                .map(|index| slot(cell, index).unwrap_or_default())
+                .collect()
         };
         assert_eq!(digits("p1c62", 2), "06", "attestation From month comb");
         assert_eq!(digits("p1c63", 2), "15", "attestation From day comb");
