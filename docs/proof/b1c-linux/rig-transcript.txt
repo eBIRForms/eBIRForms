@@ -1,0 +1,27 @@
+Linux rig — real mouse clicks, fix/otp-input-desktop-click
+app 608d51bfe19336607e4469a70df2a3c7b1f07436 (hexuria/buwiz-forms main)
+kit sibling HEAD 97db81be5494cfb1c63a67f3c1a6bacaf4c6b7f4 (origin/fix/otp-input-desktop-click), parent 07313d52f622e5f5d18ab244a42532d8c6b82b8f
+nsh -V: 0.6.1 (97db81b); cargo 1.99.0 (5f94df478 2026-08-27); fresh target folder <fresh-target> (nothing else writes it)
+Ubuntu 22.04 host running the Ubuntu 24.04 buwiz-nsh-2404 Docker image; GTK window on the host X display
+GSK_RENDERER=cairo was required on this VNC/nested X display: the default renderer produced a transparent window here
+mock account server localhost:3008 already running on loopback; scratch db; BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
+window outer geometry x=666 y=516 w=1228 h=829; logical content 1200x800; decoration offset x=14 y=12; scale 1 point = 1 screen pixel
+TIN field logical x=181 y=310 w=268 h=32; screen x=861 y=838 w=268 h=32; center y=854
+cells 24+3 pitch, groups of 3, group gap 17; first cells x=861-885, 888-912, 915-939
+field reads were through the agent plane; every click/key below was real OS input through xdotool into the running window
+
+CASES:
+field logical bounds x=181.0 y=310.0 w=268.0 h=32.0; click offsets use cells 24+3 pitch, first group edges x=0/27/54
+typed 123 at xoff39 screen=(900,854) -> 123 PASS
+CASE 1 click xoff49 screen=(910,854) after digit 2 + Backspace -> 13 PASS
+CASE 2 reset=123; click xoff2 screen=(863,854) before digit 1 + type 9 -> 9123 PASS
+CASE 3 reset=123; shift+Left selected digit 3, click xoff59 screen=(920,854) inside it + type 9 -> 1293 PASS
+CASE 4 reset=123; double-click xoff39 screen=(900,854) + type 7 -> 7 PASS
+CASE 4b double-click xoff15 screen=(876,854) + ctrl+x -> '' PASS
+DRAG reset=123; drag xoff49->2 screen=(910, 854)->(863, 854) + type 9 -> 93 PASS
+KEY reset=123; left x3, shift+right, ctrl+x cut first -> 23 PASS
+KEY reset=123; left x2, shift+right, ctrl+x cut middle -> 13 PASS
+KEY reset=123; shift+left, ctrl+x cut last -> 12 PASS
+KEY reset=123; ctrl+a + Backspace -> '' PASS
+KEY reset=123; bare Backspace at end -> 12 PASS
+KEY reset=123; select middle + type 5 -> 153 PASS
