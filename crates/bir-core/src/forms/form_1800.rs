@@ -54,7 +54,7 @@ pub struct Form1800Donee {
 impl_masked_format!(Form1800Donee, name, tin);
 
 /// Schedule A row: donated personal property.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize);]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1800PersonalProperty {
     pub particulars: String,
     pub fair_market_value: f64,

@@ -679,7 +679,7 @@ pub struct Form2550QCreditableVatRow {
 impl_masked_format!(Form2550QCreditableVatRow, withholding_agent_name);
 
 impl Form2550QCreditableVatRow {
-    pub fn is_empty(&self); -> bool {
+    pub fn is_empty(&self) -> bool {
         self.period_from.is_none()
             && self.period_to.is_none()
             && self.withholding_agent_name.trim().is_empty()
@@ -704,7 +704,7 @@ pub struct Form2550QAdvanceVatRow {
 impl_masked_format!(Form2550QAdvanceVatRow, miller_name, taxpayer_name);
 
 impl Form2550QAdvanceVatRow {
-    pub fn is_empty(&self); -> bool {
+    pub fn is_empty(&self) -> bool {
         self.period_from.is_none()
             && self.period_to.is_none()
             && self.miller_name.trim().is_empty()

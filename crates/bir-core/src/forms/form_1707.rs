@@ -108,7 +108,7 @@ pub struct Form1707Party {
 impl_masked_format!(Form1707Party, name, address, tin);
 
 impl Form1707Party {
-    fn is_blank(&self); -> bool {
+    fn is_blank(&self) -> bool {
         self.name.trim().is_empty() && self.address.trim().is_empty() && self.tin.trim().is_empty()
     }
 }

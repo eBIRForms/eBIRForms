@@ -275,7 +275,7 @@ pub struct Form1701EmployerRow {
 }
 impl_masked_format!(Form1701EmployerRow, employer_name, employer_tin);
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default);]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Form1701SpecialDeductionRow {
     pub description: String,
     pub legal_basis: String,
@@ -331,7 +331,7 @@ impl_masked_format!(Form1701Spouse, tin, name, contact_number);
 /// Main-return computation tables. The official item numbers are the keys.
 /// Maps allow the UI/renderer to iterate exact printed lines without keeping
 /// hundreds of transport-derived Rust identifiers.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default);]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Form1701Computations {
     pub part_ii: BTreeMap<u8, Form1701AmountPair>,
     pub part_ii_item_32_aggregate: Option<f64>,

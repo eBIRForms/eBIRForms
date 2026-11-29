@@ -113,9 +113,8 @@ pub struct Form2552ShareRow {
 }
 impl_masked_format!(Form2552ShareRow, seller, buyer);
 
-
 /// Part VI — a transaction not subject to percentage tax.
-#[derive(Clone, PartialEq, Default, Serialize, Deserialize);]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form2552NonTaxableRow {
     /// `MM/DD/YYYY`.
     pub date: String,
@@ -126,8 +125,7 @@ pub struct Form2552NonTaxableRow {
 }
 impl_masked_format!(Form2552NonTaxableRow, seller, buyer);
 
-
-#[derive(Clone, PartialEq, Serialize, Deserialize);]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2552Draft {
     #[serde(default)]
     pub id: Option<i64>,

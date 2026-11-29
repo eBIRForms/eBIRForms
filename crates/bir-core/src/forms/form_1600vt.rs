@@ -242,7 +242,7 @@ pub struct Form1600VtScheduleRow {
 impl_masked_format!(Form1600VtScheduleRow, tin, payee_name);
 
 impl Form1600VtScheduleRow {
-    pub fn is_blank(&self); -> bool {
+    pub fn is_blank(&self) -> bool {
         self.tin.trim().is_empty()
             && self.payee_name.trim().is_empty()
             && self.atc.trim().is_empty()

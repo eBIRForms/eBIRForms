@@ -215,7 +215,7 @@ pub struct Form1701ASpouse {
 }
 impl_masked_format!(Form1701ASpouse, tin, name, contact_number);
 
-#[derive(Clone, PartialEq, Serialize, Deserialize);]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1701ADraft {
     #[serde(default)]
     pub id: Option<i64>,

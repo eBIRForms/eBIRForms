@@ -150,7 +150,7 @@ pub struct Form1801Business {
 impl_masked_format!(Form1801Business, name, address);
 
 /// Schedule 5 ordinary deductions.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize);]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1801OrdinaryDeductions {
     pub claims_against_estate: Form1801Split,
     pub claims_against_insolvent: Form1801Split,

@@ -224,7 +224,7 @@ pub struct Form2550MWithholdingRow {
 }
 impl_masked_format!(Form2550MWithholdingRow, withholding_agent);
 
-/// Schedule 7 — advance VAT payments (23B);.
+/// Schedule 7 — advance VAT payments (23B).
 #[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form2550MAdvancePaymentRow {
     /// `MM/DD/YYYY`, within the return period.
@@ -238,7 +238,7 @@ pub struct Form2550MAdvancePaymentRow {
 impl_masked_format!(Form2550MAdvancePaymentRow, taxpayer_name);
 
 /// Schedule totals the modals show and copy into Items 18, 20A and 23.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize);]
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form2550MScheduleTotals {
     /// Schedule 2 (18A, 18B).
     pub schedule_2_amount: f64,
