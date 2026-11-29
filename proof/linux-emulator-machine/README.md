@@ -26,5 +26,6 @@ Safety: every app run is a local dry-run test build with `BUWIZ_NO_KEYCHAIN=1 EB
 | --- | --- | --- |
 | gpui-agent recipe validation | PASS | `gpui-agent-cli 0.5.0`; `just e2e check machine-proof` validated 1 recipe, 1 file, 0 problems |
 | `xvfb-run -a just test` | PASS | completed with exit 0; no failed test-result lines in `logs/xvfb-just-test.log` |
+| Android emulator acceleration and boot | PASS | `KVM (version 12) is installed and usable.`; boot wait completed in 73 seconds without the SwiftShader fallback |
 
 Remaining machine proof is in progress.
