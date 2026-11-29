@@ -1098,8 +1098,8 @@ fn truncate_with_ellipsis_mode(
         }
     }
     let prefix = text[..best_end].trim_end();
-    // A Rule 6 band ends on a whole word: a fragment cut mid-word prints as
-    // if it were a word of its own. Back off to the last word boundary the
+    // A truncated line ends on a whole word: a fragment cut mid-word prints
+    // as if it were a word of its own. Back off to the last word boundary the
     // fit reached. A single word longer than the room still cuts at the
     // character: there is no whole word to keep.
     if whole_words && best_end < text.len() {
@@ -5853,9 +5853,11 @@ struct Rule6Insertion {
 /// number and shifting everything below down (shrinking an `elastic_box` band
 /// if trailing space alone is not enough).
 /// How much of `text` fits on one line `room` pt wide at `size` pt, as a byte
-/// length of the consumed prefix, preferring a word boundary: the line is the
-/// prefix trimmed at its end, the rest continues after it. A word wider than
-/// the line breaks at the character; a line that fits nothing consumes 0.
+/// length of the consumed prefix: the line takes every character up to the
+/// last one whose prefix still sets within `room`, so a word wider than the
+/// remaining room breaks mid-word rather than leaving the line short. The
+/// line is the prefix trimmed at its end, the rest continues after it; a
+/// line that fits nothing consumes 0.
 /// (lifted from #510: a text that fits whole is never split — the mid-word
 /// cut with no ellipsis the owner caught)
 fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, size: f64) -> usize {
@@ -5863,26 +5865,19 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
         return text.len();
     }
     let mut last_fit_char = 0;
-    let mut last_fit_space = None;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
         let slice = text[..end].trim_end();
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
-            if ch.is_whitespace() {
-                last_fit_space = Some(idx);
-            }
         } else if !ch.is_whitespace() {
             break;
         }
     }
-    let split_at = last_fit_space
-        .filter(|&pos| !text[..pos].trim_end().is_empty())
-        .unwrap_or(last_fit_char);
-    if split_at == 0 {
+    if last_fit_char == 0 {
         return 0;
     }
-    let mut consumed = split_at.min(text.len());
+    let mut consumed = last_fit_char.min(text.len());
     while consumed < text.len() {
         let Some(ch) = text[consumed..].chars().next() else {
             break;
@@ -5895,31 +5890,33 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
     consumed
 }
 
-/// Greedy whole-word wrap of `text` at `size` pt over lines of the given widths,
-/// in order (the Rule 6 composition: the cell's own line first, then the band's
-/// wider lines). Every line takes as much as fits before the next begins.
-/// Returns the lines when all of `text` fits inside `widths.len()` lines, or
+/// Greedy character wrap of `text` at `size` pt over the given per-line
+/// (room, letter-spacing) pairs, in order (the Rule 6 composition: the
+/// cell's own line first, measured in the cell input's class spacing, then
+/// the band's wider `fi` lines). Every line takes as many characters as fit
+/// before the next begins, breaking a word mid-way rather than leaving the
+/// line short.
+/// Returns the lines when all of `text` fits inside `rooms.len()` lines, or
 /// None when it needs more.
 fn wrap_lines_at(
     sheet: &SheetType,
-    letter: Spacing,
-    widths: &[f64],
+    rooms: &[(f64, Spacing)],
     text: &str,
     size: f64,
 ) -> Option<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
     let mut rest = text.trim_start();
-    for (i, room) in widths.iter().enumerate() {
+    for (i, &(room, letter)) in rooms.iter().enumerate() {
         if rest.is_empty() {
             return Some(lines);
         }
-        let consumed = wrap_one_line_at(sheet, letter, *room, rest, size);
+        let consumed = wrap_one_line_at(sheet, letter, room, rest, size);
         if consumed == 0 {
             return None;
         }
         lines.push(rest[..consumed].trim_end().to_string());
         rest = rest[consumed..].trim_start();
-        if i + 1 == widths.len() && !rest.is_empty() {
+        if i + 1 == rooms.len() && !rest.is_empty() {
             return None;
         }
     }
@@ -5964,7 +5961,7 @@ fn without_font_size(tag: &str) -> String {
 }
 
 /// The most added lines a Rule 6 continuation may wrap over before the
-/// whole-word "…" last resort (the owner's accepted cap).
+/// character-cut "…" last resort (the owner's accepted cap).
 const RULE6_MAX_BAND_LINES: usize = 6;
 
 /// How many continuation lines a page-room budget (in pt) admits at the
@@ -6002,7 +5999,8 @@ enum Rule6Composition {
 
 fn compose_rule6_cell_and_band(
     sheet: &SheetType,
-    letter: Spacing,
+    cell_letter: Spacing,
+    band_letter: Spacing,
     cell_room: Option<f64>,
     band_room: f64,
     full_val: &str,
@@ -6016,13 +6014,13 @@ fn compose_rule6_cell_and_band(
     }
     // The largest size in [PLAIN_TEXT_MIN_PT, 8.5] at which the whole value wraps
     // inside the cell's line plus the band's lines, at a whole hundredth of a point.
-    let mut widths: Vec<f64> = vec![cr];
-    widths.extend(std::iter::repeat_n(band_room, max_lines));
+    let mut rooms = vec![(cr, cell_letter)];
+    rooms.extend(std::iter::repeat_n((band_room, band_letter), max_lines));
     let mut hundredths = 850i64;
     let floor = (PLAIN_TEXT_MIN_PT * 100.0) as i64;
     while hundredths >= floor {
         let s = hundredths as f64 / 100.0;
-        if let Some(lines) = wrap_lines_at(sheet, letter, &widths, full_val, s) {
+        if let Some(lines) = wrap_lines_at(sheet, &rooms, full_val, s) {
             if lines.len() <= 1 {
                 return Rule6Composition::CellOnly {
                     cell: lines.first().cloned().unwrap_or_default(),
@@ -6040,11 +6038,11 @@ fn compose_rule6_cell_and_band(
         hundredths -= 1;
     }
     // Still too long at the floor size — the last resort the owner accepted:
-    // the cell line, as many whole band lines as the cap allows, and the rest
-    // ending with a whole-word "..." on the last line, the whole value carried
+    // the cell line, as many band lines as the cap allows, and the rest cut
+    // at the character with "..." on the last line, the whole value carried
     // to the additional sheet.
     let s = PLAIN_TEXT_MIN_PT;
-    let c1 = wrap_one_line_at(sheet, letter, cr, full_val, s);
+    let c1 = wrap_one_line_at(sheet, cell_letter, cr, full_val, s);
     if c1 == 0 {
         return Rule6Composition::Legacy;
     }
@@ -6059,15 +6057,16 @@ fn compose_rule6_cell_and_band(
             break;
         }
         if line_no + 1 == max_lines {
-            // The cap line: everything left, whole-word truncated with "...".
-            let consumed = wrap_one_line_at(sheet, letter, band_room, &rest, s);
+            // The cap line: everything left, cut with "..." where the
+            // characters run out.
+            let consumed = wrap_one_line_at(sheet, band_letter, band_room, &rest, s);
             let fits = consumed >= rest.trim_end().len();
             if fits {
                 band_lines.push(rest.trim_end().to_string());
                 rest.clear();
             } else {
                 let Some(trunc) =
-                    truncate_with_ellipsis_mode(sheet, letter, band_room, &rest, s, true)
+                    truncate_with_ellipsis_mode(sheet, band_letter, band_room, &rest, s, false)
                 else {
                     return Rule6Composition::Legacy;
                 };
@@ -6075,7 +6074,7 @@ fn compose_rule6_cell_and_band(
             }
             break;
         }
-        let consumed = wrap_one_line_at(sheet, letter, band_room, &rest, s);
+        let consumed = wrap_one_line_at(sheet, band_letter, band_room, &rest, s);
         if consumed == 0 {
             return Rule6Composition::Legacy;
         }
@@ -6179,6 +6178,10 @@ fn apply_rule6_specify_bands(
             }
             let input_classes = "fi".to_string();
             let letter = sheet.letter;
+            // The cell keeps its own classes, so its first line sets with that
+            // class's letter-spacing; the band's new inputs are plain `fi`.
+            let cell_letter =
+                attr(&inp_tag, "class").map_or(letter, |classes| sheet.letter_for(classes));
 
             let row_right = value_cells
                 .iter()
@@ -6259,8 +6262,15 @@ fn apply_rule6_specify_bands(
                 .map(|w| shrunk_room(input_room(w, &inp_tag)));
             let lines_cap = rule6_band_lines_cap(line_budget, pitch_pt);
             let cap = lines_cap.min(RULE6_MAX_BAND_LINES);
-            let composed =
-                compose_rule6_cell_and_band(sheet, letter, cell_room, room, full_val, cap);
+            let composed = compose_rule6_cell_and_band(
+                sheet,
+                cell_letter,
+                letter,
+                cell_room,
+                room,
+                full_val,
+                cap,
+            );
             if matches!(composed, Rule6Composition::Legacy) {
                 continue;
             }
@@ -8365,6 +8375,26 @@ pub fn printed_cell(document: &str, cell: &str) -> (String, Option<f64>) {
 /// never uppercased on print; matched case-insensitively on "email".
 fn is_email_key(name: &str) -> bool {
     name.to_ascii_lowercase().contains("email")
+}
+
+/// Returns true when `parts` (in order, ignoring empty parts) form an exact
+/// non-overlapping partition of `whole`, stripping only whitespace at line
+/// boundaries (so both mid-word character breaks and space breaks match
+/// without inserting or dropping any characters).
+#[cfg(test)]
+fn reconstructs_exact_lines(parts: &[&str], whole: &str) -> bool {
+    let mut rest = whole.trim();
+    for part in parts {
+        let p = part.trim();
+        if p.is_empty() {
+            continue;
+        }
+        let Some(after) = rest.strip_prefix(p) else {
+            return false;
+        };
+        rest = after.trim_start();
+    }
+    rest.is_empty()
 }
 
 #[cfg(test)]
@@ -12838,11 +12868,11 @@ mod tests {
         );
     }
 
-    /// (d) beyond capacity the text never cuts mid-word without an ellipsis:
-    /// `wrap_one_line_at` prefers a word boundary and only hard-breaks a word
-    /// that alone is wider than the line.
+    /// (d) The wrap fills each line to the last character that fits:
+    /// `wrap_one_line_at` breaks a word mid-way rather than leaving the line
+    /// short, and a text that fits whole is never split.
     #[test]
-    fn rule6_wrap_never_cuts_a_word_without_ellipsis() {
+    fn rule6_wrap_maximizes_line_fill_by_character() {
         let sheet = SheetType::plain();
         let letter = sheet.letter;
         let text =
@@ -12850,40 +12880,29 @@ mod tests {
         for room in [60.0, 95.0, 140.0, 233.0] {
             let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 8.5);
             assert!(consumed > 0, "room {room}: something fits");
-            if consumed >= text.len() {
-                continue;
-            }
-            // A word-boundary split ends after a space or exactly at a word's
-            // start: only a split with a word character on BOTH sides is a
-            // mid-word cut.
-            let before_ok = text[..consumed].ends_with(char::is_whitespace);
-            let midword = !before_ok
-                && text[..consumed]
-                    .chars()
-                    .last()
-                    .is_some_and(|c| c.is_alphanumeric())
-                && text[consumed..]
+            let line = text[..consumed].trim_end();
+            assert!(
+                sheet.width(letter, line, 8.5) <= room,
+                "room {room}: {line:?} must set within the line"
+            );
+            if consumed < text.len() {
+                // The first prefix one character longer already sets past
+                // the room: no further character could have fit.
+                let next_ch = text[consumed..]
+                    .trim_start()
                     .chars()
                     .next()
-                    .is_some_and(|c| c.is_alphanumeric());
-            if !midword {
-                continue;
+                    .expect("a remainder");
+                let candidate = if text[..consumed].ends_with(char::is_whitespace) {
+                    format!("{line} {next_ch}")
+                } else {
+                    format!("{line}{next_ch}")
+                };
+                assert!(
+                    sheet.width(letter, &candidate, 8.5) > room,
+                    "room {room}: {candidate:?} must be the first prefix past the line"
+                );
             }
-            // A mid-consumption split is allowed only inside a word that
-            // alone is wider than the line.
-            let word_start = text[..consumed]
-                .rfind(char::is_whitespace)
-                .map(|p| p + 1)
-                .unwrap_or(0);
-            let word_end = text[consumed..]
-                .find(char::is_whitespace)
-                .map(|p| consumed + p)
-                .unwrap_or(text.len());
-            let word = &text[word_start..word_end];
-            assert!(
-                sheet.width(letter, word, 8.5) > room,
-                "room {room}: only an over-wide word may split mid-word, split inside {word:?}"
-            );
         }
         // "TWELFTH FLOOR" never prints as "TWELFTH F": a text that fits whole
         // on the line is never split at all.
@@ -12891,6 +12910,49 @@ mod tests {
         let room = sheet.width(letter, piece, 8.5) + 2.0;
         let consumed = super::wrap_one_line_at(&sheet, letter, room, piece, 8.5);
         assert_eq!(consumed, piece.len(), "a fitting text is never split");
+
+        // The owner's case (2551Q item 17, p1c187): the cell line fills to
+        // the character and splits inside the long word — only the overflow
+        // characters wrap to the band.
+        let example = "THIS IS a long word very LONGGGGGGGGGGGGGGGGGGGGGGG";
+        let mut fields = BTreeMap::new();
+        fields.insert("frm2551Qv2018:txt17Specify".to_string(), example.to_string());
+        let doc = filled_document("2551q-2018", &fields).unwrap();
+        let decode = |s: &str| {
+            s.replace("&#10;", "\n")
+                .replace("&quot;", "\"")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&")
+        };
+        let inp_at = doc.find("id=\"p1c187-i\"").expect("the cell input prints");
+        let inp_end = inp_at + doc[inp_at..].find('>').unwrap();
+        let mut lines = vec![decode(attr(&doc[inp_at..=inp_end], "value").unwrap_or(""))];
+        let mut cursor = 0usize;
+        let needle = "data-overflow-of=\"p1c187\"";
+        while let Some(rel) = doc[cursor..].find(needle) {
+            let at = cursor + rel;
+            let start = doc[..at].rfind("<input").unwrap_or(0);
+            let end = at + doc[at..].find('>').unwrap_or(0);
+            lines.push(decode(attr(&doc[start..=end], "value").unwrap_or("")));
+            cursor = end + 1;
+        }
+        assert!(lines.len() >= 2, "the overflow wraps onto the band");
+        assert!(
+            lines[0].contains("THIS IS a long word very LONG"),
+            "the cell line fills to the character inside the long word: {:?}",
+            lines[0]
+        );
+        assert!(
+            lines[1].starts_with('G'),
+            "only the overflow characters wrap to the band's first line: {:?}",
+            lines[1]
+        );
+        let parts: Vec<&str> = lines.iter().map(String::as_str).collect();
+        assert!(
+            super::reconstructs_exact_lines(&parts, example),
+            "cell + band lines must partition the value exactly: {lines:?}"
+        );
     }
 
     /// D1's negative: 1700's band for p2c153 moved sideways under the
@@ -13021,10 +13083,12 @@ mod tests {
         assert_eq!(cut_y, 112.0, "the band keeps its line");
     }
 
-    /// A truncated Rule 6 band ends on a whole word, then the ellipsis: a
-    /// fragment cut mid-word would print as if it were a word of its own.
+    /// A truncated Rule 6 band fills every line to the last character that
+    /// fits and ends with "...": the printed lines tile an exact prefix of
+    /// the value — no character is dropped or reordered before the ellipsis —
+    /// and the whole value rides `data-writer-value` to the additional sheet.
     #[test]
-    fn a_truncated_rule6_band_ends_on_a_whole_word() {
+    fn a_truncated_rule6_band_maximizes_character_fill() {
         let piece =
             "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA";
         let text = format!("{piece} {piece} {piece} {piece} {piece} {piece}");
@@ -13032,9 +13096,12 @@ mod tests {
         fields.insert("frm1701:txtPg4IPart7_9Specify".to_string(), text.clone());
         let html = filled_document("1701-2018", &fields).unwrap();
         let tags = super::input_tags(&html);
-        let value = tags
+        let band_tags: Vec<_> = tags
             .iter()
             .filter(|t| t.tag.contains("data-overflow-of=\"p4c213\""))
+            .collect();
+        let value = band_tags
+            .iter()
             .filter_map(|t| super::attr(t.tag, "value"))
             .collect::<Vec<_>>()
             .join("\n")
@@ -13044,26 +13111,43 @@ mod tests {
             value.contains("..."),
             "the narrowed band must truncate this fill: {value:?}"
         );
-        assert!(
-            !value.contains("GLOB..."),
-            "a mid-word fragment must never print: {value:?}"
+        assert_eq!(
+            super::attr(band_tags.last().unwrap().tag, "data-writer-value"),
+            Some(text.as_str()),
+            "the band's last line carries the whole value to the additional sheet"
         );
-        for piece in value.split('\n') {
-            let Some(head) = piece.strip_suffix("...") else {
-                continue;
+        // The cell's first part plus the printed band lines (the last one
+        // minus its "...") must consume a prefix of the value in order,
+        // stripping only the whitespace at each line boundary — a mid-word
+        // character break matches just like a space break.
+        let inp_at = html.find("id=\"p4c213-i\"").expect("the cell input prints");
+        let inp_end = inp_at + html[inp_at..].find('>').unwrap();
+        let cell_value = super::attr(&html[inp_at..=inp_end], "value")
+            .unwrap_or("")
+            .replace("&#10;", "\n");
+        let lines: Vec<&str> = std::iter::once(cell_value.as_str())
+            .chain(value.lines())
+            .collect();
+        let mut rest = text.trim();
+        for (i, raw) in lines.iter().enumerate() {
+            let part = raw.trim();
+            let part = if i + 1 == lines.len() {
+                part.strip_suffix("...").unwrap_or(part).trim_end()
+            } else {
+                part
             };
-            let head = head.trim_end();
-            let word = head.split_whitespace().last().unwrap_or("");
-            assert!(
-                !word.is_empty(),
-                "the ellipsis must follow a word: {value:?}"
-            );
-            let whole = text.match_indices(word).any(|(at, _)| {
-                let after = at + word.len();
-                after >= text.len() || text[after..].starts_with(char::is_whitespace)
-            });
-            assert!(whole, "{word:?} is cut mid-word in {value:?}");
+            if part.is_empty() {
+                continue;
+            }
+            let Some(after) = rest.strip_prefix(part) else {
+                panic!("band line {i} {part:?} is not the next prefix of the value");
+            };
+            rest = after.trim_start();
         }
+        assert!(
+            !rest.is_empty(),
+            "the ellipsis must mark text the band actually dropped"
+        );
     }
 
     /// Goldens: every sheet's long-text print pinned exactly
@@ -15299,22 +15383,28 @@ mod donor_estate_print_tests {
             .expect("1601c Rule 6 band");
         let band_end = html[band_at..].find("</div>").unwrap() + band_at;
         let band = &html[band_at..band_end];
-        let continuation = band
-            .split("<input")
-            .skip(1)
-            .filter_map(|frag| {
-                let end = frag.find('>').unwrap_or(frag.len());
-                super::attr(&frag[..end], "value")
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
-        let recombined = format!("{inline_value} {continuation}")
-            .replace("&#10;", " ")
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        assert_eq!(
-            recombined, long_specify,
+        // The cell's first part plus each band line, in order, must partition
+        // the value exactly — a mid-word character break matches like a space
+        // break, with no character inserted or dropped.
+        let decode = |s: &str| {
+            s.replace("&#10;", "\n")
+                .replace("&quot;", "\"")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&")
+        };
+        let mut parts: Vec<String> = vec![decode(inline_value)];
+        for frag in band.split("<input").skip(1) {
+            let end = frag.find('>').unwrap_or(frag.len());
+            if let Some(v) = super::attr(&frag[..end], "value") {
+                if !v.is_empty() {
+                    parts.push(decode(v));
+                }
+            }
+        }
+        let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
+        assert!(
+            reconstructs_exact_lines(&refs, long_specify),
             "1601C item 20: original field + added line must hold the whole text"
         );
     }
@@ -15355,9 +15445,10 @@ mod donor_estate_print_tests {
                 "{slug} {cell_id}: overflowing specify must insert Rule 6 full-width band"
             );
             // The sheet's own field holds the first part of the value and
-            // only the rest continues on the added line; concatenating the
-            // original input's value and the band continuation's text,
-            // normalized at the wrap, must give the value whole.
+            // only the rest continues on the added lines; the cell's value
+            // plus each band line, in order, must partition the value
+            // exactly — a mid-word character break matches like a space
+            // break, with no character inserted or dropped.
             let input_at = long_html
                 .find(&format!("id=\"{cell_id}-i\""))
                 .expect("original input");
@@ -15368,27 +15459,26 @@ mod donor_estate_print_tests {
             let band_at = long_html.find(&marker).unwrap();
             let band_end = long_html[band_at..].find("</div>").unwrap() + band_at;
             let band = &long_html[band_at..band_end];
-            let continuation = band
-                .split("<input")
-                .skip(1)
-                .filter_map(|frag| {
-                    let end = frag.find('>').unwrap_or(frag.len());
-                    super::attr(&frag[..end], "value")
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
-            let recombined = format!("{prefix} {continuation}")
-                .replace("&#10;", " ")
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
-            let expected = long_specify
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" ");
-            assert_eq!(
-                recombined, expected,
-                "{slug} {cell_id}: original field + added line must hold the whole value"
+            let decode = |s: &str| {
+                s.replace("&#10;", "\n")
+                    .replace("&quot;", "\"")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&amp;", "&")
+            };
+            let mut parts: Vec<String> = vec![decode(&prefix)];
+            for frag in band.split("<input").skip(1) {
+                let end = frag.find('>').unwrap_or(frag.len());
+                if let Some(v) = super::attr(&frag[..end], "value") {
+                    if !v.is_empty() {
+                        parts.push(decode(v));
+                    }
+                }
+            }
+            let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
+            assert!(
+                reconstructs_exact_lines(&refs, long_specify),
+                "{slug} {cell_id}: original field + added lines must partition the whole value exactly:\nparts: {parts:?}"
             );
             assert!(
                 !prefix.is_empty(),
@@ -15796,7 +15886,8 @@ mod donor_estate_print_tests {
     }
 
     /// (b2) The added line holds only the rest: the band's text concatenated
-    /// after the original input's prefix reconstructs the whole value.
+    /// after the original input's prefix reconstructs the whole value — the
+    /// printed lines partition it exactly, character break or space break.
     #[test]
     fn rule6_added_line_holds_only_the_rest() {
         let html = filled_document("1701ms-2024", &rule6_proof_fill("1701ms-2024")).unwrap();
@@ -15808,9 +15899,17 @@ mod donor_estate_print_tests {
         let tag_end = html[input_at..].find('>').unwrap() + input_at;
         let input_tag = &html[tag_start..=tag_end];
         let prefix = attr(input_tag, "value").unwrap_or("").to_string();
+        let decode = |s: &str| {
+            s.replace("&#10;", "\n")
+                .replace("&quot;", "\"")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&amp;", "&")
+        };
         // visible continuation text: the band prints one readonly transparent
-        // input per added line — join their values in order.
-        let mut inner_parts: Vec<String> = Vec::new();
+        // input per added line — collect their values in order, after the
+        // cell's own first part.
+        let mut parts: Vec<String> = vec![decode(&prefix)];
         let mut scan = band;
         while let Some(rel) = scan.find("<input") {
             let s = rel;
@@ -15820,47 +15919,54 @@ mod donor_estate_print_tests {
             let tag = &scan[s..s + e + 1];
             if let Some(v) = attr(tag, "value") {
                 if !v.is_empty() {
-                    inner_parts.push(v.to_string());
+                    parts.push(decode(v));
                 }
             }
             scan = &scan[s + e + 1..];
         }
-        let inner = inner_parts.join(" ");
         let full = rule6_proof_fill("1701ms-2024");
         let full_val = full["derived:foreign_tax_credits_description"]
             .trim()
             .to_string();
-        let reconstructed = format!(
-            "{}{}",
-            prefix,
-            if prefix.is_empty() || inner.is_empty() {
-                ""
-            } else {
-                " "
+        if parts
+            .last()
+            .is_some_and(|part| part.trim_end().ends_with("..."))
+        {
+            // a value too long even for the grown band truncates at the
+            // character: the print holds its leading part, and the whole
+            // value rides data-writer-value to the additional sheet.
+            let mut rest = full_val.trim();
+            let mut printed = 0usize;
+            let last = parts.len() - 1;
+            for (i, part) in parts.iter().enumerate() {
+                let p = part.trim();
+                let p = if i == last {
+                    p.strip_suffix("...").unwrap_or(p).trim_end()
+                } else {
+                    p
+                };
+                if p.is_empty() {
+                    continue;
+                }
+                let Some(after) = rest.strip_prefix(p) else {
+                    panic!("printed part {i} {p:?} is not the next prefix of the value");
+                };
+                rest = after.trim_start();
+                printed += p.len();
             }
-        );
-        let recombined = format!("{}{}", reconstructed, inner)
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        let expected = full_val.split_whitespace().collect::<Vec<_>>().join(" ");
-        if recombined.ends_with("...") {
-            // a value too long even for the grown band truncates on a whole
-            // word: the print holds its leading part, and the whole value
-            // rides data-writer-value to the additional sheet.
-            let printed = recombined.trim_end_matches("...").trim_end().to_string();
             assert!(
-                expected.starts_with(&printed) && printed.len() > 20,
-                "the truncated print must be a whole-word prefix of the value"
+                !rest.is_empty() && printed > 20,
+                "the truncated print must be a substantial prefix of the value"
             );
             assert!(
                 band.contains("data-writer-value="),
                 "a truncated band must carry the whole value to the additional sheet"
             );
         } else {
-            assert_eq!(
-                recombined, expected,
-                "original prefix + band text must reconstruct the whole value"
+            let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
+            assert!(
+                reconstructs_exact_lines(&refs, &full_val),
+                "original prefix + band lines must partition the whole value exactly:\nparts: {parts:?}\nwhole: {full_val}"
             );
         }
     }
@@ -17505,8 +17611,8 @@ mod donor_estate_print_tests {
     fn rule6_cell_and_band_reconstruct_the_whole_value() {
         // lifted from #510's a_rule6_value_fills_its_own_cell_before_the_band,
         // adapted: the cell's first part plus every continuation input of the
-        // band, joined in document order, reconstructs the whole value — or
-        // the band ends on the whole-word ellipsis. A dropped final line fails.
+        // band, in document order, partitions the whole value exactly — or
+        // the band ends on the ellipsis. A dropped final line fails.
         // Two compositions: 1701 item 9 (page 4) and 1601C item 20 (page 1)
         // — the second is #510's field-first case, field + band = whole.
         let words =
@@ -17552,24 +17658,17 @@ mod donor_estate_print_tests {
                 lines.len() >= 2,
                 "fixture: the band holds at least two continuation lines"
             );
-            let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-            let mut joined = cell_text.clone();
-            for line in &lines {
-                joined.push(' ');
-                joined.push_str(line);
-            }
-            let joined = norm(&joined);
-            let whole = norm(&full);
             // as strict as #510's own: the fill fits under the cap, so the
-            // ellipsis escape hatch never fires — cell + band reconstruct the
-            // whole value exactly, the cell's first part is the whole value's
+            // ellipsis escape hatch never fires — cell + band partition the
+            // whole value exactly (a mid-word character break matches like a
+            // space break), the cell's first part is the whole value's
             // beginning, and no line repeats text another line already printed.
             assert!(
                 !lines.iter().any(|l| l.trim_end().ends_with("...")),
                 "a fill that fits under the cap never ends on the ellipsis"
             );
             assert!(
-                whole.starts_with(cell_text.trim()),
+                full.starts_with(cell_text.trim()),
                 "the cell keeps the value's own beginning"
             );
             for (i, line) in lines.iter().enumerate() {
@@ -17581,10 +17680,13 @@ mod donor_estate_print_tests {
                     "no repeated continuation line"
                 );
             }
-            assert_eq!(
-            joined, whole,
-            "{slug} {cell_id}: cell + band must reconstruct the whole value exactly:\njoined: {joined}\nwhole: {whole}"
-        );
+            let parts: Vec<&str> = std::iter::once(cell_text.as_str())
+                .chain(lines.iter().map(String::as_str))
+                .collect();
+            assert!(
+                reconstructs_exact_lines(&parts, &full),
+                "{slug} {cell_id}: cell + band must partition the whole value exactly:\nparts: {parts:?}\nwhole: {full}"
+            );
         }
     }
 
