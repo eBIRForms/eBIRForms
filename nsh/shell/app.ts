@@ -282,6 +282,24 @@ function syncAgentAccess(): void {
   }
 }
 
+let clientSessionSent: boolean | null = null;
+
+/** Writes the client-session bit now; a failure is asked again by the reactive sync. */
+function writeClientSession(taxpayerSession: boolean): void {
+  clientSessionSent = taxpayerSession;
+  try {
+    bir.set_client_session(taxpayerSession);
+  } catch {
+    clientSessionSent = null;
+  }
+}
+
+/** Tells the data host whether a taxpayer client is signed in, so create routes refuse even when reached directly. No-op when unchanged. */
+function syncClientSession(): void {
+  const taxpayerSession = session().kind === "taxpayer";
+  if (clientSessionSent !== taxpayerSession) writeClientSession(taxpayerSession);
+}
+
 // ---------------------------------------------------------------- selection
 
 const taxpayer = computed<Taxpayer | null>(() => {
@@ -1223,6 +1241,7 @@ function endSession(message?: string): void {
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
+  writeClientSession(false);
   batch(() => {
     session.set({ kind: "open" });
     panel.set(null);
@@ -1240,6 +1259,7 @@ function endSession(message?: string): void {
 /** Sign-in succeeded (wave 4's sign-in screens call it): a different person starts from Home, with nothing of the last session. */
 function startSession(next: Session): void {
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
+  writeClientSession(next.kind === "taxpayer");
   batch(() => {
     session.set(next);
     appLocked.set(false);
@@ -1508,6 +1528,7 @@ export const app = {
   /** The agent host refuses while true (the Buwiz gate, the sign-in lock, not booted); read by the root and the agent bridge. */
   agentLocked,
   syncAgentAccess,
+  syncClientSession,
   /** Why the account gate cannot open, or null. */
   gateError: readOnly(gateError),
   /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key") and "solo" while Just me types its first taxpayer. */

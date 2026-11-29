@@ -662,6 +662,7 @@ fn reject_wrong_check_digit(tin_root: &str) -> Result<(), HostError> {
 }
 
 fn create_taxpayer(arguments: &HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     let input = object_argument(arguments, 0)?;
     let head = input.get("head_office").cloned().unwrap_or(Value::Null);
     let fact = |key: &str| -> Result<String, HostError> {
@@ -1947,6 +1948,19 @@ mod tests {
                 json!({"tin_root": tin_root, "name": "Juana Santos", "taxpayer_type": "Individual", "head_office": {}}),
             ],
         )
+    }
+
+    #[test]
+    fn create_taxpayer_refuses_a_client_session() {
+        use_ephemeral_database();
+        crate::client_session::set_client_session(true);
+        let error = create_with("000-123-453").unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
+        let exists =
+            with_database(|db| Ok(db.get_taxpayer("000123453").map_err(host_error)?.is_some()))
+                .unwrap();
+        assert!(!exists, "a refused create added the taxpayer");
     }
 
     #[test]

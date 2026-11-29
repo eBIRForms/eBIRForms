@@ -333,6 +333,8 @@ export function Shell(props: ShellProps) {
   effect(() => app.syncShellChrome(app.chromeVisible()));
   // The agent's host refuses while the app is locked or a taxpayer is signed in (src/agent.rs): it hears of every change.
   effect(() => app.syncAgentAccess());
+  // The data host refuses add-profile routes while a taxpayer client is signed in: it hears of every session change.
+  effect(() => app.syncClientSession());
   return (
     <View testID="shell" class="flex-1 bg-background">
       <If when={app.booted()}>

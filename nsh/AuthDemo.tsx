@@ -54,6 +54,8 @@ interface Params extends EmailParams {
   signOut?: boolean;
   start?: string;
   firstRun?: boolean;
+  /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
+  clientRoute?: string;
 }
 
 /** The second taxpayer (generated data). */
@@ -216,6 +218,9 @@ function Demo() {
       <View class="absolute bottom-0 right-0 flex-row gap-1">
         <If when={Boolean(p.authFails)}>
           <AppButton testID="demo-auth-heal" label="Test: heal auth" size="sm" onPress={() => authBroken.set(false)} />
+        </If>
+        <If when={p.clientRoute === "new_taxpayer"}>
+          <AppButton testID="demo-client-route" label="Test: client route" size="sm" onPress={() => app.go("new_taxpayer")} />
         </If>
         <If when={p.signOut === true}>
           <AppButton

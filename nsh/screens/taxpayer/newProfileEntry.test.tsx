@@ -124,6 +124,14 @@ test("desktop: a help desk client has no add control in Settings or the panel; t
   await admin.waitFor("id:new-tp");
 });
 
+test("phone: a direct New tax profile route refuses in a client session", async () => {
+  const client = await open(AUTH, { host: { params: { ...HELPDESK, clientRoute: "new_taxpayer" } } });
+  await signIn(client, "000123453", "4321");
+  await client.press("id:demo-client-route");
+  await client.waitFor("text:A client cannot add a tax profile. Sign in as the owner or the help desk admin.", { timeout: 10_000 });
+  expect(client.shows("id:new-tp")).toBe(false);
+});
+
 test("desktop: the entry is never there while the app is locked", async () => {
   // Help desk with a PIN boots locked at the sign-in: session kind open would pass the kind check, so only the lock
   // clause keeps adding hidden here. Signed in as the admin it is back.
