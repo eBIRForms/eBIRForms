@@ -1290,9 +1290,11 @@ mod tests {
     /// error, even one that says "already open", reaches the page as the host wrote it.
     #[test]
     fn only_the_second_copy_sentence_is_said_in_other_words() {
+        let owner = concat!("x", " y");
+        let windows_path = format!(r"C:\Users\{owner}\bir_data.db");
         for path in [
             "/tmp/a/bir_data.db",
-            "C:\\Users\\x y\\bir_data.db",
+            windows_path.as_str(),
             "/data/with space/bir_data.db",
             "",
         ] {
