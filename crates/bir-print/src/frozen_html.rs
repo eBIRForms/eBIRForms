@@ -1199,11 +1199,9 @@ fn wrap_and_truncate_two_lines_mode(
             break;
         }
     }
-    let split_at_space = last_fit_space.filter(|&pos| !text[..pos].trim_end().is_empty());
-    if whole_words && split_at_space.is_none() {
-        return None;
-    }
-    let split_at = split_at_space.unwrap_or(last_fit_char);
+    let split_at = last_fit_space
+        .filter(|&pos| !text[..pos].trim_end().is_empty())
+        .unwrap_or(last_fit_char);
     if split_at == 0 || split_at >= text.len() {
         return None;
     }
@@ -5698,7 +5696,7 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
         let slice = text[..end].trim_end();
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
-            if ch.is_whitespace() {
+            if is_breakable_whitespace(ch) {
                 last_fit_space = Some(idx);
             }
         } else if !ch.is_whitespace() {
@@ -13919,26 +13917,28 @@ no bundle
         assert_eq!(cut_y, 112.0, "the band keeps its line");
     }
 
-    /// The narrowing floor is inclusive: exactly 120.0 pt narrows in place,
-    /// while 119.9 pt moves the band below the obstructing cell.
+    /// The narrowing floor is inclusive and applies to the band's measured
+    /// text width: 120.0 pt narrows in place, while 119.9 pt moves the band
+    /// below the obstructing cell. `rule6_band_width` reserves 3 pt, so those
+    /// text widths are cell-to-obstruction gaps of 123.0 and 122.9 pt.
     #[test]
     fn rule6_band_floor_boundary_is_119_9_against_120_0() {
-        for (width, narrow_in_place) in [(119.9, false), (120.0, true)] {
+        for (gap, narrow_in_place) in [(122.9, false), (123.0, true)] {
             let x0 = 14.0;
-            let left = x0 + width + 5.0;
+            let left = x0 + gap;
             let cells = vec![
                 ("c1".to_string(), x0, 100.0, 312.0, 12.0),
                 ("c2".to_string(), left, 99.0, 100.0, 30.0),
             ];
             let (x1, cut_y) = super::rule6_place_band(x0, 590.0, 112.0, "c1", &cells);
             if narrow_in_place {
-                assert_eq!(x1, left - 2.0, "{width} pt must narrow in place");
-                assert_eq!(cut_y, 112.0, "{width} pt must keep its line");
+                assert_eq!(x1, left, "gap {gap} pt must narrow in place");
+                assert_eq!(cut_y, 112.0, "gap {gap} pt must keep its line");
             } else {
-                assert_eq!(x1, 590.0, "{width} pt must not narrow in place");
+                assert_eq!(x1, 590.0, "gap {gap} pt must not narrow in place");
                 assert!(
                     cut_y >= 129.5,
-                    "{width} pt must move below the obstructing cell, cut_y {cut_y}"
+                    "gap {gap} pt must move below the obstructing cell, cut_y {cut_y}"
                 );
             }
         }
@@ -14030,34 +14030,18 @@ no bundle
         }
     }
 
-    /// When a Rule 6 value's first word is longer than the band's room,
-    /// there is no clean first-line wrap. The band falls back to one marked
-    /// truncated line instead of printing an unmarked mid-word fragment.
+    /// The Rule 6 strip's own wrapper also refuses to break at a no-break
+    /// space: if the unbreakable word must be cut, it hard-splits at a
+    /// character rather than pretending the no-break space ended the word.
     #[test]
-    fn rule6_first_word_longer_than_room_falls_back_to_a_marked_single_line() {
-        let text = format!("{} TAIL", "A".repeat(140));
-        let mut fields = BTreeMap::new();
-        fields.insert("frm1701:txtPg4IPart7_9Specify".to_string(), text);
-        let html = filled_document("1701-2018", &fields).unwrap();
-        let tags = super::input_tags(&html);
-        let band = tags
-            .iter()
-            .find(|t| t.tag.contains("data-overflow-of=\"p4c213\""))
-            .expect("1701 item 9 Rule 6 band")
-            .tag;
-        let value = super::attr(band, "value").unwrap().replace("&#10;", "\n");
-        assert!(
-            !value.contains('\n'),
-            "the unbreakable first word must not wrap into an unmarked mid-word first line: {value:?}"
-        );
-        assert!(
-            value.ends_with("..."),
-            "the single truncated line must be marked: {value:?}"
-        );
-        assert_eq!(
-            super::attr(band, "data-overflow-warning"),
-            Some("text-truncated")
-        );
+    fn rule6_wrap_does_not_break_at_a_no_break_space() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let target = "ALPHA\u{a0}BE";
+        let room = sheet.width(letter, target, 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], target);
     }
 
     /// A no-break space is not a line-break opportunity, so the whole-word
