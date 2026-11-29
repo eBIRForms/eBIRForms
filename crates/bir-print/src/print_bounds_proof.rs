@@ -557,19 +557,25 @@ fn show_array(
     page: u32,
     out: &mut Vec<TextBounds>,
 ) {
-    let mut joined = Vec::new();
+    // TJ numbers are thousandths of text size subtracted from the advance.
+    // Each number moves where the NEXT string starts, so a string is placed
+    // after the adjustments that come before it in the array — not as one run
+    // with the summed adjustment applied afterwards.
     let mut adjustment = 0.0;
     for object in array {
         if let Some(bytes) = operand_string(object) {
-            joined.extend_from_slice(bytes);
+            if adjustment != 0.0 {
+                state.matrix = state.matrix.concat(Matrix::translation(adjustment, 0.0));
+                adjustment = 0.0;
+            }
+            show_text(bytes, state, ctm, metrics, page, out);
         } else if let Some(n) = number(object) {
             adjustment -= n / 1000.0 * state.font_size;
         }
     }
-    let before = out.len();
-    show_text(&joined, state, ctm, metrics, page, out);
-    if out.len() > before {
-        // TJ numbers are thousandths of text size subtracted from the advance.
+    // Trailing adjustments still move the text position: an array with no
+    // string (`[-500] TJ`) advances like any other positioning operation.
+    if adjustment != 0.0 {
         state.matrix = state.matrix.concat(Matrix::translation(adjustment, 0.0));
     }
 }
@@ -913,5 +919,53 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
             .cloned()
             .collect::<Vec<_>>()
             .join("\n  - ")
+    );
+}
+fn test_metrics() -> FontMetrics {
+    FontMetrics {
+        widths: FontWidths::default(),
+        two_byte: false,
+    }
+}
+
+#[test]
+fn tj_array_places_each_string_after_the_adjustments_before_it() {
+    // [(A) -5000 (B)] TJ at 10 pt: the -5000 adjustment is 50 pt of extra
+    // advance, so B starts 50 pt right of where A ended — not in one run.
+    let array = vec![
+        Object::string_literal("A"),
+        Object::Integer(-5000),
+        Object::string_literal("B"),
+    ];
+    let mut state = TextState::new();
+    state.font_size = 10.0;
+    let metrics = test_metrics();
+    let mut out = Vec::new();
+    show_array(&array, &mut state, Matrix::identity(), &metrics, 1, &mut out);
+    assert_eq!(out.len(), 2);
+    assert_eq!(out[0].text, "A");
+    assert_eq!(out[1].text, "B");
+    let gap = out[1].x0 - out[0].x1;
+    assert!(
+        (gap - 50.0).abs() < 0.001,
+        "B must start 50 pt after A's end, got gap {gap}"
+    );
+}
+
+#[test]
+fn tj_array_of_only_numbers_still_advances() {
+    // [-500] TJ at 10 pt has no string and must still move the text position
+    // 5 pt right.
+    let array = vec![Object::Integer(-500)];
+    let mut state = TextState::new();
+    state.font_size = 10.0;
+    let metrics = test_metrics();
+    let mut out = Vec::new();
+    show_array(&array, &mut state, Matrix::identity(), &metrics, 1, &mut out);
+    assert!(out.is_empty());
+    assert!(
+        (state.matrix.e - 5.0).abs() < 0.001,
+        "the position must advance 5 pt, got {}",
+        state.matrix.e
     );
 }
