@@ -1401,6 +1401,21 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || { echo "nsh-run-agent: set GPUI_AGENT_TOKEN first"; exit 1; }
     root="$(pwd -P)"
     export PATH="${NSH_TOOLS:-$HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/BuwizNsh/target-nsh}"
+    # On Linux the pinned nsh (built in Ubuntu 24.04 for GTK 4) runs in that image through the wrapper
+    # scripts/setup-linux-nsh.sh writes; inside the image already (/.dockerenv), or on a Mac, it runs as it is.
+    NSH_RUN=()
+    if [ "$(uname -s)" = Linux ] && [ ! -f /.dockerenv ]; then
+        TOOLS="${NSH_TOOLS:-$HOME/BuwizNsh/tools}"
+        REAL_TOOLS="$({{PYTHON}} -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$TOOLS")"
+        SHARED_TOOLS="$({{PYTHON}} -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$HOME/BuwizNsh/tools")"
+        if [ "$REAL_TOOLS" = "$SHARED_TOOLS" ]; then DEFAULT_WRAPPER="$HOME/BuwizNsh/nsh2404.sh"
+        else DEFAULT_WRAPPER="$(dirname "$REAL_TOOLS")/nsh2404-$(basename "$REAL_TOOLS").sh"; fi
+        WRAPPER="${NSH_WRAPPER:-$DEFAULT_WRAPPER}"
+        [ -x "$WRAPPER" ] || { echo "nsh-run-agent: no $WRAPPER: run scripts/setup-linux-nsh.sh" >&2; exit 1; }
+        {{PYTHON}} scripts/play_bundle_guard.py wrapper "$WRAPPER" "$root/nsh" "$TOOLS" "$HOME"
+        export NSH_TOOLS="$TOOLS"
+        NSH_RUN=("$WRAPPER")
+    fi
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
@@ -1482,6 +1497,9 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         esac
         "$root/nsh/agent/ios-handoff.sh" token "$$" "$simdev" &
         echo "nsh-run-agent: window plane on 127.0.0.1:$port, data plane on 127.0.0.1:$((port + 1))"
+    fi
+    if [ ${#NSH_RUN[@]} -gt 0 ]; then
+        CARGO="$root/nsh/agent/cargo-with-agent.sh" exec "${NSH_RUN[@]}" nsh run --target {{target}} "${run_args[@]}" {{args}}
     fi
     cd nsh
     CARGO="$root/nsh/agent/cargo-with-agent.sh" exec nsh run --target {{target}} "${run_args[@]}" {{args}}
