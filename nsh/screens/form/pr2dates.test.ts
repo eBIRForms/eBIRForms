@@ -49,7 +49,7 @@ test("0605 one date accepts typed digits and keeps all three stored parts", asyn
   }
 });
 
-test("an incomplete existing one-date edit stays unsaved and blocks Queue", async () => {
+test("an incomplete existing one-date edit rolls back, stays unsaved and blocks Queue", async () => {
   createDemoTaxpayer();
   const messages: string[] = [];
   const session = new FormSession(
@@ -64,7 +64,7 @@ test("an incomplete existing one-date edit stays unsaved and blocks Queue", asyn
     session.blur(key);
     await session.idle();
     expect(session.boxMessageOf(month)).toBe("Item 7: type the four-digit year, for example 08/17/1988.");
-    expect(session.shownOf(key)).toBe("08/17/19");
+    expect(session.shownOf(key)).toBe("");
     expect(session.isDirty()).toBe(true);
     expect(session.saveState().state).toBe("unsaved");
     session.queue();
@@ -116,7 +116,8 @@ test("0605 typed formats, refusal, correction and reopen keep the three draft ke
     session.edit(key, "08/17/88");
     session.blur(key);
     await session.idle();
-    expect(session.shownOf(key)).toBe("08/17/88");
+    // A refused date rolls back to the draft it never left; the note still names the mistyped gesture.
+    expect(session.shownOf(key)).toBe("August 17, 1988");
     expect(session.box(key).invalid()).toBe(true);
     expect(session.boxMessageOf(month)).toContain("four-digit year");
     expect(session.valueOf("frm0605:txtDueDateYear")).toBe("1988");

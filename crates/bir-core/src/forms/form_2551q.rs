@@ -948,6 +948,11 @@ impl Form2551QDraft {
         if !self.is_amended || matches!(self.item_13_election, Item13Election::EightPercent) {
             self.tax_paid_previous = 0.0;
         }
+        // `2551q-treaty-toggle`: Item 12 = No disables and clears the relief
+        // selector; turning it back on starts blank.
+        if !self.tax_relief {
+            self.tax_relief_specification.clear();
+        }
 
         // Line 18: Total Tax Credits = Line 15 + Line 16 (if amended) + Line 17
         let previous_credit = if self.is_amended {
@@ -1696,7 +1701,13 @@ impl Form2551QDraft {
         let address = self.registered_address.trim().to_uppercase();
         let (line1, line2) = super::print_map::split_print_line(&address, 40);
         let specify = if self.tax_relief {
-            self.tax_relief_specification.trim().to_string()
+            match crate::validation::official_tax_relief_code(&self.tax_relief_specification, false)
+                .as_deref()
+            {
+                Some("1") => "Special Rate".to_string(),
+                Some("2") => "International Tax Treaty".to_string(),
+                _ => self.tax_relief_specification.trim().to_string(),
+            }
         } else {
             String::new()
         };
@@ -1773,13 +1784,12 @@ impl Form2551QDraft {
                 ));
             }
         }
+        // Empty reads as zero, as the official form does: validateForm
+        // (BIR-Form2551Qv2018.hta v7.9.6 :4608-4720) checks nothing about
+        // Items 15, 16 or 17, and computeItem18 (:3019-3024) sums them as
+        // numbers. Only text that is not a number is refused.
         let creditable = entries.creditable_withheld.trim();
-        if creditable.is_empty() {
-            errors.push((
-                "creditable_withheld".to_string(),
-                "Creditable percentage tax withheld is required".to_string(),
-            ));
-        } else if creditable.parse::<f64>().is_err() {
+        if !creditable.is_empty() && creditable.parse::<f64>().is_err() {
             errors.push((
                 "creditable_withheld".to_string(),
                 "Creditable percentage tax withheld must be a valid number".to_string(),
@@ -1787,12 +1797,7 @@ impl Form2551QDraft {
         }
         if self.is_amended {
             let previous = entries.tax_paid_previous.trim();
-            if previous.is_empty() {
-                errors.push((
-                    "tax_paid_previous".to_string(),
-                    "Tax paid in return previously filed is required".to_string(),
-                ));
-            } else if previous.parse::<f64>().is_err() {
+            if !previous.is_empty() && previous.parse::<f64>().is_err() {
                 errors.push((
                     "tax_paid_previous".to_string(),
                     "Tax paid in return previously filed must be a valid number".to_string(),
@@ -1905,10 +1910,9 @@ impl FormValidator for Form2551QDraft {
         }
 
         // `2551q-validate-treaty`: official rejects relief-Yes with the
-        // selector at index zero. `txtTaxReliefSpecify` is a select whose
-        // options are `0` (blank), `1` Special Rate and `2` International Tax
-        // Treaty (HTA L874–879; no "Both", unlike 1601C), so anything that
-        // does not map to 1 or 2 is a value official cannot submit.
+        // selector at index zero. `txtTaxReliefSpecify` is a closed select
+        // whose meaningful options are exactly `1` Special Rate and `2`
+        // International Tax Treaty (HTA L874–879; no "Both" or free text).
         if self.tax_relief
             && crate::validation::official_tax_relief_code(&self.tax_relief_specification, false)
                 .is_none()
@@ -3233,7 +3237,7 @@ mod tests {
                 .any(|(field, _)| field == "other_tax_credit_description")
         );
 
-        draft.tax_relief_specification = "Special Rate".to_string();
+        draft.tax_relief_specification = "1".to_string();
         draft.other_tax_credit_description = "Prior payment".to_string();
         let errors = draft.validate();
         assert!(
@@ -4302,6 +4306,68 @@ mod tests {
     }
 
     #[test]
+    fn empty_items_15_16_17_validate_as_zero_as_the_official_form_does() {
+        // The official validateForm (BIR-Form2551Qv2018.hta :4608-4720) checks
+        // nothing about Items 15, 16 or 17; computeItem18 (:3019-3024) sums them
+        // as numbers, so an empty box files as zero.
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.is_amended = true;
+        let mut entries = Form2551QEntries::from_draft(&draft);
+        entries.creditable_withheld = String::new();
+        entries.tax_paid_previous = String::new();
+        entries.other_tax_credit = String::new();
+        let errors = draft.entry_errors(&entries, &[]);
+        for field in [
+            "creditable_withheld",
+            "tax_paid_previous",
+            "other_tax_credit",
+        ] {
+            assert!(
+                !errors.iter().any(|(f, _)| f == field),
+                "an empty {field} must not be refused, got {errors:?}"
+            );
+        }
+        // Garbage text is still refused as not a number.
+        entries.creditable_withheld = "abc".to_string();
+        let errors = draft.entry_errors(&entries, &[]);
+        assert!(
+            errors
+                .iter()
+                .any(|(f, m)| f == "creditable_withheld" && m.contains("valid number")),
+            "non-numeric Item 15 must still be refused, got {errors:?}"
+        );
+    }
+
+    #[test]
+    fn zero_items_15_16_17_write_official_zeroes_in_the_upload_map() {
+        // The official save writes the box's value; an empty official box
+        // computes as zero, so the upload carries "0.00".
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.is_amended = true;
+        draft.recompute(None);
+        let map = draft.to_bir_field_map();
+        assert_eq!(map["frm2551Qv2018:txt15"], "0.00", "txt15 upload");
+        assert_eq!(map["frm2551Qv2018:txt16"], "0.00", "txt16 upload");
+        assert_eq!(map["frm2551Qv2018:txt17"], "0.00", "txt17 upload");
+    }
+
+    #[test]
+    fn a_zero_item15_return_queues_and_revalidates_in_the_sandbox() {
+        // Queue and the pre-upload revalidate run the same `filing_errors`
+        // list as the page; a return whose Item 15 is zero (an emptied box)
+        // passes both, and nothing is sent anywhere in this test.
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.recompute(None);
+        draft
+            .transition_to_queued()
+            .expect("a zero Item 15 must queue");
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "a zero Item 15 must revalidate before submission"
+        );
+    }
+
+    #[test]
     fn six_rows_at_limit_whose_total_overflows_12_digits_are_refused_on_total() {
         // Six distinct official ATCs (30% + 18% + 18% + 15% + 10% + 10% = 101%),
         // each at the 12-char taxable limit (999,999,999,999.00):
@@ -4840,8 +4906,9 @@ mod tests {
         draft.tax_relief = true;
 
         // `txtTaxReliefSpecify` options: 0 (blank), 1 Special Rate, 2
-        // International Tax Treaty (HTA L874–879).
-        for spec in ["1", "2", "Special Rate", "International Tax Treaty"] {
+        // International Tax Treaty (HTA L874–879). The draft holds the two
+        // numeric values, not their captions.
+        for spec in ["1", "2"] {
             draft.tax_relief_specification = spec.to_string();
             assert!(
                 draft
@@ -4861,9 +4928,27 @@ mod tests {
             "a relief-Yes return with the selector unselected must be rejected"
         );
 
+        // Stored captions and aliases of older drafts map to the two official
+        // codes, as the official XML writer has always done.
+        for spec in [
+            "Special Rate",
+            "International Tax Treaty",
+            "special",
+            "tax treaty",
+        ] {
+            draft.tax_relief_specification = spec.to_string();
+            assert!(
+                draft
+                    .validate()
+                    .iter()
+                    .all(|(field, _)| field != "tax_relief_specification"),
+                "stored caption/alias {spec:?} should validate"
+            );
+        }
+
         // "0" is the unselected option; 2551Q has no "Both"; free text is not
-        // an option official can submit.
-        for spec in ["0", "3", "Both", "Special law 123"] {
+        // a value official can submit.
+        for spec in ["0", "3", "Both", "", "Special law 123"] {
             draft.tax_relief_specification = spec.to_string();
             assert!(
                 draft
@@ -4873,6 +4958,39 @@ mod tests {
                 "spec {spec:?} must be rejected"
             );
         }
+    }
+
+    #[test]
+    fn queued_tax_relief_caption_aliases_file_codes_and_print_labels() {
+        let mut draft = make_draft(50_000.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "Special Rate".to_string();
+        draft.recompute(None);
+        draft.transition_to_queued().expect("caption draft queues");
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "a queued stored caption must pass pre-submission validation"
+        );
+        assert_eq!(
+            draft.to_bir_field_map()["frm2551Qv2018:txtTaxReliefSpecify"],
+            "1"
+        );
+
+        draft.tax_relief_specification = "tax treaty".to_string();
+        assert_eq!(
+            draft.to_print_field_map()["derived:line:tax_relief_specify"],
+            "International Tax Treaty"
+        );
+    }
+
+    #[test]
+    fn tax_relief_no_clears_the_specification() {
+        let mut draft = make_draft(50_000.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "2".to_string();
+        draft.tax_relief = false;
+        draft.recompute(None);
+        assert_eq!(draft.tax_relief_specification, "");
     }
 
     #[test]

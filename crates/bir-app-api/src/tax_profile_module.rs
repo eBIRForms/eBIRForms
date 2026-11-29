@@ -1404,8 +1404,16 @@ fn connect_inbox_oauth_run(
 ) -> HostResult {
     // Blocking: browser consent + a loopback listener. Same error surface the
     // legacy Profile Manager shows ("OAuth failed: ...").
-    let (email, access_token, refresh_token) =
-        run_oauth_flow()?.map_err(|error| HostError::new(format!("OAuth failed: {error}")))?;
+    let (email, access_token, refresh_token) = run_oauth_flow()?.map_err(|error| {
+        if error
+            .downcast_ref::<bir_core::email::BrowserNotOpened>()
+            .is_some()
+        {
+            HostError::new(error.to_string())
+        } else {
+            HostError::new(format!("OAuth failed: {error}"))
+        }
+    })?;
     if refresh_token.trim().is_empty() {
         return Err(HostError::new(
             "Google did not return a refresh token. Re-authorize with consent so a new refresh token is issued.",
@@ -2986,6 +2994,31 @@ mod tests {
         let state = to_json(&connect_inbox_oauth_run(HEAD, &db).unwrap());
         assert_eq!(state["oauth_connected"], true);
         assert_eq!(state["oauth_inbox_email"], "receipts@example.com");
+    }
+
+    /// The browser-open failure keeps its own plain sentence through the host error surface, rather than becoming a
+    /// generic OAuth failure. Other OAuth failures keep the legacy prefix.
+    #[test]
+    fn connect_inbox_oauth_browser_failure_stays_plain_and_other_failures_keep_the_prefix() {
+        setup();
+        let db = database_handle().unwrap();
+        TEST_INBOX_OAUTH.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                Err(anyhow::Error::new(bir_core::email::BrowserNotOpened))
+            }));
+        });
+        assert_eq!(
+            connect_inbox_oauth_run(HEAD, &db).unwrap_err().message(),
+            bir_core::email::BROWSER_NOT_OPENED_MESSAGE
+        );
+
+        TEST_INBOX_OAUTH.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| Err(anyhow::anyhow!("callback refused"))));
+        });
+        assert_eq!(
+            connect_inbox_oauth_run(HEAD, &db).unwrap_err().message(),
+            "OAuth failed: callback refused"
+        );
     }
 
     // ---------- year facts (interface I-1) ----------

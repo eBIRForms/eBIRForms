@@ -35,7 +35,7 @@
 "frm2551Qv2018:txt22": {"path":"/penalty_overrides/compromise","type":"amount"},
 "frm2551Qv2018:txtRDOCode": {"lock":"profile","path":"/rdo_code","type":"text"},
 "frm2551Qv2018:txtSheets": {"path":"/number_of_attached_sheets","type":"whole"},
-"frm2551Qv2018:txtTaxReliefSpecify": {"path":"/tax_relief_specification","type":"text"},
+"frm2551Qv2018:txtTaxReliefSpecify": {"options":[{"set":{"/tax_relief_specification":""},"value":""},{"set":{"/tax_relief_specification":"1"},"value":"1"},{"set":{"/tax_relief_specification":"2"},"value":"2"}],"type":"choice"},
 "frm2551Qv2018:txtYear": {"lock":"identity","path":"/taxable_year","type":"whole"},
 "frm2551Qv2018:zipCode": {"lock":"profile","path":"/zip_code","type":"text"},
 "txtATCAmt1": {"path":"/schedule_1/0/taxable_amount","type":"amount"},
