@@ -109,7 +109,10 @@ pub fn install(options: InstallOptions) -> bool {
                 true
             }
             Err(error) => {
-                eprintln!("logging subscriber not installed: {error}");
+                eprintln!(
+                    "logging subscriber not installed: {}",
+                    redact_secrets(&error.to_string())
+                );
                 false
             }
         },
@@ -162,7 +165,12 @@ fn file_appender(dir: &Path) -> Option<tracing_appender::rolling::RollingFileApp
         .filename_prefix(LOG_FILE_PREFIX)
         .filename_suffix(LOG_FILE_SUFFIX)
         .build(dir)
-        .map_err(|error| eprintln!("log file appender unavailable: {error}"))
+        .map_err(|error| {
+            eprintln!(
+                "log file appender unavailable: {}",
+                redact_secrets(&error.to_string())
+            )
+        })
         .ok()
 }
 
@@ -873,11 +881,30 @@ mod tests {
     }
 
     fn remove_safe_call(mut text: String, needle: &str) -> String {
-        while let Some(start) = text.find(needle) {
-            let Some(open_relative) = text[start..].find('(') else {
+        while let Some(helper_start) = text.find(needle) {
+            let mut start = helper_start;
+            loop {
+                if start < 2 || &text[start - 2..start] != "::" {
+                    break;
+                }
+                let mut segment = start - 2;
+                while segment > 0 {
+                    let byte = text.as_bytes()[segment - 1];
+                    if byte.is_ascii_alphanumeric() || byte == b'_' {
+                        segment -= 1;
+                    } else {
+                        break;
+                    }
+                }
+                if segment == start - 2 {
+                    break;
+                }
+                start = segment;
+            }
+            let Some(open_relative) = text[helper_start..].find('(') else {
                 break;
             };
-            let open = start + open_relative;
+            let open = helper_start + open_relative;
             let bytes = text.as_bytes();
             let mut depth = 1usize;
             let mut end = open + 1;
@@ -926,7 +953,36 @@ mod tests {
         occurrences
     }
 
-    fn sensitive_identifier(identifier: &str) -> bool {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum ScanKind {
+        Tin,
+        Name,
+    }
+
+    fn identifier_words(identifier: &str) -> Vec<String> {
+        let mut words = Vec::new();
+        let mut word = String::new();
+        for ch in identifier.chars() {
+            if ch == '_' {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+            } else if ch.is_ascii_uppercase() {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+                word.push(ch.to_ascii_lowercase());
+            } else {
+                word.push(ch.to_ascii_lowercase());
+            }
+        }
+        if !word.is_empty() {
+            words.push(word);
+        }
+        words
+    }
+
+    fn sensitive_tin_identifier(identifier: &str) -> bool {
         let lower = identifier.to_ascii_lowercase();
         if identifier
             .chars()
@@ -935,7 +991,7 @@ mod tests {
         {
             return false;
         }
-        lower == "tin"
+        if lower == "tin"
             || lower == "root"
             || lower == "tin_root"
             || lower.ends_with("_tin")
@@ -949,6 +1005,159 @@ mod tests {
             || lower == "relay_error"
             || lower == "server_text"
             || lower == "relay_text"
+        {
+            return true;
+        }
+        let words = identifier_words(identifier);
+        let has_sequence = |sequence: &[&str]| {
+            words.windows(sequence.len()).any(|window| {
+                window
+                    .iter()
+                    .map(String::as_str)
+                    .eq(sequence.iter().copied())
+            })
+        };
+        words.last().is_some_and(|word| word == "tin")
+            || words.first().is_some_and(|word| {
+                word == "tin"
+                    && words[1..].iter().any(|word| {
+                        matches!(
+                            word.as_str(),
+                            "id" | "identifier" | "number" | "no" | "num" | "root" | "full"
+                        )
+                    })
+            })
+            || has_sequence(&["tax", "identification", "number"])
+            || has_sequence(&["taxpayer", "identification", "number"])
+            || words == ["tax", "id"]
+            || words == ["taxpayer", "id"]
+    }
+
+    fn operational_name_identifier(lower: &str) -> bool {
+        matches!(
+            lower,
+            "form_name"
+                | "file_name"
+                | "filename"
+                | "calendar_name"
+                | "job_name"
+                | "host_name"
+                | "function_name"
+                | "rule_name"
+                | "kind_name"
+                | "dataset_name"
+                | "zip_name"
+        )
+    }
+
+    fn sensitive_name_identifier(identifier: &str) -> bool {
+        let lower = identifier.to_ascii_lowercase();
+        if identifier
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_uppercase())
+        {
+            return false;
+        }
+        lower.ends_with("_name") && !operational_name_identifier(&lower)
+    }
+
+    fn sensitive_identifier(identifier: &str, kind: ScanKind) -> bool {
+        match kind {
+            ScanKind::Tin => sensitive_tin_identifier(identifier),
+            ScanKind::Name => sensitive_name_identifier(identifier),
+        }
+    }
+
+    fn error_identifier(identifier: &str) -> bool {
+        if identifier
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_uppercase())
+        {
+            return false;
+        }
+        let lower = identifier.to_ascii_lowercase();
+        matches!(lower.as_str(), "error" | "err" | "e")
+            || lower.ends_with("_error")
+            || (lower.ends_with("_err") && lower != "map_err")
+    }
+
+    fn taxpayer_name_member_access(body: &str) -> bool {
+        Regex::new(
+            r"\b(?:profile|taxpayer|branch|draft|payee|payor|employer|employee|spouse|seller|buyer|donor|estate|administrator|signatory)\.name\b",
+        )
+        .expect("static taxpayer-name member regex")
+        .is_match(body)
+    }
+
+    fn scalar_conversion_tail(rest: &str) -> bool {
+        let compact: String = rest.chars().filter(|ch| !ch.is_whitespace()).collect();
+        let compact = compact.trim_end_matches('?');
+        compact.is_empty()
+            || matches!(
+                compact,
+                ".clone()"
+                    | ".to_string()"
+                    | ".as_str()"
+                    | ".as_deref()"
+                    | ".clone().to_string()"
+                    | ".as_deref().unwrap_or_default()"
+                    | ".unwrap_or_default()"
+            )
+    }
+
+    fn expression_is_sensitive(
+        expression: &str,
+        kind: ScanKind,
+        tainted: &[String],
+        _debug_variables: &[String],
+    ) -> bool {
+        let identifiers = identifier_occurrences(expression);
+        let has_sensitive = identifiers.iter().any(|(_, ident)| {
+            sensitive_identifier(ident, kind) || tainted.iter().any(|name| name.as_str() == *ident)
+        });
+        let trimmed = expression.trim_start().trim_start_matches('&').trim_start();
+        if has_sensitive && (trimmed.starts_with("format!") || trimmed.contains('+')) {
+            return true;
+        }
+        if identifiers.iter().any(|(_, ident)| {
+            (sensitive_identifier(ident, kind)
+                || tainted.iter().any(|name| name.as_str() == *ident))
+                && trimmed
+                    .strip_prefix(*ident)
+                    .is_some_and(scalar_conversion_tail)
+        }) {
+            return true;
+        }
+        let member = match kind {
+            ScanKind::Tin => {
+                r"^\s*&?\s*[A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*\s*\.\s*(?:tin|tin_root)\s*(?:\.\s*(?:clone|to_string|as_str|as_deref)\s*\(\s*\))*\s*\??\s*$"
+            }
+            ScanKind::Name => {
+                r"^\s*&?\s*(?:profile|taxpayer|branch|draft|payee|payor|employer|employee|spouse|seller|buyer|donor|estate|administrator|signatory)(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*\s*\.\s*(?:full_name|registered_name|name)\s*(?:\.\s*(?:clone|to_string|as_str|as_deref)\s*\(\s*\))*\s*\??\s*$"
+            }
+        };
+        Regex::new(member)
+            .expect("static sensitive member regex")
+            .is_match(trimmed)
+    }
+
+    fn error_text_expression(expression: &str) -> bool {
+        let identifiers = identifier_occurrences(expression);
+        let error = identifiers.iter().any(|(_, ident)| error_identifier(ident));
+        if !error {
+            return false;
+        }
+        let trimmed = expression.trim_start().trim_start_matches('&').trim_start();
+        trimmed.starts_with("format!")
+            || identifiers.iter().any(|(_, ident)| {
+                error_identifier(ident)
+                    && (trimmed == *ident
+                        || trimmed
+                            .strip_prefix(*ident)
+                            .is_some_and(|rest| rest.trim_start().starts_with(".to_string")))
+            })
     }
 
     fn redacted_variables(code: &str) -> Vec<String> {
@@ -962,47 +1171,52 @@ mod tests {
             .collect()
     }
 
-    fn format_macro_ranges(code: &str) -> Vec<(usize, usize)> {
-        let format_start = Regex::new(r"\bformat!\s*\(").expect("static format macro regex");
-        format_start
-            .find_iter(code)
-            .map(|found| (found.end(), macro_end(code, found.end())))
-            .collect()
-    }
-
-    fn tainted_variables(code: &str) -> Vec<String> {
-        let mut tainted = Vec::new();
-        let display_assignment = Regex::new(
-            r"(?s)\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^;]{0,240})\.to_string\s*\(\s*\)\s*;",
+    fn tainted_variables(code: &str, kind: ScanKind, debug_variables: &[String]) -> Vec<String> {
+        let assignment = Regex::new(
+            r"(?s)\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)(?:\s*:\s*[^=;]{0,120})?\s*=\s*([^;]{0,400})\s*;",
         )
-        .expect("static display assignment regex");
-        for found in display_assignment.captures_iter(code) {
-            let rhs = &found[2];
-            if rhs.trim_start().starts_with('|') {
-                continue;
+        .expect("static assignment regex");
+        let push_str = Regex::new(
+            r"(?s)\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*push_str\s*\(\s*([^;]{0,400}?)\s*\)",
+        )
+        .expect("static push_str regex");
+        let append = Regex::new(r"(?s)\b([A-Za-z_][A-Za-z0-9_]*)\s*\+=\s*([^;]{0,400})\s*;")
+            .expect("static append regex");
+        let write_into = Regex::new(
+            r"(?s)\b(?:write|writeln)!\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([^;]{0,400})",
+        )
+        .expect("static write macro regex");
+        let mut tainted: Vec<String> = Vec::new();
+        loop {
+            let before = tainted.len();
+            let mut consider = |name: &str, expression: &str| {
+                if tainted.iter().any(|item| item == name)
+                    || error_identifier(name)
+                    || expression.trim_start().starts_with('|')
+                {
+                    return;
+                }
+                let expression = remove_safe_calls(expression.to_string());
+                if expression_is_sensitive(&expression, kind, &tainted, debug_variables)
+                    || error_text_expression(&expression)
+                {
+                    tainted.push(name.to_string());
+                }
+            };
+            for found in assignment.captures_iter(code) {
+                consider(&found[1], &found[2]);
             }
-            if identifier_occurrences(rhs)
-                .into_iter()
-                .any(|(_, ident)| sensitive_identifier(ident) || matches!(ident, "error" | "err"))
-            {
-                tainted.push(found[1].to_string());
+            for found in push_str.captures_iter(code) {
+                consider(&found[1], &found[2]);
             }
-        }
-        for (body_start, end) in format_macro_ranges(code) {
-            let body = remove_safe_calls(code[body_start..end.saturating_sub(1)].to_string());
-            let risky = identifier_occurrences(&body).into_iter().any(|(_, ident)| {
-                sensitive_identifier(ident) || ident == "error" || ident == "err"
-            }) || body.contains(".to_string()");
-            if !risky {
-                continue;
+            for found in append.captures_iter(code) {
+                consider(&found[1], &found[2]);
             }
-            let before_start = body_start.saturating_sub(140);
-            let before = &code[before_start..body_start];
-            let assignment =
-                Regex::new(r"let\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*format!\s*\(\s*$")
-                    .expect("static format assignment regex");
-            if let Some(captures) = assignment.captures(before.trim_end()) {
-                tainted.push(captures[1].to_string());
+            for found in write_into.captures_iter(code) {
+                consider(&found[1], &found[2]);
+            }
+            if tainted.len() == before {
+                break;
             }
         }
         tainted
@@ -1062,6 +1276,33 @@ mod tests {
         variables
     }
 
+    fn debug_variables_in_scope(code: &str, type_names: &[String]) -> Vec<String> {
+        let assignment = Regex::new(
+            r"(?s)\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)(?:\s*:\s*[^=;]{0,120})?\s*=\s*([^;]{0,400})\s*;",
+        )
+        .expect("static assignment regex");
+        let mut variables = variables_of_tin_bearing_types(code, type_names);
+        loop {
+            let before = variables.len();
+            for found in assignment.captures_iter(code) {
+                let name = &found[1];
+                if variables.iter().any(|item| item == name) {
+                    continue;
+                }
+                if identifier_occurrences(&found[2])
+                    .into_iter()
+                    .any(|(_, ident)| variables.iter().any(|item| item == ident))
+                {
+                    variables.push(name.to_string());
+                }
+            }
+            if variables.len() == before {
+                break;
+            }
+        }
+        variables
+    }
+
     fn macro_strings<'a>(
         lexed: &'a LexedSource,
         start: usize,
@@ -1078,15 +1319,18 @@ mod tests {
 
     fn inline_sensitive_capture<'a>(
         mut strings: impl Iterator<Item = &'a str>,
+        kind: ScanKind,
         tainted: &[String],
         debug_variables: &[String],
+        print_macro: bool,
     ) -> bool {
         let capture = Regex::new(r"\{\s*([A-Za-z_][A-Za-z0-9_]*)(?:\?|:[^}]*)?\}")
             .expect("static inline capture regex");
         strings.any(|format| {
             capture.captures_iter(format).any(|found| {
                 let identifier = &found[1];
-                sensitive_identifier(identifier)
+                sensitive_identifier(identifier, kind)
+                    || (print_macro && error_identifier(identifier))
                     || tainted.iter().any(|name| name.as_str() == identifier)
                     || (matches!(identifier, "profile" | "draft" | "queued" | "taxpayer")
                         || debug_variables
@@ -1100,12 +1344,14 @@ mod tests {
     fn risky_debug_value<'a>(
         body: &str,
         mut strings: impl Iterator<Item = &'a str>,
+        tainted: &[String],
         debug_variables: &[String],
     ) -> bool {
         let direct =
             Regex::new(r"\?([A-Za-z_][A-Za-z0-9_]*)\b").expect("static debug shorthand regex");
         if direct.captures_iter(body).any(|found| {
             matches!(&found[1], "profile" | "draft" | "queued" | "taxpayer")
+                || tainted.iter().any(|name| name.as_str() == &found[1])
                 || debug_variables
                     .iter()
                     .any(|name| name.as_str() == &found[1])
@@ -1116,6 +1362,7 @@ mod tests {
             (format.contains("{:?}") || format.contains("{:#?}"))
                 && identifier_occurrences(body).into_iter().any(|(_, ident)| {
                     matches!(ident, "profile" | "draft" | "queued" | "taxpayer")
+                        || tainted.iter().any(|name| name.as_str() == ident)
                         || debug_variables.iter().any(|name| name.as_str() == ident)
                 })
         })
@@ -1147,37 +1394,123 @@ mod tests {
         code
     }
 
-    fn raw_tin_interpolations(source: &str) -> Vec<RawTinHit> {
-        let type_names = tin_bearing_struct_names(&production_code(source));
-        raw_tin_interpolations_with_types(source, &type_names)
+    fn field_value(body: &str, equals: usize) -> &str {
+        let bytes = body.as_bytes();
+        let mut depth = 0usize;
+        let mut end = body.len();
+        for (at, byte) in bytes.iter().enumerate().skip(equals + 1) {
+            match byte {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+                b',' if depth == 0 => {
+                    end = at;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        &body[equals + 1..end]
     }
 
-    fn raw_tin_interpolations_with_types(source: &str, type_names: &[String]) -> Vec<RawTinHit> {
+    fn unsafe_sensitive_field_label(body: &str, kind: ScanKind, redacted: &[String]) -> bool {
+        identifier_occurrences(body).into_iter().any(|(at, ident)| {
+            if !sensitive_identifier(ident, kind) {
+                return false;
+            }
+            let mut after = at + ident.len();
+            while after < body.len() && body.as_bytes()[after].is_ascii_whitespace() {
+                after += 1;
+            }
+            if after >= body.len()
+                || body.as_bytes()[after] != b'='
+                || body.as_bytes().get(after + 1) == Some(&b'=')
+            {
+                return false;
+            }
+            let value = field_value(body, after);
+            let without_sigil = value.trim_start().trim_start_matches(['%', '?']).trim();
+            if without_sigil.is_empty() {
+                return false;
+            }
+            let identifiers = identifier_occurrences(without_sigil);
+            if let Some((value_at, value_ident)) = identifiers.first() {
+                let redacted_base = redacted.iter().any(|name| name == value_ident)
+                    && without_sigil[*value_at + value_ident.len()..]
+                        .trim_start()
+                        .strip_prefix('.')
+                        .is_some_and(|method| {
+                            method.trim_start().starts_with("as_str")
+                                || method.trim_start().starts_with("to_string")
+                        });
+                if redacted_base {
+                    return false;
+                }
+            }
+            if !identifiers.is_empty()
+                && identifiers
+                    .iter()
+                    .all(|(_, value_ident)| redacted.iter().any(|name| name == value_ident))
+                && !without_sigil.bytes().any(|byte| byte.is_ascii_digit())
+            {
+                return false;
+            }
+            true
+        })
+    }
+
+    fn raw_tin_interpolations(source: &str) -> Vec<RawTinHit> {
+        let type_names = tin_bearing_struct_names(&production_code(source));
+        raw_interpolations_with_types(source, &type_names, ScanKind::Tin)
+    }
+
+    fn raw_name_interpolations(source: &str) -> Vec<RawTinHit> {
+        raw_interpolations_with_types(source, &[], ScanKind::Name)
+    }
+
+    fn raw_interpolations_with_types(
+        source: &str,
+        type_names: &[String],
+        kind: ScanKind,
+    ) -> Vec<RawTinHit> {
         let mut lexed = lex_source(source);
         lexed.code = production_code(source);
-        let macro_start = Regex::new(r"\b(?:info|warn|error|debug|trace|println|eprintln)!\s*\(")
-            .expect("static output macro regex");
+        let macro_start =
+            Regex::new(r"\b((?:info|warn|error|debug|trace|println|eprintln|print|eprint))!\s*\(")
+                .expect("static output macro regex");
         let dot_tin = Regex::new(r"\.(?:tin|tin_root)\b|\.(?:tin|tin_root)\s*\(")
             .expect("static dot-TIN regex");
         let redacted = redacted_variables(&lexed.code);
-        let tainted = tainted_variables(&lexed.code);
-        let debug_variables = variables_of_tin_bearing_types(&lexed.code, type_names);
         let mut hits = Vec::new();
-        for macro_match in macro_start.find_iter(&lexed.code) {
+        for captures in macro_start.captures_iter(&lexed.code) {
+            let macro_match = captures.get(0).expect("the whole macro match");
+            let print_macro = matches!(&captures[1], "print" | "eprint" | "println" | "eprintln");
+            let scope_start = lexed.code[..macro_match.start()]
+                .rfind("fn ")
+                .map(|at| at + 3)
+                .unwrap_or(0);
+            let scope = &lexed.code[scope_start..macro_match.start()];
+            let debug_variables = debug_variables_in_scope(scope, type_names);
+            let tainted = tainted_variables(scope, kind, &debug_variables);
             let end = macro_end(&lexed.code, macro_match.end());
             let body_range = macro_match.end()..end.saturating_sub(1);
             let body = remove_safe_calls(lexed.code[body_range.clone()].to_string());
             let strings = macro_strings(&lexed, macro_match.end(), end);
-            let inline_capture = inline_sensitive_capture(strings, &tainted, &debug_variables);
+            let inline_capture =
+                inline_sensitive_capture(strings, kind, &tainted, &debug_variables, print_macro);
             let strings = macro_strings(&lexed, macro_match.end(), end);
-            let debug_value = risky_debug_value(&body, strings, &debug_variables);
-            let mut found = dot_tin.find(&body).is_some() || inline_capture || debug_value;
+            let debug_value = risky_debug_value(&body, strings, &tainted, &debug_variables);
+            let mut found = inline_capture || debug_value;
+            if kind == ScanKind::Tin {
+                found = found || dot_tin.find(&body).is_some();
+            } else {
+                found = found || taxpayer_name_member_access(&body);
+            }
+            found = found || unsafe_sensitive_field_label(&body, kind, &redacted);
             if !found {
                 for (at, ident) in identifier_occurrences(&body) {
                     if ident == "tin_for_log" || ident == "submission_filename_for_log" {
                         continue;
                     }
-                    let after = body[at + ident.len()..].chars().next().unwrap_or('\0');
                     let before_two = at >= 2 && &body[at - 2..at] == "::";
                     let after_two = body[at + ident.len()..].starts_with("::");
                     if before_two || after_two {
@@ -1199,30 +1532,89 @@ mod tests {
                     if field_label {
                         continue;
                     }
+                    let after_ident = body[at + ident.len()..].trim_start();
                     let path_method_use =
-                        body[at + ident.len()..].trim_start().starts_with(".join")
-                            || body[at + ident.len()..]
-                                .trim_start()
-                                .starts_with(".display");
-                    if (sensitive_identifier(ident) || tainted_hit) && !path_method_use {
+                        after_ident.starts_with(".join") || after_ident.starts_with(".display");
+                    let safe_tainted_member_use = tainted_hit
+                        && after_ident.starts_with('.')
+                        && !after_ident.starts_with(".clone")
+                        && !after_ident.starts_with(".to_string")
+                        && !after_ident.starts_with(".as_str");
+                    if safe_tainted_member_use {
+                        continue;
+                    }
+                    if (sensitive_identifier(ident, kind)
+                        || (print_macro && error_identifier(ident))
+                        || tainted_hit)
+                        && !path_method_use
+                    {
                         found = true;
                         break;
                     }
-                    let _ = after;
                 }
             }
             if found {
                 let line = source[..macro_match.start()].matches('\n').count() + 1;
-                hits.push(RawTinHit {
-                    line,
-                    excerpt: source[macro_match.start()..end.min(source.len())]
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                });
+                let excerpt = source[macro_match.start()..end.min(source.len())]
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                hits.push(RawTinHit { line, excerpt });
             }
         }
         hits
+    }
+
+    fn policy_exempt_path(path: &Path) -> bool {
+        // This operator tool reads only the public form-evidence corpus, never
+        // taxpayer records; its stderr is command output rather than app logs.
+        path.ends_with("crates/bir-rules-codegen/src/main.rs")
+    }
+
+    fn policy_sources() -> Vec<(std::path::PathBuf, String)> {
+        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("crates/bir-core has the crates directory as its parent");
+        let repo_dir = crates_dir
+            .parent()
+            .expect("crates has the repository root as its parent");
+        let mut files = Vec::new();
+        let mut stack = vec![crates_dir.to_path_buf(), repo_dir.join("nsh/src")];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).expect("read policy directory") {
+                let path = entry.expect("read policy entry").path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        files.sort();
+        files
+            .into_iter()
+            .map(|path| {
+                let source = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                (path, source)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn policy_allows_masked_filename_and_tin_helpers() {
+        let source = r#"fn demo(receipt: Receipt, root: String) {
+    info!(
+        "receipt {}",
+        crate::logging::submission_filename_for_log(&receipt.filename)
+    );
+    info!(tin_root = %crate::logging::tin_for_log(&root), "safe");
+}
+"#;
+        assert!(
+            raw_tin_interpolations(source).is_empty(),
+            "masked helper calls are safe"
+        );
     }
 
     #[test]
@@ -1269,31 +1661,7 @@ fn demo(
             "the planted raw call sites must be found: {positive:?}"
         );
 
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("crates/bir-core has the crates directory as its parent");
-        let repo_dir = crates_dir
-            .parent()
-            .expect("crates has the repository root as its parent");
-        let mut files = Vec::new();
-        let mut stack = vec![crates_dir.to_path_buf(), repo_dir.join("nsh/src")];
-        while let Some(dir) = stack.pop() {
-            for entry in std::fs::read_dir(&dir).expect("read policy directory") {
-                let path = entry.expect("read policy entry").path();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.extension().is_some_and(|extension| extension == "rs") {
-                    files.push(path);
-                }
-            }
-        }
-        files.sort();
-        let mut sources = Vec::new();
-        for path in files {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-            sources.push((path, source));
-        }
+        let sources = policy_sources();
         let mut type_names = Vec::new();
         for (_, source) in &sources {
             for name in tin_bearing_struct_names(&production_code(source)) {
@@ -1304,7 +1672,10 @@ fn demo(
         }
         let mut failures = Vec::new();
         for (path, source) in &sources {
-            for hit in raw_tin_interpolations_with_types(source, &type_names) {
+            for hit in raw_interpolations_with_types(source, &type_names, ScanKind::Tin) {
+                if policy_exempt_path(path) {
+                    continue;
+                }
                 failures.push(format!("{}:{}: {}", path.display(), hit.line, hit.excerpt));
             }
         }
@@ -1312,6 +1683,119 @@ fn demo(
             failures.is_empty(),
             "raw taxpayer interpolation in output macros:\n{}",
             failures.join("\n")
+        );
+    }
+
+    #[test]
+    fn policy_catches_widened_tin_print_paths() {
+        let planted = r#####"struct Draft {
+    tin: String,
+}
+
+fn demo(
+    draft: Draft,
+    tinNumber: String,
+    tax_identification_number: String,
+    error: Error,
+) {
+    let alias = draft.tin.clone();
+    info!("{alias}");
+    let id_number = alias;
+    warn!("{id_number}");
+    let display = String::new();
+    warn!(tin = %display, "bad");
+    info!("{tinNumber}");
+    warn!("{tax_identification_number}");
+    let wrapped = Some(draft);
+    debug!("{wrapped:?}");
+    let mut built = String::new();
+    built.push_str(&alias);
+    info!("{built}");
+    let mut pieces = format!("safe");
+    pieces.push_str("prefix ");
+    pieces.push_str(&id_number);
+    warn!("{}", pieces);
+    eprintln!("failure {error}");
+    print!("{alias}");
+    eprint!("{alias}");
+}
+"#####;
+        let hits = raw_tin_interpolations(planted);
+        assert_eq!(
+            hits.iter().map(|hit| hit.line).collect::<Vec<_>>(),
+            vec![12, 14, 16, 17, 18, 20, 23, 27, 28, 29, 30],
+            "every widened planted TIN path must be found: {hits:?}"
+        );
+    }
+
+    #[test]
+    fn production_policy_scans_after_test_modules() {
+        let source = r#"fn before() {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_only_tin_is_not_scanned() {
+        let tin = String::new();
+        info!("{tin}");
+    }
+}
+
+fn after_tests(tin: String) {
+    warn!("{tin}");
+}
+"#;
+        let hits = raw_tin_interpolations(source);
+        assert_eq!(hits.len(), 1, "only the production violation is scanned");
+        assert_eq!(hits[0].line, 13);
+    }
+
+    #[test]
+    fn output_macros_never_interpolate_a_taxpayer_name() {
+        let mut failures = Vec::new();
+        for (path, source) in policy_sources() {
+            for hit in raw_name_interpolations(&source) {
+                if policy_exempt_path(&path) {
+                    continue;
+                }
+                failures.push(format!("{}:{}: {}", path.display(), hit.line, hit.excerpt));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "raw taxpayer-name interpolation in output macros:
+{}",
+            failures.join(
+                "
+"
+            )
+        );
+    }
+
+    #[test]
+    fn policy_catches_taxpayer_name_print_paths() {
+        let planted = r#####"fn names(
+    profile: TaxpayerProfile,
+    branch: Branch,
+    taxpayer_name: String,
+    registered_name: String,
+    form_name: String,
+) {
+    info!("{taxpayer_name}");
+    warn!("{}", profile.full_name);
+    error!("{registered_name}");
+    info!("{}", branch.name);
+    let name_alias = profile.full_name.clone();
+    warn!("{name_alias}");
+    print!("{taxpayer_name}");
+    info!("{form_name}");
+}
+"#####;
+        let hits = raw_name_interpolations(planted);
+        assert_eq!(
+            hits.iter().map(|hit| hit.line).collect::<Vec<_>>(),
+            vec![8, 9, 10, 11, 13, 14],
+            "every planted taxpayer-name path must be found, not the form name: {hits:?}"
         );
     }
 

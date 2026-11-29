@@ -102,7 +102,10 @@ async fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             Err(error) => {
-                eprintln!("live-connect failed: {error}");
+                eprintln!(
+                    "live-connect failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(1);
             }
         }
@@ -119,7 +122,10 @@ async fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             Err(error) => {
-                eprintln!("live-put failed: {error}");
+                eprintln!(
+                    "live-put failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(1);
             }
         }
@@ -137,12 +143,18 @@ async fn main() -> ExitCode {
         Ok(wrapped) => match unwrap_dispatcher_field(&wrapped) {
             Ok(plain) => println!("dispatcher_wrap_roundtrip={plain}"),
             Err(error) => {
-                eprintln!("dispatcher unwrap failed: {error}");
+                eprintln!(
+                    "dispatcher unwrap failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(2);
             }
         },
         Err(error) => {
-            eprintln!("dispatcher wrap failed: {error}");
+            eprintln!(
+                "dispatcher wrap failed: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     }
@@ -161,13 +173,19 @@ async fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(error) => {
-                    eprintln!("upload failed: {error}");
+                    eprintln!(
+                        "upload failed: {}",
+                        bir_core::logging::redact_secrets(&error.to_string())
+                    );
                     ExitCode::from(1)
                 }
             }
         }
         Err(error) => {
-            eprintln!("resolve failed: {error}");
+            eprintln!(
+                "resolve failed: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             ExitCode::from(1)
         }
     }
