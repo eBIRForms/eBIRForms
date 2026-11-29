@@ -23,7 +23,7 @@ mod export_archive;
 mod export_ios;
 pub mod guards;
 mod hooks;
-#[cfg(target_os = "ios")]
+#[cfg(any(test, target_os = "ios"))]
 mod ios_log;
 // Inert until A3a-2 registers its host verbs (features/accounts-and-lock/OS-LOGIN-INTERFACE.md).
 #[allow(dead_code)]
