@@ -3450,9 +3450,7 @@ pub(crate) fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<Strin
     if gates.is_empty() {
         return None;
     }
-    let Some(id) = id else {
-        return None;
-    };
+    let id = id?;
     INLINE_CLEARANCE_REPORTS.with(|reports| {
         let mut reports = reports.borrow_mut();
         let report = reports.entry(id).or_default();
