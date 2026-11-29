@@ -323,7 +323,11 @@ impl std::fmt::Display for DeviceStoreError {
                 "The device store {} was written by a newer version of eBIRForms (version {version}).",
                 path.display()
             ),
-            Self::Sqlite(error) => write!(f, "device store: {error}"),
+            Self::Sqlite(error) => write!(
+                f,
+                "device store: {}",
+                crate::logging::redact_external_text_for_log(&error.to_string())
+            ),
             Self::Io(error) => write!(f, "device store: {error}"),
         }
     }
@@ -1075,6 +1079,25 @@ mod tests {
             created_at: "2026-11-26T00:00:00+00:00".to_owned(),
             from_legacy: false,
         }
+    }
+
+    /// SQLite writes its own error text, so a device-store error can carry a
+    /// TIN written as 13 solid digits. Its display text is external text and
+    /// must use the TIN-aware masking rather than rely on the log writer.
+    #[test]
+    fn device_store_sqlite_error_display_is_masked_as_tin_bearing() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE t(x);
+             CREATE TRIGGER tin_guard BEFORE INSERT ON t BEGIN
+                 SELECT RAISE(ABORT, 'row refused for TIN 1234567890000');
+             END;",
+        )
+        .unwrap();
+        let error = conn.execute("INSERT INTO t VALUES (1)", []).unwrap_err();
+        let text = DeviceStoreError::from(error).to_string();
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
     }
 
     #[test]

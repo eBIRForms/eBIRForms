@@ -245,6 +245,14 @@ fn panic_payload(info: &std::panic::PanicHookInfo<'_>) -> String {
 /// word "TIN"; dashed root groups are specific enough on their own. Numbers
 /// with decimals are not TINs, nor are punctuated ISO dates/times.
 pub fn redact_secrets(input: &str) -> String {
+    mask_tins(&redact_secrets_except_tins(input))
+}
+
+/// The bearer, labeled-secret, key and email masking of [`redact_secrets`]
+/// without the TIN passes. TIN shapes all carry an ASCII digit, so long
+/// external text without one cannot hold a TIN and does not need the
+/// normalizing copies.
+fn redact_secrets_except_tins(input: &str) -> String {
     let mut text = input.to_string();
     // Bearer and token shapes first. A labeled `Authorization: Bearer …`
     // would otherwise keep only the first word and leave the token behind.
@@ -257,9 +265,7 @@ pub fn redact_secrets(input: &str) -> String {
     text = google_refresh_token()
         .replace_all(&text, "[redacted]")
         .into_owned();
-    text = labeled_secret()
-        .replace_all(&text, "$1[redacted]")
-        .into_owned();
+    text = mask_labeled_secrets(&text);
     // Dev start routes print `recovery key XXXX-XXXX-XXXX-XXXX` with a space,
     // which the labeled form (it wants `=` or `:`) does not catch.
     text = recovery_key_phrase()
@@ -269,8 +275,7 @@ pub fn redact_secrets(input: &str) -> String {
     text = labeled_hex_key()
         .replace_all(&text, "$1[redacted]")
         .into_owned();
-    let text = mask_emails(&text);
-    mask_tins(&text)
+    mask_emails(&text)
 }
 
 /// Mask a value the caller has already typed as a TIN. Unlike the generic
@@ -355,6 +360,22 @@ pub fn redact_external_text_for_log(input: &str) -> String {
     }
     out.push_str(&redacted[copied..]);
     out
+}
+
+/// The secret and email masking of [`redact_external_text_for_log`] without
+/// the TIN passes, for external text that holds no ASCII digit: no TIN shape
+/// can match there, and skipping the normalizing copies keeps long captured
+/// output cheap. Secret values do not need digits, so those passes still run.
+pub(crate) fn redact_secret_text_without_tins_for_log(input: &str) -> String {
+    redact_secrets_except_tins(input)
+}
+
+/// Redact another program's stderr bytes before they are carried in an error
+/// or log line. Kept outside the macOS keychain module so the behavior is
+/// testable on every platform.
+pub fn redact_external_stderr_bytes_for_log(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    redact_external_text_for_log(text.trim())
 }
 
 /// Mask every TIN candidate in `text`. The regex names the official shapes;
@@ -583,11 +604,51 @@ fn masked_tin(token: &str) -> Option<String> {
 /// the database key and must not land in a log a person might attach to a report.
 const TEST_MASTER_KEY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+/// A token that is itself a secret label (`api_key:`): never a value.
+fn secret_label_token() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        Regex::new(
+            r#"(?i)^(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)["']?[=:]$"#,
+        )
+        .expect("secret label token pattern")
+    })
+}
+
+/// A labeled value is never the next line's `label:` token. The whitespace after the
+/// separator may cross a newline so `password:\nhunter2` is caught, but when what it
+/// lands on is itself a secret label the first label has no value: the token is left for
+/// its own match, so `password:\napi_key: X` still masks X. The scan position strictly
+/// advances — a match never starts before it — so the re-scan cannot loop.
+fn mask_labeled_secrets(input: &str) -> String {
+    let pattern = labeled_secret();
+    let mut out = String::with_capacity(input.len());
+    let mut pos = 0;
+    while pos < input.len() {
+        let Some(captures) = pattern.captures_at(input, pos) else {
+            break;
+        };
+        let whole = captures.get(0).unwrap();
+        let value = captures.get(2).unwrap();
+        if secret_label_token().is_match(value.as_str()) {
+            out.push_str(&input[pos..value.start()]);
+            pos = value.start();
+        } else {
+            out.push_str(&input[pos..whole.start()]);
+            out.push_str(captures.get(1).unwrap().as_str());
+            out.push_str("[redacted]");
+            pos = whole.end();
+        }
+    }
+    out.push_str(&input[pos..]);
+    out
+}
+
 fn labeled_secret() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN.get_or_init(|| {
         Regex::new(
-            r#"(?i)(\b(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)\b["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|\S+)"#,
+            r#"(?i)(\b(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)\b["']?\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)"#,
         )
         .expect("secret redaction pattern")
     })
@@ -699,6 +760,31 @@ where
 
 #[cfg(test)]
 mod tests {
+
+    /// A labeled value is never the next line's `label:` token: in "password:\napi_key: X"
+    /// the newline-crossing whitespace must not swallow `api_key:` as the password's value —
+    /// X is masked, and the one-line and value-on-next-line forms keep working.
+    /// Invented values only.
+    #[test]
+    fn a_labeled_value_is_never_the_next_lines_label() {
+        let cross = redact_external_text_for_log("password:\napi_key: X");
+        assert!(!cross.contains('X'), "the value is masked: {cross}");
+        assert!(
+            cross.contains("api_key:"),
+            "the next line's label survives: {cross}"
+        );
+        let newline_value = redact_external_text_for_log("password:\nhunter2");
+        assert!(
+            !newline_value.contains("hunter2"),
+            "newline value masked: {newline_value}"
+        );
+        let one_line = redact_external_text_for_log("password: hunter2");
+        assert!(
+            !one_line.contains("hunter2"),
+            "one-line value masked: {one_line}"
+        );
+    }
+
     use super::*;
 
     #[derive(Debug, PartialEq, Eq)]
@@ -1522,6 +1608,217 @@ fn demo(
         assert!(!redacted.contains("1234567890000"), "{redacted}");
         assert!(redacted.contains("***-***-789-0000"), "{redacted}");
         assert!(redacted.contains("pa•••@example.com"), "{redacted}");
+    }
+
+    #[test]
+    fn external_stderr_bytes_mask_a_compact_thirteen_digit_tin() {
+        let redacted =
+            redact_external_stderr_bytes_for_log(b"security: item 1234567890000 unreadable\n");
+        assert!(!redacted.contains("1234567890000"), "{redacted}");
+        assert!(redacted.contains("***-***-789-0000"), "{redacted}");
+    }
+
+    /// A database error's own text can carry a compact thirteen-digit TIN,
+    /// which the general log masking keeps as a timestamp: it must reach the
+    /// daily file masked, while an ordinary app line keeps its millisecond
+    /// timestamp as it is.
+    #[test]
+    fn database_error_text_masks_tins_but_app_lines_keep_timestamps() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    let db_error = crate::db::DbError::Sqlite(rusqlite::Error::SqliteFailure(
+                        rusqlite::ffi::Error::new(8),
+                        Some("row refused for TIN 1234567890000".to_string()),
+                    ));
+                    tracing::warn!(
+                        target: "bir_core",
+                        "database write failed: {db_error}"
+                    );
+                    tracing::info!(
+                        target: "bir_core",
+                        "sync finished at 1764346821000 with 3 changes"
+                    );
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                assert!(text.contains("database write failed"), "{text}");
+                assert!(text.contains("***-***-789-0000"), "{text}");
+                assert!(!text.contains("1234567890000"), "{text}");
+                let sync_line = text
+                    .lines()
+                    .find(|line| line.contains("sync finished"))
+                    .expect("the ordinary app line");
+                assert!(sync_line.contains("1764346821000"), "{sync_line}");
+            },
+        );
+    }
+
+    /// Another program's captured output can carry a TIN written as 13 solid
+    /// digits: the job's output log and the cron failure warning must reach
+    /// the daily file with it masked. Driven by a real shell job, which the
+    /// App Store build does not run.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn shell_job_output_masks_tins_in_output_log_and_warn_line() {
+        use std::sync::{Arc, Mutex};
+
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+                    let command = crate::background_cron::tin_shell_command_for_tests();
+                    db.save_job(crate::db::Job {
+                        id: None,
+                        name: "Nightly script".into(),
+                        job_type: "Custom".into(),
+                        cron_expr: None,
+                        command: Some(command.into()),
+                        status: "Queued".into(),
+                        retries: 0,
+                        last_run_at: None,
+                        next_run_at: None,
+                        created_at: String::new(),
+                        output_log: None,
+                    })
+                    .expect("save job");
+                    let db = Arc::new(Mutex::new(db));
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("runtime");
+                    runtime.block_on(async {
+                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        let mut failed = false;
+                        for _ in 0..60 {
+                            failed = db
+                                .lock()
+                                .unwrap()
+                                .list_jobs()
+                                .expect("list jobs")
+                                .iter()
+                                .any(|job| job.status == "Failed" && job.output_log.is_some());
+                            if failed {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        }
+                        assert!(failed, "the real shell job fails and records output");
+                    });
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                let cron_line = text
+                    .lines()
+                    .find(|line| line.contains("Cron: Job 'Nightly script' failed with code"))
+                    .expect("the real cron failure line");
+                assert!(cron_line.contains("***-***-789-0002"), "{cron_line}");
+                assert!(!cron_line.contains("1234567890002"), "{cron_line}");
+                assert!(!text.contains("1234567890001"), "{text}");
+            },
+        );
+    }
+
+    /// A labeled secret split across a newline — `password:` on one line,
+    /// the invented value `hunter2` on the next — is one match for the
+    /// labeled-secret masker only when the output is masked as a whole text.
+    /// A per-line split re-exposes the value in the job's output log and in
+    /// the cron failure warning. Driven by a real shell job.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn shell_job_secret_spanning_a_newline_is_masked() {
+        use std::sync::{Arc, Mutex};
+
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+                    let command = crate::background_cron::split_secret_shell_command_for_tests();
+                    db.save_job(crate::db::Job {
+                        id: None,
+                        name: "Split secret script".into(),
+                        job_type: "Custom".into(),
+                        cron_expr: None,
+                        command: Some(command.into()),
+                        status: "Queued".into(),
+                        retries: 0,
+                        last_run_at: None,
+                        next_run_at: None,
+                        created_at: String::new(),
+                        output_log: None,
+                    })
+                    .expect("save job");
+                    let db = Arc::new(Mutex::new(db));
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("runtime");
+                    runtime.block_on(async {
+                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        let mut output_log = None;
+                        for _ in 0..60 {
+                            output_log = db
+                                .lock()
+                                .unwrap()
+                                .list_jobs()
+                                .expect("list jobs")
+                                .iter()
+                                .find(|job| job.status == "Failed")
+                                .and_then(|job| job.output_log.clone());
+                            if output_log.is_some() {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        }
+                        let output_log =
+                            output_log.expect("the real shell job fails and records output");
+                        assert!(!output_log.contains("hunter2"), "{output_log}");
+                        assert!(output_log.contains("[redacted]"), "{output_log}");
+                    });
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                let warn_line = text
+                    .lines()
+                    .find(|line| line.contains("Cron: Job 'Split secret script' failed with code"))
+                    .expect("the cron failure warning");
+                assert!(!text.contains("hunter2"), "{text}");
+                assert!(warn_line.contains("stderr: password:"), "{warn_line}");
+            },
+        );
     }
 
     #[test]
