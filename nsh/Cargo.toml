@@ -26,6 +26,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tracing = "0.1"
 log = "0.4"
 tracing-log = "0.2"
+tracing-core = "0.1"
 # Print preview (src/print.rs): the PDF is made from the same sheet as the printer gets; bir-print merges the pages.
 bir-print = { path = "../crates/bir-print", default-features = false }
 lopdf = "0.34"
@@ -160,3 +161,4 @@ bir-core = { path = "../crates/bir-core", default-features = false, features = [
 futures = "0.3"
 temp-env = "0.3"
 tempfile = "3"
+tracing-subscriber = "0.3"
