@@ -2964,6 +2964,24 @@ mod tests {
             "fourth row missing from print"
         );
         assert!(document.html.contains(r#"data-writer-value="04/2026""#));
+        let continuation_comb_values = |suffix: &str| {
+            let mut values = String::new();
+            let mut pos = 0;
+            while let Some(rel) = document.html[pos..].find("<input ") {
+                let start = pos + rel;
+                let Some(end_rel) = document.html[start..].find('>') else {
+                    break;
+                };
+                let tag = &document.html[start..=start + end_rel];
+                pos = start + end_rel + 1;
+                if extract_attr(tag, "name").is_some_and(|name| name.ends_with(suffix)) {
+                    values.push_str(&extract_attr(tag, "value").unwrap_or_default());
+                }
+            }
+            values
+        };
+        assert_eq!(continuation_comb_values("_p2c15"), "04");
+        assert_eq!(continuation_comb_values("_p2c16"), "2026");
     }
 
     #[test]

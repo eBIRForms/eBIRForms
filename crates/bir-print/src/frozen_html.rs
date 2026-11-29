@@ -4990,6 +4990,18 @@ fn fill_date_joins(
             continue;
         };
         let Some((month, day, year)) = split_writer_date(value) else {
+            if !value.trim().is_empty() {
+                if let Some(indices) = grouped.get(join.mm_html_id.as_str()) {
+                    if let Some(index) = ordered_comb_indices(&tags, indices).into_iter().next() {
+                        let mut tag = set_value(tags[index].tag, "", Some(value));
+                        if !tag.contains("data-overflow-warning=\"") {
+                            let insert_at = tag.rfind('>').unwrap_or(tag.len());
+                            tag.insert_str(insert_at, " data-overflow-warning=\"date-unfitted\"");
+                        }
+                        replacements.push((tags[index].start, tags[index].end, tag));
+                    }
+                }
+            }
             continue;
         };
         // A day the sheet has no comb for (or a comb with no day to fill)
@@ -10114,6 +10126,27 @@ no bundle
         fields.insert("k".to_string(), "05/2025".to_string());
         let doc = super::fill_date_joins(&html, &fields, &[join]);
         assert_eq!(comb_values(&doc, "y"), ["", "", "", ""]);
+    }
+
+    #[test]
+    fn unsplittable_date_join_warns_instead_of_vanishing() {
+        use std::collections::BTreeMap;
+        let html = format!("{}{}", comb("m", 2), comb("y", 4));
+        let join = super::DateJoin {
+            writer_key: "k".into(),
+            mm_html_id: "m".into(),
+            dd_html_id: None,
+            yyyy_html_id: "y".into(),
+        };
+        let mut fields = BTreeMap::new();
+        fields.insert("k".to_string(), "April 2026".to_string());
+        let doc = super::fill_date_joins(&html, &fields, &[join]);
+        assert_eq!(comb_values(&doc, "m"), ["", ""]);
+        assert_eq!(comb_values(&doc, "y"), ["", "", "", ""]);
+        let warnings = super::overflow_warnings(&doc);
+        assert!(warnings
+            .iter()
+            .any(|warning| { warning.kind == "date-unfitted" && warning.value == "April 2026" }));
     }
 
     #[test]
