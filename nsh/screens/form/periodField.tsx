@@ -217,6 +217,7 @@ function RangeEndControl(props: { s: FormSession; end: RangeEnd; label: string; 
       max={props.max}
       calendarStart={props.start || undefined}
       onChange={(t) => s.edit(key, t)}
+      commitOnBlur
       onFocus={() => s.focus(key)}
       onBlur={() => s.blur(key)}
       onPick={(iso) => { s.edit(key, iso); s.blur(key); }}
@@ -256,6 +257,7 @@ function RangeOneDate(props: { s: FormSession; date: OneDate; label: string; nar
       min={props.min}
       max={props.max}
       onChange={(t) => s.edit(key, t)}
+      commitOnBlur
       onFocus={() => s.focus(key)}
       onBlur={() => s.blur(key)}
       onPick={(iso) => { s.edit(key, iso); s.blur(key); }}

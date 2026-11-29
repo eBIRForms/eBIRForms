@@ -144,7 +144,7 @@ impl ImapAuthenticator for GoogleOAuthAuth {
         ) {
             Ok(session) => Ok((session, None)),
             Err((err, client)) => {
-                let error_msg = format!("{:?}", err);
+                let error_msg = crate::logging::redact_secrets(&format!("{:?}", err));
                 warn!(
                     "XOAUTH2 authentication failed for {}: {}. Attempting to refresh access token...",
                     self.email, error_msg
@@ -202,11 +202,18 @@ impl imap::Authenticator for XOAuth2Sasl {
 /// Returns `(email, access_token, refresh_token)` on success.
 /// This is called from the UI thread when the user clicks "Connect Google Account".
 pub fn start_oauth_flow() -> Result<(String, String, String), anyhow::Error> {
-    use super::oauth_server;
-
     // 0. The client id first: without one no listener is opened (its thread would wait on accept for nothing).
     require_google(google_sign_in_available())?;
     let client_id = get_google_client_id()?;
+    start_oauth_flow_with_opener(client_id, crate::cloud_account::open_browser)
+}
+
+/// The sign-in flow with its browser opener chosen by the caller (tests answer failure without opening one).
+fn start_oauth_flow_with_opener(
+    client_id: String,
+    open_browser: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<(String, String, String), anyhow::Error> {
+    use super::oauth_server;
 
     // 1. Generate PKCE verifier + challenge
     let verifier = generate_pkce_verifier();
@@ -214,7 +221,7 @@ pub fn start_oauth_flow() -> Result<(String, String, String), anyhow::Error> {
     let state = generate_pkce_verifier();
 
     // 2. Start local HTTP listener on a random port
-    let (port, rx) = oauth_server::start_callback_server(state.clone())?;
+    let (port, pending) = oauth_server::bind_callback_server(state.clone())?;
     let redirect_uri = format!("http://127.0.0.1:{}", port);
 
     // 3. Build the authorization URL
@@ -228,16 +235,15 @@ pub fn start_oauth_flow() -> Result<(String, String, String), anyhow::Error> {
         urlencoding::encode(&state),
     );
 
-    // 4. Open the browser
+    // 4. Open the browser. If it cannot open, the callback wait never starts: the bound listener drops here,
+    // its port closes at once, and the person gets a failure they can answer instead of a five-minute wait.
     info!("Opening browser for Google OAuth2 consent...");
-    if let Err(e) = open::that(&auth_url) {
-        warn!(
-            "Failed to open browser: {}. Please open this URL manually:\n{}",
-            e, auth_url
-        );
+    if let Err(e) = open_browser(&auth_url) {
+        return Err(super::google_error::browser_not_opened(&e));
     }
 
     // 5. Wait for the callback (blocks until user approves or timeout)
+    let rx = pending.start();
     let code = rx
         .recv()
         .map_err(|_| anyhow::anyhow!("OAuth callback timed out or was cancelled"))?
@@ -258,9 +264,12 @@ pub fn start_oauth_flow() -> Result<(String, String, String), anyhow::Error> {
         let userinfo_text = userinfo_resp.text()?;
         if !userinfo_status.is_success() {
             return Err(anyhow::anyhow!(
-                "Failed to fetch user email ({}): {}",
-                userinfo_status,
-                userinfo_text
+                "{}",
+                super::google_error::failed_request(
+                    "Failed to fetch the Google account's email",
+                    userinfo_status,
+                    &userinfo_text
+                )
             ));
         }
 
@@ -311,17 +320,10 @@ pub fn get_oauth_email(access_token: &str) -> Result<String, anyhow::Error> {
 /// non-existent bug in the refresh logic, which fires correctly; it is the token
 /// that was dead.
 fn describe_token_endpoint_failure(status: u16, body: &str) -> String {
-    let parsed: Option<serde_json::Value> = serde_json::from_str(body).ok();
-    let code = parsed
-        .as_ref()
-        .and_then(|v| v.get("error"))
-        .and_then(|v| v.as_str())
-        .unwrap_or_default();
-    let description = parsed
-        .as_ref()
-        .and_then(|v| v.get("error_description"))
-        .and_then(|v| v.as_str())
-        .unwrap_or_default();
+    // Only the status and Google's short code: the description and a non-JSON body are free text nobody has looked
+    // at, and this message reaches logs and the screen.
+    let code = super::google_error::error_code(body).unwrap_or_default();
+    let code = code.as_str();
 
     // Guidance per documented Google error code. `invalid_grant` is by far the
     // most common and has a cause worth naming: an OAuth app left in "Testing"
@@ -346,28 +348,12 @@ fn describe_token_endpoint_failure(status: u16, body: &str) -> String {
         _ => "Reconnect your Google account in Profile > Email Settings if this persists.",
     };
 
-    let reported = match (code.is_empty(), description.is_empty()) {
-        (false, false) => format!("{code}: {description}"),
-        (false, true) => code.to_string(),
-        // No parseable error object; include a bounded slice of the raw body so
-        // the cause is not lost entirely.
-        (true, _) => {
-            let raw = body.trim();
-            if raw.is_empty() {
-                format!("HTTP {status} with an empty body")
-            } else {
-                // Truncate on a char boundary. Slicing by byte index panics when
-                // it lands mid-character, and a proxy or captive portal can
-                // return a multi-byte HTML error page here.
-                let end = raw
-                    .char_indices()
-                    .map(|(i, c)| i + c.len_utf8())
-                    .take_while(|&i| i <= 200)
-                    .last()
-                    .unwrap_or(0);
-                format!("HTTP {status}: {}", &raw[..end])
-            }
-        }
+    let reported = if !code.is_empty() {
+        format!("HTTP {status}, {code}")
+    } else if body.trim().is_empty() {
+        format!("HTTP {status} with an empty body")
+    } else {
+        format!("HTTP {status}, no error code in Google's answer")
     };
 
     format!("Google rejected the token refresh - {reported}. {guidance}")
@@ -529,7 +515,10 @@ mod token_endpoint_failure_tests {
             r#"{"error":"invalid_grant","error_description":"Token has been expired or revoked."}"#,
         );
         assert!(msg.contains("invalid_grant"), "{msg}");
-        assert!(msg.contains("Token has been expired or revoked"), "{msg}");
+        assert!(
+            !msg.contains("Token has been expired or revoked"),
+            "Google's description is free text and stays out: {msg}"
+        );
         assert!(
             msg.contains("Email Settings"),
             "must say where to reconnect: {msg}"
@@ -566,13 +555,23 @@ mod token_endpoint_failure_tests {
     }
 
     #[test]
-    fn a_non_json_body_still_reports_something_useful() {
-        let msg = describe_token_endpoint_failure(502, "<html>Bad Gateway</html>");
+    fn a_non_json_body_reports_the_status_and_never_the_body() {
+        let msg = describe_token_endpoint_failure(502, "<html>PRIVATE-MARKER-7c1e</html>");
         assert!(msg.contains("502"), "{msg}");
         assert!(
-            msg.contains("Bad Gateway"),
-            "the raw body must not be lost: {msg}"
+            !msg.contains("PRIVATE-MARKER-7c1e") && !msg.contains("<html>"),
+            "a raw body never reaches the message: {msg}"
         );
+    }
+
+    #[test]
+    fn a_description_never_reaches_the_message() {
+        let msg = describe_token_endpoint_failure(
+            400,
+            r#"{"error":"invalid_grant","error_description":"PRIVATE-MARKER-7c1e"}"#,
+        );
+        assert!(msg.contains("HTTP 400, invalid_grant"), "{msg}");
+        assert!(!msg.contains("PRIVATE-MARKER-7c1e"), "{msg}");
     }
 
     #[test]
@@ -619,6 +618,77 @@ mod token_endpoint_failure_tests {
         let (access, refresh) = super::access_and_refresh_from_token_body(&body).unwrap();
         assert_eq!(access, "access");
         assert_eq!(refresh, "refresh");
+    }
+}
+
+#[cfg(test)]
+mod browser_open_failure_tests {
+    use super::start_oauth_flow_with_opener;
+    use crate::email::google_error::{BROWSER_NOT_OPENED_MESSAGE, BrowserNotOpened};
+    use std::net::TcpListener;
+    use std::time::Instant;
+
+    fn callback_port(auth_url: &str) -> u16 {
+        let marker = "redirect_uri=http%3A%2F%2F127.0.0.1%3A";
+        let start = auth_url.find(marker).expect("callback address") + marker.len();
+        auth_url[start..]
+            .split('&')
+            .next()
+            .expect("port")
+            .parse()
+            .expect("numeric port")
+    }
+
+    fn query_value(url: &str, key: &str) -> String {
+        let prefix = format!("{key}=");
+        url.split(['?', '&'])
+            .find_map(|part| part.strip_prefix(&prefix).map(str::to_owned))
+            .expect("query value")
+    }
+
+    #[test]
+    fn each_new_attempt_gets_fresh_state_and_pkce_challenge() {
+        let mut urls = Vec::new();
+        for _ in 0..2 {
+            let _ = start_oauth_flow_with_opener("test-client".into(), |url| {
+                urls.push(url.to_string());
+                Err("browser unavailable".into())
+            });
+        }
+        assert_eq!(urls.len(), 2);
+        assert_ne!(
+            query_value(&urls[0], "state"),
+            query_value(&urls[1], "state")
+        );
+        assert_ne!(
+            query_value(&urls[0], "code_challenge"),
+            query_value(&urls[1], "code_challenge")
+        );
+    }
+
+    #[test]
+    fn a_browser_that_fails_to_open_ends_the_wait_at_once_and_frees_the_port() {
+        let mut port = None;
+        let started = Instant::now();
+        let error = start_oauth_flow_with_opener("test-client".into(), |url| {
+            port = Some(callback_port(url));
+            Err(format!("launcher failed for PRIVATE-LINK {url}"))
+        })
+        .expect_err("browser failure must fail the sign-in");
+
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "the wait did not end at once: {:?}",
+            started.elapsed()
+        );
+        assert_eq!(error.to_string(), BROWSER_NOT_OPENED_MESSAGE);
+        assert!(error.downcast_ref::<BrowserNotOpened>().is_some());
+        assert!(!error.to_string().contains("PRIVATE-LINK"));
+        let port = port.expect("the opener saw the consent link");
+        assert!(
+            TcpListener::bind(("127.0.0.1", port)).is_ok(),
+            "the listener's port is still held"
+        );
     }
 }
 

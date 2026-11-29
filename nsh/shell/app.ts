@@ -1401,14 +1401,14 @@ function readAccountOpen(): { unlocked: boolean; kind: MigrationPage["kind"] } {
   return { unlocked, kind: migrationPage()?.kind ?? "none" };
 }
 
-/** The host committed the account open: unlock first, then reload what the new room keeps. */
+/** The host committed the account open: reload what the new room keeps, then unlock. */
 async function accountOpened(start?: string): Promise<void> {
   stopAccountOpenPoll();
   gateError.set(null);
   const wasLocked = cloudLocked();
-  cloudLocked.set(false);
   if (!keptLoaded) {
     await loadKept(start);
+    cloudLocked.set(false);
     // At the first synchronous boot unlock the route runs after booted, as before A3a: fixture effects
     // that sign a session in when booted first fire must not erase it. A later commit is already after boot.
     if (start && !initialAccountOpen) runStartRoute(start);
@@ -1420,6 +1420,7 @@ async function accountOpened(start?: string): Promise<void> {
       await loadKept();
     }
     store.bump();
+    cloudLocked.set(false);
   }
 }
 
@@ -1581,7 +1582,7 @@ export const app = {
   syncAgentAccess,
   /** Why the account gate cannot open, or null. */
   gateError: readOnly(gateError),
-  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key") and "solo" while Just me types its first taxpayer. */
+  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key"); pending is "solo" while Just me types its first taxpayer, "helpdesk" until the recovery key is written down. */
   setup: readOnly(setup),
   /** First-run setup is on for this run (the shipped app). */
   firstRun: readOnly(FIRST_RUN_GATE),

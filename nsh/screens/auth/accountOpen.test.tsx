@@ -35,9 +35,8 @@ test("desktop: a sign-in waits on Moving and Home loads the kept values only aft
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, signInClaim: "moving", commitAfter: 3 } } });
   await toCode(app);
   await app.type("id:gate-code-boxes", "246810");
-  await run(app, 100);
+  await app.waitFor("id:migration-moving", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
-  expect(app.shows("id:migration-moving")).toBe(true);
   await run(app, 3200);
   expect(app.shows("id:frame")).toBe(true);
   expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");

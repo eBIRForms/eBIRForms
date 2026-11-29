@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "machine-first-run",
+  "fingerprint": "fnv1a64:a35e6e3af169d273",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 402,
+      "screenshot": {
+        "path": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 412
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 870,
+      "screenshot": {
+        "path": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/003-s3.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/003-s3.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1685
+}
