@@ -47,7 +47,7 @@ pub const EVIDENCE_VAULT_SOURCE_VERIFICATION_DOMAIN: &str =
     "bir-evidence-vault-source-verification-v1";
 
 const CONTENT_ADDRESS_PREFIX: &str = "upstream/sha256/";
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 const STAGING_MARKER: &str = ".bir-vault-acquisition-staging-";
 #[cfg(windows)]
 static STAGING_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -1944,7 +1944,7 @@ fn reject_machine_locator(value: &str, label: &str) -> Result<()> {
     Ok(())
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn collect_regular_tree_paths(root: &Path) -> Result<BTreeSet<String>> {
     fn visit(root: &Path, directory: &Path, paths: &mut BTreeSet<String>) -> Result<()> {
         let entries = fs::read_dir(directory)
@@ -1982,7 +1982,7 @@ fn collect_regular_tree_paths(root: &Path) -> Result<BTreeSet<String>> {
     Ok(paths)
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 fn normalized_relative_path(root: &Path, path: &Path) -> Result<String> {
     let relative = path.strip_prefix(root).map_err(|_| {
         CodegenError::new(format!(
@@ -2041,18 +2041,23 @@ mod tests {
     #[cfg(windows)]
     use super::publish_directory_no_replace;
     use super::{
-        AcquireEvidenceVaultOptions, AcquisitionPlan, EVIDENCE_VAULT_CAPTURE_METADATA_FORMAT,
-        EVIDENCE_VAULT_CATALOG_FILE, EVIDENCE_VAULT_SOURCE_MAP_FORMAT,
-        EXPECTED_V1_FORM_MANIFEST_COUNT, EvidenceVaultCaptureMetadata, EvidenceVaultSourceMap,
-        EvidenceVaultSourceMapEntry, STAGING_MARKER, VaultAssetDisposition,
-        VerifyEvidenceVaultSourceMapOptions, acquire_evidence_vault, build_acquisition_plan,
-        canonical_external_regular_file, canonical_serialize, collect_regular_tree_paths,
-        install_plan_atomically, load_canonical_json, load_declared_manifest_assets, parse_strict,
-        sha256_hex, validate_capture_metadata, validate_source_map_header,
-        verify_evidence_vault_source_map,
+        AcquireEvidenceVaultOptions, EVIDENCE_VAULT_CAPTURE_METADATA_FORMAT,
+        EVIDENCE_VAULT_SOURCE_MAP_FORMAT, EXPECTED_V1_FORM_MANIFEST_COUNT,
+        EvidenceVaultCaptureMetadata, EvidenceVaultSourceMap, EvidenceVaultSourceMapEntry,
+        VaultAssetDisposition, VerifyEvidenceVaultSourceMapOptions, acquire_evidence_vault,
+        canonical_serialize, load_canonical_json, parse_strict, sha256_hex,
+        validate_capture_metadata, verify_evidence_vault_source_map,
+    };
+    #[cfg(windows)]
+    use super::{
+        AcquisitionPlan, EVIDENCE_VAULT_CATALOG_FILE, STAGING_MARKER, build_acquisition_plan,
+        canonical_external_regular_file, collect_regular_tree_paths, install_plan_atomically,
+        load_declared_manifest_assets, validate_source_map_header,
     };
     use crate::evidence::{EvidenceCaptureOperatingSystem, EvidenceCaptureProvenance};
+    #[cfg(windows)]
     use crate::files::ReadScope;
+    #[cfg(windows)]
     use crate::path::canonical_repo_root;
 
     static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -2246,6 +2251,7 @@ mod tests {
         .expect("write canonical test JSON");
     }
 
+    #[cfg(windows)]
     fn prepare_plan(fixture: &Fixture) -> AcquisitionPlan {
         let repo_root = canonical_repo_root(&fixture.repo_root).expect("canonical fixture repo");
         let source_map_path = canonical_external_regular_file(

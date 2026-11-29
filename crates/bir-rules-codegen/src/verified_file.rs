@@ -1012,6 +1012,7 @@ fn retry_windows_standard_link_count(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
     use std::error::Error as StdError;
     use std::fs;
     use std::io::Read as _;
