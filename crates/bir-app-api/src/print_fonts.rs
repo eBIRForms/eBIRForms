@@ -158,6 +158,8 @@ fn value_for(key: &str, xbox: bool, money: bool, date: bool) -> String {
         "9999".to_string()
     } else if lower.contains("phone") || lower.contains("tel") {
         "09999999999".to_string()
+    } else if lower.contains("email") {
+        format!("{}@example.com", "w".repeat(48))
     } else if lower.contains("tax")
         || lower.contains("amount")
         || lower.contains("income")
@@ -172,8 +174,6 @@ fn value_for(key: &str, xbox: bool, money: bool, date: bool) -> String {
         || lower.contains("qty")
     {
         "999999999.99".to_string()
-    } else if lower.contains("email") {
-        format!("{}@example.com", "w".repeat(48))
     } else {
         "W".repeat(120)
     }
@@ -184,6 +184,9 @@ fn figure_key(key: &str, money: bool, date: bool) -> bool {
         return true;
     }
     let lower = key.to_ascii_lowercase();
+    if lower.contains("taxpayername") || lower.contains("email") {
+        return false;
+    }
     lower.contains("tin")
         || lower.contains("atc")
         || lower.contains("branch")
