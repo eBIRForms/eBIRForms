@@ -1,7 +1,0 @@
-2026-11-29T00:50:48.286Z	launch	nsh-run-agent macos /Users/devin/BuwizNsh/job-machine-setup-20261129/home/BuwizNsh/agents/e2e-macos-20261128-165048.db	started	0ms
-2026-11-29T00:53:24.775Z	wait	window plane	ready	156481ms
-2026-11-29T00:53:24.828Z	wait	data plane	ready	52ms
-2026-11-29T00:53:24.880Z	app.info	database	test	51ms
-2026-11-29T00:53:26.067Z	recipe	machine-setup	pass	1186ms
-2026-11-29T00:53:26.214Z	stop	app	stopped	147ms
-2026-11-29T00:53:26.215Z	clean	/Users/devin/BuwizNsh/job-machine-setup-20261129/home/BuwizNsh/agents/e2e-macos-20261128-165048.db	scratch database removed	0ms

@@ -2,7 +2,7 @@
  "suite": "machine-setup",
  "target": "macos",
  "started": "20261128-165048",
- "out": "/Users/devin/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos",
+ "out": "~/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos",
  "cli_version": "0.5.0",
  "app_commit": "608d51bf",
  "platform": "desktop",

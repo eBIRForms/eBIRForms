@@ -23,7 +23,7 @@ Date: 2026-11-29 UTC (2026-11-28 local machine time).
 
 ## Isolation and cleanup
 
-The proof build used one per-checkout Cargo target through a fake HOME: `~/BuwizNsh/job-machine-setup-20261129/home/BuwizNsh/target-nsh`, with the pinned tools symlinked in. It was not shared with any other checkout. The finished proof target (5.8G) was deleted after the run. Earlier, rebuildable Cargo build-script output left by the pinned CLI install (`../nsh/target/release/build`, 3.9G) was also removed. Xcode simulators, simulator devices/data, `~/.cargo`, and `~/.rustup` were not touched.
+The proof build used one per-checkout Cargo target through a fake HOME: `~/BuwizNsh/job-machine-setup-20261129~/target-nsh`, with the pinned tools symlinked in. It was not shared with any other checkout. The finished proof target (5.8G) was deleted after the run. Earlier, rebuildable Cargo build-script output left by the pinned CLI install (`../nsh/target/release/build`, 3.9G) was also removed. Xcode simulators, simulator devices/data, `~/.cargo`, and `~/.rustup` were not touched.
 
 ## Results
 

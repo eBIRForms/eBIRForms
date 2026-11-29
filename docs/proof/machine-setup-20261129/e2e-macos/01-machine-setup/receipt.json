@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 173,
       "screenshot": {
-        "path": "/Users/devin/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/001-s1.png",
+        "path": "~/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/001-s1.png",
         "ok": true
       }
     },
@@ -19,7 +19,7 @@
       "ok": true,
       "elapsed_ms": 311,
       "screenshot": {
-        "path": "/Users/devin/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/002-s2.png",
+        "path": "~/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/002-s2.png",
         "ok": true
       }
     },
@@ -34,7 +34,7 @@
       "ok": true,
       "elapsed_ms": 128,
       "screenshot": {
-        "path": "/Users/devin/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/004-s4.png",
+        "path": "~/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/004-s4.png",
         "ok": true
       }
     },
@@ -46,15 +46,15 @@
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/001-s1.png",
+      "path": "~/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/001-s1.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/002-s2.png",
+      "path": "~/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/002-s2.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/004-s4.png",
+      "path": "~/repos/buwiz-forms/proof/machine-setup-20261129/e2e-macos/01-machine-setup/004-s4.png",
       "ok": true
     }
   ],

@@ -1,8 +1,0 @@
-# Machine setup proof, every form factor: a fresh scratch database opens on first-run setup.
-# This is intentionally small so a build machine can prove the app, the host and gpui-agent-cli
-# end to end before it accepts other work. It uses no platform-specific ids and no secrets.
-wait_until setup-solo --timeout-ms 30000 --screenshot
-assert setup-solo --screenshot
-click setup-solo
-wait_until new-tp-name --timeout-ms 5000 --screenshot
-assert new-tp-name
