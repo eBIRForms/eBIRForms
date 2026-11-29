@@ -19,8 +19,6 @@ type fp-txtEmail#occurrence-1 e2e@example.com
 click fp-frm2551Qv2018:taxTreaty_2 --screenshot
 # Jump back to the top after the low Part I answers: deep in the scroll the toolbar is culled from the tree and fp-queue is gone.
 click fp-frm2551Qv2018:taxRateNA --screenshot
-click fp-election-eight_percent
-click fp-election-save
 # The queue rehearsal opens its own fresh return, where Item 15 (creditable percentage tax withheld) starts empty
 # and is required: fill it with zero so Check has nothing left (on main it was filled by money-boxes' return).
 # The saved-answer toast can sit over the Part II header; a money box takes a programmatic value only once it
