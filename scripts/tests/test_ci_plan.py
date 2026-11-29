@@ -130,7 +130,7 @@ NOTHING_HEAVY = dict(check_tests=False, installer=False, screens=False, build=Fa
 NON_SUITE_LABEL = ("github.event_name == 'pull_request' && github.event.action == 'labeled' "
                    "&& github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' "
                    "&& github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' "
-                   "&& github.event.label.name != 'ci:suite-all'")
+                   "&& github.event.label.name != 'ci:suite-all' && github.event.label.name != 'ci:ok'")
 SUITE_LABEL = ("github.event_name == 'pull_request' && github.event.action == 'labeled' "
                "&& (github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' "
                "|| github.event.label.name == 'ci:suite-windows' || github.event.label.name == 'ci:suite-macos' "
@@ -457,6 +457,21 @@ class SuiteLabelTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assert_nothing(self.labeled(label, "crates/bir-core/src/lib.rs"))
 
+    def test_the_ci_ok_label_runs_the_quick_lane(self):
+        for label in ("ci:ok", "CI:OK"):
+            with self.subTest(label=label):
+                plan = self.labeled(label, "crates/bir-core/src/lib.rs")
+                self.assertEqual(plan["lane"], "quick")
+                self.assertEqual((plan["check_systems"], plan["nsh_check"]), (["linux"], True))
+                self.assertFalse(plan["check_tests"])
+                self.assertEqual(plan["nsh_systems"], [])
+                self.assertIn(f"quick-check label: {label}", plan["reasons"])
+
+    def test_the_ci_ok_label_on_a_draft_is_an_explicit_request_and_runs(self):
+        plan = self.labeled("ci:ok", "crates/bir-core/src/lib.rs", draft=True)
+
+        self.assertEqual(plan["lane"], "quick")
+
     def test_a_push_to_a_pull_request_carrying_the_label_still_plans_only_the_quick_checks(self):
         plan = pr("crates/bir-core/src/lib.rs", action="synchronize", labels=("ci:suite",))
 
@@ -751,25 +766,31 @@ class WorkflowTests(unittest.TestCase):
     def test_both_workflows_plan_with_the_same_script_and_concurrency(self):
         # A non-suite labeled event gets its own group (its run id) and cancels nothing: it must not cancel the pull
         # request's quick run. A ci:suite* labeled event stays in the pull request's group, so it replaces that quick
-        # run with quick + suites, and a later push replaces it in turn. The main and test/** rules are unchanged.
-        non_suite_label = ("github.event_name == 'pull_request' && github.event.action == 'labeled' "
-                           "&& github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' "
-                           "&& github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' "
-                           "&& github.event.label.name != 'ci:suite-all'")
-        suite_label_or_other_event = ("github.event_name != 'pull_request' || github.event.action != 'labeled' "
-                                      "|| github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' "
-                                      "|| github.event.label.name == 'ci:suite-windows' "
-                                      "|| github.event.label.name == 'ci:suite-macos' "
-                                      "|| github.event.label.name == 'ci:suite-all'")
-        concurrency = (
-            "  group: ${{ github.workflow }}-${{ " + non_suite_label + " && github.run_id || github.event.pull_request.number || "
-            "(github.ref == 'refs/heads/main' && github.run_id) || github.ref }}\n"
-            "  cancel-in-progress: ${{ (" + suite_label_or_other_event + ") && "
-            "(github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}\n"
-        )
+        # run with quick + suites, and a later push replaces it in turn. ci.yml treats ci:ok the same way: its run
+        # IS the pull request's current quick run, so it joins the group and cancels the stale one — while nsh.yml
+        # plans no jobs for it at all, so there it stays a plain non-suite label that cancels nothing.
+        # The main and test/** rules are unchanged.
+        def concurrency(group_excludes: str, cancel_includes: str) -> str:
+            non_suite_label = ("github.event_name == 'pull_request' && github.event.action == 'labeled' "
+                               "&& github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' "
+                               "&& github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' "
+                               "&& github.event.label.name != 'ci:suite-all'" + group_excludes)
+            suite_label_or_other_event = ("github.event_name != 'pull_request' || github.event.action != 'labeled' "
+                                          "|| github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' "
+                                          "|| github.event.label.name == 'ci:suite-windows' "
+                                          "|| github.event.label.name == 'ci:suite-macos' "
+                                          "|| github.event.label.name == 'ci:suite-all'" + cancel_includes)
+            return (
+                "  group: ${{ github.workflow }}-${{ " + non_suite_label + " && github.run_id || github.event.pull_request.number || "
+                "(github.ref == 'refs/heads/main' && github.run_id) || github.ref }}\n"
+                "  cancel-in-progress: ${{ (" + suite_label_or_other_event + ") && "
+                "(github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}\n"
+            )
+        self.assertIn(concurrency(" && github.event.label.name != 'ci:ok'",
+                                  " || github.event.label.name == 'ci:ok'"), CI)
+        self.assertIn(concurrency("", ""), NSH)
         for workflow in (CI, NSH):
             self.assertIn("run: python3 -I scripts/ci_plan.py", workflow)
-            self.assertIn(concurrency, workflow)
             self.assertIn('cron: "0 18 * * *"', workflow)
             for name in ("systems", "suites", "screens", "shard"):
                 self.assertRegex(workflow, rf"(?m)^      {name}:\n        description:")
@@ -777,10 +798,12 @@ class WorkflowTests(unittest.TestCase):
     def test_triggers(self):
         self.assertIn('    branches: [ "main", "codex/**", "test/**" ]\n  pull_request:\n', CI)
         # `closed` is there to cancel the pull request's runs; the plan and the jobs' `if` make it run nothing.
-        # `labeled` is the suite request; ci_plan.py decides which label names count.
-        self.assertIn("    types: [ opened, synchronize, reopened, ready_for_review, closed, labeled ]\n", CI)
+        # `labeled` is the suite request or the ci:ok quick request; ci_plan.py decides which label names count.
+        # `synchronize` stays so a push cancels the stale run; it plans nothing on the pull-request lane.
+        self.assertIn("    types: [ synchronize, ready_for_review, closed, labeled ]\n", CI)
         self.assertIn("        ACTION: ${{ github.event.action }}\n        LABEL: ${{ github.event.label.name }}\n",
                       job(CI, "changes"))
+        self.assertIn('        PR_SYNC_LANE: "none"\n', job(CI, "changes"))
         self.assertIn('  push:\n    branches: [ "test/**" ]\n  pull_request:\n', NSH)
         self.assertIn('  pull_request:\n    branches: [ "main", "gol/**", "codex/**", "feat/**" ]\n', NSH)
         self.assertIn('    types: [ labeled, synchronize ]\n', NSH)
@@ -835,9 +858,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(gate.index(CI_OK_CLOSED), gate.index("&& 'ci-ok'"))
 
     def test_workflow_label_comparisons_and_the_planner_follow_githubs_case_insensitive_equality(self):
-        for workflow in (CI, NSH):
+        for workflow, extra in ((CI, {ci_plan.QUICK_LABEL}), (NSH, set())):
             compared = re.findall(r"github\.event\.label\.name\s*[!=]=\s*'([^']+)'", workflow)
-            self.assertEqual({name.upper() for name in compared}, {name.upper() for name in ci_plan.SUITE_LABEL_SYSTEMS})
+            self.assertEqual({name.upper() for name in compared},
+                             {name.upper() for name in ci_plan.SUITE_LABEL_SYSTEMS}
+                             | {name.upper() for name in extra})
             for label in ("CI:Suite", "ci:SUITE-windows", "cı:suite"):
                 self.assertTrue(any(label.upper() == name.upper() for name in compared), label)
         planner_source = (ROOT / "scripts/ci_plan.py").read_text(encoding="utf-8")
