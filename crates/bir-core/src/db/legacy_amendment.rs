@@ -588,6 +588,7 @@ mod tests {
             );
             assert_eq!(snap.submitted_xml, sent.submitted_payload);
             assert_eq!(snap.payload_source, SnapshotPayloadSource::Stored);
+            assert_eq!(snap.submitted_at, sent.submitted_at);
             assert_eq!(snap.submission_filename, sent.submission_filename);
             assert_eq!(snap.receipt_id, if confirmed { Some(7) } else { None });
             assert_eq!(snap.draft_json, raw);
@@ -611,6 +612,7 @@ mod tests {
                 .unwrap();
             assert_eq!(snap.form_code, "2551Q");
             assert_eq!(snap.period_key, "Q1");
+            assert_eq!(snap.submitted_at, sent.submitted_at);
             assert_eq!(snap.submitted_xml, sent.submitted_payload);
             assert_eq!(snap.payload_source, SnapshotPayloadSource::Stored);
             let stored: Form2551QDraft = serde_json::from_str(&row(&db, "2551Q").1).unwrap();
