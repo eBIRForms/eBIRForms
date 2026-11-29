@@ -4007,6 +4007,49 @@ mod tests {
     }
 
     #[test]
+    fn form_check_with_an_empty_2551q_item15_files_zero() {
+        let mut session = session();
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040", "birth_date": "1990-01-15",
+                   "address": "1 TEST STREET", "zip": "1100", "phone": "09170000000",
+                   "email": "test@example.com"}),
+        )
+        .unwrap();
+        let checked = call(
+            &mut session,
+            "form.check",
+            json!({"code": "2551Q", "year": 2026, "period": 1, "tin": TIN,
+                   "fields": {"frm2551Qv2018:txt15": "", "txtATCAmt1": "10000"}}),
+        )
+        .unwrap();
+        assert!(
+            checked["refused"]["frm2551Qv2018:txt15"].is_null(),
+            "an empty Item 15 must not be refused: {checked}"
+        );
+        let errors = checked["field_errors"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            !errors.iter().any(|e| {
+                e["field"] == "creditable_withheld"
+                    || e.as_str().is_some_and(|m| m.contains("reditable"))
+            }),
+            "an empty Item 15 must check with no error: {checked}"
+        );
+        assert!(
+            checked["applied"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|k| k == "frm2551Qv2018:txt15"),
+            "an empty Item 15 is written: {checked}"
+        );
+    }
+
+    #[test]
     fn refusals_and_forms_set_stay_gated() {
         let mut session = session();
         save_scratch(&mut session);
@@ -4246,6 +4289,47 @@ mod tests {
             .settings_with_prefix(&format!("notice_seen:1701a_foreign_tax_number:{id}:"))
             .unwrap();
         assert_eq!(seen.len(), 0, "nothing was shown inline: {seen:?}");
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_shown_in_the_window_reports_its_clearing() {
+        let mut session = session();
+        save_complete(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "1701A", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701A:optForeignTaxCredits_1": "true"}}),
+        )
+        .unwrap();
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701A:txtForeignTaxNumber": "FTN-42"}}),
+        )
+        .unwrap();
+        let id = session.open.as_ref().unwrap().draft["id"]
+            .as_i64()
+            .expect("the open saved the draft");
+        while session.commands.pop().is_some() {}
+
+        let error = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701A:optForeignTaxCredits_2": "true"}}),
+        )
+        .unwrap_err();
+        assert!(error.starts_with("approval required:"), "{error}");
+        let reported = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            reported.contains("1701a_foreign_tax_number"),
+            "the window's approval is the one showing of this clearing; reported: {reported:?}"
+        );
     }
 
     #[test]

@@ -1773,13 +1773,12 @@ impl Form2551QDraft {
                 ));
             }
         }
+        // Empty reads as zero, as the official form does: validateForm
+        // (BIR-Form2551Qv2018.hta v7.9.6 :4608-4720) checks nothing about
+        // Items 15, 16 or 17, and computeItem18 (:3019-3024) sums them as
+        // numbers. Only text that is not a number is refused.
         let creditable = entries.creditable_withheld.trim();
-        if creditable.is_empty() {
-            errors.push((
-                "creditable_withheld".to_string(),
-                "Creditable percentage tax withheld is required".to_string(),
-            ));
-        } else if creditable.parse::<f64>().is_err() {
+        if !creditable.is_empty() && creditable.parse::<f64>().is_err() {
             errors.push((
                 "creditable_withheld".to_string(),
                 "Creditable percentage tax withheld must be a valid number".to_string(),
@@ -1787,12 +1786,7 @@ impl Form2551QDraft {
         }
         if self.is_amended {
             let previous = entries.tax_paid_previous.trim();
-            if previous.is_empty() {
-                errors.push((
-                    "tax_paid_previous".to_string(),
-                    "Tax paid in return previously filed is required".to_string(),
-                ));
-            } else if previous.parse::<f64>().is_err() {
+            if !previous.is_empty() && previous.parse::<f64>().is_err() {
                 errors.push((
                     "tax_paid_previous".to_string(),
                     "Tax paid in return previously filed must be a valid number".to_string(),
@@ -4299,6 +4293,68 @@ mod tests {
                 "Item 15={amt:.2}: errs={errs:?}"
             );
         }
+    }
+
+    #[test]
+    fn empty_items_15_16_17_validate_as_zero_as_the_official_form_does() {
+        // The official validateForm (BIR-Form2551Qv2018.hta :4608-4720) checks
+        // nothing about Items 15, 16 or 17; computeItem18 (:3019-3024) sums them
+        // as numbers, so an empty box files as zero.
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.is_amended = true;
+        let mut entries = Form2551QEntries::from_draft(&draft);
+        entries.creditable_withheld = String::new();
+        entries.tax_paid_previous = String::new();
+        entries.other_tax_credit = String::new();
+        let errors = draft.entry_errors(&entries, &[]);
+        for field in [
+            "creditable_withheld",
+            "tax_paid_previous",
+            "other_tax_credit",
+        ] {
+            assert!(
+                !errors.iter().any(|(f, _)| f == field),
+                "an empty {field} must not be refused, got {errors:?}"
+            );
+        }
+        // Garbage text is still refused as not a number.
+        entries.creditable_withheld = "abc".to_string();
+        let errors = draft.entry_errors(&entries, &[]);
+        assert!(
+            errors
+                .iter()
+                .any(|(f, m)| f == "creditable_withheld" && m.contains("valid number")),
+            "non-numeric Item 15 must still be refused, got {errors:?}"
+        );
+    }
+
+    #[test]
+    fn zero_items_15_16_17_write_official_zeroes_in_the_upload_map() {
+        // The official save writes the box's value; an empty official box
+        // computes as zero, so the upload carries "0.00".
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.is_amended = true;
+        draft.recompute(None);
+        let map = draft.to_bir_field_map();
+        assert_eq!(map["frm2551Qv2018:txt15"], "0.00", "txt15 upload");
+        assert_eq!(map["frm2551Qv2018:txt16"], "0.00", "txt16 upload");
+        assert_eq!(map["frm2551Qv2018:txt17"], "0.00", "txt17 upload");
+    }
+
+    #[test]
+    fn a_zero_item15_return_queues_and_revalidates_in_the_sandbox() {
+        // Queue and the pre-upload revalidate run the same `filing_errors`
+        // list as the page; a return whose Item 15 is zero (an emptied box)
+        // passes both, and nothing is sent anywhere in this test.
+        let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
+        draft.recompute(None);
+        draft
+            .transition_to_queued()
+            .expect("a zero Item 15 must queue");
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "a zero Item 15 must revalidate before submission"
+        );
     }
 
     #[test]

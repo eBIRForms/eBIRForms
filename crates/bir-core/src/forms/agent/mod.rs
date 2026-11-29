@@ -1506,6 +1506,119 @@ pub fn write_period_box(
     )
 }
 
+pub use super::{DYNAMIC_SCHEDULE_ROW_LIMIT, DYNAMIC_SCHEDULE_ROW_LIMIT_MESSAGE};
+
+fn dynamic_write_has_value(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Bool(on) => *on,
+        Value::Number(_) | Value::Array(_) | Value::Object(_) => true,
+    }
+}
+
+fn digits_suffix(text: &str) -> Option<usize> {
+    (!text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit()))
+        .then(|| text.parse().ok())?
+}
+
+fn schedule_1601c_row(key: &str) -> Option<usize> {
+    for stem in [
+        "frm1601c:sched1:txtMonthYear",
+        "frm1601c:sched1:txtDatePaid",
+        "frm1601c:sched1:txtBankCode",
+        "frm1601c:sched1:txtNumber",
+        "frm1601c:sched1:txtTaxPaid",
+        "frm1601c:sched1:txtShouldTaxDue",
+        "frm1601c:sched1:txtAdjustments",
+    ] {
+        if let Some(suffix) = key.strip_prefix(stem) {
+            return digits_suffix(suffix);
+        }
+    }
+    None
+}
+
+fn others_2200a_row(key: &str) -> Option<usize> {
+    let rest = key.strip_prefix("frm2200Av2020:txtSched1_xa_others")?;
+    let (digits, column) = rest.split_once('_')?;
+    if !matches!(
+        column,
+        "Check" | "Atc" | "Desc" | "Bracket" | "Rate" | "Export" | "Taxable" | "Due"
+    ) {
+        return None;
+    }
+    digits_suffix(digits)
+}
+
+fn incomplete_2200a_row(row: &super::form_2200a::Form2200AOtherRow, n: usize) -> Option<String> {
+    let atc = row.atc_digits.trim();
+    if atc.is_empty() {
+        Some(format!("ATC is required in row #{n}"))
+    } else if atc.len() != 3 || !atc.bytes().all(|byte| byte.is_ascii_digit()) {
+        Some(format!("Please supply valid ATC Code for row #{n}"))
+    } else if row.description.trim().is_empty() {
+        Some(format!("Description is required in row #{n}"))
+    } else if row.bracket.trim().is_empty() {
+        Some(format!(
+            "Tax Bracket/Unit of Measure is required in row #{n}"
+        ))
+    } else if row.rate.trim().is_empty() {
+        Some(format!("Applicable Tax Rate is required in row #{n}"))
+    } else {
+        None
+    }
+}
+
+/// The page/assistant write refusal of the two runtime-row schedules. It is
+/// evaluated before box binding so row 13, deliberately absent from the
+/// writable bindings, still receives the cap sentence. 2200A follows the
+/// official `isValidDataOnSched1` (`BIR-Form2200Av2020.hta` lines 7426-7462):
+/// the Add button may not start a new row past the printed three while an
+/// earlier row is incomplete. 1601C's inventoried `addSchedule` evidence has no completeness guard
+/// (`official-hta-runtime#addSchedule:L3349-L3385`), so only its cap applies.
+pub fn dynamic_schedule_write_refusal(
+    kind: AgentFormKind,
+    draft: &Value,
+    key: &str,
+    value: &Value,
+) -> Option<String> {
+    if !dynamic_write_has_value(value) {
+        return None;
+    }
+    if kind == AgentFormKind::Form1601C
+        && let Some(row) = schedule_1601c_row(key)
+    {
+        return (row >= DYNAMIC_SCHEDULE_ROW_LIMIT)
+            .then(|| DYNAMIC_SCHEDULE_ROW_LIMIT_MESSAGE.to_string());
+    }
+    if kind.form_code() != "2200A" {
+        return None;
+    }
+    let row = others_2200a_row(key)?;
+    if row > DYNAMIC_SCHEDULE_ROW_LIMIT {
+        return Some(DYNAMIC_SCHEDULE_ROW_LIMIT_MESSAGE.to_string());
+    }
+    if row <= 3 {
+        return None;
+    }
+    let typed: super::form_2200a::Form2200ADraft = serde_json::from_value(draft.clone()).ok()?;
+    if typed
+        .others
+        .get(row - 1)
+        .is_some_and(|current| !current.is_blank())
+    {
+        return None;
+    }
+    for n in 1..row {
+        let earlier = typed.others.get(n - 1).cloned().unwrap_or_default();
+        if let Some(error) = incomplete_2200a_row(&earlier, n) {
+            return Some(error);
+        }
+    }
+    None
+}
+
 fn fill_box(
     kind: AgentFormKind,
     draft: &mut Value,
@@ -1517,6 +1630,9 @@ fn fill_box(
 ) -> Result<(), String> {
     prepare_for_writes(kind, draft)?;
     let def = kind.definition();
+    if let Some(error) = dynamic_schedule_write_refusal(kind, draft, key, value) {
+        return Err(error);
+    }
     let verdict = gate(def, key, from_profile);
     // The assistant (as_host = false) is refused what the page's
     // draft-dependent layer locks on the draft as it stands. A page writer
@@ -1847,6 +1963,23 @@ fn write_bound_box_here(
 ) -> Result<(), String> {
     let bound = def.bindings.get(key).expect("a gate-passed key is bound");
     let text = value_text(value);
+    // 2551Q's credit/credit-payment money boxes (Items 15, 16, 17): the
+    // official boxes start "0.00", validateForm never refuses them empty and
+    // computeItem18 sums them as numbers, so an emptied box writes zero
+    // instead of refusing the amount parse.
+    if kind == AgentFormKind::Form2551Q
+        && matches!(
+            key,
+            "frm2551Qv2018:txt15" | "frm2551Qv2018:txt16" | "frm2551Qv2018:txt17"
+        )
+        && text.trim().is_empty()
+    {
+        let bound = def.bindings.get(key).expect("a gate-passed key is bound");
+        if let crate::forms::agent::Binding::Amount { path, .. } = &bound.binding {
+            let path = path.clone();
+            return set_path(draft, &path, Value::from(0.0), &def.rows);
+        }
+    }
     // 0605's split dates write through the typed draft: the generic path
     // writer cannot create the Option parents a fresh return leaves null
     // (B1).
