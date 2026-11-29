@@ -24,8 +24,8 @@ on:
     branches: [ "main", "gol/**", "codex/**", "feat/**" ]
     # `closed` runs nothing (every job's `if` is false for it, see `changes`), but it takes the pull request's
     # concurrency group below and so cancels its runs still queued or running once it merges or closes. A
-    # `synchronize` does the same and plans nothing (PR_SYNC_LANE=none): a push retires the stale run without
-    # spending a runner on it. `labeled` reaches the planner: a ci:suite* name plans the suites, ci:ok plans the
+    # `synchronize` does the same and plans nothing (PR_SYNC_LANE=none): a push retires the stale run, and its own
+    # run takes only the small Linux planner job (`changes`). `labeled` reaches the planner: a ci:suite* name plans the suites, ci:ok plans the
     # quick lane, any other label plans nothing. Opened and reopened plan nothing either; the first check a pull
     # request gets is the ci:ok label or its ready_for_review event.
     types: [ synchronize, ready_for_review, closed, labeled ]
@@ -64,13 +64,16 @@ env:
 # (whatever ref GitHub gives a merged pull request's event) lands in the same group and cancels what is still queued
 # or running for it. A ci:suite* labeled event joins that group: it replaces the quick run with quick + suites, and a
 # later push replaces it. A ci:ok labeled event joins it too: it is the pull request's current quick run, so it
-# cancels whatever stale run was there. A labeled event with any other name plans nothing, so it gets its own group
+# cancels whatever stale run was there. The exception is a pull request that carries a ci:suite* label: the run in
+# its group may be that label's suite run on the current head (a push would have cancelled any older one), so ci:ok
+# then takes a group of its own and runs its quick checks beside it instead of cancelling the suites. A ci:suite*
+# label stays one request: ci:ok never plans the suites again. A labeled event with any other name plans nothing, so it gets its own group
 # (its run id) and cancels nothing. main is the exception: every run there gets a group of its own (its run id) and is never
 # cancelled. Four merges in three minutes used to cancel each other and leave main with no complete run; now each
 # merge gets its quick run, and a merge can no longer cancel the nightly or a manual complete run either.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' && github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' && github.event.label.name != 'ci:suite-all' && github.event.label.name != 'ci:ok' && github.run_id || github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_id) || github.ref }}
-  cancel-in-progress: ${{ (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' || github.event.label.name == 'ci:suite-windows' || github.event.label.name == 'ci:suite-macos' || github.event.label.name == 'ci:suite-all' || github.event.label.name == 'ci:ok') && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' && github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' && github.event.label.name != 'ci:suite-all' && (github.event.label.name != 'ci:ok' || contains(github.event.pull_request.labels.*.name, 'ci:suite') || contains(github.event.pull_request.labels.*.name, 'ci:suite-linux') || contains(github.event.pull_request.labels.*.name, 'ci:suite-windows') || contains(github.event.pull_request.labels.*.name, 'ci:suite-macos') || contains(github.event.pull_request.labels.*.name, 'ci:suite-all')) && github.run_id || github.event.pull_request.number || (github.ref == 'refs/heads/main' && github.run_id) || github.ref }}
+  cancel-in-progress: ${{ (github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' || github.event.label.name == 'ci:suite-windows' || github.event.label.name == 'ci:suite-macos' || github.event.label.name == 'ci:suite-all' || (github.event.label.name == 'ci:ok' && !(contains(github.event.pull_request.labels.*.name, 'ci:suite') || contains(github.event.pull_request.labels.*.name, 'ci:suite-linux') || contains(github.event.pull_request.labels.*.name, 'ci:suite-windows') || contains(github.event.pull_request.labels.*.name, 'ci:suite-macos') || contains(github.event.pull_request.labels.*.name, 'ci:suite-all')))) && (github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}
 
 jobs:
   # One job for both lanes, so the two never drift apart. In the quick lane it

@@ -95,7 +95,10 @@ already going. The next push to it does: that push runs nothing, and it cancels 
 When a pull request closes or merges, its `closed` event cancels the pull request's runs that are still queued or
 running, and runs nothing itself. A pull request's runs share one concurrency group, keyed on its number, and a new
 run in that group cancels the older ones. A label that is neither `ci:ok` nor a suite label is the exception: its
-empty run gets a group of its own and cancels nothing. The `closed` run's skipped quick gate is named `closed`, and neither it nor a
+empty run gets a group of its own and cancels nothing. So is `ci:ok` on a pull request that carries a `ci:suite*`
+label: the run in the group may be that label's suite run, so the `ci:ok` run takes a group of its own and runs the
+quick checks beside it, leaving the suites to finish. It never plans the suites again: a suite label asks once, with
+its own labeled event. The `closed` run's skipped quick gate is named `closed`, and neither it nor a
 cancelled run reports a check named `ci-ok`, so nothing turns red: the pull request keeps the `ci-ok` of its last
 finished run, if it had one.
 
