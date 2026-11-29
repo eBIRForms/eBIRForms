@@ -308,9 +308,8 @@ function MaskedField(props: MaskedProps) {
   const leftUnreadable = signal<string | null>(null);
   // The value held outside when this focus began: an unreadable edit rolls the report back to it once.
   let focusValue = props.value ?? "";
-  // The visible text when this focus began, as a value: what an edit is compared with. A refusal can leave
-  // the box showing the filer's text while the outside value is still blank, so the two are not always one.
-  let focusTextValue = "";
+  // Whether this box held stored content when the current edit session began; a tentative schedule row does not.
+  let storedAtFocus = props.field.amountStored?.() ?? true;
   // F6 (Windows and Linux): an outside write into the unfocused box, followed closely by keyboard focus, can collapse select-all.
   let outsideWriteAt = 0;
   let armWindowsReselect = false;
@@ -361,7 +360,7 @@ function MaskedField(props: MaskedProps) {
     const emptyIsZero = now === "" && zeroAmount(value);
     // An empty or zero rollback of a schedule row that never stored is not content to put over the filer's
     // refused text: the text stays visible so clearing it is the row's documented way out.
-    const unstoredRollback = (value.trim() === "" || zeroAmount(value)) && props.field.amountStored && !props.field.amountStored();
+    const unstoredRollback = (value.trim() === "" || zeroAmount(value)) && !storedAtFocus;
     if (!unstoredRollback && !same(props.valueOf(now), value) && !emptyIsZero) {
       if (RECOMPUTE_RESELECT) outsideWriteAt = Date.now();
       writeText(shownUnfocused(value));
@@ -377,11 +376,11 @@ function MaskedField(props: MaskedProps) {
       boxText = undefined;
       edited = false;
       focusValue = props.value ?? "";
+      storedAtFocus = props.field.amountStored?.() ?? true;
       leftUnreadable.set(null);
       lastReportEmpty = false;
       outsideAfterEmpty = false;
       commaState = initialCommaState(prev);
-      focusTextValue = commaValueOf(prev, true);
       props.field.onFocus?.();
     }
     typedThisFocus = true;
@@ -395,10 +394,9 @@ function MaskedField(props: MaskedProps) {
       // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
       text.set(raw);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
-      const value = commaValueOf(raw, false);
-      // A key and its Backspace are no edit: the exact text the focus began with still wins on leaving. Numeric
-      // equality is not enough: retyping 1250000.5 over a held 1,250,000.50 is an edit the leave reports once.
-      edited = value !== focusTextValue;
+      // A key and its Backspace are no edit: the amount the focus began with still wins on leaving. Decimal
+      // commas are read with the leaving rule here so an amount only knowable on the leave still counts as typed.
+      edited = !same(commaValueOf(raw, true), focusValue);
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -442,7 +440,8 @@ function MaskedField(props: MaskedProps) {
           const refillWins = outsideAfterEmpty && reading.trim() === "";
           const filerEdited = edited && !refillWins;
           if (write && !filerEdited && outsideValue !== undefined) writeText(shownUnfocused(outsideValue));
-          const heldZero = reading.trim() === "" && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
+          const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+          const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
           const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
           const semanticShown = filerEdited && props.settle ? props.settle(laidOut) : laidOut;
           // Blank is what nullable amounts hold; a zero amount is its placeholder outside focus.
@@ -567,6 +566,7 @@ function MaskedField(props: MaskedProps) {
         edited = false;
         typedThisFocus = false;
         focusValue = props.value ?? "";
+        storedAtFocus = props.field.amountStored?.() ?? true;
         leftUnreadable.set(null);
         lastReportEmpty = false;
         outsideAfterEmpty = false;
@@ -577,7 +577,6 @@ function MaskedField(props: MaskedProps) {
         outsideWriteAt = 0;
         const before = untracked(text);
         commaState = initialCommaState(before);
-        focusTextValue = commaValueOf(before, true);
         // One of exactly two deliberate selection writes in typed boxes: the page's own focus(), never platform focus.
         if (programmaticFocus) {
           const length = untracked(text).length;

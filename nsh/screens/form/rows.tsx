@@ -184,17 +184,26 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
         }
         // #682: a cell box that still has the keys has written nothing yet, so no refusal of its text can show —
         // and a refusal it already carries may be the one the filer is fixing right now. The close forces the
-        // leave first and is judged when the write's answer is back: a refusal that stands then holds the
-        // drawer open with the reason; a cleared or fixed box is the way out.
-        s.settleClose(() => {
-          closeSettling = false;
-          const wanted = closeWanted === undefined ? r : closeWanted;
-          closeWanted = undefined;
-          if (openRow() !== cur || blocked()) return;
-          if (wanted === null) s.touch(id);
-          openRow.set(wanted);
-        });
-        closeSettling = true;
+        // leave first and is judged when the write's answer is back. A press made while that answer is pending
+        // is not judged against the old answer: it starts a fresh settle, so the edit the filer just made is
+        // the one the gate sees.
+        const attempt = (requested: number | null) => {
+          closeSettling = true;
+          s.settleClose(() => {
+            const queued = closeWanted;
+            closeWanted = undefined;
+            if (queued !== undefined) {
+              closeSettling = false;
+              attempt(queued);
+              return;
+            }
+            closeSettling = false;
+            if (openRow() !== cur || blocked()) return;
+            if (requested === null) s.touch(id);
+            openRow.set(requested);
+          });
+        };
+        attempt(r);
         return;
       }
       if (r === null) s.touch(id);
