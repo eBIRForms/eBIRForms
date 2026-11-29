@@ -219,9 +219,11 @@
   },
   {
    "id": "eoptnw",
-   "op": "wait_until",
-   "target": "fp-frm2551Qv2018:taxRateNA",
-   "timeout_ms": 5000
+   "op": "scroll_until",
+   "target": "form-scroll",
+   "until": "fp-frm2551Qv2018:taxRateNA",
+   "dy": -300,
+   "max_steps": 4
   },
   {
    "id": "eoptn",
