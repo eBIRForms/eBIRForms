@@ -2395,6 +2395,8 @@ fn form_2551q_tax_relief_dropdown_is_closed_and_prints_labels() {
                 json(json!({
                     "frm2551Qv2018:taxTreaty_1": "true",
                     "frm2551Qv2018:taxTreaty_2": "false",
+                    "frm2551Qv2018:taxRate1": "true",
+                    "frm2551Qv2018:taxRate2": "false",
                     key: value,
                 })),
             ],
@@ -2436,7 +2438,84 @@ fn form_2551q_tax_relief_dropdown_is_closed_and_prints_labels() {
             Some(label),
             "the printed sheet renders text"
         );
+        let typed = serde_json::from_value::<bir_core::forms::form_2551q::Form2551QDraft>(
+            reopened["draft"].clone(),
+        )
+        .expect("2551Q draft deserializes");
+        let payload = typed.to_bir_xml_payload().expect("payload validates");
+        assert!(
+            payload.contains(&format!("frm2551Qv2018:txtTaxReliefSpecify={value}")),
+            "the upload payload holds code {value} for {label}"
+        );
     }
+
+    // Item 12 = No clears the selector in the stored draft; turning it back
+    // to Yes starts blank rather than resurrecting the dormant choice.
+    seed_fictional_profile();
+    let period = page_period_for(code);
+    let opened = open(code, period).expect("opens");
+    let filled = call(
+        "screen_form_fill",
+        vec![
+            code.into(),
+            json(opened["draft"].clone()),
+            json(json!({
+                "frm2551Qv2018:taxTreaty_1": "true",
+                "frm2551Qv2018:taxTreaty_2": "false",
+                "frm2551Qv2018:taxRate1": "true",
+                "frm2551Qv2018:taxRate2": "false",
+                key: "2",
+            })),
+        ],
+    )
+    .expect("fill runs");
+    let saved = call(
+        "screen_form_save",
+        vec![code.into(), json(filled["draft"].clone())],
+    )
+    .expect("saves");
+    let cleared = call(
+        "screen_form_fill",
+        vec![
+            code.into(),
+            json(saved["draft"].clone()),
+            json(json!({
+                "frm2551Qv2018:taxTreaty_1": "false",
+                "frm2551Qv2018:taxTreaty_2": "true",
+            })),
+        ],
+    )
+    .expect("No fill runs");
+    assert_eq!(
+        cleared["draft"].pointer("/tax_relief_specification"),
+        Some(&json!("")),
+        "Item 12 = No clears the stored specification"
+    );
+    call(
+        "screen_form_save",
+        vec![code.into(), json(cleared["draft"].clone())],
+    )
+    .expect("cleared saves");
+    let reopened = open(code, period).expect("cleared reopen");
+    let yes_again = call(
+        "screen_form_fill",
+        vec![
+            code.into(),
+            json(reopened["draft"].clone()),
+            json(json!({
+                "frm2551Qv2018:taxTreaty_1": "true",
+                "frm2551Qv2018:taxTreaty_2": "false",
+            })),
+        ],
+    )
+    .expect("Yes fill runs");
+    assert_eq!(
+        string_map(&yes_again["values"])
+            .get(key)
+            .map(String::as_str),
+        Some(""),
+        "Yes again shows a blank selector"
+    );
 
     seed_fictional_profile();
     let opened = open(code, page_period_for(code)).expect("opens");

@@ -4961,6 +4961,39 @@ mod tests {
     }
 
     #[test]
+    fn queued_tax_relief_caption_aliases_file_codes_and_print_labels() {
+        let mut draft = make_draft(50_000.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "Special Rate".to_string();
+        draft.recompute(None);
+        draft.transition_to_queued().expect("caption draft queues");
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "a queued stored caption must pass pre-submission validation"
+        );
+        assert_eq!(
+            draft.to_bir_field_map()["frm2551Qv2018:txtTaxReliefSpecify"],
+            "1"
+        );
+
+        draft.tax_relief_specification = "tax treaty".to_string();
+        assert_eq!(
+            draft.to_print_field_map()["derived:line:tax_relief_specify"],
+            "International Tax Treaty"
+        );
+    }
+
+    #[test]
+    fn tax_relief_no_clears_the_specification() {
+        let mut draft = make_draft(50_000.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "2".to_string();
+        draft.tax_relief = false;
+        draft.recompute(None);
+        assert_eq!(draft.tax_relief_specification, "");
+    }
+
+    #[test]
     fn fiscal_year_ending_next_year_accepts_started_quarters() {
         // Item 2 is the year the fiscal year ends. A fiscal year ending in
         // twelve months from now has its Q1 already under way.
