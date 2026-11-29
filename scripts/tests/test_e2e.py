@@ -295,6 +295,17 @@ class SafetyTests(unittest.TestCase):
                      "BIR_DATABASE_PATH"):
             self.assertIn(name, recipe)
 
+    def test_the_windows_nsh_test_recipe_exports_the_dotenv_guard(self):
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        recipe = body[body.index("[windows]\nnsh-test"):body.index("[macos]\nnsh-test") \
+            if "[macos]\nnsh-test" in body else len(body)]
+        self.assertIn("$env:BIR_DOTENV_SKIP", recipe)
+        self.assertLess(recipe.index("Remove-Item Env:BIR_SFTP_LIVE"), recipe.index("$env:BIR_DOTENV_SKIP"))
+        self.assertLess(recipe.index("$env:BIR_DOTENV_SKIP"), recipe.index("cargo test"))
+        for name in ("BIR_SFTP_LIVE", "BIR_DATABASE_PATH", "BUWIZ_NO_KEYCHAIN", "EBIR_TEST_ENV",
+                     "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN", "BUWIZ_SERVER_URL"):
+            self.assertIn(f"'{name}'", recipe)
+
     def test_the_windows_agent_recipe_exports_the_dotenv_guard_after_its_env_changes(self):
         body = (ROOT / "justfile").read_text(encoding="utf-8")
         recipe = body[body.index("[windows]\nnsh-run-agent target"):body.index("# Starts the app with nsh-run-agent")]

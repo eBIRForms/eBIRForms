@@ -1192,6 +1192,15 @@ nsh-test *args="":
     $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
     Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
     Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue
+    # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
+    # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
+    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
+    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
+        if (",$dotenvSkip," -notlike "*,$name,*") {
+            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
+        }
+    }
+    $env:BIR_DOTENV_SKIP = $dotenvSkip
     Set-Location nsh
     $given = @'
     {{args}}
