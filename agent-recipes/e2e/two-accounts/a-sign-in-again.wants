@@ -2,7 +2,9 @@
 wait_until gate-start --timeout-ms 20000
 click gate-start-continue
 wait_until gate-email-page --timeout-ms 10000
-set_value gate-email $account_a
+click gate-email
+key gate-email mod+a
+type gate-email $account_a
 click gate-continue
 wait_until gate-code-page --timeout-ms 15000
 type $code_field $code_3
