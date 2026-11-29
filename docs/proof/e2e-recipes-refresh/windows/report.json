@@ -1,10 +1,10 @@
 {
  "suite": "smoke",
  "target": "windows",
- "started": "20261129-161513",
- "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-161513",
+ "started": "20261129-210708",
+ "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708",
  "cli_version": "0.5.0",
- "app_commit": "7d9b3107",
+ "app_commit": "40b737b4",
  "platform": "desktop",
  "os": "windows",
  "features": [
@@ -28,84 +28,84 @@
   {
    "name": "setup-start",
    "status": "pass",
-   "ms": 1390,
+   "ms": 972,
    "note": null,
    "file": "agent-recipes\\e2e\\setup-start.wants"
   },
   {
    "name": "sign-up",
    "status": "pass",
-   "ms": 8657,
+   "ms": 7353,
    "note": null,
    "file": "agent-recipes\\e2e\\sign-up.wants"
   },
   {
    "name": "tax-year",
    "status": "pass",
-   "ms": 4425,
+   "ms": 4358,
    "note": null,
    "file": "agent-recipes\\e2e\\tax-year.wants"
   },
   {
    "name": "navigate",
    "status": "pass",
-   "ms": 9839,
+   "ms": 9811,
    "note": null,
    "file": "agent-recipes\\ui\\ui-navigate-app.wants"
   },
   {
    "name": "open-2551q",
    "status": "pass",
-   "ms": 9603,
+   "ms": 9495,
    "note": null,
    "file": "agent-recipes\\e2e\\open-2551q-windows.wants"
   },
   {
    "name": "money-boxes",
    "status": "pass",
-   "ms": 17883,
+   "ms": 17635,
    "note": null,
    "file": "agent-recipes\\e2e\\money-boxes-paced.json"
   },
   {
    "name": "sheet-press",
    "status": "pass",
-   "ms": 11795,
+   "ms": 11650,
    "note": null,
    "file": "agent-recipes\\e2e\\sheet-press.json"
   },
   {
    "name": "delete-row",
    "status": "pass",
-   "ms": 11895,
+   "ms": 11716,
    "note": null,
    "file": "agent-recipes\\e2e\\delete-row-desktop.json"
   },
   {
    "name": "queue-send",
    "status": "pass",
-   "ms": 24821,
+   "ms": 25117,
    "note": null,
    "file": "agent-recipes\\e2e\\queue-send-windows.wants"
   },
   {
    "name": "queue",
    "status": "pass",
-   "ms": 16342,
+   "ms": 16020,
    "note": null,
-   "file": "agent-recipes\\e2e\\queue-windows.wants"
+   "file": "agent-recipes\\e2e\\queue-after-send-windows.wants"
   },
   {
    "name": "birth-date",
    "status": "pass",
-   "ms": 4052,
+   "ms": 3809,
    "note": null,
    "file": "agent-recipes\\e2e\\birth-date.wants"
   },
   {
    "name": "sign-out",
    "status": "known gap",
-   "ms": 11178,
+   "ms": 11211,
    "note": null,
    "file": "agent-recipes\\e2e\\sign-out.wants",
    "step": "s4",
@@ -113,8 +113,8 @@
    "error_code": "timeout",
    "line": "wait_until locked-screen --timeout-ms 10000 --screenshot",
    "known_gap": "Log out is refused on a fresh database: endSession requires an admin PIN (or TOTP) for an admin session, and the suite safety rules forbid typing into a PIN box, so no run of this suite can sign out",
-   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-161513\\12-sign-out\\failure.png",
-   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-161513\\12-sign-out\\failure-tree.json"
+   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708\\12-sign-out\\failure.png",
+   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708\\12-sign-out\\failure-tree.json"
   }
  ]
 }
