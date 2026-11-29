@@ -1799,8 +1799,8 @@ export class FormSession {
       for (const key of guessed) s.guessed.delete(key);
       this.bumpGuessed();
     }
-    if (on && !period && (f.rg || 0) >= 3 && !guessed.length) return this.choose({ [k]: "false" });
-    if (on && !period && !f.rg && !guessed.length) return;
+    if (on && !period && (!f.r || (f.rg || 0) >= 3) && !guessed.length) return this.choose({ [k]: "false" });
+    if (on && !period && !guessed.length) return;
     const edits: Record<string, string> = { [k]: "true" };
     if (f.grp) for (const r of it.f || []) if (r.t === "radio" && r.k !== k && r.grp === f.grp) edits[r.k] = "false";
     this.choose(edits);

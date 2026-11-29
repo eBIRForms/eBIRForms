@@ -3,7 +3,7 @@
 import type { Accessor, JSX, ViewRef } from "nsh";
 import { Scroll, signal, View } from "nsh";
 import {
-  Checkbox as BaseCheckbox, Combobox, Radio, RadioGroup as BaseRadioGroup, Select, type SelectEntry, Switch as BaseSwitch,
+  Button as BaseButton, Checkbox as BaseCheckbox, Combobox, Radio, RadioGroup as BaseRadioGroup, Select, type SelectEntry, Switch as BaseSwitch,
 } from "nsh/base";
 import { AppButton } from "./buttons";
 import { TextField } from "./fields";
@@ -262,7 +262,8 @@ export function Segmented(props: SegmentedProps) {
     >
       <Each of={props.options} key={(o) => o.value}>
         {(o) => (
-          <Radio
+          <BaseButton
+            role="radio"
             ref={(r: ViewRef) => {
               if (o().value === (props.value || props.options[0]?.value)) {
                 props.focusRef?.(r);
@@ -270,12 +271,12 @@ export function Segmented(props: SegmentedProps) {
               }
             }}
             testID={o().testID ?? (props.testID ? `${props.testID}-${o().value}` : undefined)}
-            checked={o().value === props.value}
+            selected={o().value === props.value}
             disabled={off(o().disabled)}
             accessibilityLabel={o().label}
-            onChange={() => props.onChange(o().value)}
+            onPress={() => props.onChange(o().value)}
             class={cx(
-              "group flex-row items-center gap-1.5 rounded-(--radius-ctl) px-2.5 checked:bg-raised checked:shadow-xs disabled:opacity-50",
+              "group flex-row items-center gap-1.5 rounded-(--radius-ctl) px-2.5 selected:bg-raised selected:shadow-xs checked:bg-raised checked:shadow-xs disabled:opacity-50",
               // A stacked segment grows with its words: a long choice wraps inside the bar instead of running off its edge.
               // On touch every segment is a whole target (44 points, 48 dp on Android), not a 24-point chip with reach around it.
               props.stacked ? cx("w-full py-1", TOUCH ? T_MIN_H : "min-h-8") : TOUCH ? cx(T_MIN_H, T_MIN_W, "justify-center") : "h-6",
@@ -283,10 +284,10 @@ export function Segmented(props: SegmentedProps) {
             )}
           >
             <If when={o().icon}>
-              <Icon name={o().icon as IconName} size={14} class="group-checked:tint-foreground" />
+              <Icon name={o().icon as IconName} size={14} class="group-selected:tint-foreground group-checked:tint-foreground" />
             </If>
-            <Text variant="metaStrong" tone="fg2" class={cx("group-hover:text-foreground group-checked:text-foreground", props.stacked && "min-w-0 flex-1")}>{o().label}</Text>
-          </Radio>
+            <Text variant="metaStrong" tone="fg2" class={cx("group-hover:text-foreground group-selected:text-foreground group-checked:text-foreground", props.stacked && "min-w-0 flex-1")}>{o().label}</Text>
+          </BaseButton>
         )}
       </Each>
     </BaseRadioGroup>

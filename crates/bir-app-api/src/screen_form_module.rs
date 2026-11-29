@@ -745,6 +745,7 @@ fn page_type(
 /// "Not applicable" (`Item13Election::NotApplicable`). Inject that third
 /// radio into the on-screen schema so the page can record it. The upload
 /// map is unchanged.
+#[allow(dead_code)]
 fn inject_2551q_not_applicable(form: &mut Value) {
     let Some(parts) = form["parts"].as_array_mut() else {
         return;
@@ -6948,7 +6949,14 @@ fn plan_choice_edits(
                 // Decision P4-18, judged when the step runs. A box with no
                 // tick of its own to undo (0605's quarter, written by the
                 // host) takes its "false" as the host writes it.
-                if members >= 3 && !true_option_paths(def, &key).is_empty() {
+                let can_untick = (members >= 3
+                    || def
+                        .box_def(&key)
+                        .and_then(|b| b.group.as_deref())
+                        .and_then(|g| def.box_def(g))
+                        .is_some_and(|g| g.required != "required"))
+                    && !true_option_paths(def, &key).is_empty();
+                if can_untick {
                     plain.push((key, ChoiceStep::Untick));
                 } else {
                     plain.push((key, ChoiceStep::Fill(value)));

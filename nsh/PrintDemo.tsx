@@ -14,6 +14,7 @@
 import { host, mount, signal, Text, View, windowSize } from "nsh";
 import { Button } from "nsh/base";
 import "./theme/fonts";
+import "./theme/sheet-fonts";
 import { bir } from "./bir";
 import { createDemoTaxpayer, DEMO, warmForms } from "./bir/testing";
 import { Print, REAL_ACTIONS, testing } from "./screens/print/native";
