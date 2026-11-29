@@ -1,0 +1,62 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "machine-ready",
+  "fingerprint": "fnv1a64:8d5f5a2b6a185c7e",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 199,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-013808/01-machine-ready/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 301,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-013808/01-machine-ready/002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 548
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 499,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-013808/01-machine-ready/004-s4.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 33
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-013808/01-machine-ready/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-013808/01-machine-ready/002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-013808/01-machine-ready/004-s4.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1583
+}

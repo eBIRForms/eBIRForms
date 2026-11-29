@@ -1,0 +1,8 @@
+# Machine readiness, every form factor: a fresh test database reaches first-run setup,
+# then one gpui-agent press on "Just me" reaches the New taxpayer form.
+# The recipe has no platform-specific step, so the same file runs on desktop, iOS and Android.
+wait_until setup-solo --timeout-ms 30000 --screenshot
+assert setup-solo --visible --screenshot
+click setup-solo --delivery virtual
+wait_until new-tp-name --timeout-ms 5000 --screenshot
+assert new-tp-name --visible

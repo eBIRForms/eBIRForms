@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "description": "The smallest cross-platform machine check: launch the real app on a fresh scratch database and prove first-run setup is visible. Run with `just e2e <target> machine-ready` after the platform setup; no send steps and no sign-in are involved.",
+ "recipes": [
+  {
+   "name": "machine-ready",
+   "file": "machine-ready.wants",
+   "required": true
+  }
+ ]
+}
