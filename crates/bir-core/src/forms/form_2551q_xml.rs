@@ -209,7 +209,7 @@ impl Form2551QDraft {
             ),
         );
 
-        for i in 0..6 {
+        for i in 0..self.schedule_1.len().max(6) {
             let row = self.schedule_1.get(i);
             // The official dropdown submits its option value (a list
             // position) and the list's rate text, not the ATC code. A row

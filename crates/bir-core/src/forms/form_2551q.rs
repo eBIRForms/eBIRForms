@@ -1713,7 +1713,7 @@ impl Form2551QDraft {
             ("line:address_line2".to_string(), line2),
             ("line:tax_relief_specify".to_string(), specify),
         ];
-        for n in 1..=6 {
+        for n in 1..=self.schedule_1.len().max(6) {
             let Some(row) = self.schedule_1.get(n - 1) else {
                 for key in ["txtATCAmt", "txtATCRate", "txtATCDue"] {
                     fields.insert(format!("{key}{n}"), String::new());

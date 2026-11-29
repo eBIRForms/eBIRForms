@@ -575,6 +575,31 @@ fn build_form(form: &mut Value, fixes: Option<&Value>) {
 /// printed rows; row 13 stays visible only so a write there is refused with
 /// the cap sentence instead of silently doing nothing.
 fn extend_dynamic_schedule_rows(form: &mut Value, code: &str) {
+    if code == "2551Q" {
+        for item in form["parts"]
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .flat_map(|part| part["items"].as_array_mut().into_iter().flatten())
+        {
+            if item.get("keys").and_then(|k| k.get(0)).and_then(|r| r.get(0)).and_then(Value::as_str)
+                != Some("drpATC1")
+            {
+                continue;
+            }
+            let keys = item["keys"].as_array_mut().unwrap();
+            for row in 7..=22 {
+                keys.push(json!([
+                    format!("drpATC{row}"),
+                    format!("txtATCAmt{row}"),
+                    format!("txtATCRate{row}"),
+                    format!("txtATCDue{row}")
+                ]));
+            }
+            item["rows"] = Value::from(22);
+        }
+        return;
+    }
     if code != "2200A" {
         return;
     }
@@ -6273,21 +6298,16 @@ fn apply_screen_edits_here(
 /// Whether a 2551Q key is one of the money boxes covered by the official
 /// cent normalization and the amount-limit entry check.
 fn is_2551q_amount_entry_key(key: &str) -> bool {
-    matches!(
-        key,
-        "txtATCAmt1"
-            | "txtATCAmt2"
-            | "txtATCAmt3"
-            | "txtATCAmt4"
-            | "txtATCAmt5"
-            | "txtATCAmt6"
-            | "frm2551Qv2018:txt15"
-            | "frm2551Qv2018:txt16"
-            | "frm2551Qv2018:txt17"
-            | "frm2551Qv2018:txt20"
-            | "frm2551Qv2018:txt21"
-            | "frm2551Qv2018:txt22"
-    )
+    key.starts_with("txtATCAmt")
+        || matches!(
+            key,
+            "frm2551Qv2018:txt15"
+                | "frm2551Qv2018:txt16"
+                | "frm2551Qv2018:txt17"
+                | "frm2551Qv2018:txt20"
+                | "frm2551Qv2018:txt21"
+                | "frm2551Qv2018:txt22"
+        )
 }
 
 /// The value a 2551Q money box holds once the official page's blur formatting
@@ -6338,10 +6358,7 @@ fn form_2551q_amount_refusal(kind: AgentFormKind, key: &str, value: &Value) -> O
     if !amount.is_finite() {
         return None;
     }
-    if matches!(
-        key,
-        "txtATCAmt1" | "txtATCAmt2" | "txtATCAmt3" | "txtATCAmt4" | "txtATCAmt5" | "txtATCAmt6"
-    ) {
+    if key.starts_with("txtATCAmt") {
         if !bir_core::forms::form_2551q::fits_taxable_amount_input(amount.abs()) {
             return Some(bir_core::forms::form_2551q::taxable_amount_limit_message(
                 None,

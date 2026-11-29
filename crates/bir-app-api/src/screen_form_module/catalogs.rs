@@ -269,6 +269,29 @@ pub(super) fn fill(
         *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
         return Ok(());
     }
+    if kind == AgentFormKind::Form2551Q
+        && let Some(row) = key
+            .strip_prefix("txtATCAmt")
+            .and_then(|n| n.parse::<usize>().ok())
+            .filter(|n| (1..=22).contains(n))
+            .map(|n| n - 1)
+    {
+        let mut typed: form_2551q::Form2551QDraft =
+            serde_json::from_value(draft.clone()).map_err(|e| e.to_string())?;
+        while typed.schedule_1.len() <= row {
+            typed.schedule_1.push(form_2551q::Schedule1Row::default_pt010());
+        }
+        let amount = match value {
+            Value::Number(n) => n.as_f64().unwrap_or(0.0),
+            Value::String(s) => s.trim().replace(',', "").parse::<f64>().unwrap_or(0.0),
+            _ => 0.0,
+        };
+        typed.schedule_1[row].taxable_amount = amount;
+        typed.schedule_1[row].recompute();
+        typed.recompute(None);
+        *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
+        return Ok(());
+    }
     // B17: every `sel` with a known list takes only a listed code, judged
     // on the page's own list (the schema's `o`, else `field_options`)
     // before the generic write runs, so every select answers alike. It
@@ -354,7 +377,7 @@ fn atc_2551q_options() -> &'static Value {
 fn atc_2551q_row(key: &str) -> Option<usize> {
     key.strip_prefix("drpATC")
         .and_then(|n| n.parse::<usize>().ok())
-        .filter(|n| (1..=form_2551q::FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY).contains(n))
+        .filter(|n| (1..=22).contains(n))
         .map(|n| n - 1)
 }
 

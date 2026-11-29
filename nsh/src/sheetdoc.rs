@@ -1227,5 +1227,26 @@ mod tests {
         for i in 1..specify_runs.len() {
             assert!(specify_runs[i].y > specify_runs[i - 1].y, "continuation lines must be placed below previous lines: {} vs {}", specify_runs[i].y, specify_runs[i - 1].y);
         }
+
+        // Test Schedule 1 expansion beyond 6 rows stays on Page 2
+        draft.schedule_1.clear();
+        for r in 1..=8 {
+            let mut row = bir_core::forms::form_2551q::Schedule1Row::default_pt010();
+            row.taxable_amount = 1000.0 * (r as f64);
+            row.recompute();
+            draft.schedule_1.push(row);
+        }
+        draft.recompute(None);
+        let map = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
+            .expect("filled document");
+        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            "2551q-2018", &html, true,
+        ));
+        let doc = parse(&html);
+        assert_eq!(doc.sheets.len(), 2, "2551Q must remain 2 sheets");
+        let page2 = &doc.sheets[1].pages[0];
+        let row8 = page2.texts.iter().find(|t| t.text == "8");
+        assert!(row8.is_some(), "Page 2 must contain row 8 text");
     }
 }
