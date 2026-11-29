@@ -139,6 +139,26 @@ for (const { name, size } of SIZES) {
       expectTexts(none, ["No taxpayer yet", "Add a taxpayer before connecting a Gmail account."]);
     }, 90_000);
 
+    test("desktop: a browser that does not open says so with Try again and Cancel, and both answers act", async () => {
+      const app = await openSettings(size, { google: "browser-fail", solo: true }, "account");
+      await app.waitFor("id:settings-google-connect");
+      await app.press("id:settings-google-connect");
+      await app.waitFor("text:The browser did not open for the Google sign-in");
+      expect(app.shows("id:settings-google-message-try-again")).toBe(true);
+      expect(app.shows("id:settings-google-message-cancel")).toBe(true);
+      expect(app.texts().some((t) => t.includes("https://") || t.includes("state=") || t.includes("code_challenge="))).toBe(false);
+
+      await app.press("id:settings-google-message-cancel");
+      await app.waitFor("text:The browser did not open for the Google sign-in", { state: "gone" });
+      expect(calls(app).filter((c) => c === "connect_inbox_oauth")).toHaveLength(1);
+
+      await app.press("id:settings-google-connect");
+      await app.waitFor("id:settings-google-message-try-again");
+      await app.press("id:settings-google-message-try-again");
+      await app.waitFor("text:The browser did not open for the Google sign-in");
+      expect(calls(app).filter((c) => c === "connect_inbox_oauth")).toHaveLength(3);
+    }, 90_000);
+
     test("desktop: a build with no Google client id offers no Connect, and says to use an app password", async () => {
       const app = await openSettings(size, { google: "unavailable", solo: true }, "account");
       await app.waitFor("id:settings-google");
