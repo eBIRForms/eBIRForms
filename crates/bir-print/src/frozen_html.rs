@@ -14764,7 +14764,8 @@ no bundle
     /// PR 10's `freqOtherInput` and `txtInstallmentYear` joins, which the
     /// branch's pin predates — and re-recorded that sheet's golden; every
     /// other sheet stays byte-pinned at dcc6386a. #576 re-recorded only
-    /// the raised-floor sheets with `BIR_PRINT_BLESS_FITTING=1`.
+    /// the raised-floor sheets with `BIR_PRINT_BLESS_FITTING=1` or
+    /// `BIR_PRINT_BLESS_BAND_BOX=1`.
     #[test]
     fn every_band_box_prints_as_at_dcc6386a() {
         let golden: BTreeMap<String, String> =
@@ -14809,7 +14810,9 @@ no bundle
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
         assert_eq!(total, 1433, "band boxes");
-        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
+            || std::env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
+        {
             std::fs::write(
                 concat!(
                     env!("CARGO_MANIFEST_DIR"),
