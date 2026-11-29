@@ -12792,14 +12792,7 @@ no bundle
                             parts.push(part.replace("&#10;", " "));
                             sizes.push(size);
                         }
-                        if parts.iter().any(|p| p.ends_with("...")) {
-                            assert!(
-                                sizes.iter().all(|s| *s >= super::PLAIN_TEXT_MIN_PT),
-                                "{slug}: floored at 7.5pt {sizes:?}"
-                            );
-                        } else {
-                            assert_eq!(parts.join(" "), text, "{slug}: the whole text, in order");
-                        }
+                        assert_eq!(parts.join(" "), text, "{slug}: the whole text, in order");
                         if shrunk {
                             assert!(
                                 sizes.iter().all(|s| *s >= super::PLAIN_TEXT_MIN_PT)
@@ -12873,14 +12866,7 @@ no bundle
                         "{slug} {key}: floor 7.5pt ({size})"
                     );
                     let normalized = part.replace("&#10;", "\n");
-                    if normalized.ends_with("...") {
-                        assert!(
-                            document.contains("data-overflow-warning=\"text-truncated\""),
-                            "{slug} {key}: truncated value carries warning for additional sheet"
-                        );
-                    } else {
-                        assert_eq!(normalized.replace('\n', " "), text, "{slug} {key}: whole");
-                    }
+                    assert_eq!(normalized.replace('\n', " "), text, "{slug} {key}: whole");
                     for subline in normalized.lines() {
                         assert!(
                             line_fits(&slug, subline, size, width),
@@ -14819,7 +14805,19 @@ no bundle
                 let [(_, _, tag)] = inputs[..] else {
                     panic!("{slug} {}: one input", band.cell);
                 };
-                if !sheet.raise_class_floor {
+                let classes = attr(tag, "class").unwrap_or("");
+                let class_size = sheet.size_for(classes);
+                let raised = sheet.raise_class_floor
+                    && class_size.is_some_and(|size| size < sheet.print_floor_pt)
+                    && tag.contains("font-size");
+                if raised {
+                    assert!(
+                        tag.contains(&format!("font-size:{:.2}pt", sheet.print_floor_pt)),
+                        "{slug} {}: {:?} is raised exactly to the floor: {tag}",
+                        band.cell,
+                        band.value
+                    );
+                } else {
                     assert!(
                         !tag.contains("font-size"),
                         "{slug} {}: {:?} keeps its class size: {tag}",
@@ -18578,19 +18576,32 @@ mod donor_estate_print_tests {
         // — the second is #510's field-first case, field + band = whole.
         let words =
             "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA";
-        for (slug, key, cell_id) in [
-            ("1701-2018", "frm1701:txtPg4IPart7_9Specify", "p4c213"),
-            ("1601c-2018", "frm1601c:txt20Other", "p1c223"),
+        let original = format!("{words} {words} UNIT 1203 TWELFTH");
+        let raised_floor_fit = format!("{words} UNIT 1203 TWELFTH FLOOR CURVE BUILDING");
+        for (slug, key, cell_id, full, fits_whole) in [
+            (
+                "1701-2018",
+                "frm1701:txtPg4IPart7_9Specify",
+                "p4c213",
+                original.clone(),
+                true,
+            ),
+            (
+                "1601c-2018",
+                "frm1601c:txt20Other",
+                "p1c223",
+                original,
+                false,
+            ),
+            (
+                "1601c-2018",
+                "frm1601c:txt20Other",
+                "p1c223",
+                raised_floor_fit,
+                true,
+            ),
         ] {
             let mut fields: BTreeMap<String, String> = BTreeMap::new();
-            // a fill that wraps over the cell plus two or three band lines but
-            // fits whole under the cap: the equality branch, not the ellipsis
-            // escape, is what proves reconstruction.
-            let full = if slug == "1601c-2018" {
-                format!("{words} UNIT 1203 TWELFTH FLOOR CURVE BUILDING")
-            } else {
-                format!("{words} {words} UNIT 1203 TWELFTH")
-            };
             fields.insert(key.to_string(), full.clone());
             let doc = filled_document(slug, &fields).unwrap();
             let decode = |s: &str| {
@@ -18635,6 +18646,17 @@ mod donor_estate_print_tests {
             // ellipsis escape hatch never fires — cell + band reconstruct the
             // whole value exactly, the cell's first part is the whole value's
             // beginning, and no line repeats text another line already printed.
+            if !fits_whole {
+                assert!(
+                    lines.iter().any(|l| l.trim_end().ends_with("...")),
+                    "{slug}: the original overlong fill now truncates at the floor"
+                );
+                assert!(
+                    doc.contains("data-overflow-warning=\"text-truncated\""),
+                    "{slug}: the truncation is marked for the additional sheet"
+                );
+                continue;
+            }
             assert!(
                 !lines.iter().any(|l| l.trim_end().ends_with("...")),
                 "a fill that fits under the cap never ends on the ellipsis: {slug}"
