@@ -3435,25 +3435,31 @@ fn put_sample_mark(draft: &mut Value, mark: Option<&SampleMark>) {
 // keeping the map thread-local also keeps independent editing sessions and
 // test databases apart. A fresh open replaces the page's editing session
 // and clears any report its closed predecessor never saved.
+#[derive(Default)]
+struct InlineClearanceReport {
+    generation: u64,
+    gates: BTreeSet<String>,
+}
+
 thread_local! {
-    static INLINE_CLEARANCE_REPORTS: RefCell<BTreeMap<i64, BTreeSet<String>>> =
+    static INLINE_CLEARANCE_REPORTS: RefCell<BTreeMap<i64, InlineClearanceReport>> =
         const { RefCell::new(BTreeMap::new()) };
 }
 
-pub(crate) fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) {
+pub(crate) fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) -> Option<u64> {
     if gates.is_empty() {
-        return;
+        return None;
     }
     let Some(id) = id else {
-        return;
+        return None;
     };
     INLINE_CLEARANCE_REPORTS.with(|reports| {
-        reports
-            .borrow_mut()
-            .entry(id)
-            .or_default()
-            .extend(gates.iter().cloned());
-    });
+        let mut reports = reports.borrow_mut();
+        let report = reports.entry(id).or_default();
+        report.generation += 1;
+        report.gates.extend(gates.iter().cloned());
+        Some(report.generation)
+    })
 }
 
 pub(crate) fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
@@ -3461,7 +3467,7 @@ pub(crate) fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
         return BTreeSet::new();
     };
     INLINE_CLEARANCE_REPORTS
-        .with(|reports| reports.borrow().get(&id).cloned())
+        .with(|reports| reports.borrow().get(&id).map(|report| report.gates.clone()))
         .unwrap_or_default()
 }
 
@@ -3480,19 +3486,23 @@ pub(crate) fn clearance_report_id(draft: &Value) -> Option<i64> {
     })
 }
 
-pub(crate) fn forget_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) {
+pub(crate) fn forget_inline_clearances(id: Option<i64>, generation: u64, gates: &BTreeSet<String>) {
     let Some(id) = id else {
         return;
     };
     INLINE_CLEARANCE_REPORTS.with(|reports| {
         let mut reports = reports.borrow_mut();
-        if let Some(reported) = reports.get_mut(&id) {
-            for gate in gates {
-                reported.remove(gate);
-            }
-            if reported.is_empty() {
-                reports.remove(&id);
-            }
+        let Some(reported) = reports.get_mut(&id) else {
+            return;
+        };
+        if reported.generation != generation {
+            return;
+        }
+        for gate in gates {
+            reported.gates.remove(gate);
+        }
+        if reported.gates.is_empty() {
+            reports.remove(&id);
         }
     });
 }
