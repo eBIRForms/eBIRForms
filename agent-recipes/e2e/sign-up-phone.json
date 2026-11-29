@@ -61,12 +61,8 @@
   },
   {
    "id": "s8a",
-   "op": "press",
-   "target": "new-tp-card",
-   "within": {
-    "x": 8,
-    "y": 8
-   }
+   "op": "system",
+   "action": "keyboard_hide"
   },
   {
    "id": "s8b",
