@@ -260,6 +260,15 @@ pub(super) fn fill(
                 .and_then(|options| options.iter().find(|o| o["value"] == choice))
                 .ok_or_else(|| "Choose an ATC from this return's list.".to_string())?;
             let code = option["code"].as_str().unwrap_or_default();
+            let already_picked = typed
+                .schedule_1
+                .iter()
+                .enumerate()
+                .filter(|(idx, _)| *idx != row)
+                .any(|(_, r)| r.atc.trim().eq_ignore_ascii_case(code));
+            if already_picked {
+                return Err(format!("ATC {code} is already added in another row; combine taxable amounts into one ATC line."));
+            }
             let mut chosen = form_2551q::Schedule1Row::new(code)
                 .ok_or_else(|| format!("ATC {code} is not in this return's list."))?;
             chosen.taxable_amount = current.taxable_amount;
@@ -1043,12 +1052,27 @@ fn field_options(kind: AgentFormKind, key: &str, draft: &Value) -> Option<Vec<Va
         "2551Q" if key.starts_with("drpATC") => {
             // The field map holds a 1-based option value, not PT010 etc.
             // In particular PT010 has separate 3% and 1% entries.
+            let this_row = atc_2551q_row(key).unwrap_or(usize::MAX);
+            let already_picked: std::collections::HashSet<String> = draft["schedule_1"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .filter(|(idx, _)| *idx != this_row)
+                .filter_map(|(_, row)| row["atc"].as_str())
+                .filter(|atc| !atc.trim().is_empty())
+                .map(|atc| atc.trim().to_ascii_uppercase())
+                .collect();
             let atcs = atc_2551q_options();
             Some(
                 atcs["options"]
                     .as_array()
                     .expect("ATC options array")
                     .iter()
+                    .filter(|a| {
+                        let code = a["code"].as_str().unwrap_or_default().trim().to_ascii_uppercase();
+                        !already_picked.contains(&code)
+                    })
                     .map(|a| {
                         option(
                             a["value"].as_str().expect("option value"),

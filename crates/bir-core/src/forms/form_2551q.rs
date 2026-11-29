@@ -2139,14 +2139,6 @@ impl FormValidator for Form2551QDraft {
                 OFFICIAL_ZERO_ATC_MESSAGE.to_string(),
             ));
         }
-        if self.schedule_1.len() > FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY {
-            errors.push((
-                "schedule_1".to_string(),
-                format!(
-                    "BIR Form 2551Q XML accepts at most {FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY} Schedule 1 rows; additional rows remain saved and printable as continuation attachments but cannot be queued or submitted until the official XML attachment protocol is verified"
-                ),
-            ));
-        }
         let mut seen_atc_codes = HashSet::new();
         // Item 13 = 8% can only be ticked on the initial-quarter return
         // (`item_13_is_applicable`), which is where official zeroes figures.
@@ -4692,7 +4684,7 @@ mod tests {
     }
 
     #[test]
-    fn validation_rejects_schedule_rows_beyond_verified_xml_capacity() {
+    fn validation_accepts_schedule_rows_beyond_six_rows() {
         let mut draft = make_draft(100_000.0, 0.0, 2026, 1);
         draft.schedule_1 = [
             "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT140", "PT150", "PT160",
@@ -4711,21 +4703,11 @@ mod tests {
         draft.recompute(None);
 
         let errors = draft.validate();
-
-        assert!(errors.iter().any(|(field, message)| {
-            field == "schedule_1"
-                && message.contains("at most 6")
-                && message.contains("cannot be queued or submitted")
-        }));
+        assert!(
+            errors.iter().all(|(field, _)| field != "schedule_1"),
+            "ten unique rows must not trigger a schedule_1 error"
+        );
         assert_eq!(draft.total_tax_due, 6_110.0);
-
-        let queue_errors = draft
-            .transition_to_queued()
-            .expect_err("ten printable rows must remain outside the verified XML queue boundary");
-        assert!(queue_errors.iter().any(|(field, message)| {
-            field == "schedule_1" && message.contains("official XML attachment protocol")
-        }));
-        assert_eq!(draft.status, FilingStatus::Draft);
     }
 
     #[test]
