@@ -11300,6 +11300,19 @@ no bundle
     }
 
     #[test]
+    fn filled_document_2551q_prints_tax_relief_labels_not_codes() {
+        for (code, label) in [("1", "SPECIAL RATE"), ("2", "INTERNATIONAL TAX TREATY")] {
+            let mut draft = sample_draft();
+            draft.tax_relief = true;
+            draft.tax_relief_specification = code.to_string();
+            assert_eq!(
+                printed_cell(&filled_2551q_document(&draft), "p1c42").0,
+                label
+            );
+        }
+    }
+
+    #[test]
     fn filled_document_2551q_fills_email_and_splits_tax_money() {
         let mut fields = BTreeMap::new();
         fields.insert("txtEmail".to_string(), "andrea@example.com".to_string());
