@@ -5601,9 +5601,22 @@ fn promote_empty_joined_cells(html: &str, cells: &WriterCells) -> String {
     out
 }
 
+fn containing_slot_width(html: &str, input_start: usize) -> Option<f64> {
+    let before = html.get(..input_start)?;
+    let div = before.rfind("<div")?;
+    let style = attr(&before[div..], "style")?;
+    style.split(';').find_map(|part| {
+        part.trim()
+            .strip_prefix("width:")
+            .and_then(|v| v.strip_suffix("pt"))
+            .and_then(|v| v.trim().parse().ok())
+    })
+}
+
 /// Raise filled inputs whose frozen class is below the printed-text floor.
 /// Fitting code measures from the same raised floor; this final pass covers
-/// one-character boxes and other fill paths that never need measuring.
+/// one-character boxes and other fill paths that never need measuring. A
+/// one-character box is raised only when that glyph fits its measured room.
 fn raise_class_font_floor(html: &str, sheet: &SheetType) -> String {
     if !sheet.raise_class_floor {
         return html.to_string();
@@ -5621,7 +5634,15 @@ fn raise_class_font_floor(html: &str, sheet: &SheetType) -> String {
             && inline_size.is_none()
             && sheet.size_for(classes).is_some_and(|size| size < floor)
         {
-            tag = with_font_size(&tag, floor);
+            let fits = if value.chars().count() == 1 {
+                containing_slot_width(html, input.start)
+                    .is_some_and(|room| sheet.width(sheet.letter, value, floor) <= room)
+            } else {
+                true
+            };
+            if fits {
+                tag = with_font_size(&tag, floor);
+            }
         }
         out.push_str(&tag);
         cursor = input.end;
@@ -15901,6 +15922,30 @@ mod donor_estate_print_tests {
         .expect_err("overlapping byte ranges");
         assert!(err.contains("overlapping print writes"), "{err}");
         assert!(err.contains("2..3"), "{err}");
+    }
+
+    #[test]
+    fn a_one_character_box_is_raised_only_when_the_glyph_fits() {
+        let sheet = SheetType::of_sheet("2550m-2007", bundle("2550m-2007").unwrap().css);
+        let floor = sheet.print_floor_pt;
+        let m_width = sheet.width(sheet.letter, "M", floor);
+        let w_width = sheet.width(sheet.letter, "W", floor);
+        assert!(m_width < w_width, "M {m_width} W {w_width}");
+        let room = (m_width + w_width) / 2.0;
+        let render = |glyph: &str| {
+            let html = format!(
+                r#"<div class="s" style="width:{room:.2}pt"><input type="text" class="fi fh17 fc" id="p1c1-s0" name="p1c1" data-slot-index="0" value="{glyph}"></div>"#
+            );
+            raise_class_font_floor(&html, &sheet)
+        };
+        assert!(
+            render("M").contains(&format!("font-size:{floor:.2}pt")),
+            "M fits and is raised"
+        );
+        assert!(
+            !render("W").contains("font-size"),
+            "W does not fit and keeps its class size"
+        );
     }
 
     #[test]
