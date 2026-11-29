@@ -10721,6 +10721,28 @@ mod tests {
         );
         let map = agent::field_map(AgentFormKind::Form2551Q, &filled["draft"]).unwrap();
         assert_eq!(map["frm2551Qv2018:txt15"], "0.00");
+
+        save("2551Q", &filled["draft"]);
+        with_database(|db| {
+            db.set_year_facts(
+                TIN,
+                YEAR as u16,
+                &bir_core::tax_profile::YearFactsPatch {
+                    eopt_tier: Some(Some(bir_core::profile::EoptTier::Micro)),
+                    ..Default::default()
+                },
+            )
+            .map(|_| ())
+            .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        let queued = call(
+            "queue_form_draft",
+            vec![TIN.into(), "2551Q".into(), YEAR.into(), 3i64.into()],
+        )
+        .unwrap_or_else(|error| panic!("empty Item 15 queues as zero: {error}"));
+        assert!(queued.as_i64().is_some());
+        assert_eq!(open("2551Q", 3)["status"], "Queued");
     }
 
     #[test]
