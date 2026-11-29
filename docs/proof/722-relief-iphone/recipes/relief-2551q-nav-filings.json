@@ -1,0 +1,66 @@
+{
+ "v": 1,
+ "steps": [
+  {
+   "id": "filings",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "filings"
+   }
+  },
+  {
+   "id": "scratch-other-save",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "00099988800000",
+    "name": "Scratch Other",
+    "rdo_code": "039",
+    "registered_address": "Quezon City",
+    "zip_code": "1100"
+   },
+   "needs": [
+    "filings"
+   ]
+  },
+  {
+   "id": "scratch-other-select",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "00099988800000"
+   },
+   "needs": [
+    "scratch-other-save"
+   ]
+  },
+  {
+   "id": "demo-select-again",
+   "op": "invoke",
+   "name": "profile.set",
+   "args": {
+    "tin": "$tin"
+   },
+   "needs": [
+    "scratch-other-select"
+   ]
+  },
+  {
+   "id": "filings-again",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "filings"
+   },
+   "needs": [
+    "demo-select-again"
+   ]
+  }
+ ],
+ "name": "e2e-relief-2551q-nav-filings",
+ "app": "bir-shell",
+ "params": [
+  "tin"
+ ]
+}
