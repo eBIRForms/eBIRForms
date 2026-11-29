@@ -1,0 +1,1 @@
+build: app 8372370d, nsh 8c78cfd6 beside it, tool nsh 0.6.1 (8c78cfd), cargo 1.99.0 (5f94df478 2026-08-27), folder /Users/devin/build-609-target, build 609001, agent=0

@@ -1,0 +1,2 @@
+FAIL agent.pkg is an agent build (Info.plist says NSHAgentBuild; the executable holds the agent's marker (snapshot_compact); its entitlements carry com.apple.security.network.server without STORE_GMAIL=1; its provenance says agent=1). It must never be sent to review, so it is not uploaded. Rebuild with: just app (or upload it for internal testing with: just testflight-agent).
+exit_code=1

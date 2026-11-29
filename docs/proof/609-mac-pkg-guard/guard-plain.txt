@@ -1,0 +1,2 @@
+OK plain.pkg: not an agent build.
+exit_code=0
