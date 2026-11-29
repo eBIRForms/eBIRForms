@@ -48,7 +48,7 @@
    "android": "two-accounts/a-home-profile-draft-out.android.json",
    "may_scroll": {
     "android": [
-     "s12"
+     "s13"
     ]
    }
   },
@@ -85,7 +85,7 @@
    "android": "two-accounts/b-home-neither-own-out.android.json",
    "may_scroll": {
     "android": [
-     "s12"
+     "s13"
     ]
    }
   },
