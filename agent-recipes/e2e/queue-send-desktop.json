@@ -151,9 +151,11 @@
   },
   {
    "id": "eoptr0",
-   "op": "scroll",
+   "op": "scroll_until",
    "target": "form-scroll",
-   "dy": -1200
+   "until": "fp-ask-business_start_date-input",
+   "dy": -600,
+   "max_steps": 5
   },
   {
    "id": "eoptb",
