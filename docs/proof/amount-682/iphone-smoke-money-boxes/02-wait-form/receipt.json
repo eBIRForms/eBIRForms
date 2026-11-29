@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "zz-wait-form",
+  "fingerprint": "fnv1a64:3a7c499618d32145",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "wait-form",
+      "ok": true,
+      "elapsed_ms": 359
+    }
+  ],
+  "elapsed_ms": 359
+}
