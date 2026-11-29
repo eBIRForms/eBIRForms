@@ -213,6 +213,7 @@ test("V1 desktop: a nullable schedule-row amount left empty shows blank, not zer
   await app.type(base, "1000");
   await app.waitUntil(() => app.enabled(`id:${table}-done`) === true, { timeout: 15_000 });
   await app.press(`id:${table}-done`);
+  await app.waitFor("text:Row 13", { state: "gone", timeout: 15_000 });
   await app.waitFor("text:✓ Saved", { timeout: 15_000 });
 
   await app.press(row);
@@ -224,6 +225,7 @@ test("V1 desktop: a nullable schedule-row amount left empty shows blank, not zer
   expect(app.value(base)).toBe("");
   await app.waitUntil(() => app.enabled(`id:${table}-done`) === true, { timeout: 15_000 });
   await app.press(`id:${table}-done`);
+  await app.waitFor("text:Row 13", { state: "gone", timeout: 15_000 });
   await app.waitFor("text:✓ Saved", { timeout: 15_000 });
   await app.press(row);
   await app.waitFor(base);
