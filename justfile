@@ -1162,7 +1162,7 @@ nsh-test *args="":
     failed=()
     cargo test --manifest-path Cargo.toml --no-fail-fast ${filter[@]+"${filter[@]}"} || failed+=("rust crate")
     while IFS= read -r file; do
-        nsh test "$file" ${args[@]+"${args[@]}"} || failed+=("$file")
+        nsh test "$file" ${args[@]+"${args[@]}"} </dev/null || failed+=("$file")
     done < <(find . -mindepth 1 \( -path ./verify -o -name node_modules -o -name target -o -name '.*' \) -prune -o \( -name '*.test.ts' -o -name '*.test.tsx' \) -print | sort)
     if [ ${#failed[@]} -gt 0 ]; then
         echo "nsh-test: failed in:"
