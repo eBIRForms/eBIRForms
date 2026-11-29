@@ -107,7 +107,7 @@ function WideBar(props: { all: ReturnRow[]; index: FormIndex; count: number }) {
       <If when={filters.filedOnly()}>
         <FiledOnlyChip />
       </If>
-      <If when={filters.active()}>
+      <If when={filters.active(props.all)}>
         <ClearFilters />
       </If>
       <View testID="filings-count" class="ml-auto">
@@ -118,7 +118,7 @@ function WideBar(props: { all: ReturnRow[]; index: FormIndex; count: number }) {
 }
 
 /** The narrow bar: search and a Filters button that opens the sheet; the month chip stays in view. */
-function NarrowBar(props: { onFilters: () => void }) {
+function NarrowBar(props: { all: ReturnRow[]; onFilters: () => void }) {
   return (
     <View testID="filings-filters" class="mt-4 w-full gap-2">
       <View class="w-full flex-row items-center gap-2">
@@ -129,8 +129,8 @@ function NarrowBar(props: { onFilters: () => void }) {
           testID="filings-filters-open"
           label="Filters"
           trailing={
-            <If when={filters.narrowed() > 0}>
-              <Chip label={String(filters.narrowed())} tone="accent" />
+            <If when={filters.narrowed(props.all) > 0}>
+              <Chip label={String(filters.narrowed(props.all))} tone="accent" />
             </If>
           }
           onPress={props.onFilters}
@@ -188,7 +188,7 @@ export function Filings(): JSX.Element {
   return (
     <View testID="filings" class="w-full">
       <PageHeader title="Filings" lede="Every return, from draft to confirmed. Filed returns stay exactly as submitted." />
-      <If when={wide()} else={<NarrowBar onFilters={() => sheetOpen.set(true)} />}>
+      <If when={wide()} else={<NarrowBar all={all()} onFilters={() => sheetOpen.set(true)} />}>
         <WideBar all={all()} index={index()} count={rows().length} />
       </If>
       <If when={all().length > 0} else={<Empty />}>
@@ -204,7 +204,7 @@ export function Filings(): JSX.Element {
             <View testID="filings-count">
               <Text variant="meta" tone="fg2">{plural(shownCount(), "return")}</Text>
             </View>
-            <If when={filters.active()}>
+            <If when={filters.active(all())}>
               <ClearFilters />
             </If>
           </View>
@@ -214,7 +214,7 @@ export function Filings(): JSX.Element {
         </If>
       </If>
       {/* What was filed in the old program is not one of this app's returns: no status, no card, nothing filters it. It shows while nothing is narrowed. */}
-      <If when={!filters.active() && (wide() || tab() === "all")}>
+      <If when={!filters.active(all()) && (wide() || tab() === "all")}>
         <LegacyGroup wide={wide()} />
       </If>
       <If when={!wide()}>
@@ -226,7 +226,7 @@ export function Filings(): JSX.Element {
           width={360}
           footer={
             <>
-              <If when={filters.active()}>
+              <If when={filters.active(all())}>
                 <AppButton testID="filings-sheet-clear" label="Clear filters" onPress={filters.clear} />
               </If>
               <AppButton testID="filings-sheet-done" label={`Show ${plural(rows().length, "return")}`} variant="primary" onPress={() => sheetOpen.set(false)} />

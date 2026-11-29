@@ -9,7 +9,7 @@ import { store } from "../../shell";
 import { Avatar, MultiCombo, Text } from "../../ui";
 import { filters } from "./filters";
 import { isDryRun } from "../../lib/statusWord";
-import { type DotTone, type FormIndex, periodKey, periodRank, plural, STATUS_TONE, STATUSES } from "./model";
+import { effectiveStatuses, type DotTone, type FormIndex, periodKey, periodRank, plural, STATUS_TONE, STATUSES } from "./model";
 
 const DOT: Record<DotTone, string> = {
   accent: "size-2 shrink-0 rounded-full bg-accent-blue",
@@ -118,7 +118,7 @@ export function FilterCombos(props: FilterCombosProps) {
           placeholder="Find a status"
           width={320}
           options={statuses()}
-          selected={filters.statuses()}
+          selected={effectiveStatuses(props.all, filters.statuses())}
           onChange={filters.setStatuses}
         />
       </Slot>

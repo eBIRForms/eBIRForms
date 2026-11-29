@@ -3,8 +3,9 @@
 // object made at boot and cleared them with Clear filters or a navigation preset). Signals are private; read the
 // accessors inside JSX or a closure.
 import { batch, signal } from "nsh";
+import type { ReturnRow } from "../../bir";
 import { app } from "../../shell";
-import { type FilingsPreset, type FilterValues, presetFilters, visibleColumns } from "./model";
+import { effectiveStatuses, type FilingsPreset, type FilterValues, presetFilters, visibleColumns } from "./model";
 
 const query = signal("");
 const tps = signal<ReadonlySet<string> | null>(null);
@@ -31,13 +32,13 @@ function values(): FilterValues {
 }
 
 /** How many of the four filters, the month and "Filed only" are narrowed (the Filters button's badge); the search is visible and not counted. */
-function narrowed(): number {
-  return [tps(), forms(), periods(), statuses()].filter((s) => s !== null).length + (updatedMonth() !== null ? 1 : 0) + (filedOnly() ? 1 : 0);
+function narrowed(all: readonly ReturnRow[]): number {
+  return [tps(), forms(), periods(), effectiveStatuses(all, statuses())].filter((s) => s !== null).length + (updatedMonth() !== null ? 1 : 0) + (filedOnly() ? 1 : 0);
 }
 
 /** True when the search or any filter holds the list back (shows Clear filters). */
-function active(): boolean {
-  return query().trim() !== "" || narrowed() > 0;
+function active(all: readonly ReturnRow[]): boolean {
+  return query().trim() !== "" || narrowed(all) > 0;
 }
 
 /** The preset's params object last applied, so a Back to the same Filings page does not apply it a second time. */

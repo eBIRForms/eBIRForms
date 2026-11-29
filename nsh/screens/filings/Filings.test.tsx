@@ -124,6 +124,14 @@ test("desktop: the statuses filter shows Test sends only when one exists and sel
   expect(unseen(app, IDS.draft, IDS.queued, IDS.confirmed)).toBe(true);
 });
 
+test("desktop: a test-sends selection with no test send left reads as unfiltered chrome", async () => {
+  const app = await board({ go: { statuses: ["Test sends"] }, legacy: "rows" });
+  await app.waitFor(count("7 returns"), { timeout: 20000 });
+  expect(app.shows("id:filings-statuses-trigger >> text:All statuses")).toBe(true);
+  expect(app.shows("id:filings-clear")).toBe(false);
+  expect(app.shows("id:filings-legacy")).toBe(true);
+});
+
 test("desktop: a card opens its return, selects its branch, and Back finds the filters as they were", async () => {
   const app = await board();
   await app.type("id:filings-search", "cebu");
