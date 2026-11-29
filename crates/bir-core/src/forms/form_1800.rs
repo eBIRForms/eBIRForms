@@ -45,12 +45,13 @@ pub const FORM_1800_EXEMPT_GIFT: f64 = 250_000.0;
 pub const FORM_1800_TAX_RATE: f64 = 0.06;
 
 /// Item 12 row.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1800Donee {
     pub name: String,
     /// Up to 14 digits.
     pub tin: String,
 }
+impl_masked_format!(Form1800Donee, name, tin);
 
 /// Schedule A row: donated personal property.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -80,7 +81,7 @@ pub struct Form1800Deduction {
     pub amount: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1800Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -180,6 +181,17 @@ pub struct Form1800Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1800Draft,
+    tin,
+    donor_name,
+    registered_address,
+    zip_code,
+    residence_address,
+    contact_number,
+    email,
+    line_of_business
+);
 
 /// `loadBGData` splits the *escaped* profile address at 100 characters.
 /// Back the cut off before any `%XX` or `%uXXXX` escape sequence so neither

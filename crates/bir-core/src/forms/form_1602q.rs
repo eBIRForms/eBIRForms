@@ -215,7 +215,7 @@ pub struct Form1602QPreferentialRow {
     pub tax_withheld: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1602QDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -314,6 +314,15 @@ pub struct Form1602QDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1602QDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email
+);
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.
 fn cents(value: f64) -> f64 {

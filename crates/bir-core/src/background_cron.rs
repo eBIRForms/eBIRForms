@@ -5378,7 +5378,7 @@ mod tests {
     // ===== The Buwiz relay's outcomes, the same on the three send paths =====
 
     /// What these tests read off a return after one send.
-    #[derive(Debug)]
+    #[derive()]
     struct SendState {
         status: FilingStatus,
         claimed: bool,

@@ -312,7 +312,7 @@ pub struct Form1702MXPaymentDetail {
 }
 
 /// Complete local draft for exact revision `1702MXv2018C`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1702MXDraft {
     pub id: Option<i64>,
     pub tin: String,
@@ -377,6 +377,17 @@ pub struct Form1702MXDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1702MXDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    president_tin,
+    treasurer_tin
+);
 
 /// Part IV Schedule 1 text rows: Items 1, 2, 3, 5 and 6, columns A-C.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]

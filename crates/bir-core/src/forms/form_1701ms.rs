@@ -156,7 +156,7 @@ pub enum Form1701MsDeduction {
 }
 
 /// Spouse identity (Items 6–10, spouse column).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1701MsSpouseInfo {
     /// 14 digits: 9-digit TIN then the 5-digit branch code.
     pub tin: String,
@@ -165,6 +165,7 @@ pub struct Form1701MsSpouseInfo {
     pub email: String,
     pub contact_number: String,
 }
+impl_masked_format!(Form1701MsSpouseInfo, tin, name, email, contact_number);
 
 /// One row of a Schedule IV "View Details" popup (`sched410A`): a
 /// description and a whole-peso amount. The rows stay outside `frmMain`, so
@@ -1037,7 +1038,7 @@ impl Form1701MsColumn {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1701MsDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -1106,6 +1107,14 @@ pub struct Form1701MsDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1701MsDraft,
+    tin,
+    taxpayer_name,
+    email,
+    contact_number,
+    signatory_name
+);
 
 /// `(TIN1, TIN2, TIN3, branch)` from a stored TIN with or without dashes.
 fn split_tin(tin: &str) -> (String, String, String, String) {

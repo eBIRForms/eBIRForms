@@ -112,7 +112,7 @@ pub struct Form1600WpAtcRow {
 }
 
 /// One Schedule II row.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1600WpScheduleRow {
     /// Payee TIN, digits only (12 to 14 digits).
     pub tin: String,
@@ -121,6 +121,7 @@ pub struct Form1600WpScheduleRow {
     pub amount: f64,
     pub tax_withheld: f64,
 }
+impl_masked_format!(Form1600WpScheduleRow, tin, payee_name);
 
 impl Form1600WpScheduleRow {
     pub fn is_blank(&self) -> bool {
@@ -131,7 +132,7 @@ impl Form1600WpScheduleRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1600WpDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -196,6 +197,14 @@ pub struct Form1600WpDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1600WpDraft,
+    tin,
+    agent_name,
+    registered_address,
+    zip_code,
+    email
+);
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.
 fn cents(value: f64) -> f64 {

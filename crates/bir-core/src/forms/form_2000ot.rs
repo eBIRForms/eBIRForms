@@ -165,7 +165,7 @@ impl Form2000OTShareRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2000OTDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -274,6 +274,18 @@ pub struct Form2000OTDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2000OTDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business,
+    other_party_name,
+    other_party_tin
+);
 
 /// `(month, day, year)` of a well-formed `MM/DD/YYYY` date.
 pub(crate) fn date_parts(value: &str) -> Option<(u32, u32, i32)> {

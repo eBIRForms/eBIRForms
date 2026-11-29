@@ -199,7 +199,7 @@ pub struct Form1701AMoreRow {
 }
 
 /// Part V — background information on the spouse.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Form1701ASpouse {
     pub tin: String,
@@ -213,8 +213,9 @@ pub struct Form1701ASpouse {
     pub foreign_tax_credits: Option<bool>,
     pub foreign_tax_number: String,
 }
+impl_masked_format!(Form1701ASpouse, tin, name, contact_number);
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1701ADraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -297,6 +298,16 @@ pub struct Form1701ADraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1701ADraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    email,
+    contact_number,
+    line_of_business
+);
 
 /// `toFixed(0)` (half away from zero on the exact value).
 fn fixed0(value: f64) -> f64 {

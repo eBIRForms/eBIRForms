@@ -59,7 +59,7 @@ pub enum QueueAuthSource {
 }
 
 /// Scoped grant recorded at enqueue. Workers reuse this grant on retry.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueueAuthorization {
     pub form_code: String,
     pub tin: String,
@@ -68,6 +68,7 @@ pub struct QueueAuthorization {
     pub source: QueueAuthSource,
     pub authorized_at: String,
 }
+impl_pii_format!(QueueAuthorization, tin);
 
 impl QueueAuthorization {
     pub fn new(

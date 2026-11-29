@@ -224,7 +224,7 @@ impl Schedule1Row {
 }
 
 /// Complete draft or filed return for Form 2551Q.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Form2551QDraft {
     /// Database row ID (None before first save)
     pub id: Option<i64>,
@@ -456,6 +456,15 @@ pub struct Form2551QDraft {
     #[serde(default)]
     pub payment_receipt_path: Option<String>,
 }
+impl_masked_format!(
+    Form2551QDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email
+);
 
 /// The page's 2551Q profile boxes (their keys) and the draft field each
 /// writes: what `profile_edits` names.

@@ -565,7 +565,7 @@ impl Form1702RTMoreRows {
 
 /// Full four-page editable draft. Transport-only modal/subtotal fields are
 /// retained separately so an imported official save can round-trip exactly.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Form1702RTDraft {
     pub id: Option<i64>,
@@ -631,6 +631,21 @@ pub struct Form1702RTDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1702RTDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    treasurer_signatory_title,
+    president_signatory_title,
+    treasurer_signature,
+    president_signature,
+    president_signatory_tin,
+    treasurer_signatory_tin
+);
 
 impl Form1702RTDraft {
     /// The print sheet's field map: the upload map plus `derived:` keys

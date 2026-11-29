@@ -665,7 +665,7 @@ pub struct Form2550QSchedule2 {
     pub total_input_tax_attributable_to_exempt_sales: Option<f64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Form2550QCreditableVatRow {
     #[serde(default)]
@@ -676,6 +676,7 @@ pub struct Form2550QCreditableVatRow {
     pub income_payment: Option<f64>,
     pub tax_withheld: Option<f64>,
 }
+impl_masked_format!(Form2550QCreditableVatRow, withholding_agent_name);
 
 impl Form2550QCreditableVatRow {
     pub fn is_empty(&self) -> bool {
@@ -687,7 +688,7 @@ impl Form2550QCreditableVatRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct Form2550QAdvanceVatRow {
     #[serde(default)]
@@ -700,6 +701,7 @@ pub struct Form2550QAdvanceVatRow {
     pub official_receipt_number: String,
     pub amount_paid: Option<f64>,
 }
+impl_masked_format!(Form2550QAdvanceVatRow, miller_name, taxpayer_name);
 
 impl Form2550QAdvanceVatRow {
     pub fn is_empty(&self) -> bool {
@@ -843,7 +845,7 @@ pub struct Form2550QLocalPrintFields {
     pub machine_validation_or_receipt_details: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2550QDraft {
     pub id: Option<i64>,
 
@@ -931,6 +933,16 @@ pub struct Form2550QDraft {
     #[serde(default, flatten, skip_serializing_if = "BTreeMap::is_empty")]
     pub legacy_flat_draft_fields: BTreeMap<String, serde_json::Value>,
 }
+impl_masked_format!(
+    Form2550QDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    xml_contact_email
+);
 
 impl Form2550QDraft {
     pub fn new_from_profile(profile: &TaxpayerProfile, year: u16, quarter: u8) -> Self {

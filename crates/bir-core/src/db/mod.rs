@@ -91,7 +91,7 @@ pub struct Job {
     pub output_log: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Submission {
     pub id: Option<i64>,
     pub tin: String,
@@ -104,8 +104,9 @@ pub struct Submission {
     pub created_at: Option<String>,
     pub updated_at: Option<String>,
 }
+impl_pii_format!(Submission, tin, form_data, filename);
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct SubmissionReceipt {
     pub id: Option<i64>,
     pub filename: String,
@@ -121,6 +122,7 @@ pub struct SubmissionReceipt {
     pub email_received_at: Option<String>,
     pub created_at: Option<String>,
 }
+impl_pii_format!(SubmissionReceipt, filename, tin);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaxDeadline {
@@ -226,7 +228,7 @@ impl NoticeType {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct PenaltyCache {
     pub id: Option<i64>,
     pub tin: String,
@@ -237,6 +239,7 @@ pub struct PenaltyCache {
     pub is_high_risk: bool,
     pub calculated_at: String,
 }
+impl_pii_format!(PenaltyCache, tin, reason);
 
 // =========================================================================
 // Error type
@@ -980,12 +983,13 @@ pub const SEND_GRANTS_KEY: &str = "agent.send_grants";
 
 /// One standing OK for an assistant to file `form` for `tin`.
 /// The Queue button does not read this. An assistant send does.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SendGrant {
     pub tin: String,
     pub form: String,
     pub granted_at: String,
 }
+impl_pii_format!(SendGrant, tin);
 
 fn grant_tin(tin: &str) -> String {
     tin.chars().filter(|c| c.is_ascii_digit()).collect()

@@ -49,7 +49,7 @@ use super::{
 
 /// What the asks and the queue checks know about the return's taxpayer and
 /// year, read once per open, check or queue.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(crate) struct FactContext {
     pub year: u16,
     pub name: String,
@@ -61,6 +61,19 @@ pub(crate) struct FactContext {
     pub birth_date: Option<NaiveDate>,
     /// The branch fields this branch takes from the head office.
     pub inherited: BTreeSet<BranchField>,
+}
+impl std::fmt::Debug for FactContext {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FactContext")
+            .field("year", &self.year)
+            .field("name", &"•••")
+            .field("individual", &self.individual)
+            .field("branch_return", &self.branch_return)
+            .field("facts", &self.facts)
+            .field("birth_date", &self.birth_date)
+            .field("inherited", &self.inherited)
+            .finish()
+    }
 }
 
 /// The context of `tin`'s `year`, or `None` when it cannot be read (no
@@ -1300,4 +1313,26 @@ fn pointers_named(value: &Value, name: &str) -> Vec<String> {
     let mut out = Vec::new();
     walk(value, "", name, &mut out);
     out
+}
+
+#[cfg(test)]
+mod debug_masking_tests {
+    use super::FactContext;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn fact_context_debug_masks_the_taxpayer_name() {
+        let value = FactContext {
+            year: 2024,
+            name: "Juana Dela Cruz".to_string(),
+            individual: true,
+            branch_return: false,
+            facts: bir_core::tax_profile::YearFacts::default(),
+            birth_date: None,
+            inherited: BTreeSet::new(),
+        };
+        let debug = format!("{value:?}");
+        assert!(!debug.contains("Juana Dela Cruz"), "{debug}");
+        assert!(debug.contains("•••"), "{debug}");
+    }
 }

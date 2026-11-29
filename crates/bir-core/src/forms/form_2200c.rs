@@ -123,7 +123,7 @@ impl Form2200CRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2200CDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -228,6 +228,16 @@ pub struct Form2200CDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2200CDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business
+);
 
 impl Form2200CDraft {
     pub const FORM_CODE: &'static str = "2200C";

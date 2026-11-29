@@ -15,6 +15,18 @@
 //! This crate is UI-agnostic and can be consumed by any frontend:
 //! CLI, GPUI desktop, web (via WASM), etc.
 
+macro_rules! impl_pii_format {
+    ($ty:ty, $($field:ident),+ $(,)?) => {
+        impl std::fmt::Debug for $ty {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let mut debug = f.debug_struct(stringify!($ty));
+                $(debug.field(stringify!($field), &"•••");)+
+                debug.finish_non_exhaustive()
+            }
+        }
+    };
+}
+
 pub mod account_session;
 pub mod background_cron;
 pub mod bir_xml;

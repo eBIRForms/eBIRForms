@@ -250,7 +250,7 @@ impl Form2200PRow {
             && self.amount_cells().iter().all(Option::is_none)
     }
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2200PDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -353,6 +353,16 @@ pub struct Form2200PDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2200PDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business
+);
 
 /// `round(this)` / `formatCurrency`: the value the official field holds.
 fn cents(value: f64) -> f64 {

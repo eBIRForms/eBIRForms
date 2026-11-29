@@ -460,7 +460,7 @@ impl Form2000RemittanceRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2000Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -563,6 +563,18 @@ pub struct Form2000Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2000Draft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business,
+    other_party_name,
+    other_party_tin
+);
 
 /// The four `frm2000:modLabel` texts as the page holds them, in layout order.
 const MOD_LABELS: [&str; 4] = [

@@ -8,6 +8,18 @@ pub const DYNAMIC_SCHEDULE_ROW_LIMIT: usize = 12;
 pub const DYNAMIC_SCHEDULE_ROW_LIMIT_MESSAGE: &str =
     "This schedule takes up to 12 rows in this version.";
 
+macro_rules! impl_masked_format {
+    ($ty:ty, $($field:ident),+ $(,)?) => {
+        impl std::fmt::Debug for $ty {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let mut debug = f.debug_struct(stringify!($ty));
+                $(debug.field(stringify!($field), &"•••");)+
+                debug.finish_non_exhaustive()
+            }
+        }
+    };
+}
+
 pub mod agent;
 pub mod atc;
 pub mod calendar_status;
@@ -224,7 +236,7 @@ pub enum FilingStatus {
 }
 
 /// Summary record returned by database list queries (no full JSON needed).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct FormDraftSummary {
     pub id: i64,
     pub tin: String,
@@ -234,6 +246,21 @@ pub struct FormDraftSummary {
     pub month: Option<u8>,
     pub status: FilingStatus,
     pub updated_at: String,
+}
+
+impl std::fmt::Debug for FormDraftSummary {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FormDraftSummary")
+            .field("id", &self.id)
+            .field("tin", &crate::logging::tin_for_log(&self.tin))
+            .field("form_code", &self.form_code)
+            .field("taxable_year", &self.taxable_year)
+            .field("quarter", &self.quarter)
+            .field("month", &self.month)
+            .field("status", &self.status)
+            .field("updated_at", &self.updated_at)
+            .finish()
+    }
 }
 
 impl FormDraftSummary {
@@ -393,5 +420,98 @@ impl FormDraft {
             Self::Form1702RT(f) => f.validate(),
             Self::Form2550Q(f) => f.validate(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    const FORM_PII_TYPES: &[&str] = &[
+        "Form1604fDraft",
+        "Form1701Draft",
+        "Form1701QDraft",
+        "Form2550MAdvancePaymentRow",
+        "Form2550MDraft",
+        "Form2200SDraft",
+        "Form2550QDraft",
+        "Form1601CDraft",
+        "Form2551QDraft",
+        "Form1702qDraft",
+        "Form1702RTDraft",
+        "Form1604cDraft",
+        "Form1603QDraft",
+        "Form1600VtScheduleRow",
+        "Form1600VtDraft",
+        "Form1706Draft",
+        "Form1602QDraft",
+        "Form1600WpScheduleRow",
+        "Form1600WpDraft",
+        "Form1801Draft",
+        "Form0619FDraft",
+        "Form2200ADraft",
+        "Form1600PtScheduleRow",
+        "Form1600PtDraft",
+        "Form1601EqDraft",
+        "Form1702MXDraft",
+        "Form1800Donee",
+        "Form1800Draft",
+        "Form1601FqDraft",
+        "Form1606Draft",
+        "Form1707Party",
+        "Form1707Draft",
+        "Form1700Draft",
+        "Form2200CDraft",
+        "Form1700Employer",
+        "Form1700Spouse",
+        "Form1701EmployerRow",
+        "Form1701ASpouse",
+        "Form2307Draft",
+        "Form2550QAdvanceVatRow",
+        "FormDraftSummary",
+        "Form1701ADraft",
+        "Form2200ANDraft",
+        "Form2000OTDraft",
+        "Form1702ExDraft",
+        "Form2000Draft",
+        "Form1707ADraft",
+        "Form1701Spouse",
+        "Form0619EDraft",
+        "Form0605Draft",
+        "Form2200MDraft",
+        "Form2553Draft",
+        "Form1701MsSpouseInfo",
+        "Form1701MsDraft",
+        "Form1604eDraft",
+        "Form2200TDraft",
+        "Form2552Draft",
+        "Form2200PDraft",
+    ];
+
+    #[test]
+    fn form_pii_types_are_never_debug_printed() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/forms");
+        let mut offenders = BTreeSet::new();
+        for entry in std::fs::read_dir(root).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("rs") {
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).unwrap();
+            for ty in FORM_PII_TYPES {
+                if let Some(type_at) = source.find(&format!("struct {ty}")) {
+                    let before = &source[..type_at];
+                    let derive_at = before.rfind("#[derive(").unwrap_or(0);
+                    let derive = &before[derive_at..];
+                    if derive.contains("Debug") {
+                        offenders.insert(*ty);
+                    }
+                }
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "taxpayer form data types must not derive Debug: {offenders:?}"
+        );
     }
 }

@@ -77,7 +77,7 @@ pub struct Form1604cRemittance {
     pub total_remitted: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1604cDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -136,6 +136,15 @@ pub struct Form1604cDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1604cDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email
+);
 
 /// `formatCurrency` as a number: cents, keeping the sign of a negative sum
 /// that rounds to zero (JavaScript writes it as `-0.00`).

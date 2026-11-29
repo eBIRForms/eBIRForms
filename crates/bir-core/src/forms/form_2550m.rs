@@ -213,7 +213,7 @@ impl Default for Form2550MAmortizedRow {
 
 /// Schedule 6 (creditable VAT withheld, 23A) and Schedule 8 (VAT withheld on
 /// sales to government, 23C).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form2550MWithholdingRow {
     /// `MM/DD/YYYY`, within the return period.
     pub period_covered: String,
@@ -222,9 +222,10 @@ pub struct Form2550MWithholdingRow {
     pub total_withheld: f64,
     pub applied_current_month: f64,
 }
+impl_masked_format!(Form2550MWithholdingRow, withholding_agent);
 
 /// Schedule 7 — advance VAT payments (23B).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form2550MAdvancePaymentRow {
     /// `MM/DD/YYYY`, within the return period.
     pub period_covered: String,
@@ -234,6 +235,7 @@ pub struct Form2550MAdvancePaymentRow {
     pub amount_paid: f64,
     pub applied_current_month: f64,
 }
+impl_masked_format!(Form2550MAdvancePaymentRow, taxpayer_name);
 
 /// Schedule totals the modals show and copy into Items 18, 20A and 23.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -256,7 +258,7 @@ pub struct Form2550MScheduleTotals {
     pub schedule_8_applied: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2550MDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -433,6 +435,16 @@ pub struct Form2550MDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2550MDraft,
+    tin,
+    line_of_business,
+    taxpayer_name,
+    contact_number,
+    registered_address,
+    zip_code,
+    email
+);
 
 fn default_standard_input_tax() -> f64 {
     5.0

@@ -107,7 +107,7 @@ pub fn resolved_due_date(
 }
 
 /// Complete draft or filed return for Form 1601C.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Form1601CDraft {
     /// Database row ID (None before first save)
     pub id: Option<i64>,
@@ -345,6 +345,18 @@ pub struct Form1601CDraft {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_stops: Vec<String>,
 }
+impl_masked_format!(
+    Form1601CDraft,
+    tin,
+    line_of_business,
+    taxpayer_name,
+    contact_number,
+    registered_address,
+    zip_code,
+    email_address,
+    tax_20_other_name,
+    tax_29_other_remittances_name
+);
 
 impl Form1601CDraft {
     /// A new return as the official page opens it: pre-filled from the

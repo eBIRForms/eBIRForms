@@ -462,7 +462,7 @@ pub const USER_ENTERED_AMOUNT_ITEMS: &[u8] = &[
 ];
 
 /// App-owned semantic draft for the exact January 2018 revision.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Form1701QDraft {
     pub id: Option<i64>,
 
@@ -589,6 +589,19 @@ pub struct Form1701QDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1701QDraft,
+    tin,
+    taxpayer_name,
+    taxpayer_last_name,
+    registered_address,
+    zip_code,
+    email,
+    contact_number,
+    line_of_business,
+    spouse_tin,
+    spouse_name
+);
 
 /// One column's [`PenaltyState`], remembering whether the stored draft had
 /// the key, so a save writes back the shape it read: present stays present

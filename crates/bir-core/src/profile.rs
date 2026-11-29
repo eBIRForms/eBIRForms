@@ -229,7 +229,7 @@ pub fn classify_vat_registration_text(text: &str) -> VatRegistrationTextClassifi
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct CorRegistrationFacts {
     #[serde(default)]
     pub tin: Option<String>,
@@ -248,6 +248,14 @@ pub struct CorRegistrationFacts {
     #[serde(default)]
     pub line_of_business_description: String,
 }
+impl_pii_format!(
+    CorRegistrationFacts,
+    tin,
+    registered_name,
+    trade_name,
+    registered_address,
+    line_of_business_description
+);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CorDocumentRef {

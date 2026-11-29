@@ -251,7 +251,7 @@ pub struct Form1706Installment {
     pub date_year: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1706Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -371,6 +371,17 @@ pub struct Form1706Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1706Draft,
+    tin,
+    buyer_tin,
+    seller_name,
+    buyer_name,
+    seller_address,
+    buyer_address,
+    seller_residence_address,
+    email
+);
 
 /// The four Item 29 sums `compareFMVLI` compares, blank fields as `NaN`.
 fn fmv_strict_max(a: Option<f64>, b: Option<f64>, c: Option<f64>, d: Option<f64>) -> Option<f64> {

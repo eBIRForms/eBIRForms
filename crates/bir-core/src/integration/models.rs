@@ -75,7 +75,7 @@ pub struct IncomeSource {
 ///   "previous_tax_paid": 0.0
 /// }
 /// ```
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct UniversalTaxPayload {
     /// Taxpayer Identification Number — identifies which profile to use.
     /// Must match an existing `TaxpayerProfile.tin.full()` in the database.

@@ -303,7 +303,7 @@ where
     })
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2200SDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -419,6 +419,16 @@ pub struct Form2200SDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2200SDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    line_of_business,
+    email
+);
 
 impl Form2200SDraft {
     pub const FORM_CODE: &'static str = "2200S";
