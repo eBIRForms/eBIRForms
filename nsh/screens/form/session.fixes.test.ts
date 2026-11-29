@@ -6,7 +6,9 @@ import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
 import { radioProps } from "./rows";
 import { Print } from "../print/native";
 import { emptyCell } from "./schema";
-import { FormSession, UNDO_WINDOW, type FormTarget, type SessionHooks, type ToastAction } from "./session";
+import { FormSession, flushNow, UNDO_WINDOW, type FormTarget, type SessionHooks, type ToastAction } from "./session";
+import { app } from "../../shell/app";
+import { setSignOutHandler, signOutFromMenu } from "../../shell/desktop/actions";
 
 // The first form call of a process builds every form's schema (the host does it lazily, once per process); a test's JS call has 2 s on the
 // headless runner, a file's load 10 s.
@@ -1523,6 +1525,36 @@ function leavingBox(s: FormSession, k: string, live: string, reads: string) {
   s.edit(k, live);
   return { blurred: () => blurred };
 }
+
+test("[#682] menu Sign Out saves a focused amount through the form's before-leave hook before the sign-out handler", async () => {
+  const key = "frm2551Qv2018:txt15";
+  const target = at("2551Q", 2018, 1);
+  const s = await opened(target);
+  const order: string[] = [];
+  const stop = app.beforeLeave(async () => {
+    await flushNow();
+    order.push("form flush done");
+  });
+  let back: FormSession | undefined;
+  try {
+    leavingBox(s, key, "1500", "1500.50");
+    setSignOutHandler(() => {
+      order.push("sign-out handler");
+    });
+    await signOutFromMenu();
+    expect(order).toEqual(["form flush done", "sign-out handler"]);
+    s.dispose();
+    back = new FormSession(target);
+    expect(await back.open()).toBe(null);
+    await back.idle();
+    expect(back.valueOf(key)).toBe("1,500.50");
+  } finally {
+    setSignOutHandler(null);
+    stop();
+    s.dispose();
+    back?.dispose();
+  }
+});
 
 for (const how of ["flushNow", "dispose"] as const) {
   test(`[F1] ${how} with an amount box still focused leaves it first, in the same turn: the save holds what the box reads`, async () => {
