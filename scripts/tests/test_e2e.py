@@ -1374,6 +1374,18 @@ class AccountsMockTests(unittest.TestCase):
         wrong["code_1"] = "000000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
 
+    def test_mock_mode_allows_the_resolved_android_sign_in_code_textbox(self):
+        params = {**E2E.mock_account_params(), "code_field": "n3"}
+        names = {"n3": "n3 Sign-in code, 6 digits textbox"}
+        step = {"op": "type", "target": "$code_field", "text": "$code_1"}
+        self.assertFalse(E2E.is_secret_entry(step, params, names, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(step, params, names), "bypass mode still refuses the code box")
+        self.assertIsNone(E2E.sign_in_recipe_problem(step, params, names))
+        self.assertEqual(E2E.sign_in_recipe_problem({**step, "op": "click"}, params, names), "node 'n3'")
+        generic = {"n3": "n3 Sign-in code, 6 digits generic"}
+        self.assertTrue(E2E.is_secret_entry(step, params, generic, accounts="mock"))
+        self.assertEqual(E2E.sign_in_recipe_problem(step, params, generic), "node 'n3'")
+
     def test_the_mock_code_exception_is_pinned_to_the_type_step_schema(self):
         params = E2E.mock_account_params()
         fixture = {"op": "type", "target": "gate-code-boxes", "text": "$code_1", "id": "s1", "needs": [],

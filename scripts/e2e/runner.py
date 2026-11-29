@@ -436,7 +436,9 @@ def is_secret_text(text):
     if set(listed) & SECRET_WORDS or any(SECRET_WORD.fullmatch(word) for word in listed):
         return True
     pairs = list(zip(listed, listed[1:]))
-    return any(word == "code" and following in CODE_BOX_WORDS for word, following in pairs) or any(
+    triples = zip(listed, listed[1:], listed[2:])
+    return any(triple == ("sign", "in", "code") for triple in triples) or any(
+        word == "code" and following in CODE_BOX_WORDS for word, following in pairs) or any(
         following == "code" and word in CODE_KIND_WORDS for word, following in pairs)
 
 
@@ -448,9 +450,20 @@ def is_send_step(step, params=None):
     return False
 
 
+def descriptions_for_target(target, names):
+    """The resolved-node descriptions a target selector carries (`names` keys are node ids)."""
+    return [described for resolved, described in (names or {}).items() if resolved and resolved in str(target or "")]
+
+
 def is_sign_in_code_box(text):
-    """Exactly the account gate's sign-in code box, by its stable testID."""
-    return str(text or "").strip() == "gate-code-boxes"
+    """The account gate's sign-in code box, by its stable testID or its accessibility name and input role."""
+    text = str(text or "").strip()
+    if text == "gate-code-boxes":
+        return True
+    listed = word_list(text)
+    triples = zip(listed, listed[1:], listed[2:])
+    return ("textbox" in listed or "textfield" in listed) and any(
+        triple == ("sign", "in", "code") for triple in triples)
 
 
 def is_runner_code_fixture(text, params):
@@ -495,7 +508,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                  not code_fixture_spilled(step) and is_runner_code_fixture(step.get("text"), params))
     for item in found:
-        descriptions = [item] + [described for resolved, described in names.items() if resolved and resolved in item]
+        descriptions = [item] + descriptions_for_target(item, names)
         if not any(is_secret_text(described) for described in descriptions):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
@@ -521,7 +534,7 @@ def is_sign_in_step(step, params=None):
     return False
 
 
-def sign_in_recipe_problem(step, params=None):
+def sign_in_recipe_problem(step, params=None, names=None):
     """Why a step cannot be in a recipe marked sign_in, or None. The rule is allow-list based because the runner's own
     gpui-agent op names and the app's stable id prefixes are not recipe-chosen strings: a recipe can name gate-root or
     fpQueue, but cannot make `fp-*` begin with `gate-`, `sign-in-` or `setup-`. An unresolved placeholder is checked
@@ -594,7 +607,10 @@ def sign_in_recipe_problem(step, params=None):
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
             allowed = False
         if not allowed:
-            return f"node {item!r}"
+            resolved_code_box = op == "type" and any(
+                is_sign_in_code_box(described) for described in descriptions_for_target(item, names))
+            if not resolved_code_box:
+                return f"node {item!r}"
     return None
 
 
@@ -604,7 +620,7 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
     for step in steps:
         what = step.get("target") or step.get("name") or step.get("op")
         if entry.get("sign_in"):
-            boundary = sign_in_recipe_problem(step, params)
+            boundary = sign_in_recipe_problem(step, params, names)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the non-writing "

@@ -19,7 +19,17 @@
    "name": "a-sign-in",
    "file": "two-accounts/a-sign-in.wants",
    "sign_in": true,
-   "required": true
+   "required": true,
+   "resolve": {
+    "code_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name": "Sign-in code, 6 digits",
+     "after": "s6"
+    }
+   }
   },
   {
    "name": "a-home-profile-draft-out",
@@ -39,7 +49,17 @@
    "name": "b-sign-in",
    "file": "two-accounts/b-sign-in.wants",
    "sign_in": true,
-   "required": true
+   "required": true,
+   "resolve": {
+    "code_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name": "Sign-in code, 6 digits",
+     "after": "s6"
+    }
+   }
   },
   {
    "name": "b-home-neither-own-out",
@@ -59,7 +79,17 @@
    "name": "a-sign-in-again",
    "file": "two-accounts/a-sign-in-again.wants",
    "sign_in": true,
-   "required": true
+   "required": true,
+   "resolve": {
+    "code_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name": "Sign-in code, 6 digits",
+     "after": "s6"
+    }
+   }
   },
   {
    "name": "a-home-sees-own",
