@@ -849,8 +849,12 @@ fn static_print_html(slug: &str, html: &str) -> String {
 }
 
 #[test]
-// Proof checker for #658: print 40 extra rows per sheet through the app's
-// print path, render a PDF, and check every PDF text line against its page box.
+// Proof checker for #658: print 40 extra rows per sheet, render a PDF, and
+// check every PDF text line against its page box. The rendering uses the
+// print-preparation and static-markup implementation the app's print path
+// shares, but it does NOT add the desktop print stylesheet the app applies in
+// nsh/src/print.rs, so it is not the identical path the app prints with; that
+// gap is issue #721.
 #[ignore]
 fn print_pdf_text_lines_stay_within_page_bounds() {
     let browser = browser_executable();
