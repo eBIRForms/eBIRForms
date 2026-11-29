@@ -204,19 +204,19 @@ impl FilledDocument {
 }
 
 #[derive(Debug, Clone)]
-struct ColumnSpec {
-    stem: String,
-    heading: String,
-    is_amount: bool,
-    start_idx: usize,
-    end_idx: usize,
+pub(crate) struct ColumnSpec {
+    pub(crate) stem: String,
+    pub(crate) heading: String,
+    pub(crate) is_amount: bool,
+    pub(crate) start_idx: usize,
+    pub(crate) end_idx: usize,
 }
 
 #[derive(Debug, Clone)]
-struct ScheduleSpec {
-    heading: String,
-    columns: Vec<ColumnSpec>,
-    has_total: bool,
+pub(crate) struct ScheduleSpec {
+    pub(crate) heading: String,
+    pub(crate) columns: Vec<ColumnSpec>,
+    pub(crate) has_total: bool,
 }
 
 /// Detect schedule rows in `fields` whose values no cell on `slug`'s frozen
@@ -541,96 +541,44 @@ pub fn continuation_pages_html_with_truncated(
                 last_row,
                 sched.printed_capacity,
             ));
-
             // Very wide plain continuation tables (notably 2200M Schedule 1)
             // otherwise size to their unwrapped amount columns and run past the
-            // paper edge. Fixed layout plus a compact cell size keeps every
-            // wide-table column inside the additional sheet; narrower tables
+            // paper edge. Fixed layout keeps every wide-table column inside the
+            // additional sheet; 7.5 pt is the print-size floor for filled values
+            // (#576), so the compact table must not go below it. Narrower tables
             // keep the roomier default typography.
             let wide_table = sched.columns.len() >= 10;
-            let (table_layout, font_size, cell_padding) = if wide_table {
-                ("fixed", "6.8pt", "2pt 2pt")
-            } else {
-                ("auto", "8.6pt", "3pt 4pt")
-            };
-            out.push_str(&format!(
-                "<table style=\"width:100%;border-collapse:collapse;table-layout:{table_layout};font-size:{font_size}\"><thead><tr>",
-            ));
-            out.push_str(&format!(
-                "<th style=\"width:22pt;border:0.75pt solid #000;background:#f2f2f2;padding:{cell_padding};text-align:center;font-weight:700;vertical-align:bottom\">#</th>",
-            ));
-            for col in &sched.columns {
-                let align = if col.is_amount { "right" } else { "left" };
-                out.push_str(&format!(
-                    "<th style=\"border:0.75pt solid #000;background:#f2f2f2;padding:{cell_padding};text-align:{align};font-weight:700;vertical-align:bottom;overflow-wrap:break-word\">{}</th>",
-                    escape_html(&col.heading),
-                ));
-            }
-            out.push_str("</tr></thead><tbody>");
-            let amount_cell_style = format!(
-                "border:0.75pt solid #000;padding:{cell_padding};text-align:right;vertical-align:top;white-space:nowrap;font-variant-numeric:tabular-nums"
-            );
-            let text_cell_style = format!(
-                "border:0.75pt solid #000;padding:{cell_padding};text-align:left;vertical-align:top;overflow-wrap:break-word"
-            );
-
-            for row in rows {
-                out.push_str("<tr>");
-                out.push_str(&format!(
-                    "<td style=\"border:0.75pt solid #000;padding:{cell_padding};text-align:center;vertical-align:top;color:#333\">{}</td>",
-                    row.row_number,
-                ));
-                for (col, val) in sched.columns.iter().zip(row.values.iter()) {
-                    let display = if col.is_amount {
-                        parse_amount(val)
-                            .map(|amount| format_amount(amount, slug))
-                            .unwrap_or_else(|| val.clone())
-                    } else {
-                        val.clone()
-                    };
-                    let style = if col.is_amount {
-                        &amount_cell_style
-                    } else {
-                        &text_cell_style
-                    };
-                    out.push_str(&format!(
-                        "<td style=\"{style}\">{}</td>",
-                        escape_html(&display),
-                    ));
-                }
-                out.push_str("</tr>");
-            }
-
-            if chunk.is_last_chunk_of_schedule
-                && sched.has_total
-                && sched.columns.iter().any(|c| c.subtotal.is_some())
-            {
-                out.push_str("<tr style=\"background:#f7f7f7;font-weight:700\">");
-                out.push_str(
-                    "<td style=\"border:0.75pt solid #000;padding:3.5pt 3pt;text-align:center\"></td>",
+            if wide_table {
+                // Fixed layout alone only spreads the width evenly: with thirteen
+                // columns that is about 41 pt each, and a long amount like
+                // "2,000,000.00" needs more than that already at 7.5 pt, so
+                // adjacent amount columns printed over each other. Size the
+                // columns explicitly instead — amount columns wide enough for
+                // "999,999,999.99" at 7.5 pt, wrapping columns narrower.
+                let widths = wide_column_widths(sched);
+                emit_plain_schedule_table(
+                    &mut out,
+                    sched,
+                    rows,
+                    Some(&widths),
+                    "2pt 1pt",
+                    "7.5pt",
+                    chunk.is_last_chunk_of_schedule,
+                    slug,
                 );
-                let mut labeled = false;
-                for col in &sched.columns {
-                    if let Some(sub) = &col.subtotal {
-                        out.push_str(&format!(
-                            "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums\">{}</td>",
-                            escape_html(sub),
-                        ));
-                    } else if !labeled {
-                        labeled = true;
-                        out.push_str(
-                            "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:left\">Subtotal (additional rows)</td>",
-                        );
-                    } else {
-                        out.push_str(
-                            "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt\"></td>",
-                        );
-                    }
-                }
-                out.push_str("</tr>");
+            } else {
+                emit_plain_schedule_table(
+                    &mut out,
+                    sched,
+                    rows,
+                    None,
+                    "3pt 4pt",
+                    "8.6pt",
+                    chunk.is_last_chunk_of_schedule,
+                    slug,
+                );
             }
-
-            out.push_str("</tbody></table></div>");
+            out.push_str("</div>");
         }
 
         // Truncated text entries on this page
@@ -679,6 +627,283 @@ struct PlainPagePlan<'a> {
     schedule_chunks: Vec<ScheduleChunk<'a>>,
     truncated_entries: Vec<&'a TruncatedEntry>,
     truncated_is_continuation: bool,
+}
+
+// Width budget of a continuation page's content column: the 612 pt folio page
+// minus 28 pt of padding on each side.
+const CONTINUATION_CONTENT_WIDTH_PT: f64 = 556.0;
+const ROW_NUMBER_COLUMN_PT: f64 = 22.0;
+// An amount column of a wide continuation table fits "999,999,999.99" at the
+// 7.5 pt print floor (#576) with room to spare: in Arimo that string is about
+// 44 pt of figures (eleven digits at 0.556 em plus two commas and a period at
+// 0.278 em), plus cell padding and borders.
+const WIDE_AMOUNT_COLUMN_PT: f64 = 57.0;
+// The wide table prints at the 7.5 pt floor for filled values (#576).
+const WIDE_TABLE_FONT_PT: f64 = 7.5;
+// A measured text column is its content width plus this much for the cell's
+// padding and borders.
+const WIDE_CELL_PADDING_PT: f64 = 4.75;
+
+/// The width of one character in Arimo, in em. Arimo is metrically compatible
+/// with Arial: digits and most lowercase letters are 0.556 em, capitals run
+/// from 0.278 (I) to 0.944 (W), punctuation is narrow. Anything outside this
+/// table measures as half an em, close enough for column sizing — the
+/// declared widths are rounded up afterwards.
+fn arimo_em_width(c: char) -> f64 {
+    match c {
+        '0'..='9' => 0.556,
+        'a' | 'b' | 'd' | 'e' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' => 0.556,
+        'c' | 'k' | 's' | 'v' | 'x' | 'y' | 'z' => 0.5,
+        'f' | 't' | '.' | ',' | ' ' | '!' | ':' | ';' => 0.278,
+        'i' | 'j' | 'l' | '\'' | '|' => 0.222,
+        'r' => 0.333,
+        'm' => 0.833,
+        'w' => 0.722,
+        '(' | ')' | '[' | ']' | '{' | '}' => 0.333,
+        '-' | '_' => 0.333,
+        '/' | '\\' => 0.278,
+        'A' | 'B' | 'E' | 'K' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'C' | 'D' | 'H' | 'N' | 'R' | 'U' => 0.722,
+        'F' | 'T' | 'Z' => 0.611,
+        'G' | 'O' | 'Q' => 0.778,
+        'I' => 0.278,
+        'J' => 0.5,
+        'L' => 0.556,
+        'M' => 0.833,
+        'P' => 0.667,
+        'W' => 0.944,
+        '#' | '%' | '@' | '&' | '*' | '+' | '=' | '<' | '>' | '?' | '$' | '"' | '^' | '~' | '`'
+        | '\u{00a0}' => 0.556,
+        _ => 0.5,
+    }
+}
+
+/// The width of `text` in Arimo at `font_size` points, summed over the
+/// per-character advances.
+fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
+    text.chars().map(arimo_em_width).sum::<f64>() * font_size
+}
+
+fn round_up_tenth(width: f64) -> f64 {
+    (width * 10.0).ceil() / 10.0
+}
+
+/// Column widths of a wide table. Amount columns are fixed at the width that
+/// fits "999,999,999.99"; each text column is as wide as its widest value
+/// across the schedule's rows — words of the header label included, since a
+/// value or token narrower than the column breaks mid-token at this size —
+/// measured with the Arimo advances at the 7.5 pt floor plus the cell padding.
+/// What is left of the content width goes to the free-text columns (Place of
+/// Removal and the Description columns), whose values vary most. Every
+/// declared width is a multiple of 0.1 pt rounded up, and they sum to at most
+/// the 534 pt the row-number column leaves of the 556 pt content width.
+fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
+    let mut widths: Vec<f64> = sched
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| {
+            if column.is_amount {
+                return WIDE_AMOUNT_COLUMN_PT;
+            }
+            let mut widest = 0.0f64;
+            for word in column.heading.split_whitespace() {
+                widest = widest.max(arimo_width_pt(word, WIDE_TABLE_FONT_PT));
+            }
+            for row in &sched.rows {
+                if let Some(value) = row.values.get(index) {
+                    widest = widest.max(arimo_width_pt(value, WIDE_TABLE_FONT_PT));
+                }
+            }
+            widest + WIDE_CELL_PADDING_PT
+        })
+        .collect();
+    for width in widths.iter_mut() {
+        *width = round_up_tenth(*width);
+    }
+    let budget = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
+    let total: f64 = widths.iter().sum();
+    if total > budget {
+        // The schedule's own values are wider than the page even at the 7.5 pt
+        // floor, which no form in the corpus reaches: amount columns cannot
+        // wrap, so the text columns give up the excess proportionally and
+        // their values wrap at word boundaries instead.
+        let excess = total - budget;
+        let text_total: f64 = widths
+            .iter()
+            .zip(&sched.columns)
+            .filter(|(_, column)| !column.is_amount)
+            .map(|(width, _)| width)
+            .sum();
+        if text_total > excess {
+            let scale = (text_total - excess) / text_total;
+            for (width, column) in widths.iter_mut().zip(&sched.columns) {
+                if !column.is_amount {
+                    *width = round_up_tenth(*width * scale);
+                }
+            }
+        }
+        trim_widths_to_budget(&mut widths, sched, budget);
+        return widths;
+    }
+    let leftover = budget - total;
+    let targets: Vec<usize> = sched
+        .columns
+        .iter()
+        .enumerate()
+        .filter(|(_, column)| {
+            let heading = column.heading.to_lowercase();
+            heading.contains("place of removal") || heading.contains("description")
+        })
+        .map(|(index, _)| index)
+        .collect();
+    if !targets.is_empty() {
+        // Rounded down, so the rounded-up declared widths never pass 556 pt.
+        let share = (leftover / targets.len() as f64 * 10.0).floor() / 10.0;
+        if share > 0.0 {
+            for index in targets {
+                widths[index] += share;
+            }
+        }
+    }
+    trim_widths_to_budget(&mut widths, sched, budget);
+    widths
+}
+
+/// Keep the declared widths inside the content budget against float rounding:
+/// trim the widest text column a tenth at a time until they fit.
+fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
+    for _ in 0..1000 {
+        let total: f64 = widths.iter().sum();
+        if total <= budget + 1e-9 {
+            return;
+        }
+        let Some((widest, _)) = widths
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !sched.columns[*index].is_amount)
+            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        else {
+            return;
+        };
+        if widths[widest] <= 1.0 {
+            return;
+        }
+        widths[widest] -= 0.1;
+    }
+}
+
+fn fmt_pt(width: f64) -> String {
+    let rounded = (width * 10.0).round() / 10.0;
+    if rounded == rounded.floor() {
+        format!("{}pt", rounded as i64)
+    } else {
+        format!("{rounded:.1}pt")
+    }
+}
+
+/// Emit one plain continuation table for `sched`. `widths` gives each
+/// column's explicit width in points (wide tables); `None` keeps the roomier
+/// automatic layout of narrower tables.
+#[allow(clippy::too_many_arguments)]
+fn emit_plain_schedule_table(
+    out: &mut String,
+    sched: &OverflowSchedule,
+    rows: &[OverflowRow],
+    widths: Option<&[f64]>,
+    cell_padding: &str,
+    font_size: &str,
+    is_last_chunk_of_schedule: bool,
+    slug: &str,
+) {
+    let (table_layout, table_width) = match widths {
+        Some(widths) => {
+            let total: f64 = ROW_NUMBER_COLUMN_PT + widths.iter().sum::<f64>();
+            ("fixed", format!("width:{}", fmt_pt(total)))
+        }
+        None => ("auto", "width:100%".to_string()),
+    };
+    out.push_str(&format!(
+        "<table style=\"{table_width};border-collapse:collapse;table-layout:{table_layout};font-size:{font_size}\"><thead><tr>",
+    ));
+    out.push_str(&format!(
+        "<th style=\"width:{};border:0.75pt solid #000;background:#f2f2f2;padding:{cell_padding};text-align:center;font-weight:700;vertical-align:bottom\">#</th>",
+        fmt_pt(ROW_NUMBER_COLUMN_PT),
+    ));
+    for (position, col) in sched.columns.iter().enumerate() {
+        let align = if col.is_amount { "right" } else { "left" };
+        let width_attr = widths
+            .map(|widths| format!("width:{};", fmt_pt(widths[position])))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "<th style=\"{width_attr}border:0.75pt solid #000;background:#f2f2f2;padding:{cell_padding};text-align:{align};font-weight:700;vertical-align:bottom;overflow-wrap:break-word\">{}</th>",
+            escape_html(&col.heading),
+        ));
+    }
+    out.push_str("</tr></thead><tbody>");
+    let amount_cell_style = format!(
+        "border:0.75pt solid #000;padding:{cell_padding};text-align:right;vertical-align:top;white-space:nowrap;font-variant-numeric:tabular-nums"
+    );
+    let text_cell_style = format!(
+        "border:0.75pt solid #000;padding:{cell_padding};text-align:left;vertical-align:top;overflow-wrap:break-word"
+    );
+
+    for row in rows {
+        out.push_str("<tr>");
+        out.push_str(&format!(
+            "<td style=\"border:0.75pt solid #000;padding:{cell_padding};text-align:center;vertical-align:top;color:#333\">{}</td>",
+            row.row_number,
+        ));
+        for (index, col) in sched.columns.iter().enumerate() {
+            let val = row.values.get(index).cloned().unwrap_or_default();
+            let display = if col.is_amount {
+                parse_amount(&val)
+                    .map(|amount| format_amount(amount, slug))
+                    .unwrap_or(val)
+            } else {
+                val
+            };
+            let style = if col.is_amount {
+                &amount_cell_style
+            } else {
+                &text_cell_style
+            };
+            out.push_str(&format!(
+                "<td style=\"{style}\">{}</td>",
+                escape_html(&display),
+            ));
+        }
+        out.push_str("</tr>");
+    }
+
+    if is_last_chunk_of_schedule
+        && sched.has_total
+        && sched.columns.iter().any(|c| c.subtotal.is_some())
+    {
+        out.push_str("<tr style=\"background:#f7f7f7;font-weight:700\">");
+        out.push_str(
+            "<td style=\"border:0.75pt solid #000;padding:3.5pt 3pt;text-align:center\"></td>",
+        );
+        let mut labeled = false;
+        for col in &sched.columns {
+            if let Some(sub) = &col.subtotal {
+                out.push_str(&format!(
+                    "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums\">{}</td>",
+                    escape_html(sub),
+                ));
+            } else if !labeled {
+                labeled = true;
+                out.push_str(
+                    "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:left\">Subtotal (additional rows)</td>",
+                );
+            } else {
+                out.push_str("<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt\"></td>");
+            }
+        }
+        out.push_str("</tr>");
+    }
+
+    out.push_str("</tbody></table>");
 }
 
 fn paginate_plain_pages<'a>(
@@ -1076,7 +1301,7 @@ struct RawJoin {
     is_money_section: bool,
 }
 
-fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
+pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
     let mut raw_joins = Vec::new();
     for (section, is_money) in [
         ("joins", false),
@@ -1393,21 +1618,21 @@ fn extract_schedule_row_and_after(s: &str) -> Option<(String, usize, &str)> {
     Some((sched, row_num, rest))
 }
 
-struct PopupColDef {
+pub(crate) struct PopupColDef {
     /// Key template with `{n}` replaced by the 1-based popup row index.
-    key_template: &'static str,
-    heading: &'static str,
-    is_amount: bool,
+    pub(crate) key_template: &'static str,
+    pub(crate) heading: &'static str,
+    pub(crate) is_amount: bool,
 }
 
-struct PopupScheduleDef {
-    slug: &'static str,
-    heading: &'static str,
-    printed_capacity: usize,
+pub(crate) struct PopupScheduleDef {
+    pub(crate) slug: &'static str,
+    pub(crate) heading: &'static str,
+    pub(crate) printed_capacity: usize,
     /// Continuing row number for popup index `n = 1` is `row_num_base + n`.
-    row_num_base: usize,
-    has_total: bool,
-    columns: &'static [PopupColDef],
+    pub(crate) row_num_base: usize,
+    pub(crate) has_total: bool,
+    pub(crate) columns: &'static [PopupColDef],
 }
 
 /// Complete registry of forms in `crates/bir-core/src/forms/` whose overflow
@@ -1422,7 +1647,7 @@ struct PopupScheduleDef {
 /// - `1707-2021` (`form_1707.rs`): Schedule 2 (`txtPg2Pt4S2_{k}Col1..4`) &
 ///   Schedule 3 (`txtPg2Pt4S3_{k}Col1..2`)
 /// - `1707a-2021` (`form_1707a.rs`): Schedule 1 (`txtS1C*_{k}`) & Schedule 2 (`txtS2C*_{k}`)
-const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
+pub(crate) const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
     // 1601C Schedule I: the printed sheet has rows 0-2; the official
     // `addSchedule` runtime handler appends rows under the same zero-based stems.
     PopupScheduleDef {
@@ -3661,6 +3886,51 @@ mod tests {
         false
     }
 
+    #[test]
+    fn wide_plain_continuation_rule_reaches_only_2200m_schedule_1() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../html-frozen"));
+        let mut slugs: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().join("writer-cells.json").exists())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        slugs.sort();
+
+        let mut plain_wide = Vec::new();
+        let mut band_wide = Vec::new();
+        for slug in slugs {
+            let parsed: Value =
+                serde_json::from_str(frozen_html::writer_cells_json(&slug).unwrap()).unwrap();
+            for spec in discover_schedules(&parsed) {
+                if spec.columns.len() < 10 {
+                    continue;
+                }
+                let col = &spec.columns[0];
+                let key = format!("{}{}", col.stem, col.end_idx + 1);
+                let fields = BTreeMap::from([(key, "PROOF ROW".to_string())]);
+                let doc = frozen_html::filled_document_with_report(&slug, &fields, None)
+                    .unwrap_or_else(|err| panic!("{slug}: fill failed: {err}"));
+                let item = format!("{slug} / {} ({} columns)", spec.heading, spec.columns.len());
+                if doc.html.contains("class=\"page page-continuation\"") {
+                    plain_wide.push(item);
+                } else if doc.html.contains("page-continuation-band") {
+                    band_wide.push(item);
+                }
+            }
+        }
+
+        assert_eq!(
+            plain_wide,
+            vec!["2200m-2018 / Schedule 1 (13 columns)".to_string()]
+        );
+        assert_eq!(
+            band_wide,
+            vec!["2200c-2018 / Schedule 1 (10 columns)".to_string()],
+            "2200C is as wide, but its official-grid band continuation does not use the plain-table rule"
+        );
+    }
+
     /// Safety net across all 43 forms: for every form, fills every repeatable
     /// schedule with more rows than print (`printed_capacity + 3`) and asserts
     /// that every filled row's values appear somewhere in the printed document
@@ -3857,10 +4127,32 @@ mod tests {
         );
         let html = continuation_pages_html("2200m-2018", &fields, &report, "612pt", "936pt");
         assert!(
-            html.contains("table-layout:fixed;font-size:6.8pt"),
+            html.contains("table-layout:fixed;font-size:7.5pt"),
             "the wide table must use the compact fixed layout that keeps it inside the paper: {html}"
         );
         assert!(html.contains("OTHER MINERAL ROW 11"));
+
+        // Thirteen columns at even spacing gave about 41 pt each and adjacent
+        // amounts printed over each other. Amount columns are now sized for
+        // "999,999,999.99" at the 7.5 pt floor and the text columns measure
+        // their widest value, all inside the 556 pt content width.
+        assert!(
+            html.contains("width:57pt"),
+            "amount columns must be wide enough for 999,999,999.99 at 7.5pt: {html}"
+        );
+        for piece in html.split("<table style=\"width:").skip(1) {
+            let Some(width) = piece
+                .split("pt")
+                .next()
+                .and_then(|number| number.parse::<f64>().ok())
+            else {
+                continue;
+            };
+            assert!(
+                width <= 556.0,
+                "no continuation table may be wider than the 556pt content column, got {width}pt"
+            );
+        }
     }
 
     #[test]

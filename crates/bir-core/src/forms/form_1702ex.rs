@@ -207,7 +207,7 @@ pub const FORM_1702EX_ORDINARY_ITEMS: [(&str, &str); 19] = [
     ("txtPg3Pt6S1I17cSecurityServices", "17C — Security services"),
 ];
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1702ExDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -349,6 +349,18 @@ pub struct Form1702ExDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1702ExDraft,
+    tin,
+    registered_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business;
+    id,
+    taxable_year
+);
 
 /// `toFixed(0)`.
 fn fixed0(value: f64) -> f64 {

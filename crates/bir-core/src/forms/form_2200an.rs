@@ -229,7 +229,7 @@ fn last_day_of_month(year: u16, month: u8) -> u8 {
         .unwrap_or(28)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2200ANDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -343,6 +343,17 @@ pub struct Form2200ANDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2200ANDraft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email;
+    id,
+    month
+);
 
 impl Form2200ANDraft {
     pub const FORM_CODE: &'static str = "2200AN";

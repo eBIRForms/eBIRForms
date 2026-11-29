@@ -53,11 +53,12 @@ impl Drop for InboxOAuthTokens {
 }
 
 /// Result of writing a new Google OAuth grant for an inbox.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct InboxOAuthPersistResult {
     pub email: String,
     pub updated_tins: Vec<String>,
 }
+impl_pii_format!(InboxOAuthPersistResult, email, updated_tins);
 
 impl Database {
     /// Load the shared Google OAuth grant for this inbox, if any.

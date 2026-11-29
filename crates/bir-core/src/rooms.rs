@@ -355,7 +355,7 @@ impl From<std::io::Error> for DeviceStoreError {
 }
 
 /// One row of `rooms`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RoomRecord {
     pub room_id: RoomId,
     /// The normalised server origin ([`room_origin`]).
@@ -366,6 +366,7 @@ pub struct RoomRecord {
     /// The room is the claimed legacy file (A2).
     pub from_legacy: bool,
 }
+impl_pii_format!(RoomRecord, user_id, email);
 
 /// `device.db`: plain SQLite, device-wide, `journal_mode = WAL` and `synchronous = FULL` (its rows are markers
 /// and lock counts, which must survive a power loss). No exclusive owner lock: the app and `bir-headless` both
