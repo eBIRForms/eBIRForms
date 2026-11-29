@@ -1647,7 +1647,7 @@ pub mod previous_payment {
 
     /// Whether this write moved the return out of Amended Yes.
     pub fn moved_amended_yes_to_no(before: &Value, after: &Value) -> bool {
-        before["is_amended"] == true && after["is_amended"] != true
+        before["is_amended"] == true && after["is_amended"] == false
     }
 
     pub fn relock(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>) {
@@ -3076,6 +3076,20 @@ pub mod pending_notices {
             );
             assert_eq!(writes.len(), 1);
             assert!(writes[0].0.starts_with("notice_pending:2551q_item16:7"));
+        }
+
+        #[test]
+        fn a_dropped_amended_answer_is_not_the_no_click() {
+            use crate::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no;
+
+            assert!(!moved_amended_yes_to_no(
+                &serde_json::json!({"is_amended": true}),
+                &serde_json::json!({"is_amended": null}),
+            ));
+            assert!(moved_amended_yes_to_no(
+                &serde_json::json!({"is_amended": true}),
+                &serde_json::json!({"is_amended": false}),
+            ));
         }
 
         #[test]

@@ -1755,7 +1755,9 @@ fn write_bound_box(
             typed.set_any_tax_withheld(false);
         }
         if before_tax_relief != json!(typed.tax_relief) {
-            typed.set_tax_relief(typed.tax_relief);
+            let relief = typed.tax_relief;
+            typed.tax_relief = serde_json::from_value(before_tax_relief).unwrap_or(None);
+            typed.set_tax_relief(relief);
         }
         *draft = serde_json::to_value(typed)
             .map_err(|error| format!("`{key}` left the 1601FQ draft unwritable: {error}"))?;
@@ -2717,6 +2719,61 @@ pub fn card_boxes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_1601fq_item_13_yes_fill_opens_schedule_1_at_na() {
+        let kind = AgentFormKind::Queueable(QueueableKind::Form1601FQ);
+        let profile: crate::profile::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "id": null,
+            "full_name": "Example Store",
+            "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+            "rdo_code": "040",
+            "line_of_business": "Retail",
+            "registered_address": "1 Example Street",
+            "zip_code": "1600",
+            "phone": "0280000000",
+            "email": "store@example.test",
+            "default_form_type": "1601FQv2018"
+        }))
+        .unwrap();
+        let mut draft = serde_json::to_value(
+            crate::forms::form_1601fq::Form1601FqDraft::new_from_profile(&profile, 2026, 1),
+        )
+        .unwrap();
+        // The pinned definition leaves Item 13 unmapped because the page's
+        // typed write path owns it. Give the hook the same shape of binding it
+        // must handle so the write path itself is exercised.
+        let mut def = kind.definition().clone();
+        def.bindings.insert(
+            "frm1601FQ:SpecialTax_1".to_string(),
+            BoundBox {
+                binding: Binding::Choice {
+                    options: vec![ChoiceOption {
+                        value: "true".to_string(),
+                        set: [("/tax_relief".to_string(), json!("special_rate"))]
+                            .into_iter()
+                            .collect(),
+                    }],
+                },
+                lock: None,
+            },
+        );
+        write_bound_box(
+            kind,
+            &def,
+            &mut draft,
+            "frm1601FQ:SpecialTax_1",
+            &Value::from(true),
+        )
+        .unwrap();
+        let rows = draft["schedule1"].as_array().expect("Schedule 1 opens");
+        assert_eq!(rows.len(), 5, "{rows:?}");
+        assert!(
+            rows.iter()
+                .all(|row| row["atc_code"].as_str() == Some("NA")),
+            "every opened row starts at NA: {rows:?}"
+        );
+    }
 
     #[test]
     fn the_user_answers_an_election_the_assistant_may_not() {

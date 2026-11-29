@@ -263,6 +263,28 @@ test("1601FQ item 4 No uses the official warning; Cancel restores Yes and nothin
   s.dispose();
 });
 
+test("1601FQ item 4 Cancel from unanswered ticks Yes, as the official page does", async () => {
+  createDemoTaxpayer();
+  const t: FormTarget = { tin: DEMO.tin, formCode: "1601FQ", year: 2025, period: 4, mode: "return" };
+  const host = await bir.screen_form_open(t.tin, t.formCode, t.year, t.period);
+  const yes = bir.screen_form_fill(t.formCode, host.draft, { "frm1601FQ:TaxWithheld_1": "true", "frm1601FQ:CatAgent_P": "true" });
+  const typed = bir.screen_form_fill(t.formCode, yes.draft, { "frm1601FQ:txtAtcCode1": "catalog:0", "frm1601FQ:txtTaxBase1": "1000" });
+  bir.screen_form_save(t.formCode, { ...(typed.draft as object), any_tax_withheld: null });
+
+  const s = await opened(t);
+  expect(s.valueOf("frm1601FQ:TaxWithheld_1")).toBe("false");
+  expect(s.valueOf("frm1601FQ:TaxWithheld_2")).toBe("false");
+  s.choose({ "frm1601FQ:TaxWithheld_2": "true", "frm1601FQ:TaxWithheld_1": "false" });
+  expect(s.overlay()?.kind).toBe("removal");
+  s.cancelRemoval();
+  await s.idle();
+  expect(s.valueOf("frm1601FQ:TaxWithheld_1")).toBe("true");
+  expect(s.valueOf("frm1601FQ:TaxWithheld_2")).toBe("false");
+  expect(s.valueOf("frm1601FQ:txtAtcCode1")).toBe("WI226");
+  expect(s.valueOf("frm1601FQ:txtTaxBase1")).toBe("1,000.00");
+  s.dispose();
+});
+
 test("a Form library sample is not autosaved until its period is set; Save as return asks for the period", async () => {
   const s = await opened({ tin: DEMO.tin, formCode: "2551Q", year: 0, period: 0, mode: "sample" });
   expect(s.header().sample).toBe(true);

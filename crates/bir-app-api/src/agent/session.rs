@@ -4638,6 +4638,44 @@ mod tests {
     }
 
     #[test]
+    fn form_fill_ask_cannot_drop_required_amended_or_zero_previous_payment() {
+        let mut session = session();
+        session.commands = UiQueue::discarding();
+        save_scratch(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "0619E", "year": 2026, "period": 1, "tin": TIN}),
+        )
+        .unwrap();
+        let opened = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm0619E:optAmend:Y": "true", "frm0619E:txtTax15": "42"}}),
+        )
+        .unwrap();
+        assert!(opened.get("refused").is_none(), "{opened}");
+        let dropped = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {}, "ask": ["frm0619E:optAmend"]}),
+        )
+        .unwrap();
+        assert!(
+            dropped["refused"]["frm0619E:optAmend"]
+                .as_str()
+                .unwrap_or("")
+                .contains("cannot be left unanswered"),
+            "{dropped}"
+        );
+        assert_eq!(
+            session.open.as_ref().unwrap().draft["item_15_amount_remitted_previously"],
+            json!(42.0),
+            "a dropped answer is not the official No click"
+        );
+    }
+
+    #[test]
     fn form_fill_already_no_previous_payment_no_click_zeroes_the_dormant_amount() {
         for spec in bir_core::forms::agent::draft_locks::previous_payment::SPECS {
             let code = spec.form_code;

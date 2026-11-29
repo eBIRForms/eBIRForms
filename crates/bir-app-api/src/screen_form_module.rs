@@ -3206,7 +3206,14 @@ fn evaluate_here(
 ) -> Result<(Value, Value, FilingStatus), String> {
     let status = agent::identity(kind, draft)?.status;
     let mut errors = if status == FilingStatus::Draft {
-        agent::validate(kind, draft)?
+        let errors = agent::validate(kind, draft)?;
+        if kind.form_code() == "2550M" {
+            bir_core::forms::agent::draft_locks::previous_payment::clear_on_no_radio(
+                kind, draft, true,
+            );
+            agent::compute(kind, draft)?;
+        }
+        errors
     } else {
         agent::validate(kind, &mut draft.clone())?
     };
@@ -5562,11 +5569,12 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         // A removal question that already names this exact clearing is the
         // one announcement. It is still marked as reported below, so no
         // pending copy appears later; only the duplicate inline note is
-        // suppressed. Judge the state transition rather than one key shape.
-        let removal_already_says_it = removes.is_some()
-            && bir_core::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no(
-                &before, &draft,
-            );
+        // suppressed. Judge what the held question says: one batch can close
+        // Amended while its removal question is about an unrelated row.
+        let removal_already_says_it = removes
+            .as_ref()
+            .and_then(|removal| removal["message"].as_str())
+            .is_some_and(|message| message.contains("Changing Amended Return to No clears item"));
         if was.abs() >= 0.005
             && now.abs() < 0.005
             && !removal_already_says_it
@@ -12725,6 +12733,137 @@ mod tests {
                 .map(String::from)
             )
         );
+    }
+
+    #[test]
+    fn a_2000_other_party_removal_asks_once_without_a_duplicate_notice() {
+        setup();
+        let opened = open("2000", 1);
+        let party = fill(
+            "2000",
+            &opened["draft"],
+            json!({"frm2000:optParty_1": "true"}),
+        );
+        let typed = fill(
+            "2000",
+            &party["draft"],
+            json!({"frm2000:txtOtherName": "Creditor Corp", "frm2000:txtOtherTIN": "987654321"}),
+        );
+        let closed = fill(
+            "2000",
+            &typed["draft"],
+            json!({"frm2000:optParty_3": "true", "frm2000:optParty_1": "false"}),
+        );
+        assert_eq!(
+            closed["removes"]["message"],
+            "Changing item 10 clears items 11 and 12 (the other party's name and TIN). Continue?"
+        );
+        for key in ["frm2000:txtOtherName", "frm2000:txtOtherTIN"] {
+            assert_eq!(
+                closed["relock_notes"][key],
+                "The other-party details need Item 11 Creditor or Debtor.",
+                "only the gate's lock note remains for {key}: {}",
+                closed["relock_notes"]
+            );
+        }
+    }
+
+    #[test]
+    fn an_unrelated_row_removal_does_not_hide_the_previous_payment_clearance() {
+        setup();
+        let opened = open("1600PT", 1);
+        let amended = fill(
+            "1600PT",
+            &opened["draft"],
+            json!({"frm1600PT:rdoPg1I2AmendedYes": "true", "frm1600PT:txtPg1P2I19TaxRemittedInRtrn": "42"}),
+        );
+        let typed = fill(
+            "1600PT",
+            &amended["draft"],
+            json!({
+                "frm1600PT:rdoPg1I3TaxWithheldYes": "true",
+                "frm1600PT:rdoPg1I10CategoryofWthholdAgentPriv": "true",
+                "frm1600PT:txtAtcCd1": "catalog:4",
+                "frm1600PT:txtPg1P2TaxBase1": "1000",
+            }),
+        );
+        assert_eq!(typed["rejected"], json!({}), "{typed}");
+        let closed = fill(
+            "1600PT",
+            &typed["draft"],
+            json!({
+                "frm1600PT:rdoPg1I2AmendedNo": "true",
+                "frm1600PT:rdoPg1I2AmendedYes": "false",
+                "frm1600PT:txtAtcCd1": "",
+            }),
+        );
+        assert!(
+            closed["removes"]["message"]
+                .as_str()
+                .unwrap_or("")
+                .contains("Clearing this ATC"),
+            "the row removal is unrelated to item 19: {closed}"
+        );
+        assert_eq!(
+            closed["relock_notes"]["frm1600PT:txtPg1P2I19TaxRemittedInRtrn"],
+            "Item 19 was cleared: it applies only to an amended return."
+        );
+    }
+
+    #[test]
+    fn a_1601fq_batch_closing_items_4_and_13_asks_for_both_clearances() {
+        setup();
+        let opened = open("1601FQ", 3);
+        let yes = fill(
+            "1601FQ",
+            &opened["draft"],
+            json!({
+                "frm1601FQ:TaxWithheld_1": "true",
+                "frm1601FQ:TaxWithheld_2": "false",
+                "frm1601FQ:SpecialTax_1": "true",
+                "frm1601FQ:SpecialTax_2": "false",
+            }),
+        );
+        let typed = fill(
+            "1601FQ",
+            &yes["draft"],
+            json!({
+                "frm1601FQ:txtAtcCode1": "catalog:0",
+                "frm1601FQ:txtTaxBase1": "1000",
+                "drpATCCode0": "WI330",
+                "txtAmtIncomePay0": "1000",
+            }),
+        );
+        let both_no = fill(
+            "1601FQ",
+            &typed["draft"],
+            json!({
+                "frm1601FQ:TaxWithheld_2": "true",
+                "frm1601FQ:TaxWithheld_1": "false",
+                "frm1601FQ:SpecialTax_2": "true",
+                "frm1601FQ:SpecialTax_1": "false",
+            }),
+        );
+        let message = both_no["removes"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("clear the entries in Part II and Schedule II"),
+            "{message}"
+        );
+        assert!(
+            message.contains("clear all values in Schedule 1"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn a_2550m_validate_edit_applies_the_amended_gate_to_item_23d() {
+        setup();
+        let opened = open("2550M", 2);
+        let mut dormant = opened["draft"].clone();
+        dormant["is_amended"] = json!(false);
+        dormant["vat_paid_previous"] = json!(42.0);
+        let checked = validated("2550M", &dormant);
+        assert_eq!(checked["draft"]["vat_paid_previous"].as_f64(), Some(0.0));
     }
 
     /// R3, preview: Item 13 is answered on the page. 1601FQ: Yes opens

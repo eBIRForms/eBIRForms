@@ -139,7 +139,7 @@ fn amended_return_previous_payment_gates_shut_refuse_clear_and_stay_clear() {
 }
 
 #[test]
-fn amended_return_previous_payment_legacy_dormant_amounts_clear_on_open() {
+fn amended_return_previous_payment_legacy_dormant_amounts_follow_the_load_path() {
     setup();
     for spec in &previous_payment::SPECS {
         let code = spec.form_code;
@@ -149,7 +149,7 @@ fn amended_return_previous_payment_legacy_dormant_amounts_clear_on_open() {
         let id = stored_id(&saved);
 
         // Make the stored row a pre-fix dormant draft: unamended, yet holding
-        // the previous-payment amount. Opening recomputes and clears it.
+        // the previous-payment amount. Opening applies that form's load path.
         let mut legacy: Value = serde_json::from_str(&raw_row(id).1).unwrap();
         legacy["is_amended"] = json!(false);
         legacy[spec.path] = json!(42.0);

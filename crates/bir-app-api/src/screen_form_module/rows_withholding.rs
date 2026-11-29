@@ -655,11 +655,18 @@ fn sections_removed(
     edits: &Map<String, Value>,
 ) -> Option<Value> {
     let code = kind.form_code();
+    let item4_no = code == "1601FQ"
+        && before["any_tax_withheld"] != false
+        && after["any_tax_withheld"] == false;
+    let item13_no =
+        code == "1601FQ" && !before["tax_relief"].is_null() && after["tax_relief"].is_null();
     let state_trigger = (code == "1601FQ" && !edits.is_empty())
         .then(|| {
-            if before["any_tax_withheld"] != false && after["any_tax_withheld"] == false {
+            if item4_no && item13_no {
+                Some("Changing items 4 and 13 to No")
+            } else if item4_no {
                 Some("Changing item 4 to No")
-            } else if !before["tax_relief"].is_null() && after["tax_relief"].is_null() {
+            } else if item13_no {
                 Some("Changing item 13 to No")
             } else {
                 None
@@ -708,6 +715,13 @@ fn sections_removed(
     let total: usize = sections.iter().map(|(n, _)| n).sum();
     if total == 0 {
         return None;
+    }
+    if trigger == "Changing items 4 and 13 to No" && code == "1601FQ" {
+        return Some(json!({
+            "message": "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II. Warning: pressing OK will clear all values in Schedule 1.",
+            "done": "Cleared the entries in Part II, Schedule II and Schedule 1",
+            "rows": total,
+        }));
     }
     if trigger == "Changing item 4 to No" && code == "1601FQ" {
         return Some(json!({

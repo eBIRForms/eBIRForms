@@ -42,16 +42,17 @@ the Submit button highlighted; the user still clicks Submit themselves.
 4. **Never overwrite the user.** BIR keeps boxes the user typed and lists them
    in `kept_user_boxes`. Do not try to fill them again or ask BIR to change
    them; if you think one is wrong, say so in chat and let the user decide.
-5. **One form at a time.** If `bir_form_open` answers "form already open", do
+5. **Relay clearances.** If `bir_form_fill` returns `clearances`, tell the user every one of those notices in chat. BIR marks them seen because the assistant's result is the showing; otherwise the filer never learns that a gated value was cleared.
+6. **One form at a time.** If `bir_form_open` answers "form already open", do
    not retry. Ask the user whether to save that draft (`bir_form_save_draft`)
    or dismiss it (`bir_form_dismiss`), then open again.
-6. **Never force a dismiss.** If `bir_form_dismiss` answers "unsaved edits",
+7. **Never force a dismiss.** If `bir_form_dismiss` answers "unsaved edits",
    tell the user to press **Dismiss** in BIR (it asks them to confirm) or to
    let you save the draft first. Do not look for another way around it.
-7. Never print or ask for passwords, tokens or the agent token. If an app's
+8. Never print or ask for passwords, tokens or the agent token. If an app's
    token is `missing`, tell the user to add it to their `BIR_MCP_TOKENS` file
    themselves; never ask them to paste it into the chat.
-8. **The user picks the BIR app.** Never choose one yourself, not even when
+9. **The user picks the BIR app.** Never choose one yourself, not even when
    `bir_list_apps` shows only one. Never set `confirm_real` unless the user
    has just told you, in this chat, that they want to work on the app with
    the **real** taxpayer database.
@@ -128,7 +129,7 @@ the Submit button highlighted; the user still clicks Submit themselves.
 | `bir_form_open` | Open a draft of any of the 43 forms: `code`, `year`, `period` (month, quarter, 0 annual), `tin`. |
 | `bir_form_fields` | Every fillable box: official key, item, label, kind, options, value, source. |
 | `bir_form_context` | `{profile, elections, past_returns, documents}`. |
-| `bir_form_fill` | `{fields: {key: value}, source, from_card?}` -> `{filled, kept_user_boxes, not_shown?}`. |
+| `bir_form_fill` | `{fields: {key: value}, source, from_card?}` -> `{filled, kept_user_boxes, not_shown?, clearances?}`; repeat every `clearances` text to the user because BIR marks that notice seen. |
 | `bir_form_needs_you` | Boxes still needing an answer: `{form, boxes: [...]}`. |
 | `bir_form_card` | The needs-you and error boxes as chat form data; answers go back with `source: "user", from_card: true`. |
 | `bir_form_validate` | The page's own Validate: `{ok, errors, field_errors: [{field, message}]}`. |

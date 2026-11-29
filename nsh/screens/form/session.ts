@@ -2330,6 +2330,9 @@ export class FormSession {
     const held = s.removal;
     s.removal = null;
     s.overlay = null;
+    const fqCancelYes = held
+      && (held.draft as Record<string, unknown>)["any_tax_withheld"] == null
+      && held.edits["frm1601FQ:TaxWithheld_2"] === "true";
     if (held && Object.keys(held.typed).length) {
       const typed = held.typed;
       try {
@@ -2347,6 +2350,7 @@ export class FormSession {
         this.toast(errorText(e), "triangle-alert");
       }
     }
+    if (fqCancelYes) this.choose({ "frm1601FQ:TaxWithheld_1": "true", "frm1601FQ:TaxWithheld_2": "false" });
     this.publish();
   }
 
