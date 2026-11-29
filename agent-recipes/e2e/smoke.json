@@ -73,7 +73,8 @@
    "needs_host": "an app built with nsh-gpui-agent at hexuria/nsh-gpui-agent#11 (the software keyboard in the tree)",
    "may_scroll": {
     "phone": [
-     "s14"
+     "s1",
+     "s21"
     ]
    },
    "fallback": {
