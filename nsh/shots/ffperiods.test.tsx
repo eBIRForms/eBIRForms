@@ -133,10 +133,12 @@ for (const look of LOOKS) {
     } else {
       await rg.type(from, "06/01/2024");
       await rg.type(to, "01/15/2024");
-      // The inputs take no press: blur the To end through its calendar trigger (open, then shut).
+      // A desktop date writes once when left: Tab leaves the To end, then its calendar opens and shuts for the shot.
+      await rg.keyboard.press("tab");
+      await rg.waitFor("text:/end date is before the start date/", { timeout: 15_000 });
       const toCal = "id:fp-frm1702EX:txtPg1Pt1I17EffectivityTo-calendar";
       await rg.press(toCal);
-      await rg.waitFor("text:/end date is before the start date/", { timeout: 15_000 });
+      await rg.wait(300);
       await rg.press(toCal).catch(() => {});
       await rg.wait(300);
       await shoot(rg, `range-reversed-${look.name}`);

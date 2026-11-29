@@ -196,23 +196,27 @@ for (const size of SIZES) {
     expect(app.count("label:/Taxpayer TIN/")).toBeGreaterThan(0);
   });
 
-  test(`${size.name}: a date takes typed text in any old format and reports MM/DD/YYYY`, async () => {
+  test(`${size.name}: a date keeps typed text local and reports MM/DD/YYYY once when left`, async () => {
     const app = await gallery(size.options);
     expect(app.value("id:fp-date")).toBe("December 10, 2020");
     await app.clear("id:fp-date");
     await app.type("id:fp-date", "12012020");
-    expect(edit(app, "date")).toBe("12/01/2020");
+    expect(edit(app, "date")).toBe("");
     await app.type("id:fp-name", " ");
+    expect(edit(app, "date")).toBe("12/01/2020");
     expect(blurs(app, "date")).toBe(1);
     expect(app.value("id:fp-date")).toBe("December 1, 2020");
     await app.clear("id:fp-date");
     await app.type("id:fp-date", "Mar 5 2021");
+    expect(edit(app, "date")).toBe("12/01/2020");
+    await app.type("id:fp-name", " ");
     expect(edit(app, "date")).toBe("03/05/2021");
-    // Text that is no date is reported as typed; the page's own message line says what is wrong (the control prints no sentence).
+    // Text that is no date is reported as typed on the same leave; the page's own message line says what is wrong (the control prints no sentence).
     await app.clear("id:fp-date");
     await app.type("id:fp-date", "13/45");
-    expect(edit(app, "date")).toBe("13/45");
+    expect(edit(app, "date")).toBe("03/05/2021");
     await app.type("id:fp-name", " ");
+    expect(edit(app, "date")).toBe("13/45");
     expect(app.texts().some((t) => t.startsWith("Enter a valid date"))).toBe(false);
     // The calendar button is there for the pointer and the finger.
     expect(app.count("id:fp-date-calendar")).toBe(1);
