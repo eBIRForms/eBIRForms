@@ -33,4 +33,4 @@ click fp-nav-0 --screenshot
 click fp-check
 wait_until fp-pill-count --timeout-ms 1000 --absent
 click fp-queue --screenshot
-wait_until fp-send-line --timeout-ms 20000 --screenshot
+wait_until fp-status --name 'Dry run · read-only' --timeout-ms 20000 --screenshot
