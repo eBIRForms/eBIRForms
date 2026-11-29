@@ -1,0 +1,153 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-674-amount-caret-phone",
+  "fingerprint": "fnv1a64:510caff0e111d190",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1580,
+      "result": {
+        "scrolled": 1
+      },
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s1a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 971
+    },
+    {
+      "id": "s1b",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1495
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 531,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/005-s4.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1435,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/006-s5.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 202,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/007-s6.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 592
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 559,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/009-s9.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1244,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/010-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 185,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/011-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 619
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 174,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/013-s13.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/005-s4.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/006-s5.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/007-s6.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/009-s9.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/010-s10.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/011-s11.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/674-iphone-before/05-amount-caret/013-s13.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 9615
+}
