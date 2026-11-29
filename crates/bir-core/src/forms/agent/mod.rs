@@ -103,7 +103,10 @@ impl AgentFormKind {
                 .iter()
                 .map(|(package, raw)| {
                     let def: AgentFormDef = serde_json::from_str(raw).unwrap_or_else(|error| {
-                        panic!("invalid data/agent-forms/{package}.json: {error}")
+                        panic!(
+                            "invalid data/agent-forms/{package}.json: {}",
+                            crate::logging::redact_secrets(&error.to_string())
+                        )
                     });
                     (*package, def)
                 })

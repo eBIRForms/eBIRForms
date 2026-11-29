@@ -1350,9 +1350,10 @@ fn apply_layout(form: &mut Value, layout: &Value) {
                 // silently missing table (its keys are claimed already).
                 let table = grid_table(entry, &grid_fields).unwrap_or_else(|error| {
                     panic!(
-                        "{}: schema-overrides.json layout grid {}: {error}",
+                        "{}: schema-overrides.json layout grid {}: {}",
                         form["c"].as_str().unwrap_or("?"),
-                        entry["l"]
+                        entry["l"],
+                        bir_core::logging::redact_secrets(&error.to_string())
                     )
                 });
                 items.push(table);
