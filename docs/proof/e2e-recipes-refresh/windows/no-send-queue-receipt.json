@@ -50,7 +50,7 @@
       "ok": true,
       "elapsed_ms": 261,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\008-s8.png",
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\008-s8.png",
         "ok": true
       }
     },
@@ -60,7 +60,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 595,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\009-s9.png",
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\009-s9.png",
         "ok": true
       }
     },
@@ -70,7 +70,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 1991,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\010-s10.png",
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\010-s10.png",
         "ok": true
       }
     },
@@ -98,7 +98,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 725,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\014-s14.png",
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\014-s14.png",
         "ok": true
       }
     },
@@ -108,7 +108,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 724,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\015-s15.png",
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\015-s15.png",
         "ok": true
       }
     },
@@ -152,7 +152,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 2829,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\022-s22.png",
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\022-s22.png",
         "ok": true
       }
     },
@@ -172,7 +172,7 @@
       "ok": true,
       "elapsed_ms": 232,
       "screenshot": {
-        "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\025-s25.png",
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\025-s25.png",
         "ok": true
       }
     },
@@ -184,31 +184,31 @@
   ],
   "screenshots": [
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\008-s8.png",
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\008-s8.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\009-s9.png",
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\009-s9.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\010-s10.png",
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\010-s10.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\014-s14.png",
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\014-s14.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\015-s15.png",
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\015-s15.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\022-s22.png",
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\022-s22.png",
       "ok": true
     },
     {
-      "path": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\025-s25.png",
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\025-s25.png",
       "ok": true
     }
   ],

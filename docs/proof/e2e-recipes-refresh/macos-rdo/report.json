@@ -2,7 +2,7 @@
  "suite": "rdo-row-press",
  "target": "macos",
  "started": "20261127-191744",
- "out": "/Users/devin/repos/e2e-recipes-refresh/macos-rdo507",
+ "out": "<home>/repos/e2e-recipes-refresh/macos-rdo507",
  "cli_version": "0.4.1",
  "app_commit": "ca657bea",
  "platform": "desktop",

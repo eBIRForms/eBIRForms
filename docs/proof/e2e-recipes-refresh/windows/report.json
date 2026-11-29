@@ -2,7 +2,7 @@
  "suite": "smoke",
  "target": "windows",
  "started": "20261129-210708",
- "out": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708",
+ "out": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708",
  "cli_version": "0.5.0",
  "app_commit": "40b737b4",
  "platform": "desktop",
@@ -113,8 +113,8 @@
    "error_code": "timeout",
    "line": "wait_until locked-screen --timeout-ms 10000 --screenshot",
    "known_gap": "Log out is refused on a fresh database: endSession requires an admin PIN (or TOTP) for an admin session, and the suite safety rules forbid typing into a PIN box, so no run of this suite can sign out",
-   "screenshot": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708\\12-sign-out\\failure.png",
-   "tree": "C:\\Users\\Administrator\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708\\12-sign-out\\failure-tree.json"
+   "screenshot": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708\\12-sign-out\\failure.png",
+   "tree": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-210708\\12-sign-out\\failure-tree.json"
   }
  ]
 }

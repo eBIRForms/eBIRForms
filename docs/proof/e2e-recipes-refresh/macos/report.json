@@ -2,7 +2,7 @@
  "suite": "smoke",
  "target": "macos",
  "started": "20261127-192040",
- "out": "/Users/devin/repos/e2e-recipes-refresh/macos-final507",
+ "out": "<home>/repos/e2e-recipes-refresh/macos-final507",
  "cli_version": "0.4.1",
  "app_commit": "d0025c42",
  "platform": "desktop",
@@ -113,8 +113,8 @@
    "error_code": "timeout",
    "line": "wait_until locked-screen --timeout-ms 10000 --screenshot",
    "known_gap": "issue #450: BIR_AUTH_BYPASS=1 leaves no lock screen after Log out",
-   "screenshot": "/Users/devin/repos/e2e-recipes-refresh/macos-final507/12-sign-out/failure.png",
-   "tree": "/Users/devin/repos/e2e-recipes-refresh/macos-final507/12-sign-out/failure-tree.json"
+   "screenshot": "<home>/repos/e2e-recipes-refresh/macos-final507/12-sign-out/failure.png",
+   "tree": "<home>/repos/e2e-recipes-refresh/macos-final507/12-sign-out/failure-tree.json"
   }
  ]
 }
