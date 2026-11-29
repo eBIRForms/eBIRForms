@@ -904,6 +904,12 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     };
     bx += inset[3];
     by += inset[0];
+    if let Some(top) = frame.style.get("top").map(|v| pt(v)) {
+        by += top;
+    }
+    if let Some(left) = frame.style.get("left").map(|v| pt(v)) {
+        bx += left;
+    }
     if !has_explicit_w {
         bw = (bw - inset[3] - inset[1]).max(0.0);
     }
@@ -1200,5 +1206,26 @@ mod tests {
             .expect("Item 19 overwide amount must be present in doc");
         assert_eq!(item19.align, 2, "overwide amount must be right-aligned");
         assert!(item19.w > 90.0, "overwide amount must span across both pesos and centavos: got {}", item19.w);
+
+        // Test Rule 6 multi-line specify strip (Line 1 in cell, Line 2 and Line 3 on strip)
+        draft.other_tax_credit = 500.0;
+        draft.other_tax_credit_description = "WORDONE WORDTWO WORDTHREE WORDFOUR WORDFIVE WORDSIX".into();
+        let map = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
+            .expect("filled document");
+        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            "2551q-2018", &html, true,
+        ));
+        let doc = parse(&html);
+        let page = &doc.sheets[0].pages[0];
+        let specify_runs: Vec<&Text> = page
+            .fields
+            .iter()
+            .filter(|f| f.text.contains("WORD"))
+            .collect();
+        assert!(specify_runs.len() >= 2, "Rule 6 specify must split across cell and strip: found {:?}", specify_runs.iter().map(|f| &f.text).collect::<Vec<_>>());
+        for i in 1..specify_runs.len() {
+            assert!(specify_runs[i].y > specify_runs[i - 1].y, "continuation lines must be placed below previous lines: {} vs {}", specify_runs[i].y, specify_runs[i - 1].y);
+        }
     }
 }
