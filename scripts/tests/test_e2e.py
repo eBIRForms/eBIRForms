@@ -869,6 +869,30 @@ class SuiteTests(unittest.TestCase):
             self.assertIn("press_within", str(raised.exception))
             run_entry.assert_not_called()
 
+    def test_live_feature_check_respects_only_and_plan_entry(self):
+        """`android-420 --only setup-start` never runs money-home, so its host-gated system steps are not preflighted."""
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            args = SimpleNamespace(
+                suite=str(ROOT / "agent-recipes" / "e2e" / "android-420.json"), target="android",
+                db=str(folder / "run.db"), out=str(folder / "out"), addr="127.0.0.1:1", no_launch=False,
+                keep_data=False, allow_send=False, only=["setup-start"], record=False, form_factor=None,
+                launch_timeout=1, reply_timeout_ms=None, cli="gpui-agent", just="just",
+            )
+            hello = {"ready": True, "platform": "mobile", "os": "android",
+                     "features": ["press", "scroll", "hover", "drag", "viewport"]}
+            result = {"name": "setup-start", "status": "pass", "ms": 1, "note": None, "file": None}
+            with mock.patch.object(E2E, "fresh_android"), \
+                    mock.patch.object(E2E, "launch", return_value=None), \
+                    mock.patch.object(E2E, "wait_for", side_effect=[hello, True]), \
+                    mock.patch.object(E2E, "app_database", return_value="test"), \
+                    mock.patch.object(E2E, "installed_cli_version", return_value="0.5.0"), \
+                    mock.patch.object(E2E, "git_head", return_value="test"), \
+                    mock.patch.object(E2E, "run_entry", return_value=result) as run_entry:
+                self.assertEqual(E2E.run(args), 0)
+            run_entry.assert_called_once()
+            self.assertEqual(run_entry.call_args[0][1]["name"], "setup-start")
+
     def test_android_420s_home_steps_are_gated_on_the_host_feature(self):
         """The real android-420 suite: a host without system.background (every pinned host today) skips the
         money-home recipe with a plain line instead of dying unsupported_op inside it."""

@@ -629,17 +629,21 @@ def fallback_variant(entry, form_factor):
     return fallback
 
 
-def check_suite(suite, feature_check="static"):
+def check_suite(suite, feature_check="static", indexed_entries=None):
     """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
 
     `feature_check` is the static pinned-plug target matrix by default, None when a run validates structure before
     launch, or a live context `{target, form_factor, features}` once the window's hello has answered.
+    `indexed_entries` limits validation to `(zero-based index, entry)` pairs; a live run uses it for the entries
+    plan_entry will actually run after --only.
     """
     problems = []
     base = suite["_dir"]
     params = dict(suite.get("params") or {})
     seen = set()
-    for index, entry in enumerate(suite["recipes"]):
+    if indexed_entries is None:
+        indexed_entries = enumerate(suite["recipes"])
+    for index, entry in indexed_entries:
         name = entry.get("name")
         where = f"recipe {index + 1} ({name or 'no name'})"
         if not name or name in seen:
@@ -1545,7 +1549,13 @@ def run(args):
                    "database": header["database"],
                    "allow_send": args.allow_send, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None}
-        problems = check_suite(suite, feature_check=context)
+        planned = []
+        for index, entry in enumerate(suite["recipes"]):
+            if args.only and entry["name"] not in args.only:
+                continue
+            if plan_entry(entry, suite, context)[2] is None:
+                planned.append((index, entry))
+        problems = check_suite(suite, feature_check=context, indexed_entries=planned)
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
         stopped = None
