@@ -1,0 +1,5 @@
+# PR 674 iPhone proof: leave the form with the shell Back button, then use the tab bar for the Home comparison.
+press nb-back
+wait_until tp-header --timeout-ms 5000
+press tab-home
+wait_until home-tp-$tin_root --timeout-ms 5000 --screenshot

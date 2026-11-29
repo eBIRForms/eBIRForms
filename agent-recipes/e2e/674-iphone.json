@@ -1,0 +1,77 @@
+{
+ "v": 1,
+ "description": "PR 674 iPhone BEFORE/AFTER proof: first-run, signup paste/type caret, taxpayer Home, Library/Filings/Calendar lists, 2551Q amount paste/type caret. No Queue, Send or Submit.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E SMOKE TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "prior": "500.25",
+  "amount": "1234.56",
+  "amount_shown": "1,234.56",
+  "tin_root": "111111114",
+  "year": "2026",
+  "bstart": "01/01/2020"
+ },
+ "recipes": [
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "signup-caret",
+   "file": "674-signup-caret-phone.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits"
+    }
+   },
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "tax-year",
+   "required": true,
+   "phone": "674-tax-year-phone.wants"
+  },
+  {
+   "name": "open-2551q",
+   "phone": "674-open-2551q-phone.wants",
+   "required": true
+  },
+  {
+   "name": "amount-caret",
+   "file": "674-amount-caret-phone.json",
+   "required": false,
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "phone": [
+     "s1",
+     "s1a",
+     "s2",
+     "s7",
+     "s12"
+    ]
+   },
+   "note": "Non-blocking on purpose: a caret/value failure is itself the PR comparison result, and layout recipes after it must still run."
+  },
+  {
+   "name": "back-home",
+   "phone": "674-back-home-phone.wants",
+   "required": true
+  },
+  {
+   "name": "navigate",
+   "phone": "navigate-phone.wants",
+   "required": true
+  }
+ ]
+}
