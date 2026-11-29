@@ -49,3 +49,31 @@ pub(crate) const DECLARATIONS: &str = r#"
 /** Tell the host whether the signed-in person is a taxpayer client. Internal frame state; screens never call it. */
 export function set_client_session(active: boolean): null;
 "#;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_shell::HostValue;
+
+    /// The verb as the engine reaches it: through the registered module, a
+    /// true writes the bit and a false clears it. The verb stays synchronous:
+    /// the bit is thread-local state of the engine thread, and an async
+    /// function's future is driven on another thread.
+    #[test]
+    fn the_module_verb_writes_the_bit() {
+        let module = crate::module();
+        let arguments = |active: bool| HostArguments::new(vec![HostValue::Bool(active)]);
+        module.call("set_client_session", &arguments(true)).unwrap();
+        assert!(client_session_active());
+        module
+            .call("set_client_session", &arguments(false))
+            .unwrap();
+        assert!(!client_session_active());
+        assert!(
+            module
+                .call("set_client_session", &HostArguments::new(vec![]))
+                .is_err(),
+            "a call without the boolean is the host's own error"
+        );
+    }
+}

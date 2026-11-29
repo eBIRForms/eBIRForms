@@ -56,6 +56,8 @@ interface Params extends EmailParams {
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
   clientRoute?: string;
+  /** Show the create-probe button and its result (the client-session bit tests). */
+  probe?: boolean;
 }
 
 /** The second taxpayer (generated data). */
@@ -66,6 +68,8 @@ const calls = signal<string[]>([]);
 const called = (name: string) => calls.set([...calls(), name]);
 /** How often the kept email request was read (cloud_account_email_pending). */
 const pendingReads = signal(0);
+/** The create probe's last answer (probe): "refused" is the host's client-session sentence exactly. */
+const probeResult = signal("probe: not run");
 /** The help desk's recovery key, as setup_helpdesk answered it (the readout shows it). */
 let recoveryKey = "";
 
@@ -221,6 +225,36 @@ function Demo() {
         </If>
         <If when={p.clientRoute === "new_taxpayer"}>
           <AppButton testID="demo-client-route" label="Test: client route" size="sm" onPress={() => app.go("new_taxpayer")} />
+        </If>
+        <If when={p.clientRoute === "new_branch"}>
+          <AppButton testID="demo-client-route" label="Test: client route" size="sm" onPress={() => app.go("new_branch")} />
+        </If>
+        <If when={p.probe === true}>
+          <AppButton
+            testID="demo-probe-create"
+            label="Test: probe create"
+            size="sm"
+            onPress={() => {
+              // The bit, read from inside the app's own engine: a create the validation alone would refuse
+              // (the TIN's check digit is wrong) answers the client-session sentence instead while the bit is set.
+              try {
+                bir.create_taxpayer({
+                  tin_root: "123-456-789",
+                  name: "Invented Example",
+                  taxpayer_type: "Individual",
+                  head_office: { rdo_code: "039", registered_address: "Quezon City", zip_code: "1100" },
+                });
+                probeResult.set("probe: created");
+              } catch (error) {
+                probeResult.set(
+                  (error as Error).message === "A client cannot add a tax profile. Sign in as the owner or the help desk admin."
+                    ? "probe: refused"
+                    : "probe: other",
+                );
+              }
+            }}
+          />
+          <Text testID="demo-probe-result">{probeResult()}</Text>
         </If>
         <If when={p.signOut === true}>
           <AppButton

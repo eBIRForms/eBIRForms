@@ -308,9 +308,6 @@ export const set_admin_totp = (...args: Parameters<typeof Host.set_admin_totp>):
 export const set_auto_update_download = (...args: Parameters<typeof Host.set_auto_update_download>): ReturnType<typeof Host.set_auto_update_download> =>
   Door.call("set_auto_update_download", args) as ReturnType<typeof Host.set_auto_update_download>;
 
-export const set_client_session = (...args: Parameters<typeof Host.set_client_session>): ReturnType<typeof Host.set_client_session> =>
-  Door.call("set_client_session", args) as ReturnType<typeof Host.set_client_session>;
-
 export const set_global_hotkey = (...args: Parameters<typeof Host.set_global_hotkey>): ReturnType<typeof Host.set_global_hotkey> =>
   Door.call("set_global_hotkey", args) as ReturnType<typeof Host.set_global_hotkey>;
 
@@ -588,7 +585,6 @@ export const bir = {
   set_admin_pin,
   set_admin_totp,
   set_auto_update_download,
-  set_client_session,
   set_global_hotkey,
   set_inbox_app_password,
   set_inbox_tracking,
@@ -725,7 +721,6 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "set_admin_pin", kind: "sync" },
   { name: "set_admin_totp", kind: "sync" },
   { name: "set_auto_update_download", kind: "sync" },
-  { name: "set_client_session", kind: "sync" },
   { name: "set_global_hotkey", kind: "sync" },
   { name: "set_inbox_app_password", kind: "sync" },
   { name: "set_inbox_tracking", kind: "sync" },
@@ -775,6 +770,7 @@ export const NOT_WRAPPED: readonly string[] = [
   "owner_lock_state",
   "profile_detail",
   "save_profile",
+  "set_client_session",
   "set_owner_pin",
   "set_profile_archived",
   "set_profile_pin",

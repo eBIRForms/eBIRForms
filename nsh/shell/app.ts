@@ -15,6 +15,7 @@
 import type { Accessor, Signal } from "nsh";
 import { batch, computed, effect, host, platform, setColorScheme, signal, Storage, untracked, windowSize } from "nsh";
 import { Application, isAvailable } from "nsh/desktop";
+import { Door } from "ebirforms/native";
 import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { errorText } from "../lib/errors";
@@ -210,10 +211,10 @@ const isHelpdesk = () => authState().mode === "helpdesk";
 const adminHasCode = () => Boolean(authState().has_admin_pin || authState().has_admin_totp);
 /** Admin rights: signed in as the admin, or nobody while the admin has no code (the owner is at the keyboard). */
 const isAdmin = () => session().kind === "admin" || (session().kind === "open" && !adminHasCode());
-// The owner ("Just me") and the help desk admin always start a new tax profile; a help desk
-// client (a taxpayer signed in with their own TIN and PIN) may only ever add the first one.
+// The owner ("Just me") and the help desk admin always start a new tax profile; a taxpayer client
+// never does, not even the first one: the create routes themselves refuse a client session.
 // Never while the app is locked, so no surface can leak it there.
-const canAddTaxpayer = () => !appLocked() && (session().kind !== "taxpayer" || !store.taxpayers().length);
+const canAddTaxpayer = () => !appLocked() && session().kind !== "taxpayer";
 
 /** Toolbar, sidebar, taxpayer picker and filing menus: false on the account gate, first launch and the sign-in screen. */
 const chromeVisible = computed(
@@ -282,22 +283,47 @@ function syncAgentAccess(): void {
   }
 }
 
+/** The bit the host is to hold: true only while a taxpayer client is signed in (a lock does not end that). */
+let clientSessionWanted = false;
 let clientSessionSent: boolean | null = null;
+let clientSessionRetry: ReturnType<typeof setTimeout> | null = null;
 
-/** Writes the client-session bit now; a failure is asked again by the reactive sync. */
+/**
+ * The one caller of the host's set_client_session: not part of the bir object screens import, so the
+ * frame alone writes the bit. The verb is synchronous on purpose: the bit is thread-local state of
+ * this engine thread, and an async host call's work would run on another.
+ */
+function setClientSession(active: boolean): void {
+  Door.call("set_client_session", [active]);
+}
+
+/**
+ * Writes the client-session bit now. A failure is logged and tried again until the host hears it:
+ * the bit guards every add-profile route, so a host that has not heard is never treated as non-client.
+ */
 function writeClientSession(taxpayerSession: boolean): void {
-  clientSessionSent = taxpayerSession;
+  clientSessionWanted = taxpayerSession;
   try {
-    bir.set_client_session(taxpayerSession);
-  } catch {
+    setClientSession(taxpayerSession);
+    clientSessionSent = taxpayerSession;
+  } catch (error) {
+    console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again`);
     clientSessionSent = null;
+    if (clientSessionRetry === null) {
+      clientSessionRetry = setTimeout(() => {
+        clientSessionRetry = null;
+        syncClientSession();
+      }, 1000);
+    }
   }
 }
 
-/** Tells the data host whether a taxpayer client is signed in, so create routes refuse even when reached directly. No-op when unchanged. */
+/**
+ * Writes the wanted bit again when the host has not heard it. The bit is not a mirror of the session
+ * signal: a lock leaves the client signed in behind it, so only the session transitions write.
+ */
 function syncClientSession(): void {
-  const taxpayerSession = session().kind === "taxpayer";
-  if (clientSessionSent !== taxpayerSession) writeClientSession(taxpayerSession);
+  if (clientSessionSent !== clientSessionWanted) writeClientSession(clientSessionWanted);
 }
 
 // ---------------------------------------------------------------- selection
@@ -1231,7 +1257,7 @@ export function startPolling(): () => void {
 // ---------------------------------------------------------------- session (the seam for wave 4)
 
 /** Nobody can sign back in without a code: with no admin code a taxpayer-less session cannot lock. */
-function endSession(message?: string): void {
+function endSession(message: string | undefined, keepClientBit: boolean): void {
   const s = session();
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
   if (s.kind !== "taxpayer" && readAccess() === false) {
@@ -1241,7 +1267,9 @@ function endSession(message?: string): void {
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
-  writeClientSession(false);
+  // A sign-out ends the session: the bit clears. A lock does not: the same client is still signed in
+  // behind it, and the host keeps refusing the add-profile routes until a non-client session starts.
+  if (!keepClientBit) writeClientSession(false);
   batch(() => {
     session.set({ kind: "open" });
     panel.set(null);
@@ -1289,18 +1317,18 @@ function startSession(next: Session): void {
 
 function lockApp(): void {
   if (!chromeVisible()) return;
-  endSession();
+  endSession(undefined, true);
 }
 
 function logOut(): void {
-  endSession("Signed out.");
+  endSession("Signed out.", false);
   // A sign-in after Log out starts from Home, whoever signs in.
   lockedFrom = null;
 }
 
 /** Computer setup changed (Settings): the admin moved, so the old session ends and nobody keeps their place. */
 function signOutAfterSetupChange(): void {
-  endSession(deviceCopy("Computer setup changed. Sign in as the admin with the new owner's PIN or the help desk PIN."));
+  endSession(deviceCopy("Computer setup changed. Sign in as the admin with the new owner's PIN or the help desk PIN."), false);
   lockedFrom = null;
 }
 
@@ -1528,7 +1556,6 @@ export const app = {
   /** The agent host refuses while true (the Buwiz gate, the sign-in lock, not booted); read by the root and the agent bridge. */
   agentLocked,
   syncAgentAccess,
-  syncClientSession,
   /** Why the account gate cannot open, or null. */
   gateError: readOnly(gateError),
   /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key"); pending is "solo" while Just me types its first taxpayer, "helpdesk" until the recovery key is written down. */
