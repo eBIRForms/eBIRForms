@@ -80,6 +80,9 @@ plug)
             # The planes' clients reach the host over forwarded loopback: set them up as soon as it is installed.
             "$adb" -s "$serial" forward "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true
             "$adb" -s "$serial" forward "tcp:$((port + 1))" "tcp:$((port + 1))" >/dev/null 2>&1 || true
+            # The dev-server reverse is `nsh run`'s, but the same transport reset drops it and the app then shows
+            # the reconnecting banner over the nav strip: keep it re-asserted too (idempotent while it lives).
+            "$adb" -s "$serial" reverse "tcp:$devport" "tcp:$devport" >/dev/null 2>&1 || true
             forwarded=1
             # The window plane's token sits in files/ until the relaunched process reads and deletes it; the
             # first launch has no agent extras, so it returns from AgentBridge.agentConfig before reaching it.

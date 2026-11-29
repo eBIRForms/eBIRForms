@@ -1519,6 +1519,17 @@ def remove_android_mock_reverse(reverse, log):
         log.line("mock-account", f"{serial} reverse {port}", f"not removed: {error}", 0)
 
 
+def reassert_android_mock_reverse(reverse):
+    """Re-add this run's mock reverse mapping: adb drops a device's port mappings when its transport resets, and a
+    dropped one leaves the emulator's loopback mock port dead mid-run. Re-adding an existing mapping is a no-op."""
+    adb, serial = reverse
+    port = f"tcp:{MOCK_ACCOUNT_PORT}"
+    try:
+        subprocess.run([adb, "-s", serial, "reverse", port, port], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def android_adb(env):
     sdk = env.get("ANDROID_HOME") or env.get("ANDROID_SDK_ROOT")
     if sdk:
@@ -1903,6 +1914,8 @@ def run(args):
                 context["rooms_database_proven"] = True
                 header["database_path"] = context.get("database_path")
             agent = data if entry.get("plane") == "data" else window
+            if mock_reverse:
+                reassert_android_mock_reverse(mock_reverse)
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
             if entry.get("required") and result["status"] not in ("pass", "skipped"):
