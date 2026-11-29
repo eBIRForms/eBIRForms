@@ -6,9 +6,9 @@ wait_until new-tp-name --timeout-ms 5000
 click new-tp-start-trigger
 wait_until $start_option --timeout-ms 5000
 click $start_option
+set_value new-tp-registered_address $address_a
 set_value $tin_field $tin_a
 set_value new-tp-name $name_a
-set_value new-tp-registered_address $address_a
 click new-tp-save --screenshot
 click tab-home
 wait_until home-tp-$tin_root_a --timeout-ms 10000 --screenshot
