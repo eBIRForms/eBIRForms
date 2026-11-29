@@ -495,6 +495,11 @@ export async function flushNow(): Promise<boolean> {
   const done = await Promise.all([...live].map((s) => s.flushNow()));
   return done.every(Boolean);
 }
+/** Leaves the focused amount of every live form in this turn (the app lock/sign-out does it before the session state is put away). */
+export function leaveFocusedAmountsNow(): void {
+  for (const s of live) s.leaveFocusedNow(true);
+}
+
 const ticked = (v: unknown) => v === "true" || v === "1" || v === "Y";
 
 /** Lazily made signals by key. */
@@ -935,7 +940,7 @@ export class FormSession {
    * F1: the focused amount box leaves now. flushNow (before quit or navigation) and dispose save in the same turn, where a blur would
    * come too late: a decimal-comma text ("1500,50") reads only on leaving, so the save would store the older amount the box last reported.
    */
-  private leaveFocusedNow(blur = false) {
+  leaveFocusedNow(blur = false) {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
     if (!held || (kind !== "money" && kind !== "num")) return;
@@ -4021,6 +4026,7 @@ export class FormSession {
     // Queue cannot be taken back: an amount box that still has the keys is left first, so the amount it puts back and the note it
     // raises exist before anything is judged (Q1, Q2: settleFocused).
     if (this.settleFocused(() => this.queue(accepted), "queue")) return;
+    const pressSeq = s.editSeq;
     if (s.sample) return this.saveSample(() => this.queue(accepted));
     // A note Queue has not shown yet stops it once, wherever it is: its part opens (the others fold, as the navigator does), its row
     // is brought into view, and the toast says the note itself, which names the item. Shown, it stops Queue no more.
@@ -4060,7 +4066,7 @@ export class FormSession {
       return this.refuse(check.blocks[0].message, this.refusalAction(check.blocks));
     }
     const warns = check?.warns ?? [];
-    if (!this.looksFirst()) return this.askQueue(warns, accepted);
+    if (!this.looksFirst()) return this.askQueue(warns, accepted, pressSeq);
     if (this.lookingAt === this.token) return;
     this.lookingAt = this.token;
     this.looked((n) => {
@@ -4074,7 +4080,7 @@ export class FormSession {
         return void this.refuse(attentionText(n), this.refusalAction(s.errors));
       }
       this.toldRefusal = "";
-      this.askQueue(warns, accepted);
+      this.askQueue(warns, accepted, pressSeq);
     });
   }
 
@@ -4125,7 +4131,7 @@ export class FormSession {
   }
 
   /** Nothing left to fix: the tier warning is asked once, else the return is queued. */
-  private askQueue(warns: string[], accepted: string[] | null = null) {
+  private askQueue(warns: string[], accepted: string[] | null = null, pressSeq: number = this.st.editSeq) {
     const s = this.st;
     this.retireRefusal();
     // B8-2: the filer accepted exactly these warnings with Continue before the box's leave made Queue run again: not asked twice.
@@ -4136,7 +4142,7 @@ export class FormSession {
       s.overlay = { kind: "queue-confirm", warns };
       return this.publish();
     }
-    this.queueNow();
+    this.queueNow(pressSeq);
   }
 
   confirmQueue() {
@@ -4158,7 +4164,7 @@ export class FormSession {
     s.queueWarn = null;
     s.overlay = null;
     this.publish();
-    this.queueNow();
+    this.queueNow(s.editSeq);
   }
 
   cancelQueueConfirm() {
@@ -4183,7 +4189,7 @@ export class FormSession {
   /** One account read on the way to Queue at a time: a second press inside the round trip is not a second queue. */
   private queueGateBusySig = signal(false);
 
-  private queueNow() {
+  private queueNow(pressSeq: number) {
     // D2: Queue asks the account first (max_age 0). A fresh, complete list naming this TIN and branch as not activated
     // stops Queue on a sheet and queues nothing; a stale, incomplete or unreadable list (the read threw included) goes
     // ahead as today. The read is this call's own answer, never a kept one.
@@ -4201,7 +4207,6 @@ export class FormSession {
     const pressedKey = targetKey(pressed);
     const [tinRoot, branch] = tinKeyParts(pressed.tin);
     // What the press checked is the draft as it then was; an edit during the account read is not in it.
-    const pressedSeq = this.st.editSeq;
     void (async () => {
       let blocked: { state: string; message: string | null; action_url: string | null; test_only: boolean; stale: boolean; fetched_at: number } | null = null;
       try {
@@ -4214,6 +4219,8 @@ export class FormSession {
         this.queueGateBusySig.set(false);
       }
       // After the wait the page may be gone, or the filer may have typed on or switched return: nothing stale decides.
+      // A box still holding keys is read before the generation is judged; its leave is what makes the typed text an edit.
+      this.leaveFocusedNow(true);
       // The queue itself reads the draft as it NOW is, but only for the SAME target the press checked — a switch to
       // another return during the wait means the TIN read answered for a target this page no longer shows.
       if (this.disposed) return;
@@ -4221,7 +4228,7 @@ export class FormSession {
       // An edit typed during the read is not what the read checked, and the stored row it never reached is what the
       // period-path forms would file for real: the press is dropped with its reason, never queued half-seen. (Rather
       // than locking the page for a network-length wait, which freezes typing with no visible cause.)
-      if (this.st.editSeq !== pressedSeq) {
+      if (this.st.editSeq !== pressSeq) {
         // The toast can be missed on a phone: the send line keeps the reason until the next press.
         this.st.queueDropNote = "Not queued: the return changed. Press Queue again.";
         this.toast("Queue was stopped: the return changed while the account answered. Press Queue again.", "info");

@@ -281,6 +281,15 @@ for (const size of SIZES) {
 
 
 for (const size of SIZES) {
+  test(`${size.name}: a percent box typed then left does not report again on blur`, async () => {
+    const app = await open("./masked.fixture.tsx", size.options);
+    await app.clear("id:m-rate");
+    await app.type("id:m-rate", "13");
+    const reports = readout(app, "Rate reports:");
+    await app.type("id:m-other", " ");
+    expect(readout(app, "Rate reports:")).toBe(reports);
+  });
+
   test(`${size.name}: focused money typing sends no text or caret back, at 8, 10 and 12 digits`, async () => {
     const app = await open("./masked.fixture.tsx", size.options);
     for (const digits of ["12345678", "1234567890", "123456789012", "100000"]) {
@@ -289,7 +298,7 @@ for (const size of SIZES) {
       const caretWrites = readout(app, "Caret writes:");
       await app.type("id:m-amount", digits);
       expect(app.value("id:m-amount")).toBe(digits);
-      expect(readout(app, "Amount:")).not.toBe(`Amount: ${digits}`);
+      expect(readout(app, "Amount:")).toBe("Amount: empty");
       expect(readout(app, "Text writes:")).toBe(textWrites);
       expect(readout(app, "Caret writes:")).toBe(caretWrites);
       await app.type("id:m-other", " ");
@@ -302,7 +311,7 @@ for (const size of SIZES) {
       const caretWrites = readout(app, "Caret writes:");
       await app.type("id:m-amount", amount);
       expect(app.value("id:m-amount")).toBe(amount);
-      expect(readout(app, "Amount:")).not.toBe(`Amount: ${amount}`);
+      expect(readout(app, "Amount:")).toBe("Amount: empty");
       expect(readout(app, "Text writes:")).toBe(textWrites);
       expect(readout(app, "Caret writes:")).toBe(caretWrites);
     }
@@ -511,7 +520,7 @@ for (const size of SIZES) {
     await app.type("id:m-cb", "1500,50");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-cb")).toBe("1,500.50");
-    expect(readout(app, "Cb:")).toBe("Cb: 1500.5");
+    expect(readout(app, "Cb:")).toBe("Cb: 1500.50");
     expect(readout(app, "Comma:")).toBe("Comma: 1500,50|1,500.50");
     expect(readout(app, "Comma count:")).toBe("Comma count: 1");
     // Back in and out with no edit: the box's own grouping is no comma of the filer's.
@@ -538,11 +547,11 @@ for (const size of SIZES) {
     expect(readout(app, "Cb:")).not.toBe("Cb: 1500.50");
     // Return's key press asks for the leave, in its own turn, before the blur Return brings headless.
     await app.keyboard.press("enter");
-    expect(readout(app, "Cb at Return:")).toBe("Cb at Return: 1500.5");
+    expect(readout(app, "Cb at Return:")).toBe("Cb at Return: 1500.50");
     expect(readout(app, "Comma:")).toBe("Comma: 1500,50|1,500.50");
     // The blur after it is the same leave: it runs once.
     await app.type("id:m-other", " ");
-    expect(readout(app, "Cb:")).toBe("Cb: 1500.5");
+    expect(readout(app, "Cb:")).toBe("Cb: 1500.50");
     expect(readout(app, "Cb blurs:")).toBe("Cb blurs: 1");
     expect(readout(app, "Comma count:")).toBe("Comma count: 1");
   });
@@ -610,6 +619,17 @@ for (const size of SIZES) {
     expect(readout(app, "Refill:")).toBe("Refill: 1250");
   });
 
+  test(`${size.name}: M2-2: a key and its Backspace after the refill still leaves empty`, async () => {
+    const app = await open("./masked.fixture.tsx", { ...size.options, clock: {} });
+    await app.clear("id:m-refill");
+    await app.clock?.runFor(100);
+    await app.keyboard.press("7");
+    await app.keyboard.press("backspace");
+    await app.type("id:m-other", " ");
+    expect(app.value("id:m-refill")).toBe("");
+    expect(readout(app, "Refill:")).toBe("Refill: empty");
+  });
+
   test(`${size.name}: M2-2: an edit after the refill is the filer's`, async () => {
     const app = await open("./masked.fixture.tsx", { ...size.options, clock: {} });
     await app.clear("id:m-refill");
@@ -648,10 +668,10 @@ for (const size of SIZES) {
   test(`${size.name}: group 5 commas: typed decimal commas read only on leaving`, async () => {
     const app = await open("./masked.fixture.tsx", size.options);
     for (const [typed, shown, saved] of [
-      ["1500,50", "1,500.50", "1500.5"],
-      ["1500,5", "1,500.50", "1500.5"],
+      ["1500,50", "1,500.50", "1500.50"],
+      ["1500,5", "1,500.50", "1500.50"],
       ["1,500", "1,500.00", "1500"],
-      ["1,50", "1.50", "1.5"],
+      ["1,50", "1.50", "1.50"],
     ] as const) {
       const beforeKeys = readout(app, "Amount:");
       await app.clear("id:m-amount");
@@ -679,7 +699,7 @@ for (const size of SIZES) {
     await app.type("id:m-host", "1500,50");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-host")).toBe("1,500.50");
-    expect(readout(app, "Host:")).toBe("Host: 1500.5");
+    expect(readout(app, "Host:")).toBe("Host: 1500.50");
   });
 
   test(`${size.name}: group 5 commas: a comma pasted into text that already had ours is unsure and refused with the hint`, async () => {
@@ -708,12 +728,12 @@ for (const size of SIZES) {
     await app.type("id:m-free", "-1500,50");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-free")).toBe("-1,500.50");
-    expect(readout(app, "Free:")).toBe("Free: -1500.5");
+    expect(readout(app, "Free:")).toBe("Free: -1500.50");
     await app.clear("id:m-amount");
     await app.type("id:m-amount", "₱ 1500,50");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-amount")).toBe("1,500.50");
-    expect(readout(app, "Amount:")).toBe("Amount: 1500.5");
+    expect(readout(app, "Amount:")).toBe("Amount: 1500.50");
   });
 
   test(`${size.name}: V1: an emptied nullable amount is blank after leaving`, async () => {
@@ -750,9 +770,9 @@ for (const size of SIZES) {
   test(`${size.name}: U: unmounting a focused readable money box reports the blur amount; unfocused unmount says nothing`, async () => {
     const app = await open("./masked.fixture.tsx", size.options);
     await app.clear("id:m-cb");
-    await app.type("id:m-cb", "1500.5");
+    await app.type("id:m-cb", "1500.50");
     await app.press("id:m-unmount-cb");
-    expect(readout(app, "Cb:")).toBe("Cb: 1500.5");
+    expect(readout(app, "Cb:")).toBe("Cb: 1500.50");
     expect(readout(app, "Cb blurs:")).toBe("Cb blurs: 1");
     expect(readout(app, "Invalid count:")).toBe("Invalid count: 0");
   });

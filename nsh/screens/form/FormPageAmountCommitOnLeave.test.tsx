@@ -49,7 +49,7 @@ test("(2) a burst of 500.25 in one type reads 500.25 in the return after the lea
   await app.waitUntil(() => probe(app) === "500.25", { timeout: 5000 });
 }, 30_000);
 
-test("(3) click at the end of a filled box, type 5, leave: the amount keeps today's reading (board step 27 undecided)", async () => {
+test("(3) appends 5 at the end of a filled box (app.type does not click), leaves, and keeps today's reading (board step 27 undecided)", async () => {
   const app = await page(2025, 3, { edits: { "frm2551Qv2018:txt15": "1234.56" } });
   await app.waitUntil(() => app.value(BOX) === "1,234.56", { timeout: 5000 });
   await app.type(BOX, "5");
@@ -90,3 +90,15 @@ test("(5) a refused 20-digit amount writes nothing while typing; on leave the bo
   const note = app.texts().find((t) => t.includes("you typed")) ?? "";
   expect(note.startsWith("Item 15: you typed 12,345,678,901,234,567,890.00; the return holds ")).toBe(true);
 }, 40_000);
+
+test("(6) Form 1800 Item 28 reports three typed centavo digits unrounded, so the host refuses them as on main", async () => {
+  const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "1800", year: 2025, period: 1 } } });
+  await app.waitFor("text:BIR Form 1800");
+  await app.press("id:fp-nav-4");
+  const box = "id:fp-frm1800v2018:txtDeductionAmount28";
+  for (let i = 0; i < 20 && !app.shows(box); i++) await app.scroll("id:form-scroll", 700).catch(() => {});
+  await app.waitFor(box, { timeout: 10_000 });
+  await app.paste(box, { text: "100.500" });
+  await app.keyboard.press("tab");
+  await app.waitFor("text:/Item 28 is not an amount: enter pesos and centavos below 1,000,000,000,000/", { timeout: 10_000 });
+}, 30_000);

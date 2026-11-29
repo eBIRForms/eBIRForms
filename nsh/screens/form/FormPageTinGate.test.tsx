@@ -185,8 +185,17 @@ test("desktop: an amount typed during the account read drops the press with its 
   await pressToRead(app);
   await app.waitUntil(() => tinsCalls(app).some((c) => c === "account_tins(0)"), { timeout: 10000 });
   await app.type("id:fp-frm2551Qv2018:txt15", "100");
-  // #682: the typing is no edit of the draft until the box is left; the leave is what the read can miss.
-  await app.submit("id:fp-frm2551Qv2018:txt15");
+  // #682: the typing is no edit of the draft until the box is left; leaving during the read is what the gate must catch.
+  await app.waitUntil(() => app.texts().some((t) => t.includes("Queue was stopped")), { timeout: 12000 });
+  expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
+}, 40_000);
+
+test("desktop: focused amount text during the account read stops Queue, nothing queued", async () => {
+  // The box is never left: the read's own forced leave is the first leave, and the generation it stages must stop the press.
+  const app = await pageAndQueue("activated", { tinsDelayMs: 2500, openParts: "all" });
+  await pressToRead(app);
+  await app.waitUntil(() => tinsCalls(app).some((c) => c === "account_tins(0)"), { timeout: 10000 });
+  await app.type("id:fp-frm2551Qv2018:txt15", "100");
   await app.waitUntil(() => app.texts().some((t) => t.includes("Queue was stopped")), { timeout: 12000 });
   expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
 }, 40_000);

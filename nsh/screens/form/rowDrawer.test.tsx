@@ -54,6 +54,32 @@ test("1600VT: typing a tax base with no ATC shuts Done with the reason; clearing
   expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);
 });
 
+test("1600VT: tabbing through a new row's untouched blank tax base neither fills nor unsaves", async () => {
+  const app = await openAtTable();
+  await app.press(`id:${TABLE}-add`);
+  await app.waitFor("text:Row 13");
+  await app.type(BASE, "");
+  await app.keyboard.press("tab");
+  await app.wait(200);
+  expect(app.value(BASE)).toBe("");
+  expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);
+});
+
+test("1600VT: tabbing through a refused row's untouched blank base keeps the row and its refusal", async () => {
+  const app = await openAtTable();
+  await app.press(`id:${TABLE}-add`);
+  await app.waitFor("text:Row 13");
+  await app.press("id:fp-frm1600VT:txtAtcCd1-trigger");
+  await app.waitFor("text:/^WV010/", { timeout: 10_000 });
+  await app.press("text:/^WV010/");
+  await app.waitFor("text:/not necessary when item no. 3|select an option for Item 10/", { timeout: 15_000 });
+  await app.type(BASE, "");
+  await app.keyboard.press("tab");
+  await app.wait(200);
+  expect(app.texts()).toContain("Row 13");
+  expect(app.texts().some((t) => /not necessary when item no. 3|select an option for Item 10/.test(t))).toBe(true);
+});
+
 test("1600VT: an ATC pick the host refuses (Item 10 unanswered) holds the drawer open with the reason on its box", async () => {
   // No answers: the host refuses every ATC pick until Item 10 says the withholding agent's category.
   const app = await openAtTable();

@@ -211,6 +211,8 @@ interface MaskedProps {
   commaStates?: boolean;
   /** Money comma reading allows a negative. */
   commaNegative?: boolean;
+  /** Leave reports the typed reading without the settle rounding (an opt-in host-refusal surface). */
+  reportUnrounded?: boolean;
   /** The zero rendering an untouched zero amount carries as its placeholder instead of text. */
   zeroPlaceholder?: string;
   /** Defaults where the caller sets none. */
@@ -261,17 +263,6 @@ export function isRecomputeCollapse(selection: TextSelection, length: number, si
  * the whole text after focus has landed. Besides that deliberate selection write, Windows and Linux have exactly one more: the narrowly
  * guarded recompute-collapse repair below. No other caret or text is written while the box has the keys.
  */
-/** The plain numeric string of an amount: no separators or padding zeros, so 1,250,000.50 reports as 1250000.5. */
-function plainAmount(value: string): string {
-  const parts = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
-  if (!parts) return value;
-  const digits = `${parts[2]}${parts[3] ?? ""}`;
-  if (!/[1-9]/.test(digits)) return "0";
-  const int = parts[2].replace(/^0+(?=\d)/, "");
-  const frac = (parts[3] ?? "").replace(/0+$/, "");
-  return `${parts[1]}${int}${frac ? `.${frac}` : ""}`;
-}
-
 function MaskedField(props: MaskedProps) {
   let input: InputRef | undefined;
   const focused = signal(false);
@@ -443,15 +434,14 @@ function MaskedField(props: MaskedProps) {
           const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
           const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
           const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
-          const semanticShown = filerEdited && props.settle ? props.settle(laidOut) : laidOut;
+          const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
           // Blank is what nullable amounts hold; a zero amount is its placeholder outside focus.
           const shownText = displayShown(semanticShown);
           if (write && shownText !== text()) writeText(shownText);
-          const parsed = commaValueOf(semanticShown, true);
-          const value = props.noLiveFormat ? plainAmount(parsed) : parsed;
-          const unstoredBlank = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
-          if (filerEdited || unstoredBlank || !sameReported(value, last)) {
-            report(value);
+          const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
+          const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+          if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
+            report(parsed);
           }
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that
           // reading (no outside value won): the caller may say so under the box.
@@ -622,10 +612,9 @@ export interface MoneyInputProps extends MaskedFieldProps {
   /** The plain number as text: "1250000.50", "-250", "" for none. A negative value is shown negative whatever `negative` says. */
   value: string;
   /**
-   * The plain number as text after each edit: digits, one "." and a leading "-", no separators or ₱ ("1250000.5", "-250",
-   * ".5" while typing, "" for none; whatever else arrives is shown as it is and reported unchanged). Leaving the box
-   * reports again only when its formatting changed the number (a typed 1.255 shown as 1.26 reports "1.26"; 1250000.5
-   * shown as 1,250,000.50 reports nothing).
+   * Nothing is reported while the box has the keys. Leaving it reports the plain number once: digits, one "." and a
+   * leading "-", no separators or ₱ ("1250000.50", "-250", "" for none). The leave reads what the box holds; settling
+   * centavos is reported as settled ("1.255" reports "1.26") unless unroundedOnLeave is set.
    */
   onChange: (plain: string) => void;
   /** Whole pesos: leaving the box shows "1,234" rather than "1,234.00". */
@@ -634,6 +623,8 @@ export interface MoneyInputProps extends MaskedFieldProps {
   prefix?: string;
   /** A minus may be typed or pasted; unset, a pasted negative is refused and a typed minus does nothing (a negative value that is there stays negative). */
   negative?: boolean;
+  /** Leave reports the typed reading without centavo rounding (for a host that must refuse it itself). */
+  unroundedOnLeave?: boolean;
 }
 
 /**
@@ -661,6 +652,7 @@ export function MoneyInput(props: MoneyInputProps) {
       noLiveFormat
       commaStates
       commaNegative={props.negative}
+      reportUnrounded={props.unroundedOnLeave}
     />
   );
 }
