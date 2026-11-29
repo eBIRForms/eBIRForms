@@ -215,7 +215,7 @@ pub struct Form1701ASpouse {
 }
 impl_masked_format!(Form1701ASpouse, tin, name, contact_number);
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize);]
 pub struct Form1701ADraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -306,7 +306,10 @@ impl_masked_format!(
     zip_code,
     email,
     contact_number,
-    line_of_business
+    line_of_business;
+    id,
+    taxable_year,
+    month
 );
 
 /// `toFixed(0)` (half away from zero on the exact value).

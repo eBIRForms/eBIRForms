@@ -573,7 +573,10 @@ impl_masked_format!(
     email,
     line_of_business,
     other_party_name,
-    other_party_tin
+    other_party_tin;
+    id,
+    taxable_year,
+    month
 );
 
 /// The four `frm2000:modLabel` texts as the page holds them, in layout order.

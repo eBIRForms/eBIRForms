@@ -122,7 +122,7 @@ pub struct SubmissionReceipt {
     pub email_received_at: Option<String>,
     pub created_at: Option<String>,
 }
-impl_pii_format!(SubmissionReceipt, filename, tin);
+impl_pii_format!(SubmissionReceipt, filename, tin; id, form_type, period, received_date, received_time, email_received_at, created_at);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TaxDeadline {

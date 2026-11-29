@@ -233,7 +233,10 @@ impl_masked_format!(
     contact_number,
     registered_address,
     zip_code,
-    email
+    email;
+    id,
+    taxable_year,
+    quarter
 );
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.

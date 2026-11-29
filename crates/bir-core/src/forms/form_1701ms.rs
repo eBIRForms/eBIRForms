@@ -167,7 +167,7 @@ pub struct Form1701MsSpouseInfo {
 }
 impl_masked_format!(Form1701MsSpouseInfo, tin, name, email, contact_number);
 
-/// One row of a Schedule IV "View Details" popup (`sched410A`): a
+/// One row of a Schedule IV "View Details" popup (`sched410A`);: a
 /// description and a whole-peso amount. The rows stay outside `frmMain`, so
 /// only their total (Item 10A) reaches the upload.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -1113,7 +1113,10 @@ impl_masked_format!(
     taxpayer_name,
     email,
     contact_number,
-    signatory_name
+    signatory_name;
+    id,
+    taxable_year,
+    month
 );
 
 /// `(TIN1, TIN2, TIN3, branch)` from a stored TIN with or without dashes.

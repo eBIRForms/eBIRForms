@@ -143,7 +143,9 @@ impl_masked_format!(
     registered_address,
     zip_code,
     contact_number,
-    email
+    email;
+    id,
+    taxable_year
 );
 
 /// `formatCurrency` as a number: cents, keeping the sign of a negative sum

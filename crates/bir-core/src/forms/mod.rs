@@ -9,6 +9,16 @@ pub const DYNAMIC_SCHEDULE_ROW_LIMIT_MESSAGE: &str =
     "This schedule takes up to 12 rows in this version.";
 
 macro_rules! impl_masked_format {
+    ($ty:ty, $($field:ident),+ ; $($plain:ident),+ $(,)?) => {
+        impl std::fmt::Debug for $ty {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let mut debug = f.debug_struct(stringify!($ty));
+                $(debug.field(stringify!($field), &"•••");)+
+                $(debug.field(stringify!($plain), &self.$plain);)+
+                debug.finish_non_exhaustive()
+            }
+        }
+    };
     ($ty:ty, $($field:ident),+ $(,)?) => {
         impl std::fmt::Debug for $ty {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

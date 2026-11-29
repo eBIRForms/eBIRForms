@@ -427,7 +427,9 @@ impl_masked_format!(
     zip_code,
     contact_number,
     line_of_business,
-    email
+    email;
+    id,
+    month
 );
 
 impl Form2200SDraft {

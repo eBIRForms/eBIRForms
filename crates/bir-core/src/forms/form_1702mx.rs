@@ -386,7 +386,10 @@ impl_masked_format!(
     contact_number,
     email,
     president_tin,
-    treasurer_tin
+    treasurer_tin;
+    id,
+    taxable_year,
+    month
 );
 
 /// Part IV Schedule 1 text rows: Items 1, 2, 3, 5 and 6, columns A-C.

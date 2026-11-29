@@ -396,7 +396,8 @@ impl_masked_format!(
     seller_name,
     buyer_address,
     seller_address,
-    email
+    email;
+    id
 );
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.

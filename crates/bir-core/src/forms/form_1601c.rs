@@ -355,7 +355,10 @@ impl_masked_format!(
     zip_code,
     email_address,
     tax_20_other_name,
-    tax_29_other_remittances_name
+    tax_29_other_remittances_name;
+    id,
+    taxable_year,
+    month
 );
 
 impl Form1601CDraft {

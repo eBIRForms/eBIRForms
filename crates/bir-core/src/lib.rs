@@ -16,6 +16,16 @@
 //! CLI, GPUI desktop, web (via WASM), etc.
 
 macro_rules! impl_pii_format {
+    ($ty:ty, $($field:ident),+ ; $($plain:ident),+ $(,)?) => {
+        impl std::fmt::Debug for $ty {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let mut debug = f.debug_struct(stringify!($ty));
+                $(debug.field(stringify!($field), &"•••");)+
+                $(debug.field(stringify!($plain), &self.$plain);)+
+                debug.finish_non_exhaustive()
+            }
+        }
+    };
     ($ty:ty, $($field:ident),+ $(,)?) => {
         impl std::fmt::Debug for $ty {
             fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

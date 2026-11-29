@@ -719,7 +719,10 @@ impl_masked_format!(
     registered_address,
     zip_code,
     contact_number,
-    email
+    email;
+    id,
+    taxable_year,
+    quarter
 );
 
 fn is_zero(value: &u64) -> bool {

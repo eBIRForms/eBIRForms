@@ -644,7 +644,10 @@ impl_masked_format!(
     treasurer_signature,
     president_signature,
     president_signatory_tin,
-    treasurer_signatory_tin
+    treasurer_signatory_tin;
+    id,
+    taxable_year,
+    month
 );
 
 impl Form1702RTDraft {

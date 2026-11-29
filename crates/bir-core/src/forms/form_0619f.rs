@@ -266,7 +266,10 @@ impl_masked_format!(
     registered_address,
     zip_code,
     contact_number,
-    email
+    email;
+    id,
+    taxable_year,
+    month
 );
 
 fn deserialize_withholding_agent_category<'de, D>(

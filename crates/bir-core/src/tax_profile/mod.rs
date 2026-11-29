@@ -171,7 +171,7 @@ pub struct Taxpayer {
     /// Every branch profile is archived (`profiles.data_json.is_archived`).
     pub archived: bool,
 }
-impl_pii_format!(Taxpayer, tin_root, name, grouping_review);
+impl_pii_format!(Taxpayer, tin_root, name, grouping_review; taxpayer_type, archived);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaxpayerWithBranches {

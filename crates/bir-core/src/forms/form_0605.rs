@@ -522,7 +522,11 @@ impl_masked_format!(
     zip_code,
     contact_number,
     email,
-    signatures
+    signatures;
+    id,
+    taxable_year,
+    quarter,
+    month
 );
 
 const fn default_quarter() -> u8 {

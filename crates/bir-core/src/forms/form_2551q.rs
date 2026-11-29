@@ -463,7 +463,10 @@ impl_masked_format!(
     registered_address,
     zip_code,
     contact_number,
-    email
+    email;
+    id,
+    taxable_year,
+    quarter
 );
 
 /// The page's 2551Q profile boxes (their keys) and the draft field each

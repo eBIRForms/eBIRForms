@@ -124,7 +124,7 @@ pub struct Form1600WpScheduleRow {
 impl_masked_format!(Form1600WpScheduleRow, tin, payee_name);
 
 impl Form1600WpScheduleRow {
-    pub fn is_blank(&self) -> bool {
+    pub fn is_blank(&self); -> bool {
         self.tin.trim().is_empty()
             && self.payee_name.trim().is_empty()
             && self.atc_code.is_empty()
@@ -203,7 +203,9 @@ impl_masked_format!(
     agent_name,
     registered_address,
     zip_code,
-    email
+    email;
+    id,
+    month
 );
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.

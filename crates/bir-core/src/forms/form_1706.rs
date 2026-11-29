@@ -380,7 +380,8 @@ impl_masked_format!(
     seller_address,
     buyer_address,
     seller_residence_address,
-    email
+    email;
+    id
 );
 
 /// The four Item 29 sums `compareFMVLI` compares, blank fields as `NaN`.

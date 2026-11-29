@@ -284,7 +284,8 @@ impl_masked_format!(
     email,
     line_of_business,
     other_party_name,
-    other_party_tin
+    other_party_tin;
+    id
 );
 
 /// `(month, day, year)` of a well-formed `MM/DD/YYYY` date.

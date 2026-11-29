@@ -600,7 +600,10 @@ impl_masked_format!(
     contact_number,
     line_of_business,
     spouse_tin,
-    spouse_name
+    spouse_name;
+    id,
+    taxable_year,
+    quarter
 );
 
 /// One column's [`PenaltyState`], remembering whether the stored draft had

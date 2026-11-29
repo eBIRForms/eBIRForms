@@ -350,7 +350,9 @@ impl_masked_format!(
     registered_address,
     zip_code,
     contact_number,
-    email
+    email;
+    id,
+    month
 );
 
 impl Form2200ANDraft {

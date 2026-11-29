@@ -70,7 +70,7 @@ impl std::fmt::Debug for FactContext {
             .field("individual", &self.individual)
             .field("branch_return", &self.branch_return)
             .field("facts", &self.facts)
-            .field("birth_date", &self.birth_date)
+            .field("birth_date", &self.birth_date.as_ref().map(|_| "•••"))
             .field("inherited", &self.inherited)
             .finish()
     }

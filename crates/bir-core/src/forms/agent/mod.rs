@@ -184,7 +184,11 @@ pub struct DraftIdentity {
     pub period: FilingPeriod,
     pub status: FilingStatus,
 }
-impl_masked_format!(DraftIdentity, tin);
+impl_masked_format!(
+    DraftIdentity,
+    tin;
+    taxable_year
+);
 
 /// What every draft offers the assistant, the way its page uses it.
 trait Seam: Serialize + DeserializeOwned {

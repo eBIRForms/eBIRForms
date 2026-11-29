@@ -68,7 +68,7 @@ pub struct QueueAuthorization {
     pub source: QueueAuthSource,
     pub authorized_at: String,
 }
-impl_pii_format!(QueueAuthorization, tin);
+impl_pii_format!(QueueAuthorization, tin; form_code, period, completion, source);
 
 impl QueueAuthorization {
     pub fn new(

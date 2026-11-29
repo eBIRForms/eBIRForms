@@ -729,7 +729,9 @@ impl_masked_format!(
     registered_address,
     zip_code,
     contact_number,
-    email
+    email;
+    id,
+    month
 );
 
 /// `round(this,2)` / `amtFormat`: the value the official field holds.

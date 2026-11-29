@@ -147,7 +147,7 @@ pub struct Form1700Employer {
 impl_masked_format!(Form1700Employer, name, tin);
 
 /// Part II — background information on the spouse.
-#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize);]
 #[serde(default)]
 pub struct Form1700Spouse {
     pub tin: String,
@@ -161,7 +161,7 @@ pub struct Form1700Spouse {
 }
 impl_masked_format!(Form1700Spouse, tin, name, contact_number);
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize);]
 pub struct Form1700Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -239,7 +239,9 @@ impl_masked_format!(
     zip_code,
     email,
     contact_number,
-    line_of_business
+    line_of_business;
+    id,
+    taxable_year
 );
 
 /// `toFixed(0)` (half away from zero on the value).
