@@ -1,0 +1,5 @@
+# Machine bring-up proof, every form factor: a fresh scratch database opens on first-run setup.
+# Choose "Just me" and verify the New taxpayer form, with screenshots for the proof README.
+wait_until setup-solo --timeout-ms 30000 --screenshot
+click setup-solo
+wait_until new-tp-name --timeout-ms 10000 --screenshot

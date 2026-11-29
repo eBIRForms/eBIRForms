@@ -1,0 +1,12 @@
+{
+ "v": 1,
+ "description": "Machine bring-up proof on a fresh scratch database: the first-run setup opens through gpui-agent and the New taxpayer form is reached. The recipe has one cross-platform file so machines can run it unchanged on macOS, Linux, Windows, iOS and Android with `just e2e <target> machine-proof`.",
+ "recipes": [
+  {
+   "name": "machine-ready",
+   "file": "machine-ready.wants",
+   "required": true,
+   "timeout_s": 120
+  }
+ ]
+}
