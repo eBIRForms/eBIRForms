@@ -1,0 +1,161 @@
+{
+ "v": 1,
+ "name": "two-accounts/a-home-profile-draft-out.android",
+ "params": [
+  "start_option",
+  "address_a",
+  "tin_a",
+  "name_a",
+  "tin_field",
+  "tin_root_a"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "setup-solo",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "setup-solo"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "new-tp-name",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s4",
+   "op": "click",
+   "target": "new-tp-start-trigger"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "$start_option",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s6",
+   "op": "click",
+   "target": "$start_option"
+  },
+  {
+   "id": "s7",
+   "op": "set_value",
+   "target": "new-tp-registered_address",
+   "value": "$address_a"
+  },
+  {
+   "id": "s8",
+   "op": "set_value",
+   "target": "$tin_field",
+   "value": "$tin_a"
+  },
+  {
+   "id": "s9",
+   "op": "set_value",
+   "target": "new-tp-name",
+   "value": "$name_a"
+  },
+  {
+   "id": "s10",
+   "op": "system",
+   "action": "keyboard_hide"
+  },
+  {
+   "id": "s11",
+   "op": "click",
+   "target": "new-tp-save",
+   "screenshot": true
+  },
+  {
+   "op": "click",
+   "target": "tab-home",
+   "id": "s12"
+  },
+  {
+   "op": "wait_until",
+   "target": "home-tp-$tin_root_a",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "id": "s13"
+  },
+  {
+   "op": "click",
+   "target": "nb-new",
+   "id": "s14"
+  },
+  {
+   "op": "wait_until",
+   "target": "new-return-2551Q",
+   "timeout_ms": 5000,
+   "id": "s15"
+  },
+  {
+   "op": "click",
+   "target": "new-return-2551Q",
+   "id": "s16"
+  },
+  {
+   "op": "click",
+   "target": "new-return-open",
+   "id": "s17"
+  },
+  {
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "id": "s18"
+  },
+  {
+   "op": "click",
+   "target": "nb-avatar",
+   "id": "s19"
+  },
+  {
+   "op": "wait_until",
+   "target": "nb-menu-settings",
+   "timeout_ms": 5000,
+   "id": "s20"
+  },
+  {
+   "op": "click",
+   "target": "nb-menu-settings",
+   "id": "s21"
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-account-sign-out",
+   "timeout_ms": 10000,
+   "id": "s22"
+  },
+  {
+   "op": "click",
+   "target": "settings-account-sign-out",
+   "id": "s23"
+  },
+  {
+   "op": "wait_until",
+   "target": "settings-sign-out-yes",
+   "timeout_ms": 5000,
+   "id": "s24"
+  },
+  {
+   "op": "click",
+   "target": "settings-sign-out-yes",
+   "id": "s25"
+  },
+  {
+   "op": "wait_until",
+   "target": "gate-start",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "id": "s26"
+  }
+ ]
+}

@@ -45,7 +45,7 @@
      "after": "s6"
     }
    },
-   "android": "two-accounts/a-home-profile-draft-out.android.wants"
+   "android": "two-accounts/a-home-profile-draft-out.android.json"
   },
   {
    "name": "b-sign-in",
@@ -77,7 +77,7 @@
      "after": "s6"
     }
    },
-   "android": "two-accounts/b-home-neither-own-out.android.wants"
+   "android": "two-accounts/b-home-neither-own-out.android.json"
   },
   {
    "name": "a-sign-in-again",
