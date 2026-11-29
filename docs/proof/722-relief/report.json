@@ -1,0 +1,57 @@
+{
+ "suite": "relief-2551q-suite",
+ "target": "linux",
+ "started": "20261129-153132",
+ "out": "relief-active-out",
+ "cli_version": "0.5.0",
+ "app_commit": "da9117dd",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "status": "pass",
+   "ms": 345,
+   "note": null,
+   "file": "agent-recipes/e2e/relief-2551q-setup.json"
+  },
+  {
+   "name": "relief-2551q",
+   "status": "pass",
+   "ms": 10010,
+   "note": null,
+   "file": "agent-recipes/e2e/relief-2551q.json"
+  },
+  {
+   "name": "nav-filings-after-special-print",
+   "status": "pass",
+   "ms": 46,
+   "note": null,
+   "file": "agent-recipes/e2e/relief-2551q-nav-filings.json"
+  },
+  {
+   "name": "relief-2551q-treaty",
+   "status": "pass",
+   "ms": 9145,
+   "note": null,
+   "file": "agent-recipes/e2e/relief-2551q-treaty.json"
+  }
+ ]
+}
