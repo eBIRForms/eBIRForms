@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 402,
       "screenshot": {
-        "path": "/home/ubuntu/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/001-s1.png",
+        "path": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/001-s1.png",
         "ok": true
       }
     },
@@ -25,18 +25,18 @@
       "ok": true,
       "elapsed_ms": 870,
       "screenshot": {
-        "path": "/home/ubuntu/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/003-s3.png",
+        "path": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/003-s3.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/001-s1.png",
+      "path": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/001-s1.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/003-s3.png",
+      "path": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/003-s3.png",
       "ok": true
     }
   ],
