@@ -841,12 +841,15 @@ export interface DateFieldProps extends MaskedFieldProps {
   calendarStart?: string;
   hideCalendar?: boolean;
   numericDisplay?: boolean;
+  /** Typed text is reported once when the box is left, never key by key; a calendar pick still reports at once. */
+  commitOnBlur?: boolean;
   onPick?: (iso: string) => void;
 }
 
 /**
  * A date typed as text or picked from a calendar: the draft gets MM/DD/YYYY as soon as the text reads as a date,
  * leaving the box shows it as "Dec 10, 2020", and a text that is no date shows its message only after leaving the box.
+ * With commitOnBlur the draft hears the typing once, on that leave; a calendar pick still reports at once.
  */
 export function DateField(props: DateFieldProps) {
   const focused = signal(false);
@@ -854,6 +857,11 @@ export function DateField(props: DateFieldProps) {
   const open = signal(false);
   let box: InputRef | undefined;
   let programmaticFocus = false;
+  let changedWhileFocused = false;
+  const typedAnswer = (v: string) => {
+    const d = parseTypedDate(v);
+    return d ? formatMDY(d) : v;
+  };
   const long = (v: string) => {
     const d = parseTypedDate(v);
     return d ? props.numericDisplay ? formatMDY(d) : formatLongDate(d) : v;
@@ -906,6 +914,7 @@ export function DateField(props: DateFieldProps) {
       keyboardType="numbers-and-punctuation"
       onChange={(raw) => {
         edited.set(true);
+        changedWhileFocused = true;
         text.set(raw);
         const d = parseTypedDate(raw);
         const answer = d ? formatMDY(d) : raw;
@@ -915,10 +924,11 @@ export function DateField(props: DateFieldProps) {
           text.set(answer);
           box?.setSelection(answer.length, answer.length);
         }
-        props.onChange(answer);
+        if (!props.commitOnBlur) props.onChange(answer);
       }}
       onFocus={() => {
         focused.set(true);
+        changedWhileFocused = false;
         // The long form becomes the numeric date while the box has the keys.
         const d = parseTypedDate(text());
         if (d) text.set(formatMDY(d));
@@ -930,10 +940,20 @@ export function DateField(props: DateFieldProps) {
         props.onFocus?.();
       }}
       onBlur={() => {
+        const raw = text();
+        const answer = typedAnswer(raw);
+        if (props.commitOnBlur && changedWhileFocused) props.onChange(answer);
+        changedWhileFocused = false;
         programmaticFocus = false;
         focused.set(false);
-        text.set(long(text()));
+        text.set(long(raw));
         props.onBlur?.();
+        if (props.commitOnBlur) {
+          const held = props.value ?? "";
+          // The form session has answered synchronously by now: a refusal rolls the draft and its box value back,
+          // and this local copy follows that rollback even when the held value is blank.
+          if (typedAnswer(held) !== answer) text.set(long(held));
+        }
       }}
       trailing={
         <If when={!props.hideCalendar && !props.locked && !props.disabled}>
@@ -951,6 +971,7 @@ export function DateField(props: DateFieldProps) {
               if (!v) return;
               text.set(focused() || props.numericDisplay ? formatMDY(v) : formatLongDate(v));
               edited.set(true);
+              changedWhileFocused = false;
               if (props.onPick) props.onPick(iso);
               else props.onChange(formatMDY(v));
             }}

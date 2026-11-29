@@ -1,3 +1,4 @@
+// The split-box 0605 date is one write-once gesture: a refused final text keeps no parsed prefix in any part.
 import { expect, open, test, type App } from "nsh/test";
 import { warmForms } from "../../bir/testing";
 warmForms();
@@ -10,8 +11,7 @@ async function run(probeKey: string) {
   await app.waitFor(box, { timeout: 15000 });
   for (const ch of "2026-02-399") { await app.type(box, ch); await app.wait(450); }
   await app.keyboard.press("tab"); await app.wait(1200);
-  console.log(`REPRO633 part ${probeKey}=${JSON.stringify(probe(app))}`);
-  expect(true).toBe(true);
+  expect(probe(app)).toBe("");
 }
-test("day part", async () => { await run("frm0605:txtDueDateDay"); }, 30000);
-test("year part", async () => { await run("frm0605:txtDueDateYear"); }, 30000);
+test("a refused slowly typed date keeps no parsed prefix in the day part", async () => { await run("frm0605:txtDueDateDay"); }, 30000);
+test("a refused slowly typed date keeps no parsed prefix in the year part", async () => { await run("frm0605:txtDueDateYear"); }, 30000);
