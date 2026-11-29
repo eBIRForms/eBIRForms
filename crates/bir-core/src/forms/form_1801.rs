@@ -140,13 +140,14 @@ pub struct Form1801Particular {
 }
 
 /// Schedule 4 (business interest).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1801Business {
     pub name: String,
     pub address: String,
     pub rdo_code: String,
     pub value: Form1801Split,
 }
+impl_masked_format!(Form1801Business, name, address);
 
 /// Schedule 5 ordinary deductions.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -195,7 +196,7 @@ pub struct Form1801Columns {
     pub total: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1801Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -327,6 +328,17 @@ pub struct Form1801Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1801Draft,
+    tin,
+    estate_name,
+    residence_address,
+    administrator_name,
+    administrator_tin,
+    contact_number,
+    email;
+    id
+);
 
 /// The page's `formatCurrency`: `toFixed(2)` with thousands commas.
 fn fc_text(value: f64) -> String {

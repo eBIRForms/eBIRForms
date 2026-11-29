@@ -46,7 +46,6 @@ pub enum OfficialImportError {
     Transport(#[from] TransportError),
 }
 
-#[derive(Debug)]
 pub struct OfficialSavefile {
     pub tin: String,
     pub form_type: String,
@@ -56,6 +55,7 @@ pub struct OfficialSavefile {
     pub quarter: Option<u8>,
     pub month: Option<u8>,
 }
+impl_pii_format!(OfficialSavefile, tin, email);
 
 trait ImportedSubmissionClient {
     fn submit<'a>(

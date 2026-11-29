@@ -154,7 +154,7 @@ impl Form2553AtcRow {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2553Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -225,6 +225,19 @@ pub struct Form2553Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2553Draft,
+    tin,
+    line_of_business,
+    taxpayer_name,
+    contact_number,
+    registered_address,
+    zip_code,
+    email;
+    id,
+    taxable_year,
+    quarter
+);
 
 /// `round(this, 2)` / `formatCurrency`: the value the official field holds.
 fn cents(value: f64) -> f64 {
