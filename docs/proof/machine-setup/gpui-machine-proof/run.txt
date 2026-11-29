@@ -1,0 +1,8 @@
+2026-11-29T00:37:59.852Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261128-163759.db	started	0ms
+2026-11-29T00:41:44.158Z	wait	window plane	ready	224293ms
+2026-11-29T00:41:44.201Z	wait	data plane	ready	42ms
+2026-11-29T00:41:44.240Z	app.info	database	test	39ms
+2026-11-29T00:41:46.090Z	recipe	machine-proof	pass	1850ms
+2026-11-29T00:41:46.573Z	stop	app	stopped	482ms
+2026-11-29T00:41:47.038Z	close	ios	the app stopped on the device	464ms
+2026-11-29T00:41:47.039Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261128-163759.db	scratch database removed	0ms

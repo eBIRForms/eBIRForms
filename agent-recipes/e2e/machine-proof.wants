@@ -1,0 +1,6 @@
+# Machine proof, every form factor: a fresh scratch database opens first-run setup;
+# gpui-agent presses "Just me" and the New taxpayer form appears. No account, network send,
+# keychain, or production data is touched; the e2e runner supplies the dry-run environment.
+wait_until setup-solo --timeout-ms 30000 --screenshot
+click setup-solo
+wait_until new-tp-name --timeout-ms 5000 --screenshot

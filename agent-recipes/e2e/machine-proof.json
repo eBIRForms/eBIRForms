@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "description": "Minimal cross-platform machine proof: launch the app on a fresh scratch database in the runner's dry-run test environment, drive the first-run setup through gpui-agent, and capture screenshots. Run with `just e2e <target> machine-proof` where target is macos, linux, windows, ios, or android.",
+ "recipes": [
+  {
+   "name": "machine-proof",
+   "file": "machine-proof.wants",
+   "required": true
+  }
+ ]
+}

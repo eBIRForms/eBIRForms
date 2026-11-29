@@ -1,0 +1,15 @@
+== bootstatus ==
+Monitoring boot status for iPhone 17 (EDD9B083-63F1-44E6-9A7B-0A6964CC2561).
+Device already booted, nothing to do.
+
+== devices ==
+== Devices ==
+-- iOS 26.5 --
+    iPhone 17 Pro (405F45A9-B471-47B7-A5D9-E545EA624713) (Booted) 
+    iPhone 17 (EDD9B083-63F1-44E6-9A7B-0A6964CC2561) (Booted) 
+-- iOS 27.0 --
+== screenshot ==
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 053CAB48-76BE-4DB0-AE78-775266AAA639 (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/devin/repos/buwiz-forms/proof-artifacts/iphone-17-pro-booted.png
+-rw-r--r--@ 1 devin  staff  2939038 Nov 28 16:36 proof-artifacts/iphone-17-pro-booted.png
