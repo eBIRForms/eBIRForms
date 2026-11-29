@@ -185,6 +185,7 @@ function DateBox(props: { p: FieldInput }) {
         error={p.box.message?.() || p.box.invalid()}
         placeholder={p.placeholder}
         onChange={(text) => p.onEdit(text)}
+        commitOnBlur
         onFocus={() => p.onFocus()}
         onBlur={() => p.onBlur()}
         inputRef={(ref) => giveFocus(p, ref)}

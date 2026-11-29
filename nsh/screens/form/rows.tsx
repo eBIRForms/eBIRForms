@@ -215,6 +215,7 @@ function OneDateBox(props: { s: FormSession; date: OneDate; label: string; narro
                 min={range().min}
                 max={range().max}
                 onChange={(text) => s.edit(key, text)}
+                commitOnBlur
                 onFocus={() => s.focus(key)}
                 onBlur={() => s.blur(key)}
                 onPick={(iso) => { s.edit(key, iso); s.blur(key); }}
