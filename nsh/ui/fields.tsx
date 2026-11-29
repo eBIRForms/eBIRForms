@@ -414,9 +414,11 @@ function MaskedField(props: MaskedProps) {
       // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
       text.set(raw);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
-      // A key and its Backspace, or typing back the same amount in another layout, is no edit: the outside answer still
-      // wins on leaving. A decimal comma is not readable until the leave, so it falls back to exact text comparison.
-      // A zero placeholder is the zero amount already, so writing zeroes over it is no edit either.
+      // A key and its Backspace is no edit: the same canonical text leaves the outside answer winning on leaving.
+      // Typing the same amount in another layout is an edit (its typed precision can be the report), though an outside
+      // value may still win when the typing numerically returns to the focus amount. A decimal comma is not readable
+      // until the leave, so it falls back to exact text comparison. A zero placeholder is the zero amount already,
+      // so writing zeroes over it is no edit either.
       const typedRead = commaValueOf(raw, false);
       edited = commaValid(raw, false) && focusTextReadable
         ? typedRead !== focusTextValue && !(focusText.trim() === "" && zeroAmount(focusValue) && zeroSame(typedRead, focusValue))
@@ -670,10 +672,10 @@ export interface MoneyInputProps extends MaskedFieldProps {
   /** The plain number as text: "1250000.50", "-250", "" for none. A negative value is shown negative whatever `negative` says. */
   value: string;
   /**
-   * The plain number as text after each edit: digits, one "." and a leading "-", no separators or ₱ ("1250000.5", "-250",
-   * ".5" while typing, "" for none; whatever else arrives is shown as it is and reported unchanged). Leaving the box
-   * reports again only when its formatting changed the number (a typed 1.255 shown as 1.26 reports "1.26"; 1250000.5
-   * shown as 1,250,000.50 reports nothing).
+   * The plain number as text, reported once when the box is left after an edit: digits, one "." and a leading "-", no
+   * separators or ₱ ("1250000.5", "-250", ".5", "" for none). Nothing is reported while the box has the keys. When leaving
+   * only grouped or padded the same amount, the typed precision is the report (1250000.5 shown as 1,250,000.50 reports
+   * "1250000.5"); when settling rounded it, the rounded amount is the report (1.255 shown as 1.26 reports "1.26").
    */
   onChange: (plain: string) => void;
   /** Whole pesos: leaving the box shows "1,234" rather than "1,234.00". */
