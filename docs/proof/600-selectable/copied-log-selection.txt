@@ -1,0 +1,3 @@
+2026-11-29T02:59:46.699825Z  INFO nsh_app_ebirforms::door: eBIRForms started
+2026-11-29T02:59:46.709523Z  INFO bir_core::db::migrations: Applying database migration v1
+2026-11-29T02:59:46.711267Z  INFO bir_core::db::migration
