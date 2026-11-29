@@ -79,6 +79,9 @@
    "may_scroll": {
     "phone": [
      "s14"
+    ],
+    "linux": [
+     "s10"
     ]
    },
    "fallback": {

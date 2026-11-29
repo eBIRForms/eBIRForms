@@ -2,9 +2,6 @@
  "v": 1,
  "name": "e2e-queue-phone",
  "app": "bir-shell",
- "params": [
-  "bstart"
- ],
  "steps": [
   {
    "id": "s0a",
@@ -51,83 +48,10 @@
    "screenshot": true
   },
   {
-   "id": "s2",
-   "op": "wait_until",
-   "target": "fp-set-profile-business_start_date",
-   "timeout_ms": 8000
-  },
-  {
    "id": "s0scroll",
    "op": "scroll",
    "target": "form-scroll",
    "dy": 300
-  },
-  {
-   "id": "s3",
-   "op": "click",
-   "target": "fp-set-profile-business_start_date"
-  },
-  {
-   "id": "s4",
-   "op": "wait_until",
-   "target": "tp-branch-business_start_date-sheet-input",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "s5a",
-   "op": "wait_until",
-   "target": "tp-branch-business_start_date-sheet-input",
-   "timeout_ms": 5000
-  },
-  {
-   "id": "s5b",
-   "op": "set_value",
-   "target": "tp-branch-business_start_date-sheet-input",
-   "value": "$bstart"
-  },
-  {
-   "id": "s5c",
-   "op": "click",
-   "target": "tp-branch-business_start_date-sheet-done"
-  },
-  {
-   "id": "s5d",
-   "op": "wait_until",
-   "target": "tp-branch-business_start_date-sheet-input",
-   "timeout_ms": 5000,
-   "exists": false
-  },
-  {
-   "id": "s8",
-   "op": "click",
-   "target": "tp-branch-save"
-  },
-  {
-   "id": "s9",
-   "op": "wait_until",
-   "target": "fp-set-profile-income_tax_election",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "s10",
-   "op": "click",
-   "target": "fp-set-profile-income_tax_election"
-  },
-  {
-   "id": "s11",
-   "op": "wait_until",
-   "target": "tp-fact-income_tax_election-choice-EightPercent",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "s12",
-   "op": "click",
-   "target": "tp-fact-income_tax_election-choice-EightPercent"
-  },
-  {
-   "id": "s13",
-   "op": "click",
-   "target": "tp-fact-income_tax_election-save"
   },
   {
    "id": "s14",

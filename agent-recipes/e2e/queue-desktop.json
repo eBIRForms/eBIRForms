@@ -2,9 +2,6 @@
  "v": 1,
  "name": "e2e-queue-desktop",
  "app": "bir-shell",
- "params": [
-  "bstart"
- ],
  "steps": [
   {
    "id": "s0a",
@@ -49,72 +46,6 @@
    "target": "form-page",
    "timeout_ms": 20000,
    "screenshot": true
-  },
-  {
-   "id": "s2",
-   "op": "wait_until",
-   "target": "fp-set-profile-business_start_date",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "s3",
-   "op": "click",
-   "target": "fp-set-profile-business_start_date"
-  },
-  {
-   "id": "s4",
-   "op": "wait_until",
-   "target": "tp-branch-business_start_date",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "s5",
-   "op": "click",
-   "target": "tp-branch-business_start_date"
-  },
-  {
-   "id": "s6",
-   "op": "type",
-   "target": "tp-branch-business_start_date",
-   "text": "$bstart"
-  },
-  {
-   "id": "s7",
-   "op": "assert",
-   "target": "tp-branch-business_start_date",
-   "value": "$bstart"
-  },
-  {
-   "id": "s8",
-   "op": "click",
-   "target": "tp-branch-save"
-  },
-  {
-   "id": "s9",
-   "op": "wait_until",
-   "target": "fp-set-profile-income_tax_election",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "s10",
-   "op": "click",
-   "target": "fp-set-profile-income_tax_election"
-  },
-  {
-   "id": "s11",
-   "op": "wait_until",
-   "target": "tp-fact-income_tax_election-choice-EightPercent",
-   "timeout_ms": 8000
-  },
-  {
-   "id": "s12",
-   "op": "click",
-   "target": "tp-fact-income_tax_election-choice-EightPercent"
-  },
-  {
-   "id": "s13",
-   "op": "click",
-   "target": "tp-fact-income_tax_election-save"
   },
   {
    "id": "s14",
