@@ -1,0 +1,1701 @@
+{
+ "v": 2,
+ "id": "1",
+ "ok": true,
+ "tree": {
+  "app": "Native Shell",
+  "platform": "mobile",
+  "ready": true,
+  "nodes": [
+   {
+    "id": "n1",
+    "role": "generic",
+    "name": "",
+    "enabled": true,
+    "focused": false,
+    "bounds": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 411.42856,
+     "h": 914.2857
+    },
+    "children": [
+     {
+      "id": "n2",
+      "role": "generic",
+      "name": "",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 0.0,
+       "w": 411.42856,
+       "h": 914.2857
+      },
+      "children": [
+       {
+        "id": "shell",
+        "role": "generic",
+        "name": "shell",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 0.0,
+         "y": 0.0,
+         "w": 411.42856,
+         "h": 914.2857
+        },
+        "children": [
+         {
+          "id": "locked-frame",
+          "role": "generic",
+          "name": "locked-frame",
+          "enabled": true,
+          "focused": false,
+          "bounds": {
+           "x": 0.0,
+           "y": 0.0,
+           "w": 411.42856,
+           "h": 914.2857
+          },
+          "children": [
+           {
+            "id": "title-bar",
+            "role": "generic",
+            "name": "title-bar",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 0.0,
+             "w": 411.42856,
+             "h": 51.809525
+            }
+           },
+           {
+            "id": "locked-screen",
+            "role": "generic",
+            "name": "locked-screen",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 51.809525,
+             "w": 411.42856,
+             "h": 862.4762
+            },
+            "children": [
+             {
+              "id": "open-page",
+              "role": "generic",
+              "name": "open-page",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 0.0,
+               "y": 51.809525,
+               "w": 411.42856,
+               "h": 862.4762
+              },
+              "children": [
+               {
+                "id": "open-back-row",
+                "role": "generic",
+                "name": "open-back-row",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 0.0,
+                 "y": 51.809525,
+                 "w": 411.42856,
+                 "h": 48.0
+                }
+               },
+               {
+                "id": "n3948",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 0.0,
+                 "y": 99.809525,
+                 "w": 411.42856,
+                 "h": 814.4762
+                },
+                "children": [
+                 {
+                  "id": "auth-scroll",
+                  "role": "scroll",
+                  "name": "auth-scroll",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 0.0,
+                   "y": 99.809525,
+                   "w": 411.42856,
+                   "h": 814.4762
+                  },
+                  "children": [
+                   {
+                    "id": "n3952",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 0.0,
+                     "y": -275.42856,
+                     "w": 411.42856,
+                     "h": 1232.762
+                    },
+                    "children": [
+                     {
+                      "id": "setup-taxpayer",
+                      "role": "generic",
+                      "name": "setup-taxpayer",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                       "x": 0.0,
+                       "y": -275.42856,
+                       "w": 411.42856,
+                       "h": 1232.762
+                      },
+                      "children": [
+                       {
+                        "id": "n4310",
+                        "role": "generic",
+                        "name": "",
+                        "enabled": true,
+                        "focused": false,
+                        "visible": false,
+                        "bounds": {
+                         "x": 16.0,
+                         "y": -259.42856,
+                         "w": 379.42856,
+                         "h": 80.0
+                        },
+                        "children": [
+                         {
+                          "id": "brand-logo",
+                          "role": "generic",
+                          "name": "Buwiz Forms",
+                          "enabled": true,
+                          "focused": false,
+                          "visible": false,
+                          "bounds": {
+                           "x": 168.7619,
+                           "y": -259.42856,
+                           "w": 73.90476,
+                           "h": 80.0
+                          }
+                         }
+                        ]
+                       },
+                       {
+                        "id": "n3956",
+                        "role": "generic",
+                        "name": "",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 16.0,
+                         "y": -179.42857,
+                         "w": 379.42856,
+                         "h": 1072.762
+                        },
+                        "children": [
+                         {
+                          "id": "n3958",
+                          "role": "generic",
+                          "name": "",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 16.0,
+                           "y": -155.42857,
+                           "w": 379.42856,
+                           "h": 1048.762
+                          },
+                          "children": [
+                           {
+                            "id": "new-tp",
+                            "role": "generic",
+                            "name": "new-tp",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 16.0,
+                             "y": -155.42857,
+                             "w": 379.42856,
+                             "h": 1048.762
+                            },
+                            "children": [
+                             {
+                              "id": "n3962",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "visible": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": -155.42857,
+                               "w": 379.42856,
+                               "h": 80.38095
+                              },
+                              "children": [
+                               {
+                                "id": "n3964",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "visible": false,
+                                "bounds": {
+                                 "x": 16.0,
+                                 "y": -155.42857,
+                                 "w": 379.42856,
+                                 "h": 80.38095
+                                },
+                                "children": [
+                                 {
+                                  "id": "n3966",
+                                  "role": "note",
+                                  "name": "New tax profile",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "visible": false,
+                                  "bounds": {
+                                   "x": 16.0,
+                                   "y": -155.42857,
+                                   "w": 379.42856,
+                                   "h": 32.38095
+                                  }
+                                 },
+                                 {
+                                  "id": "n3970",
+                                  "role": "note",
+                                  "name": "The 9-digit TIN, the registered name and the head office's address. Branches inherit the address unless you change it.",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "visible": false,
+                                  "bounds": {
+                                   "x": 16.0,
+                                   "y": -116.95238,
+                                   "w": 379.42856,
+                                   "h": 41.904762
+                                  }
+                                 }
+                                ]
+                               }
+                              ]
+                             },
+                             {
+                              "id": "new-tp-card",
+                              "role": "generic",
+                              "name": "new-tp-card",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 16.0,
+                               "y": -47.238094,
+                               "w": 379.42856,
+                               "h": 940.5714
+                              },
+                              "children": [
+                               {
+                                "id": "n3976",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 33.142857,
+                                 "y": -30.095238,
+                                 "w": 345.14285,
+                                 "h": 838.0952
+                                },
+                                "children": [
+                                 {
+                                  "id": "n3978",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "visible": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": -30.095238,
+                                   "w": 345.14285,
+                                   "h": 110.85714
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n3980",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "visible": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": -30.095238,
+                                     "w": 345.14285,
+                                     "h": 110.85714
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n3982",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "visible": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": -30.095238,
+                                       "w": 345.14285,
+                                       "h": 19.809525
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n3984",
+                                        "role": "note",
+                                        "name": "TIN",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "visible": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": -29.714285,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "n4004",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "visible": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": -6.095238,
+                                       "w": 304.0,
+                                       "h": 43.809525
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "new-tp-tin",
+                                        "role": "generic",
+                                        "name": "new-tp-tin",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "visible": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": -6.095238,
+                                         "w": 304.0,
+                                         "h": 43.809525
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "n349",
+                                          "role": "textbox",
+                                          "name": "TIN, 9 digits",
+                                          "value": "987654329",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "visible": false,
+                                          "bounds": {
+                                           "x": 33.142857,
+                                           "y": -6.095238,
+                                           "w": 304.0,
+                                           "h": 43.809525
+                                          },
+                                          "states": [
+                                           "selection: 9-9"
+                                          ]
+                                         }
+                                        ]
+                                       },
+                                       {
+                                        "id": "new-tp-tin-dash-1",
+                                        "role": "generic",
+                                        "name": "new-tp-tin-dash-1",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "visible": false,
+                                        "bounds": {
+                                         "x": 123.04762,
+                                         "y": -6.095238,
+                                         "w": 17.142857,
+                                         "h": 43.809525
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "n4010",
+                                          "role": "note",
+                                          "name": "-",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "visible": false,
+                                          "bounds": {
+                                           "x": 128.38095,
+                                           "y": 5.3333335,
+                                           "w": 6.095238,
+                                           "h": 20.952381
+                                          }
+                                         }
+                                        ]
+                                       },
+                                       {
+                                        "id": "new-tp-tin-dash-2",
+                                        "role": "generic",
+                                        "name": "new-tp-tin-dash-2",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "visible": false,
+                                        "bounds": {
+                                         "x": 230.09525,
+                                         "y": -6.095238,
+                                         "w": 16.761906,
+                                         "h": 43.809525
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "n4016",
+                                          "role": "note",
+                                          "name": "-",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "visible": false,
+                                          "bounds": {
+                                           "x": 235.42857,
+                                           "y": 5.3333335,
+                                           "w": 6.095238,
+                                           "h": 20.952381
+                                          }
+                                         }
+                                        ]
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "n4338",
+                                      "role": "note",
+                                      "name": "TIN 987-654-329 fails the official check digit. Compare each digit with the registration and type it again.",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "visible": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 41.904762,
+                                       "w": 345.14285,
+                                       "h": 38.857143
+                                      }
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n4020",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": 96.7619,
+                                   "w": 345.14285,
+                                   "h": 72.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4022",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 96.7619,
+                                     "w": 345.14285,
+                                     "h": 72.0
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n4024",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 96.7619,
+                                       "w": 345.14285,
+                                       "h": 19.809525
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4026",
+                                        "role": "note",
+                                        "name": "Taxpayer type",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 97.14286,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "n4050",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 120.7619,
+                                       "w": 345.14285,
+                                       "h": 48.0
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "new-tp-type",
+                                        "role": "generic",
+                                        "name": "new-tp-type",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 120.7619,
+                                         "w": 219.80952,
+                                         "h": 48.0
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "n4054",
+                                          "role": "generic",
+                                          "name": "",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                           "x": 33.142857,
+                                           "y": 120.7619,
+                                           "w": 219.80952,
+                                           "h": 48.0
+                                          },
+                                          "children": [
+                                           {
+                                            "id": "new-tp-type-trigger",
+                                            "role": "combobox",
+                                            "name": "Taxpayer type",
+                                            "value": "Individual",
+                                            "enabled": true,
+                                            "focused": false,
+                                            "bounds": {
+                                             "x": 33.142857,
+                                             "y": 120.7619,
+                                             "w": 219.80952,
+                                             "h": 48.0
+                                            },
+                                            "states": [
+                                             "collapsed"
+                                            ],
+                                            "children": [
+                                             {
+                                              "id": "n4058",
+                                              "role": "note",
+                                              "name": "Individual",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                               "x": 44.190475,
+                                               "y": 134.09525,
+                                               "w": 177.90475,
+                                               "h": 20.952381
+                                              }
+                                             },
+                                             {
+                                              "id": "n4062",
+                                              "role": "generic",
+                                              "name": "",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                               "x": 230.09525,
+                                               "y": 137.90475,
+                                               "w": 14.095238,
+                                               "h": 13.714286
+                                              }
+                                             }
+                                            ]
+                                           }
+                                          ]
+                                         }
+                                        ]
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n4124",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": 184.7619,
+                                   "w": 345.14285,
+                                   "h": 72.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4126",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 184.7619,
+                                     "w": 345.14285,
+                                     "h": 72.0
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n4128",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 184.7619,
+                                       "w": 345.14285,
+                                       "h": 19.809525
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4130",
+                                        "role": "note",
+                                        "name": "Registered name",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 185.14285,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "n4140",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 208.7619,
+                                       "w": 345.14285,
+                                       "h": 48.0
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4142",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 208.7619,
+                                         "w": 345.14285,
+                                         "h": 48.0
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "new-tp-name",
+                                          "role": "textbox",
+                                          "name": "Registered name",
+                                          "value": "BENITO TWOACCOUNTS",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                           "x": 44.190475,
+                                           "y": 209.90475,
+                                           "w": 323.42856,
+                                           "h": 45.714287
+                                          },
+                                          "states": [
+                                           "selection: 18-18"
+                                          ]
+                                         }
+                                        ]
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n4070",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": 272.7619,
+                                   "w": 345.14285,
+                                   "h": 95.2381
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4072",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 272.7619,
+                                     "w": 345.14285,
+                                     "h": 72.0
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n4074",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 272.7619,
+                                       "w": 345.14285,
+                                       "h": 19.809525
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4076",
+                                        "role": "note",
+                                        "name": "Start from",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 273.14285,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "n4100",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 296.7619,
+                                       "w": 345.14285,
+                                       "h": 48.0
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "new-tp-start",
+                                        "role": "generic",
+                                        "name": "new-tp-start",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 296.7619,
+                                         "w": 299.8095,
+                                         "h": 48.0
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "n4104",
+                                          "role": "generic",
+                                          "name": "",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                           "x": 33.142857,
+                                           "y": 296.7619,
+                                           "w": 299.8095,
+                                           "h": 48.0
+                                          },
+                                          "children": [
+                                           {
+                                            "id": "new-tp-start-trigger",
+                                            "role": "combobox",
+                                            "name": "Start from",
+                                            "value": "Non-VAT professional",
+                                            "enabled": true,
+                                            "focused": false,
+                                            "bounds": {
+                                             "x": 33.142857,
+                                             "y": 296.7619,
+                                             "w": 299.8095,
+                                             "h": 48.0
+                                            },
+                                            "states": [
+                                             "collapsed"
+                                            ],
+                                            "children": [
+                                             {
+                                              "id": "n4108",
+                                              "role": "note",
+                                              "name": "Non-VAT professional",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                               "x": 44.190475,
+                                               "y": 310.09525,
+                                               "w": 257.90475,
+                                               "h": 20.952381
+                                              }
+                                             },
+                                             {
+                                              "id": "n4112",
+                                              "role": "generic",
+                                              "name": "",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                               "x": 310.09525,
+                                               "y": 313.90475,
+                                               "w": 14.095238,
+                                               "h": 13.714286
+                                              }
+                                             }
+                                            ]
+                                           }
+                                          ]
+                                         }
+                                        ]
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   },
+                                   {
+                                    "id": "new-tp-start-hint",
+                                    "role": "note",
+                                    "name": "Starts 2026 with 2551Q, 1701Q, 1701 and the facts they use.",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 348.57144,
+                                     "w": 345.14285,
+                                     "h": 19.428572
+                                    }
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n4146",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": 384.0,
+                                   "w": 345.14285,
+                                   "h": 72.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4148",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 384.0,
+                                     "w": 345.14285,
+                                     "h": 72.0
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n4150",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 384.0,
+                                       "w": 345.14285,
+                                       "h": 20.190475
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4152",
+                                        "role": "note",
+                                        "name": "Head-office address",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 384.38095,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "n4162",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 408.0,
+                                       "w": 345.14285,
+                                       "h": 48.0
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4164",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 408.0,
+                                         "w": 345.14285,
+                                         "h": 48.0
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "new-tp-registered_address",
+                                          "role": "textbox",
+                                          "name": "Head-office address",
+                                          "value": "2 BRAVO ST",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                           "x": 44.190475,
+                                           "y": 409.14285,
+                                           "w": 323.42856,
+                                           "h": 46.095238
+                                          },
+                                          "states": [
+                                           "selection: 10-10"
+                                          ]
+                                         }
+                                        ]
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n4168",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": 472.0,
+                                   "w": 345.14285,
+                                   "h": 72.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4170",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 472.0,
+                                     "w": 345.14285,
+                                     "h": 72.0
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n4172",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 472.0,
+                                       "w": 345.14285,
+                                       "h": 20.190475
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4174",
+                                        "role": "note",
+                                        "name": "ZIP code",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 472.38095,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "new-tp-zip_code",
+                                      "role": "generic",
+                                      "name": "new-tp-zip_code",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 496.0,
+                                       "w": 345.14285,
+                                       "h": 48.0
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4196",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 496.0,
+                                         "w": 345.14285,
+                                         "h": 48.0
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "n4198",
+                                          "role": "generic",
+                                          "name": "",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                           "x": 33.142857,
+                                           "y": 496.0,
+                                           "w": 345.14285,
+                                           "h": 48.0
+                                          },
+                                          "children": [
+                                           {
+                                            "id": "new-tp-zip_code-trigger",
+                                            "role": "button",
+                                            "name": "ZIP code: nothing chosen",
+                                            "enabled": true,
+                                            "focused": false,
+                                            "bounds": {
+                                             "x": 33.142857,
+                                             "y": 496.0,
+                                             "w": 345.14285,
+                                             "h": 48.0
+                                            },
+                                            "states": [
+                                             "collapsed"
+                                            ],
+                                            "children": [
+                                             {
+                                              "id": "n4202",
+                                              "role": "note",
+                                              "name": "Choose\u2026",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                               "x": 44.190475,
+                                               "y": 509.7143,
+                                               "w": 303.2381,
+                                               "h": 20.952381
+                                              }
+                                             },
+                                             {
+                                              "id": "n4206",
+                                              "role": "generic",
+                                              "name": "",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                               "x": 355.42856,
+                                               "y": 513.1429,
+                                               "w": 14.095238,
+                                               "h": 14.095238
+                                              }
+                                             }
+                                            ]
+                                           }
+                                          ]
+                                         }
+                                        ]
+                                       },
+                                       {
+                                        "id": "new-tp-zip_code-sheet",
+                                        "role": "generic",
+                                        "name": "new-tp-zip_code-sheet",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 544.0,
+                                         "w": 345.14285,
+                                         "h": 0.0
+                                        }
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n4210",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": 560.0,
+                                   "w": 345.14285,
+                                   "h": 72.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4212",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 560.0,
+                                     "w": 345.14285,
+                                     "h": 72.0
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n4214",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 560.0,
+                                       "w": 345.14285,
+                                       "h": 20.190475
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4216",
+                                        "role": "note",
+                                        "name": "RDO",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 560.381,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "new-tp-rdo_code",
+                                      "role": "generic",
+                                      "name": "new-tp-rdo_code",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 584.0,
+                                       "w": 345.14285,
+                                       "h": 48.0
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4238",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 584.0,
+                                         "w": 345.14285,
+                                         "h": 48.0
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "n4240",
+                                          "role": "generic",
+                                          "name": "",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                           "x": 33.142857,
+                                           "y": 584.0,
+                                           "w": 345.14285,
+                                           "h": 48.0
+                                          },
+                                          "children": [
+                                           {
+                                            "id": "new-tp-rdo_code-trigger",
+                                            "role": "button",
+                                            "name": "RDO: nothing chosen",
+                                            "enabled": true,
+                                            "focused": false,
+                                            "bounds": {
+                                             "x": 33.142857,
+                                             "y": 584.0,
+                                             "w": 345.14285,
+                                             "h": 48.0
+                                            },
+                                            "states": [
+                                             "collapsed"
+                                            ],
+                                            "children": [
+                                             {
+                                              "id": "n4244",
+                                              "role": "note",
+                                              "name": "Choose\u2026",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                               "x": 44.190475,
+                                               "y": 597.7143,
+                                               "w": 303.2381,
+                                               "h": 20.952381
+                                              }
+                                             },
+                                             {
+                                              "id": "n4248",
+                                              "role": "generic",
+                                              "name": "",
+                                              "enabled": true,
+                                              "focused": false,
+                                              "bounds": {
+                                               "x": 355.42856,
+                                               "y": 601.1429,
+                                               "w": 14.095238,
+                                               "h": 14.095238
+                                              }
+                                             }
+                                            ]
+                                           }
+                                          ]
+                                         }
+                                        ]
+                                       },
+                                       {
+                                        "id": "new-tp-rdo_code-sheet",
+                                        "role": "generic",
+                                        "name": "new-tp-rdo_code-sheet",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 632.0,
+                                         "w": 345.14285,
+                                         "h": 0.0
+                                        }
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n4252",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": 648.0,
+                                   "w": 345.14285,
+                                   "h": 72.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4254",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 648.0,
+                                     "w": 345.14285,
+                                     "h": 72.0
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n4256",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 648.0,
+                                       "w": 345.14285,
+                                       "h": 20.190475
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4258",
+                                        "role": "note",
+                                        "name": "Phone",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 648.381,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "n4268",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 672.0,
+                                       "w": 345.14285,
+                                       "h": 48.0
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4270",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 672.0,
+                                         "w": 345.14285,
+                                         "h": 48.0
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "new-tp-phone",
+                                          "role": "textbox",
+                                          "name": "Phone",
+                                          "value": "",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                           "x": 44.190475,
+                                           "y": 673.1429,
+                                           "w": 323.42856,
+                                           "h": 46.095238
+                                          },
+                                          "states": [
+                                           "selection: 0-0"
+                                          ]
+                                         }
+                                        ]
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "n4274",
+                                  "role": "generic",
+                                  "name": "",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 33.142857,
+                                   "y": 736.0,
+                                   "w": 345.14285,
+                                   "h": 72.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4276",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 33.142857,
+                                     "y": 736.0,
+                                     "w": 345.14285,
+                                     "h": 72.0
+                                    },
+                                    "children": [
+                                     {
+                                      "id": "n4278",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 736.0,
+                                       "w": 345.14285,
+                                       "h": 20.190475
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4280",
+                                        "role": "note",
+                                        "name": "Email",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 736.381,
+                                         "w": 345.14285,
+                                         "h": 19.428572
+                                        }
+                                       }
+                                      ]
+                                     },
+                                     {
+                                      "id": "n4290",
+                                      "role": "generic",
+                                      "name": "",
+                                      "enabled": true,
+                                      "focused": false,
+                                      "bounds": {
+                                       "x": 33.142857,
+                                       "y": 760.0,
+                                       "w": 345.14285,
+                                       "h": 48.0
+                                      },
+                                      "children": [
+                                       {
+                                        "id": "n4292",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                         "x": 33.142857,
+                                         "y": 760.0,
+                                         "w": 345.14285,
+                                         "h": 48.0
+                                        },
+                                        "children": [
+                                         {
+                                          "id": "new-tp-email",
+                                          "role": "textbox",
+                                          "name": "Email",
+                                          "value": "benito-tp@example.com",
+                                          "enabled": true,
+                                          "focused": false,
+                                          "bounds": {
+                                           "x": 44.190475,
+                                           "y": 761.1429,
+                                           "w": 323.42856,
+                                           "h": 46.095238
+                                          },
+                                          "states": [
+                                           "selection: 21-21"
+                                          ]
+                                         }
+                                        ]
+                                       }
+                                      ]
+                                     }
+                                    ]
+                                   }
+                                  ]
+                                 }
+                                ]
+                               },
+                               {
+                                "id": "n4296",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 33.142857,
+                                 "y": 828.1905,
+                                 "w": 345.14285,
+                                 "h": 48.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "new-tp-cancel",
+                                  "role": "button",
+                                  "name": "Cancel",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 176.38095,
+                                   "y": 828.1905,
+                                   "w": 68.95238,
+                                   "h": 48.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4300",
+                                    "role": "note",
+                                    "name": "Cancel",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 189.33333,
+                                     "y": 841.5238,
+                                     "w": 43.04762,
+                                     "h": 20.952381
+                                    }
+                                   }
+                                  ]
+                                 },
+                                 {
+                                  "id": "new-tp-save",
+                                  "role": "button",
+                                  "name": "Create taxpayer",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 253.33333,
+                                   "y": 828.1905,
+                                   "w": 124.95238,
+                                   "h": 48.0
+                                  },
+                                  "children": [
+                                   {
+                                    "id": "n4306",
+                                    "role": "note",
+                                    "name": "Create taxpayer",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                     "x": 266.2857,
+                                     "y": 841.5238,
+                                     "w": 99.04762,
+                                     "h": 20.952381
+                                    }
+                                   }
+                                  ]
+                                 }
+                                ]
+                               }
+                              ]
+                             }
+                            ]
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "id": "n10",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "visible": false,
+        "bounds": {
+         "x": 0.0,
+         "y": 914.2857,
+         "w": 411.42856,
+         "h": 0.0
+        }
+       }
+      ]
+     },
+     {
+      "id": "toaster",
+      "role": "generic",
+      "name": "toaster",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 790.4762,
+       "w": 411.42856,
+       "h": 123.809525
+      },
+      "children": [
+       {
+        "id": "n8",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 16.0,
+         "y": 790.4762,
+         "w": 379.42856,
+         "h": 0.0
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

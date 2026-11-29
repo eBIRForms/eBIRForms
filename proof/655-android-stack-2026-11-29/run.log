@@ -1,15 +1,23 @@
-2026-11-29T06:20:39.410Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
-2026-11-29T06:20:40.415Z	mock-account	127.0.0.1:3008	listening	1005ms
-2026-11-29T06:20:40.425Z	mock-account	emulator-5554 reverse tcp:3008	added	9ms
-2026-11-29T06:20:40.467Z	fresh	emulator-5554:pm clear com.longbridge.nsh.host	cleared	41ms
-2026-11-29T06:20:40.588Z	fresh	emulator-5554:files/nsh/dev.goldcoders.bir/dev.env	pinned	121ms
-2026-11-29T06:20:40.589Z	launch	nsh-run-agent android /data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-062039-f9e2326c/bir_data.db	started	0ms
-2026-11-29T06:31:44.611Z	wait	window plane	ready	664022ms
-2026-11-29T06:31:44.706Z	device-marker	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-062039-f9e2326c/.ebirforms-test-device.json	rooms-mode Android device marker proved	0ms
-2026-11-29T06:31:54.249Z	recipe	a-sign-in	fail at s7: node 164 is not a text input	9241ms
-2026-11-29T06:32:24.249Z	stop	app	stopped	30000ms
-2026-11-29T06:32:24.309Z	close	android	the app stopped on the device	59ms
-2026-11-29T06:32:24.359Z	clean	emulator-5554:files/nsh/dev.goldcoders.bir/dev.env	mock dev.env removed	49ms
-2026-11-29T06:32:24.363Z	mock-account	emulator-5554 reverse tcp:3008	removed	3ms
-2026-11-29T06:32:24.366Z	stop	mock-account	stopped	3ms
-2026-11-29T06:32:24.408Z	clean	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-062039-f9e2326c	mock Android device store removed	41ms
+2026-11-29T10:29:00.472Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-11-29T10:29:01.475Z	mock-account	127.0.0.1:3008	listening	1003ms
+2026-11-29T10:29:01.483Z	mock-account	emulator-5554 reverse tcp:3008	added	7ms
+2026-11-29T10:29:01.613Z	fresh	emulator-5554:pm clear com.longbridge.nsh.host	cleared	129ms
+2026-11-29T10:29:01.716Z	fresh	emulator-5554:files/nsh/dev.goldcoders.bir/dev.env	pinned	102ms
+2026-11-29T10:29:01.716Z	launch	nsh-run-agent android /data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-102900-677d1794/bir_data.db	started	0ms
+2026-11-29T10:29:48.317Z	wait	window plane	ready	46600ms
+2026-11-29T10:29:48.342Z	device-marker	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-102900-677d1794/.ebirforms-test-device.json	rooms-mode Android device marker proved	0ms
+2026-11-29T10:29:57.882Z	resolve	$code_field	n3	134ms
+2026-11-29T10:30:20.278Z	recipe	a-sign-in	pass	31908ms
+2026-11-29T10:30:20.317Z	app.info	info	answered	39ms
+2026-11-29T10:30:24.449Z	resolve	$tin_field	n57	74ms
+2026-11-29T10:31:15.323Z	recipe	a-home-profile-draft-out	pass	55002ms
+2026-11-29T10:31:23.555Z	resolve	$code_field	n285	21ms
+2026-11-29T10:31:46.635Z	recipe	b-sign-in	pass	31308ms
+2026-11-29T10:31:50.672Z	resolve	$tin_field	n349	56ms
+2026-11-29T10:32:38.070Z	recipe	b-home-neither-own-out	fail at s14: wait_until timed out: node `tab-home` not found	51077ms
+2026-11-29T10:33:08.071Z	stop	app	stopped	30000ms
+2026-11-29T10:33:08.177Z	close	android	the app stopped on the device	105ms
+2026-11-29T10:33:08.259Z	clean	emulator-5554:files/nsh/dev.goldcoders.bir/dev.env	mock dev.env removed	81ms
+2026-11-29T10:33:08.263Z	mock-account	emulator-5554 reverse tcp:3008	removed	3ms
+2026-11-29T10:33:08.271Z	stop	mock-account	stopped	8ms
+2026-11-29T10:33:08.311Z	clean	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-102900-677d1794	mock Android device store removed	39ms

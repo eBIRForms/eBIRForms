@@ -1,0 +1,107 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:1cc254261bf26c24",
+ "session_reused": true,
+ "elapsed_ms": 28925,
+ "screenshots": [
+  {
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/04-b-home-neither-own-out/slice-2-shots/007-s13.png",
+   "ok": true
+  }
+ ],
+ "recipe": "b-home-neither-own-out.android.json",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 321
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 380
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 185
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1012
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "elapsed_ms": 47
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 994
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1761
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 3630
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 3471
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 608
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 4659
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 748
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1093,
+   "screenshot": {
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/04-b-home-neither-own-out/slice-2-shots/007-s13.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s14",
+   "ok": false,
+   "error": "wait_until timed out: node `tab-home` not found",
+   "error_code": "timeout",
+   "elapsed_ms": 10007
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:0ef517e8ec218d6c",
+  "fnv1a64:1cc254261bf26c24"
+ ],
+ "split": true,
+ "ok": false
+}
