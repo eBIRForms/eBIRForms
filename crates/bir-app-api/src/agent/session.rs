@@ -1448,6 +1448,7 @@ impl Session {
         if !discard && self.open.as_ref().is_some_and(|open| open.dirty) {
             return Err("the form has unsaved edits; save the draft before dismissing it".into());
         }
+        self.settle()?;
         let Some(open) = self.open.take() else {
             return Err("no form is open to dismiss".into());
         };
@@ -4320,6 +4321,21 @@ mod tests {
             pending.len(),
             0,
             "Continue already showed the clearing: {pending:?}"
+        );
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_cancel_then_dismiss_forgets_the_report() {
+        let mut session = session();
+        let (_kind, _before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+
+        let reported = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            !reported.contains("1701a_foreign_tax_number"),
+            "Cancel stored no clearing, so dismiss forgets its report: {reported:?}"
         );
     }
 
