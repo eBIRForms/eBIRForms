@@ -243,7 +243,7 @@ mod tests {
         );
         let slug =
             crate::bir_module::print_slug_for(kind.form_code()).expect("1600WP has a print sheet");
-        let (fields, _) = crate::bir_module::with_database(|db| {
+        let (fields, _, _) = crate::bir_module::with_database(|db| {
             crate::screen_form_module::print_map(db, kind, &draft)
         })
         .expect("the screen print map builds");
