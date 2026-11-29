@@ -1365,6 +1365,40 @@ mod tests {
     use super::*;
     use crate::forms::queueable::test_support::TestForm;
 
+    /// The shape the app writes (the send-time copy's fixture): the queueable lifecycle is
+    /// #[serde(flatten)], so a stored submitted row carries submitted_at at the TOP level of
+    /// its JSON — never nested under "lifecycle" — and the round-trip keeps it.
+    #[test]
+    fn the_stored_lifecycle_is_flat_and_round_trips() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut form = TestForm::new(6, 10.0);
+        form.lifecycle.submitted_at = Some("2026-05-10T01:02:03+00:00".to_string());
+        db.save_queueable_draft(&form).unwrap();
+        let stored_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE form_code = ?1",
+                params![TestForm::CODE],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&stored_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some("2026-05-10T01:02:03+00:00"),
+            "flat at the top level"
+        );
+        assert!(value.get("lifecycle").is_none(), "never nested");
+        let read_back = db
+            .get_queueable_draft::<TestForm>(&form.tin, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            read_back.lifecycle.submitted_at.as_deref(),
+            Some("2026-05-10T01:02:03+00:00")
+        );
+    }
+
     #[test]
     fn a_legacy_row_with_a_null_period_column_is_adopted_not_duplicated() {
         let db = Database::open_in_memory_for_tests().unwrap();
