@@ -126,10 +126,13 @@ fn value_for(key: &str, xbox: bool, money: bool, date: bool) -> String {
     if money {
         return "999999999.99".to_string();
     }
+    let lower = key.to_ascii_lowercase();
     if date {
+        if lower.contains("monthyear") || lower.contains("month_year") {
+            return "12/2025".to_string();
+        }
         return "12/31/2025".to_string();
     }
-    let lower = key.to_ascii_lowercase();
     if lower.contains("derived:tin_digits") {
         "000123456789000".to_string()
     } else if lower.contains("tina") || lower.contains("tin1") {
