@@ -60,13 +60,12 @@ fn load_dotenv_path(path: &Path) -> Result<(), dotenvy::Error> {
     let bytes = fs::read(path).map_err(dotenvy::Error::Io)?;
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
     let skipped: BTreeSet<String> = skip_keys().iter().map(|name| canon(name)).collect();
-    let present: BTreeSet<String> = env::vars_os()
-        .filter_map(|(name, _)| name.into_string().ok())
-        .map(|name| canon(&name))
-        .collect();
     for item in dotenvy::from_read_iter(bytes) {
         let (key, value) = item?;
-        if skipped.contains(&canon(&key)) || present.contains(&canon(&key)) {
+        // The existence check reads the live environment for every line: the first application of a duplicated
+        // key puts the name there, so the second line counts as present and the first duplicate wins, exactly
+        // dotenvy's rule. (On Windows the lookup itself is case-insensitive.)
+        if skipped.contains(&canon(&key)) || env::var_os(&key).is_some() {
             continue;
         }
         // SAFETY: this replaces dotenvy's own load at the same startup configuration point. The app's callers use it
@@ -111,6 +110,29 @@ mod tests {
                 "SENTINEL_KEY"
             ]
         );
+    }
+
+    /// dotenvy's rule for a duplicated key is that the first line wins: the
+    /// first application puts the name into the environment, and the second
+    /// line then counts as already present. A snapshot taken before the loop
+    /// would invert that and let the last duplicate line win — for
+    /// BIR_DATABASE_PATH, which database a headless start opens.
+    #[test]
+    fn the_first_duplicate_line_wins() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(".env");
+        fs::write(
+            &file,
+            "BIR_ENV_FILE_DUP_TEST=invented-first\nBIR_ENV_FILE_DUP_TEST=invented-second\n",
+        )
+        .unwrap();
+        temp_env::with_vars([("BIR_ENV_FILE_DUP_TEST", None::<&str>)], || {
+            load_dotenv_path(&file).unwrap();
+            assert_eq!(
+                env::var("BIR_ENV_FILE_DUP_TEST").as_deref(),
+                Ok("invented-first")
+            );
+        });
     }
 
     /// A lower- or mixed-case `.env` spelling of a guarded name must not
