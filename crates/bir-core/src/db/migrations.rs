@@ -2405,7 +2405,7 @@ mod tests {
             INSERT INTO form_drafts
                 (tin, form_code, taxable_year, quarter, period_key, status, data_json)
             VALUES
-                ('123456789000', '2550Q', 2026, 1, 'Q1', 'Draft',
+                ('123456789000', '2550Q', 2026, 1, 'Q1', 'Submitted',
                  '{\"status\":\"Submitted\",\"submitted_at\":\"2026-05-10T01:02:03+00:00\"}');
             PRAGMA user_version = 14;",
         )
