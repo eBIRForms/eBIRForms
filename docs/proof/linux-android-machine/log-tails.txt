@@ -15,8 +15,8 @@ with GPUI_AGENT=1, then talk to it with the CLI):
 ==> NSH toolchain ready
 
 Add to your shell profile:
-  export ANDROID_HOME=/home/ubuntu/Android/Sdk
-  export ANDROID_SDK_ROOT=/home/ubuntu/Android/Sdk
+  export ANDROID_HOME=~/Android/Sdk
+  export ANDROID_SDK_ROOT=~/Android/Sdk
 
 --- 03-install-valgrind.log
 Unpacking valgrind (1:3.18.1-1ubuntu2) ...
@@ -47,7 +47,7 @@ command=$HOME/BuwizNsh/nsh2404.sh nsh check
 --- 06-emulator.log
 INFO         | Warning: QMetaObject::connectSlotsByName: No matching signal for on_posture_valueChanged(int) (:0, )
 INFO         | TouchpadHolder: registering via hw_xr_led agent for instance=0x5d1884299b00
-WARNING      | Failed to process .ini file /home/ubuntu/.android/emu-update-last-check.ini for reading.
+WARNING      | Failed to process .ini file ~/.android/emu-update-last-check.ini for reading.
 INFO         | AVD supportsNativeGLES=1, supportsGuestAngle=1
 INFO         | Created extended window in 207.072ms
 INFO         | Boot completed in 141371 ms
@@ -65,11 +65,11 @@ KVM (version 12) is installed and usable.
 accel
 
 --- 08-mock-account.log
-   Compiling bir-rules v0.2.1 (/home/ubuntu/repos/buwiz-forms/crates/bir-rules)
+   Compiling bir-rules v0.2.1 (~/repos/buwiz-forms/crates/bir-rules)
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 56.44s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-     Running `/home/ubuntu/build-targets/buwiz-forms-main-608d51bf/debug/mock_account`
+     Running `~/build-targets/buwiz-forms-main-608d51bf/debug/mock_account`
 [mock-account] listening on http://127.0.0.1:3008 (auto-approve: false, email sign-in: on, code: 246810 and up, one per request, code life: 300s, resend after: 300s)
 [mock-account] each email sign-in code is printed below as it is sent ("sign-in code for <email>: <code>")
 [mock-account] DEVELOPMENT ONLY: no passwords; all state disappears on exit

@@ -4,7 +4,7 @@ Machine: `devin-box` (session `hexuria-linux-1`), Ubuntu 22.04.5 LTS, kernel 6.8
 
 App checkout: `608d51bfe19336607e4469a70df2a3c7b1f07436` (`main`). Sibling NSH checkout: `8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf`, exactly `NSH_PINNED_REF`. NSH tool: `nsh 0.6.1 (8c78cfd)`. Android runtime `nsh-ref` files are the same pin; both runtime `classes.dex` files hash to `73b3126db70bdca7e03f0ee3acb39c63437efc1f606c7232d0324445a1788e17`.
 
-Build folders were explicit: desktop tests and `mock-account` used `/home/ubuntu/build-targets/buwiz-forms-main-608d51bf`; the Android app build used `/home/ubuntu/build-targets/buwiz-forms-android-main-608d51bf`.
+Build folders were explicit: desktop tests and `mock-account` used `~/build-targets/buwiz-forms-main-608d51bf`; the Android app build used `~/build-targets/buwiz-forms-android-main-608d51bf`.
 
 ## Results
 
@@ -20,7 +20,7 @@ Build folders were explicit: desktop tests and `mock-account` used `/home/ubuntu
 | `just mock-account` and `adb reverse tcp:3008 tcp:3008` | PASS | mock is loopback-only: `listening on http://127.0.0.1:3008`; reverse is present |
 | `nsh run --target android --port 8792` | PASS | built `armeabi-v7a`, `arm64-v8a` and `x86_64`; installed the development host; `Android Emulator ... connected` |
 
-The full last lines are in `log-tails.txt`. Machine-local full logs remain under `/home/ubuntu/proof-logs/`, one file per proof step.
+The full last lines are in `log-tails.txt`. Machine-local full logs remain under `~/proof-logs/`, one file per proof step.
 
 ## Emulator and evidence
 
