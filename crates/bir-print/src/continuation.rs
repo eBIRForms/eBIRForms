@@ -200,19 +200,19 @@ impl FilledDocument {
 }
 
 #[derive(Debug, Clone)]
-struct ColumnSpec {
-    stem: String,
-    heading: String,
-    is_amount: bool,
-    start_idx: usize,
-    end_idx: usize,
+pub(crate) struct ColumnSpec {
+    pub(crate) stem: String,
+    pub(crate) heading: String,
+    pub(crate) is_amount: bool,
+    pub(crate) start_idx: usize,
+    pub(crate) end_idx: usize,
 }
 
 #[derive(Debug, Clone)]
-struct ScheduleSpec {
-    heading: String,
-    columns: Vec<ColumnSpec>,
-    has_total: bool,
+pub(crate) struct ScheduleSpec {
+    pub(crate) heading: String,
+    pub(crate) columns: Vec<ColumnSpec>,
+    pub(crate) has_total: bool,
 }
 
 /// Detect schedule rows in `fields` whose values no cell on `slug`'s frozen
@@ -534,12 +534,13 @@ pub fn continuation_pages_html_with_truncated(
 
             // Very wide plain continuation tables (notably 2200M Schedule 1)
             // otherwise size to their unwrapped amount columns and run past the
-            // paper edge. Fixed layout plus a compact cell size keeps every
-            // wide-table column inside the additional sheet; narrower tables
+            // paper edge. Fixed layout keeps every wide-table column inside the
+            // additional sheet; 7.5 pt is the print-size floor for filled values
+            // (#576), so the compact table must not go below it. Narrower tables
             // keep the roomier default typography.
             let wide_table = sched.columns.len() >= 10;
             let (table_layout, font_size, cell_padding) = if wide_table {
-                ("fixed", "6.8pt", "2pt 2pt")
+                ("fixed", "7.5pt", "2pt 2pt")
             } else {
                 ("auto", "8.6pt", "3pt 4pt")
             };
@@ -1066,7 +1067,7 @@ struct RawJoin {
     is_money_section: bool,
 }
 
-fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
+pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
     let mut raw_joins = Vec::new();
     for (section, is_money) in [
         ("joins", false),
@@ -1383,21 +1384,21 @@ fn extract_schedule_row_and_after(s: &str) -> Option<(String, usize, &str)> {
     Some((sched, row_num, rest))
 }
 
-struct PopupColDef {
+pub(crate) struct PopupColDef {
     /// Key template with `{n}` replaced by the 1-based popup row index.
-    key_template: &'static str,
-    heading: &'static str,
-    is_amount: bool,
+    pub(crate) key_template: &'static str,
+    pub(crate) heading: &'static str,
+    pub(crate) is_amount: bool,
 }
 
-struct PopupScheduleDef {
-    slug: &'static str,
-    heading: &'static str,
-    printed_capacity: usize,
+pub(crate) struct PopupScheduleDef {
+    pub(crate) slug: &'static str,
+    pub(crate) heading: &'static str,
+    pub(crate) printed_capacity: usize,
     /// Continuing row number for popup index `n = 1` is `row_num_base + n`.
-    row_num_base: usize,
-    has_total: bool,
-    columns: &'static [PopupColDef],
+    pub(crate) row_num_base: usize,
+    pub(crate) has_total: bool,
+    pub(crate) columns: &'static [PopupColDef],
 }
 
 /// Complete registry of forms in `crates/bir-core/src/forms/` whose overflow
@@ -1412,7 +1413,7 @@ struct PopupScheduleDef {
 /// - `1707-2021` (`form_1707.rs`): Schedule 2 (`txtPg2Pt4S2_{k}Col1..4`) &
 ///   Schedule 3 (`txtPg2Pt4S3_{k}Col1..2`)
 /// - `1707a-2021` (`form_1707a.rs`): Schedule 1 (`txtS1C*_{k}`) & Schedule 2 (`txtS2C*_{k}`)
-const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
+pub(crate) const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
     // 1601C Schedule I: the printed sheet has rows 0-2; the official
     // `addSchedule` runtime handler appends rows under the same zero-based stems.
     PopupScheduleDef {
@@ -3633,6 +3634,51 @@ mod tests {
         false
     }
 
+    #[test]
+    fn wide_plain_continuation_rule_reaches_only_2200m_schedule_1() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../html-frozen"));
+        let mut slugs: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().join("writer-cells.json").exists())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        slugs.sort();
+
+        let mut plain_wide = Vec::new();
+        let mut band_wide = Vec::new();
+        for slug in slugs {
+            let parsed: Value =
+                serde_json::from_str(frozen_html::writer_cells_json(&slug).unwrap()).unwrap();
+            for spec in discover_schedules(&parsed) {
+                if spec.columns.len() < 10 {
+                    continue;
+                }
+                let col = &spec.columns[0];
+                let key = format!("{}{}", col.stem, col.end_idx + 1);
+                let fields = BTreeMap::from([(key, "PROOF ROW".to_string())]);
+                let doc = frozen_html::filled_document_with_report(&slug, &fields, None)
+                    .unwrap_or_else(|err| panic!("{slug}: fill failed: {err}"));
+                let item = format!("{slug} / {} ({} columns)", spec.heading, spec.columns.len());
+                if doc.html.contains("class=\"page page-continuation\"") {
+                    plain_wide.push(item);
+                } else if doc.html.contains("page-continuation-band") {
+                    band_wide.push(item);
+                }
+            }
+        }
+
+        assert_eq!(
+            plain_wide,
+            vec!["2200m-2018 / Schedule 1 (13 columns)".to_string()]
+        );
+        assert_eq!(
+            band_wide,
+            vec!["2200c-2018 / Schedule 1 (10 columns)".to_string()],
+            "2200C is as wide, but its official-grid band continuation does not use the plain-table rule"
+        );
+    }
+
     /// Safety net across all 43 forms: for every form, fills every repeatable
     /// schedule with more rows than print (`printed_capacity + 3`) and asserts
     /// that every filled row's values appear somewhere in the printed document
@@ -3829,7 +3875,7 @@ mod tests {
         );
         let html = continuation_pages_html("2200m-2018", &fields, &report, "612pt", "936pt");
         assert!(
-            html.contains("table-layout:fixed;font-size:6.8pt"),
+            html.contains("table-layout:fixed;font-size:7.5pt"),
             "the wide table must use the compact fixed layout that keeps it inside the paper: {html}"
         );
         assert!(html.contains("OTHER MINERAL ROW 11"));
@@ -3857,9 +3903,10 @@ mod tests {
         );
         assert!(doc.html.contains("Entries continued from the form"));
         assert!(doc.html.contains("Page 2"));
-        assert!(doc
-            .html
-            .contains("Schedule 1.B, row 3, Name of Corporate Stock (a)"));
+        assert!(
+            doc.html
+                .contains("Schedule 1.B, row 3, Name of Corporate Stock (a)")
+        );
         assert!(doc.html.contains(long_stock));
         // Never leak internal cell ids or file names in the printed table.
         let cont_pos = doc.html.find("class=\"page page-continuation\"").unwrap();

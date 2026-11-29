@@ -1,0 +1,917 @@
+//! Repeatable page-bounds proof for the print path.
+//!
+//! This is test-only support for the ignored checker behind
+//! `cargo test -p bir-print print_pdf_text_lines_stay_within_page_bounds -- --ignored --nocapture`.
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use lopdf::content::Content;
+use lopdf::{Document, Object};
+use serde_json::Value;
+
+use crate::continuation::{POPUP_SCHEDULES, discover_schedules};
+use crate::{frozen_html, print_html};
+
+const EXTRA_ROWS: usize = 40;
+const BOUNDS_TOLERANCE_PT: f64 = 0.75;
+
+fn checkout_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+fn form_slugs() -> Vec<String> {
+    let root = checkout_root().join("html-frozen");
+    let mut slugs: Vec<String> = std::fs::read_dir(root)
+        .expect("html-frozen")
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().join("writer-cells.json").exists())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    slugs.sort();
+    if let Ok(filter) = std::env::var("BIR_PRINT_PROOF_SLUGS") {
+        let wanted: Vec<&str> = filter.split(',').map(str::trim).collect();
+        slugs.retain(|slug| wanted.iter().any(|one| *one == slug));
+    }
+    slugs
+}
+
+fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
+    let parsed: Value = serde_json::from_str(frozen_html::writer_cells_json(slug)?).ok()?;
+    let specs = discover_schedules(&parsed);
+    let popup_defs: Vec<_> = POPUP_SCHEDULES
+        .iter()
+        .filter(|def| def.slug == slug)
+        .collect();
+    if specs.is_empty() && popup_defs.is_empty() {
+        return None;
+    }
+
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".to_string(), "00012345300000".to_string());
+
+    // Fill the official rows as well as EXTRA_ROWS rows beyond each schedule's
+    // printed capacity. The values are invented; the proof only cares where the
+    // print path lays the rows out.
+    for (schedule_index, spec) in specs.iter().enumerate() {
+        if popup_defs
+            .iter()
+            .any(|def| def.heading.eq_ignore_ascii_case(&spec.heading))
+        {
+            continue;
+        }
+        let min_idx = spec
+            .columns
+            .iter()
+            .map(|col| col.start_idx)
+            .min()
+            .unwrap_or(1);
+        let max_idx = spec
+            .columns
+            .iter()
+            .map(|col| col.end_idx)
+            .max()
+            .unwrap_or(1);
+        for raw_idx in min_idx..=(max_idx + EXTRA_ROWS) {
+            let row_num = if min_idx == 0 { raw_idx + 1 } else { raw_idx };
+            for (column_index, col) in spec.columns.iter().enumerate() {
+                if raw_idx <= max_idx && (raw_idx < col.start_idx || raw_idx > col.end_idx) {
+                    continue;
+                }
+                let heading = col.heading.to_ascii_lowercase();
+                let value = if col.is_amount {
+                    format!(
+                        "{}.00",
+                        10_000 + schedule_index * 1_000 + row_num * 17 + column_index
+                    )
+                } else if heading.contains("date") || heading.contains("month") {
+                    format!("01/{:02}/2026", ((row_num + column_index) % 28) + 1)
+                } else {
+                    format!("P{schedule_index}R{row_num}C{column_index}")
+                };
+                fields.insert(format!("{}{raw_idx}", col.stem), value);
+            }
+        }
+    }
+
+    for (popup_index, def) in popup_defs.iter().enumerate() {
+        for n in 1..=EXTRA_ROWS {
+            let row_num = def.row_num_base + n;
+            for (column_index, col) in def.columns.iter().enumerate() {
+                let heading = col.heading.to_ascii_lowercase();
+                let value = if col.is_amount {
+                    format!(
+                        "{}.00",
+                        50_000 + popup_index * 1_000 + row_num * 19 + column_index
+                    )
+                } else if heading.contains("date") || heading.contains("month") {
+                    format!("02/{:02}/2026", (row_num % 28) + 1)
+                } else {
+                    format!("P{popup_index}R{row_num}C{column_index}")
+                };
+                fields.insert(col.key_template.replace("{n}", &n.to_string()), value);
+            }
+        }
+    }
+
+    Some(fields)
+}
+
+fn browser_executable() -> PathBuf {
+    if let Some(path) = std::env::var_os("BIR_PRINT_PROOF_BROWSER") {
+        return PathBuf::from(path);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let chrome = PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+        if chrome.exists() {
+            return chrome;
+        }
+    }
+    for name in [
+        "google-chrome",
+        "chrome",
+        "chromium",
+        "chromium-browser",
+        "msedge",
+    ] {
+        if Command::new(name).arg("--version").output().is_ok() {
+            return PathBuf::from(name);
+        }
+    }
+    panic!(
+        "the ignored page-bounds proof needs a Chromium browser; set BIR_PRINT_PROOF_BROWSER \
+         to a Chrome, Chromium, or Edge executable"
+    );
+}
+
+fn file_url(path: &Path) -> String {
+    let text = path.to_string_lossy().replace(' ', "%20");
+    format!("file://{text}")
+}
+
+fn print_html_to_pdf(browser: &Path, html_path: &Path, pdf_path: &Path, profile_dir: &Path) {
+    let mut child = Command::new(browser)
+        .arg("--headless")
+        .arg("--disable-gpu")
+        .arg("--no-pdf-header-footer")
+        .arg("--timeout=10000")
+        .arg(format!("--user-data-dir={}", profile_dir.display()))
+        .arg(format!("--print-to-pdf={}", pdf_path.display()))
+        .arg(file_url(html_path))
+        .spawn()
+        .unwrap_or_else(|err| panic!("failed to start {}: {err}", browser.display()));
+
+    // Newer Chromium releases sometimes leave the headless browser process
+    // alive after writing the PDF. Treat a complete, stable output file as the
+    // print boundary and terminate that browser instance. `spawn` (rather than
+    // `output`) is deliberate: Chromium helper daemons can otherwise inherit the
+    // captured pipes and keep the test blocked after printing.
+    let mut exited = None;
+    let mut stable_size = None;
+    for _ in 0..120 {
+        if let Ok(Some(status)) = child.try_wait() {
+            exited = Some(status);
+            break;
+        }
+        let size = pdf_path.metadata().ok().map(|metadata| metadata.len());
+        if let (Some(previous), Some(current)) = (stable_size, size) {
+            if previous == current && current > 0 {
+                let _ = child.kill();
+                let _ = child.wait();
+                exited = None;
+                break;
+            }
+        }
+        stable_size = size;
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    if exited.is_none() && child.try_wait().ok().flatten().is_none() {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+
+    assert!(
+        pdf_path
+            .metadata()
+            .map(|metadata| metadata.len())
+            .unwrap_or(0)
+            > 0,
+        "browser PDF print failed: exit {:?}, missing or empty {}",
+        exited,
+        pdf_path.display()
+    );
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Matrix {
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+    e: f64,
+    f: f64,
+}
+
+impl Matrix {
+    fn identity() -> Self {
+        Self {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            e: 0.0,
+            f: 0.0,
+        }
+    }
+
+    fn translation(x: f64, y: f64) -> Self {
+        Self {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            e: x,
+            f: y,
+        }
+    }
+
+    /// Matrix product `self × other`: apply `other` to the local point first,
+    /// then `self`.
+    fn concat(self, other: Matrix) -> Matrix {
+        Matrix {
+            a: self.a * other.a + self.c * other.b,
+            b: self.b * other.a + self.d * other.b,
+            c: self.a * other.c + self.c * other.d,
+            d: self.b * other.c + self.d * other.d,
+            e: self.a * other.e + self.c * other.f + self.e,
+            f: self.b * other.e + self.d * other.f + self.f,
+        }
+    }
+
+    fn apply(self, x: f64, y: f64) -> (f64, f64) {
+        (
+            self.a * x + self.c * y + self.e,
+            self.b * x + self.d * y + self.f,
+        )
+    }
+
+    fn from_operands(operands: &[Object]) -> Option<Self> {
+        if operands.len() != 6 {
+            return None;
+        }
+        Some(Self {
+            a: number(&operands[0])?,
+            b: number(&operands[1])?,
+            c: number(&operands[2])?,
+            d: number(&operands[3])?,
+            e: number(&operands[4])?,
+            f: number(&operands[5])?,
+        })
+    }
+}
+
+fn number(object: &Object) -> Option<f64> {
+    object.as_float().ok().map(f64::from)
+}
+
+#[derive(Default)]
+struct FontWidths {
+    ranges: Vec<(u32, u32, f64)>,
+    individual: HashMap<u32, f64>,
+    default_width: f64,
+}
+
+impl FontWidths {
+    fn width(&self, code: u32) -> f64 {
+        if let Some(width) = self.individual.get(&code) {
+            return *width;
+        }
+        for (start, end, width) in &self.ranges {
+            if code >= *start && code <= *end {
+                return *width;
+            }
+        }
+        if self.default_width == 0.0 {
+            500.0
+        } else {
+            self.default_width
+        }
+    }
+}
+
+struct FontMetrics {
+    widths: FontWidths,
+    two_byte: bool,
+}
+
+fn dereference<'a>(doc: &'a Document, object: &'a Object) -> Option<&'a Object> {
+    doc.dereference(object).ok().map(|(_, object)| object)
+}
+
+fn parse_w_array(array: &[Object]) -> FontWidths {
+    let mut widths = FontWidths::default();
+    let mut index = 0;
+    while index + 1 < array.len() {
+        let Some(start) = number(&array[index]).map(|n| n as u32) else {
+            break;
+        };
+        match &array[index + 1] {
+            Object::Array(values) => {
+                for (offset, value) in values.iter().enumerate() {
+                    if let Some(width) = number(value) {
+                        widths.individual.insert(start + offset as u32, width);
+                    }
+                }
+                index += 2;
+            }
+            Object::Integer(_) | Object::Real(_) => {
+                if index + 2 >= array.len() {
+                    break;
+                }
+                let Some(end) = number(&array[index + 1]).map(|n| n as u32) else {
+                    break;
+                };
+                let Some(width) = number(&array[index + 2]) else {
+                    break;
+                };
+                // Width ranges in these PDFs are sparse and small. Avoid turning a
+                // malformed huge range into an allocation or a long loop.
+                if end >= start && end - start < 4096 {
+                    widths.ranges.push((start, end, width));
+                }
+                index += 3;
+            }
+            _ => break,
+        }
+    }
+    widths
+}
+
+fn width_source<'a>(doc: &'a Document, object: &'a Object) -> Option<&'a lopdf::Dictionary> {
+    dereference(doc, object)?.as_dict().ok()
+}
+
+fn font_metrics(doc: &Document, font: &lopdf::Dictionary) -> FontMetrics {
+    let two_byte = font
+        .get(b"Subtype")
+        .and_then(Object::as_name_str)
+        .map(|subtype| subtype == "Type0")
+        .unwrap_or(false)
+        || font
+            .get(b"Encoding")
+            .and_then(Object::as_name_str)
+            .map(|encoding| encoding.starts_with("Identity"))
+            .unwrap_or(false);
+
+    let mut source = None;
+    if let Ok(descendants_object) = font.get(b"DescendantFonts") {
+        if let Some(Object::Array(descendants)) = dereference(doc, descendants_object) {
+            if let Some(first) = descendants.first() {
+                source = width_source(doc, first);
+            }
+        }
+    }
+    let source = source.unwrap_or(font);
+
+    let mut widths = font
+        .get(b"W")
+        .ok()
+        .and_then(|object| dereference(doc, object))
+        .and_then(|object| object.as_array().ok())
+        .map(|array| parse_w_array(array))
+        .unwrap_or_default();
+    if widths.individual.is_empty() && widths.ranges.is_empty() {
+        if let Some(object) = source
+            .get(b"W")
+            .ok()
+            .and_then(|object| dereference(doc, object))
+        {
+            if let Ok(array) = object.as_array() {
+                widths = parse_w_array(array);
+            }
+        }
+    }
+    if widths.individual.is_empty() && widths.ranges.is_empty() {
+        // Simple fonts carry FirstChar plus Widths rather than the CID-keyed W array.
+        let first_char = source
+            .get(b"FirstChar")
+            .and_then(Object::as_float)
+            .unwrap_or(0.0) as u32;
+        if let Some(object) = source
+            .get(b"Widths")
+            .ok()
+            .and_then(|object| dereference(doc, object))
+        {
+            if let Ok(array) = object.as_array() {
+                for (offset, value) in array.iter().enumerate() {
+                    if let Some(width) = number(value) {
+                        widths.individual.insert(first_char + offset as u32, width);
+                    }
+                }
+            }
+        }
+    }
+    widths.default_width = source
+        .get(b"DW")
+        .and_then(Object::as_float)
+        .map(f64::from)
+        .unwrap_or(500.0);
+
+    FontMetrics { widths, two_byte }
+}
+
+fn string_codes(bytes: &[u8], two_byte: bool) -> Vec<u32> {
+    if two_byte {
+        bytes
+            .chunks_exact(2)
+            .map(|pair| u32::from(u16::from_be_bytes([pair[0], pair[1]])))
+            .collect()
+    } else {
+        bytes.iter().map(|byte| u32::from(*byte)).collect()
+    }
+}
+
+fn utf16_lossy_hex(bytes: &[u8], two_byte: bool) -> String {
+    if two_byte {
+        let codes: Vec<u16> = bytes
+            .chunks_exact(2)
+            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+            .collect();
+        String::from_utf16_lossy(&codes)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+fn text_width(bytes: &[u8], metrics: &FontMetrics, font_size: f64, char_spacing: f64) -> f64 {
+    let codes = string_codes(bytes, metrics.two_byte);
+    let glyph_width: f64 = codes
+        .iter()
+        .map(|code| metrics.widths.width(*code) / 1000.0 * font_size)
+        .sum();
+    glyph_width + char_spacing * codes.len() as f64
+}
+
+#[derive(Debug)]
+struct TextBounds {
+    page: u32,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    width: f64,
+    height: f64,
+    text: String,
+}
+
+#[derive(Clone)]
+struct TextState {
+    matrix: Matrix,
+    line_matrix: Matrix,
+    font: Vec<u8>,
+    font_size: f64,
+    leading: f64,
+    char_spacing: f64,
+    word_spacing: f64,
+    horizontal_scaling: f64,
+}
+
+impl TextState {
+    fn new() -> Self {
+        Self {
+            matrix: Matrix::identity(),
+            line_matrix: Matrix::identity(),
+            font: Vec::new(),
+            font_size: 0.0,
+            leading: 0.0,
+            char_spacing: 0.0,
+            word_spacing: 0.0,
+            horizontal_scaling: 100.0,
+        }
+    }
+}
+
+fn operand_string<'a>(object: &'a Object) -> Option<&'a [u8]> {
+    object.as_str().ok()
+}
+
+fn show_text(
+    bytes: &[u8],
+    state: &mut TextState,
+    ctm: Matrix,
+    metrics: &FontMetrics,
+    page: u32,
+    out: &mut Vec<TextBounds>,
+) {
+    if bytes.is_empty() || state.font_size == 0.0 {
+        return;
+    }
+    let advance = text_width(bytes, metrics, state.font_size, state.char_spacing)
+        * state.horizontal_scaling
+        / 100.0;
+    let rendering = ctm.concat(state.matrix);
+    let low = -0.25 * state.font_size;
+    let high = 0.85 * state.font_size;
+    let corners = [
+        rendering.apply(0.0, low),
+        rendering.apply(advance, low),
+        rendering.apply(0.0, high),
+        rendering.apply(advance, high),
+    ];
+    let x0 = corners
+        .iter()
+        .map(|point| point.0)
+        .fold(f64::INFINITY, f64::min);
+    let x1 = corners
+        .iter()
+        .map(|point| point.0)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let y0 = corners
+        .iter()
+        .map(|point| point.1)
+        .fold(f64::INFINITY, f64::min);
+    let y1 = corners
+        .iter()
+        .map(|point| point.1)
+        .fold(f64::NEG_INFINITY, f64::max);
+    out.push(TextBounds {
+        page,
+        x0,
+        y0,
+        x1,
+        y1,
+        width: advance,
+        height: high - low,
+        text: utf16_lossy_hex(bytes, metrics.two_byte),
+    });
+    state.matrix = state.matrix.concat(Matrix::translation(advance, 0.0));
+}
+
+fn show_array(
+    array: &[Object],
+    state: &mut TextState,
+    ctm: Matrix,
+    metrics: &FontMetrics,
+    page: u32,
+    out: &mut Vec<TextBounds>,
+) {
+    let mut joined = Vec::new();
+    let mut adjustment = 0.0;
+    for object in array {
+        if let Some(bytes) = operand_string(object) {
+            joined.extend_from_slice(bytes);
+        } else if let Some(n) = number(object) {
+            adjustment -= n / 1000.0 * state.font_size;
+        }
+    }
+    let before = out.len();
+    show_text(&joined, state, ctm, metrics, page, out);
+    if out.len() > before {
+        // TJ numbers are thousandths of text size subtracted from the advance.
+        state.matrix = state.matrix.concat(Matrix::translation(adjustment, 0.0));
+    }
+}
+
+fn move_text_line(state: &mut TextState, x: f64, y: f64) {
+    state.line_matrix = state.line_matrix.concat(Matrix::translation(x, y));
+    state.matrix = state.line_matrix;
+}
+
+fn resolved_dict<'a>(doc: &'a Document, object: &'a Object) -> Option<&'a lopdf::Dictionary> {
+    dereference(doc, object)?.as_dict().ok()
+}
+
+fn stream_matrix(stream: &lopdf::Stream) -> Matrix {
+    stream
+        .dict
+        .get(b"Matrix")
+        .ok()
+        .and_then(|object| object.as_array().ok())
+        .and_then(|array| Matrix::from_operands(array))
+        .unwrap_or_else(Matrix::identity)
+}
+
+fn font_map(doc: &Document, resources: &lopdf::Dictionary) -> HashMap<Vec<u8>, FontMetrics> {
+    let mut fonts = HashMap::new();
+    if let Some(object) = resources
+        .get(b"Font")
+        .ok()
+        .and_then(|object| dereference(doc, object))
+    {
+        if let Ok(entries) = object.as_dict() {
+            for (name, object) in entries.iter() {
+                if let Some(font) =
+                    dereference(doc, object).and_then(|object| object.as_dict().ok())
+                {
+                    fonts.insert(name.clone(), font_metrics(doc, font));
+                }
+            }
+        }
+    }
+    fonts
+}
+
+fn child_resources<'a>(
+    doc: &'a Document,
+    stream: &'a lopdf::Stream,
+    inherited: &'a lopdf::Dictionary,
+) -> &'a lopdf::Dictionary {
+    stream
+        .dict
+        .get(b"Resources")
+        .ok()
+        .and_then(|object| resolved_dict(doc, object))
+        .unwrap_or(inherited)
+}
+
+fn process_content_stream(
+    doc: &Document,
+    data: &[u8],
+    resources: &lopdf::Dictionary,
+    initial_ctm: Matrix,
+    page: u32,
+    out: &mut Vec<TextBounds>,
+    depth: usize,
+) {
+    if depth > 8 {
+        return;
+    }
+    let Ok(content) = Content::decode(data) else {
+        return;
+    };
+    let fonts = font_map(doc, resources);
+    let fallback = FontMetrics {
+        widths: FontWidths::default(),
+        two_byte: true,
+    };
+    let mut ctm = initial_ctm;
+    let mut graphics_stack = Vec::new();
+    let mut text = TextState::new();
+
+    for operation in &content.operations {
+        match operation.operator.as_str() {
+            "q" => graphics_stack.push((ctm, text.clone())),
+            "Q" => {
+                if let Some((saved_ctm, saved_text)) = graphics_stack.pop() {
+                    ctm = saved_ctm;
+                    text = saved_text;
+                }
+            }
+            "cm" => {
+                if let Some(matrix) = Matrix::from_operands(&operation.operands) {
+                    ctm = ctm.concat(matrix);
+                }
+            }
+            "BT" => text = TextState::new(),
+            "Tf" => {
+                if let Some(name) = operation
+                    .operands
+                    .first()
+                    .and_then(|object| object.as_name().ok())
+                {
+                    text.font = name.to_vec();
+                }
+                if let Some(size) = operation.operands.get(1).and_then(number) {
+                    text.font_size = size;
+                }
+            }
+            "Tc" => {
+                text.char_spacing = operation
+                    .operands
+                    .first()
+                    .and_then(number)
+                    .unwrap_or(text.char_spacing)
+            }
+            "Tw" => {
+                text.word_spacing = operation
+                    .operands
+                    .first()
+                    .and_then(number)
+                    .unwrap_or(text.word_spacing)
+            }
+            "Tz" => {
+                text.horizontal_scaling = operation
+                    .operands
+                    .first()
+                    .and_then(number)
+                    .unwrap_or(text.horizontal_scaling)
+            }
+            "TL" => {
+                text.leading = operation
+                    .operands
+                    .first()
+                    .and_then(number)
+                    .unwrap_or(text.leading)
+            }
+            "Tm" => {
+                if let Some(matrix) = Matrix::from_operands(&operation.operands) {
+                    text.matrix = matrix;
+                    text.line_matrix = matrix;
+                }
+            }
+            "Td" => {
+                if operation.operands.len() == 2 {
+                    let x = number(&operation.operands[0]).unwrap_or(0.0);
+                    let y = number(&operation.operands[1]).unwrap_or(0.0);
+                    move_text_line(&mut text, x, y);
+                }
+            }
+            "TD" => {
+                if operation.operands.len() == 2 {
+                    let x = number(&operation.operands[0]).unwrap_or(0.0);
+                    let y = number(&operation.operands[1]).unwrap_or(0.0);
+                    text.leading = -y;
+                    move_text_line(&mut text, x, y);
+                }
+            }
+            "T*" => {
+                let leading = text.leading;
+                move_text_line(&mut text, 0.0, -leading);
+            }
+            "Tj" => {
+                if let Some(bytes) = operation.operands.first().and_then(operand_string) {
+                    let metrics = fonts.get(&text.font).unwrap_or(&fallback);
+                    show_text(bytes, &mut text, ctm, metrics, page, out);
+                }
+            }
+            "TJ" => {
+                if let Some(Object::Array(array)) = operation.operands.first() {
+                    let metrics = fonts.get(&text.font).unwrap_or(&fallback);
+                    show_array(array, &mut text, ctm, metrics, page, out);
+                }
+            }
+            "Do" => {
+                let Some(name) = operation
+                    .operands
+                    .first()
+                    .and_then(|object| object.as_name().ok())
+                else {
+                    continue;
+                };
+                let Some(xobjects) = resources
+                    .get(b"XObject")
+                    .ok()
+                    .and_then(|object| dereference(doc, object))
+                    .and_then(|object| object.as_dict().ok())
+                else {
+                    continue;
+                };
+                let Some(object) = xobjects.get(name).ok() else {
+                    continue;
+                };
+                let Some(Object::Stream(stream)) = dereference(doc, object) else {
+                    continue;
+                };
+                if stream
+                    .dict
+                    .get(b"Subtype")
+                    .and_then(Object::as_name_str)
+                    .unwrap_or("")
+                    != "Form"
+                {
+                    continue;
+                }
+                let nested_resources = child_resources(doc, stream, resources);
+                let nested_ctm = ctm.concat(stream_matrix(stream));
+                if let Ok(nested_data) = stream.decompressed_content() {
+                    process_content_stream(
+                        doc,
+                        &nested_data,
+                        nested_resources,
+                        nested_ctm,
+                        page,
+                        out,
+                        depth + 1,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn extract_text_bounds_recursive(pdf_path: &Path) -> Vec<TextBounds> {
+    let bytes = std::fs::read(pdf_path).expect("read proof PDF");
+    let document = Document::load_mem(&bytes).expect("parse proof PDF");
+    let mut out = Vec::new();
+    for (page_number, page_id) in document.get_pages() {
+        let page = document.get_dictionary(page_id).expect("page dictionary");
+        let media_box = page
+            .get(b"MediaBox")
+            .and_then(Object::as_array)
+            .expect("page MediaBox");
+        let box_x1 = number(&media_box[2]).unwrap();
+        let box_y1 = number(&media_box[3]).unwrap();
+        let resources = page
+            .get(b"Resources")
+            .ok()
+            .and_then(|object| resolved_dict(&document, object))
+            .expect("page Resources");
+        let data = document.get_page_content(page_id).expect("page content");
+        let mut lines = Vec::new();
+        process_content_stream(
+            &document,
+            &data,
+            resources,
+            Matrix::identity(),
+            page_number,
+            &mut lines,
+            0,
+        );
+        for line in lines {
+            out.push(TextBounds {
+                width: box_x1,
+                height: box_y1,
+                ..line
+            });
+        }
+    }
+    out
+}
+
+fn static_print_html(slug: &str, html: &str) -> String {
+    let mut prepared = print_html::prepare_html(html);
+    let override_path = checkout_root()
+        .join("print-overrides")
+        .join(format!("{slug}.css"));
+    if let Ok(css) = std::fs::read_to_string(override_path) {
+        prepared = print_html::inject_override(slug, &prepared, &css);
+    }
+    print_html::staticize(&prepared)
+}
+
+#[test]
+// Proof checker for #658: print 40 extra rows per sheet through the app's
+// print path, render a PDF, and check every PDF text line against its page box.
+#[ignore]
+fn print_pdf_text_lines_stay_within_page_bounds() {
+    let browser = browser_executable();
+    let directory = tempfile::tempdir().expect("proof tempdir");
+    let mut failures = Vec::new();
+    let mut checked_forms = 0usize;
+    let mut checked_lines = 0usize;
+
+    for slug in form_slugs() {
+        let Some(fields) = proof_fields(&slug) else {
+            continue;
+        };
+        checked_forms += 1;
+        let document = frozen_html::filled_document_with_report(&slug, &fields, None)
+            .unwrap_or_else(|err| panic!("{slug}: fill failed: {err}"));
+        assert!(
+            !document.overflow.is_empty(),
+            "{slug}: the proof fill must overflow at least one schedule"
+        );
+        let html = static_print_html(&slug, &document.html);
+        let html_path = directory.path().join(format!("{slug}.html"));
+        let pdf_path = directory.path().join(format!("{slug}.pdf"));
+        let profile_dir = directory.path().join(format!("{slug}-chrome"));
+        std::fs::write(&html_path, html).expect("write proof HTML");
+        print_html_to_pdf(&browser, &html_path, &pdf_path, &profile_dir);
+        if std::env::var_os("BIR_PRINT_PROOF_KEEP").is_some() {
+            let _ = std::fs::copy(&html_path, format!("/tmp/proof-{slug}.html"));
+            let _ = std::fs::copy(&pdf_path, format!("/tmp/proof-{slug}.pdf"));
+        }
+
+        let lines = extract_text_bounds_recursive(&pdf_path);
+        assert!(
+            !lines.is_empty(),
+            "{slug}: the proof PDF has no extractable text lines"
+        );
+        checked_lines += lines.len();
+        for line in lines {
+            if line.x0 < -BOUNDS_TOLERANCE_PT
+                || line.y0 < -BOUNDS_TOLERANCE_PT
+                || line.x1 > line.width + BOUNDS_TOLERANCE_PT
+                || line.y1 > line.height + BOUNDS_TOLERANCE_PT
+            {
+                failures.push(format!(
+                    "{slug} page {}: [{:.2},{:.2} .. {:.2},{:.2}] outside [0,0 .. {:.2},{:.2}] {:?}",
+                    line.page, line.x0, line.y0, line.x1, line.y1, line.width, line.height, line.text
+                ));
+            }
+        }
+    }
+
+    assert!(
+        checked_forms > 0,
+        "no forms with repeatable schedules were selected for the page-bounds proof"
+    );
+    println!(
+        "page-bounds proof: {checked_forms} forms, {checked_lines} PDF text lines checked, {} failures",
+        failures.len()
+    );
+    assert!(
+        failures.is_empty(),
+        "PDF text outside page bounds ({} failures):\n  - {}",
+        failures.len(),
+        failures
+            .iter()
+            .take(80)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n  - ")
+    );
+}
