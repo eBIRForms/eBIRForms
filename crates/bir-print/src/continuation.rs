@@ -737,6 +737,7 @@ fn fmt_pt(width: f64) -> String {
 /// Emit one plain continuation table for `band` columns of `sched`. `widths`
 /// gives each band column's explicit width in points (wide tables); `None`
 /// keeps the roomier automatic layout of narrower tables.
+#[allow(clippy::too_many_arguments)]
 fn emit_plain_schedule_table(
     out: &mut String,
     sched: &OverflowSchedule,
