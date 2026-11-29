@@ -60,3 +60,18 @@ Revisions:
 `macos/report.md`, `macos/report.json`, `macos/run.log`, macOS screenshots and failure trees are under `macos/`. `ios/report.md`, `ios/report.json`, `ios/run.log`, step/failure screenshots and one Simulator recording per executed recipe are under `ios/`. Absolute machine paths in copied text evidence were replaced with `~` or evidence-relative names.
 
 The two failing rows are proof results, not fixes: macOS `sign-up` fails at `s4` with `occluded_by: new-tp-tin after 2 scroll(s) towards the middle`; iOS `queue` fails at `s5` with `occluded_by: n537`. The iOS money-boxes, birth-date and sign-out rows are the runner's named known gaps.
+
+## Main-kit comparison at `04e945f0dc8b094961f8a67d562628ab1a6879cf` / `8c78cfd6`
+
+The same commands were rerun at main `04e945f0dc8b094961f8a67d562628ab1a6879cf` with the tool, sibling checkout and compiled kit all at `8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf`. Full reports, screenshots, trees and iOS recordings are under `main-8c78cfd6/macos/` and `main-8c78cfd6/ios/`.
+
+| target / recipe / step | c47f05ef kit | main 8c78cfd6 kit | attribution |
+|---|---|---|---|
+| macOS `sign-up` s4 | fail: `occluded_by: new-tp-tin` | pass | fails only with c47f05ef |
+| iPhone `queue` s5 | fail: `occluded_by: n537` | fail: `occluded_by: n537` | already fails on main's kit |
+| macOS `queue` | stopped after sign-up | fail at s18: `fp-send-line` not found | different downstream state; not the c47-only sign-up failure |
+| iPhone money-boxes / birth-date / sign-out | known gaps | same known gaps | unchanged |
+
+Failure evidence from the c47f05ef run: [macOS screenshot](macos/02-sign-up/failure.png), [macOS element tree](macos/02-sign-up/failure-tree.json), [iPhone screenshot](ios/09-queue/failure.png), [iPhone element tree](ios/09-queue/failure-tree.json).
+
+Occluding nodes in those trees: on macOS `new-tp-tin` is the generic wrapper at x181 y318 w268 h32 covering its child textbox `n11` (`TIN, 9 digits`) at exactly the same bounds; the agent resolved `$tin_field` to `n11`. On iPhone `n537` is a disabled calendar button named `2026-12-02` inside the open business-start-date sheet at x174.67 y711 w52.67 h44; it covers the click point of the underlying `tp-branch-business_start_date` button (`Business start date, not set`, x17 y691 w368 h44).
