@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "description": "Small cross-platform machine-readiness proof: launch a fresh scratch database, verify gpui-agent sees the first-run setup screen, choose Just me, and verify the New taxpayer form opens. Runs on macOS, Linux, Windows, iOS and Android through `just e2e <target> machine-readiness` because it uses only stable semantic ids.",
+ "recipes": [
+  {
+   "name": "machine-start",
+   "file": "machine-start.wants",
+   "required": true
+  }
+ ]
+}

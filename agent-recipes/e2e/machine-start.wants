@@ -1,0 +1,6 @@
+# Machine readiness, every form factor: a fresh database opens on first-run setup.
+# This is the small cross-platform proof that a new build machine can launch the
+# app and that gpui-agent can see and drive its first screen.
+wait_until setup-solo --timeout-ms 30000 --screenshot
+click setup-solo
+wait_until new-tp-name --timeout-ms 5000 --screenshot
