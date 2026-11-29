@@ -1110,25 +1110,55 @@ mod tests {
 
     #[test]
     fn parses_2551q_fields() {
-        let fields: BTreeMap<String, String> = [
-            ("p1c6", "00012345300000"),
-            ("p1c8", "JUANA SANTOS"),
-            ("p1c14", "1000.00"),
-        ]
-        .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect();
-        let html = bir_print::frozen_html::filled_document_with_receipt("2551q-2018", &fields, None)
+        let profile: bir_core::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "full_name": "JUANA SANTOS",
+            "tin": { "segment1": "000", "segment2": "123", "segment3": "453", "branch": "00000" },
+            "rdo_code": "039",
+            "line_of_business": "RETAIL",
+            "registered_address": "QUEZON CITY",
+            "zip_code": "1100",
+            "phone": "09123456789",
+            "email": "juana@example.com",
+            "default_form_type": "2551Qv2018",
+            "taxpayer_type": "Individual"
+        })).expect("valid profile");
+        let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 3);
+        draft.tax_relief = true;
+        draft.tax_relief_specification = "1".into(); // choice 1: Special Rate
+        let map = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
             .expect("filled document");
         let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
             "2551q-2018", &html, true,
         ));
         let doc = parse(&html);
         let page = &doc.sheets[0].pages[0];
-        for f in &page.fields {
-            if f.id.starts_with("p1c6") || f.id.starts_with("p1c14") {
-                eprintln!("FIELD: id={} text={:?} x={} y={} w={} h={} midY={} align={}", f.id, f.text, f.x, f.y, f.w, f.h, f.mid_y, f.align);
-            }
-        }
+        let p1c42_texts: Vec<String> = page
+            .fields
+            .iter()
+            .filter(|f| f.id.starts_with("p1c42"))
+            .map(|f| f.text.clone())
+            .collect();
+        let combined = p1c42_texts.join("");
+        assert_eq!(combined, "SPECIAL RATE", "Item 12A must print text equivalent, not '1'");
+
+        // Now test choice 2: International Tax Treaty
+        draft.tax_relief_specification = "2".into();
+        let map = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
+            .expect("filled document");
+        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            "2551q-2018", &html, true,
+        ));
+        let doc = parse(&html);
+        let page = &doc.sheets[0].pages[0];
+        let treaty_field = page
+            .fields
+            .iter()
+            .find(|f| f.text.contains("INTERNATIONAL TAX TREATY"));
+        assert!(
+            treaty_field.is_some(),
+            "Item 12A must print 'INTERNATIONAL TAX TREATY', not '2'"
+        );
     }
 }

@@ -1696,7 +1696,14 @@ impl Form2551QDraft {
         let address = self.registered_address.trim().to_uppercase();
         let (line1, line2) = super::print_map::split_print_line(&address, 40);
         let specify = if self.tax_relief {
-            self.tax_relief_specification.trim().to_string()
+            let code = crate::validation::official_tax_relief_code(
+                &self.tax_relief_specification,
+                false,
+            );
+            match code.as_deref() {
+                Some(c) => super::print_map::tax_relief_label(c).to_string(),
+                None => self.tax_relief_specification.trim().to_uppercase(),
+            }
         } else {
             String::new()
         };
@@ -5198,5 +5205,48 @@ mod tests {
                 && m.contains("at most 999,999,999,999.99")
                 && m.contains("enter a smaller amount")
         }));
+    }
+
+    #[test]
+    fn item12a_tax_relief_print_shows_text_equivalent_while_submitting_code() {
+        let mut draft = make_draft(0.0, 0.0, 2026, 1);
+        draft.tax_relief = true;
+
+        // Code 1 (Special Rate): submits "1", prints "SPECIAL RATE"
+        draft.tax_relief_specification = "1".into();
+        let bir_map = draft.to_bir_field_map();
+        let print_map = draft.to_print_field_map();
+        assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "1");
+        assert_eq!(
+            print_map["derived:line:tax_relief_specify"],
+            "SPECIAL RATE"
+        );
+
+        // Code 2 (International Tax Treaty): submits "2", prints "INTERNATIONAL TAX TREATY"
+        draft.tax_relief_specification = "2".into();
+        let bir_map = draft.to_bir_field_map();
+        let print_map = draft.to_print_field_map();
+        assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "2");
+        assert_eq!(
+            print_map["derived:line:tax_relief_specify"],
+            "INTERNATIONAL TAX TREATY"
+        );
+
+        // Text input "Special Rate": submits "1", prints "SPECIAL RATE"
+        draft.tax_relief_specification = "Special Rate".into();
+        let bir_map = draft.to_bir_field_map();
+        let print_map = draft.to_print_field_map();
+        assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "1");
+        assert_eq!(
+            print_map["derived:line:tax_relief_specify"],
+            "SPECIAL RATE"
+        );
+
+        // When tax_relief is false: submission is "0" (official blank), print is empty
+        draft.tax_relief = false;
+        let bir_map = draft.to_bir_field_map();
+        let print_map = draft.to_print_field_map();
+        assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "0");
+        assert_eq!(print_map["derived:line:tax_relief_specify"], "");
     }
 }
