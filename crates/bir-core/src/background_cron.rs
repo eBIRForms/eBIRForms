@@ -3064,8 +3064,15 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
                     #[cfg(not(feature = "mas_build"))]
                     match crate::platform::run_shell_command(cmd).await {
                         Ok(output) => {
-                            let stdout_str = String::from_utf8_lossy(&output.stdout);
-                            let stderr_str = String::from_utf8_lossy(&output.stderr);
+                            // Another program's output is external text: a TIN
+                            // written as 13 solid digits there must not ride the
+                            // timestamp exception of the general log masking.
+                            let stdout_str = crate::logging::redact_external_text_for_log(
+                                &String::from_utf8_lossy(&output.stdout),
+                            );
+                            let stderr_str = crate::logging::redact_external_text_for_log(
+                                &String::from_utf8_lossy(&output.stderr),
+                            );
                             let log = format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
                             job.output_log = Some(log);
                             if output.status.success() {
@@ -3337,6 +3344,39 @@ mod tests {
     #[test]
     fn shell_jobs_are_supported_exactly_when_not_an_app_store_build() {
         assert_eq!(super::SHELL_JOBS_SUPPORTED, !cfg!(feature = "mas_build"));
+    }
+
+    /// Error output of an external job can carry a TIN written as 13 solid
+    /// digits. The general log masking keeps that shape as a timestamp, so the
+    /// job's captured output and the failure line must go through the
+    /// TIN-aware masking instead.
+    #[cfg(not(feature = "mas_build"))]
+    #[tokio::test]
+    async fn shell_job_output_is_masked_as_tin_bearing_text() {
+        use std::sync::{Arc, Mutex};
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let command = "echo 'stdout carries tin 1234567890000'; \
+                       echo 'stderr carries tin 1234567890000' >&2; \
+                       exit 1";
+        let saved = db.save_job(shell_job(command)).expect("save");
+        let db = Arc::new(Mutex::new(db));
+
+        super::process_generic_jobs_until(db.clone(), &super::CronStop::new()).await;
+
+        let mut output_log = None;
+        for _ in 0..40 {
+            let jobs = db.lock().unwrap().list_jobs().expect("list");
+            if let Some(job) = jobs.iter().find(|job| job.id == saved.id) {
+                if job.output_log.is_some() {
+                    output_log = job.output_log.clone();
+                    break;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let output_log = output_log.expect("the failed job records its output log");
+        assert!(!output_log.contains("1234567890000"), "{output_log}");
+        assert!(output_log.contains("***-***-789-0000"), "{output_log}");
     }
 
     /// The App Store build must neither run nor delete a due shell job: the

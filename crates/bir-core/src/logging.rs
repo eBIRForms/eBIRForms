@@ -1504,6 +1504,60 @@ fn demo(
         assert!(redacted.contains("pa•••@example.com"), "{redacted}");
     }
 
+    /// The paths the general masking cannot cover, because a compact
+    /// thirteen-digit run is usually a timestamp there: a database error's
+    /// own text, and another program's stderr captured for the log. Both
+    /// must reach the daily file with a TIN masked, while an ordinary app
+    /// line keeps its millisecond timestamp as it is.
+    #[test]
+    fn external_and_database_text_mask_tins_but_app_lines_keep_timestamps() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    let db_error = crate::db::DbError::Sqlite(rusqlite::Error::SqliteFailure(
+                        rusqlite::ffi::Error::new(8),
+                        Some("row refused for TIN 1234567890000".to_string()),
+                    ));
+                    tracing::warn!(
+                        target: "bir_core",
+                        "database write failed: {db_error}"
+                    );
+                    let stderr =
+                        redact_external_text_for_log("job stderr carries tin 1234567890000");
+                    tracing::warn!(
+                        target: "bir_core",
+                        "Cron: Job 'Nightly script' failed stderr: {stderr}"
+                    );
+                    tracing::info!(
+                        target: "bir_core",
+                        "sync finished at 1764346821000 with 3 changes"
+                    );
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                assert!(text.contains("database write failed"), "{text}");
+                assert!(text.contains("***-***-789-0000"), "{text}");
+                assert!(!text.contains("1234567890000"), "{text}");
+                let sync_line = text
+                    .lines()
+                    .find(|line| line.contains("sync finished"))
+                    .expect("the ordinary app line");
+                assert!(sync_line.contains("1764346821000"), "{sync_line}");
+            },
+        );
+    }
+
     #[test]
     fn redaction_masks_branch_lengths_and_escaped_or_spaced_tins() {
         for (plain, masked) in [

@@ -356,7 +356,9 @@ impl SecurityCli {
     }
 
     fn stderr(output: &std::process::Output) -> String {
-        String::from_utf8_lossy(&output.stderr).trim().to_string()
+        // The `security` CLI writes its own error text; it is external text
+        // for the log, so a TIN written as 13 solid digits there is masked.
+        crate::logging::redact_external_text_for_log(String::from_utf8_lossy(&output.stderr).trim())
     }
 }
 

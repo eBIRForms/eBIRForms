@@ -457,7 +457,14 @@ pub(crate) fn keychain_miss_is_genuine(exit_code: Option<i32>) -> bool {
 
 #[derive(thiserror::Error, Debug)]
 pub enum DbError {
-    #[error("Database error: {0}")]
+    // SQLite and the keychain CLI write their own error text, which can carry
+    // a TIN written as 13 solid digits; the general log masking keeps that
+    // shape as a timestamp. Their display text is TIN-aware masked wherever
+    // it surfaces, so a log call cannot leak it.
+    #[error(
+        "Database error: {}",
+        crate::logging::redact_external_text_for_log(.0.to_string().as_str())
+    )]
     Sqlite(#[from] rusqlite::Error),
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
@@ -502,7 +509,10 @@ pub enum DbError {
          database file ({0})."
     )]
     InUseElsewhere(String),
-    #[error("Keychain CLI error: {0}")]
+    #[error(
+        "Keychain CLI error: {}",
+        crate::logging::redact_external_text_for_log(.0.as_str())
+    )]
     KeychainCli(String),
     #[error("Zip error: {0}")]
     Zip(#[from] zip::result::ZipError),
@@ -2096,6 +2106,33 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
+    /// SQLite writes its own error text (here a trigger's RAISE message),
+    /// which can carry a TIN written as 13 solid digits. The general log
+    /// masking keeps that shape as a timestamp, so the database error text
+    /// must go through the TIN-aware masking. The keychain CLI's stderr is
+    /// another program's error output embedded in a database error the same
+    /// way.
+    #[test]
+    fn database_error_text_is_masked_as_tin_bearing() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE t(x);
+             CREATE TRIGGER tin_guard BEFORE INSERT ON t BEGIN
+                 SELECT RAISE(ABORT, 'row refused for TIN 1234567890000');
+             END;",
+        )
+        .unwrap();
+        let error = conn.execute("INSERT INTO t VALUES (1)", []).unwrap_err();
+        let text = super::DbError::from(error).to_string();
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+
+        let cli = super::DbError::KeychainCli("exit 1: tin 1234567890000 unreadable".to_string());
+        let text = cli.to_string();
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+    }
+
     #[test]
     fn change_counters_stay_idle_for_reads_and_detect_local_and_external_writes() {
         let folder = tempfile::tempdir().unwrap();
