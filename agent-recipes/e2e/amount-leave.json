@@ -9,6 +9,12 @@
  ],
  "steps": [
   {
+   "id": "wait-form",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000
+  },
+  {
    "id": "open-part2",
    "op": "click",
    "target": "fp-frm2551Qv2018:amendedRtn_1",

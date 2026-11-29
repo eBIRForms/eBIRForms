@@ -896,6 +896,15 @@ export class FormSession {
       await new Promise((r) => setTimeout(r, 25));
     }
   }
+
+  /** Resolves once the write a forced leave staged has been filled and validated; autosave is not part of that answer. */
+  private async writesIdle(): Promise<void> {
+    for (let i = 0; i < 600; i++) {
+      const s = this.st;
+      if (!s.loading && !s.checking && !this.flushTimer && !this.settling) return;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
   private periodWaiting = false;
   /** Money/num keys typed through their own boxes since their fill answer; row clears and host moves are not shown-amount mismatches. */
   private amountEdited = new Set<string>();
@@ -1013,9 +1022,10 @@ export class FormSession {
     const kind = held ? this.kindOf.get(held) : undefined;
     if (held && (kind === "money" || kind === "num")) this.leaveFocusedNow(true);
     // The press that asked for the close may already have blurred the box: its write is staged but the host's
-    // answer is not back, so the judge always waits for the quiet moment — an immediate answer when nothing is in flight.
+    // answer is not back, so the judge waits for the fill and validation — never for autosave, which does not
+    // change the refusal and whose debounce would otherwise hold the drawer open for seconds.
     const token = this.token;
-    void this.idle().then(() => {
+    void this.writesIdle().then(() => {
       if (token === this.token && !this.disposed) then();
     });
     return true;
