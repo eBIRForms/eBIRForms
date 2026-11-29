@@ -1,0 +1,72 @@
+{
+ "v": 1,
+ "description": "#682: a money box writes once when it is left. On a fresh scratch database: first-run sign-up, a tax year, 2551Q open, then the amount-leave cases (slow typing, a burst, click-at-the-end, Check while the box has the keys, a refused 20-digit amount). Run with `just e2e <target> amount` under EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1; see docs/proof/E2E.md.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E SMOKE TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "prior": "500.25",
+  "amount": "1234.56",
+  "amount_shown": "1,234.56",
+  "tin_root": "111111114",
+  "year": "2026",
+  "bstart": "01/01/2020"
+ },
+ "recipes": [
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "linux": "sign-up-linux.wants",
+   "phone": "sign-up-phone.json",
+   "android": "sign-up-android.wants",
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits"
+    }
+   },
+   "required": true
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "linux": "tax-year-narrow.wants",
+   "android": "tax-year-narrow.wants",
+   "required": true,
+   "phone": "tax-year-phone.wants"
+  },
+  {
+   "name": "open-2551q",
+   "desktop": "open-2551q.wants",
+   "phone": "open-2551q-phone.wants",
+   "required": true
+  },
+  {
+   "name": "amount-leave",
+   "desktop": "amount-leave.json",
+   "phone": "amount-leave-phone.json",
+   "needs_cli": "0.4.1",
+   "needs_feature": {
+    "phone": "software_keyboard"
+   },
+   "required": true,
+   "may_scroll": {
+    "phone": [
+     "open-part2"
+    ]
+   }
+  }
+ ]
+}

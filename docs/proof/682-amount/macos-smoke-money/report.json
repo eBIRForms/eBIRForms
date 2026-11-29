@@ -1,0 +1,64 @@
+{
+ "suite": "smoke",
+ "target": "macos",
+ "started": "20261129-023024",
+ "out": "/Users/devin/proofs/682/macos-smoke-money/report",
+ "cli_version": "0.5.0",
+ "app_commit": "6576f562",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 966,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 13352,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6582,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1985,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 18305,
+   "note": null,
+   "file": "agent-recipes/e2e/money-boxes-paced.json"
+  }
+ ]
+}

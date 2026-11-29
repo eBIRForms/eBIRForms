@@ -1,0 +1,297 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-amount-leave-phone",
+  "fingerprint": "fnv1a64:44675945e0ab0879",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "open-part2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1618,
+      "result": {
+        "scrolled": 1
+      },
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/001-open-part2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "part2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 983
+    },
+    {
+      "id": "wait16",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "case1-click15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 931
+    },
+    {
+      "id": "case1-slow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3611,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/005-case1-slow.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case1-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 718
+    },
+    {
+      "id": "case1-shown",
+      "ok": true,
+      "elapsed_ms": 177,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/007-case1-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case1-total",
+      "ok": true,
+      "elapsed_ms": 169,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/008-case1-total.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case2-fast",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1287,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/009-case2-fast.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case2-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 442
+    },
+    {
+      "id": "case2-shown",
+      "ok": true,
+      "elapsed_ms": 147,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/011-case2-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case3-type5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 623
+    },
+    {
+      "id": "case3-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 474
+    },
+    {
+      "id": "case3-shown",
+      "ok": true,
+      "elapsed_ms": 145,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/014-case3-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-clear-end",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 673
+    },
+    {
+      "id": "case4-clear-1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 432
+    },
+    {
+      "id": "case4-clear-2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 445
+    },
+    {
+      "id": "case4-clear-3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 403
+    },
+    {
+      "id": "case4-clear-4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 426
+    },
+    {
+      "id": "case4-clear-5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 416
+    },
+    {
+      "id": "case4-clear-6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "case4-clear",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "case4-type",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1633,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/023-case4-type.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-check",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2879,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/024-case4-check.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-find16",
+      "ok": true,
+      "delivery_status": "delivered_verified",
+      "elapsed_ms": 2268,
+      "result": {
+        "found": true,
+        "node": "fp-frm2551Qv2018:txt16",
+        "revision": null,
+        "steps": 2
+      }
+    },
+    {
+      "id": "case4-seen",
+      "ok": true,
+      "elapsed_ms": 164,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/026-case4-seen.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-click16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 873
+    },
+    {
+      "id": "case5-long",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 10410,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/028-case5-long.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 570,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/029-case5-leave.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-kept",
+      "ok": true,
+      "elapsed_ms": 171,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/030-case5-kept.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/001-open-part2.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/005-case1-slow.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/007-case1-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/008-case1-total.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/009-case2-fast.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/011-case2-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/014-case3-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/023-case4-type.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/024-case4-check.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/026-case4-seen.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/028-case5-long.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/029-case5-leave.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/ios-amount/report-final/05-amount-leave/030-case5-kept.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 33560
+}

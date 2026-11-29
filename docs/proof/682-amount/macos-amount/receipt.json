@@ -1,0 +1,288 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-amount-leave",
+  "fingerprint": "fnv1a64:cbfdc4b00a024e69",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "open-part2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 995,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/001-open-part2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1220
+    },
+    {
+      "id": "part2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 488
+    },
+    {
+      "id": "wait16",
+      "ok": true,
+      "elapsed_ms": 335
+    },
+    {
+      "id": "case1-click15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 523
+    },
+    {
+      "id": "case1-slow",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 6035,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/006-case1-slow.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case1-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1025
+    },
+    {
+      "id": "case1-shown",
+      "ok": true,
+      "elapsed_ms": 523,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/008-case1-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case1-total",
+      "ok": true,
+      "elapsed_ms": 504,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/009-case1-total.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case2-fast",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 444,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/010-case2-fast.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case2-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 414
+    },
+    {
+      "id": "case2-shown",
+      "ok": true,
+      "elapsed_ms": 563,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/012-case2-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case3-type5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2039
+    },
+    {
+      "id": "case3-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1168
+    },
+    {
+      "id": "case3-shown",
+      "ok": true,
+      "elapsed_ms": 1969,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/015-case3-shown.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-clear-end",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 387
+    },
+    {
+      "id": "case4-clear-1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 367
+    },
+    {
+      "id": "case4-clear-2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 347
+    },
+    {
+      "id": "case4-clear-3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 381
+    },
+    {
+      "id": "case4-clear-4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 353
+    },
+    {
+      "id": "case4-clear-5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 392
+    },
+    {
+      "id": "case4-clear-6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 361
+    },
+    {
+      "id": "case4-clear",
+      "ok": true,
+      "elapsed_ms": 1145
+    },
+    {
+      "id": "case4-type",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2410,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/024-case4-type.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-check",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2562,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/025-case4-check.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case4-seen",
+      "ok": true,
+      "elapsed_ms": 395,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/026-case4-seen.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-click16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1587
+    },
+    {
+      "id": "case5-long",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 17030,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/028-case5-long.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-leave",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 526,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/029-case5-leave.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "case5-kept",
+      "ok": true,
+      "elapsed_ms": 437,
+      "screenshot": {
+        "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/030-case5-kept.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/001-open-part2.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/006-case1-slow.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/008-case1-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/009-case1-total.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/010-case2-fast.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/012-case2-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/015-case3-shown.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/024-case4-type.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/025-case4-check.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/026-case4-seen.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/028-case5-long.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/029-case5-leave.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/proofs/682/macos-amount/report/05-amount-leave/030-case5-kept.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 46938
+}

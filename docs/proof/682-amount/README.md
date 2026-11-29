@@ -1,4 +1,68 @@
-# Issue #682 proof notes (partial — machine rebuilt before completion)
+driver: gpui-agent-cli 0.5.0
+
+# Issue #682 proof: money boxes write once when left
+
+Final pre-merge implementation head proved on iPhone: `88e90cbe716a40dab2b671efdca42b0812fb7c6f`.
+The branch was then merged with main `5418fda0aa86302d7c12c79b860b3483462fdb40` as `1a99534ebc067da21f96fe2124ed13b992fc761d`; the merge did not change the recipes or the amount-control diff beyond combining main's own `fields.tsx`/`session.ts` changes.
+
+macOS proof head: `6576f5622e1a9ce535a9f5c6e0adb3d391a9552e`. Every commit from that head through `88e90cbe716a40dab2b671efdca42b0812fb7c6f` changed only phone recipes or phone recipe metadata, so the macOS product code and desktop recipes under test are the same as at the clean iPhone head.
+
+Toolchain and host facts:
+
+- NSH pin: `8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf`
+- `gpui-agent-cli 0.5.0`
+- `cargo 1.99.0 (5f94df478 2026-08-27)`; `RUSTC_WRAPPER` empty
+- macOS arm64 desktop host
+- iPhone 17 Simulator, iOS 26.5, UDID `EDD9B083-63F1-44E6-9A7B-0A6964CC2561`
+- every run used `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1` and the runner's fresh scratch database; Queue, Send and Submit were not pressed
+
+## Commands
+
+The iPhone runs were:
+
+```sh
+python3 scripts/e2e ios amount --out <out> --record --reply-timeout-ms 20000
+python3 scripts/e2e ios smoke --only setup-start --only sign-up --only tax-year --only open-2551q --only money-boxes --out <out> --record --reply-timeout-ms 20000
+```
+
+The macOS runs were the same suite selections with `macos` in place of `ios`; the runner does not record desktop video, so the full screen was recorded separately with ffmpeg's avfoundation screen device. Recipes are copied under `recipes/` exactly as run. The smoke runs stop after `money-boxes` by design: they prove the money recipe without exercising Queue.
+
+## Results
+
+| proof | app sha | result | key recipe time |
+|---|---|---:|---:|
+| macOS amount suite | `6576f562` | 5/5 pass | amount-leave 46,961 ms |
+| macOS smoke money selection | `6576f562` | 5/5 pass | money-boxes 18,305 ms |
+| iPhone amount suite | `88e90cbe` | 5/5 pass | amount-leave 34,643 ms |
+| iPhone smoke money selection | `88e90cbe` | 5/5 pass | money-boxes 21,528 ms |
+
+Each folder has the runner report (`report.md`, `report.json`, `run.log`, `app.log`), the relevant recipe receipt, the recipe's mp4 as `recording.mp4`, and the step screenshots under `screenshots/`.
+
+## What the amount-leave videos show
+
+1. **Slow typing:** `1234.56` typed at 400 ms per key in Item 15. Nothing is written per key; on leaving, the box shows `1,234.56` and Item 18's accessibility name is `Total Tax Credits/Payments: 1,234.56`.
+2. **Fast typing:** `500.25` typed as a burst in Item 16; on leaving it is `500.25`.
+3. **Click/tap at the end and refocus:** returning to Item 15 and typing `5` at the end leaves `1,234.57`.
+4. **Check while focused:** Item 16 is cleared and `750` typed, then Check is pressed while the box still has the keys. The forced leave commits before validation and the box shows `750.00`.
+5. **Refused over-long amount:** a 20-digit amount typed in Item 16 is refused on leave; the box keeps the return's prior `750.00` rather than storing the refused text.
+
+The smoke money videos show the ordinary smoke money path on a fresh scratch database: Item 16 `500.25` and Item 15 `1234.56` typed with paced keys, Item 15 settling to `1,234.56` only when left, remaining settled on refocus, then zeroed for the rest of smoke and Amended No selected.
+
+## Evidence map
+
+- `macos-amount/recording.mp4` — full macOS screen for the amount suite
+- `macos-smoke-money/recording.mp4` — full macOS screen for the smoke money recipe
+- `ios-amount/recording.mp4` — iPhone Simulator amount-leave recipe, including the software keyboard and paced keys
+- `ios-smoke-money/recording.mp4` — iPhone Simulator smoke money recipe
+- `*/screenshots/` — the driver screenshots for the money-box steps named above
+- `recipes/` — exact recipe files/metadata used for these runs
+
+Known evidence limitation: the final phone recipes do not wait for a `system-keyboard` semantic node. The simulator's decimal pad is visible in the iPhone videos and the host reports the `software_keyboard` feature, but in this host build the semantic tree did not reliably expose the keyboard node, so the recipes drive physical presses and typed keys directly instead of asserting that node.
+
+---
+
+# Historical partial notes (kept from the first machine)
+
 
 Branch `fix/682-amount-commit-on-leave` at ccbb49ea9, based on main 08e753f05 (pre-#632; #632 merged later, main is 608d51bfe+).
 
