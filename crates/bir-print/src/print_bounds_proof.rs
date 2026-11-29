@@ -1012,8 +1012,10 @@ fn tj_array_of_only_numbers_still_advances() {
 
 /// Print bare continuation markup as its own document. The frozen sheet's
 /// embedded font subset decodes as glyph noise, so text identity proves
-/// nothing in these PDFs; positions are exact, and this document is nothing
-/// but the table under test.
+/// nothing in these PDFs; positions are exact. The document is nothing but
+/// the table under test plus the frozen sheet's base rule
+/// `* { box-sizing:border-box }` (base.css), so the cells measure with the
+/// same border-box geometry production prints with.
 fn print_continuation_pdf(
     browser: &Path,
     continuation_html: &str,
@@ -1021,7 +1023,8 @@ fn print_continuation_pdf(
     directory: &Path,
 ) {
     let html = format!(
-        "<html><head><style>@page {{ size: 612pt 936pt; margin: 0; }}</style></head>\
+        "<html><head><style>@page {{ size: 612pt 936pt; margin: 0; }}\n\
+         * {{ box-sizing:border-box }}</style></head>\
          <body style=\"margin:0\">{continuation_html}</body></html>"
     );
     let html_path = directory.join("continuation-overlap.html");
@@ -1051,7 +1054,7 @@ fn adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table() {
         "MINERAL PRODUCTS FILING CORPORATION".to_string(),
     );
     for (key, value) in [
-        ("frm2200M:txtSched1_description11", "OTHER MINERAL ROW 11"),
+        ("frm2200M:txtSched1_description11", "MINERAL"),
         ("frm2200M:txtSched1_PlaceOfRemoval11", "PROVINCE 11"),
         ("frm2200M:txtSched1_VOMRITaxableA11", "10000.00"),
         ("frm2200M:txtSched1_VOMRIExemptB11", "1000.00"),
@@ -1158,5 +1161,42 @@ fn adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table() {
     assert!(
         worst_overlap == 0.0,
         "adjacent continuation text overlaps beyond kerning: {worst_desc}"
+    );
+
+    // The table's right edge stays inside the content box: the 612 pt folio
+    // page less its 28 pt padding on each side puts the right content edge at
+    // 584 pt, and no glyph may cross it.
+    let right_edge = lines.iter().map(|line| line.x1).fold(0.0f64, f64::max);
+    assert!(
+        right_edge <= 584.5,
+        "the continuation table runs past the right content edge: rightmost glyph ends at {right_edge:.2}pt"
+    );
+
+    // Every value of the proof row prints on one line. The row-number column
+    // (x 28..50) holds the header "#" above and row 11's number below, so row
+    // 11's baseline is the lowest cluster there. A wrapped cell's next line
+    // lands one line pitch below the row's baseline (about 8 pt at this
+    // size), while the following row begins a full row height further down
+    // (about 14 pt with padding and borders): nothing may print in the window
+    // a wrap of row 11 would land in. The subtotal row below may wrap its long
+    // label; it is not the proof row.
+    let mut number_column_ys: Vec<f64> = lines
+        .iter()
+        .filter(|line| line.x0 >= 28.0 && line.x0 < 50.0)
+        .map(|line| line.y0)
+        .collect();
+    number_column_ys.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    number_column_ys.dedup_by(|a, b| (*a - *b).abs() < 1.5);
+    let Some(&row_baseline) = number_column_ys.first() else {
+        panic!("no glyphs in the row-number column");
+    };
+    let wrapped: Vec<&TextBounds> = lines
+        .iter()
+        .filter(|line| line.y0 < row_baseline - 1.5 && line.y0 > row_baseline - 10.5)
+        .collect();
+    assert!(
+        wrapped.is_empty(),
+        "row 11 wraps: {} text runs print one line pitch below its baseline",
+        wrapped.len()
     );
 }
