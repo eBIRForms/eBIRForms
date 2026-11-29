@@ -108,7 +108,8 @@
   {
    "name": "a-home-sees-own",
    "file": "two-accounts/a-home-sees-own.wants",
-   "required": true
+   "required": true,
+   "android": "two-accounts/a-home-sees-own.android.json"
   }
  ]
 }

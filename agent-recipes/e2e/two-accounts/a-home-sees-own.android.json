@@ -1,0 +1,100 @@
+{
+ "v": 1,
+ "name": "two-accounts/a-home-sees-own.android",
+ "params": [
+  "tin_root_a",
+  "tin_root_b",
+  "name_a",
+  "name_b"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "wait_until",
+   "target": "tab-home",
+   "timeout_ms": 30000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "tab-home"
+  },
+  {
+   "id": "s3",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 30000,
+   "screenshot": true
+  },
+  {
+   "id": "s4",
+   "op": "wait_until",
+   "target": "home",
+   "timeout_ms": 15000
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
+   "target": "home-tp-$tin_root_a",
+   "timeout_ms": 10000,
+   "screenshot": true
+  },
+  {
+   "id": "s6",
+   "op": "wait_until",
+   "target": "home-tp-$tin_root_b",
+   "exists": false,
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s7",
+   "op": "click",
+   "target": "nb-search"
+  },
+  {
+   "id": "s8",
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s9",
+   "op": "type",
+   "target": "palette-input",
+   "text": "$name_a"
+  },
+  {
+   "id": "s10",
+   "op": "wait_until",
+   "target": "palette-item-0",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "s11",
+   "op": "type",
+   "target": "palette-input",
+   "text": "$name_b"
+  },
+  {
+   "id": "s12",
+   "op": "wait_until",
+   "target": "palette-empty",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "s13",
+   "op": "key",
+   "target": "palette-input",
+   "key": "escape"
+  },
+  {
+   "id": "s14",
+   "op": "wait_until",
+   "target": "palette",
+   "exists": false,
+   "timeout_ms": 5000
+  }
+ ]
+}
