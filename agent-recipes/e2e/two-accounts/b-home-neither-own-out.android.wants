@@ -1,0 +1,38 @@
+# two-accounts, plain after B's sign-in: the gate opening into first-run setup is proven HERE;
+# B makes its own profile, then Home shows none of A's (the positive half is a-home-sees-own:
+# the same nodes DO show A when A is in), B makes its draft and signs out.
+wait_until setup-solo --timeout-ms 30000 --screenshot
+click setup-solo
+wait_until new-tp-name --timeout-ms 5000
+click new-tp-start-trigger
+wait_until $start_option --timeout-ms 5000
+click $start_option
+set_value $tin_field $tin_b
+click new-tp-name
+set_value new-tp-name $name_b
+set_value new-tp-registered_address $address_b
+click new-tp-save --screenshot
+wait_until tab-home --timeout-ms 10000
+click tab-home
+wait_until home --timeout-ms 10000 --screenshot
+wait_until home-tp-$tin_root_a --absent --timeout-ms 5000 --screenshot
+click nb-search
+wait_until palette-input --timeout-ms 5000
+type palette-input $name_a
+wait_until palette-empty --timeout-ms 5000 --screenshot
+key palette-input escape
+wait_until palette --absent --timeout-ms 5000
+wait_until home-tp-$tin_root_b --timeout-ms 5000 --screenshot
+click nb-new
+wait_until new-return-2551Q --timeout-ms 5000
+click new-return-2551Q
+click new-return-open
+wait_until form-page --timeout-ms 20000 --screenshot
+click nb-avatar
+wait_until nb-menu-settings --timeout-ms 5000
+click nb-menu-settings
+wait_until settings-account-sign-out --timeout-ms 10000
+click settings-account-sign-out
+wait_until settings-sign-out-yes --timeout-ms 5000
+click settings-sign-out-yes
+wait_until gate-start --timeout-ms 20000 --screenshot

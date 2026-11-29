@@ -7,13 +7,23 @@ wait_until new-tp-name --timeout-ms 5000
 click new-tp-start-trigger
 wait_until $start_option --timeout-ms 5000
 click $start_option
-set_value $tin_field $tin_b
+type $tin_field $tin_b
 click new-tp-name
-set_value new-tp-name $name_b
-set_value new-tp-registered_address $address_b
+type new-tp-name $name_b
+type new-tp-registered_address $address_b
+click new-tp-zip_code-trigger
+wait_until new-tp-zip_code-search --timeout-ms 5000
+type new-tp-zip_code-search $zip
+wait_until new-tp-zip_code-opt-$zip --timeout-ms 5000
+click new-tp-zip_code-opt-$zip
+click new-tp-rdo_code-trigger
+wait_until new-tp-rdo_code-search --timeout-ms 5000
+type new-tp-rdo_code-search $rdo
+wait_until new-tp-rdo_code-opt-$rdo --timeout-ms 5000
+click new-tp-rdo_code-opt-$rdo
 click new-tp-save --screenshot
-wait_until tab-home --timeout-ms 10000
-click tab-home
+wait_until nav-home --timeout-ms 10000
+click nav-home
 wait_until home --timeout-ms 10000 --screenshot
 wait_until home-tp-$tin_root_a --absent --timeout-ms 5000 --screenshot
 key frame mod+k
@@ -23,7 +33,7 @@ wait_until palette-empty --timeout-ms 5000 --screenshot
 key palette-input escape
 wait_until palette --absent --timeout-ms 5000
 assert context-pill name="Tax profile: $name_b" --screenshot
-click nb-new
+click sb-new
 wait_until new-return-2551Q --timeout-ms 5000
 click new-return-2551Q
 click new-return-open

@@ -44,7 +44,8 @@
      "name_regex": "^TIN, 9 digits",
      "after": "s6"
     }
-   }
+   },
+   "android": "two-accounts/a-home-profile-draft-out.android.wants"
   },
   {
    "name": "b-sign-in",
@@ -75,7 +76,8 @@
      "name_regex": "^TIN, 9 digits",
      "after": "s6"
     }
-   }
+   },
+   "android": "two-accounts/b-home-neither-own-out.android.wants"
   },
   {
    "name": "a-sign-in-again",

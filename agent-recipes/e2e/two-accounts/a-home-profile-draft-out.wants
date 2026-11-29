@@ -6,14 +6,24 @@ wait_until new-tp-name --timeout-ms 5000
 click new-tp-start-trigger
 wait_until $start_option --timeout-ms 5000
 click $start_option
-set_value $tin_field $tin_a
+type $tin_field $tin_a
 click new-tp-name
-set_value new-tp-name $name_a
-set_value new-tp-registered_address $address_a
+type new-tp-name $name_a
+type new-tp-registered_address $address_a
+click new-tp-zip_code-trigger
+wait_until new-tp-zip_code-search --timeout-ms 5000
+type new-tp-zip_code-search $zip
+wait_until new-tp-zip_code-opt-$zip --timeout-ms 5000
+click new-tp-zip_code-opt-$zip
+click new-tp-rdo_code-trigger
+wait_until new-tp-rdo_code-search --timeout-ms 5000
+type new-tp-rdo_code-search $rdo
+wait_until new-tp-rdo_code-opt-$rdo --timeout-ms 5000
+click new-tp-rdo_code-opt-$rdo
 click new-tp-save --screenshot
-wait_until tab-home --timeout-ms 10000
+wait_until nav-home --timeout-ms 10000
 assert context-pill name="Tax profile: $name_a" --screenshot
-click nb-new
+click sb-new
 wait_until new-return-2551Q --timeout-ms 5000
 click new-return-2551Q
 click new-return-open
