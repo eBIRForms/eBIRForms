@@ -5,11 +5,11 @@
   "tin_a": "12345678800000",
   "name_a": "ALICE TWOACCOUNTS",
   "address_a": "1 ALPHA ST",
-  "tin_b": "98765432900000",
+  "tin_b": "98765432100000",
   "name_b": "BENITO TWOACCOUNTS",
   "address_b": "2 BRAVO ST",
   "tin_root_a": "123456788",
-  "tin_root_b": "987654329",
+  "tin_root_b": "987654321",
   "zip": "1000",
   "rdo": "040",
   "start_option": "new-tp-start-opt-setup:non_vat_professional"
