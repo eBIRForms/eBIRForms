@@ -49,7 +49,7 @@ pub fn log_line_level(line: &str) -> LogLineLevel {
 /// `DEVELOPER_MODE=true`, or the Dev Mode "Verbose logs" switch (read here,
 /// before the database is open, so it takes effect at startup).
 pub fn developer_mode_enabled() -> bool {
-    let _ = dotenvy::dotenv();
+    let _ = crate::env_file::load_dotenv();
     std::env::var("DEVELOPER_MODE")
         .map(|value| value.eq_ignore_ascii_case("true"))
         .unwrap_or(false)
@@ -132,7 +132,7 @@ pub fn with_thread_subscriber<T>(options: InstallOptions, body: impl FnOnce() ->
 }
 
 fn subscriber(options: InstallOptions) -> impl tracing::Subscriber + Send + Sync {
-    let _ = dotenvy::dotenv();
+    let _ = crate::env_file::load_dotenv();
     let env_filter = EnvFilter::try_from_default_env()
         .or_else(|_| EnvFilter::try_new(options.default_filter))
         .unwrap_or_else(|_| EnvFilter::new("error"));

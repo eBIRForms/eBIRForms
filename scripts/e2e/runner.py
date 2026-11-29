@@ -81,6 +81,16 @@ LIVE_SEND_VARS = ("BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PORT", "BIR_SFTP_U
                   "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_RELAY_URL", "BUWIZ_RELAY_SEND")
 # The account server a debug build signs in to: unset, it is the local mock (http://localhost:3008).
 ACCOUNT_VARS = ("BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL")
+# The launcher's dotenv contract: a comma- or whitespace-separated list of NAMES (never values) the app may not read
+# back from a repository .env. The safety variables the launch pins or removes are listed here so a mode that removes
+# one of them (the mock-account sign-in mode, for example) only has to remove it from the child environment.
+DOTENV_SKIP = "BIR_DOTENV_SKIP"
+# Names a controlled sign-in mode may ask the launch recipe to remove after its ordinary pins. Dry-run, test-mode and
+# no-keychain are never removable: those guards stay on every agent launch.
+LAUNCH_REMOVE = "BIR_LAUNCH_REMOVE"
+REMOVABLE_LAUNCH_VARS = ("BIR_AUTH_BYPASS",) + LIVE_SEND_VARS + ACCOUNT_VARS
+PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "BIR_AUTH_BYPASS", "GPUI_AGENT",
+                      "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -364,6 +374,33 @@ def send_env_ok(env):
     return env.get("EBIR_TEST_ENV") == "1" and env.get("BIR_SFTP_DRY_RUN") == "1" and not env.get("BIR_SFTP_LIVE")
 
 
+def dotenv_skip_keys(value):
+    """The names in a `BIR_DOTENV_SKIP` list (commas or whitespace; names only, never values)."""
+    return [name for name in re.split(r"[,\s]+", value or "") if name]
+
+
+def guard_dotenv_keys(env, names):
+    """Add `names` to the child environment's dotenv skip list, keeping a caller's own names."""
+    merged = []
+    for name in dotenv_skip_keys(env.get(DOTENV_SKIP)) + list(names):
+        if name not in merged:
+            merged.append(name)
+    env[DOTENV_SKIP] = ",".join(merged)
+
+
+def remove_launch_key(env, name):
+    """Remove one controlled launch variable and guard it against the repository `.env` in the same seam."""
+    if name not in REMOVABLE_LAUNCH_VARS:
+        raise ValueError(f"{name} is not removable in a guarded agent launch")
+    env.pop(name, None)
+    guard_dotenv_keys(env, (name,))
+    removed = []
+    for key in dotenv_skip_keys(env.get(LAUNCH_REMOVE)) + [name]:
+        if key not in removed:
+            removed.append(key)
+    env[LAUNCH_REMOVE] = ",".join(removed)
+
+
 def launch_env(environ, token, addr):
     """The environment the app is launched with: the dry-run test settings, the agent's address and token, none of
     the live SFTP or relay variables, and no account server that is not on this machine."""
@@ -375,6 +412,7 @@ def launch_env(environ, token, addr):
     for name in ACCOUNT_VARS:
         if not is_loopback_url(env.get(name)):
             env.pop(name, None)
+    guard_dotenv_keys(env, PINNED_LAUNCH_VARS + LIVE_SEND_VARS + ACCOUNT_VARS)
     return env
 
 
@@ -1177,6 +1215,33 @@ def summary(results):
     return ", ".join(f"{n} {status}" for status, n in sorted(counts.items()))
 
 
+def find_json_key(value, wanted):
+    """The first `wanted` key in a nested gpui-agent JSON reply, or None."""
+    if isinstance(value, dict):
+        if wanted in value:
+            return value[wanted]
+        return next((found for found in map(lambda item: find_json_key(item, wanted), value.values()) if found), None)
+    if isinstance(value, list):
+        return next((found for found in map(lambda item: find_json_key(item, wanted), value) if found), None)
+    return None
+
+
+def env_guard_problems(info, removed):
+    """Ways an app's redacted env_guard report contradicts the launch removals (names only, never values)."""
+    guard = find_json_key(info, "env_guard")
+    if not isinstance(guard, dict):
+        return ["app.env_guard has no env_guard report"]
+    skip = set(guard.get("skip") or [])
+    present = set(guard.get("present") or [])
+    problems = []
+    for name in removed:
+        if name not in skip:
+            problems.append(f"{name} is not in the app's dotenv skip list")
+        if name in present:
+            problems.append(f"{name} is present in the launched process")
+    return problems
+
+
 # --- Commands -----------------------------------------------------------------------------------------------------
 
 def check(suite_name, cli):
@@ -1253,7 +1318,8 @@ def run(args):
     token = os.environ.get("GPUI_AGENT_TOKEN") or secrets.token_hex(16)
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
     # What the app (and every gpui-agent call) gets: a dry-run test build, no live SFTP or relay settings, no remote
-    # account server. nsh-run-agent sets and unsets the same again after `just` reads .env.
+    # account server. nsh-run-agent sets and unsets the same again after `just` reads .env, and BIR_DOTENV_SKIP keeps
+    # the app's own later .env read from undoing those guards.
     env = launch_env(os.environ, token, addr)
     secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME")
                                if os.environ.get(name)]
@@ -1284,6 +1350,13 @@ def run(args):
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
         header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
         header["database"] = app_database(data, log) if header["data_plane"] else None
+        # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
+        if header["data_plane"] and not args.no_launch and args.target in ("macos", "linux", "windows"):
+            _, info, _ = data.json("invoke", "app.env_guard", timeout=30)
+            removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
+            problems = env_guard_problems(info, removed)
+            if problems:
+                raise SuiteError("the launched app's dotenv guard does not hold: " + "; ".join(problems))
         if args.no_launch and header["database"] != "test":
             raise SuiteError(f"the app on {addr} does not answer app.info with \"database\": \"test\" "
                              f"({header['database'] or 'no answer'}): drive only a test build on a scratch database")

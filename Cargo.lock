@@ -418,7 +418,6 @@ dependencies = [
  "bir-print",
  "chrono",
  "clap",
- "dotenvy",
  "futures",
  "gpui-agent",
  "gpui-agent-recipe",

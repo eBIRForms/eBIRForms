@@ -141,9 +141,9 @@ impl Session {
     }
 
     fn invoke(&mut self, name: &str, args: &Value) -> Result<DispatchResult, String> {
-        // Dismissing reads nothing of the return: a held return that can no
-        // longer be read again must still be closable.
-        if name != "form.dismiss" {
+        // Dismissing reads nothing of the return: a held return that can no longer be read again must still be
+        // closable. The redacted launch probe is answerable before sign-in, so it touches no draft either.
+        if name != "form.dismiss" && name != "app.env_guard" {
             self.settle()?;
         }
         match INVOKES.iter().find(|invoke| invoke.name == name) {
@@ -183,12 +183,33 @@ impl Session {
                 row
             })
             .collect();
-        Ok(DispatchResult::json(json!({
+        let mut info = json!({
             "app": APP,
             "mode": "desktop",
             "database": database_kind(),
             "profiles": profiles,
-        })))
+        });
+        let guard = Self::env_guard_report();
+        if !guard["skip"].as_array().is_some_and(|skip| skip.is_empty()) {
+            info["env_guard"] = guard;
+        }
+        Ok(DispatchResult::json(info))
+    }
+
+    fn env_guard_report() -> Value {
+        let skip = bir_core::env_file::skip_keys();
+        let present: Vec<String> = skip
+            .iter()
+            .filter(|name| bir_core::config::var(name).is_ok())
+            .cloned()
+            .collect();
+        json!({"skip": skip, "present": present})
+    }
+
+    fn env_guard(&self) -> Result<DispatchResult, String> {
+        Ok(DispatchResult::json(
+            json!({"env_guard": Self::env_guard_report()}),
+        ))
     }
 
     fn profile_list(&self) -> Result<DispatchResult, String> {
@@ -1448,6 +1469,7 @@ const INVOKES: &[Invoke] = &[
         session.navigate(page)
     }),
     invoke("app.info", |session, _| session.app_info()),
+    invoke("app.env_guard", |session, _| session.env_guard()),
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
@@ -2177,6 +2199,7 @@ mod tests {
     const INVOKE_ARGS: &[(&str, &[&str])] = &[
         ("nav.go", &["page"]),
         ("app.info", &[]),
+        ("app.env_guard", &[]),
         ("profile.list", &[]),
         ("profile.set", &["tin", "q", "view"]),
         ("profile.save", PROFILE_SAVE_ARGS),
@@ -2277,6 +2300,10 @@ mod tests {
         ("form.submit_external", "always refused"),
         ("filing.file", "always refused"),
         ("profile.ensure", "always refused: not implemented"),
+        (
+            "app.env_guard",
+            "an internal launch-safety probe; it reports names and presence only, never values",
+        ),
         (
             "form.send",
             "sends the return; offered through the MCP tool bir_form_send",
@@ -2491,6 +2518,60 @@ mod tests {
         let error = shot.error.expect("screenshot error");
         assert!(screenshot_unavailable("x").starts_with("screenshot_unavailable"));
         assert!(error.contains("screenshot_unavailable"), "{error}");
+    }
+
+    #[test]
+    fn env_guard_answers_without_a_database_or_values() {
+        let mut session = Session::new(UiQueue::new());
+        temp_env::with_vars(
+            [
+                (
+                    bir_core::env_file::DOTENV_SKIP_ENV,
+                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                ),
+                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
+            ],
+            || {
+                let info = call(&mut session, "app.env_guard", json!({})).unwrap();
+                assert_eq!(
+                    info["env_guard"]["skip"],
+                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert_eq!(
+                    info["env_guard"]["present"],
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert!(!info.to_string().contains("invented-live-sentinel"));
+            },
+        );
+    }
+
+    #[test]
+    fn app_info_reports_dotenv_guard_names_and_presence_never_values() {
+        let mut session = session();
+        temp_env::with_vars(
+            [
+                (
+                    bir_core::env_file::DOTENV_SKIP_ENV,
+                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                ),
+                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
+            ],
+            || {
+                let info = call(&mut session, "app.info", json!({})).unwrap();
+                assert_eq!(
+                    info["env_guard"]["skip"],
+                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert_eq!(
+                    info["env_guard"]["present"],
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert!(!info.to_string().contains("invented-live-sentinel"));
+            },
+        );
     }
 
     #[test]

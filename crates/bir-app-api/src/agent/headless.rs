@@ -96,7 +96,7 @@ pub fn run() -> ExitCode {
         });
     }
     bir_core::notification::enable_desktop_delivery();
-    dotenvy::dotenv().ok();
+    bir_core::env_file::load_dotenv().ok();
     match run_cli() {
         Ok(()) => ExitCode::SUCCESS,
         Err(code) => code,
