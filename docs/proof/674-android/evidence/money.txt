@@ -1,0 +1,7 @@
+Decimal background/foreground proof, form 2551Q:
+- before background: txt15 = 1234.5, txt16 = 500.25
+- computed txt18 name = "Total Tax Credits/Payments: 1,734.75"
+- Android Home key put the same activity in the background; am start brought the same task back (host log: "its current task has been brought to the front")
+- after foreground: txt15 = 1234.5 and txt16 = 500.25 still; txt18 still named "Total Tax Credits/Payments: 1,734.75"
+- the decimal keypad was visible again in shots/05-money-after-foreground.png
+Note: this Android host does not advertise gpui-agent system.background/system.foreground, so the proof used the real Android Home key and activity foregrounding instead of the unavailable semantic shortcut.

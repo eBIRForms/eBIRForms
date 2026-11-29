@@ -1,0 +1,12 @@
+Biometric / USE_BIOMETRIC determination at NSH c47f05efb2aa2f3f8e6028400a51a060d24e16a6:
+
+App-facing package configuration:
+- nsh/nsh.json android contains only targetSdk: 36 and allowBackup: false; it has no deviceAuth/biometric key.
+- nsh-cli package.rs documents deviceAuth / USE_BIOMETRIC as "Off by default".
+- nsh-cli android.rs emits android.permission.USE_BIOMETRIC only when the app's biometric flag is true.
+- No biometric button or system biometric prompt appeared during sign-in, first-run setup, profile editing, form editing, or background/foreground in this proof.
+
+Literal artifact caveat:
+- The generic NshDev.apk development host used for the emulator proof does declare android.permission.USE_BIOMETRIC.
+- That is because nsh-cli run.rs builds the generic development host with biometric: true, with the comment "The host runs any app".
+- Therefore the app itself does not opt into the biometric path, but the literal string USE_BIOMETRIC is present in the generic development host artifact. A separate packaged app artifact was not produced in this Linux session; an attempted nsh package stopped in the host Linux GTK dependency graphene-gobject-1.0 before packaging.

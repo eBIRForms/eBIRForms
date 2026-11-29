@@ -1,0 +1,9 @@
+Pull request: hexuria/buwiz-forms #674
+Verified pull-request head: e7b3b7ac907df4bb4ef1c237dc0e12233e8ddac4
+NSH pin: c47f05efb2aa2f3f8e6028400a51a060d24e16a6
+Android runtime: nsh 0.6.1, dev runtime at the same pin
+Build folder: ~/BuwizNsh/target-nsh-pr674 (this checkout only)
+Runtime safety environment: BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1
+Sign-in: no BIR_AUTH_BYPASS; BUWIZ_ACCOUNT_URL and BUWIZ_SERVER_URL were loopback http://127.0.0.1:3008 through adb reverse
+Database: scratch test-data/pr674.db; invented taxpayer and invented values only
+Emulator: emulator-5554, buwiz AVD, show_touches=1
