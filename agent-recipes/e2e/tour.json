@@ -30,26 +30,31 @@
   {
    "name": "sign-up",
    "desktop": "sign-up.wants",
-   "phone": "sign-up-phone.json",
-   "android": "sign-up-android.wants",
+   "linux": "sign-up-linux.wants",
+   "android": "sign-up-android.json",
+   "required": true,
    "resolve": {
     "tin_field": {
      "role": [
       "textbox",
       "textfield"
      ],
-     "name_regex": "^TIN, 9 digits"
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
     }
    },
-   "required": true,
-   "linux": "sign-up-linux.wants"
+   "phone": "sign-up-phone.json",
+   "known_gap": {
+    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
+   }
   },
   {
    "name": "tax-year",
    "file": "tax-year.wants",
    "linux": "tax-year-narrow.wants",
-   "android": "tax-year-narrow.wants",
-   "required": true
+   "android": "tax-year-android.json",
+   "required": true,
+   "phone": "tax-year-narrow.wants"
   },
   {
    "name": "shell",
