@@ -261,6 +261,17 @@ export function isRecomputeCollapse(selection: TextSelection, length: number, si
  * the whole text after focus has landed. Besides that deliberate selection write, Windows and Linux have exactly one more: the narrowly
  * guarded recompute-collapse repair below. No other caret or text is written while the box has the keys.
  */
+/** The plain numeric string of an amount: no separators or padding zeros, so 1,250,000.50 reports as 1250000.5. */
+function plainAmount(value: string): string {
+  const parts = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+  if (!parts) return value;
+  const digits = `${parts[2]}${parts[3] ?? ""}`;
+  if (!/[1-9]/.test(digits)) return "0";
+  const int = parts[2].replace(/^0+(?=\d)/, "");
+  const frac = (parts[3] ?? "").replace(/0+$/, "");
+  return `${parts[1]}${int}${frac ? `.${frac}` : ""}`;
+}
+
 function MaskedField(props: MaskedProps) {
   let input: InputRef | undefined;
   const focused = signal(false);
@@ -295,8 +306,11 @@ function MaskedField(props: MaskedProps) {
   let outsideValue: string | undefined;
   // The sentence this box draws itself when no form session does it for it; null while focused or readable.
   const leftUnreadable = signal<string | null>(null);
-  // The value shown when this focus began: an unreadable edit rolls the report back to it once.
+  // The value held outside when this focus began: an unreadable edit rolls the report back to it once.
   let focusValue = props.value ?? "";
+  // The visible text when this focus began, as a value: what an edit is compared with. A refusal can leave
+  // the box showing the filer's text while the outside value is still blank, so the two are not always one.
+  let focusTextValue = "";
   // F6 (Windows and Linux): an outside write into the unfocused box, followed closely by keyboard focus, can collapse select-all.
   let outsideWriteAt = 0;
   let armWindowsReselect = false;
@@ -345,15 +359,32 @@ function MaskedField(props: MaskedProps) {
     last = value;
     const now = untracked(text);
     const emptyIsZero = now === "" && zeroAmount(value);
-    if (!same(props.valueOf(now), value) && !emptyIsZero) {
+    // An empty or zero rollback of a schedule row that never stored is not content to put over the filer's
+    // refused text: the text stays visible so clearing it is the row's documented way out.
+    const unstoredRollback = (value.trim() === "" || zeroAmount(value)) && props.field.amountStored && !props.field.amountStored();
+    if (!unstoredRollback && !same(props.valueOf(now), value) && !emptyIsZero) {
       if (RECOMPUTE_RESELECT) outsideWriteAt = Date.now();
       writeText(shownUnfocused(value));
     }
   });
   const change = (raw: string) => {
     armWindowsReselect = false;
-    typedThisFocus = true;
     const prev = untracked(text);
+    if (!untracked(focused)) {
+      // A forced leave can blur away the logical edit session while the platform keeps or restores the keys without
+      // another focus event. The next edit is a new session measured from the text it actually starts from.
+      focused.set(true);
+      boxText = undefined;
+      edited = false;
+      focusValue = props.value ?? "";
+      leftUnreadable.set(null);
+      lastReportEmpty = false;
+      outsideAfterEmpty = false;
+      commaState = initialCommaState(prev);
+      focusTextValue = commaValueOf(prev, true);
+      props.field.onFocus?.();
+    }
+    typedThisFocus = true;
     if (outsideAfterEmpty) outsideAfterEmpty = false;
     const from = editFrom;
     const typed = editTyped;
@@ -365,8 +396,9 @@ function MaskedField(props: MaskedProps) {
       text.set(raw);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
       const value = commaValueOf(raw, false);
-      // A key and its Backspace are no edit: a value held from outside still wins on leaving.
-      edited = !same(value, focusValue);
+      // A key and its Backspace are no edit: the exact text the focus began with still wins on leaving. Numeric
+      // equality is not enough: retyping 1250000.5 over a held 1,250,000.50 is an edit the leave reports once.
+      edited = value !== focusTextValue;
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -416,8 +448,10 @@ function MaskedField(props: MaskedProps) {
           // Blank is what nullable amounts hold; a zero amount is its placeholder outside focus.
           const shownText = displayShown(semanticShown);
           if (write && shownText !== text()) writeText(shownText);
-          const value = commaValueOf(semanticShown, true);
-          if (!sameReported(value, last)) {
+          const parsed = commaValueOf(semanticShown, true);
+          const value = props.noLiveFormat ? plainAmount(parsed) : parsed;
+          const unstoredBlank = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+          if (filerEdited || unstoredBlank || !sameReported(value, last)) {
             report(value);
           }
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that
@@ -543,6 +577,7 @@ function MaskedField(props: MaskedProps) {
         outsideWriteAt = 0;
         const before = untracked(text);
         commaState = initialCommaState(before);
+        focusTextValue = commaValueOf(before, true);
         // One of exactly two deliberate selection writes in typed boxes: the page's own focus(), never platform focus.
         if (programmaticFocus) {
           const length = untracked(text).length;

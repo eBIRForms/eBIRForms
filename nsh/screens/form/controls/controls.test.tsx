@@ -306,7 +306,7 @@ for (const size of SIZES) {
     await app.type("id:fp-sch1amt", "5");
     // #682: the cell writes once when it is left, so the row's line waits for the leave.
     await app.submit("id:fp-sch1amt");
-    expect(app.texts()).toContain("Santos Realty · WI100 · 5 · 600.00");
+    expect(app.texts()).toContain("Santos Realty · WI100 · 5.00 · 600.00");
     expect(edit(app, "sch1pay")).toBeNull();
     // A tick box in the drawer.
     await app.press("id:fp-sch1res");
