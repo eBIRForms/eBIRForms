@@ -2,10 +2,10 @@ driver: gpui-agent-cli 0.5.0
 
 # Issue #682 proof: money boxes write once when left
 
-Final pre-merge implementation head proved on iPhone: `88e90cbe716a40dab2b671efdca42b0812fb7c6f`.
-The branch was then merged with main `5418fda0aa86302d7c12c79b860b3483462fdb40` as `1a99534ebc067da21f96fe2124ed13b992fc761d`; the merge did not change the recipes or the amount-control diff beyond combining main's own `fields.tsx`/`session.ts` changes.
+Final implementation head prepared for the pull request: `cdc0e77dc729b6db3288bc91399fe4d33b54f545`, a merge of main `bb9e24bff5343b3534246905270c4314eef0aa72` into the implementation branch.
+The platform videos were recorded before that required merge: the iPhone product head was `88e90cbe716a40dab2b671efdca42b0812fb7c6f` and the macOS product head was `6576f5622e1a9ce535a9f5c6e0adb3d391a9552e`. The later main commits integrated into the final head are the date write-once change, print/test additions, settings-log selection and test-fixture address cleanup; they do not change the amount flows these videos capture. The merged-head headless amount-leave, amount-note, row-drawer, field, focus, and date write-once tests all pass.
 
-macOS proof head: `6576f5622e1a9ce535a9f5c6e0adb3d391a9552e`. Every commit from that head through `88e90cbe716a40dab2b671efdca42b0812fb7c6f` changed only phone recipes or phone recipe metadata, so the macOS product code and desktop recipes under test are the same as at the clean iPhone head.
+macOS proof head detail: every commit from `6576f5622e1a9ce535a9f5c6e0adb3d391a9552e` through iPhone head `88e90cbe716a40dab2b671efdca42b0812fb7c6f` changed only phone recipes or phone recipe metadata, so the macOS product code and desktop recipes under test are the same as at the clean iPhone head.
 
 Toolchain and host facts:
 
