@@ -904,9 +904,10 @@ export class FormSession {
     }
   }
 
-  /** Resolves once the write a forced leave staged has been filled and validated; autosave is not part of that answer. */
-  private async writesIdle(): Promise<void> {
+  /** Resolves once the write a forced leave staged has been filled and validated; autosave is not part of that answer. A token ends the wait at once when the page it belongs to is reopened or gone. */
+  private async writesIdle(token?: number): Promise<void> {
     for (let i = 0; i < 600; i++) {
+      if (token !== undefined && (token !== this.token || this.disposed)) return;
       const s = this.st;
       if (!s.loading && !s.checking && !this.flushTimer && !this.settling) return;
       await new Promise((r) => setTimeout(r, 25));
@@ -1032,7 +1033,7 @@ export class FormSession {
     // answer is not back, so the judge waits for the fill and validation — never for autosave, which does not
     // change the refusal and whose debounce would otherwise hold the drawer open for seconds.
     const token = this.token;
-    void this.writesIdle().then(() => {
+    void this.writesIdle(token).then(() => {
       then(token === this.token && !this.disposed);
     });
     return true;
