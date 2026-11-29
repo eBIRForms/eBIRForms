@@ -1,0 +1,11 @@
+{
+ "v": 1,
+ "description": "Minimal cross-platform machine proof: first-run setup opens, gpui-agent presses Just me, and the New taxpayer form appears. Run with `just e2e <target> machine-proof` on macos, linux, windows, ios, or android after the platform's pinned NSH toolchain is installed.",
+ "recipes": [
+  {
+   "name": "machine-first-run",
+   "file": "machine-first-run.wants",
+   "required": true
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 driver: gpui-agent-cli 0.5.0
 recipe: agent-recipes/e2e/machine-first-run.wants
+suite: agent-recipes/e2e/machine-proof.json
 
 # linux-emulator-machine proof
 
