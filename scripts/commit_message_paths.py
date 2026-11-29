@@ -32,7 +32,7 @@ ALLOWED_POSIX_HOME_NAMES = {
     "/var/home/": {"runner", "ubuntu", "user", "username", "shared"},
 }
 WEB_ROUTE_SUFFIXES = (".html", ".htm")
-GIT_GENERATED_MERGE_PATTERN = re.compile(r"^Merge (?:branch|remote-tracking branch) .+ of ", re.IGNORECASE)
+GIT_GENERATED_MERGE_PATTERN = re.compile(r"^Merge (?:branch|remote-tracking branch) '[^']+' of \S+(?: into \S+)?$", re.IGNORECASE)
 ALLOWED_WINDOWS_HOME_NAMES = {"runneradmin"}
 PATH_BODY_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._~/")
 WINDOWS_PATH_BODY_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_\\/")

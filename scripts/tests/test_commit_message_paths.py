@@ -20,7 +20,7 @@ SCRIPT = ROOT / "scripts" / "commit_message_paths.py"
 INSTALLER = ROOT / "scripts" / "install_git_hooks.py"
 
 sys.path.insert(0, str(ROOT))
-from scripts.commit_message_paths import has_absolute_local_path  # noqa: E402
+from scripts.commit_message_paths import first_offending_line, has_absolute_local_path  # noqa: E402
 import scripts.install_git_hooks as install_git_hooks  # noqa: E402
 from scripts.install_git_hooks import install_hook  # noqa: E402
 
@@ -291,6 +291,14 @@ class LocalPathPatternTests(unittest.TestCase):
         for message in messages:
             with self.subTest(message=message):
                 self.assertFalse(has_absolute_local_path(message))
+
+    def test_generated_merge_exemption_is_exact_per_line(self):
+        exact = "Merge branch 'topic' of /home/alice/repo into main"
+        self.assertFalse(has_absolute_local_path(exact))
+        with_extra = exact + "; built in /Users/bob/project"
+        self.assertTrue(has_absolute_local_path(with_extra))
+        later_lines = exact + "\n\nbuilt in /Users/bob/project"
+        self.assertEqual(first_offending_line(later_lines), "built in /Users/bob/project")
 
     def test_windows_short_names_of_allowed_ci_users_pass(self):
         for message in (
