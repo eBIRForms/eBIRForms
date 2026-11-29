@@ -2031,8 +2031,15 @@ export class FormSession {
     const corrective = Object.fromEntries(back.map((k) => [k, this.typeBase.get(k) ?? ""]));
     const z: Filled = this.fillOnce(r.draft, corrective);
     if (z.removes || Object.keys(z.rejected || {}).some((k) => k in corrective)) return r;
-    // The rollback undoes the typing: nothing of it is re-applied when a sample's period is set.
-    if (this.st.sample) for (const k of back) delete this.st.typedEdits[k];
+    // The rollback undoes the typing back to what focus began with: a blank base stays blank, while a non-empty base is
+    // re-applied when a sample's period is set.
+    if (this.st.sample) {
+      for (const k of back) {
+        const base = this.typeBase.get(k) ?? "";
+        if (base.trim() !== "") this.st.typedEdits[k] = base;
+        else delete this.st.typedEdits[k];
+      }
+    }
     // The first answer's refusals stay (the typing was refused), over the draft rolled back to the pre-typing amounts;
     // the rest is the corrective answer's own, its cleared list merged with the first fill's.
     const cleared = [...(r.cleared || []), ...(z.cleared || [])];
