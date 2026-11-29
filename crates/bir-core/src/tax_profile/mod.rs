@@ -117,7 +117,7 @@ pub fn is_head_office_code(code: &str) -> bool {
 /// One-time review recorded by the v20 grouping (D11). Nothing is renamed or
 /// invented; the UI asks once and then calls
 /// [`crate::db::Database::resolve_taxpayer_grouping_review`].
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupingReview {
     /// Every branch's stored name, when they differ under one root.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -132,6 +132,7 @@ pub struct GroupingReview {
     #[serde(default)]
     pub resolved_at: Option<String>,
 }
+impl_pii_format!(GroupingReview, differing_names, head_office_candidates);
 
 impl GroupingReview {
     pub fn needs_review(&self) -> bool {
@@ -142,11 +143,12 @@ impl GroupingReview {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BranchName {
     pub tin: String,
     pub name: String,
 }
+impl_pii_format!(BranchName, tin, name);
 
 /// `taxpayers.data_json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,7 +159,7 @@ pub(crate) struct TaxpayerData {
     pub grouping_review: Option<GroupingReview>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Taxpayer {
     pub tin_root: String,
     pub name: String,
@@ -169,6 +171,7 @@ pub struct Taxpayer {
     /// Every branch profile is archived (`profiles.data_json.is_archived`).
     pub archived: bool,
 }
+impl_pii_format!(Taxpayer, tin_root, name, grouping_review; taxpayer_type, archived);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaxpayerWithBranches {
@@ -177,7 +180,7 @@ pub struct TaxpayerWithBranches {
     pub branches: Vec<ResolvedBranch>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct NewTaxpayer {
     pub tin_root: String,
     pub name: String,
@@ -187,7 +190,7 @@ pub struct NewTaxpayer {
     pub head_office: BranchFacts,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct TaxpayerUpdate {
     pub name: Option<String>,
     pub taxpayer_type: Option<TaxpayerType>,
@@ -217,7 +220,7 @@ impl BranchField {
 }
 
 /// Plain values for every inheritable fact.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct BranchFacts {
     pub rdo_code: String,
     pub registered_address: String,
@@ -255,7 +258,7 @@ pub enum FieldSetting {
     Override(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct NewBranch {
     /// 5 digits, not all zeros; a free code can be suggested by
     /// [`crate::db::Database::suggest_next_branch_code`].
@@ -265,7 +268,7 @@ pub struct NewBranch {
     pub fields: BTreeMap<BranchField, FieldSetting>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct BranchUpdate {
     pub name: Option<String>,
     /// Fields not listed are unchanged.
@@ -274,7 +277,7 @@ pub struct BranchUpdate {
 
 /// `profiles.branch_json`. NULL (legacy rows) is the default: every fact is
 /// the branch's own and the name is the default for its code.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct BranchSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -293,7 +296,7 @@ pub struct ResolvedField {
     pub inherited: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ResolvedBranch {
     /// Full TIN as stored: the key of every TIN-keyed table.
     pub tin: String,
@@ -304,6 +307,7 @@ pub struct ResolvedBranch {
     pub is_head_office: bool,
     pub facts: BTreeMap<BranchField, ResolvedField>,
 }
+impl_pii_format!(ResolvedBranch, tin, tin_root, name, facts);
 
 impl ResolvedBranch {
     pub fn value(&self, field: BranchField) -> &str {

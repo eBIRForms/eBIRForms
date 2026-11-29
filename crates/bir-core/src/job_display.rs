@@ -11,7 +11,7 @@ const MONTH_ABBR: [&str; 12] = [
 ];
 
 /// One queued or submitted return, enough to build a distinguishable job title.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct FilingJobLabel<'a> {
     pub form_code: &'a str,
     pub taxable_year: u16,

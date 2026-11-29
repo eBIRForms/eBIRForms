@@ -1,105 +1,10 @@
 //! A4 print layout for the frozen BIR sheets.
 //!
-//! Ported from the retired painted preview's A4 fit implementation. Each
-//! `.page` sits in a paper-sized `.sheet` (the wrappers are
-//! written by [`crate::static_html`]), the page is scaled to fit A4, and
-//! html/body are pinned to the paper width so WebKit doesn't re-scale the
-//! print layout. Without that pin a 4-page form printed as 8 pages.
-//!
-//! The scale rule depends on the engine the host prints through. WebKit
-//! (macOS WKWebView, iOS, Linux WebKitGTK) measures text at the zoomed size
-//! (a 7pt run at zoom 0.88 quantizes wider than at zoom 1), so a page laid
-//! out at sub-1 zoom does not have the widths the sheet was written with and
-//! its small runs overflow into the next column: WebKit gets
-//! `transform:scale`, which paints the natural layout scaled. Chromium
-//! (Windows WebView2, Android WebView) scales text metrics linearly with
-//! `zoom` and has no such fault — and its PDF writer loses the text layer
-//! under a transform — so Chromium keeps `zoom`.
+//! The paper-fit and static-markup implementation lives in `bir-print` so the
+//! app shell and the print proofs share exactly the same path. This module
+//! adds the app-owned override stylesheet lookup.
 
-pub const PAPER_WIDTH_PT: f32 = 595.28;
-pub const PAPER_HEIGHT_PT: f32 = 841.89;
-const SAFETY_PT: f32 = 10.0;
-
-/// The sheet's native `@page size` (e.g. 612pt × 936pt folio).
-fn document_sheet_size(html: &str) -> Option<(f32, f32)> {
-    let rest = &html[html.find("@page")?..];
-    let rest = &rest[rest.find("size:")? + 5..];
-    let end = rest.find([';', '}'])?;
-    let mut parts = rest[..end].split_whitespace();
-    let w = parts.next()?.trim_end_matches("pt").parse::<f32>().ok()?;
-    let h = parts.next()?.trim_end_matches("pt").parse::<f32>().ok()?;
-    Some((w, h))
-}
-
-fn fit_scale(native: (f32, f32)) -> f32 {
-    let sx = (PAPER_WIDTH_PT - 2.0 * SAFETY_PT) / native.0;
-    let sy = (PAPER_HEIGHT_PT - 2.0 * SAFETY_PT) / native.1;
-    sx.min(sy).min(1.0)
-}
-
-fn fit_css(native: (f32, f32)) -> String {
-    let scale = fit_scale(native);
-    let page_rule = page_scale_rule(native, scale);
-    format!(
-        "@page{{size:{w:.2}pt {h:.2}pt;margin:0}}\
-html,body{{width:{w:.2}pt;margin:0 auto;padding:0;background:#fff}}\
-body>:not(.sheet){{display:none !important}}\
-.sheet{{position:relative;width:{w:.2}pt;height:{sheet_h:.2}pt;box-sizing:border-box;overflow:hidden;background:#fff;padding-top:{safety:.0}pt;break-after:page;page-break-after:always}}\
-.sheet:last-of-type{{break-after:auto;page-break-after:auto}}\
-.sheet-flow{{height:auto;min-height:{sheet_h:.2}pt;overflow:visible}}\
-@media print{{.sheet-flow{{min-height:0}}}}\
-{page_rule}",
-        w = PAPER_WIDTH_PT,
-        h = PAPER_HEIGHT_PT,
-        sheet_h = PAPER_HEIGHT_PT - 1.0,
-        safety = SAFETY_PT,
-    )
-}
-
-/// The `.sheet>.page` scale rule for the engine this binary prints through
-/// (the host is compiled per system). WebKit needs `transform:scale`; a
-/// transform keeps the page's native box, so it is centred as `margin:0
-/// auto` did, and its bottom edge is pulled up by what the scale shrinks so
-/// a `.sheet-flow` wraps the painted size. Chromium keeps `zoom`.
-fn page_scale_rule(native: (f32, f32), scale: f32) -> String {
-    if cfg!(any(target_os = "windows", target_os = "android")) {
-        format!(
-            ".sheet>.page{{zoom:{scale:.4};margin:0 auto;break-after:auto;page-break-after:auto}}"
-        )
-    } else {
-        let left = ((PAPER_WIDTH_PT - native.0 * scale) / 2.0).max(0.0);
-        let bottom = (1.0 - scale) * native.1;
-        format!(
-            ".sheet>.page{{transform:scale({scale:.4});transform-origin:0 0;margin:0 0 -{bottom:.4}pt {left:.4}pt;break-after:auto;page-break-after:auto}}"
-        )
-    }
-}
-
-/// Screen-only extras (grey desk, gap and shadow between sheets, page label).
-/// Inside `@media screen` and limited to `.sheet` margins/shadow, never its
-/// height, so the print layout is exactly `fit_css`.
-const SCREEN_CSS: &str = "@media screen{\
-html{width:auto !important;background:#5f6368 !important}\
-body{background:transparent !important;padding:24px 0 8px !important}\
-.sheet{margin:0 auto 32px auto;box-shadow:0 6px 22px rgba(0,0,0,.45)}\
-.sheet::after{content:attr(data-preview-label);position:absolute;right:8px;bottom:4px;\
-font:600 9px -apple-system,sans-serif;color:#888;pointer-events:none}}";
-
-/// Add the A4 paper CSS so the filled sheet prints one A4 page per form page.
-/// Run [`crate::static_html::staticize`] on the result to get the `.sheet`
-/// wrappers and the script-free markup.
-pub fn prepare_html(html: &str) -> String {
-    let native = document_sheet_size(html).unwrap_or((612.0, 936.0));
-    let style = format!(
-        "<style id=\"preview-paper\">{}{}</style>",
-        fit_css(native),
-        SCREEN_CSS
-    );
-    match html.rfind("</head>") {
-        Some(at) => format!("{}{}{}", &html[..at], style, &html[at..]),
-        None => format!("{style}{html}"),
-    }
-}
+pub use bir_print::print_html::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT, inject_override, prepare_html};
 
 /// Per-form override layer: `print-overrides/<slug>.css`, read at render time
 /// and injected after the frozen CSS for that slug only. The frozen HTML is
@@ -202,14 +107,6 @@ pub fn prepare_html_for(slug: &str, html: &str, apply_override: bool) -> String 
     inject_override(slug, &html, &css)
 }
 
-fn inject_override(slug: &str, html: &str, css: &str) -> String {
-    let tag = format!("<style id=\"form-override\" data-slug=\"{slug}\">{css}</style>");
-    match html.rfind("</head>") {
-        Some(at) => format!("{}{}{}", &html[..at], tag, &html[at..]),
-        None => format!("{tag}{html}"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     /// Issue #574: a real 1600WP draft's attestation dates must reach the
@@ -243,7 +140,7 @@ mod tests {
         );
         let slug =
             crate::bir_module::print_slug_for(kind.form_code()).expect("1600WP has a print sheet");
-        let (fields, _) = crate::bir_module::with_database(|db| {
+        let (fields, _, _) = crate::bir_module::with_database(|db| {
             crate::screen_form_module::print_map(db, kind, &draft)
         })
         .expect("the screen print map builds");
@@ -277,36 +174,35 @@ mod tests {
     }
 
     #[test]
-    fn folio_sheets_scale_to_fit_a4() {
-        let scale = super::fit_scale((612.0, 936.0));
-        assert!((scale - (841.89 - 20.0) / 936.0).abs() < 1e-4);
-        // Never upscale a sheet that already fits.
-        assert_eq!(super::fit_scale((400.0, 500.0)), 1.0);
+    fn every_staticized_sheet_of_a_test_send_print_carries_the_warning() {
+        let fields = std::collections::BTreeMap::new();
+        let html = bir_print::frozen_html::filled_document_test_send("2552-2018", &fields).unwrap();
+        let out = crate::static_html::staticize(&super::prepare_html(&html));
+        let sheets = out.matches("<div class=\"sheet").count();
+        assert!(sheets > 1, "2552 is a multi-page form");
+        assert_eq!(out.matches("class=\"test-send-warning\"").count(), sheets);
+        let first_sheet = out.find("<div class=\"sheet").unwrap();
+        let warning = out[first_sheet..]
+            .find("class=\"test-send-warning\"")
+            .unwrap();
+        let page = out[first_sheet..].find("<div class=\"page").unwrap();
+        assert!(
+            warning < page,
+            "the warning sits in the sheet margin, before the form page"
+        );
     }
 
     #[test]
-    fn the_scale_rule_matches_the_host_engine() {
-        // WebKit measures text at the zoomed size, so it gets a transform;
-        // Chromium's text metrics scale with `zoom` and its PDF writer loses
-        // the text layer under a transform, so it keeps `zoom`.
-        let css = super::fit_css((612.0, 936.0));
-        if cfg!(any(target_os = "windows", target_os = "android")) {
-            assert!(css.contains(".sheet>.page{zoom:"), "{css}");
-            assert!(!css.contains(".sheet>.page{transform:scale("), "{css}");
-        } else {
-            assert!(css.contains(".sheet>.page{transform:scale("), "{css}");
-            assert!(!css.contains(".sheet>.page{zoom:"), "{css}");
-        }
-    }
-
-    #[test]
-    fn reads_the_native_page_size_and_injects_paper_css() {
-        let html =
-            "<html><head><style>@page { size: 612pt 936pt; }</style></head><body></body></html>";
-        assert_eq!(super::document_sheet_size(html), Some((612.0, 936.0)));
-        let out = super::prepare_html(html);
-        assert!(out.contains("id=\"preview-paper\""));
-        assert!(out.find("preview-paper").unwrap() < out.find("</head>").unwrap());
+    fn paper_css_is_exactly_the_real_filings_css() {
+        let fields = std::collections::BTreeMap::new();
+        let html = bir_print::frozen_html::filled_document("1601c-2018", &fields).unwrap();
+        let out = super::prepare_html(&html);
+        assert!(!out.contains("test-send-warning"));
+        assert!(
+            out.contains("body>:not(.sheet){display:none !important}"),
+            "{out}"
+        );
+        assert!(!out.contains("body>:not(.sheet):not"), "{out}");
     }
 
     #[test]
@@ -368,19 +264,6 @@ mod tests {
             chosen
         );
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn sheet_flow_does_not_force_blank_trailing_print_page() {
-        let css = super::fit_css((612.0, 936.0));
-        assert!(
-            css.contains("box-sizing:border-box"),
-            "sheet must include padding-top inside its A4 height: {css}"
-        );
-        assert!(
-            css.contains("@media print{.sheet-flow{min-height:0}}"),
-            "flow sheets must not force a full-page min-height when printing: {css}"
-        );
     }
 
     #[test]

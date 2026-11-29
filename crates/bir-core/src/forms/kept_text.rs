@@ -121,7 +121,7 @@ mod tests {
     use super::KeptText;
     use serde::{Deserialize, Serialize};
 
-    #[derive(Serialize, Deserialize, PartialEq, Debug)]
+    #[derive(Debug, Serialize, Deserialize, PartialEq)]
     struct Draft {
         a: u8,
         #[serde(default, skip_serializing_if = "KeptText::is_absent")]
