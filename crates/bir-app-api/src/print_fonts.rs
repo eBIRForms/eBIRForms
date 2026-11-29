@@ -300,7 +300,7 @@ pub fn probe_sheet(slug: &str, checkout: &Path) -> Result<Vec<PrintedFont>, Stri
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.id.cmp(&b.id))
     });
-    seen.dedup_by(|a, b| a.id == b.id && a.size_pt == b.size_pt);
+    seen.dedup_by(|a, b| a.id == b.id && a.key == b.key && a.size_pt == b.size_pt);
     Ok(seen)
 }
 
