@@ -41,6 +41,9 @@ for (const look of LOOKS.filter((l) => l.width >= 1000)) {
     for (let i = 0; i < 6; i++) {
       await app.scroll("id:print-sheet", 700);
       await app.wait(500);
+      if (i === 1) {
+        await preview.screenshot(`nshhtml-${look.name}-page2.png`).catch((error) => console.log("preview screenshot:", String(error)));
+      }
     }
     for (let i = 0; i < 6; i++) {
       await app.scroll("id:print-sheet", -700);
