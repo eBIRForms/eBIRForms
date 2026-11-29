@@ -246,7 +246,10 @@ test("the Month view: a six-week grid, today's ring, a day's deadlines beside it
   await app.waitFor(`text:${MONTHS_LONG[prev.getMonth()]} ${prev.getFullYear()}`);
   await app.waitFor("text:Pick a day to see what is due.");
   const [pf, pt] = gridRange(prev.getFullYear(), prev.getMonth());
-  expect(app.shows("id:calendar-today-ring")).toBe(today >= pf && today <= pt);
+  // The ring marks today's cell wherever the grid renders it: early in a month today can sit on last month's grid.
+  expect(app.shows("id:calendar-today-ring")).toBe(
+    gridCells(prev.getFullYear(), prev.getMonth(), bir.deadlines_between(pf, pt), now).some((c) => c.isToday),
+  );
   await app.press("id:calendar-next-month");
   await app.waitFor(`text:${longDay(today)}`);
   await app.press("id:calendar-next-month");
