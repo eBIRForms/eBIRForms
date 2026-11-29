@@ -16,4 +16,4 @@ pub mod pdf_util;
 mod print_bounds_proof;
 pub mod print_html;
 
-pub use pdf_util::{PdfUtilityError, append_text_pages_to_pdf, build_simple_confirmation_pdf};
+pub use pdf_util::{append_text_pages_to_pdf, build_simple_confirmation_pdf, PdfUtilityError};

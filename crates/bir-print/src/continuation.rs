@@ -3903,10 +3903,9 @@ mod tests {
         );
         assert!(doc.html.contains("Entries continued from the form"));
         assert!(doc.html.contains("Page 2"));
-        assert!(
-            doc.html
-                .contains("Schedule 1.B, row 3, Name of Corporate Stock (a)")
-        );
+        assert!(doc
+            .html
+            .contains("Schedule 1.B, row 3, Name of Corporate Stock (a)"));
         assert!(doc.html.contains(long_stock));
         // Never leak internal cell ids or file names in the printed table.
         let cont_pos = doc.html.find("class=\"page page-continuation\"").unwrap();

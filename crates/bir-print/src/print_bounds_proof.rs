@@ -11,7 +11,7 @@ use lopdf::content::Content;
 use lopdf::{Document, Object};
 use serde_json::Value;
 
-use crate::continuation::{POPUP_SCHEDULES, discover_schedules};
+use crate::continuation::{discover_schedules, POPUP_SCHEDULES};
 use crate::{frozen_html, print_html};
 
 const EXTRA_ROWS: usize = 40;
