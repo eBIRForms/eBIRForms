@@ -8,7 +8,6 @@ click new-tp-start-trigger
 wait_until $start_option --timeout-ms 5000
 click $start_option
 set_value $tin_field $tin_b
-click new-tp-name
 set_value new-tp-name $name_b
 set_value new-tp-registered_address $address_b
 click new-tp-save --screenshot
