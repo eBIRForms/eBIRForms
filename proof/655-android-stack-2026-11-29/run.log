@@ -1,23 +1,26 @@
-2026-11-29T10:29:00.472Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
-2026-11-29T10:29:01.475Z	mock-account	127.0.0.1:3008	listening	1003ms
-2026-11-29T10:29:01.483Z	mock-account	emulator-5554 reverse tcp:3008	added	7ms
-2026-11-29T10:29:01.613Z	fresh	emulator-5554:pm clear com.longbridge.nsh.host	cleared	129ms
-2026-11-29T10:29:01.716Z	fresh	emulator-5554:files/nsh/dev.goldcoders.bir/dev.env	pinned	102ms
-2026-11-29T10:29:01.716Z	launch	nsh-run-agent android /data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-102900-677d1794/bir_data.db	started	0ms
-2026-11-29T10:29:48.317Z	wait	window plane	ready	46600ms
-2026-11-29T10:29:48.342Z	device-marker	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-102900-677d1794/.ebirforms-test-device.json	rooms-mode Android device marker proved	0ms
-2026-11-29T10:29:57.882Z	resolve	$code_field	n3	134ms
-2026-11-29T10:30:20.278Z	recipe	a-sign-in	pass	31908ms
-2026-11-29T10:30:20.317Z	app.info	info	answered	39ms
-2026-11-29T10:30:24.449Z	resolve	$tin_field	n57	74ms
-2026-11-29T10:31:15.323Z	recipe	a-home-profile-draft-out	pass	55002ms
-2026-11-29T10:31:23.555Z	resolve	$code_field	n285	21ms
-2026-11-29T10:31:46.635Z	recipe	b-sign-in	pass	31308ms
-2026-11-29T10:31:50.672Z	resolve	$tin_field	n349	56ms
-2026-11-29T10:32:38.070Z	recipe	b-home-neither-own-out	fail at s14: wait_until timed out: node `tab-home` not found	51077ms
-2026-11-29T10:33:08.071Z	stop	app	stopped	30000ms
-2026-11-29T10:33:08.177Z	close	android	the app stopped on the device	105ms
-2026-11-29T10:33:08.259Z	clean	emulator-5554:files/nsh/dev.goldcoders.bir/dev.env	mock dev.env removed	81ms
-2026-11-29T10:33:08.263Z	mock-account	emulator-5554 reverse tcp:3008	removed	3ms
-2026-11-29T10:33:08.271Z	stop	mock-account	stopped	8ms
-2026-11-29T10:33:08.311Z	clean	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-102900-677d1794	mock Android device store removed	39ms
+2026-11-29T13:58:52.478Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-11-29T13:58:53.483Z	mock-account	127.0.0.1:3008	listening	1005ms
+2026-11-29T13:58:53.490Z	mock-account	emulator-5554 reverse tcp:3008	added	6ms
+2026-11-29T13:58:53.622Z	fresh	emulator-5554:pm clear com.longbridge.nsh.host	cleared	132ms
+2026-11-29T13:58:53.696Z	fresh	emulator-5554:files/nsh/dev.goldcoders.bir/dev.env	pinned	73ms
+2026-11-29T13:58:53.696Z	launch	nsh-run-agent android /data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-135852-f1a84204/bir_data.db	started	0ms
+2026-11-29T13:59:30.398Z	wait	window plane	ready	36700ms
+2026-11-29T13:59:30.450Z	device-marker	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-135852-f1a84204/.ebirforms-test-device.json	rooms-mode Android device marker proved	0ms
+2026-11-29T13:59:39.301Z	resolve	$code_field	n3	33ms
+2026-11-29T14:00:01.254Z	recipe	a-sign-in	pass	30206ms
+2026-11-29T14:00:01.272Z	app.info	info	answered	17ms
+2026-11-29T14:00:05.156Z	resolve	$tin_field	n57	31ms
+2026-11-29T14:00:50.173Z	recipe	a-home-profile-draft-out	pass	48898ms
+2026-11-29T14:00:56.866Z	resolve	$code_field	n285	35ms
+2026-11-29T14:01:18.913Z	recipe	b-sign-in	pass	28738ms
+2026-11-29T14:01:22.825Z	resolve	$tin_field	n349	42ms
+2026-11-29T14:02:12.172Z	recipe	b-home-neither-own-out	pass	53255ms
+2026-11-29T14:02:18.976Z	resolve	$code_field	n581	23ms
+2026-11-29T14:02:40.937Z	recipe	a-sign-in-again	pass	28763ms
+2026-11-29T14:03:12.064Z	recipe	a-home-sees-own	pass	31124ms
+2026-11-29T14:03:42.065Z	stop	app	stopped	30000ms
+2026-11-29T14:03:42.135Z	close	android	the app stopped on the device	69ms
+2026-11-29T14:03:42.188Z	clean	emulator-5554:files/nsh/dev.goldcoders.bir/dev.env	mock dev.env removed	52ms
+2026-11-29T14:03:42.196Z	mock-account	emulator-5554 reverse tcp:3008	removed	7ms
+2026-11-29T14:03:42.212Z	stop	mock-account	stopped	16ms
+2026-11-29T14:03:42.251Z	clean	/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-135852-f1a84204	mock Android device store removed	38ms

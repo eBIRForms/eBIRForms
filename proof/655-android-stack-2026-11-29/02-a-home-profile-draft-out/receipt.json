@@ -2,22 +2,22 @@
  "v": 1,
  "fingerprint": "fnv1a64:e214fea984983361",
  "session_reused": true,
- "elapsed_ms": 32822,
+ "elapsed_ms": 26770,
  "screenshots": [
   {
-   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/02-a-home-profile-draft-out/slice-2-shots/007-s13.png",
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/slice-2-shots/007-s13.png",
    "ok": true
   },
   {
-   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/02-a-home-profile-draft-out/slice-2-shots/009-s15.png",
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/slice-2-shots/009-s15.png",
    "ok": true
   },
   {
-   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/02-a-home-profile-draft-out/slice-2-shots/015-s21.png",
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/slice-2-shots/015-s21.png",
    "ok": true
   },
   {
-   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/02-a-home-profile-draft-out/slice-2-shots/024-s30.png",
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/slice-2-shots/024-s30.png",
    "ok": true
   }
  ],
@@ -26,79 +26,79 @@
   {
    "id": "s1",
    "ok": true,
-   "elapsed_ms": 320
+   "elapsed_ms": 333
   },
   {
    "id": "s2",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 384
+   "elapsed_ms": 581
   },
   {
    "id": "s3",
    "ok": true,
-   "elapsed_ms": 473
+   "elapsed_ms": 231
   },
   {
    "id": "s4",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 894
+   "elapsed_ms": 778
   },
   {
    "id": "s5",
    "ok": true,
-   "elapsed_ms": 45
+   "elapsed_ms": 29
   },
   {
    "id": "s6",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 904
+   "elapsed_ms": 857
   },
   {
    "id": "s7",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1678
+   "elapsed_ms": 1382
   },
   {
    "id": "s8",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 3827
+   "elapsed_ms": 2766
   },
   {
    "id": "s9",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 3257
+   "elapsed_ms": 2451
   },
   {
    "id": "s10",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 580
+   "elapsed_ms": 511
   },
   {
    "id": "s11",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 4754
+   "elapsed_ms": 3686
   },
   {
    "id": "s12",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 563
+   "elapsed_ms": 443
   },
   {
    "id": "s13",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1140,
+   "elapsed_ms": 1634,
    "screenshot": {
-    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/02-a-home-profile-draft-out/slice-2-shots/007-s13.png",
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/slice-2-shots/007-s13.png",
     "ok": true
    }
   },
@@ -106,51 +106,51 @@
    "id": "s14",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1142
+   "elapsed_ms": 506
   },
   {
    "id": "s15",
    "ok": true,
-   "elapsed_ms": 602,
+   "elapsed_ms": 478,
    "screenshot": {
-    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/02-a-home-profile-draft-out/slice-2-shots/009-s15.png",
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/slice-2-shots/009-s15.png",
     "ok": true
    }
   },
   {
    "id": "s16",
    "ok": true,
-   "elapsed_ms": 2639
+   "elapsed_ms": 2721
   },
   {
    "id": "s17",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 384
+   "elapsed_ms": 1110
   },
   {
    "id": "s18",
    "ok": true,
-   "elapsed_ms": 865
+   "elapsed_ms": 60
   },
   {
    "id": "s19",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 484
+   "elapsed_ms": 419
   },
   {
    "id": "s20",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1871
+   "elapsed_ms": 1220
   },
   {
    "id": "s21",
    "ok": true,
-   "elapsed_ms": 381,
+   "elapsed_ms": 422,
    "screenshot": {
-    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/02-a-home-profile-draft-out/slice-2-shots/015-s21.png",
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/slice-2-shots/015-s21.png",
     "ok": true
    }
   },
@@ -158,53 +158,53 @@
    "id": "s22",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1394
+   "elapsed_ms": 940
   },
   {
    "id": "s23",
    "ok": true,
-   "elapsed_ms": 61
+   "elapsed_ms": 50
   },
   {
    "id": "s24",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 724
+   "elapsed_ms": 746
   },
   {
    "id": "s25",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 449
+   "elapsed_ms": 420
   },
   {
    "id": "s26",
    "ok": true,
-   "elapsed_ms": 40
+   "elapsed_ms": 29
   },
   {
    "id": "s27",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1060
+   "elapsed_ms": 1013
   },
   {
    "id": "s28",
    "ok": true,
-   "elapsed_ms": 150
+   "elapsed_ms": 25
   },
   {
    "id": "s29",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1257
+   "elapsed_ms": 563
   },
   {
    "id": "s30",
    "ok": true,
-   "elapsed_ms": 484,
+   "elapsed_ms": 354,
    "screenshot": {
-    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/02-a-home-profile-draft-out/slice-2-shots/024-s30.png",
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/slice-2-shots/024-s30.png",
     "ok": true
    }
   }

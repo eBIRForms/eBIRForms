@@ -2,24 +2,24 @@
  "v": 1,
  "fingerprint": "fnv1a64:38fe7eda98577609",
  "session_reused": true,
- "elapsed_ms": 9204,
+ "elapsed_ms": 6594,
  "recipe": "b-sign-in.wants",
  "steps": [
   {
    "id": "s1",
    "ok": true,
-   "elapsed_ms": 15
+   "elapsed_ms": 12
   },
   {
    "id": "s2",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 455
+   "elapsed_ms": 427
   },
   {
    "id": "s3",
    "ok": true,
-   "elapsed_ms": 12
+   "elapsed_ms": 10
   },
   {
    "id": "s4",
@@ -31,30 +31,30 @@
    "id": "s5",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1803
+   "elapsed_ms": 955
   },
   {
    "id": "s6",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 2106
+   "elapsed_ms": 1867
   },
   {
    "id": "s7",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1828
+   "elapsed_ms": 1392
   },
   {
    "id": "s8",
    "ok": true,
-   "elapsed_ms": 324
+   "elapsed_ms": 333
   },
   {
    "id": "s9",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 2031
+   "elapsed_ms": 968
   }
  ],
  "fingerprints": [

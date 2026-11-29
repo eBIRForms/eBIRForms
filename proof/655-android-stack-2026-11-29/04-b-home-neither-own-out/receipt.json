@@ -1,11 +1,35 @@
 {
  "v": 1,
- "fingerprint": "fnv1a64:1cc254261bf26c24",
+ "fingerprint": "fnv1a64:a757e5c37854b874",
  "session_reused": true,
- "elapsed_ms": 28925,
+ "elapsed_ms": 31113,
  "screenshots": [
   {
-   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/04-b-home-neither-own-out/slice-2-shots/007-s13.png",
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/007-s13.png",
+   "ok": true
+  },
+  {
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/010-s16.png",
+   "ok": true
+  },
+  {
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/011-s17.png",
+   "ok": true
+  },
+  {
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/015-s21.png",
+   "ok": true
+  },
+  {
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/018-s24.png",
+   "ok": true
+  },
+  {
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/024-s30.png",
+   "ok": true
+  },
+  {
+   "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/033-s39.png",
    "ok": true
   }
  ],
@@ -14,94 +38,253 @@
   {
    "id": "s1",
    "ok": true,
-   "elapsed_ms": 321
+   "elapsed_ms": 315
   },
   {
    "id": "s2",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 380
+   "elapsed_ms": 493
   },
   {
    "id": "s3",
    "ok": true,
-   "elapsed_ms": 185
+   "elapsed_ms": 31
   },
   {
    "id": "s4",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1012
+   "elapsed_ms": 820
   },
   {
    "id": "s5",
    "ok": true,
-   "elapsed_ms": 47
+   "elapsed_ms": 36
   },
   {
    "id": "s6",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 994
+   "elapsed_ms": 1132
   },
   {
    "id": "s7",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1761
+   "elapsed_ms": 1304
   },
   {
    "id": "s8",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 3630
+   "elapsed_ms": 3004
   },
   {
    "id": "s9",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 3471
+   "elapsed_ms": 2531
   },
   {
    "id": "s10",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 608
+   "elapsed_ms": 464
   },
   {
    "id": "s11",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 4659
+   "elapsed_ms": 5136
   },
   {
    "id": "s12",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 748
+   "elapsed_ms": 669
   },
   {
    "id": "s13",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1093,
+   "elapsed_ms": 1400,
    "screenshot": {
-    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-fix30/04-b-home-neither-own-out/slice-2-shots/007-s13.png",
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/007-s13.png",
     "ok": true
    }
   },
   {
    "id": "s14",
-   "ok": false,
-   "error": "wait_until timed out: node `tab-home` not found",
-   "error_code": "timeout",
-   "elapsed_ms": 10007
+   "ok": true,
+   "elapsed_ms": 75
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 484
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "elapsed_ms": 161,
+   "screenshot": {
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/010-s16.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "elapsed_ms": 162,
+   "screenshot": {
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/011-s17.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1104
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "elapsed_ms": 674
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 2432
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 454,
+   "screenshot": {
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/015-s21.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 553
+  },
+  {
+   "id": "s23",
+   "ok": true,
+   "elapsed_ms": 362
+  },
+  {
+   "id": "s24",
+   "ok": true,
+   "elapsed_ms": 187,
+   "screenshot": {
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/018-s24.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s25",
+   "ok": true,
+   "elapsed_ms": 28
+  },
+  {
+   "id": "s26",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 905
+  },
+  {
+   "id": "s27",
+   "ok": true,
+   "elapsed_ms": 73
+  },
+  {
+   "id": "s28",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 428
+  },
+  {
+   "id": "s29",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1084
+  },
+  {
+   "id": "s30",
+   "ok": true,
+   "elapsed_ms": 208,
+   "screenshot": {
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/024-s30.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s31",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1137
+  },
+  {
+   "id": "s32",
+   "ok": true,
+   "elapsed_ms": 52
+  },
+  {
+   "id": "s33",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 718
+  },
+  {
+   "id": "s34",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 426
+  },
+  {
+   "id": "s35",
+   "ok": true,
+   "elapsed_ms": 26
+  },
+  {
+   "id": "s36",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 901
+  },
+  {
+   "id": "s37",
+   "ok": true,
+   "elapsed_ms": 68
+  },
+  {
+   "id": "s38",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 905
+  },
+  {
+   "id": "s39",
+   "ok": true,
+   "elapsed_ms": 151,
+   "screenshot": {
+    "path": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/slice-2-shots/033-s39.png",
+    "ok": true
+   }
   }
  ],
  "fingerprints": [
   "fnv1a64:0ef517e8ec218d6c",
-  "fnv1a64:1cc254261bf26c24"
+  "fnv1a64:a757e5c37854b874"
  ],
  "split": true,
- "ok": false
+ "ok": true
 }

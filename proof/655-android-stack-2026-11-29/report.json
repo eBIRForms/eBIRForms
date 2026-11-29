@@ -1,0 +1,86 @@
+{
+ "suite": "two-accounts",
+ "target": "android",
+ "started": "20261129-135852",
+ "out": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3",
+ "cli_version": "0.5.0",
+ "app_commit": "525f9374",
+ "platform": "mobile",
+ "os": "android",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.rotate",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-135852-f1a84204",
+ "database_path": "/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261129-135852-f1a84204/rooms/632174cfa665231f2f3c8d8b1cc34e3a/bir_data.db",
+ "recipes": [
+  {
+   "name": "a-sign-in",
+   "status": "pass",
+   "ms": 30206,
+   "note": null,
+   "file": "agent-recipes/e2e/two-accounts/a-sign-in.wants",
+   "video": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/01-a-sign-in/recording.mp4"
+  },
+  {
+   "name": "a-home-profile-draft-out",
+   "status": "pass",
+   "ms": 48898,
+   "note": null,
+   "file": "agent-recipes/e2e/two-accounts/a-home-profile-draft-out.android.json",
+   "video": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/02-a-home-profile-draft-out/recording.mp4"
+  },
+  {
+   "name": "b-sign-in",
+   "status": "pass",
+   "ms": 28738,
+   "note": null,
+   "file": "agent-recipes/e2e/two-accounts/b-sign-in.wants",
+   "video": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/03-b-sign-in/recording.mp4"
+  },
+  {
+   "name": "b-home-neither-own-out",
+   "status": "pass",
+   "ms": 53255,
+   "note": null,
+   "file": "agent-recipes/e2e/two-accounts/b-home-neither-own-out.android.json",
+   "video": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/04-b-home-neither-own-out/recording.mp4"
+  },
+  {
+   "name": "a-sign-in-again",
+   "status": "pass",
+   "ms": 28763,
+   "note": null,
+   "file": "agent-recipes/e2e/two-accounts/a-sign-in-again.wants",
+   "video": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/05-a-sign-in-again/recording.mp4"
+  },
+  {
+   "name": "a-home-sees-own",
+   "status": "pass",
+   "ms": 31124,
+   "note": null,
+   "file": "agent-recipes/e2e/two-accounts/a-home-sees-own.android.json",
+   "video": "<home>/BuwizNsh/evidence/e2e/android-655-stack-2026-11-29-tinfix3/06-a-home-sees-own/recording.mp4"
+  }
+ ]
+}

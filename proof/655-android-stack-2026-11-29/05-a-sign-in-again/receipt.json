@@ -1,0 +1,66 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:e9b652fdec54b315",
+ "session_reused": true,
+ "elapsed_ms": 6670,
+ "recipe": "a-sign-in-again.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "elapsed_ms": 13
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 431
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 527
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1558
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1414
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1466
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "elapsed_ms": 333
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 916
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:dcf26e4df3e6162e",
+  "fnv1a64:e9b652fdec54b315"
+ ],
+ "split": true,
+ "ok": true
+}
