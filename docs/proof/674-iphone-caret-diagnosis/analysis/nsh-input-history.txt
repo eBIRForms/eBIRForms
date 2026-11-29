@@ -1,0 +1,8 @@
+Caret/input commits in the pin move 8c78cfd6..c47f05ef:
+- bf52b6fe7 otp input: Keep fast typing in order (#39). This is the first shared input-machine change: SetSelection gained a hidden edit count, and iOS began dropping a selection write older than the input count.
+- 07313d52f otp input: Draw the selection on the cells and place the caret where taps land (#42). OTP cell hit-testing/selection only; no iOS platform input change.
+- 9cc550366 core: Keep Command::SetSelection's public shape; the edit count rides a hidden SetSelectionAt (#55). Same counted-selection mechanism with the public command shape restored; iOS acts on SetSelectionAt.
+- 6f2afaa8e otp input: Paste kept on the phones, a long press selects the code on Android, desktop clicks place the caret (#46). OTP and desktop input-menu work; no iOS platform input implementation diff.
+- c47f05efb headless: Replace the selection on paste (#65). nsh-testing headless and Windows only; no iOS implementation diff.
+
+97db81be is not a buwiz-next descendant of c47f05ef. It is the tip of fix/otp-input-desktop-click; merge-base with c47f05ef is 07313d52f, so it lacks 9cc550366, 6f2afaa8e, d969849df and c47f05ef. It is therefore not a pin-bump candidate and does not prove a later buwiz-next fix exists. At inspection time origin/buwiz-next equaled c47f05ef, so no later buwiz-next commit existed to test.

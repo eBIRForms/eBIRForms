@@ -1,0 +1,82 @@
+{
+ "v": 1,
+ "name": "e2e-674-amount-caret-phone",
+ "app": "bir-shell",
+ "params": [
+  "prior",
+  "amount",
+  "amount_shown"
+ ],
+ "steps": [
+  {
+   "id": "s0",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 300
+  },
+  {
+   "id": "s0w",
+   "op": "wait",
+   "timeout_ms": 400
+  },
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:amendedRtn_1",
+   "screenshot": true
+  },
+  {
+   "id": "s1a",
+   "op": "click",
+   "target": "fp-part-2-toggle"
+  },
+  {
+   "id": "s1b",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt16",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s2",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txt16"
+  },
+  {
+   "id": "s4",
+   "op": "paste",
+   "target": "fp-frm2551Qv2018:txt16",
+   "text": "500.",
+   "screenshot": true
+  },
+  {
+   "id": "s5a",
+   "op": "type",
+   "target": "fp-frm2551Qv2018:txt16",
+   "text": "2",
+   "key_delay_ms": 100,
+   "screenshot": true
+  },
+  {
+   "id": "s5b",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt16",
+   "value": "500.2",
+   "screenshot": true
+  },
+  {
+   "id": "s5c",
+   "op": "type",
+   "target": "fp-frm2551Qv2018:txt16",
+   "text": "5",
+   "key_delay_ms": 100,
+   "screenshot": true
+  },
+  {
+   "id": "s5d",
+   "op": "assert",
+   "target": "fp-frm2551Qv2018:txt16",
+   "value": "500.25",
+   "screenshot": true
+  }
+ ]
+}
