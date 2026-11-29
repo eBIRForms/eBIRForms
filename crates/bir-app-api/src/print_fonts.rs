@@ -48,15 +48,15 @@ fn insert_cell(cells: &mut BTreeMap<String, String>, id: &str, key: &str) {
     cells.insert(id.to_string(), key.to_string());
 }
 
-fn writer_keys_and_cells(
-    path: &Path,
-) -> (
+type WriterKeysAndCells = (
     Vec<String>,
     BTreeSet<String>,
     BTreeSet<String>,
     BTreeSet<String>,
     BTreeMap<String, String>,
-) {
+);
+
+fn writer_keys_and_cells(path: &Path) -> WriterKeysAndCells {
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).expect("writer-cells.json must read"))
             .expect("writer-cells.json must parse");
