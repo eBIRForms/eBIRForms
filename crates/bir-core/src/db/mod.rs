@@ -2429,6 +2429,11 @@ mod tests {
                     assert_eq!(device_dir_override(), Some(device.clone()));
                     assert_eq!(single_room_database(), None);
                     assert_eq!(crate::platform::device_dir(), device);
+                    assert_ne!(
+                        crate::platform::data_dir(),
+                        device,
+                        "the host's own folder stays outside the per-run rooms layout"
+                    );
                 });
             },
         );

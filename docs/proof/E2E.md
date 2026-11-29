@@ -81,7 +81,9 @@ marker in the bound is exactly: `this app build has no BIR_DEVICE_DIR seam: mock
 (see docs/proof/E2E.md)`.
 
 With `BIR_DEVICE_DIR` set, single-room mode is off: `BIR_DATABASE_PATH` and `set_database_path_override` are ignored
-for room choice, and the device and data directories are the named device folder. The runner still passes the
+for room choice, and the device directory is the named device folder. The host's own data directory stays the
+platform's install folder, so launch infrastructure there (the Android agent token) is not part of the per-run rooms
+layout. The runner still passes the
 contained fallback `BIR_DATABASE_PATH` so a pre-seam app stays inside the per-run folder and fails the marker proof.
 After the sign-in recipes and before the first recipe that can write, the runner retries `app.info` for up to 30
 seconds and refuses unless it reports rooms mode in the per-run folder and an existing open database whose
