@@ -1,0 +1,67 @@
+Reading package lists...
+Building dependency tree...
+Reading state information...
+The following packages were automatically installed and are no longer required:
+  acpid libintl-perl libintl-xs-perl libmodule-find-perl
+  libmodule-scandeps-perl libproc-processtable-perl libsort-naturally-perl
+  libterm-readkey-perl
+Use 'sudo apt autoremove' to remove them.
+The following additional packages will be installed:
+  libc-dev-bin libc6 libc6-dbg libc6-dev libc6-i386
+Suggested packages:
+  glibc-doc manpages-dev valgrind-dbg valgrind-mpi kcachegrind alleyoop
+  valkyrie
+Recommended packages:
+  manpages-dev libc-devtools libnss-nis libnss-nisplus
+The following NEW packages will be installed:
+  libc6-dbg libc6-i386 valgrind
+The following packages will be upgraded:
+  libc-dev-bin libc6 libc6-dev
+3 upgraded, 3 newly installed, 0 to remove and 137 not upgraded.
+Need to get 36.1 MB of archives.
+After this operation, 111 MB of additional disk space will be used.
+Get:1 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libc6-dev amd64 2.35-0ubuntu3.18 [2100 kB]
+Get:2 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libc-dev-bin amd64 2.35-0ubuntu3.18 [20.3 kB]
+Get:3 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libc6 amd64 2.35-0ubuntu3.18 [3236 kB]
+Get:4 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libc6-i386 amd64 2.35-0ubuntu3.18 [2837 kB]
+Get:5 http://archive.ubuntu.com/ubuntu jammy-updates/main amd64 libc6-dbg amd64 2.35-0ubuntu3.18 [13.8 MB]
+Get:6 http://archive.ubuntu.com/ubuntu jammy/main amd64 valgrind amd64 1:3.18.1-1ubuntu2 [14.1 MB]
+debconf: unable to initialize frontend: Dialog
+debconf: (Dialog frontend will not work on a dumb terminal, an emacs shell buffer, or without a controlling terminal.)
+debconf: falling back to frontend: Readline
+debconf: unable to initialize frontend: Readline
+debconf: (This frontend requires a controlling tty.)
+debconf: falling back to frontend: Teletype
+dpkg-preconfigure: unable to re-open stdin: 
+Fetched 36.1 MB in 3s (13.7 MB/s)
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 178831 files and directories currently installed.)
+Preparing to unpack .../libc6-dev_2.35-0ubuntu3.18_amd64.deb ...
+Unpacking libc6-dev:amd64 (2.35-0ubuntu3.18) over (2.35-0ubuntu3.15) ...
+Preparing to unpack .../libc-dev-bin_2.35-0ubuntu3.18_amd64.deb ...
+Unpacking libc-dev-bin (2.35-0ubuntu3.18) over (2.35-0ubuntu3.15) ...
+Preparing to unpack .../libc6_2.35-0ubuntu3.18_amd64.deb ...
+debconf: unable to initialize frontend: Dialog
+debconf: (Dialog frontend will not work on a dumb terminal, an emacs shell buffer, or without a controlling terminal.)
+debconf: falling back to frontend: Readline
+Unpacking libc6:amd64 (2.35-0ubuntu3.18) over (2.35-0ubuntu3.15) ...
+Setting up libc6:amd64 (2.35-0ubuntu3.18) ...
+debconf: unable to initialize frontend: Dialog
+debconf: (Dialog frontend will not work on a dumb terminal, an emacs shell buffer, or without a controlling terminal.)
+debconf: falling back to frontend: Readline
+Selecting previously unselected package libc6-i386.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 178831 files and directories currently installed.)
+Preparing to unpack .../libc6-i386_2.35-0ubuntu3.18_amd64.deb ...
+Unpacking libc6-i386 (2.35-0ubuntu3.18) ...
+Selecting previously unselected package libc6-dbg:amd64.
+Preparing to unpack .../libc6-dbg_2.35-0ubuntu3.18_amd64.deb ...
+Unpacking libc6-dbg:amd64 (2.35-0ubuntu3.18) ...
+Selecting previously unselected package valgrind.
+Preparing to unpack .../valgrind_1%3a3.18.1-1ubuntu2_amd64.deb ...
+Unpacking valgrind (1:3.18.1-1ubuntu2) ...
+Setting up libc6-dbg:amd64 (2.35-0ubuntu3.18) ...
+Setting up libc6-i386 (2.35-0ubuntu3.18) ...
+Setting up libc-dev-bin (2.35-0ubuntu3.18) ...
+Setting up valgrind (1:3.18.1-1ubuntu2) ...
+Setting up libc6-dev:amd64 (2.35-0ubuntu3.18) ...
+Processing triggers for man-db (2.10.2-1) ...
+Processing triggers for libc-bin (2.35-0ubuntu3.13) ...

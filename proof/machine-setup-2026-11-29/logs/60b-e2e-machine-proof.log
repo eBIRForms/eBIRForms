@@ -1,0 +1,11 @@
+python3 scripts/e2e 'android' 'machine-proof' --record
+2026-11-29T01:25:55.466Z	fresh	emulator-5554:files/nsh/dev.goldcoders.bir/test-data/bir_data.db	removed	26ms
+2026-11-29T01:25:55.466Z	launch	nsh-run-agent android /home/ubuntu/BuwizNsh/agents/e2e-android-20261129-012555.db	started	0ms
+2026-11-29T01:30:34.385Z	wait	window plane	ready	278918ms
+2026-11-29T01:30:34.397Z	wait	data plane	ready	12ms
+2026-11-29T01:30:34.430Z	app.info	database	test	32ms
+2026-11-29T01:30:38.652Z	recipe	first-run-setup	pass	4222ms
+2026-11-29T01:30:38.924Z	stop	app	stopped	269ms
+2026-11-29T01:30:38.977Z	close	android	the app stopped on the device	52ms
+2026-11-29T01:30:38.978Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-android-20261129-012555.db	scratch database removed	0ms
+e2e machine-proof on android: 1 pass. Report: /home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-012555/report.md

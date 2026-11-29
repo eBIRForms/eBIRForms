@@ -1,0 +1,16 @@
+gpui-agent: /lib/x86_64-linux-gnu/libc.so.6: weak version `GLIBC_2.39' not found (required by gpui-agent)
+{
+  "explicit_needs": false,
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "title": "machine-proof",
+    "type": "object"
+  },
+  "name": "machine-proof",
+  "ok": true,
+  "params": [],
+  "steps": 2
+}

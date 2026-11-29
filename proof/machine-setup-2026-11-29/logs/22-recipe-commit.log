@@ -1,0 +1,4 @@
+[try/linux-android-machine-setup b98ddc901] agent-recipes: Add the machine proof suite
+ 2 files changed, 15 insertions(+)
+ create mode 100644 agent-recipes/e2e/machine-proof.json
+ create mode 100644 agent-recipes/e2e/machine-proof.wants

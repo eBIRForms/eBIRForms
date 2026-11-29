@@ -1,0 +1,9 @@
+2026-11-29T01:34:17.699Z	fresh	emulator-5554:files/nsh/dev.goldcoders.bir/test-data/bir_data.db	removed	64ms
+2026-11-29T01:34:17.699Z	launch	nsh-run-agent android /home/ubuntu/BuwizNsh/agents/e2e-android-20261129-013417.db	started	0ms
+2026-11-29T01:34:29.853Z	wait	window plane	ready	12152ms
+2026-11-29T01:34:29.894Z	wait	data plane	ready	41ms
+2026-11-29T01:34:29.926Z	app.info	database	test	27ms
+2026-11-29T01:34:33.521Z	recipe	first-run-setup	pass	3595ms
+2026-11-29T01:34:33.889Z	stop	app	stopped	368ms
+2026-11-29T01:34:33.999Z	close	android	the app stopped on the device	109ms
+2026-11-29T01:34:34.000Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-android-20261129-013417.db	scratch database removed	0ms

@@ -1,0 +1,13 @@
+build: app 02221fb0, nsh 8c78cfd6 beside it, tool nsh 0.6.1 (8c78cfd), cargo 1.99.0 (5f94df478 2026-08-27) (/home/ubuntu/.rustup/toolchains/1.99.0-x86_64-unknown-linux-gnu/bin/cargo), folder /home/ubuntu/BuwizNsh/target-nsh
+nsh android dev runtime: 8c78cfd, classes.dex sha256 73b3126db70bdca7e03f0ee3acb39c63437efc1f606c7232d0324445a1788e17
+nsh android release runtime: 8c78cfd, classes.dex sha256 73b3126db70bdca7e03f0ee3acb39c63437efc1f606c7232d0324445a1788e17
+nsh-run-agent: device emulator-5554, window plane on 127.0.0.1:17421, data plane on 127.0.0.1:17422; run: "/home/ubuntu/Android/Sdk/platform-tools/adb" -s emulator-5554 forward tcp:17421 tcp:17421 && "/home/ubuntu/Android/Sdk/platform-tools/adb" -s emulator-5554 forward tcp:17422 tcp:17422
+✓ built the Rust crate nsh-app-ebirforms (1.5s)
+✓ built App.tsx (1.6 MB js, 5.7 MB bytecode, 334ms)
+✓ built libnsh.so of nsh-app-ebirforms for x86_64 (975ms, 3 warnings: -v shows them)
+✓ built libnsh.so of nsh-app-ebirforms for armeabi-v7a (1.2s, 3 warnings: -v shows them)
+✓ built libnsh.so of nsh-app-ebirforms for arm64-v8a (1.1s, 3 warnings: -v shows them)
+• Android Emulator (sdk_gphone64_x86_64) connected, build 1
+• Android Emulator (sdk_gphone64_x86_64) disconnected
+• Android Emulator (sdk_gphone64_x86_64) connected, build 1
+error: interrupted by SIGINT

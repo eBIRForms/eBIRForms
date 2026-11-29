@@ -1,0 +1,8 @@
+✓ built the Rust crate nsh-app-ebirforms (2m 31s, 1 warning: -v shows it)
+✓ built App.tsx (1.6 MB js, 5.7 MB bytecode, 331ms)
+✓ built libnsh.so of nsh-app-ebirforms for x86_64 (2m 1s, 4 warnings: -v shows them)
+✓ built libnsh.so of nsh-app-ebirforms for armeabi-v7a (2m 2s, 4 warnings: -v shows them)
+✓ built libnsh.so of nsh-app-ebirforms for arm64-v8a (1m 51s, 4 warnings: -v shows them)
+✓ built the Android development host (9.9s)
+✓ installed the Android development host on emulator-5554 (9.6s)
+• Android Emulator (sdk_gphone64_x86_64) connected, build 1

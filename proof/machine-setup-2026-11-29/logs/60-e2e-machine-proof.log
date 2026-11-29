@@ -1,0 +1,8 @@
+python3 scripts/e2e 'android' 'machine-proof' --record
+2026-11-29T01:21:59.567Z	fresh	emulator-5554:files/nsh/dev.goldcoders.bir/test-data/bir_data.db	removed	34ms
+2026-11-29T01:21:59.567Z	launch	nsh-run-agent android /home/ubuntu/BuwizNsh/agents/e2e-android-20261129-012159.db	started	0ms
+2026-11-29T01:23:09.639Z	wait	window plane	the app ended (exit 1): see app.log	70071ms
+2026-11-29T01:23:09.671Z	close	android	the app stopped on the device	31ms
+2026-11-29T01:23:09.671Z	clean	/home/ubuntu/BuwizNsh/agents/e2e-android-20261129-012159.db	scratch database removed	0ms
+e2e: the window's control plane on 127.0.0.1:17421 never answered (see /home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-012159/app.log)
+error: recipe `e2e` failed on line 1734 with exit code 2

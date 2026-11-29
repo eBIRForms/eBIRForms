@@ -1,0 +1,35 @@
+[1;34m==>[0m Building the buwiz-nsh-2404 image (cached after the first run)
+[1;34m==>[0m nsh CLI already at 8c78cfd
+[1;34m==>[0m Installing Android SDK packages (NDK 27.2.12479018, API 36)
+NOTE: Picked up JDK_JAVA_OPTIONS: -XX:+IgnoreUnrecognizedVMOptions -XX:+UnlockDiagnosticVMOptions -XX:-UseBASE64Intrinsics
+info: component rust-std for target aarch64-linux-android is up to date
+info: component rust-std for target armv7-linux-androideabi is up to date
+info: component rust-std for target x86_64-linux-android is up to date
+[1;34m==>[0m Building NSH's Android dev runtime in the image
+✓ built libnsh.so for arm64-v8a (0.4s)
+✓ built libnsh.so for armeabi-v7a (0.4s)
+✓ built libnsh.so for x86_64 (0.3s)
+✓ compiled the Java runtime (4.9s)
+→ target/android/debug-dev
+[1;34m==>[0m Building NSH's Android release runtime in the image
+✓ built libnsh.so for arm64-v8a (6m 16s)
+✓ built libnsh.so for armeabi-v7a (5m 43s)
+✓ built libnsh.so for x86_64 (5m 16s)
+✓ compiled the Java runtime (5.1s)
+→ target/android/release
+[1;34m==>[0m Verifying
+  docker                 Docker version 29.9.2, build a82e528
+  image:buwiz-nsh-2404   present
+  ../nsh                 8c78cfd
+  nsh CLI                8c78cfd
+  nsh2404.sh wrapper     present
+  android ndk            27.2.12479018
+  android platform       android-36
+  avd:buwiz              present
+  nsh android dev runtime 8c78cfd
+  nsh android release runtime 8c78cfd
+[1;34m==>[0m NSH toolchain ready
+
+Add to your shell profile:
+  export ANDROID_HOME=/home/ubuntu/Android/Sdk
+  export ANDROID_SDK_ROOT=/home/ubuntu/Android/Sdk

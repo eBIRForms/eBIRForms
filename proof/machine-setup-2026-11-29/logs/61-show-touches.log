@@ -1,0 +1,4 @@
+$ adb shell settings put system show_touches 1
+exit:0
+$ adb shell settings get system show_touches
+1

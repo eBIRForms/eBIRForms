@@ -1,0 +1,2 @@
+python3 scripts/e2e 'check' 'machine-proof' 
+machine-proof.json: 1 recipes, 1 files validated by gpui-agent-cli 0.5.0, 0 problem(s)
