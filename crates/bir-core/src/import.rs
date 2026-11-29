@@ -267,18 +267,34 @@ fn sent_json_with_preserved_send_time(
     let Ok(mut incoming) = serde_json::from_str::<serde_json::Value>(incoming_data) else {
         return incoming_data.to_string();
     };
+    // A rehearsal's time must never become a real filing's send time: a dry run stamps
+    // submitted_at too (transition_to_submitted), so a stored dry-run row donates nothing.
+    if existing
+        .get("submitted_dry_run")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return incoming_data.to_string();
+    }
+    // Two amendments must not share a time: no generation field exists to tell them apart,
+    // so when either row is amended nothing is copied — only between original rows.
+    let amended = |value: &serde_json::Value| {
+        value
+            .get("is_amended")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    };
+    if amended(&existing) || amended(&incoming) {
+        return incoming_data.to_string();
+    }
+    // The one shape the app's forms write: the queueable lifecycle is #[serde(flatten)]
+    // and the legacy forms write their own top level, so the send time is always the
+    // top-level `submitted_at`; no nested shape exists in the app's archives.
     let send_time = |value: &serde_json::Value| -> Option<String> {
         value
             .get("submitted_at")
             .and_then(|v| v.as_str())
             .filter(|v| !v.is_empty())
-            .or_else(|| {
-                value
-                    .get("lifecycle")
-                    .and_then(|lifecycle| lifecycle.get("submitted_at"))
-                    .and_then(|v| v.as_str())
-                    .filter(|v| !v.is_empty())
-            })
             .map(str::to_string)
     };
     if send_time(&incoming).is_some() {
@@ -290,24 +306,7 @@ fn sent_json_with_preserved_send_time(
     let Some(object) = incoming.as_object_mut() else {
         return incoming_data.to_string();
     };
-    let existing_lifecycle_time = existing
-        .get("lifecycle")
-        .and_then(|lifecycle| lifecycle.get("submitted_at"))
-        .and_then(|v| v.as_str())
-        .filter(|v| !v.is_empty());
-    if existing_lifecycle_time.is_some() {
-        if !object.get("lifecycle").is_some_and(|v| v.is_object()) {
-            object.insert("lifecycle".to_string(), serde_json::json!({}));
-        }
-        if let Some(lifecycle) = object
-            .get_mut("lifecycle")
-            .and_then(|lifecycle| lifecycle.as_object_mut())
-        {
-            lifecycle.insert("submitted_at".to_string(), serde_json::json!(kept));
-        }
-    } else {
-        object.insert("submitted_at".to_string(), serde_json::json!(kept));
-    }
+    object.insert("submitted_at".to_string(), serde_json::json!(kept));
     serde_json::to_string(&incoming).unwrap_or_else(|_| incoming_data.to_string())
 }
 
@@ -1339,6 +1338,55 @@ fn rename_over_live(staged: &Path, out_db_path: &Path) -> Result<(), DbError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (a) A rehearsal's time must never become a real filing's send time: the stored row
+    /// was submitted as a dry run, so nothing is copied and the dry-run flag itself is not
+    /// carried into the incoming row.
+    #[test]
+    fn a_stored_dry_run_send_time_is_never_copied() {
+        let stored = r#"{"tin":"123","submitted_at":"2026-05-10T01:02:03+00:00","submitted_dry_run":true}"#;
+        let incoming = r#"{"tin":"123"}"#;
+        let merged = sent_json_with_preserved_send_time(stored, incoming, "Confirmed");
+        assert_eq!(merged, incoming, "nothing is copied from a dry-run row");
+        assert!(!merged.contains("submitted_dry_run"), "the flag is not carried either");
+    }
+
+    /// (b) Two amendments must not share a time — no generation field exists to tell them
+    /// apart: when either row is amended, nothing is copied.
+    #[test]
+    fn no_send_time_is_copied_between_amendments() {
+        let stored = r#"{"tin":"123","is_amended":true,"submitted_at":"2026-05-10T01:02:03+00:00"}"#;
+        let incoming = r#"{"tin":"123","is_amended":true}"#;
+        assert_eq!(
+            sent_json_with_preserved_send_time(stored, incoming, "Submitted"),
+            incoming,
+            "amendment to amendment"
+        );
+        let original_incoming = r#"{"tin":"123"}"#;
+        assert_eq!(
+            sent_json_with_preserved_send_time(stored, original_incoming, "Submitted"),
+            original_incoming,
+            "an amended stored row never donates, even to an original"
+        );
+    }
+
+    /// Control: between original, non-dry-run rows the copy still happens — and at the
+    /// top level, the one shape the app's forms write (the queueable lifecycle is
+    /// #[serde(flatten)], the legacy forms write the top level themselves).
+    #[test]
+    fn the_send_time_is_copied_between_original_rows_at_the_top_level() {
+        let stored = r#"{"tin":"123","submitted_at":"2026-05-10T01:02:03+00:00"}"#;
+        let incoming = r#"{"tin":"123"}"#;
+        let merged = sent_json_with_preserved_send_time(stored, incoming, "Submitted");
+        let value: serde_json::Value = serde_json::from_str(&merged).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some("2026-05-10T01:02:03+00:00"),
+            "the original's time lands at the top level"
+        );
+    }
+
+
     use crate::db::{Database, Submission};
     use crate::profile::{TaxpayerProfile, TaxpayerType};
     use tempfile::tempdir;
@@ -3596,16 +3644,15 @@ mod tests {
     /// holds when the winning copy cannot carry it.
     #[test]
     fn import_merge_keeps_the_stored_send_time_when_the_winning_row_lacks_it() {
-        for nested in [false, true] {
+        // The one shape the app writes: the queueable lifecycle is #[serde(flatten)] and the
+        // legacy forms write their own top level, so the send time is always the top-level
+        // `submitted_at`; no nested shape exists in the app's archives.
+        {
             let dir = tempdir().unwrap();
             let db = Database::open_ephemeral().unwrap();
             db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
             let sent_at = "2024-05-10T01:02:03+00:00";
-            let stored = if nested {
-                serde_json::json!({"status": "Submitted", "lifecycle": {"submitted_at": sent_at}, "mine": true})
-            } else {
-                serde_json::json!({"status": "Submitted", "submitted_at": sent_at, "mine": true})
-            };
+            let stored = serde_json::json!({"status": "Submitted", "submitted_at": sent_at, "mine": true});
             db.conn
                 .execute(
                     "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
@@ -3639,7 +3686,7 @@ mod tests {
                         .and_then(|l| l.get("submitted_at"))
                         .and_then(|v| v.as_str())
                 });
-            assert_eq!(kept, Some(sent_at), "nested={nested}: {merged}");
+            assert_eq!(kept, Some(sent_at), "{merged}");
         }
     }
 
