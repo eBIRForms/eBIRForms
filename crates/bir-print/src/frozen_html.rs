@@ -7162,6 +7162,33 @@ pub fn filled_document_with_receipt(
     Ok(filled_document_with_report(slug, fields, receipt)?.html)
 }
 
+/// A print of a relay dry run. It is never confirmed and never carries a receipt; the sheet itself says so, because
+/// the paper must not read as a filed return away from the app.
+pub fn filled_document_test_send(
+    slug: &str,
+    fields: &BTreeMap<String, String>,
+) -> Result<String, String> {
+    Ok(warn_every_page(&filled_document_with_receipt(
+        slug, fields, None,
+    )?))
+}
+
+pub const TEST_SEND_WARNING_HTML: &str = "<div class=\"test-send-warning\" style=\"position:absolute;top:0;left:0;right:0;height:9pt;line-height:9pt;z-index:9999;text-align:center;background:#fff;color:#9f1239;font:bold 7pt sans-serif\">Test send: not filed. Nothing reached the BIR.</div>";
+
+/// Put the warning immediately before every form page. `static_html` moves it into the sheet wrapper's
+/// reserved ten-point top strip, so every printed sheet carries it above the form instead of over its content.
+fn warn_every_page(document: &str) -> String {
+    let mut out = String::with_capacity(document.len() + 4096);
+    let mut copied = 0;
+    for (page, _) in document.match_indices("<div class=\"page") {
+        out.push_str(&document[copied..page]);
+        out.push_str(TEST_SEND_WARNING_HTML);
+        copied = page;
+    }
+    out.push_str(&document[copied..]);
+    out
+}
+
 /// `@page { size:612pt 936pt; … }` from the bundle's form.css, so the receipt
 /// sheet matches the form's sheet; letter-long fallback if a bundle omits it.
 fn page_size_from_css(css: &str) -> (String, String) {
@@ -10568,6 +10595,26 @@ no bundle
     }
 
     #[test]
+    fn a_test_send_print_says_it_is_not_filed_and_has_no_receipt() {
+        let fields = std::collections::BTreeMap::new();
+        let html =
+            super::filled_document_test_send("1601c-2018", &fields).expect("test-send print");
+        assert!(html.contains("Test send: not filed. Nothing reached the BIR."));
+        assert!(!html.contains("page-receipt"));
+    }
+
+    #[test]
+    fn every_page_of_a_test_send_print_carries_the_warning_above_the_form() {
+        let fields = std::collections::BTreeMap::new();
+        let html = super::filled_document_test_send("2552-2018", &fields).expect("test-send print");
+        let pages = html.matches("<div class=\"page").count();
+        assert!(pages > 1, "2552 is a multi-page form");
+        assert_eq!(html.matches("class=\"test-send-warning\"").count(), pages);
+        assert!(html.contains("top:0;left:0;right:0;height:9pt"));
+        assert!(html.contains("background:#fff"));
+    }
+
+    #[test]
     fn page_size_comes_from_the_bundle_css() {
         assert_eq!(
             super::page_size_from_css("@page { size:612pt 936pt;margin:0 }"),
@@ -11250,6 +11297,19 @@ no bundle
                 .map(|name| (*name).to_string())
                 .collect()
         );
+    }
+
+    #[test]
+    fn filled_document_2551q_prints_tax_relief_labels_not_codes() {
+        for (code, label) in [("1", "SPECIAL RATE"), ("2", "INTERNATIONAL TAX TREATY")] {
+            let mut draft = sample_draft();
+            draft.tax_relief = true;
+            draft.tax_relief_specification = code.to_string();
+            assert_eq!(
+                printed_cell(&filled_2551q_document(&draft), "p1c42").0,
+                label
+            );
+        }
     }
 
     #[test]

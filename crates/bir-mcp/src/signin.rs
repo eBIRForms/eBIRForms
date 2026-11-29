@@ -57,7 +57,7 @@ pub fn unix_now() -> i64 {
 /// Access token, refresh token, and absolute expiry (unix seconds).
 /// Never log this value.
 /// `Debug` exists so tests can unwrap results. The binary never prints a session.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Session {
     pub access_token: String,
     pub refresh_token: String,
@@ -65,6 +65,19 @@ pub struct Session {
     pub server_url: String,
     pub user_id: String,
     pub email: Option<String>,
+}
+
+impl std::fmt::Debug for Session {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("access_token", &"•••")
+            .field("refresh_token", &"•••")
+            .field("expires_at", &self.expires_at)
+            .field("server_url", &self.server_url)
+            .field("user_id", &"•••")
+            .field("email", &"•••")
+            .finish()
+    }
 }
 
 impl Session {
@@ -950,5 +963,26 @@ mod tests {
         let answer = logout_with("http://127.0.0.1:9", &store, &mut NoRequest);
         assert!(store.cleared.get(), "the unreadable record was left");
         assert_eq!(answer.as_deref(), Ok("Signed out."));
+    }
+    #[test]
+    fn session_debug_masks_invented_identity() {
+        let value = Session {
+            access_token: "invented-access-token".to_string(),
+            refresh_token: "invented-refresh-token".to_string(),
+            expires_at: 0,
+            server_url: "https://example.invalid".to_string(),
+            user_id: "Juana Dela Cruz".to_string(),
+            email: Some("juana@example.com".to_string()),
+        };
+        let debug = format!("{value:?}");
+        for raw in [
+            "invented-access-token",
+            "invented-refresh-token",
+            "Juana Dela Cruz",
+            "juana@example.com",
+        ] {
+            assert!(!debug.contains(raw), "{raw} in {debug}");
+        }
+        assert!(debug.contains("•••"), "{debug}");
     }
 }

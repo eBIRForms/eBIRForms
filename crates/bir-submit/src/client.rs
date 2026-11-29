@@ -362,12 +362,23 @@ fn is_final_status(status: &str) -> bool {
 }
 
 /// The parts of an eBIRForms file name, `{TIN}-{form}-{period}#{email}#.xml`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct FileName {
     pub tin: String,
     pub form: String,
     pub period: String,
     pub email: String,
+}
+
+impl std::fmt::Debug for FileName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FileName")
+            .field("tin", &"•••")
+            .field("form", &self.form)
+            .field("period", &self.period)
+            .field("email", &"•••")
+            .finish()
+    }
 }
 
 impl FileName {

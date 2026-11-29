@@ -205,7 +205,7 @@ const BUILD: &str = env!("CARGO_PKG_VERSION");
 // ------------------------------------------------------------------------------------------------ who claims
 
 /// The account signed in now, from the saved sign-in.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Claimant {
     /// The saved sign-in's `server_url` (normalised here, [`crate::rooms::room_origin`]).
     pub server_url: String,
@@ -214,15 +214,17 @@ pub struct Claimant {
     /// The store-review account (`StoredAccount.practice`): it never claims (PLAN §A.3.1).
     pub practice: bool,
 }
+impl_pii_format!(Claimant, user_id, email);
 
 /// The claimant's room: its id and the identity a `rooms` row is written with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct ClaimRoom {
     room_id: RoomId,
     origin: String,
     user_id: String,
     email: Option<String>,
 }
+impl_pii_format!(ClaimRoom, user_id, email);
 
 /// How the legacy file was opened at the legacy unlock (PLAN §A.3.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -304,7 +306,7 @@ pub enum RecordedFailure {
 }
 
 /// `device.db`'s `migration` row `legacy` (PLAN §A.3.2), written at `synchronous = FULL` after each step.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct Record {
     pub stamp: String,
     /// The claimant's room: written with `unlocked_by` at the end of step 2, never before (N3).
@@ -344,6 +346,7 @@ pub struct Record {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner_pin_phc: Option<PinPhc>,
 }
+impl_pii_format!(Record, user_id, email, empty_room_file);
 
 /// The PHC string of the owner PIN typed at the legacy unlock: stored as it is, never printed (C9).
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

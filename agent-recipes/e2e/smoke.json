@@ -66,21 +66,15 @@
    "linux": "money-boxes-phone.json",
    "phone": "money-boxes-paced-phone.json",
    "needs_cli": "0.4.1",
-   "needs_feature": {
-    "phone": "software_keyboard"
-   },
-   "needs_host": "an app built with nsh-gpui-agent at hexuria/nsh-gpui-agent#11 (the software keyboard in the tree)",
    "may_scroll": {
     "phone": [
-     "s14"
+     "s14",
+     "s2"
     ]
    },
    "fallback": {
     "phone": "money-boxes-phone.json",
     "file": "money-boxes.wants"
-   },
-   "known_gap": {
-    "phone": "gap 3: injected paced digits still land as permutations in the money box on iOS even after #403 and even clicking the box first (500.25 read back as .52500 / .52005 / 520.05, gpui-agent-cli 0.4.1); a person's keyed input needs the software keyboard host feature (nsh-gpui-agent#11), which this build does not have"
    }
   },
   {

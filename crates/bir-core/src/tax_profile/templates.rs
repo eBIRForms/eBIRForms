@@ -95,7 +95,7 @@ fn value_text(value: &Value) -> String {
 
 /// How the template came to exist. Persisted as `filed:<draft id>`,
 /// `return:<draft id>`, `blank` or `copy:<from full TIN>`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum TemplateSource {
     Filed {
         draft_id: i64,
@@ -111,6 +111,22 @@ pub enum TemplateSource {
     Copy {
         from_tin: String,
     },
+}
+
+impl std::fmt::Debug for TemplateSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Filed { draft_id } => {
+                f.debug_struct("Filed").field("draft_id", draft_id).finish()
+            }
+            Self::Return { draft_id } => f
+                .debug_struct("Return")
+                .field("draft_id", draft_id)
+                .finish(),
+            Self::Blank => f.write_str("Blank"),
+            Self::Copy { .. } => f.debug_struct("Copy").field("from_tin", &"•••").finish(),
+        }
+    }
 }
 
 impl TemplateSource {
@@ -150,7 +166,7 @@ impl TemplateSource {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct FormTemplate {
     pub id: i64,
     /// Full TIN of the branch.
@@ -162,6 +178,7 @@ pub struct FormTemplate {
     pub created_at: String,
     pub updated_at: String,
 }
+impl_pii_format!(FormTemplate, tin, fields, source);
 
 impl FormTemplate {
     /// The pinned answers: box key -> value as the page shows it.

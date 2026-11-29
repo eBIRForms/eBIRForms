@@ -19,7 +19,7 @@ pub(crate) fn canonical_legacy_tin(tin: &str) -> String {
         .unwrap_or_else(|| tin.to_string())
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LegacyFiledReturn {
     pub id: Option<i64>,
     pub sha256: String,
@@ -40,7 +40,7 @@ pub struct LegacyFiledReturn {
 /// called, its period, whether it is an amendment or the e-mailed copy, the
 /// file it came from and when it came in. Never the file's bytes, never a
 /// field value (and not the e-mail address the copy was sent to).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct LegacyFiledReturnSummary {
     pub id: i64,
     /// The resolved form id when the identity matched a form this app knows
@@ -58,6 +58,7 @@ pub struct LegacyFiledReturnSummary {
     /// SQLite's UTC timestamp (`2026-11-17 08:30:00`).
     pub imported_at: String,
 }
+impl_pii_format!(LegacyFiledReturnSummary, source_filename);
 
 impl Database {
     pub fn insert_legacy_filed_return(&self, record: &LegacyFiledReturn) -> Result<bool, DbError> {

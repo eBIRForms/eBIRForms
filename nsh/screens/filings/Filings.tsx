@@ -17,7 +17,7 @@ import { Board } from "./Board";
 import { FilterCombos } from "./FilterCombos";
 import { filters } from "./filters";
 import { LegacyGroup } from "./LegacyGroup";
-import { COLUMNS, type FormIndex, filterRows, monthLabel, newestFirst, plural, presetOf, visibleColumns } from "./model";
+import { COLUMNS, columnRows, effectiveTab, type FormIndex, filterRows, monthLabel, newestFirst, plural, presetOf, shownColumns } from "./model";
 import { NarrowList } from "./NarrowList";
 
 /** Page width (the main surface less its padding) from which the board shows; under it, the list with tabs. */
@@ -107,7 +107,7 @@ function WideBar(props: { all: ReturnRow[]; index: FormIndex; count: number }) {
       <If when={filters.filedOnly()}>
         <FiledOnlyChip />
       </If>
-      <If when={filters.active()}>
+      <If when={filters.active(props.all)}>
         <ClearFilters />
       </If>
       <View testID="filings-count" class="ml-auto">
@@ -118,7 +118,7 @@ function WideBar(props: { all: ReturnRow[]; index: FormIndex; count: number }) {
 }
 
 /** The narrow bar: search and a Filters button that opens the sheet; the month chip stays in view. */
-function NarrowBar(props: { onFilters: () => void }) {
+function NarrowBar(props: { all: ReturnRow[]; onFilters: () => void }) {
   return (
     <View testID="filings-filters" class="mt-4 w-full gap-2">
       <View class="w-full flex-row items-center gap-2">
@@ -129,8 +129,8 @@ function NarrowBar(props: { onFilters: () => void }) {
           testID="filings-filters-open"
           label="Filters"
           trailing={
-            <If when={filters.narrowed() > 0}>
-              <Chip label={String(filters.narrowed())} tone="accent" />
+            <If when={filters.narrowed(props.all) > 0}>
+              <Chip label={String(filters.narrowed(props.all))} tone="accent" />
             </If>
           }
           onPress={props.onFilters}
@@ -173,45 +173,48 @@ export function Filings(): JSX.Element {
   // The card's own press opens the return; this button takes its press (only the innermost pressable responds).
   const cancel = (r: ReturnRow) => void cancelQueue(r.tin, r.form_code, r.taxable_year, r.period || null);
 
+  // Columns and tabs render only what exists: a real filer never reads the words "Test sends".
+  const cols = computed(() => shownColumns(all(), filters.statuses()));
+  const tab = () => effectiveTab(all(), filters.tab());
   const tabs = computed(() => [
     { value: "all", label: "All", count: rows().length },
-    ...visibleColumns(filters.statuses()).map((c) => ({ value: c.id, label: c.title, count: rows().filter((r) => c.statuses.includes(r.status)).length })),
+    ...cols().map((c) => ({ value: c.id, label: c.title, count: columnRows(rows(), c).length })),
   ]);
   const shownCount = () => {
-    const c = COLUMNS.find((x) => x.id === filters.tab());
-    return c ? rows().filter((r) => c.statuses.includes(r.status)).length : rows().length;
+    const c = COLUMNS.find((x) => x.id === tab());
+    return c ? columnRows(rows(), c).length : rows().length;
   };
 
   return (
     <View testID="filings" class="w-full">
       <PageHeader title="Filings" lede="Every return, from draft to confirmed. Filed returns stay exactly as submitted." />
-      <If when={wide()} else={<NarrowBar onFilters={() => sheetOpen.set(true)} />}>
+      <If when={wide()} else={<NarrowBar all={all()} onFilters={() => sheetOpen.set(true)} />}>
         <WideBar all={all()} index={index()} count={rows().length} />
       </If>
       <If when={all().length > 0} else={<Empty />}>
         <If when={wide()}>
           <If when={rows().length > 0} else={<NoMatch />}>
-            <Board rows={rows()} index={index()} onOpen={open} onCancel={cancel} />
+            <Board rows={rows()} columns={cols()} index={index()} onOpen={open} onCancel={cancel} />
           </If>
         </If>
         <If when={!wide()}>
-          {/* Five tabs with counts side by side are wider than a phone: each count goes under its label, so all five fit. */}
-          <Tabs testID="filings-tabs" fill tabs={tabs()} value={filters.tab()} onChange={filters.setTab} />
+          {/* Status tabs with counts side by side are wider than a phone: each count goes under its label, so they fit. */}
+          <Tabs testID="filings-tabs" fill tabs={tabs()} value={tab()} onChange={filters.setTab} />
           <View class="mb-3 w-full flex-row items-center justify-between">
             <View testID="filings-count">
               <Text variant="meta" tone="fg2">{plural(shownCount(), "return")}</Text>
             </View>
-            <If when={filters.active()}>
+            <If when={filters.active(all())}>
               <ClearFilters />
             </If>
           </View>
           <If when={rows().length > 0} else={<NoMatch />}>
-            <NarrowList rows={rows()} index={index()} onOpen={open} onCancel={cancel} />
+            <NarrowList rows={rows()} tab={tab()} index={index()} onOpen={open} onCancel={cancel} />
           </If>
         </If>
       </If>
       {/* What was filed in the old program is not one of this app's returns: no status, no card, nothing filters it. It shows while nothing is narrowed. */}
-      <If when={!filters.active() && (wide() || filters.tab() === "all")}>
+      <If when={!filters.active(all()) && (wide() || tab() === "all")}>
         <LegacyGroup wide={wide()} />
       </If>
       <If when={!wide()}>
@@ -223,7 +226,7 @@ export function Filings(): JSX.Element {
           width={360}
           footer={
             <>
-              <If when={filters.active()}>
+              <If when={filters.active(all())}>
                 <AppButton testID="filings-sheet-clear" label="Clear filters" onPress={filters.clear} />
               </If>
               <AppButton testID="filings-sheet-done" label={`Show ${plural(rows().length, "return")}`} variant="primary" onPress={() => sheetOpen.set(false)} />

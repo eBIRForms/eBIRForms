@@ -51,6 +51,8 @@ test("phone: open, Check shows the to-dos on the pill, step to one, type, autosa
   await app.wait(800);
   await app.clear("id:fp-frm2551Qv2018:txt15");
   await app.type("id:fp-frm2551Qv2018:txt15", "100");
+  // #682: the box writes once when it is left, so the save and the totals wait for the leave.
+  await app.submit("id:fp-frm2551Qv2018:txt15");
   await app.waitFor("text:✓ Saved", { timeout: 5000 });
   // The exact value typed is what the return computes with: item 18 (the sum of items 15
   // to 17, empty here but for item 15) and item 19 move by exactly it.

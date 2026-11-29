@@ -585,7 +585,7 @@ mod tests {
         assert!(previews_sweep_allowed(&inside, &data));
         assert!(!previews_sweep_allowed(&outside, &data));
         assert!(!previews_sweep_allowed(
-            std::path::Path::new("/Users/shared/Documents/previews"),
+            std::path::Path::new("/Users/<name>/Documents/previews"),
             &data
         ));
     }
