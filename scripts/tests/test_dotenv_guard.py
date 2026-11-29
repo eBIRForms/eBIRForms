@@ -9,6 +9,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from shell_util import script_bash
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 RECIPES = ("core-plain-test", "nsh-test", "nsh-run", "nsh-run-agent", "nsh-agent-check", "nsh-shots")
@@ -44,10 +46,16 @@ def recipe_body(name):
 
 
 class DotenvGuardRecipeTests(unittest.TestCase):
+    def bash(self):
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("no bash: on Windows only Git Bash can run these fragments, and none was found")
+        return bash
+
     def run_recipe_setup(self, name):
         with tempfile.TemporaryDirectory() as folder:
             planted = Path(folder) / ".env"
-            planted.write_text("".join(f"{key}={PLANTED_VALUE}\n" for key in PLANTED), encoding="utf-8")
+            planted.write_bytes("".join(f"{key}={PLANTED_VALUE}\n" for key in PLANTED).encode("utf-8"))
             # `just` loads the planted .env into the recipe's environment before the first line runs.
             env = dict(os.environ)
             for key in PLANTED:
@@ -60,7 +68,7 @@ class DotenvGuardRecipeTests(unittest.TestCase):
                 for key in PLANTED
             )
             script = recipe_body(name) + "\n" + probe + '\necho "SKIP=$BIR_DOTENV_SKIP"\nexit 0\n'
-            return subprocess.run(["bash", "-c", script], cwd=ROOT, env=env,
+            return subprocess.run([self.bash(), "-c", script], cwd=ROOT, env=env,
                                   capture_output=True, text=True, timeout=60)
 
     def test_every_guarded_recipe_sources_the_shared_list(self):
@@ -93,7 +101,7 @@ class DotenvGuardRecipeTests(unittest.TestCase):
         script = ("BIR_DOTENV_SKIP=SENTINEL_CALLER_KEY\n"
                   "source scripts/dotenv-skip-guard.sh\n"
                   'echo "SKIP=$BIR_DOTENV_SKIP"\n')
-        ran = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
+        ran = subprocess.run([self.bash(), "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertIn("SENTINEL_CALLER_KEY", ran.stdout)
         self.assertIn("BIR_SFTP_LIVE", ran.stdout)
