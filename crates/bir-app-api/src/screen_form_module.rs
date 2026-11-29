@@ -3431,6 +3431,34 @@ fn clear_inline_clearances(draft_id: i64) {
     INLINE_CLEARANCE_REPORTS.with(|reports| reports.borrow_mut().remove(&draft_id));
 }
 
+/// The saved row a clearance report belongs to: the draft itself, or the
+/// filed original an unsaved amendment was copied from (the page keeps the
+/// amendment's mark outside the typed draft while it edits).
+pub(crate) fn clearance_report_id(draft: &Value) -> Option<i64> {
+    draft["id"].as_i64().or_else(|| {
+        draft
+            .get(AMENDMENT_MARK)
+            .and_then(|mark| mark["id"].as_i64())
+    })
+}
+
+pub(crate) fn forget_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) {
+    let Some(id) = id else {
+        return;
+    };
+    INLINE_CLEARANCE_REPORTS.with(|reports| {
+        let mut reports = reports.borrow_mut();
+        if let Some(reported) = reports.get_mut(&id) {
+            for gate in gates {
+                reported.remove(gate);
+            }
+            if reported.is_empty() {
+                reports.remove(&id);
+            }
+        }
+    });
+}
+
 /// The pending-notice gates whose clearing `before -> after` shows inline.
 /// This is the same host-side report a page fill makes; the assistant uses
 /// it when a shown window is already asking the filer to approve that same
@@ -5427,10 +5455,8 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
     let mut draft = draft_argument(arguments, 1)?;
     let sample = take_sample_mark(&mut draft);
+    let clearance_report_id = clearance_report_id(&draft);
     let amendment = take_amendment_mark(&mut draft);
-    let clearance_report_id = draft["id"]
-        .as_i64()
-        .or_else(|| amendment.as_ref().and_then(|mark| mark["id"].as_i64()));
     let edits = arguments
         .value(2)?
         .as_object()
@@ -7083,10 +7109,8 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
         Some(expected) if expected.is_object() => Some(expected),
         Some(_) => return Err(host_error("expected must be a draft or null")),
     };
+    let clearance_report_id = clearance_report_id(&draft);
     let amendment = take_amendment_mark(&mut draft);
-    let clearance_report_id = draft["id"]
-        .as_i64()
-        .or_else(|| amendment.as_ref().and_then(|mark| mark["id"].as_i64()));
     let inline_clearances = reported_inline_clearances(clearance_report_id);
     let id = with_database(|db| {
         if amendment.is_none()
@@ -9837,6 +9861,18 @@ mod tests {
         let moved = save("1600WP", &moved);
         assert!(moved["draft"].get("trigger_date_entered").is_none());
         assert_eq!(stored_trigger(stored_id(&moved)), None);
+    }
+
+    #[test]
+    fn a_clearance_report_uses_an_unsaved_amendments_original_id() {
+        assert_eq!(
+            clearance_report_id(&json!({AMENDMENT_MARK: {"id": 42}})),
+            Some(42)
+        );
+        assert_eq!(
+            clearance_report_id(&json!({"id": 7, AMENDMENT_MARK: {"id": 42}})),
+            Some(7)
+        );
     }
 
     #[test]
