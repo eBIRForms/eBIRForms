@@ -1,0 +1,6 @@
+machine-proof run: 2026-11-29T00:27:14Z
+buwiz-forms commit: 608d51bfe19336607e4469a70df2a3c7b1f07436
+nsh commit: 8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf
+nsh version: nsh 0.6.1 (8c78cfd)
+CARGO_TARGET_DIR: /Users/devin/BuwizNsh/target-nsh
+safety: BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1

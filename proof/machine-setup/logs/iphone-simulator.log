@@ -1,0 +1,50 @@
+===== iphone-simulator: boot iPhone 17 Pro and screenshot =====
+Monitoring boot status for iPhone 17 Pro (405F45A9-B471-47B7-A5D9-E545EA624713).
+[2026-11-29 00:30:05 +0000] Status=1, isTerminal=NO, Elapsed=00:01.
+	Waiting on BackBoard
+
+[2026-11-29 00:30:29 +0000] Status=2, isTerminal=NO, Elapsed=00:25.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.managedconfiguration.migrator (MCProfile.migrator, user-agnostic)
+		Migration Elapsed:00:00 seconds
+
+[2026-11-29 00:30:29 +0000] Status=2, isTerminal=NO, Elapsed=00:25.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.addressbook.migrator (AddressBookLegacy.migrator)
+		Migration Elapsed:00:01 seconds
+
+[2026-11-29 00:30:30 +0000] Status=2, isTerminal=NO, Elapsed=00:26.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.cloudrecents.migrator (CloudRecentsMigrator.migrator)
+		Migration Elapsed:00:02 seconds
+
+[2026-11-29 00:30:33 +0000] Status=2, isTerminal=NO, Elapsed=00:29.
+	Waiting on Data Migration
+		Reason:Running plugin com.apple.PreferencesMigrator (PreferencesMigrator.migrator)
+		Migration Elapsed:00:03 seconds
+
+[2026-11-29 00:30:34 +0000] Status=4, isTerminal=NO, Elapsed=00:29.
+	Waiting on System App
+
+[2026-11-29 00:30:34 +0000] Status=4, isTerminal=NO, Elapsed=00:30.
+	Waiting on System App
+
+[2026-11-29 00:30:35 +0000] Status=4, isTerminal=NO, Elapsed=00:31.
+	Waiting on System App
+
+[2026-11-29 00:30:36 +0000] Status=4, isTerminal=NO, Elapsed=00:32.
+	Waiting on System App
+
+[2026-11-29 00:30:38 +0000] Status=4, isTerminal=NO, Elapsed=00:34.
+	Waiting on System App
+
+[2026-11-29 00:30:38 +0000] Status=4, isTerminal=NO, Elapsed=00:34.
+	Waiting on System App
+
+[2026-11-29 00:30:39 +0000] Status=4294967295, isTerminal=YES, Elapsed=00:35.
+	Finished
+
+Detected file type from extension: PNG
+Note: No display specified. Defaulting to display: 72B384FF-85EA-4CBB-BE6A-413F3B83042C (screenID: 1, name: LCD)
+Wrote screenshot to: /Users/devin/machine-proof/iphone-17-pro-booted.png
+===== iphone-simulator exit: 0 =====
