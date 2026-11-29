@@ -78,6 +78,19 @@ enum Command {
     },
 }
 
+/// The start-up panic the test hook asks for, or none. The whole read exists only in debug
+/// builds: in a release build the `if` below is compiled out with the variable's name, so a
+/// release binary carries no reference to the hook and it can never be armed there.
+fn test_panic_on_start_armed() -> Option<String> {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("EBIR_TEST_ENV").is_some()
+        && let Ok(message) = std::env::var("BIR_TEST_PANIC_ON_START")
+    {
+        return Some(message);
+    }
+    None
+}
+
 pub fn run() -> ExitCode {
     // First, before any record: without it a real `serve --detach` panic went raw into bir-headless.log, TINs and all.
     bir_core::logging::install(bir_core::logging::InstallOptions {
@@ -85,11 +98,10 @@ pub fn run() -> ExitCode {
         developer_mode: bir_core::logging::developer_mode_enabled(),
         default_filter: "warn,bir_app_api=info,bir_core=info,js=warn",
     });
-    // Test-only hook, armed only under EBIR_TEST_ENV: the detached-daemon logging proof needs a real panic
-    // carrying a TIN inside the real child after it is serving, and nothing in production sets this variable.
-    if std::env::var_os("EBIR_TEST_ENV").is_some()
-        && let Ok(message) = std::env::var("BIR_TEST_PANIC_ON_START")
-    {
+    // Test-only hook: the detached-daemon logging proof needs a real panic carrying a TIN inside the real
+    // child after it is serving. Debug builds only — a release binary does not carry the hook at all, so the
+    // variable's name is not in it and nothing can arm it there.
+    if let Some(message) = test_panic_on_start_armed() {
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(2));
             panic!("{message}");
@@ -705,6 +717,43 @@ fn shutdown() -> Result<(), ExitCode> {
 mod tests {
     use super::Cli;
     use clap::Parser;
+
+    /// The hook arms in a debug build under EBIR_TEST_ENV and is compiled out in a
+    /// release build: run in either configuration, the answer matches the build mode.
+    #[test]
+    fn the_start_up_panic_hook_arms_only_in_debug_builds() {
+        temp_env::with_vars(
+            [
+                ("EBIR_TEST_ENV", Some("1")),
+                ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
+            ],
+            || {
+                assert_eq!(
+                    super::test_panic_on_start_armed().as_deref(),
+                    if cfg!(debug_assertions) {
+                        Some("gate-proof")
+                    } else {
+                        None
+                    },
+                    "armed in debug builds only"
+                );
+            },
+        );
+    }
+
+    /// Without the test environment the hook never arms, whatever the build mode.
+    #[test]
+    fn the_start_up_panic_hook_needs_the_test_environment() {
+        temp_env::with_vars(
+            [
+                ("EBIR_TEST_ENV", None::<&str>),
+                ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
+            ],
+            || {
+                assert_eq!(super::test_panic_on_start_armed(), None);
+            },
+        );
+    }
 
     #[test]
     fn parses_default_serve_and_subcommands() {
