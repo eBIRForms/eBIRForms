@@ -1,0 +1,43 @@
+{
+ "suite": "machine-proof",
+ "target": "android",
+ "started": "20261129-013417",
+ "out": "/home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-013417",
+ "cli_version": "0.5.0",
+ "app_commit": "02221fb0",
+ "platform": "mobile",
+ "os": "android",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.rotate",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "first-run-setup",
+   "status": "pass",
+   "ms": 3595,
+   "note": null,
+   "file": "agent-recipes/e2e/machine-proof.wants",
+   "video": "/home/ubuntu/BuwizNsh/evidence/e2e/android-20261129-013417/01-first-run-setup/recording.mp4"
+  }
+ ]
+}
