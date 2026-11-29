@@ -8,6 +8,9 @@ const NAME: &str = "Juana Dela Cruz";
 const ADDRESS: &str = "1 Invented Street";
 const PHONE: &str = "09170000000";
 const EMAIL: &str = "juana@example.com";
+const TIN_TAIL: &str = "789-000";
+const ACCESS_TOKEN: &str = "invented-access-token";
+const REFRESH_TOKEN: &str = "invented-refresh-token";
 
 fn assert_masked<T: Debug>(type_name: &str, value: &T) {
     let debug = format!("{value:?}");
@@ -21,6 +24,16 @@ fn assert_masked<T: Debug>(type_name: &str, value: &T) {
         debug.contains("•••") || debug.contains("***-***-789"),
         "{type_name} did not print a mask: {debug}"
     );
+}
+
+fn assert_shows<T: Debug>(type_name: &str, value: &T, needles: &[&str]) {
+    let debug = format!("{value:?}");
+    for needle in needles {
+        assert!(
+            debug.contains(needle),
+            "{type_name} debug hides {needle}: {debug}"
+        );
+    }
 }
 
 fn taxpayer_profile() -> TaxpayerProfile {
@@ -40,6 +53,15 @@ fn form_debug_output_masks_invented_taxpayer_values() {
     {
         let value = bir_core::forms::form_1604f::Form1604fDraft::new_from_profile(&profile, 2024);
         assert_masked("Form1604fDraft", &value);
+    }
+    {
+        let value = bir_core::forms::form_1604f::Form1604fDraft::new_from_profile(&profile, 2024);
+        assert_shows("Form1604fDraft", &value, &["taxable_year", "2024"]);
+    }
+    {
+        let value =
+            bir_core::forms::form_1701q::Form1701QDraft::new_from_profile(&profile, 2024, 1);
+        assert_shows("Form1701QDraft", &value, &["taxable_year", "quarter"]);
     }
     {
         let value =
@@ -371,6 +393,16 @@ fn form_debug_output_masks_invented_taxpayer_values() {
 
 #[test]
 fn core_data_debug_output_masks_invented_taxpayer_values() {
+    {
+        let profile = taxpayer_profile();
+        assert_masked("TaxpayerProfile", &profile);
+        let debug = format!("{profile:?}");
+        assert!(
+            !debug.contains(TIN_TAIL),
+            "TaxpayerProfile debug leaks the TIN tail: {debug}"
+        );
+    }
+
     use bir_core::db::{AlertAction, AlertSeverity};
     use bir_core::filing_queue::{QueueAuthSource, QueueAuthorization};
     use bir_core::tax_profile::{BranchName, Taxpayer};
@@ -379,6 +411,18 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
     assert_masked(
         "QueueAuthorization",
         &QueueAuthorization::new("2551Q", TIN, "2024Q1", QueueAuthSource::Gui),
+    );
+    assert_shows(
+        "QueueAuthorization",
+        &QueueAuthorization::new("2551Q", TIN, "2024Q1", QueueAuthSource::Gui),
+        &[
+            "form_code",
+            "2551Q",
+            "period",
+            "2024Q1",
+            "completion",
+            "source",
+        ],
     );
     assert_masked(
         "LegacyProfile",
@@ -452,6 +496,19 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
             archived: false,
         },
     );
+    {
+        let taxpayer = Taxpayer {
+            tin_root: "123456789".to_string(),
+            name: NAME.to_string(),
+            taxpayer_type: bir_core::profile::TaxpayerType::Individual,
+            birth_date: None,
+            grouping_review: None,
+            created_at: String::new(),
+            updated_at: String::new(),
+            archived: false,
+        };
+        assert_shows("Taxpayer", &taxpayer, &["taxpayer_type", "archived"]);
+    }
     assert_masked(
         "ResolvedBranch",
         &bir_core::tax_profile::ResolvedBranch {
@@ -494,11 +551,28 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
         "GoogleCalendarCredential",
         &bir_core::google_calendar::GoogleCalendarCredential {
             email: EMAIL.to_string(),
-            access_token: "invented-access-token".to_string(),
-            refresh_token: "invented-refresh-token".to_string(),
+            access_token: ACCESS_TOKEN.to_string(),
+            refresh_token: REFRESH_TOKEN.to_string(),
             expires_at_unix: 0,
         },
     );
+    {
+        let credential = bir_core::google_calendar::GoogleCalendarCredential {
+            email: EMAIL.to_string(),
+            access_token: ACCESS_TOKEN.to_string(),
+            refresh_token: REFRESH_TOKEN.to_string(),
+            expires_at_unix: 0,
+        };
+        let debug = format!("{credential:?}");
+        assert!(
+            !debug.contains(ACCESS_TOKEN),
+            "GoogleCalendarCredential debug leaks the access token: {debug}"
+        );
+        assert!(
+            !debug.contains(REFRESH_TOKEN),
+            "GoogleCalendarCredential debug leaks the refresh token: {debug}"
+        );
+    }
     assert_masked(
         "GoogleCalendarConnection",
         &bir_core::google_calendar::GoogleCalendarConnection {
@@ -550,6 +624,27 @@ fn core_data_debug_output_masks_invented_taxpayer_values() {
             created_at: None,
         },
     );
+    {
+        let receipt = bir_core::db::SubmissionReceipt {
+            id: Some(7),
+            filename: format!("{TIN}-2551Q.xml"),
+            tin: TIN.to_string(),
+            form_type: "2551Q".to_string(),
+            period: "2024Q1".to_string(),
+            received_date: String::new(),
+            received_time: String::new(),
+            source_from: Some(EMAIL.to_string()),
+            raw_text: NAME.to_string(),
+            raw_html: None,
+            email_received_at: None,
+            created_at: None,
+        };
+        assert_shows(
+            "SubmissionReceipt",
+            &receipt,
+            &["form_type", "2551Q", "period", "2024Q1"],
+        );
+    }
     assert_masked(
         "PenaltyCache",
         &bir_core::db::PenaltyCache {
