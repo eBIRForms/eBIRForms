@@ -1,0 +1,16 @@
+computer_name=Apple Virtual Machine 1
+local_hostname=Apple-Virtual-Machine-1
+hostname=<local-hostname-redacted>
+hw_model=VirtualMac2,1
+macos=26.6.2 (25G83)
+xcode=Xcode 26.6;Build version 17F113;
+xcode_select=/Applications/Xcode.app/Contents/Developer
+rust=rustc 1.99.0 (b940084d7 2026-09-28)
+cargo=cargo 1.99.0 (5f94df478 2026-08-27)
+just=just 1.59.0
+nsh=nsh 0.6.1 (8c78cfd)
+pinned_ref=8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf
+nsh_head=8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf
+app_head=608d51bfe19336607e4469a70df2a3c7b1f07436
+df_h=/dev/disk4s1s1   123Gi    12Gi    26Gi    32%    459k  274M    0%   /
+df_H=/dev/disk4s1s1    132G     13G     28G    32%    459k  274M    0%   /
