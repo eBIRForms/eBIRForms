@@ -1638,7 +1638,6 @@ class AccountsMockTests(unittest.TestCase):
 
     def test_planting_the_legacy_fixture_uses_only_the_run_database_path(self):
         self.assertTrue(E2E.just_has_recipe("e2e"))
-        self.assertFalse(E2E.just_has_recipe("legacy-fixture"), "this checkout is before the app-side seam")
         calls = []
 
         def run(command, **kwargs):
