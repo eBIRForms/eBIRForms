@@ -357,6 +357,14 @@ pub fn redact_external_text_for_log(input: &str) -> String {
     out
 }
 
+/// Redact another program's stderr bytes before they are carried in an error
+/// or log line. Kept outside the macOS keychain module so the behavior is
+/// testable on every platform.
+pub fn redact_external_stderr_bytes_for_log(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    redact_external_text_for_log(text.trim())
+}
+
 /// Mask every TIN candidate in `text`. The regex names the official shapes;
 /// the boundary check supplies what Rust's regex crate has no look-around for:
 /// decimal adjacency and larger identifiers. Candidates are exact matches, so
@@ -1504,13 +1512,24 @@ fn demo(
         assert!(redacted.contains("pa•••@example.com"), "{redacted}");
     }
 
+    #[test]
+    fn external_stderr_bytes_mask_a_compact_thirteen_digit_tin() {
+        let redacted =
+            redact_external_stderr_bytes_for_log(b"security: item 1234567890000 unreadable\n");
+        assert!(!redacted.contains("1234567890000"), "{redacted}");
+        assert!(redacted.contains("***-***-789-0000"), "{redacted}");
+    }
+
     /// The paths the general masking cannot cover, because a compact
     /// thirteen-digit run is usually a timestamp there: a database error's
     /// own text, and another program's stderr captured for the log. Both
     /// must reach the daily file with a TIN masked, while an ordinary app
-    /// line keeps its millisecond timestamp as it is.
+    /// line keeps its millisecond timestamp as it is. The cron warning is
+    /// driven by a real shell job, not a stand-in line.
     #[test]
     fn external_and_database_text_mask_tins_but_app_lines_keep_timestamps() {
+        use std::sync::{Arc, Mutex};
+
         let dir = tempfile::tempdir().unwrap();
         let options = InstallOptions {
             stdout: true,
@@ -1532,12 +1551,46 @@ fn demo(
                         target: "bir_core",
                         "database write failed: {db_error}"
                     );
-                    let stderr =
-                        redact_external_text_for_log("job stderr carries tin 1234567890000");
-                    tracing::warn!(
-                        target: "bir_core",
-                        "Cron: Job 'Nightly script' failed stderr: {stderr}"
-                    );
+
+                    let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+                    let command = crate::background_cron::tin_shell_command_for_tests();
+                    db.save_job(crate::db::Job {
+                        id: None,
+                        name: "Nightly script".into(),
+                        job_type: "Custom".into(),
+                        cron_expr: None,
+                        command: Some(command.into()),
+                        status: "Queued".into(),
+                        retries: 0,
+                        last_run_at: None,
+                        next_run_at: None,
+                        created_at: String::new(),
+                        output_log: None,
+                    })
+                    .expect("save job");
+                    let db = Arc::new(Mutex::new(db));
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("runtime");
+                    runtime.block_on(async {
+                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        let mut failed = false;
+                        for _ in 0..60 {
+                            failed = db
+                                .lock()
+                                .unwrap()
+                                .list_jobs()
+                                .expect("list jobs")
+                                .iter()
+                                .any(|job| job.status == "Failed" && job.output_log.is_some());
+                            if failed {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        }
+                        assert!(failed, "the real shell job fails and records output");
+                    });
                     tracing::info!(
                         target: "bir_core",
                         "sync finished at 1764346821000 with 3 changes"
@@ -1547,8 +1600,15 @@ fn demo(
                 let text = std::fs::read_to_string(&path)
                     .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
                 assert!(text.contains("database write failed"), "{text}");
+                let cron_line = text
+                    .lines()
+                    .find(|line| line.contains("Cron: Job 'Nightly script' failed with code"))
+                    .expect("the real cron failure line");
+                assert!(cron_line.contains("***-***-789-0002"), "{cron_line}");
+                assert!(!cron_line.contains("1234567890002"), "{cron_line}");
                 assert!(text.contains("***-***-789-0000"), "{text}");
                 assert!(!text.contains("1234567890000"), "{text}");
+                assert!(!text.contains("1234567890001"), "{text}");
                 let sync_line = text
                     .lines()
                     .find(|line| line.contains("sync finished"))
