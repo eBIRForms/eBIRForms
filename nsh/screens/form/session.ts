@@ -1024,7 +1024,7 @@ export class FormSession {
    * has written nothing yet), and `then` runs once no flush, validation or save is pending, so the judge sees the
    * refusal the write earns — the press's own blur may already have committed the write, but never its answer.
    */
-  settleClose(then: () => void): boolean {
+  settleClose(then: (current: boolean) => void): boolean {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
     if (held && (kind === "money" || kind === "num")) this.leaveFocusedNow(true);
@@ -1033,7 +1033,7 @@ export class FormSession {
     // change the refusal and whose debounce would otherwise hold the drawer open for seconds.
     const token = this.token;
     void this.writesIdle().then(() => {
-      if (token === this.token && !this.disposed) then();
+      then(token === this.token && !this.disposed);
     });
     return true;
   }

@@ -189,7 +189,12 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
         // the one the gate sees.
         const attempt = (requested: number | null) => {
           closeSettling = true;
-          s.settleClose(() => {
+          s.settleClose((current) => {
+            if (!current) {
+              closeSettling = false;
+              closeWanted = undefined;
+              return;
+            }
             const queued = closeWanted;
             closeWanted = undefined;
             if (queued !== undefined) {

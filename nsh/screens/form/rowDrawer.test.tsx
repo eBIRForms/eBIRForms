@@ -2,7 +2,10 @@
 // Done stays shut with the reason until the row is fixed or cleared, clearing takes the page back
 // to Saved, and the count beside the table counts the rows there are, not the rows the paper has.
 import { expect, open, test } from "nsh/test";
-import { warmForms } from "../../bir/testing";
+import { bir } from "../../bir";
+import { createDemoTaxpayer, DEMO, warmForms } from "../../bir/testing";
+import { scheduleProps } from "./rows";
+import { FormSession, type FormTarget } from "./session";
 
 warmForms();
 
@@ -284,3 +287,80 @@ test("1600VT: a message that is not a refused edit does not hold the drawer shut
   await app.press(`id:${PAYEE_TABLE}-done`);
   await app.waitFor("text:Row 1", { state: "gone" });
 }, 120_000);
+
+test("1600VT: a close settling across View the filed original and Back does not park the next close", async () => {
+  // A filed original the host genuinely opens: period 2 is this test's own, so the shared scratch database's
+  // period-1 rows above do not matter. Stored as Submitted, then opened through the production amend path.
+  createDemoTaxpayer();
+  const first = await bir.screen_form_open(DEMO.tin, "1600VT", 2025, 2);
+  bir.screen_form_save("1600VT", first.draft);
+  const filedDraft = bir.get_form_draft(DEMO.tin, "1600VT", 2025, 2);
+  if (!filedDraft) throw new Error("the filed 1600VT was not saved");
+  bir.save_form_draft(DEMO.tin, "1600VT", 2025, 2, "Submitted", { ...filedDraft, status: "Submitted" });
+
+  const validate = bir.screen_form_validate;
+  const door = bir as { screen_form_validate: typeof validate };
+  let holding = false;
+  let releaseGate: () => void = () => {};
+  let gate: Promise<void> = Promise.resolve();
+  door.screen_form_validate = ((...args: Parameters<typeof validate>): ReturnType<typeof validate> =>
+    validate(...args).then(async (r) => {
+      const wait = gate;
+      if (holding) await wait;
+      return r;
+    })) as typeof validate;
+
+  const target: FormTarget = { tin: DEMO.tin, formCode: "1600VT", year: 2025, period: 2, mode: "amend" };
+  const s = new FormSession(target);
+  try {
+    expect(await s.open()).toBe(null);
+    await s.idle();
+    // An amendment puts the filed version into its history on its first save; reopening reads that history link.
+    s.saveNow();
+    await s.idle();
+    expect(await s.open({ ...target, mode: "return" })).toBe(null);
+    await s.idle();
+    expect(s.header().filedOriginal).toBeTruthy();
+    s.pickRadio("frm1600VT:rdoPg1I3TaxWithheldYes");
+    s.pickRadio("frm1600VT:rdoPg1I10CategoryofWthholdAgentPriv");
+    await s.idle();
+    const wv012 = s.box("frm1600VT:txtAtcCd1").options().find((o) => o.label.startsWith("WV012"))!.value;
+    s.choose({ "frm1600VT:txtAtcCd1": wv012 });
+    await s.idle();
+
+    const it = s.schema!.parts.flatMap((p) => p.items).find((i) => i.keys?.some((row) => row.includes("frm1600VT:txtAtcCd1")))!;
+    const table = scheduleProps(s, s.itemIdForKey("frm1600VT:txtAtcCd1")!, it, () => false);
+    table.onOpenRow(0);
+    expect(table.openRow()).toBe(0);
+
+    // The write's flush/validation keeps the first close settling while the session is twice reopened.
+    holding = true;
+    gate = new Promise((resolve) => {
+      releaseGate = resolve;
+    });
+    s.edit("frm1600VT:txtPg1P2TaxBase1", "500");
+    table.onOpenRow(null);
+    const inner = s as unknown as { st: { target: FormTarget; loading: boolean } };
+    s.openFiledOriginal();
+    for (let i = 0; i < 200 && inner.st.target.mode !== "filed_original"; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(inner.st.target.mode).toBe("filed_original");
+    for (let i = 0; i < 200 && inner.st.loading; i++) await new Promise((r) => setTimeout(r, 25));
+    s.backToAmendment();
+    for (let i = 0; i < 200 && inner.st.target.mode !== "return"; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(inner.st.target.mode).toBe("return");
+    for (let i = 0; i < 200 && inner.st.loading; i++) await new Promise((r) => setTimeout(r, 25));
+    holding = false;
+    releaseGate();
+    await s.idle();
+
+    // The stale first callback must clear the settle. This close is fresh, judges the valid row, and closes.
+    table.onOpenRow(null);
+    for (let i = 0; i < 80 && table.openRow() !== null; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(table.openRow()).toBe(null);
+  } finally {
+    holding = false;
+    releaseGate();
+    door.screen_form_validate = validate;
+    s.dispose();
+  }
+}, 30_000);
