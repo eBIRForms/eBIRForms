@@ -1725,8 +1725,12 @@ impl Form2551QDraft {
                 .and_then(|rate| rate.parse::<f64>().ok())
                 .filter(|rate| *rate > 0.0)
                 .map(|rate| {
-                    let text = format!("{rate}");
-                    text.strip_prefix('0').unwrap_or(&text).to_string()
+                    if rate.fract() == 0.0 && rate < 10.0 {
+                        format!("0{}", rate as u32)
+                    } else {
+                        let text = format!("{rate}");
+                        text.strip_prefix('0').unwrap_or(&text).to_string()
+                    }
                 })
                 .unwrap_or_default();
             derived.push((format!("sched1_atc{n}"), row.atc.trim().to_uppercase()));
@@ -1926,10 +1930,10 @@ impl FormValidator for Form2551QDraft {
             ));
         }
 
-        if !fits_official_maxlength(&self.other_tax_credit_description, 50) {
+        if !fits_official_maxlength(&self.other_tax_credit_description, 150) {
             errors.push((
                 "other_tax_credit_description".to_string(),
-                "Other tax credit description exceeds the official 50-character field".to_string(),
+                "Other tax credit description exceeds the 150-character limit".to_string(),
             ));
         }
 

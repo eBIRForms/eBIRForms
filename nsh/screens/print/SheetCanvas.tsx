@@ -1,7 +1,8 @@
 // One preview sheet drawn natively: the Rust side's `sheetdoc` parse of the static sheet HTML, painted with a
 // canvas instead of a web view (the HTML->NSH spike).
-import { Canvas, type CanvasRenderingContext2D } from "nsh";
+import { Canvas, type CanvasRenderingContext2D, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
+import { focusFromPreview } from "./focusBridge";
 import type { SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
 
 /** Sheet points (1/72in) to canvas units (1/96in, 1pt = 4/3 units on screen at 100%). */
@@ -96,6 +97,29 @@ function drawSheet(cx: CanvasRenderingContext2D, sheet: SheetPaper, size: { widt
   cx.restore();
 }
 
+function handleCanvasPress(e: PressEvent, sheet: SheetPaper, size: { width: number; height: number }) {
+  const scale = size.width / sheet.width;
+  if (!scale || scale <= 0) return;
+  const ptX = e.position.x / scale;
+  const ptY = e.position.y / scale;
+
+  for (const page of sheet.pages) {
+    const sx = page.transform[0] || 1;
+    const sy = page.transform[3] || 1;
+    const tx = page.transform[4] || 0;
+    const ty = page.transform[5] || 0;
+    const formX = (ptX - tx) / sx;
+    const formY = (ptY - ty) / sy;
+
+    for (const f of page.fields) {
+      if (formX >= f.x - 4 && formX <= f.x + f.w + 4 && formY >= f.y - 4 && formY <= f.y + f.h + 4) {
+        focusFromPreview(f.id);
+        return;
+      }
+    }
+  }
+}
+
 /**
  * A sheet of the preview as a canvas. `sheet` is the row's accessor (it re-reads when the document changes);
  * `width`/`height` are the shown size in window points, as `PreviewWindow.shown` computes for the pictures.
@@ -111,6 +135,7 @@ export function SheetCanvas(props: { sheet: () => SheetPaper; width: number; hei
         boxShadow: "0 2px 10px rgba(0,0,0,0.25)",
       }}
       draw={(cx, size) => drawSheet(cx, props.sheet(), size)}
+      onPress={(e) => handleCanvasPress(e, props.sheet(), { width: props.width, height: props.height })}
     />
   );
 }

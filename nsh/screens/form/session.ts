@@ -19,6 +19,7 @@
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
 import { hasNativePreview, Print } from "../print/native";
+import { registerFormFocusHandler } from "../print/focusBridge";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -1098,6 +1099,7 @@ export class FormSession {
     this.reopening = false;
     this.st.loading = false;
     this.takeOpened(r);
+    registerFormFocusHandler((id) => this.focusByCellOrKey(id));
     // A stored return was checked before: the messages the host returns at its opening show at once (as the old page
     // shows them). A message that comes later shows once its row is left, or after Check.
     if (!keep && this.st.saved) for (const id of Object.keys(this.st.messages)) this.st.touched.add(id);
@@ -3515,6 +3517,75 @@ export class FormSession {
     this.publish();
   }
 
+  openPart(pi: number) {
+    const s = this.st;
+    if (!s.openParts.has(pi)) {
+      s.openParts.add(pi);
+      s.current = pi;
+      this.publish();
+    }
+  }
+
+  focusField(k: string): boolean {
+    const id = this.keyIndex.get(k);
+    if (id) {
+      const it = this.items.get(id);
+      if (it) {
+        const pi = this.schema?.parts.findIndex((p) => p.items.some((item) => item === it));
+        if (pi !== undefined && pi >= 0) {
+          this.openPart(pi);
+        }
+      }
+    }
+    const focus = this.focusers.get(k);
+    if (focus) {
+      focus();
+      return true;
+    }
+    return false;
+  }
+
+  focusByCellOrKey(rawId: string): boolean {
+    const id = rawId.replace(/-s\d+$/, "").replace(/-i$/, "");
+    if (this.focusers.has(rawId)) return this.focusField(rawId);
+    if (this.focusers.has(id)) return this.focusField(id);
+
+    const cellMap: Record<string, string> = {
+      p1c42: "frm2551Qv2018:txtTaxReliefSpecify",
+      p1c48: "frm2551Qv2018:txt17Specify",
+      p1c187: "frm2551Qv2018:txt17Specify",
+      p1c52: "frm2551Qv2018:txt15",
+      p1c58: "frm2551Qv2018:txt16",
+      p1c60: "frm2551Qv2018:txt17",
+      p1c67: "frm2551Qv2018:txt18",
+      p1c71: "frm2551Qv2018:txt19",
+      p1c76: "frm2551Qv2018:txt20",
+      p1c80: "frm2551Qv2018:txt21",
+      p1c84: "frm2551Qv2018:txt22",
+      p1c89: "frm2551Qv2018:txt24",
+      p2c14: "drpATC1",
+      p2c15: "txtATCAmt1",
+      p2c25: "drpATC2",
+      p2c26: "txtATCAmt2",
+      p2c36: "drpATC3",
+      p2c37: "txtATCAmt3",
+      p2c47: "drpATC4",
+      p2c48: "txtATCAmt4",
+      p2c58: "drpATC5",
+      p2c59: "txtATCAmt5",
+      p2c69: "drpATC6",
+      p2c70: "txtATCAmt6",
+    };
+    if (cellMap[id]) return this.focusField(cellMap[id]);
+
+    const amtMatch = /^p2c_amt(?:_c)?(\d+)$/.exec(id);
+    if (amtMatch) return this.focusField(`txtATCAmt${amtMatch[1]}`);
+    const atcMatch = /^p2c_atc(\d+)$/.exec(id);
+    if (atcMatch) return this.focusField(`drpATC${atcMatch[1]}`);
+
+    return false;
+  }
+
   /** Expand all, or Collapse all when every part is open. */
   toggleAllParts() {
     const s = this.st;
@@ -4980,6 +5051,7 @@ export class FormSession {
   /** The page goes: what is typed is flushed and, where autosave may, saved (a refusal is toasted); Undo and timers stop. */
   dispose() {
     if (this.disposed) return;
+    registerFormFocusHandler(null);
     this.retireRemovalUndo();
     this.leaveFocusedNow();
     const failed = this.finish();
