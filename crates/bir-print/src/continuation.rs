@@ -545,13 +545,13 @@ pub fn continuation_pages_html_with_truncated(
                 // adjacent amount columns printed over each other. Size the
                 // columns explicitly instead — amount columns wide enough for
                 // "999,999,999.99" at 7.5 pt, wrapping columns narrower.
-                let widths = wide_band_widths(&sched.columns);
+                let widths = wide_column_widths(sched);
                 emit_plain_schedule_table(
                     &mut out,
                     sched,
                     rows,
                     Some(&widths),
-                    "2pt 2pt",
+                    "2pt 1pt",
                     "7.5pt",
                     chunk.is_last_chunk_of_schedule,
                     slug,
@@ -624,60 +624,163 @@ struct PlainPagePlan<'a> {
 const CONTINUATION_CONTENT_WIDTH_PT: f64 = 556.0;
 const ROW_NUMBER_COLUMN_PT: f64 = 22.0;
 // An amount column of a wide continuation table fits "999,999,999.99" at the
-// 7.5 pt print floor (#576): in Arimo that string is about 52 pt of figures
-// (eleven digits at 0.556 em plus two commas and a period at 0.278 em), plus
-// 4 pt of cell padding and 1.5 pt of borders.
-const WIDE_AMOUNT_COLUMN_PT: f64 = 58.0;
-const WIDE_TEXT_COLUMN_MIN_PT: f64 = 20.0;
-const WIDE_TEXT_COLUMN_MAX_PT: f64 = 72.0;
+// 7.5 pt print floor (#576) with room to spare: in Arimo that string is about
+// 44 pt of figures (eleven digits at 0.556 em plus two commas and a period at
+// 0.278 em), plus cell padding and borders.
+const WIDE_AMOUNT_COLUMN_PT: f64 = 57.0;
+// The wide table prints at the 7.5 pt floor for filled values (#576).
+const WIDE_TABLE_FONT_PT: f64 = 7.5;
+// A measured text column is its content width plus this much for the cell's
+// padding and borders.
+const WIDE_CELL_PADDING_PT: f64 = 4.75;
 
-fn wide_column_min_width(column: &OverflowColumn) -> f64 {
-    if column.is_amount {
-        WIDE_AMOUNT_COLUMN_PT
-    } else {
-        WIDE_TEXT_COLUMN_MIN_PT
+/// The width of one character in Arimo, in em. Arimo is metrically compatible
+/// with Arial: digits and most lowercase letters are 0.556 em, capitals run
+/// from 0.278 (I) to 0.944 (W), punctuation is narrow. Anything outside this
+/// table measures as half an em, close enough for column sizing — the
+/// declared widths are rounded up afterwards.
+fn arimo_em_width(c: char) -> f64 {
+    match c {
+        '0'..='9' => 0.556,
+        'a' | 'b' | 'd' | 'e' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' => 0.556,
+        'c' | 'k' | 's' | 'v' | 'x' | 'y' | 'z' => 0.5,
+        'f' | 't' | '.' | ',' | ' ' | '!' | ':' | ';' => 0.278,
+        'i' | 'j' | 'l' | '\'' | '|' => 0.222,
+        'r' => 0.333,
+        'm' => 0.833,
+        'w' => 0.722,
+        '(' | ')' | '[' | ']' | '{' | '}' => 0.333,
+        '-' | '_' => 0.333,
+        '/' | '\\' => 0.278,
+        'A' | 'B' | 'E' | 'K' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'C' | 'D' | 'H' | 'N' | 'R' | 'U' => 0.722,
+        'F' | 'T' | 'Z' => 0.611,
+        'G' | 'O' | 'Q' => 0.778,
+        'I' => 0.278,
+        'J' => 0.5,
+        'L' => 0.556,
+        'M' => 0.833,
+        'P' => 0.667,
+        'W' => 0.944,
+        '#' | '%' | '@' | '&' | '*' | '+' | '=' | '<' | '>' | '?' | '$' | '"' | '^' | '~' | '`'
+        | '\u{00a0}' => 0.556,
+        _ => 0.5,
     }
 }
 
-/// Column widths of a wide table: minimum widths, with the slack shared
-/// between the wrapping columns up to a cap so a short column does not
-/// balloon. Slack left over simply leaves the table narrower than the page.
-fn wide_band_widths(columns: &[OverflowColumn]) -> Vec<f64> {
-    let mut widths: Vec<f64> = columns.iter().map(wide_column_min_width).collect();
-    let data_budget = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
-    let mut slack = data_budget - widths.iter().sum::<f64>();
-    let text_positions: Vec<usize> = columns
+/// The width of `text` in Arimo at `font_size` points, summed over the
+/// per-character advances.
+fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
+    text.chars().map(arimo_em_width).sum::<f64>() * font_size
+}
+
+fn round_up_tenth(width: f64) -> f64 {
+    (width * 10.0).ceil() / 10.0
+}
+
+/// Column widths of a wide table. Amount columns are fixed at the width that
+/// fits "999,999,999.99"; each text column is as wide as its widest value
+/// across the schedule's rows — words of the header label included, since a
+/// value or token narrower than the column breaks mid-token at this size —
+/// measured with the Arimo advances at the 7.5 pt floor plus the cell padding.
+/// What is left of the content width goes to the free-text columns (Place of
+/// Removal and the Description columns), whose values vary most. Every
+/// declared width is a multiple of 0.1 pt rounded up, and they sum to at most
+/// the 534 pt the row-number column leaves of the 556 pt content width.
+fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
+    let mut widths: Vec<f64> = sched
+        .columns
         .iter()
         .enumerate()
-        .filter(|(_, column)| !column.is_amount)
-        .map(|(position, _)| position)
+        .map(|(index, column)| {
+            if column.is_amount {
+                return WIDE_AMOUNT_COLUMN_PT;
+            }
+            let mut widest = 0.0f64;
+            for word in column.heading.split_whitespace() {
+                widest = widest.max(arimo_width_pt(word, WIDE_TABLE_FONT_PT));
+            }
+            for row in &sched.rows {
+                if let Some(value) = row.values.get(index) {
+                    widest = widest.max(arimo_width_pt(value, WIDE_TABLE_FONT_PT));
+                }
+            }
+            widest + WIDE_CELL_PADDING_PT
+        })
         .collect();
-    while slack > 0.0 {
-        let growable: Vec<usize> = text_positions
+    for width in widths.iter_mut() {
+        *width = round_up_tenth(*width);
+    }
+    let budget = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
+    let total: f64 = widths.iter().sum();
+    if total > budget {
+        // The schedule's own values are wider than the page even at the 7.5 pt
+        // floor, which no form in the corpus reaches: amount columns cannot
+        // wrap, so the text columns give up the excess proportionally and
+        // their values wrap at word boundaries instead.
+        let excess = total - budget;
+        let text_total: f64 = widths
             .iter()
-            .copied()
-            .filter(|&position| widths[position] < WIDE_TEXT_COLUMN_MAX_PT)
-            .collect();
-        if growable.is_empty() {
-            break;
-        }
-        let share = slack / growable.len() as f64;
-        let mut progressed = false;
-        for position in growable {
-            let add = share
-                .min(WIDE_TEXT_COLUMN_MAX_PT - widths[position])
-                .min(slack);
-            if add > 0.0 {
-                widths[position] += add;
-                slack -= add;
-                progressed = true;
+            .zip(&sched.columns)
+            .filter(|(_, column)| !column.is_amount)
+            .map(|(width, _)| width)
+            .sum();
+        if text_total > excess {
+            let scale = (text_total - excess) / text_total;
+            for (width, column) in widths.iter_mut().zip(&sched.columns) {
+                if !column.is_amount {
+                    *width = round_up_tenth(*width * scale);
+                }
             }
         }
-        if !progressed {
-            break;
+        trim_widths_to_budget(&mut widths, sched, budget);
+        return widths;
+    }
+    let leftover = budget - total;
+    let targets: Vec<usize> = sched
+        .columns
+        .iter()
+        .enumerate()
+        .filter(|(_, column)| {
+            let heading = column.heading.to_lowercase();
+            heading.contains("place of removal") || heading.contains("description")
+        })
+        .map(|(index, _)| index)
+        .collect();
+    if !targets.is_empty() {
+        // Rounded down, so the rounded-up declared widths never pass 556 pt.
+        let share = (leftover / targets.len() as f64 * 10.0).floor() / 10.0;
+        if share > 0.0 {
+            for index in targets {
+                widths[index] += share;
+            }
         }
     }
+    trim_widths_to_budget(&mut widths, sched, budget);
     widths
+}
+
+/// Keep the declared widths inside the content budget against float rounding:
+/// trim the widest text column a tenth at a time until they fit.
+fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
+    for _ in 0..1000 {
+        let total: f64 = widths.iter().sum();
+        if total <= budget + 1e-9 {
+            return;
+        }
+        let Some((widest, _)) = widths
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !sched.columns[*index].is_amount)
+            .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+        else {
+            return;
+        };
+        if widths[widest] <= 1.0 {
+            return;
+        }
+        widths[widest] -= 0.1;
+    }
 }
 
 fn fmt_pt(width: f64) -> String {
@@ -718,7 +821,6 @@ fn emit_plain_schedule_table(
         fmt_pt(ROW_NUMBER_COLUMN_PT),
     ));
     for (position, col) in sched.columns.iter().enumerate() {
-        let col = col;
         let align = if col.is_amount { "right" } else { "left" };
         let width_attr = widths
             .map(|widths| format!("width:{};", fmt_pt(widths[position])))
@@ -4004,10 +4106,10 @@ mod tests {
 
         // Thirteen columns at even spacing gave about 41 pt each and adjacent
         // amounts printed over each other. Amount columns are now sized for
-        // "999,999,999.99" at the 7.5 pt floor and the schedule splits into
-        // column bands inside the 556 pt content width.
+        // "999,999,999.99" at the 7.5 pt floor and the text columns measure
+        // their widest value, all inside the 556 pt content width.
         assert!(
-            html.contains("width:58pt"),
+            html.contains("width:57pt"),
             "amount columns must be wide enough for 999,999,999.99 at 7.5pt: {html}"
         );
         for piece in html.split("<table style=\"width:").skip(1) {
