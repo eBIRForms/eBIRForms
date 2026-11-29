@@ -1,0 +1,4 @@
+# Machine proof, every target and form factor: a fresh dry-run test database reaches first-run setup.
+# No coordinates and no platform-specific steps; run through `just e2e <target> machine-proof`.
+wait_until setup-solo --timeout-ms 30000 --screenshot
+assert setup-solo visible=true
