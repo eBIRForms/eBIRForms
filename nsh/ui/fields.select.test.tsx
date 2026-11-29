@@ -19,7 +19,7 @@ test("the clear gesture empties a nonzero box and reports empty on leave; typing
   expect(app.value("id:s-some")).toBe("250");
   expect(read(app, "Some:")).toBe("Some: empty");
   await app.type("id:s-free", "y");
-  expect(read(app, "Some:")).toBe("Some: 250");
+  expect(read(app, "Some:")).toBe("Some: 250.00");
 });
 
 test("an unfocused zero money, percent and count box is empty with the zero placeholder; blank and code boxes differ", async () => {
@@ -102,7 +102,7 @@ test("the iPad first digit at 120, 200 and 400 ms after focus is the number", as
     expect(app.value("id:s-zero")).toBe("1");
     expect(read(app, "Zero:")).toBe("Zero: 0");
     await app.type("id:s-free", "x");
-    expect(read(app, "Zero:")).toBe("Zero: 1");
+    expect(read(app, "Zero:")).toBe("Zero: 1.00");
     await app.dispose();
   }
 });
@@ -123,7 +123,7 @@ test("input delivered before the focus callback reads as the number in money, pe
     await app.type("id:s-free", "x");
     await app.clock?.runFor(30);
     expect(app.value("id:s-zero")).toBe("15.00");
-    expect(read(app, "Zero:")).toBe("Zero: 15");
+    expect(read(app, "Zero:")).toBe("Zero: 15.00");
     await app.dispose();
   }
 });
