@@ -1344,18 +1344,23 @@ mod tests {
     /// carried into the incoming row.
     #[test]
     fn a_stored_dry_run_send_time_is_never_copied() {
-        let stored = r#"{"tin":"123","submitted_at":"2026-05-10T01:02:03+00:00","submitted_dry_run":true}"#;
+        let stored =
+            r#"{"tin":"123","submitted_at":"2026-05-10T01:02:03+00:00","submitted_dry_run":true}"#;
         let incoming = r#"{"tin":"123"}"#;
         let merged = sent_json_with_preserved_send_time(stored, incoming, "Confirmed");
         assert_eq!(merged, incoming, "nothing is copied from a dry-run row");
-        assert!(!merged.contains("submitted_dry_run"), "the flag is not carried either");
+        assert!(
+            !merged.contains("submitted_dry_run"),
+            "the flag is not carried either"
+        );
     }
 
     /// (b) Two amendments must not share a time — no generation field exists to tell them
     /// apart: when either row is amended, nothing is copied.
     #[test]
     fn no_send_time_is_copied_between_amendments() {
-        let stored = r#"{"tin":"123","is_amended":true,"submitted_at":"2026-05-10T01:02:03+00:00"}"#;
+        let stored =
+            r#"{"tin":"123","is_amended":true,"submitted_at":"2026-05-10T01:02:03+00:00"}"#;
         let incoming = r#"{"tin":"123","is_amended":true}"#;
         assert_eq!(
             sent_json_with_preserved_send_time(stored, incoming, "Submitted"),
@@ -1385,7 +1390,6 @@ mod tests {
             "the original's time lands at the top level"
         );
     }
-
 
     use crate::db::{Database, Submission};
     use crate::profile::{TaxpayerProfile, TaxpayerType};
@@ -3652,7 +3656,8 @@ mod tests {
             let db = Database::open_ephemeral().unwrap();
             db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
             let sent_at = "2024-05-10T01:02:03+00:00";
-            let stored = serde_json::json!({"status": "Submitted", "submitted_at": sent_at, "mine": true});
+            let stored =
+                serde_json::json!({"status": "Submitted", "submitted_at": sent_at, "mine": true});
             db.conn
                 .execute(
                     "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
