@@ -3,7 +3,7 @@
 // expectations come from the host's own deadlines read in this file's database with the same seed.
 import { expect, open, test } from "nsh/test";
 import { bir } from "../../bir";
-import { MONTHS_LONG } from "../../lib/dates";
+import { isoDate, MONTHS_LONG } from "../../lib/dates";
 import {
   byWhoAndHowOften, dayTone, type Filters, gridCells, gridRange, inMonthCount, longDay, rowKey, upcomingRange, upcomingRows,
 } from "./rows";
@@ -133,7 +133,8 @@ test("the month stepper moves the grid and clears the chosen day; Today comes ba
   expect(app.texts()).toContain(
     `${inMonthCount(next.getFullYear(), next.getMonth(), byWhoAndHowOften(everyone, bir.deadlines_between(nf, nt)))} deadlines this month`.replace("1 deadlines", "1 deadline"),
   );
-  expect(app.shows("id:calendar-today-ring")).toBe(next.getMonth() === now.getMonth()); // only while today is on the grid
+  const today = isoDate(now);
+  expect(app.shows("id:calendar-today-ring")).toBe(today >= nf && today <= nt); // only while today is on the grid
   await app.press("id:calendar-prev-month");
   await app.press("id:calendar-prev-month");
   const prev = new Date(y, m - 1, 1);
