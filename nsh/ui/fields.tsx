@@ -419,7 +419,7 @@ function MaskedField(props: MaskedProps) {
       // A zero placeholder is the zero amount already, so writing zeroes over it is no edit either.
       const typedRead = commaValueOf(raw, false);
       edited = commaValid(raw, false) && focusTextReadable
-        ? !(same(typedRead, focusTextValue) || (focusText.trim() === "" && zeroAmount(focusValue) && zeroSame(typedRead, focusValue)))
+        ? typedRead !== focusTextValue && !(focusText.trim() === "" && zeroAmount(focusValue) && zeroSame(typedRead, focusValue))
         : raw !== focusText;
       return;
     }
@@ -474,7 +474,9 @@ function MaskedField(props: MaskedProps) {
           else leftUnreadable.set(`${held} is not an amount. ${kept === "" ? "The box was left blank." : `The box kept ${kept}.`}${hint}`);
         } else {
           const refillWins = outsideAfterEmpty && reading.trim() === "";
-          const filerEdited = edited && !refillWins;
+          const typedValue = commaValueOf(reading, true);
+          const returnedToFocus = same(typedValue, focusTextValue);
+          const filerEdited = edited && !refillWins && !(outsideValue !== undefined && returnedToFocus);
           if (write && !filerEdited && outsideValue !== undefined) writeText(shownUnfocused(outsideValue));
           const heldZero = reading.trim() === "" && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
           const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
@@ -483,7 +485,6 @@ function MaskedField(props: MaskedProps) {
           const shownText = displayShown(semanticShown);
           if (write && shownText !== text()) writeText(shownText);
           const parsed = commaValueOf(semanticShown, true);
-          const typedValue = commaValueOf(reading, true);
           // The leave reports the amount as typed when settling only formatted it (1250000.5 stays 1250000.5,
           // decimal-comma 1500,50 reads 1500.50); when settling rounded it, the rounded amount is the report.
           const value = filerEdited && typedValue !== "" && sameAmount(typedValue, parsed) ? typedValue : parsed;
