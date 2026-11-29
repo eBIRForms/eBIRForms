@@ -1,0 +1,43 @@
+{
+ "suite": "machine-readiness",
+ "target": "android",
+ "started": "20261129-014539",
+ "out": "proof/machine-linux-1/e2e-android-container",
+ "cli_version": "0.5.0",
+ "app_commit": "608d51bf",
+ "platform": "mobile",
+ "os": "android",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.rotate",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "machine-start",
+   "status": "pass",
+   "ms": 3673,
+   "note": null,
+   "file": "agent-recipes/e2e/machine-start.wants",
+   "video": "proof/machine-linux-1/e2e-android-container/01-machine-start/recording.mp4"
+  }
+ ]
+}
