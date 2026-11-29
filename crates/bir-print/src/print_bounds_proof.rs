@@ -1131,9 +1131,19 @@ fn adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table() {
                 if !(left.y0 <= right.y1 && right.y0 <= left.y1) {
                     continue;
                 }
+                // Stacked lines of one wrapped cell start at the same x and
+                // their tall extraction boxes overlap; they are not columns
+                // printing over each other. Only glyphs sharing a baseline
+                // can be the same printed line.
+                let line_height = (left.y1 - left.y0).max(right.y1 - right.y0);
+                if (left.y0 - right.y0).abs() > 0.15 * line_height {
+                    continue;
+                }
                 let overlap = left.x1 - right.x0;
                 // Kerning scales with the font size; the box height is 1.1 em.
-                let tolerance = 0.2 * (left.height / 1.1);
+                // (The recorded `height` field is the page height, so use the
+                // glyph's own vertical extent.)
+                let tolerance = 0.2 * ((left.y1 - left.y0) / 1.1);
                 if overlap > tolerance && overlap > worst_overlap {
                     worst_overlap = overlap;
                     worst_desc = format!(
