@@ -342,6 +342,12 @@ mod tests {
             "non-figure values below 7.5pt effective: {}",
             below.join("; ")
         );
+        assert!(
+            rows.iter().any(|row| {
+                row.slug == "2550q-2024" && row.key == "frm2550qv2024:Pg2TaxPayer" && !row.figure
+            }),
+            "2550Q page-two taxpayer name is measured as text"
+        );
     }
 
     #[test]
