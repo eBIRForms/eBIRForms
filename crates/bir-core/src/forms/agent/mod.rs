@@ -177,13 +177,18 @@ pub const PACKAGES: &[(&str, &str)] = packages![
 // ------------------------------------------------------------------ seam
 
 /// Who a draft belongs to and which period it is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DraftIdentity {
     pub tin: String,
     pub taxable_year: u16,
     pub period: FilingPeriod,
     pub status: FilingStatus,
 }
+impl_masked_format!(
+    DraftIdentity,
+    tin;
+    taxable_year
+);
 
 /// What every draft offers the assistant, the way its page uses it.
 trait Seam: Serialize + DeserializeOwned {

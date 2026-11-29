@@ -29,19 +29,21 @@ pub(crate) const FORM_SELECTION_SETTING_PREFIX: &str = "google_calendar_form_sel
 #[error("Google Calendar resource was not found")]
 struct CalendarResourceNotFound;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct GoogleCalendarCredential {
     pub email: String,
     pub access_token: String,
     pub refresh_token: String,
     pub expires_at_unix: i64,
 }
+impl_pii_format!(GoogleCalendarCredential, email, access_token, refresh_token);
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct GoogleCalendarConnection {
     pub configured: bool,
     pub connected_email: Option<String>,
 }
+impl_pii_format!(GoogleCalendarConnection, connected_email);
 
 impl GoogleCalendarConnection {
     /// The per-profile Calendar UI is useful only after the release contains
