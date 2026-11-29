@@ -6,15 +6,21 @@ import type { App } from "nsh/test";
 // attempts can run out before layout settles. Wait for the range first (#730):
 // a one-point scroll succeeds only once the content overflows the view, then
 // scroll back so the loop starts at the top.
+// This wait relies on the headless driver throwing past the end; real windows stop quietly, so this file is headless-only.
 async function scrollableRange(app: App): Promise<void> {
   for (let i = 0; i < 40; i++) {
-    const scrolled = await app.scroll("id:form-scroll", 1).then(() => true).catch(() => false);
+    const scrolled = await app.scroll("id:form-scroll", 1).then(() => true).catch((error) => {
+      const text = error instanceof Error ? error.message : String(error);
+      if (/\bat \d+ of \d+\b/.test(text)) return false;
+      throw error;
+    });
     if (scrolled) {
       await app.scroll("id:form-scroll", -1).catch(() => {});
       return;
     }
     await app.wait(250);
   }
+  throw new Error("form-scroll never became scrollable after 40 probes");
 }
 
 // The page's "Computed from other items" mark sits on exactly the open penalty boxes
