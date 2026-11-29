@@ -1,0 +1,143 @@
+{
+ "suite": "smoke",
+ "target": "macos",
+ "started": "20261128-192213",
+ "out": "~/machine-proof/job-507/macos-smoke/run",
+ "cli_version": "0.5.0",
+ "app_commit": "be5e007d",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1033,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": null
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 8921,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants",
+   "video": null
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6556,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants",
+   "video": null
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 9203,
+   "note": null,
+   "file": "agent-recipes/ui/ui-navigate-app.wants",
+   "video": null
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1901,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants",
+   "video": null
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 18022,
+   "note": null,
+   "file": "agent-recipes/e2e/money-boxes-paced.json",
+   "video": null
+  },
+  {
+   "name": "sheet-press",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 13138,
+   "note": null,
+   "file": "agent-recipes/e2e/delete-row-desktop.json",
+   "video": null
+  },
+  {
+   "name": "queue-send",
+   "status": "fail",
+   "ms": 22322,
+   "note": "precondition: Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
+   "file": "agent-recipes/e2e/queue-send-desktop.json",
+   "video": null,
+   "step": "s27a",
+   "error": "wait_until timed out: node `fp-pill-count` exists but should be absent",
+   "error_code": "timeout",
+   "line": null,
+   "screenshot": "~/machine-proof/job-507/macos-smoke/run/09-queue-send/failure.png",
+   "tree": "~/machine-proof/job-507/macos-smoke/run/09-queue-send/failure-tree.json"
+  },
+  {
+   "name": "queue",
+   "status": "fail",
+   "ms": 16357,
+   "note": "precondition: Stops before the Queue control after Check reports no problems. The send rehearsal is queue-send, which runs just before this entry, refused unless --allow-send is explicitly passed.",
+   "file": "agent-recipes/e2e/queue-desktop.json",
+   "video": null,
+   "step": "s27a",
+   "error": "wait_until timed out: node `fp-pill-count` exists but should be absent",
+   "error_code": "timeout",
+   "line": null,
+   "screenshot": "~/machine-proof/job-507/macos-smoke/run/10-queue/failure.png",
+   "tree": "~/machine-proof/job-507/macos-smoke/run/10-queue/failure-tree.json"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 4644,
+   "note": null,
+   "file": "agent-recipes/e2e/birth-date.wants",
+   "video": null
+  },
+  {
+   "name": "sign-out",
+   "status": "known gap",
+   "ms": 12332,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out.wants",
+   "video": null,
+   "step": "s4",
+   "error": "wait_until timed out: node `locked-screen` not found",
+   "error_code": "timeout",
+   "line": "wait_until locked-screen --timeout-ms 10000 --screenshot",
+   "known_gap": "issue #450: BIR_AUTH_BYPASS=1 leaves no lock screen after Log out",
+   "screenshot": "~/machine-proof/job-507/macos-smoke/run/12-sign-out/failure.png",
+   "tree": "~/machine-proof/job-507/macos-smoke/run/12-sign-out/failure-tree.json"
+  }
+ ]
+}
