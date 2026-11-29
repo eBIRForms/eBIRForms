@@ -1,5 +1,5 @@
 // The row drawer's unfinished row (a typed tax base with no ATC chosen) can never be saved:
-// Done stays shut with the reason until the row is fixed or cleared, clearing takes the page back
+// Done stays shut with the reason until the row is fixed or cleared, deleting it takes the page back
 // to Saved, and the count beside the table counts the rows there are, not the rows the paper has.
 import { expect, open, test } from "nsh/test";
 import { warmForms } from "../../bir/testing";
@@ -32,7 +32,7 @@ test("1600VT: no rows yet and no count label beside the table while nothing is t
   expect(app.texts().some((t) => /^\d+ rows?$/.test(t))).toBe(false);
 });
 
-test("1600VT: typing a tax base with no ATC shuts Done with the reason; clearing reopens it and the page saves", async () => {
+test("1600VT: typing a tax base with no ATC shuts Done with the reason; deleting the row reopens it and the page saves", async () => {
   const app = await openAtTable();
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
@@ -43,10 +43,9 @@ test("1600VT: typing a tax base with no ATC shuts Done with the reason; clearing
   await app.waitFor(`text:${REFUSAL}`, { timeout: 15_000 });
   expect(app.shows(`id:${TABLE}-unfinished`)).toBe(true);
   expect(app.texts()).toContain("Row 13");
-  // Clearing the unsavable text takes the refusal away once the leave commits it: the drawer closes, and the
+  // Delete row is the way out of input the host never took: the drawer closes, and the
   // save line settles on Saved — never stuck on Unsaved changes for a row that is not there.
-  await app.clear(BASE);
-  await app.press(`id:${TABLE}-done`);
+  await app.press(`id:${TABLE}-delete`);
   await app.waitFor("text:Row 13", { state: "gone", timeout: 10_000 });
   await app.waitFor("text:✓ Saved", { timeout: 15_000 });
   expect(app.shows(`id:${TABLE}-none`)).toBe(true);
@@ -153,9 +152,8 @@ for (const [way, attempt] of WAYS) {
     // The refused text is not the row's content: no line lists it, no count stands beside the table.
     expect(app.count(ROWLINE)).toBe(0);
     expect(app.texts().some((t) => /^\d+ rows?$/.test(t))).toBe(false);
-    // The documented way out: clearing the box. The Done press forces the leave, the empty write commits, and the close goes through.
-    await app.clear(BASE);
-    await app.press(`id:${TABLE}-done`);
+    // The documented way out: Delete row discards the refused input, and the close goes through.
+    await app.press(`id:${TABLE}-delete`);
     await app.waitFor("text:Row 13", { state: "gone", timeout: 10_000 });
     await app.waitFor("text:✓ Saved", { timeout: 15_000 });
     expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);

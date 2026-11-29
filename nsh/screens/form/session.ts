@@ -839,6 +839,11 @@ export class FormSession {
   boxMessageOf(k: string): string {
     return this.st.boxMessages[k] || "";
   }
+  /** Box k's live host refusal reason; "" none. An amount-specific refusal converted to the box's amount note no longer holds anything. */
+  refusalOf(k: string): string {
+    const s = this.st;
+    return s.unfixable.has(k) ? "" : s.rejected[k] || "";
+  }
   /** Box k's note (nothing to fix), or "". */
   boxNoteOf(k: string): string {
     return this.st.boxNotes[k] || "";
@@ -2157,6 +2162,9 @@ export class FormSession {
     const s = this.st;
     const reason = s.rejected[k];
     if (reason === undefined || s.unfixable.has(k) || s.focusKey === k || this.isShut(k) || k in s.pending) return;
+    // Only a refusal of the amount itself becomes the amount note. A relational refusal (a schedule row's missing ATC,
+    // for one) is fixable with what was typed still in the box: converting it would blank the very text the filer must clear or repair.
+    if (!/amount|peso|centavo|digit/i.test(reason)) return;
     const whole = this.kindOf.get(k) === "money" && this.wholeKeys.has(k);
     const stored = String(s.values[k] ?? "");
     delete s.rejected[k];
@@ -4700,8 +4708,7 @@ export class FormSession {
       // A refusal is the host having refused the edit (it was never stored), not any sentence the
       // box shows: a validation message (an over-long value that saved, reported by Check) must not
       // hold the row drawer shut. An unfixable one put the stored value back, so nothing stands.
-      const liveRefusal = k in s.rejected && !s.unfixable.has(k);
-      this.sRefusal.get(k).set(liveRefusal ? this.refusalText(k, s.rejected[k]) : "");
+      this.sRefusal.get(k).set(this.refusalOf(k));
       this.sPenaltyComputed.get(k).set(this.penaltyComputedOf(k));
     }
     for (const [k, { date, row }] of this.oneDates) {
