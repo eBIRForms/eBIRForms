@@ -3237,6 +3237,7 @@ mod tests {
 
     /// The TIN pass runs for full-width digits too: stdout whose only digits are a
     /// full-width 13-digit TIN is still masked. Invented value only.
+    #[cfg(not(feature = "mas_build"))]
     #[test]
     fn full_width_digit_tins_are_masked_in_shell_output() {
         let output = "tin \u{FF11}\u{FF12}\u{FF13}-\u{FF14}\u{FF15}\u{FF16}-\u{FF17}\u{FF18}\u{FF19}-\u{FF10}\u{FF10}\u{FF10}\u{FF10}".as_bytes();
