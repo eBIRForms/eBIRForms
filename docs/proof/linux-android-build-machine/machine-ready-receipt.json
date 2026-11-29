@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 270,
       "screenshot": {
-        "path": "/home/ubuntu/build-machine-proof/e2e-android-machine-setup-container-taps/01-machine-ready/001-s1.png",
+        "path": "~/build-machine-proof/e2e-android-machine-setup-container-taps/01-machine-ready/001-s1.png",
         "ok": true
       }
     },
@@ -25,7 +25,7 @@
       "ok": true,
       "elapsed_ms": 1081,
       "screenshot": {
-        "path": "/home/ubuntu/build-machine-proof/e2e-android-machine-setup-container-taps/01-machine-ready/003-s3.png",
+        "path": "~/build-machine-proof/e2e-android-machine-setup-container-taps/01-machine-ready/003-s3.png",
         "ok": true
       }
     },
@@ -37,11 +37,11 @@
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/build-machine-proof/e2e-android-machine-setup-container-taps/01-machine-ready/001-s1.png",
+      "path": "~/build-machine-proof/e2e-android-machine-setup-container-taps/01-machine-ready/001-s1.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/build-machine-proof/e2e-android-machine-setup-container-taps/01-machine-ready/003-s3.png",
+      "path": "~/build-machine-proof/e2e-android-machine-setup-container-taps/01-machine-ready/003-s3.png",
       "ok": true
     }
   ],
