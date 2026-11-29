@@ -1642,12 +1642,13 @@ mod linux_print {
 
 /// The Windows half: WebView2 and the system print dialog, on a thread of its own. WebView2 wants a single-threaded COM
 /// apartment with a message loop, which any thread can be, so each job runs on a fresh one with a hidden window that
-/// hosts a hidden web view (its own profile folder in the temp folder, so nsh's web views are never touched), waits for
-/// it, and ends. Callers are worker threads, never the main thread and never the engine's.
+/// hosts a hidden web view (its own profile folder inside the job's private print folder, so nsh's web views and the
+/// shared temporary folder are never touched), waits for it, and ends. Callers are worker threads, never the main
+/// thread and never the engine's.
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows_print {
     use std::ffi::c_void;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::{Mutex, mpsc};
 
     use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -1709,6 +1710,24 @@ mod windows_print {
         error.to_string()
     }
 
+    /// The WebView2 working profile of one print job, inside that job's private folder. Deleting the job folder
+    /// after the print removes the profile, and the launch sweep of `previews/` covers a crash before that.
+    pub(super) fn profile_folder_in(job_folder: &Path) -> PathBuf {
+        job_folder.join("webview2-profile")
+    }
+
+    /// Removes a print-job folder. WebView2's browser processes can hold its profile open briefly after the hidden
+    /// view closes, so the removal is retried before the launch sweep becomes the fallback for a crash or failure.
+    fn remove_job_folder(folder: &Path) {
+        for _ in 0..50 {
+            if !folder.exists() || std::fs::remove_dir_all(folder).is_ok() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
     /// The PDF of `html`: WebView2's `PrintToPdf` of the document, A4 with no margins, one page per sheet, checked
     /// to be that (as the macOS capture is).
     pub(super) fn make_pdf(form: &str, html: &str, root: PathBuf) -> Result<Vec<u8>, String> {
@@ -1717,7 +1736,8 @@ mod windows_print {
         let (folder, sheet) = job_folder_in(&root, form, html)?;
         let out = folder.join(format!("{}.pdf", super::artifact_stem(form)));
         let target = out.clone();
-        let made = on_print_thread(move |page| {
+        let profile = profile_folder_in(&folder);
+        let made = on_print_thread(profile, move |page| {
             page.load(&url_for(&sheet))?;
             let settings = page.settings()?;
             let web: ICoreWebView2_7 = page.web.cast().map_err(|_| {
@@ -1740,7 +1760,7 @@ mod windows_print {
         let bytes = made.and_then(|()| {
             std::fs::read(&out).map_err(|error| format!("Could not read the PDF: {error}"))
         });
-        let _ = std::fs::remove_dir_all(&folder);
+        remove_job_folder(&folder);
         let bytes = bytes?;
         check_a4(&bytes, expected)?;
         Ok(bytes)
@@ -1757,7 +1777,8 @@ mod windows_print {
         // SAFETY: plain queries.
         let owner = unsafe { GetForegroundWindow() };
         let owner = owner.0 as isize;
-        let printed = on_print_thread(move |page| {
+        let profile = profile_folder_in(&folder);
+        let printed = on_print_thread(profile, move |page| {
             let owner = if owner == 0 {
                 page.window
             } else {
@@ -1787,7 +1808,7 @@ mod windows_print {
                 _ => Err("The document could not be printed.".to_owned()),
             }
         });
-        let _ = std::fs::remove_dir_all(&folder);
+        remove_job_folder(&folder);
         printed
     }
 
@@ -1826,11 +1847,11 @@ mod windows_print {
                         .map_err(text)?;
                 }
                 let duplex = match self.duplex {
-                    Some(d) if d == DMDUP_SIMPLEX.0 as i16 => COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED,
-                    Some(d) if d == DMDUP_VERTICAL.0 as i16 => {
+                    Some(d) if d == DMDUP_SIMPLEX.0 => COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED,
+                    Some(d) if d == DMDUP_VERTICAL.0 => {
                         COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_LONG_EDGE
                     }
-                    Some(d) if d == DMDUP_HORIZONTAL.0 as i16 => {
+                    Some(d) if d == DMDUP_HORIZONTAL.0 => {
                         COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_SHORT_EDGE
                     }
                     _ => COREWEBVIEW2_PRINT_DUPLEX_DEFAULT,
@@ -1959,9 +1980,9 @@ mod windows_print {
     }
 
     impl Page {
-        fn open() -> Result<Page, String> {
+        fn open(profile: &Path) -> Result<Page, String> {
             let window = hidden_window()?;
-            let opened = Self::web_view(window);
+            let opened = Self::web_view(window, profile);
             if opened.is_err() {
                 // SAFETY: the window this thread made.
                 unsafe {
@@ -1971,12 +1992,8 @@ mod windows_print {
             opened
         }
 
-        fn web_view(window: HWND) -> Result<Page, String> {
-            let folder = HSTRING::from(
-                std::env::temp_dir()
-                    .join("ebirforms-print-webview2")
-                    .as_os_str(),
-            );
+        fn web_view(window: HWND, profile: &Path) -> Result<Page, String> {
+            let folder = HSTRING::from(profile.as_os_str());
             let (tx, rx) = mpsc::channel();
             let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
                 move |result, environment| {
@@ -2146,6 +2163,7 @@ mod windows_print {
     /// Runs `job` with a hidden web view on a thread of its own (a single-threaded apartment, as WebView2 needs) and
     /// waits for it.
     fn on_print_thread(
+        profile: PathBuf,
         job: impl FnOnce(&Page) -> Result<(), String> + Send + 'static,
     ) -> Result<(), String> {
         std::thread::Builder::new()
@@ -2155,7 +2173,7 @@ mod windows_print {
                 if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
                     return Err("Could not start printing (COM).".to_owned());
                 }
-                let result = Page::open().and_then(|page| {
+                let result = Page::open(&profile).and_then(|page| {
                     let done = job(&page);
                     page.close();
                     done
@@ -2972,7 +2990,17 @@ mod tests {
         }
         let html = sheet_doc(&["Juana Santos", "000-123-453-00000"]);
         let folder = tempfile::tempdir().expect("temp");
-        let pdf = platform_pdf("2551Q", &html, folder.path().join("print")).expect("the PDF");
+        let shared_temp = tempfile::tempdir().expect("shared temp");
+        let temp = shared_temp.path().to_str().unwrap().to_owned();
+        let pdf = temp_env::with_vars(
+            [("TEMP", Some(temp.as_str())), ("TMP", Some(temp.as_str()))],
+            || platform_pdf("2551Q", &html, folder.path().join("print")),
+        )
+        .expect("the PDF");
+        assert!(
+            !shared_temp.path().join("ebirforms-print-webview2").exists(),
+            "the print browser writes no profile in the shared temporary folder"
+        );
         let path = folder.path().join("preview.pdf");
         std::fs::write(&path, &pdf).expect("write");
         let probe = probe_pdf(&path).expect("probe");
@@ -3422,6 +3450,20 @@ mod tests {
             assert_eq!(mode_of(&folder), 0o700, "the print-job folder is private");
             assert_eq!(mode_of(&sheet), 0o600, "the print-job sheet is private");
         }
+        #[cfg(all(windows, target_env = "msvc"))]
+        {
+            let profile = windows_print::profile_folder_in(&folder);
+            assert_eq!(profile.parent(), Some(folder.as_path()));
+            assert!(profile.starts_with(&root), "{profile:?}");
+            std::fs::create_dir_all(&profile).unwrap();
+            std::fs::write(profile.join("history"), "x").unwrap();
+            std::fs::remove_dir_all(&folder).unwrap();
+            assert!(
+                !profile.exists(),
+                "removing the job removes the browser profile"
+            );
+        }
+        #[cfg(not(all(windows, target_env = "msvc")))]
         let _ = std::fs::remove_dir_all(&folder);
     }
 

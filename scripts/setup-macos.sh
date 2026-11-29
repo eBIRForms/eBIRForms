@@ -450,7 +450,9 @@ main() {
     fi
 
     log "Installing git commit-message hooks"
-    python3 "$REPO_ROOT/scripts/install_git_hooks.py" "$REPO_ROOT"
+    if ! python3 "$REPO_ROOT/scripts/install_git_hooks.py" "$REPO_ROOT"; then
+        warn "git hook install failed; continuing without repository commit-message hooks"
+    fi
 
     if [ "$WITH_EXTRAS" -eq 1 ]; then
         log "Installing optional developer tools"

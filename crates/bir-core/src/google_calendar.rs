@@ -1054,6 +1054,15 @@ impl GoogleCalendarClient {
 }
 
 fn start_calendar_oauth_flow() -> Result<GoogleCalendarCredential, anyhow::Error> {
+    let client_id = google_client_id()?;
+    start_calendar_oauth_flow_with_opener(client_id, crate::cloud_account::open_browser)
+}
+
+/// The Calendar sign-in flow with its browser opener chosen by the caller (tests answer failure without opening one).
+fn start_calendar_oauth_flow_with_opener(
+    client_id: String,
+    open_browser: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<GoogleCalendarCredential, anyhow::Error> {
     use crate::email::oauth_server;
     use data_encoding::BASE64URL_NOPAD;
     use rand::RngExt;
@@ -1064,9 +1073,8 @@ fn start_calendar_oauth_flow() -> Result<GoogleCalendarCredential, anyhow::Error
     let challenge = BASE64URL_NOPAD.encode(&Sha256::digest(verifier.as_bytes()));
     let state_bytes: Vec<u8> = (0..32).map(|_| rng.random::<u8>()).collect();
     let state = BASE64URL_NOPAD.encode(&state_bytes);
-    let (port, rx) = oauth_server::start_callback_server(state.clone())?;
+    let (port, pending) = oauth_server::bind_callback_server(state.clone())?;
     let redirect_uri = format!("http://127.0.0.1:{port}");
-    let client_id = google_client_id()?;
     let auth_url = format!(
         "{AUTH_URL}?client_id={}&redirect_uri={}&response_type=code&scope={}&code_challenge={}&code_challenge_method=S256&state={}&access_type=offline&prompt=consent",
         urlencoding::encode(&client_id),
@@ -1075,8 +1083,8 @@ fn start_calendar_oauth_flow() -> Result<GoogleCalendarCredential, anyhow::Error
         urlencoding::encode(&challenge),
         urlencoding::encode(&state),
     );
-    open::that(&auth_url)
-        .map_err(|e| anyhow::anyhow!("{}", crate::email::google_error::browser_not_opened(&e)))?;
+    open_browser(&auth_url).map_err(|e| crate::email::google_error::browser_not_opened(&e))?;
+    let rx = pending.start();
     let code = rx
         .recv()
         .map_err(|_| anyhow::anyhow!("OAuth callback was cancelled"))?
@@ -1294,6 +1302,46 @@ mod tests {
     use crate::naming::Tin;
     use crate::profile::{TaxpayerProfile, TaxpayerType};
     use tempfile::NamedTempFile;
+
+    fn callback_port(auth_url: &str) -> u16 {
+        let marker = "redirect_uri=http%3A%2F%2F127.0.0.1%3A";
+        let start = auth_url.find(marker).expect("callback address") + marker.len();
+        auth_url[start..]
+            .split('&')
+            .next()
+            .expect("port")
+            .parse()
+            .expect("numeric port")
+    }
+
+    #[test]
+    fn a_browser_that_fails_to_open_ends_the_wait_at_once_and_frees_the_port() {
+        use crate::email::google_error::{BROWSER_NOT_OPENED_MESSAGE, BrowserNotOpened};
+        use std::net::TcpListener;
+        use std::time::Instant;
+
+        let mut port = None;
+        let started = Instant::now();
+        let error = start_calendar_oauth_flow_with_opener("test-client".into(), |url| {
+            port = Some(callback_port(url));
+            Err(format!("launcher failed for PRIVATE-LINK {url}"))
+        })
+        .expect_err("browser failure must fail the sign-in");
+
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(1),
+            "the wait did not end at once: {:?}",
+            started.elapsed()
+        );
+        assert_eq!(error.to_string(), BROWSER_NOT_OPENED_MESSAGE);
+        assert!(error.downcast_ref::<BrowserNotOpened>().is_some());
+        assert!(!error.to_string().contains("PRIVATE-LINK"));
+        let port = port.expect("the opener saw the consent link");
+        assert!(
+            TcpListener::bind(("127.0.0.1", port)).is_ok(),
+            "the listener's port is still held"
+        );
+    }
 
     #[test]
     fn default_selection_allows_every_form() {

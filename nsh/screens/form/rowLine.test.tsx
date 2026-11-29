@@ -38,6 +38,7 @@ for (const look of [
       await app.waitFor(`${DATE_BOX}-sheet-input`, { state: "gone" });
     } else {
       await app.type(DATE_BOX, "08172023");
+      await app.keyboard.press("tab");
     }
     await app.waitFor(MSG, { state: "gone", timeout: 20_000 });
     expect(app.count(MSG)).toBe(0);

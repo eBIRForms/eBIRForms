@@ -212,6 +212,70 @@ fn inject_override(slug: &str, html: &str, css: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Issue #574: a real 1600WP draft's attestation dates must reach the
+    /// printed combs (p1c62-p1c67) through the screen print field-map path:
+    /// `print_slug_for` -> `print_map` -> `filled_document_with_receipt` ->
+    /// `prepare_html_for` -> `staticize`.
+    #[test]
+    fn attestation_dates_of_1600wp_print_in_their_comb_slots() {
+        crate::bir_module::use_ephemeral_database();
+        let profile: bir_core::profile::TaxpayerProfile =
+            serde_json::from_value(serde_json::json!({
+                "id": null,
+                "full_name": "Sample Racing Club",
+                "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+                "rdo_code": "039",
+                "line_of_business": "Race track",
+                "registered_address": "123 Sample St Quezon City",
+                "zip_code": "1100",
+                "phone": "0281234567",
+                "email": "sample.club@example.com",
+                "default_form_type": "1600WP",
+                "taxpayer_type": "Corporation"
+            }))
+            .unwrap();
+        let mut draft =
+            bir_core::forms::form_1600wp::Form1600WpDraft::new_from_profile(&profile, 2025, 6);
+        draft.day = 15;
+        let draft = serde_json::to_value(&draft).expect("the draft serializes");
+        let kind = bir_core::forms::agent::AgentFormKind::Queueable(
+            bir_core::forms::queueable::QueueableKind::Form1600WP,
+        );
+        let slug =
+            crate::bir_module::print_slug_for(kind.form_code()).expect("1600WP has a print sheet");
+        let (fields, _) = crate::bir_module::with_database(|db| {
+            crate::screen_form_module::print_map(db, kind, &draft)
+        })
+        .expect("the screen print map builds");
+        assert_eq!(
+            fields.get("derived:att_from_mm").map(String::as_str),
+            Some("06"),
+            "the derivation itself must write the attestation month"
+        );
+        let html = bir_print::frozen_html::filled_document_with_receipt(slug, &fields, None)
+            .expect("the 1600WP document must build");
+        let printed = crate::static_html::staticize(&super::prepare_html_for(slug, &html, true));
+        let slot = |cell: &str, index: usize| -> Option<String> {
+            let marker = format!("id=\"{cell}-i{index}\"");
+            let at = printed.find(&marker)?;
+            let rest = &printed[at..];
+            let open = rest.find('>')? + 1;
+            let close = rest[open..].find('<')? + open;
+            Some(rest[open..close].trim().to_string())
+        };
+        let digits = |cell: &str, count: usize| -> String {
+            (0..count)
+                .map(|index| slot(cell, index).unwrap_or_default())
+                .collect()
+        };
+        assert_eq!(digits("p1c62", 2), "06", "attestation From month comb");
+        assert_eq!(digits("p1c63", 2), "15", "attestation From day comb");
+        assert_eq!(digits("p1c64", 4), "2025", "attestation From year comb");
+        assert_eq!(digits("p1c65", 2), "06", "attestation To month comb");
+        assert_eq!(digits("p1c66", 2), "15", "attestation To day comb");
+        assert_eq!(digits("p1c67", 4), "2025", "attestation To year comb");
+    }
+
     #[test]
     fn folio_sheets_scale_to_fit_a4() {
         let scale = super::fit_scale((612.0, 936.0));

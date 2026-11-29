@@ -130,10 +130,14 @@ test("the month stepper moves the grid and clears the chosen day; Today comes ba
   await app.waitFor(`text:${MONTHS_LONG[next.getMonth()]} ${next.getFullYear()}`);
   await app.waitFor("text:Upcoming"); // the chosen day went with the month
   const [nf, nt] = gridRange(next.getFullYear(), next.getMonth());
+  const nextRows = bir.deadlines_between(nf, nt);
   expect(app.texts()).toContain(
-    `${inMonthCount(next.getFullYear(), next.getMonth(), byWhoAndHowOften(everyone, bir.deadlines_between(nf, nt)))} deadlines this month`.replace("1 deadlines", "1 deadline"),
+    `${inMonthCount(next.getFullYear(), next.getMonth(), byWhoAndHowOften(everyone, nextRows))} deadlines this month`.replace("1 deadlines", "1 deadline"),
   );
-  expect(app.shows("id:calendar-today-ring")).toBe(next.getMonth() === now.getMonth()); // only while today is on the grid
+  // The ring marks today's cell wherever the grid renders it: late in a month today can sit on next month's grid.
+  expect(app.shows("id:calendar-today-ring")).toBe(
+    gridCells(next.getFullYear(), next.getMonth(), nextRows, now).some((c) => c.isToday),
+  );
   await app.press("id:calendar-prev-month");
   await app.press("id:calendar-prev-month");
   const prev = new Date(y, m - 1, 1);

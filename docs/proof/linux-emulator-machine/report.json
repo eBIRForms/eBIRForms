@@ -1,0 +1,43 @@
+{
+ "suite": "machine-proof",
+ "target": "android",
+ "started": "20261129-014117",
+ "out": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4",
+ "cli_version": "0.5.0",
+ "app_commit": "2868f56e",
+ "platform": "mobile",
+ "os": "android",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "system.rotate",
+  "system.keyboard_show",
+  "system.keyboard_hide",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "machine-first-run",
+   "status": "pass",
+   "ms": 3977,
+   "note": null,
+   "file": "agent-recipes/e2e/machine-first-run.wants",
+   "video": "~/repos/buwiz-forms/proof/linux-emulator-machine/gpui-android-retry4/01-machine-first-run/recording.mp4"
+  }
+ ]
+}
