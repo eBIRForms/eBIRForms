@@ -2068,19 +2068,28 @@ export class FormSession {
     // when the fill is held for a removal the filer must confirm.
     if (forget.length) this.st.forget = [];
     if (r.removes) return r;
-    const refused = Object.keys(r.rejected || {}).filter((k) => k in edits && String(edits[k]).trim() === "" && NUMBER_KINDS.has(this.kindOf.get(k) ?? ""));
-    if (!refused.length) return r;
+    const blanked = Object.keys(edits).filter((k) => String(edits[k]).trim() === "" && NUMBER_KINDS.has(this.kindOf.get(k) ?? ""));
+    const refused = blanked.filter((k) => k in (r.rejected || {}));
+    // A blank the host itself reads as zero (2551Q's Items 15, 16 and 17, as the official form does) is taken, not
+    // refused, so no refusal asks again: the box still holds the typed "" and is staged with the zero it stored.
+    const takenZero = blanked.filter((k) => !(k in (r.rejected || {})) && String((r.values ?? {})[k] ?? "").trim() !== "");
+    if (!refused.length) {
+      if (!takenZero.length) return r;
+      for (const k of takenZero) edits[k] = CLEARED;
+      return { ...r, cleared: takenZero };
+    }
     const zero = Object.fromEntries(refused.map((k) => [k, CLEARED]));
     const z: Filled = bir.screen_form_fill(code, r.draft, zero, this.unlockedFor(zero));
     const cleared = refused.filter((k) => !(k in (z.rejected || {})));
-    if (!cleared.length) return r;
+    if (!cleared.length && !takenZero.length) return r;
     // The first answer's refusals stay for the boxes that could not be cleared either.
     const rejected = { ...r.rejected };
     for (const k of cleared) {
       delete rejected[k];
       edits[k] = CLEARED;
     }
-    return { ...z, rejected, cleared };
+    for (const k of takenZero) edits[k] = CLEARED;
+    return { ...z, rejected, cleared: [...cleared, ...takenZero] };
   }
 
   /** Take what the host applied for edits. */
