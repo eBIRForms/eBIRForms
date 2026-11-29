@@ -94,10 +94,10 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
   const numbered = !it.row_labels || it.numbered !== false;
   const rowName = (r: number) => (numbered ? String((it.start ?? 1) + r) : it.row_labels?.rows[r] || String((it.start ?? 1) + r));
   const openRow = signal<number | null>(null);
-  // A close that forced the open row's amount box to leave waits for the write's answer; a way out asked while it waits
-  // is the close the answer judges (otherwise the first close's own target would swallow it).
-  let closeSettling = false;
-  let closeWanted: number | null | undefined;
+  // Every way out is its own close generation. A close that forced an amount box to leave waits for the write's
+  // answer, but a later way out supersedes it: the box may have been focused again and corrected meanwhile, so the
+  // latest close must force a fresh leave rather than inheriting the first close's stale judgment.
+  let closeGeneration = 0;
   // Queue brings a note in a closed row drawer into view: the row holding the cell the session names opens, here or once this
   // schedule is drawn, and only then is the note marked shown. An open drawer that holds a refused box stays (it must not close
   // over it); the note then stops the next Queue again.
@@ -178,23 +178,18 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
       const cur = openRow();
       if (cur !== null && r !== cur && keys[cur]) {
         const blocked = () => columns.some((c) => Boolean(s.refusalOf(keys[cur][c.index])));
-        if (closeSettling) {
-          closeWanted = r;
-          return;
-        }
         // #682: a cell box that still has the keys has written nothing yet, so no refusal of its text can show —
         // and a refusal it already carries may be the one the filer is fixing right now. The close forces the
         // leave first and is judged when the write's answer is back: a refusal that stands then holds the
-        // drawer open with the reason; a cleared or fixed box is the way out.
+        // drawer open with the reason; a cleared or fixed box is the way out. A close requested while an earlier
+        // one waits is a newer generation, never a note the older answer may apply later.
+        const generation = ++closeGeneration;
         s.settleClose(() => {
-          closeSettling = false;
-          const wanted = closeWanted === undefined ? r : closeWanted;
-          closeWanted = undefined;
+          if (generation !== closeGeneration) return;
           if (openRow() !== cur || blocked()) return;
-          if (wanted === null) s.touch(id);
-          openRow.set(wanted);
+          if (r === null) s.touch(id);
+          openRow.set(r);
         });
-        closeSettling = true;
         return;
       }
       if (r === null) s.touch(id);

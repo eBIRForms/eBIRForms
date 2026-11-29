@@ -45,7 +45,7 @@ import { DATE_ERROR, formatIso, formatLongDate, formatMDY, isTwoDigitDate, oneDa
 import { dateRange } from "./dateRules";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { choiceLabel, dateParts, dateRanges, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -1284,21 +1284,6 @@ export class FormSession {
 
   // ---------------------------------------------------------------- editing
 
-  /** Emptied amount boxes of a refused schedule row that has no stored visible content: the blank leave discards the row on blur. */
-  private blankRefusalDiscards = new Set<string>();
-
-  /** The row keys when k belongs to a refused schedule row that exists only as refused input; otherwise undefined. */
-  private refusedTentativeScheduleRow(k: string): string[] | undefined {
-    const s = this.st;
-    const id = this.keyIndex.get(k);
-    const it = id ? this.items.get(id) : undefined;
-    const rowKeys = it?.keys?.find((row) => row.includes(k));
-    if (!rowKeys || !rowKeys.some((key) => s.rejected[key] !== undefined)) return undefined;
-    const visibleKeys = rowKeys.filter((_key, index) => it?.cols?.[index]?.t !== "hidden");
-    const storedVisible = visibleKeys.some((key) => !emptyCell(String(s.values[key] ?? ""), this.kindOf.get(key) ?? ""));
-    return storedVisible ? undefined : rowKeys;
-  }
-
   /** Typing in box k (or "<month>#date"); a sel or chk commits at once. Text is staged and flushed VALIDATE_DELAY later. */
   edit(k: string, text: string) {
     const s = this.st;
@@ -1311,12 +1296,6 @@ export class FormSession {
     if (kind === "sel" || kind === "chk" || kind === "radio") return this.choose({ [k]: text });
     if (kind && NUMBER_KINDS.has(kind)) this.amountEdited.add(k);
     this.sValue.get(k).set(text);
-    // Clearing the visible text of a row the host never stored is not an edit to validate: the blank itself is the
-    // row's discard. The blur runs it, once this leave has finished reporting.
-    if ((kind === "money" || kind === "num") && !String(text).trim() && this.refusedTentativeScheduleRow(k)) {
-      this.blankRefusalDiscards.add(k);
-      return;
-    }
     if (s.periodParts.has(k)) return this.setPeriodPart({ [k]: text });
     let value = text;
     if (kind === "date" || this.rangeTextKeys.has(k)) {
@@ -1875,10 +1854,6 @@ export class FormSession {
     const baseKey = one ? one.date.month.k : period ? period.period.month.k : k;
     const id = this.keyIndex.get(baseKey);
     if (s.focusKey === k) s.focusKey = null;
-    if (this.blankRefusalDiscards.delete(k)) {
-      const rowKeys = this.refusedTentativeScheduleRow(k);
-      if (rowKeys) this.deleteRow(rowKeys);
-    }
     const kind = one || period ? "date" : this.kindOf.get(k);
     const v = this.sValue.get(k);
     const raw = untracked(() => v());
