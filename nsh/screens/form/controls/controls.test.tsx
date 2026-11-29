@@ -87,14 +87,14 @@ for (const size of SIZES) {
     expect(edit(app, "money")).toBe("");
     await app.type("id:fp-name", " ");
     expect(blurs(app, "money")).toBe(1);
-    expect(edit(app, "money")).toBe("1250001.5");
+    expect(edit(app, "money")).toBe("1250001.50");
     expect(app.value("id:fp-money")).toBe("1,250,001.50");
     // Whole pesos show no centavos.
     expect(app.value("id:fp-whole")).toBe("48,000");
     // A pasted amount with the peso sign and separators is the plain number, reported on the leave.
     await app.clear("id:fp-money");
     await app.paste("id:fp-money", { text: "₱ 2,500.75" });
-    expect(edit(app, "money")).toBe("1250001.5");
+    expect(edit(app, "money")).toBe("1250001.50");
     await app.type("id:fp-name", " ");
     expect(edit(app, "money")).toBe("2500.75");
   });
