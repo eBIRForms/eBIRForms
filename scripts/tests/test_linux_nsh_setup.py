@@ -267,6 +267,7 @@ bash "$WORK/nsh2404.sh" nsh run --target android
             ("EBIR_TEST_ENV=1;BIR_SFTP_DRY_RUN=1;BIR_SFTP_LIVE=1", "", default, False),
             ("EBIR_TEST_ENV=1;BIR_SFTP_DRY_RUN=0", "", default, False),
             ("BIR_SFTP_DRY_RUN=1", "", default, False),
+            ("EBIR_TEST_ENV=1;BIR_SFTP_DRY_RUN=1;BIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/run", "", "BUWIZ_ANDROID_DEV_ENV=EBIR_TEST_ENV=1;BIR_SFTP_DRY_RUN=1;BIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/run", False),
             ("EBIR_TEST_ENV=1;BIR_SFTP_DRY_RUN=1;BUWIZ_RELAY_SEND=1", "", default, False),
             ("EBIR_TEST_ENV=1;BIR_SFTP_DRY_RUN=1;BIR_DATABASE_PATH=x\nBUWIZ_SERVER_URL=https://api.buwiz.com", "",
              default, False),

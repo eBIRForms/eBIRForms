@@ -29,8 +29,8 @@ recipes that must prove sign-in and per-account behavior in the real app. It sta
 end, points both `BUWIZ_SERVER_URL` and `BUWIZ_ACCOUNT_URL` at `http://127.0.0.1:3008`, and sets `BIR_AUTH_BYPASS`
 to `0`: the gate opens only for the exact value `1`, the app's dotenv does not replace a variable that is already set,
 and PowerShell does not treat `0` as an unset variable the way it treats an empty one. The run sets both variables:
-`BIR_DEVICE_DIR` is its own absolute `~/BuwizNsh/agents/e2e-<target>-<time>-<id>/` folder, and `BIR_DATABASE_PATH`
-is `<that folder>/bir_data.db`. An app built with the seam lets `BIR_DEVICE_DIR` win and runs in rooms mode
+On a desktop target `BIR_DEVICE_DIR` is its own absolute `~/BuwizNsh/agents/e2e-<target>-<time>-<id>/` folder, and
+`BIR_DATABASE_PATH` is `<that folder>/bir_data.db`; Android uses the app-private folder described below. An app built with the seam lets `BIR_DEVICE_DIR` win and runs in rooms mode
 (`device.db`, `rooms/<id>/bir_data.db`, and the sign-in files inside that folder); an app built before it ignores the
 device variable but stays in single-room mode inside the same per-run folder, never in the machine user's real data
 folder, and is refused by the launch proof below. The saved and pending sign-in files are pinned inside the same
@@ -42,10 +42,11 @@ shared device folder, and a plain bypass-mode run touches no shared sign-in file
 node (`gate-root`) before the first recipe; `setup-root`, `home` or `sign-in` appearing first proves the run is already
 past the gate and refuses at once.
 
-`--accounts mock` on the `android` target is refused before the mock is started, anything is written, or the app is
-launched: `BIR_DEVICE_DIR` cannot reach the app process on the device, and a host path does not exist there.
-Rooms-mode Android mock sign-in needs a device-side seam and is not supported yet; the older single-room Android mock
-behavior is not part of this mode. A plain fresh Android run still removes only the emulator's guarded test database.
+On Android, `--accounts mock` uses the same device seam inside the development host's app-private data folder:
+`test-data/e2e-android-<time>-<id>/` under `files/nsh/dev.goldcoders.bir`. The runner clears the development host's
+app data before launch (`pm clear`, emulator only), writes the private `dev.env` with `BIR_DEVICE_DIR` after that
+clear, and reads the launch marker through `adb run-as` because the folder is not host-visible. A plain fresh Android
+run still removes only the emulator's guarded test database.
 A bypass-mode Android run first reads the host app's private `dev.env` and refuses one carrying stale mock settings,
 because dev.env wins over the next launch's baked settings; its refusal includes the exact adb `rm -f` command,
 quoted for PowerShell on Windows (the shell this page tells Windows users to paste into) and for a POSIX shell
@@ -158,7 +159,8 @@ adb -s <serial> reverse --remove tcp:3008
    `BIR_AUTH_BYPASS=1`, while `--accounts mock` sets it to `0`.
    - A plain run's database is new, under `~/BuwizNsh/agents/`; mock mode gives the app both its per-run rooms-mode
      device folder there and `BIR_DATABASE_PATH` inside it.
-   - On Android, the emulator's guarded test database is removed first, so the run starts at first-run setup.
+   - On Android, a plain run removes the emulator's guarded test database first. A mock run clears the development
+     host's app data instead, so it starts signed out with no rooms, then writes its private `dev.env` for the run.
    - The token is `GPUI_AGENT_TOKEN` if set, else one made for the run. It is never printed, and the run log masks it.
 3. Waits for the window's control plane (`GPUI_AGENT_ADDR`, default `127.0.0.1:17421`); the first build can take a
    long time and `--launch-timeout` is an hour by default. In mock mode the seam marker is expected by that `hello`,

@@ -35,6 +35,10 @@ pub fn keychain_disabled() -> bool {
 /// renames or deletes lands in the person's real data folder. Every build
 /// that ships answers the system's folder, as before.
 pub fn data_dir() -> std::path::PathBuf {
+    if let Some(dir) = crate::db::device_dir_override() {
+        let _ = std::fs::create_dir_all(&dir);
+        return dir;
+    }
     // The system's folder is only looked at here, never created: a test build that does not use it leaves it alone.
     #[cfg(all(any(test, feature = "test-support"), not(target_os = "android")))]
     if !in_temp_folder(&os_data_dir_path()) {
@@ -227,6 +231,9 @@ pub fn browser_url_allowed(url: &str) -> bool {
 pub fn device_dir() -> std::path::PathBuf {
     if let Some(named) = device_dir_override() {
         return named;
+    }
+    if let Some(dir) = crate::db::device_dir_override() {
+        return dir;
     }
     match crate::db::single_room_database() {
         Some(named) => named

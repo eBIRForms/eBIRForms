@@ -643,6 +643,7 @@ pub(crate) fn android_test_database_refusal(path: &Path, data_dir: &Path) -> Opt
 pub fn database_refusal_here(path: &Path) -> Option<String> {
     #[cfg(target_os = "android")]
     if crate::door::test_environment()
+        && bir_core::db::device_dir_override().is_none()
         && bir_core::config::var(DATABASE_PATH_ENV).is_ok_and(|value| !value.is_empty())
         && let Some(why) = android_test_database_refusal(path, &bir_core::platform::data_dir())
     {

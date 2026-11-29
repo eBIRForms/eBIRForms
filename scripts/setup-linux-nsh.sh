@@ -207,7 +207,7 @@ dev_env_refusal() (
       BIR_SFTP_DRY_RUN) [ "$value" = 1 ] || { echo "BIR_SFTP_DRY_RUN must be 1"; return 0; }; dry_run=1;;
       BUWIZ_SERVER_URL|BUWIZ_ACCOUNT_URL|BIR_RELAY_URL)
         [[ "$value" =~ $local_url ]] || { echo "$key is not a local address"; return 0; };;
-      BIR_AUTH_BYPASS|BUWIZ_NO_KEYCHAIN|GPUI_AGENT|GPUI_AGENT_ADDR|BUWIZ_TRUST_KEYS|BIR_DATABASE_PATH) ;;
+      BIR_AUTH_BYPASS|BUWIZ_NO_KEYCHAIN|GPUI_AGENT|GPUI_AGENT_ADDR|BUWIZ_TRUST_KEYS|BIR_DATABASE_PATH|BIR_DEVICE_DIR) ;;
       *) echo "$key is not a key a development build takes"; return 0;;
     esac
   done

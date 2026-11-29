@@ -420,6 +420,27 @@ fn booted() -> Result<Rc<HostModule>, String> {
     Ok(module)
 }
 
+/// Write the e2e runner's launch marker when the test-only device seam named this process's device folder.
+/// The write is atomic inside that folder, so the runner never reads half a proof.
+fn write_device_seam_marker() -> Result<(), String> {
+    let Some(device) = bir_core::db::device_dir_override() else {
+        return Ok(());
+    };
+    std::fs::create_dir_all(&device).map_err(|error| format!("Cannot make BIR_DEVICE_DIR: {error}"))?;
+    let marker = device.join(".ebirforms-test-device.json");
+    let temporary = device.join(format!(".ebirforms-test-device.json.tmp-{}", std::process::id()));
+    let canonical = device.canonicalize().unwrap_or_else(|_| device.clone());
+    let text = serde_json::json!({
+        "seam": 1,
+        "rooms": true,
+        "device_dir": canonical.display().to_string(),
+        "pid": std::process::id(),
+    }).to_string() + "\n";
+    std::fs::write(&temporary, text).map_err(|error| format!("Cannot write the test device marker: {error}"))?;
+    std::fs::rename(&temporary, &marker).map_err(|error| format!("Cannot install the test device marker: {error}"))?;
+    Ok(())
+}
+
 /// The old host's launch, on this engine thread (the retired gpui shell's `src/host.rs`, `run`).
 fn boot_thread() -> Result<Rc<HostModule>, String> {
     let process = process();
@@ -436,6 +457,7 @@ fn boot_thread() -> Result<Rc<HostModule>, String> {
     bir_app_api::bir_module::prepare_engine();
     ARMED.with(|_| {});
     // Pauses filing, then opens the UI only when a saved session qualifies (or the dev bypass is on).
+    write_device_seam_marker()?;
     bir_app_api::cloud_account::prepare_launch();
     if bir_app_api::account_gate::is_unlocked() {
         if process.send.worker_may_start() {

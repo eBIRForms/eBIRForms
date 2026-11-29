@@ -1736,9 +1736,6 @@ def parse_args(argv):
                          "against the loopback mock")
     if args.accounts == "mock" and args.db:
         raise SuiteError("--accounts mock runs in rooms mode in its own device folder and cannot take --db")
-    if args.target == "android" and args.accounts == "mock":
-        raise SuiteError("--accounts mock is not supported on android: BIR_DEVICE_DIR cannot reach the device's app "
-                         "and a host path does not exist there")
     return args
 
 
@@ -1813,7 +1810,8 @@ def run(args):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
         if args.accounts == "mock":
-            prepare_mock_device_dir(mock_device_dir)
+            if args.target != "android":
+                prepare_mock_device_dir(mock_device_dir)
             mock_db_folder = mock_device_dir
             mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout)
             if args.target == "android":
@@ -1826,8 +1824,9 @@ def run(args):
             else:
                 db, mock_db_folder = default_database(args.target, stamp, accounts=args.accounts)
             made_db = None if args.db or args.accounts == "mock" else db
-            db.parent.mkdir(parents=True, exist_ok=True)
-            if args.accounts == "mock":
+            if args.target != "android":
+                db.parent.mkdir(parents=True, exist_ok=True)
+            if args.accounts == "mock" and args.target != "android":
                 account_state = pin_account_state(env, db)
                 if not remove_files(account_state, log):
                     raise SuiteError("--accounts mock: stale sign-in state could not be removed")
@@ -1836,7 +1835,7 @@ def run(args):
             if args.target == "android":
                 if args.accounts != "mock":
                     assert_android_dev_env_not_mock(env, log)
-                if not args.keep_data:
+                if not args.keep_data or args.accounts == "mock":
                     dev_env = android_mock_dev_env(addr, mock_device_dir) if args.accounts == "mock" else None
                     fresh_android(env, log, dev_env=dev_env, dev_env_state=android_dev_env_state)
             proc = launch(args.target, db, env, out, log, args.just)
@@ -1845,7 +1844,10 @@ def run(args):
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
         if args.accounts == "mock":
-            wait_for_device_marker(mock_device_dir, proc, out / "app.log", log, timeout_s=10)
+            if args.target == "android":
+                wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
+            else:
+                wait_for_device_marker(mock_device_dir, proc, out / "app.log", log, timeout_s=10)
             assert_sign_in_gate(window)
         features = list(hello.get("features") or [])
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
@@ -1901,7 +1903,10 @@ def run(args):
         redact_file(out / "mock-account.log", log)
         write_report(out, header, results)
         if mock_db_folder:
-            remove_mock_scratch(mock_db_folder, log)
+            if args.target == "android":
+                remove_android_mock_scratch(env, mock_db_folder, log)
+            else:
+                remove_mock_scratch(mock_db_folder, log)
         elif made_db:
             remove_scratch(made_db, log)
         if account_state and not mock_db_folder and remove_files(account_state, log):
@@ -1975,7 +1980,7 @@ def rooms_database_problem(database_path, device):
     if not shape:
         return (f"the open database {database} is not <device_dir>/rooms/<room id>/bir_data.db; that is "
                 "single-room, not rooms mode")
-    if not database.is_file():
+    if not database.is_file() and not str(device).startswith("/data/data/"):
         return f"the rooms-mode database {database} does not exist"
     return None
 
@@ -1995,6 +2000,9 @@ def mock_layout_problem(info, folder, default_dir=None, need_database=False):
         missing.append("database_path")
     if missing:
         return "the info answer is missing " + ", ".join(missing)
+    device_dir = android_device_path(device_dir)
+    database_path = android_device_path(database_path) if isinstance(database_path, str) else database_path
+    folder = android_device_path(folder)
     try:
         folder = mock_layout_path(folder)
         device = mock_layout_path(device_dir)
@@ -2260,9 +2268,86 @@ def default_database(target, stamp, accounts="bypass", home=None, unique=None):
     agents = home / "BuwizNsh" / "agents"
     if accounts == "mock":
         unique = unique or secrets.token_hex(4)
+        if target == "android":
+            folder = platform_default_data_dir(target) / "test-data" / f"e2e-{target}-{stamp}-{unique}"
+            return folder / "bir_data.db", folder
         folder = agents / f"e2e-{target}-{stamp}-{unique}"
         return folder / "bir_data.db", folder
     return agents / f"e2e-{target}-{stamp}.db", None
+
+
+def android_shell(env, *args, timeout=30):
+    """Run an adb shell command on this run's emulator."""
+    adb = android_adb(env)
+    if not adb:
+        raise SuiteError("no adb: set ANDROID_HOME")
+    serial = env.get("ANDROID_SERIAL") or android_serial(adb)
+    if not serial:
+        raise SuiteError("no Android emulator is online (adb devices)")
+    return subprocess.run([adb, "-s", serial, "shell", *map(str, args)], capture_output=True, text=True,
+                          timeout=timeout)
+
+
+def android_device_path(path):
+    """Android's two spellings of the app-private root canonicalise to the same folder for proof comparisons."""
+    text = str(path)
+    prefix = "/data/user/0/"
+    return "/data/data/" + text[len(prefix):] if text.startswith(prefix) else text
+
+
+def android_device_marker_problem(data, folder):
+    problem = device_marker_problem(data, folder)
+    if problem and isinstance(data, dict) and isinstance(data.get("device_dir"), str):
+        fixed = dict(data)
+        fixed["device_dir"] = android_device_path(fixed["device_dir"])
+        wanted = android_device_path(mock_layout_path(folder))
+        original = device_marker_problem(fixed, wanted)
+        if not original:
+            return None
+    return problem
+
+
+def wait_for_android_device_marker(env, folder, proc, log_path, log, timeout_s=10, poll_s=0.25, sleep=time.sleep,
+                                   now=time.monotonic):
+    """The Android form of the launch-marker proof, read through run-as because the folder is app-private."""
+    marker = Path(folder) / DEVICE_MARKER_NAME
+    deadline = now() + timeout_s
+    last_error = None
+    while True:
+        done = android_shell(env, "run-as", ANDROID_HOST, "cat", marker)
+        if done.returncode == 0 and done.stdout.strip():
+            try:
+                data = json.loads(done.stdout)
+            except ValueError as error:
+                last_error = error
+            else:
+                problem = android_device_marker_problem(data, folder)
+                if problem:
+                    raise SuiteError(problem)
+                log.line("device-marker", marker, "rooms-mode Android device marker proved", 0)
+                return
+        if proc is not None and proc.poll() is not None:
+            raise SuiteError(f"the launcher exited before the device marker proof: {launcher_output_error(log_path)}")
+        if now() >= deadline:
+            detail = f" ({last_error})" if last_error else ""
+            raise SuiteError(NO_DEVICE_SEAM_REFUSAL + detail)
+        sleep(poll_s)
+
+
+def remove_android_mock_scratch(env, folder, log):
+    """Remove the per-run rooms folder inside the Android host app's private data."""
+    t0 = time.monotonic()
+    text = str(folder)
+    root = str(platform_default_data_dir("android") / "test-data") + "/"
+    if not text.startswith(root) or text in (root, root.rstrip("/")) or ".." in Path(text).parts:
+        log.line("clean", folder, "refused: not a per-run Android test-data folder", 0)
+        return False
+    done = android_shell(env, "run-as", ANDROID_HOST, "rm", "-rf", text)
+    ok = done.returncode == 0
+    log.line("clean", folder, "mock Android device store removed" if ok else
+             f"not removed: {(done.stderr or done.stdout).strip() or 'no error text'}",
+             (time.monotonic() - t0) * 1000)
+    return ok
 
 
 def remove_mock_scratch(folder, log):
@@ -2474,15 +2559,20 @@ def fresh_android(env, log, dev_env=None, dev_env_state=None):
     if not serial:
         raise SuiteError("no Android emulator is online (adb devices)")
     t0 = time.monotonic()
-    paths = [ANDROID_TEST_DB, ANDROID_TEST_DB + "-wal", ANDROID_TEST_DB + "-shm"]
     if dev_env is not None:
-        paths += [ANDROID_TEST_ACCOUNT, ANDROID_TEST_PENDING]
+        cleared = subprocess.run([adb, "-s", serial, "shell", "pm", "clear", ANDROID_HOST],
+                                 capture_output=True, text=True)
+        log.line("fresh", f"{serial}:pm clear {ANDROID_HOST}", "cleared" if cleared.returncode == 0 else
+                 f"not cleared ({cleared.stderr.strip() or cleared.stdout.strip() or 'host not installed yet'})",
+                 (time.monotonic() - t0) * 1000)
+        if cleared.returncode == 0:
+            write_android_dev_env(adb, serial, dev_env, log, state=dev_env_state)
+            return
+    paths = [ANDROID_TEST_DB, ANDROID_TEST_DB + "-wal", ANDROID_TEST_DB + "-shm"]
     done = subprocess.run([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "rm", "-f"] + paths,
                           capture_output=True, text=True)
     log.line("fresh", f"{serial}:{ANDROID_TEST_DB}", "removed" if done.returncode == 0 else
              f"not removed ({done.stderr.strip() or 'host not installed yet'})", (time.monotonic() - t0) * 1000)
-    if dev_env is not None:
-        write_android_dev_env(adb, serial, dev_env, log, state=dev_env_state)
 
 
 def git_head():

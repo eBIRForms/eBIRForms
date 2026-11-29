@@ -27,10 +27,13 @@ const ALLOWED: &[&str] = &[
     // engine's data folder; the guard accepts only a path inside its `test-data` folder in a test run
     // (`guards::android_test_database_refusal`), never the app's own database.
     "BIR_DATABASE_PATH",
+    // A test run's rooms-mode device folder. A relative value is taken under the app-private data folder, so the
+    // runner can choose a fresh sub-folder without knowing Android's `/data/user/<user>` root.
+    "BIR_DEVICE_DIR",
 ];
 
-/// The dev list's key whose relative value is taken under the engine's data folder.
-const DATABASE_PATH: &str = "BIR_DATABASE_PATH";
+/// The dev list's path keys whose relative values are taken under the engine's data folder.
+const RELATIVE_PATH_KEYS: &[&str] = &["BIR_DATABASE_PATH", "BIR_DEVICE_DIR"];
 
 pub(crate) const ENABLED: bool = enabled(cfg!(debug_assertions), option_env!("BUWIZ_ANDROID_DEV"));
 
@@ -73,12 +76,12 @@ pub(crate) fn load(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// `BIR_DATABASE_PATH` given relative (`test-data/bir_data.db`, the same in every install) is taken under `data_dir`.
+/// A relative device or database path is taken under `data_dir` (the app-private folder Android gives the engine).
 fn under_data_dir(values: Vec<(String, String)>, data_dir: &Path) -> Vec<(String, String)> {
     values
         .into_iter()
         .map(|(key, value)| {
-            if key == DATABASE_PATH && !value.is_empty() && Path::new(&value).is_relative() {
+            if RELATIVE_PATH_KEYS.contains(&key.as_str()) && !value.is_empty() && Path::new(&value).is_relative() {
                 let joined = data_dir.join(&value).to_string_lossy().into_owned();
                 (key, joined)
             } else {
@@ -178,6 +181,9 @@ mod tests {
         let absolute = under_data_dir(vec![("BIR_DATABASE_PATH".into(), absolute_path.clone())], dir);
         assert_eq!(absolute[0].1, absolute_path);
         assert!(parse("BIR_DATABASE_PATH=test-data/bir_data.db").is_ok());
+        let device = under_data_dir(vec![("BIR_DEVICE_DIR".into(), "test-data/run-1".into())], dir);
+        assert_eq!(device[0].1, dir.join("test-data/run-1").to_string_lossy());
+        assert!(parse("BIR_DEVICE_DIR=test-data/run-1").is_ok());
     }
 
     #[test]

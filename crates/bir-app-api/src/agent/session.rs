@@ -217,6 +217,9 @@ impl Session {
             "app": APP,
             "mode": "desktop",
             "database": database_kind(),
+            "database_path": bir_core::db::app_database_path().display().to_string(),
+            "device_dir": bir_core::platform::device_dir().display().to_string(),
+            "rooms_mode": bir_core::db::single_room_database().is_none(),
             "profiles": profiles,
         })))
     }

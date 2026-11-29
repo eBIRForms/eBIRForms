@@ -672,6 +672,18 @@ pub(crate) fn single_room_allowed_in(debug_build: bool, test_environment: bool) 
     debug_build || test_environment
 }
 
+/// The per-run device folder a debug or test run names with `BIR_DEVICE_DIR`.
+/// Outside those builds the setting is ignored, like `BIR_DATABASE_PATH`.
+pub fn device_dir_override() -> Option<PathBuf> {
+    if !single_room_allowed() {
+        return None;
+    }
+    match crate::config::var("BIR_DEVICE_DIR") {
+        Ok(path) if !path.is_empty() && Path::new(&path).is_absolute() => Some(PathBuf::from(path)),
+        _ => None,
+    }
+}
+
 /// The database a caller named explicitly: [`set_database_path_override`]
 /// on this thread, else `BIR_DATABASE_PATH` (the configuration store first,
 /// then the launch environment). Read in every build; obeyed only where
@@ -696,6 +708,9 @@ pub fn ignored_database_path() -> Option<PathBuf> {
 /// outside a test environment the name is ignored, with one warning line, so
 /// every account gets its own room.
 pub fn single_room_database() -> Option<PathBuf> {
+    if device_dir_override().is_some() {
+        return None;
+    }
     let named = named_database()?;
     if single_room_allowed() {
         return Some(named);
@@ -2396,6 +2411,44 @@ mod tests {
         temp_env::with_var("BIR_DATABASE_PATH", Some(""), || {
             assert_eq!(app_database_path(), default_database_path());
         });
+    }
+
+    #[test]
+    fn bir_device_dir_roots_the_rooms_layout_and_turns_single_room_mode_off() {
+        let folder = tempfile::tempdir().unwrap();
+        let device = folder.path().join("device");
+        let database = device.join("bir_data.db");
+        temp_env::with_vars(
+            [
+                ("EBIR_TEST_ENV", Some("1")),
+                ("BIR_DEVICE_DIR", Some(device.to_str().unwrap())),
+                ("BIR_DATABASE_PATH", Some(database.to_str().unwrap())),
+            ],
+            || {
+                capture_database_path_override().run(|| {
+                    assert_eq!(device_dir_override(), Some(device.clone()));
+                    assert_eq!(single_room_database(), None);
+                    assert_eq!(crate::platform::device_dir(), device);
+                });
+            },
+        );
+    }
+
+    #[test]
+    fn a_relative_or_missing_device_dir_is_not_the_seam() {
+        temp_env::with_vars(
+            [
+                ("EBIR_TEST_ENV", Some("1")),
+                ("BIR_DEVICE_DIR", Some("relative-device")),
+            ],
+            || {
+                assert_eq!(device_dir_override(), None);
+                assert_ne!(
+                    crate::platform::device_dir(),
+                    PathBuf::from("relative-device")
+                );
+            },
+        );
     }
 
     #[test]

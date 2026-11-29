@@ -364,12 +364,9 @@ class AccountsMockTests(unittest.TestCase):
             E2E.parse_args(["macos", "smoke", "--accounts", "mock", "--no-launch"])
         self.assertIn("--no-launch", str(raised.exception))
 
-    def test_accounts_mock_on_android_is_refused_before_launch_or_write(self):
-        with self.assertRaises(E2E.SuiteError) as raised:
-            E2E.parse_args(["android", "smoke", "--accounts", "mock"])
-        self.assertIn("not supported", str(raised.exception))
-        self.assertIn("cannot reach the device's app", str(raised.exception))
-        self.assertIn("host path does not exist", str(raised.exception))
+    def test_accounts_mock_on_android_is_accepted(self):
+        args = E2E.parse_args(["android", "smoke", "--accounts", "mock"])
+        self.assertEqual((args.target, args.accounts), ("android", "mock"))
 
     def test_the_mock_launch_environment_has_no_bypass_and_points_at_the_mock(self):
         env = E2E.launch_env({"PATH": "/bin", "BIR_AUTH_BYPASS": "0", "BIR_SFTP_LIVE": "1",
@@ -690,7 +687,7 @@ class AccountsMockTests(unittest.TestCase):
         self.assertNotIn(E2E.ANDROID_TEST_ACCOUNT, calls[0])
         self.assertNotIn(E2E.ANDROID_TEST_PENDING, calls[0])
 
-    def test_android_mock_first_run_removes_the_saved_and_pending_sign_in(self):
+    def test_android_mock_first_run_clears_the_app_data(self):
         calls = []
 
         def run(command, **kwargs):
@@ -702,10 +699,7 @@ class AccountsMockTests(unittest.TestCase):
                 mock.patch.object(E2E, "write_android_dev_env"), \
                 mock.patch.object(E2E.subprocess, "run", side_effect=run):
             E2E.fresh_android({}, mock.Mock(), dev_env="PINNED\n")
-        self.assertEqual(calls[0][:5], ["adb", "-s", "emulator-5554", "shell", "run-as"])
-        self.assertIn(E2E.ANDROID_TEST_DB, calls[0])
-        self.assertIn(E2E.ANDROID_TEST_ACCOUNT, calls[0])
-        self.assertIn(E2E.ANDROID_TEST_PENDING, calls[0])
+        self.assertEqual(calls[0], ["adb", "-s", "emulator-5554", "shell", "pm", "clear", E2E.ANDROID_HOST])
 
     def test_the_android_mock_dev_env_is_pinned_and_closes_the_bypass(self):
         text = E2E.android_mock_dev_env("127.0.0.1:17421", "/device/e2e-run")
@@ -1033,18 +1027,12 @@ class AccountsMockTests(unittest.TestCase):
             self.assertIn("the app started past the sign-in gate", str(raised.exception))
             self.assertEqual(entries, [])
 
-    def test_an_android_mock_is_refused_before_any_dev_env_write_or_launch(self):
-        with tempfile.TemporaryDirectory() as folder:
-            write(folder, "x.wants", "click x\n")
-            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "x", "file": "x.wants"}]}))
-            with mock.patch.object(E2E, "fresh_android") as fresh, \
-                    mock.patch.object(E2E, "launch") as launch, \
-                    mock.patch.object(E2E, "start_mock_account") as start_mock:
-                with self.assertRaises(E2E.SuiteError):
-                    E2E.parse_args(["android", str(suite), "--accounts", "mock", "--out", str(Path(folder) / "out")])
-            fresh.assert_not_called()
-            launch.assert_not_called()
-            start_mock.assert_not_called()
+    def test_an_android_mock_uses_an_app_private_per_run_device_folder(self):
+        db, folder = E2E.default_database("android", "20261129-010203", accounts="mock", unique="u")
+        root = E2E.platform_default_data_dir("android") / "test-data" / "e2e-android-20261129-010203-u"
+        self.assertEqual(folder, root)
+        self.assertEqual(db, root / "bir_data.db")
+        self.assertTrue(str(folder).startswith("/data/data/com.longbridge.nsh.host/"))
 
     def run_fake_mock_suite(self, folder, recipes, events, database="test", info_override=None):
         folder = Path(folder)
