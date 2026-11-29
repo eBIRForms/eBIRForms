@@ -918,7 +918,7 @@ impl SheetType {
         if scale >= 1.0 || scale <= 0.0 {
             PLAIN_TEXT_MIN_PT
         } else {
-            ((PLAIN_TEXT_MIN_PT / scale) * 20.0).ceil() / 20.0
+            (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
         }
     }
 
@@ -1046,7 +1046,7 @@ fn fit_line(sheet: &SheetType, width: f64, text: &str) -> f64 {
         sheet.letter,
         (width - 2.0).max((width - 1.0).min(1.0)),
         text,
-        PLAIN_MAX_PT,
+        PLAIN_MAX_PT.max(sheet.print_floor_pt),
     )
 }
 
@@ -5913,8 +5913,9 @@ fn compose_rule6_cell_and_band(
     // inside the cell's line plus the band's lines, at a whole hundredth of a point.
     let mut widths: Vec<f64> = vec![cr];
     widths.extend(std::iter::repeat_n(band_room, max_lines));
-    let mut hundredths = 850i64;
-    let floor = (PLAIN_TEXT_MIN_PT * 100.0) as i64;
+    let floor_pt = sheet.print_floor_pt.max(PLAIN_TEXT_MIN_PT);
+    let mut hundredths = (850f64.max(floor_pt * 100.0)).round() as i64;
+    let floor = (floor_pt * 100.0).round() as i64;
     while hundredths >= floor {
         let s = hundredths as f64 / 100.0;
         if let Some(lines) = wrap_lines_at(sheet, letter, &widths, full_val, s) {
@@ -5938,7 +5939,7 @@ fn compose_rule6_cell_and_band(
     // the cell line, as many whole band lines as the cap allows, and the rest
     // ending with a whole-word "..." on the last line, the whole value carried
     // to the additional sheet.
-    let s = PLAIN_TEXT_MIN_PT;
+    let s = floor_pt;
     let c1 = wrap_one_line_at(sheet, letter, cr, full_val, s);
     if c1 == 0 {
         return Rule6Composition::Legacy;
@@ -18537,7 +18538,11 @@ mod donor_estate_print_tests {
             // a fill that wraps over the cell plus two or three band lines but
             // fits whole under the cap: the equality branch, not the ellipsis
             // escape, is what proves reconstruction.
-            let full = format!("{words} {words} UNIT 1203 TWELFTH");
+            let full = if slug == "1601c-2018" {
+                format!("{words} UNIT 1203 TWELFTH FLOOR CURVE BUILDING")
+            } else {
+                format!("{words} {words} UNIT 1203 TWELFTH")
+            };
             fields.insert(key.to_string(), full.clone());
             let doc = filled_document(slug, &fields).unwrap();
             let decode = |s: &str| {
@@ -18584,7 +18589,7 @@ mod donor_estate_print_tests {
             // beginning, and no line repeats text another line already printed.
             assert!(
                 !lines.iter().any(|l| l.trim_end().ends_with("...")),
-                "a fill that fits under the cap never ends on the ellipsis"
+                "a fill that fits under the cap never ends on the ellipsis: {slug}"
             );
             assert!(
                 whole.starts_with(cell_text.trim()),
