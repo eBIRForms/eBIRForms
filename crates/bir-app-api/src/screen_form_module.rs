@@ -10691,6 +10691,39 @@ mod tests {
     }
 
     #[test]
+    fn form_2551q_empty_item15_validates_as_zero() {
+        setup();
+        let opened = open("2551Q", 3);
+        let filled = fill(
+            "2551Q",
+            &opened["draft"],
+            json!({"frm2551Qv2018:txt15": ""}),
+        );
+        assert_eq!(filled["rejected"], json!({}), "{filled}");
+        assert_eq!(
+            filled["draft"]["creditable_tax_withheld"].as_f64(),
+            Some(0.0)
+        );
+        assert_eq!(amount(&filled["values"], "frm2551Qv2018:txt15"), 0.0);
+
+        let validated = call_async(
+            "screen_form_validate",
+            vec!["2551Q".into(), json(filled["draft"].clone())],
+        )
+        .unwrap();
+        assert!(
+            validated["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|error| error["field"] != "creditable_withheld"),
+            "{validated}"
+        );
+        let map = agent::field_map(AgentFormKind::Form2551Q, &filled["draft"]).unwrap();
+        assert_eq!(map["frm2551Qv2018:txt15"], "0.00");
+    }
+
+    #[test]
     fn form_2551q_entry_check_and_queue_agree_on_amount_limits() {
         setup();
         let opened = open("2551Q", 3);

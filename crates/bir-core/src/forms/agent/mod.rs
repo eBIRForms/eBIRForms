@@ -2098,6 +2098,13 @@ fn write_bound_box_here(
         Binding::Amount { path, nullable } => {
             let leaf = if text.trim().is_empty() && *nullable {
                 Value::Null
+            } else if kind == AgentFormKind::Form2551Q
+                && key == "frm2551Qv2018:txt15"
+                && text.trim().is_empty()
+            {
+                // Official 2551Q starts Item 15 at 0.00 and its blur handler
+                // rounds the box as a number; empty therefore writes zero.
+                Value::from(0.0)
             } else {
                 Value::from(parse_amount(&text).ok_or_else(|| {
                     format!("`{key}` must be an amount such as 1234.50 (got `{text}`)")
@@ -2857,6 +2864,53 @@ mod tests {
                     "{key}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn empty_2551q_item15_writes_zero_for_the_page_and_assistant() {
+        let kind = AgentFormKind::Form2551Q;
+        let profile: crate::profile::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "id": null,
+            "full_name": "Example Store",
+            "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+            "rdo_code": "040",
+            "line_of_business": "Retail",
+            "registered_address": "1 Example Street",
+            "zip_code": "1600",
+            "phone": "0280000000",
+            "email": "store@example.test",
+            "default_form_type": "2551Qv2018"
+        }))
+        .unwrap();
+        for assistant in [false, true] {
+            let mut draft = serde_json::to_value(
+                crate::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 3),
+            )
+            .unwrap();
+            let write = if assistant {
+                fill(
+                    kind,
+                    &mut draft,
+                    "frm2551Qv2018:txt15",
+                    &Value::from(""),
+                    None,
+                )
+            } else {
+                fill_as_user(kind, &mut draft, "frm2551Qv2018:txt15", &Value::from(""))
+            };
+            write.unwrap_or_else(|error| panic!("assistant={assistant}: {error}"));
+            assert_eq!(draft["creditable_tax_withheld"], json!(0.0));
+            let typed: crate::forms::form_2551q::Form2551QDraft =
+                serde_json::from_value(draft).unwrap();
+            assert!(
+                typed
+                    .validate()
+                    .iter()
+                    .all(|(field, _)| field != "creditable_withheld"),
+                "assistant={assistant}: {:?}",
+                typed.validate()
+            );
         }
     }
 

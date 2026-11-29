@@ -1773,13 +1773,10 @@ impl Form2551QDraft {
                 ));
             }
         }
+        // Official validateForm never checks Item 15; computeItem18 reads its
+        // box as a number, so an empty box is zero rather than a refusal.
         let creditable = entries.creditable_withheld.trim();
-        if creditable.is_empty() {
-            errors.push((
-                "creditable_withheld".to_string(),
-                "Creditable percentage tax withheld is required".to_string(),
-            ));
-        } else if creditable.parse::<f64>().is_err() {
+        if !creditable.is_empty() && creditable.parse::<f64>().is_err() {
             errors.push((
                 "creditable_withheld".to_string(),
                 "Creditable percentage tax withheld must be a valid number".to_string(),
@@ -3503,6 +3500,33 @@ mod tests {
                 .all(|(field, _)| !field.starts_with("schedule_1_row_")),
             "an all-NIL Schedule 1 must validate under the 8% election: {errors:?}"
         );
+    }
+
+    #[test]
+    fn empty_item15_reads_as_zero_and_is_not_refused() {
+        let draft = make_draft(100_000.0, 0.0, 2026, 1);
+        let entries = Form2551QEntries {
+            creditable_withheld: String::new(),
+            ..Form2551QEntries::from_draft(&draft)
+        };
+        let errors = draft.entry_errors(&entries, &[]);
+        assert!(
+            !errors
+                .iter()
+                .any(|(field, _)| field == "creditable_withheld"),
+            "an empty Item 15 is zero, not a refusal: {errors:?}"
+        );
+        assert_eq!(
+            draft.to_bir_field_map()["frm2551Qv2018:txt15"],
+            "0.00",
+            "the upload writes the zero the official save writes"
+        );
+
+        let mut queued = draft.clone();
+        queued
+            .transition_to_queued()
+            .expect("an empty Item 15 queues as zero");
+        assert!(matches!(queued.status, FilingStatus::Queued));
     }
 
     #[test]
