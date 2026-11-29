@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 110,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/001-first-run.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/001-first-run.png",
         "ok": true
       }
     },
@@ -25,18 +25,18 @@
       "ok": true,
       "elapsed_ms": 180,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/003-taxpayer-form.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/003-taxpayer-form.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/001-first-run.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/001-first-run.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/003-taxpayer-form.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261128-165050/01-machine-proof/003-taxpayer-form.png",
       "ok": true
     }
   ],

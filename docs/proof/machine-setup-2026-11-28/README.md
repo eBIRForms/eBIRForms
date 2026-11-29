@@ -1,6 +1,6 @@
 # Build-machine setup proof, 2026-11-28
 
-Machine: `ip-172-16-5-2.us-west-2.compute.internal`, macOS 26.6.2 (25G83), Xcode 26.6 (17F113).
+Machine: macOS build host, macOS 26.6.2 (25G83), Xcode 26.6 (17F113).
 
 The app checkout was `main` commit `608d51bfe19336607e4469a70df2a3c7b1f07436` when every binary used here was built. The sibling NSH checkout and the installed `nsh` CLI were both pinned at `8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf`; `nsh --version` printed `nsh 0.6.1 (8c78cfd)`. gpui-agent was the pinned prebuilt `gpui-agent-cli 0.5.0`.
 

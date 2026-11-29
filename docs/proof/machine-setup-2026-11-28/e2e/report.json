@@ -2,7 +2,7 @@
  "suite": "machine-proof",
  "target": "macos",
  "started": "20261128-165050",
- "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261128-165050",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261128-165050",
  "cli_version": "0.5.0",
  "app_commit": "608d51bf",
  "platform": "desktop",
