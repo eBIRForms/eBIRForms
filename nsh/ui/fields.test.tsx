@@ -86,10 +86,10 @@ for (const size of SIZES) {
     // Leaving the box: another field takes the keys and the amount writes once.
     await app.type("id:kit-name", " ");
     expect(app.value("id:kit-money")).toBe("1,250,000.50");
-    expect(readout(app, "Value:")).toBe("Value: 1250000.5");
+    expect(readout(app, "Value:")).toBe("Value: 1250000.50");
     await app.clear("id:kit-money");
     await app.paste("id:kit-money", { text: "₱ 2,500.75" });
-    expect(readout(app, "Value:")).toBe("Value: 1250000.5");
+    expect(readout(app, "Value:")).toBe("Value: 1250000.50");
     await app.type("id:kit-name", " ");
     expect(readout(app, "Value:")).toBe("Value: 2500.75");
   });
@@ -200,13 +200,13 @@ for (const size of SIZES) {
     expect(app.value("id:m-free")).toBe("-5");
     expect(readout(app, "Free:")).toBe("Free: empty");
     await app.type("id:m-other", " ");
-    expect(readout(app, "Free:")).toBe("Free: -5");
+    expect(readout(app, "Free:")).toBe("Free: -5.00");
     await app.clear("id:m-free");
     await app.paste("id:m-free", { text: "(1,234.00)" });
     expect(app.value("id:m-free")).toBe("(1,234.00)");
-    expect(readout(app, "Free:")).toBe("Free: -5");
+    expect(readout(app, "Free:")).toBe("Free: -5.00");
     await app.type("id:m-other", " ");
-    expect(readout(app, "Free:")).toBe("Free: -1234");
+    expect(readout(app, "Free:")).toBe("Free: -1234.00");
   });
 
   test(`${size.name}: pasted text is strict: valid grouped amounts report, ambiguous text stays visible invalid and unreported`, async () => {
@@ -215,11 +215,11 @@ for (const size of SIZES) {
     expect(app.value("id:m-amount")).toBe("1,234,567");
     expect(readout(app, "Amount:")).toBe("Amount: empty");
     await app.type("id:m-other", " ");
-    expect(readout(app, "Amount:")).toBe("Amount: 1234567");
+    expect(readout(app, "Amount:")).toBe("Amount: 1234567.00");
     await app.clear("id:m-amount");
     await app.paste("id:m-amount", { text: "1,234.56" });
     expect(app.value("id:m-amount")).toBe("1,234.56");
-    expect(readout(app, "Amount:")).toBe("Amount: 1234567");
+    expect(readout(app, "Amount:")).toBe("Amount: 1234567.00");
     await app.type("id:m-other", " ");
     expect(readout(app, "Amount:")).toBe("Amount: 1234.56");
     for (const bad of ["1.234.567", "1.234,56", "1.2.3"]) {
@@ -252,7 +252,7 @@ for (const size of SIZES) {
     expect(app.value("id:m-amount")).toBe("123456789012345678");
     expect(readout(app, "Amount:")).toBe("Amount: empty");
     await app.type("id:m-other", " ");
-    expect(readout(app, "Amount:")).toBe("Amount: 123456789012345678");
+    expect(readout(app, "Amount:")).toBe("Amount: 123456789012345678.00");
     expect(app.value("id:m-amount")).toBe("123,456,789,012,345,678.00");
     expect(app.value("id:m-odd")).toBe("1e21"); // was "121"
     expect(readout(app, "Odd:")).toBe("Odd: 1e21");
@@ -303,7 +303,10 @@ for (const size of SIZES) {
       expect(readout(app, "Caret writes:")).toBe(caretWrites);
       await app.type("id:m-other", " ");
       expect(app.value("id:m-amount")).toBe(formatGroupedExpectation(digits));
-      expect(readout(app, "Amount:")).toBe(`Amount: ${digits}`);
+      expect(readout(app, "Amount:")).toBe(`Amount: ${digits}.00`);
+      // The next length starts from the same blank committed state: clearing is local until this leave.
+      await app.clear("id:m-amount");
+      await app.type("id:m-other", " ");
     }
     for (const amount of ["12345678.90", "1234567890.12", "123456789012.34", "99999.99", "1000000.005", "99999999.99", "15000.50"]) {
       await app.clear("id:m-amount");
@@ -343,12 +346,12 @@ for (const size of SIZES) {
     const app = await open("./masked.fixture.tsx", size.options);
     await app.type("id:m-amount", "1250000.5");
     await app.type("id:m-other", " ");
-    expect(readout(app, "Amount:")).toBe("Amount: 1250000.5");
+    expect(readout(app, "Amount:")).toBe("Amount: 1250000.50");
     const reports = readout(app, "Reports:");
     await app.type("id:m-amount", "0");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-amount")).toBe("1,250,000.50");
-    expect(readout(app, "Amount:")).toBe("Amount: 1250000.5");
+    expect(readout(app, "Amount:")).toBe("Amount: 1250000.50");
     expect(readout(app, "Reports:")).toBe(reports);
   });
 
@@ -372,7 +375,7 @@ for (const size of SIZES) {
     expect(readout(app, "Host:")).toBe("Host: 0.00");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-host")).toBe("15,000.50");
-    expect(readout(app, "Host:")).toBe("Host: 15000.5");
+    expect(readout(app, "Host:")).toBe("Host: 15000.50");
   });
 
   test(`${size.name}: a plain paste, a third decimal and a refused key send no focused write`, async () => {
@@ -471,7 +474,7 @@ for (const size of SIZES) {
     expect(app.value("id:m-two")).toBe("1,500");
     expect(readout(app, "Two:")).toBe("Two: 2000");
     await app.type("id:m-other", " ");
-    expect(readout(app, "Two:")).toBe("Two: 1500");
+    expect(readout(app, "Two:")).toBe("Two: 1500.00");
   });
 
   test(`${size.name}: leaving unreadable text keeps the fallback amount and says what was typed`, async () => {
@@ -640,7 +643,7 @@ for (const size of SIZES) {
     await app.type("id:m-refill", "750");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-refill")).toBe("750.00");
-    expect(readout(app, "Refill:")).toBe("Refill: 750");
+    expect(readout(app, "Refill:")).toBe("Refill: 750.00");
   });
 
   test(`${size.name}: M2-2: an outside value before the emptying does not win`, async () => {
@@ -659,7 +662,7 @@ for (const size of SIZES) {
     await app.type("id:m-amount", "12");
     expect(readout(app, "Amount:")).toBe("Amount: empty");
     await app.type("id:m-other", " ");
-    expect(readout(app, "Amount:")).toBe("Amount: 12");
+    expect(readout(app, "Amount:")).toBe("Amount: 12.00");
   });
 }
 
@@ -670,7 +673,7 @@ for (const size of SIZES) {
     for (const [typed, shown, saved] of [
       ["1500,50", "1,500.50", "1500.50"],
       ["1500,5", "1,500.50", "1500.50"],
-      ["1,500", "1,500.00", "1500"],
+      ["1,500", "1,500.00", "1500.00"],
       ["1,50", "1.50", "1.50"],
     ] as const) {
       const beforeKeys = readout(app, "Amount:");
@@ -719,7 +722,7 @@ for (const size of SIZES) {
     expect(readout(app, "Amount:")).toBe("Amount: empty");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-amount")).toBe("1,234.00");
-    expect(readout(app, "Amount:")).toBe("Amount: 1234");
+    expect(readout(app, "Amount:")).toBe("Amount: 1234.00");
   });
 
   test(`${size.name}: group 5 commas: negative and peso-prefixed decimal commas read on leaving`, async () => {
@@ -808,7 +811,7 @@ for (const size of SIZES) {
     expect(app.value("id:m-grouped")).toBe("1,23");
     await app.type("id:m-other", " ");
     expect(app.value("id:m-grouped")).toBe("123.00");
-    expect(readout(app, "Grouped:")).toBe("Grouped: 123");
+    expect(readout(app, "Grouped:")).toBe("Grouped: 123.00");
   });
 
   test(`${size.name}: group 5 commas: End and Backspace in a whole-peso amount read 1,234`, async () => {
