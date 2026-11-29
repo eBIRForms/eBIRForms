@@ -12,22 +12,34 @@ use ctor::ctor;
 #[cfg(target_os = "ios")]
 use log::Metadata;
 use log::{Level, Log, Record};
+use tracing_log::AsLog;
 
 #[cfg(target_os = "ios")]
 struct MaskingLogger;
 
 #[cfg(target_os = "ios")]
 fn development() -> bool {
-    std::env::var_os("NSH_DEVELOPMENT").is_some()
+    static DEVELOPMENT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DEVELOPMENT.get_or_init(|| std::env::var_os("NSH_DEVELOPMENT").is_some())
 }
 
 /// Forward one facade record after the app's masking. Tracing sees every
-/// record so its own filter (including `RUST_LOG`) decides what reaches the
-/// daily file. The unified log keeps the kit's own cap at info: the kit's
-/// installers set the facade's maximum to info, so debug and trace records
-/// never reached it before this logger.
+/// record its current maximum accepts, so its own filter (including
+/// `RUST_LOG`) decides what reaches the daily file. The unified log keeps the
+/// kit's cap at info through the check below: this constructor owns the facade
+/// first, so the kit's install returns before it can set that maximum itself.
 fn forward_masked(record: &Record<'_>, inner: &dyn Log) {
-    let message = bir_core::logging::redact_secrets(&record.args().to_string());
+    if record.level() > Level::Info
+        && record.level() > tracing_core::LevelFilter::current().as_log()
+    {
+        return;
+    }
+    let text = record.args().to_string();
+    let message = if record.target() == "js" || record.level() <= Level::Warn {
+        bir_core::logging::redact_external_text_for_log(&text)
+    } else {
+        bir_core::logging::redact_secrets(&text)
+    };
     let args = format_args!("{message}");
     let redacted = Record::builder()
         .level(record.level())
@@ -90,7 +102,7 @@ fn install_masking_logger() {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
 
     use log::{Level, Log, Metadata, Record};
 
@@ -116,13 +128,17 @@ mod tests {
     }
 
     fn forwarded(level: Level, message: &str) -> Vec<String> {
+        forwarded_as(level, "nsh_engine", message)
+    }
+
+    fn forwarded_as(level: Level, target: &str, message: &str) -> Vec<String> {
         let capture = Capture {
             lines: Mutex::new(Vec::new()),
         };
         let args = format_args!("{message}");
         let record = Record::builder()
             .level(level)
-            .target("nsh_engine")
+            .target(target)
             .args(args)
             .build();
         forward_masked(&record, &capture);
@@ -140,6 +156,57 @@ mod tests {
         assert!(lines[0].contains("***-***-789-000"), "{lines:?}");
         assert!(lines[0].contains("POSITIVE-CONTROL"), "{lines:?}");
         assert!(!lines[0].contains("123-456-789-000"), "{lines:?}");
+    }
+
+    #[test]
+    fn js_and_kit_errors_use_the_stricter_external_mask() {
+        let js = forwarded_as(Level::Info, "js", "console 1234567890000");
+        assert!(js[0].contains("***-***-789-0000"), "{js:?}");
+        assert!(!js[0].contains("1234567890000"), "{js:?}");
+
+        let error = forwarded(Level::Error, "kit 1234567890000");
+        assert!(error[0].contains("***-***-789-0000"), "{error:?}");
+        assert!(!error[0].contains("1234567890000"), "{error:?}");
+    }
+
+    #[derive(Clone, Default)]
+    struct SharedCapture(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for SharedCapture {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_tracing_event_carries_the_masked_message() {
+        let capture = SharedCapture::default();
+        let writer = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || writer.clone())
+            .with_ansi(false)
+            .without_time()
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            forwarded(Level::Warn, "kit 123-456-789-000 POSITIVE-CONTROL");
+        });
+        let bytes = capture
+            .0
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        let text = String::from_utf8(bytes).expect("fmt writes utf8");
+        assert!(text.contains("***-***-789-000"), "{text}");
+        assert!(text.contains("POSITIVE-CONTROL"), "{text}");
+        assert!(!text.contains("123-456-789-000"), "{text}");
     }
 
     #[test]
