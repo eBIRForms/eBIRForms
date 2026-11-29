@@ -13,7 +13,7 @@ gpui-agent-cli 0.5.0 prebuilt 1s
 [1;34m==>[0m Adding iOS targets: aarch64-apple-ios aarch64-apple-ios-sim
 info: component rust-std for target aarch64-apple-ios is up to date
 info: component rust-std for target aarch64-apple-ios-sim is up to date
-[1;34m==>[0m Building the nsh CLI into /Users/devin/BuwizNsh/tools with Rust stable (about 10 minutes cold)
+[1;34m==>[0m Building the nsh CLI into ~/BuwizNsh/tools with Rust stable (about 10 minutes cold)
 info: syncing channel updates for stable-aarch64-apple-darwin
 info: latest update on 2026-11-27 for version 1.100.1 (20ddd0171 2026-11-25)
 info: removing previous version of component rust-std
@@ -34,7 +34,7 @@ info: downloading 12 components
 
 info: self-update is disabled for this build of rustup
 info: any updates to rustup will need to be fetched with your system package manager
-  Installing nsh-cli v0.6.1 (/Users/devin/repos/nsh/crates/nsh-cli)
+  Installing nsh-cli v0.6.1 (~/repos/nsh/crates/nsh-cli)
 warning: default toolchain implicitly overridden with `stable-aarch64-apple-darwin` by environment variable
   |
   = help: use `cargo +stable install` if you meant to use the stable toolchain
@@ -488,7 +488,7 @@ warning: package `crypto-bigint v0.7.5` in Cargo.lock is yanked in registry `cra
    Compiling mac v0.1.1
    Compiling futf v0.1.5
    Compiling toml_edit v0.25.17+spec-1.1.0
-   Compiling nsh-updater v0.6.1 (/Users/devin/repos/nsh/crates/nsh-updater)
+   Compiling nsh-updater v0.6.1 (~/repos/nsh/crates/nsh-updater)
    Compiling ureq v3.4.2
    Compiling tokio-tungstenite v0.28.0
    Compiling resvg v0.46.0
@@ -497,7 +497,7 @@ warning: package `crypto-bigint v0.7.5` in Cargo.lock is yanked in registry `cra
    Compiling chrono v0.4.45
    Compiling markup5ever v0.12.1
    Compiling primeorder v0.14.0
-   Compiling nsh-macros v0.6.1 (/Users/devin/repos/nsh/crates/nsh-macros)
+   Compiling nsh-macros v0.6.1 (~/repos/nsh/crates/nsh-macros)
    Compiling onig_sys v69.9.3
    Compiling keccak v0.2.2
    Compiling parking_lot v0.12.5
@@ -541,7 +541,7 @@ warning: package `crypto-bigint v0.7.5` in Cargo.lock is yanked in registry `cra
    Compiling aes-kw v0.3.1
    Compiling aes-gcm v0.11.1
    Compiling brotli v9.0.0
-   Compiling nsh-core v0.6.1 (/Users/devin/repos/nsh/crates/nsh-core)
+   Compiling nsh-core v0.6.1 (~/repos/nsh/crates/nsh-core)
    Compiling quickjs-jit-macro v0.14.2
    Compiling ed25519-dalek v3.0.0
    Compiling chacha20poly1305 v0.11.0
@@ -568,7 +568,7 @@ warning: package `crypto-bigint v0.7.5` in Cargo.lock is yanked in registry `cra
    Compiling hyper v1.12.0
    Compiling xml5ever v0.18.1
    Compiling http-body-util v0.1.5
-   Compiling nsh-i18n v0.6.1 (/Users/devin/repos/nsh/crates/nsh-i18n)
+   Compiling nsh-i18n v0.6.1 (~/repos/nsh/crates/nsh-i18n)
    Compiling tungstenite v0.29.0
    Compiling fixedbitset v0.5.7
    Compiling utf8parse v0.2.2
@@ -622,7 +622,7 @@ warning: package `crypto-bigint v0.7.5` in Cargo.lock is yanked in registry `cra
    Compiling time v0.3.55
    Compiling clap_builder v4.6.7
    Compiling png v0.18.1
-   Compiling nsh-cli v0.6.1 (/Users/devin/repos/nsh/crates/nsh-cli)
+   Compiling nsh-cli v0.6.1 (~/repos/nsh/crates/nsh-cli)
    Compiling notify-types v2.1.0
    Compiling moxcms v0.8.1
    Compiling serde_spanned v1.1.2
@@ -639,23 +639,23 @@ warning: package `crypto-bigint v0.7.5` in Cargo.lock is yanked in registry `cra
    Compiling quickjs-jit v0.14.2
    Compiling quickjs-jit-stdlib v0.14.2
    Compiling image v0.25.10
-   Compiling nsh-js v0.6.1 (/Users/devin/repos/nsh/crates/nsh-js)
-   Compiling nsh-package v0.6.1 (/Users/devin/repos/nsh/crates/nsh-package)
-   Compiling nsh-base v0.6.1 (/Users/devin/repos/nsh/crates/nsh-base)
-   Compiling nsh-dev v0.6.1 (/Users/devin/repos/nsh/crates/nsh-dev)
-   Compiling nsh-engine v0.6.1 (/Users/devin/repos/nsh/crates/nsh-engine)
-   Compiling nsh-bundler v0.6.1 (/Users/devin/repos/nsh/crates/nsh-bundler)
-   Compiling nsh-testing v0.6.1 (/Users/devin/repos/nsh/crates/nsh-testing)
+   Compiling nsh-js v0.6.1 (~/repos/nsh/crates/nsh-js)
+   Compiling nsh-package v0.6.1 (~/repos/nsh/crates/nsh-package)
+   Compiling nsh-base v0.6.1 (~/repos/nsh/crates/nsh-base)
+   Compiling nsh-dev v0.6.1 (~/repos/nsh/crates/nsh-dev)
+   Compiling nsh-engine v0.6.1 (~/repos/nsh/crates/nsh-engine)
+   Compiling nsh-bundler v0.6.1 (~/repos/nsh/crates/nsh-bundler)
+   Compiling nsh-testing v0.6.1 (~/repos/nsh/crates/nsh-testing)
     Finished `release` profile [optimized] target(s) in 8m 38s
-   Replacing /Users/devin/BuwizNsh/tools/bin/nsh
-    Replaced package `nsh-cli v0.6.0 (/Users/devin/repos/nsh/crates/nsh-cli)` with `nsh-cli v0.6.1 (/Users/devin/repos/nsh/crates/nsh-cli)` (executable `nsh`)
-warning: be sure to add `/Users/devin/BuwizNsh/tools/bin` to your PATH to be able to run the installed binaries
+   Replacing ~/BuwizNsh/tools/bin/nsh
+    Replaced package `nsh-cli v0.6.0 (~/repos/nsh/crates/nsh-cli)` with `nsh-cli v0.6.1 (~/repos/nsh/crates/nsh-cli)` (executable `nsh`)
+warning: be sure to add `~/BuwizNsh/tools/bin` to your PATH to be able to run the installed binaries
 [1;34m==>[0m Installing impeccable CLI 0.2.1 (pinned in scripts/impeccable.pin)
 impeccable 0.2.1 prebuilt 0s
 [1;34m==>[0m Downloading the impeccable-rust skill at 6c52a01 into .agents/skills/impeccable-rust
 [1;34m==>[0m Installing git commit-message hooks
-chained git hook: /Users/devin/repos/buwiz-forms/.git/hooks/commit-msg
-chained git hook: /Users/devin/repos/buwiz-forms/.git/hooks/pre-push
+chained git hook: ~/repos/buwiz-forms/.git/hooks/commit-msg
+chained git hook: ~/repos/buwiz-forms/.git/hooks/pre-push
 git commit-message hooks installed
 [1;34m==>[0m Verifying toolchain
   xcode-clt      /Applications/Xcode.app/Contents/Developer
@@ -672,7 +672,7 @@ git commit-message hooks installed
   rust-targets   aarch64 + x86_64 apple-darwin
   create-dmg     /opt/homebrew/bin/create-dmg
 gpui-agent  0.5.0  (pin 0.5.0)
-  nsh-source     /Users/devin/repos/nsh at 8c78cfd
+  nsh-source     ~/repos/nsh at 8c78cfd
   nsh            nsh 0.6.1 (8c78cfd)
   ios-targets    aarch64-apple-ios aarch64-apple-ios-sim
   ios-runtime    iOS 27.0

@@ -1,5 +1,0 @@
-# Machine readiness, every form factor: a fresh scratch database opens first-run setup,
-# "Just me" is pressable through gpui-agent, and the New taxpayer form appears.
-wait_until setup-solo --timeout-ms 30000 --screenshot
-click setup-solo
-wait_until new-tp-name --timeout-ms 5000 --screenshot

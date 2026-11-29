@@ -70,13 +70,13 @@ Note: No display specified. Defaulting to display: 0E16EE55-39E1-4F06-AA64-DBE4B
 Recording started
 Detected file type from extension: PNG
 Note: No display specified. Defaulting to display: 0E16EE55-39E1-4F06-AA64-DBE4B2EA6D61 (screenID: 1, name: LCD)
-Wrote screenshot to: /Users/devin/build-machine-proof/artifacts/iphone-17-pro-proof.png
+Wrote screenshot to: ~/build-machine-proof/artifacts/iphone-17-pro-proof.png
 Recording completed. Writing to disk.
 
-Wrote video to: /Users/devin/build-machine-proof/artifacts/iphone-17-pro-proof.mov
+Wrote video to: ~/build-machine-proof/artifacts/iphone-17-pro-proof.mov
 screenshot-exit-code: 0
 recording-exit-code: 0
--rw-r--r--@ 1 devin  staff   6.9M Nov 28 17:13 /Users/devin/build-machine-proof/artifacts/iphone-17-pro-proof.mov
--rw-r--r--@ 1 devin  staff   2.8M Nov 28 17:13 /Users/devin/build-machine-proof/artifacts/iphone-17-pro-proof.png
+-rw-r--r--@ 1 devin  staff   6.9M Nov 28 17:13 ~/build-machine-proof/artifacts/iphone-17-pro-proof.mov
+-rw-r--r--@ 1 devin  staff   2.8M Nov 28 17:13 ~/build-machine-proof/artifacts/iphone-17-pro-proof.png
 finished: 2026-11-29T01:13:40Z
 exit-code: 0

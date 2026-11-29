@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 125,
       "screenshot": {
-        "path": "/Users/devin/build-machine-proof/e2e-machine-ready-recording/01-first-run/001-s1.png",
+        "path": "~/build-machine-proof/e2e-machine-ready-recording/01-first-run/001-s1.png",
         "ok": true
       }
     },
@@ -25,18 +25,18 @@
       "ok": true,
       "elapsed_ms": 174,
       "screenshot": {
-        "path": "/Users/devin/build-machine-proof/e2e-machine-ready-recording/01-first-run/003-s3.png",
+        "path": "~/build-machine-proof/e2e-machine-ready-recording/01-first-run/003-s3.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/build-machine-proof/e2e-machine-ready-recording/01-first-run/001-s1.png",
+      "path": "~/build-machine-proof/e2e-machine-ready-recording/01-first-run/001-s1.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/build-machine-proof/e2e-machine-ready-recording/01-first-run/003-s3.png",
+      "path": "~/build-machine-proof/e2e-machine-ready-recording/01-first-run/003-s3.png",
       "ok": true
     }
   ],

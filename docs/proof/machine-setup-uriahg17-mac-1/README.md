@@ -18,7 +18,7 @@ Safety environment for app runs: `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_B
 |---|---|---|
 | `just nsh-check` | PASS | `✓ checked nsh-app-ebirforms (1m 5s, 1 warning: -v shows it)`; `✓ built the Rust crate nsh-app-ebirforms (1m 17s, 1 warning: -v shows it)`; `exit-code: 0` |
 | `just nsh-build` | PASS | `✓ built the Rust crate nsh-app-ebirforms (685ms, 1 warning: -v shows it)`; `✓ built App.tsx into .nsh/out (1.2 MB js, 3.6 MB bytecode, 66 assets, 232ms)`; `exit-code: 0` |
-| iPhone 17 Pro Simulator screenshot | PASS | `Wrote screenshot to: /Users/devin/build-machine-proof/artifacts/iphone-17-pro-proof.png`; `exit-code: 0` |
+| iPhone 17 Pro Simulator screenshot | PASS | `Wrote screenshot to: ~/build-machine-proof/artifacts/iphone-17-pro-proof.png`; `exit-code: 0` |
 
 The simulator proof booted iPhone 17 Pro `405F45A9-B471-47B7-A5D9-E545EA624713` (iOS 26.5). Its screenshot is `artifacts/iphone-17-pro-proof.png`.
 
