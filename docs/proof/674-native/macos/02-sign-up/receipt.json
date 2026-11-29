@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "sign-up",
+  "fingerprint": "fnv1a64:a20b346022792c89",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 395
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 76
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 374
+    },
+    {
+      "id": "s4",
+      "ok": false,
+      "error": "occluded_by: new-tp-tin after 2 scroll(s) towards the middle",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 1663
+    }
+  ],
+  "elapsed_ms": 2510
+}

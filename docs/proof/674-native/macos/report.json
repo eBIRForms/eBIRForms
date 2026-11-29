@@ -1,0 +1,106 @@
+{
+ "suite": "smoke",
+ "target": "macos",
+ "started": "20261129-074942",
+ "out": "macos",
+ "cli_version": "0.5.0",
+ "app_commit": "dc979c1b",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 936,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "fail",
+   "ms": 2619,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants",
+   "scrolled": {
+    "s4": 2
+   },
+   "step": "s4",
+   "error": "occluded_by: new-tp-tin after 2 scroll(s) towards the middle",
+   "error_code": "host_error",
+   "line": "type $tin_field $tin",
+   "screenshot": "macos/02-sign-up/failure.png",
+   "tree": "macos/02-sign-up/failure-tree.json"
+  },
+  {
+   "name": "tax-year",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "navigate",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "open-2551q",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "money-boxes",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "sheet-press",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "delete-row",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "queue",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "birth-date",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  },
+  {
+   "name": "sign-out",
+   "status": "not run",
+   "ms": 0,
+   "note": "sign-up failed and the suite needs it"
+  }
+ ]
+}
