@@ -1862,7 +1862,7 @@ mod tests {
     }
 
     fn crates_test_path(path: &Path) -> bool {
-        let text = path.to_string_lossy();
+        let text = path.to_string_lossy().replace('\\', "/");
         text.contains("/crates/")
             && (text.contains("/tests/")
                 || text.ends_with("_test.rs")
@@ -1870,6 +1870,13 @@ mod tests {
                 || text.ends_with("/tests.rs")
                 || text.ends_with("/testkit.rs")
                 || text.ends_with("/screen_form_audit.rs"))
+    }
+
+    #[test]
+    fn crates_test_path_accepts_windows_separators() {
+        assert!(crates_test_path(Path::new(
+            r"C:\repo\crates\bir-submit\tests\tax_profiles_fixture.rs"
+        )));
     }
 
     fn policy_sources() -> Vec<(std::path::PathBuf, String)> {
