@@ -51,6 +51,7 @@ export function fieldProps(s: FormSession, f: SchemaField, narrow: Accessor<bool
  *  (exported for tests). `room` is the row's width in points, for the segmented bar's one-line fit; `hidden` names the
  *  choice keys G1 keeps shut. */
 export function radioProps(s: FormSession, id: string, it: SchemaItem, radios: SchemaField[], narrow: Accessor<boolean>, room?: Accessor<number>, hidden?: () => readonly string[]): RadioGroupProps {
+  radios = radios.filter((f) => f.k !== "frm2551Qv2018:taxRateNA");
   const keys = radios.map((f) => f.k);
   const boxes = keys.map((k) => s.box(k));
   // The way back to unanswered is the session's untick: a re-pick clears a group of three or more (rg >= 3) that is not the

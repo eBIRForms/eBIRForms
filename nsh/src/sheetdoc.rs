@@ -889,21 +889,41 @@ fn emit_field(doc: &mut SheetDoc, css: &SheetCss, frame: Frame, stack: &[Frame])
     // alternate inset).
     let Some(anchor) = anchor_of(stack) else { return };
     let (mut bx, mut by, mut bw, mut bh) = box_of(stack, anchor);
-    let inset = if frame.overflow {
+    let has_explicit_w = frame.style.contains_key("width");
+    let has_explicit_h = frame.style.contains_key("height");
+    if let Some(w) = frame.style.get("width").map(|v| pt(v)).filter(|v| *v > 0.0) {
+        bw = w;
+    }
+    if let Some(h) = frame.style.get("height").map(|v| pt(v)).filter(|v| *v > 0.0) {
+        bh = h;
+    }
+    let inset = if frame.overflow && !has_explicit_w {
         css.overflow_inset.unwrap_or([0.75, 1.0, 0.75, 1.0])
     } else {
         frame.style.get("inset").map(|v| parse_box(v)).unwrap_or([0.0; 4])
     };
     bx += inset[3];
     by += inset[0];
-    bw = (bw - inset[3] - inset[1]).max(0.0);
-    bh = (bh - inset[0] - inset[2]).max(0.0);
+    if !has_explicit_w {
+        bw = (bw - inset[3] - inset[1]).max(0.0);
+    }
+    if !has_explicit_h {
+        bh = (bh - inset[0] - inset[2]).max(0.0);
+    }
     // Padding shrinks the content box the flex layout centres in.
     let pad = |name: &str| frame.style.get(name).map(|v| pt(v)).unwrap_or(0.0);
     let pad_all = pad("padding");
     let (pad_l, pad_r, pad_t, pad_b) = (
         if frame.style.contains_key("padding-left") { pad("padding-left") } else { pad_all },
-        if frame.style.contains_key("padding-right") { pad("padding-right") } else { pad_all },
+        if frame.style.contains_key("padding-right") {
+            if frame.overflow && frame.style.get("text-align").is_some_and(|v| v == "right") {
+                0.0
+            } else {
+                pad("padding-right")
+            }
+        } else {
+            pad_all
+        },
         if frame.style.contains_key("padding-top") { pad("padding-top") } else { pad_all },
         if frame.style.contains_key("padding-bottom") { pad("padding-bottom") } else { pad_all },
     );
@@ -1160,5 +1180,25 @@ mod tests {
             treaty_field.is_some(),
             "Item 12A must print 'INTERNATIONAL TAX TREATY', not '2'"
         );
+
+        // Test overwide amount (Item 19 negative overpayment) spans union width
+        draft.creditable_tax_withheld = 299_999_999_999.99;
+        draft.total_tax_credits = 299_999_999_999.99;
+        draft.tax_payable = -299_999_999_999.99;
+        let map = draft.to_print_field_map();
+        let html = bir_print::frozen_html::filled_document("2551q-2018", &map)
+            .expect("filled document");
+        let html = bir_app_api::static_html::staticize(&bir_app_api::print_sheet::prepare_html_for(
+            "2551q-2018", &html, true,
+        ));
+        let doc = parse(&html);
+        let page = &doc.sheets[0].pages[0];
+        let item19 = page
+            .fields
+            .iter()
+            .find(|f| f.text.contains("-299,999,999,999.99"))
+            .expect("Item 19 overwide amount must be present in doc");
+        assert_eq!(item19.align, 2, "overwide amount must be right-aligned");
+        assert!(item19.w > 90.0, "overwide amount must span across both pesos and centavos: got {}", item19.w);
     }
 }

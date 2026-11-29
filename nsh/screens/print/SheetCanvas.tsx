@@ -37,7 +37,7 @@ function drawText(cx: CanvasRenderingContext2D, t: SheetText) {
   if (t.w > 0 && t.h > 0) {
     // Field value: clipped to its content box, vertically centered
     cx.beginPath();
-    cx.rect(t.x, t.y, t.w, t.h);
+    cx.rect(t.x, t.y, t.w + (t.align === 2 ? 2 : 0), t.h);
     cx.clip();
     cx.textAlign = t.align === 1 ? "center" : t.align === 2 ? "right" : "left";
     cx.textBaseline = "middle";
