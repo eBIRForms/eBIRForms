@@ -118,15 +118,15 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
     Some(fields)
 }
 
-fn browser_executable() -> PathBuf {
+fn find_browser() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("BIR_PRINT_PROOF_BROWSER") {
-        return PathBuf::from(path);
+        return Some(PathBuf::from(path));
     }
     #[cfg(target_os = "macos")]
     {
         let chrome = PathBuf::from("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
         if chrome.exists() {
-            return chrome;
+            return Some(chrome);
         }
     }
     for name in [
@@ -137,13 +137,19 @@ fn browser_executable() -> PathBuf {
         "msedge",
     ] {
         if Command::new(name).arg("--version").output().is_ok() {
-            return PathBuf::from(name);
+            return Some(PathBuf::from(name));
         }
     }
-    panic!(
-        "the ignored page-bounds proof needs a Chromium browser; set BIR_PRINT_PROOF_BROWSER \
-         to a Chrome, Chromium, or Edge executable"
-    );
+    None
+}
+
+fn browser_executable() -> PathBuf {
+    find_browser().unwrap_or_else(|| {
+        panic!(
+            "the ignored page-bounds proof needs a Chromium browser; set BIR_PRINT_PROOF_BROWSER \
+             to a Chrome, Chromium, or Edge executable"
+        )
+    })
 }
 
 fn file_url(path: &Path) -> String {
@@ -884,7 +890,10 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
             // The variable names the directory the kept copies go into.
             let keep_dir = PathBuf::from(keep_dir);
             std::fs::create_dir_all(&keep_dir).unwrap_or_else(|err| {
-                panic!("BIR_PRINT_PROOF_KEEP: cannot create {}: {err}", keep_dir.display())
+                panic!(
+                    "BIR_PRINT_PROOF_KEEP: cannot create {}: {err}",
+                    keep_dir.display()
+                )
             });
             for artifact in [&html_path, &pdf_path] {
                 let target = keep_dir.join(artifact.file_name().expect("artifact file name"));
@@ -958,7 +967,14 @@ fn tj_array_places_each_string_after_the_adjustments_before_it() {
     state.font_size = 10.0;
     let metrics = test_metrics();
     let mut out = Vec::new();
-    show_array(&array, &mut state, Matrix::identity(), &metrics, 1, &mut out);
+    show_array(
+        &array,
+        &mut state,
+        Matrix::identity(),
+        &metrics,
+        1,
+        &mut out,
+    );
     assert_eq!(out.len(), 2);
     assert_eq!(out[0].text, "A");
     assert_eq!(out[1].text, "B");
@@ -978,11 +994,159 @@ fn tj_array_of_only_numbers_still_advances() {
     state.font_size = 10.0;
     let metrics = test_metrics();
     let mut out = Vec::new();
-    show_array(&array, &mut state, Matrix::identity(), &metrics, 1, &mut out);
+    show_array(
+        &array,
+        &mut state,
+        Matrix::identity(),
+        &metrics,
+        1,
+        &mut out,
+    );
     assert!(out.is_empty());
     assert!(
         (state.matrix.e - 5.0).abs() < 0.001,
         "the position must advance 5 pt, got {}",
         state.matrix.e
+    );
+}
+
+/// Print bare continuation markup as its own document. The frozen sheet's
+/// embedded font subset decodes as glyph noise, so text identity proves
+/// nothing in these PDFs; positions are exact, and this document is nothing
+/// but the table under test.
+fn print_continuation_pdf(
+    browser: &Path,
+    continuation_html: &str,
+    pdf_path: &Path,
+    directory: &Path,
+) {
+    let html = format!(
+        "<html><head><style>@page {{ size: 612pt 936pt; margin: 0; }}</style></head>\
+         <body style=\"margin:0\">{continuation_html}</body></html>"
+    );
+    let html_path = directory.join("continuation-overlap.html");
+    let profile_dir = directory.join("chrome");
+    std::fs::write(&html_path, html).expect("write continuation overlap HTML");
+    print_html_to_pdf(browser, &html_path, pdf_path, &profile_dir);
+}
+
+#[test]
+fn adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table() {
+    // #660 review: raising 2200M Schedule 1's continuation table to the 7.5 pt
+    // floor made adjacent amount columns print over each other ("2,000,000.00"
+    // next to "1,000,000.00" in row 11). Render exactly that row and assert no
+    // two glyphs of the continuation print overlap horizontally beyond what
+    // pair kerning explains: real kerning stays well under a fifth of the font
+    // size, a column collision overlaps by whole digits.
+    let Some(browser) = find_browser() else {
+        eprintln!(
+            "adjacent-long-amounts overlap test skipped: no Chromium browser on this machine"
+        );
+        return;
+    };
+    let mut fields = BTreeMap::new();
+    fields.insert("derived:tin".to_string(), "00012345300000".to_string());
+    fields.insert(
+        "frm2200M:txtPg1Pt1I6RegisteredName".to_string(),
+        "MINERAL PRODUCTS FILING CORPORATION".to_string(),
+    );
+    for (key, value) in [
+        ("frm2200M:txtSched1_description11", "OTHER MINERAL ROW 11"),
+        ("frm2200M:txtSched1_PlaceOfRemoval11", "PROVINCE 11"),
+        ("frm2200M:txtSched1_VOMRITaxableA11", "10000.00"),
+        ("frm2200M:txtSched1_VOMRIExemptB11", "1000.00"),
+        ("frm2200M:txtSched1_LocallyExtractedRateC11", "2.00"),
+        ("frm2200M:txtSched1_LocallyExtractedRateD11", "3.00"),
+        ("frm2200M:txtSched1_LocallyExtractedTaxRateE11", "4.00"),
+        ("frm2200M:txtSched1_LocallyExtractedTaxDueF11", "500.00"),
+        ("frm2200M:txtSched1_ImportedTaxableG11", "20000.00"),
+        ("frm2200M:txtSched1_ImportedExemptH11", "2000.00"),
+        ("frm2200M:txtSched1_ImportedTaxDue11", "2000000.00"),
+        ("frm2200M:txtSched1_ImportedTaxRate11", "5.00"),
+        ("frm2200M:txtSched1_TaxDueAdjustment11", "1000000.00"),
+        ("frm2200M:txtSched1_TotalTaxDue11", "999999999.99"),
+    ] {
+        fields.insert(key.to_string(), value.to_string());
+    }
+
+    let report = crate::continuation::detect_overflow("2200m-2018", &fields)
+        .expect("2200M overflow detection");
+    let continuation_html = crate::continuation::continuation_pages_html(
+        "2200m-2018",
+        &fields,
+        &report,
+        "612pt",
+        "936pt",
+    );
+    assert!(
+        !continuation_html.is_empty(),
+        "row 11 must overflow onto an additional sheet"
+    );
+
+    let directory = tempfile::tempdir().expect("overlap test tempdir");
+    let pdf_path = directory.path().join("continuation-overlap.pdf");
+    print_continuation_pdf(&browser, &continuation_html, &pdf_path, directory.path());
+
+    let lines = extract_text_bounds_recursive(&pdf_path);
+    assert!(
+        !lines.is_empty(),
+        "the continuation PDF has no extractable text"
+    );
+
+    // Group the glyphs of each page into text lines by vertical position, then
+    // walk each line left to right. A glyph may reach back over the previous
+    // glyph's advance box only by kerning, which stays small next to the font
+    // size; anything larger is one column's text printed over another's.
+    let mut worst_overlap = 0.0f64;
+    let mut worst_desc = String::new();
+    let mut pages: BTreeMap<u32, Vec<&TextBounds>> = BTreeMap::new();
+    for line in &lines {
+        pages.entry(line.page).or_default().push(line);
+    }
+    for (page, mut glyphs) in pages {
+        glyphs.sort_by(|a, b| {
+            a.y0.partial_cmp(&b.y0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal))
+        });
+        let mut row: Vec<&TextBounds> = Vec::new();
+        let mut rows: Vec<Vec<&TextBounds>> = Vec::new();
+        for glyph in glyphs {
+            if let Some(last) = row.last() {
+                let same_line = glyph.y0 <= last.y1 && last.y0 <= glyph.y1;
+                if !same_line {
+                    rows.push(std::mem::take(&mut row));
+                }
+            }
+            row.push(glyph);
+        }
+        if !row.is_empty() {
+            rows.push(row);
+        }
+        for row in rows {
+            let mut row = row;
+            row.sort_by(|a, b| a.x0.partial_cmp(&b.x0).unwrap_or(std::cmp::Ordering::Equal));
+            for pair in row.windows(2) {
+                let (left, right) = (pair[0], pair[1]);
+                if !(left.y0 <= right.y1 && right.y0 <= left.y1) {
+                    continue;
+                }
+                let overlap = left.x1 - right.x0;
+                // Kerning scales with the font size; the box height is 1.1 em.
+                let tolerance = 0.2 * (left.height / 1.1);
+                if overlap > tolerance && overlap > worst_overlap {
+                    worst_overlap = overlap;
+                    worst_desc = format!(
+                        "page {page}: glyphs overlap {overlap:.2}pt (tolerance {tolerance:.2}pt) \
+                         at x {:.2}..{:.2} vs {:.2}..{:.2}, y {:.2}",
+                        left.x0, left.x1, right.x0, right.x1, left.y0
+                    );
+                }
+            }
+        }
+    }
+    assert!(
+        worst_overlap == 0.0,
+        "adjacent continuation text overlaps beyond kerning: {worst_desc}"
     );
 }
