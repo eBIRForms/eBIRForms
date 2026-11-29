@@ -987,7 +987,7 @@ function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
 /**
  * Submissions sent and confirmation emails received, newest first: the return's own status is the record. A send the worker only
  * simulated (`isDryRun`: a dry run, a practice account, a Buwiz test TIN) is a test send, not a submission: it says the host's one
- * sentence for it (`send.line`, send_state.rs `TEST_SENT_LINE`: "Test send. Nothing reached the BIR.").
+ * sentence for it (`send.line`, send_state.rs `TEST_SENT_LINE`: "Test send: not filed. Nothing reached the BIR.").
  */
 const notifications = computed<Notification[]>(() => {
   const seen = readIds();
@@ -1510,7 +1510,7 @@ export const app = {
   syncAgentAccess,
   /** Why the account gate cannot open, or null. */
   gateError: readOnly(gateError),
-  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key") and "solo" while Just me types its first taxpayer. */
+  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key"); pending is "solo" while Just me types its first taxpayer, "helpdesk" until the recovery key is written down. */
   setup: readOnly(setup),
   /** First-run setup is on for this run (the shipped app). */
   firstRun: readOnly(FIRST_RUN_GATE),

@@ -617,7 +617,7 @@ pub fn form_1601fq_treaty_is_option(code: &str) -> bool {
     code == FORM_1601FQ_NOT_APPLICABLE || FORM_1601FQ_TREATIES.iter().any(|(c, _)| *c == code)
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1601FqDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -711,6 +711,19 @@ pub struct Form1601FqDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1601FqDraft,
+    tin,
+    line_of_business,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email;
+    id,
+    taxable_year,
+    quarter
+);
 
 fn is_zero(value: &u64) -> bool {
     *value == 0

@@ -545,23 +545,15 @@ fn tin_word_near(text: &str, start: usize, end: usize) -> bool {
         || (end..after).any(|at| ascii_word(bytes, at, b"tin"))
 }
 
-fn is_ipv4_token(token: &str) -> bool {
-    let parts: Vec<&str> = token.split('.').collect();
-    parts.len() == 4
-        && parts.iter().all(|part| {
-            (1..=3).contains(&part.len())
-                && part.bytes().all(|byte| byte.is_ascii_digit())
-                && part.parse::<u8>().is_ok()
-        })
-}
-
-/// The masked spelling of one token, or `None` when it is not a TIN. Dashes
+/// The masked spelling of one token, or `None` when it is not a TIN. Separators
 /// are either absent everywhere or in the official grouping (`3-3-3`, plus a
-/// 3-, 4- or 5-digit branch); partial or differently placed separators are not TINs.
+/// 3-, 4- or 5-digit branch); dash, space, dot, slash and underscore kinds may
+/// be mixed, while partial or differently placed separators are not TINs.
+/// There is no IPv4 exemption: only an address with at least one group shorter
+/// than three digits stays visible, because the official grouping never has
+/// one. An all-three-digit dotted quad is genuinely ambiguous with a dotted
+/// TIN — even when it really is an address, the safe side is to mask it (#639).
 fn masked_tin(token: &str) -> Option<String> {
-    if is_ipv4_token(token) {
-        return None;
-    }
     if token.starts_with('-') || token.ends_with('-') || token.contains("--") {
         return None;
     }
@@ -2476,7 +2468,7 @@ fn fourth(tin: String) {
     }
 
     #[test]
-    fn redaction_masks_unicode_and_punctuation_tin_spellings_but_not_ipv4() {
+    fn redaction_masks_unicode_and_punctuation_tin_spellings_but_not_short_grouped_ipv4() {
         for (plain, masked) in [
             ("123.456.789", "***-***-789"),
             ("123/456/789/00000", "***-***-789-00000"),
@@ -2500,8 +2492,36 @@ fn fourth(tin: String) {
             redact_secrets("log é １２３４５６７８９ end"),
             "log é ***-***-789 end"
         );
-        for ordinary in ["192.168.1.1", "192.168.100.200"] {
+        for ordinary in ["192.168.1.1", "10.0.0.1", "172.16.254.1"] {
             assert_eq!(redact_secrets(ordinary), ordinary);
+        }
+    }
+
+    #[test]
+    fn redaction_masks_dotted_tins_that_look_like_ipv4() {
+        // A dotted TIN in four groups of three digits is the official 3-3-3-3
+        // grouping with dots for dashes; that all groups are 255 or less does
+        // not make it an address (#639).
+        for (plain, masked) in [
+            ("tin 101.202.103.204 filed", "tin ***-***-103-204 filed"),
+            ("tin=123.456.789.000", "tin=***-***-789-000"),
+            ("123.456.789.000", "***-***-789-000"),
+            ("TIN 123.456.789.0000", "TIN ***-***-789-0000"),
+            ("TIN 123.456.789.00000", "TIN ***-***-789-00000"),
+        ] {
+            assert_eq!(redact_secrets(plain), masked, "{plain}");
+        }
+        // An all-three-digit dotted quad is genuinely ambiguous with the
+        // dotted TIN shape; the safe side is to mask (#639).
+        assert_eq!(redact_secrets("192.168.100.200"), "***-***-100-200");
+        // Addresses with a group shorter than three digits cannot be a TIN
+        // grouping, so they stay visible in log lines.
+        for line in [
+            "connect 192.168.1.10:993",
+            "listener on 127.0.0.1:3008",
+            "relay 8.8.8.8 refused",
+        ] {
+            assert_eq!(redact_secrets(line), line, "{line}");
         }
     }
 

@@ -162,7 +162,7 @@ pub struct Form0619FPaymentDetails {
 }
 
 /// Complete typed draft for exact identity `0619Fv2018`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form0619FDraft {
     pub id: Option<i64>,
 
@@ -258,6 +258,19 @@ pub struct Form0619FDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form0619FDraft,
+    tin,
+    taxpayer_name,
+    line_of_business,
+    registered_address,
+    zip_code,
+    contact_number,
+    email;
+    id,
+    taxable_year,
+    month
+);
 
 fn deserialize_withholding_agent_category<'de, D>(
     deserializer: D,
@@ -448,7 +461,7 @@ mod tests {
             "registered_address": "OLONGAPO",
             "zip_code": "2200",
             "phone": "09123456789",
-            "email": "codeitlikemiley@gmail.com",
+            "email": "filer@example.com",
             "default_form_type": "0619Fv2018",
             "taxpayer_type": "Individual"
         }))

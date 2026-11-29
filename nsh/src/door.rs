@@ -63,8 +63,10 @@ pub(crate) fn prepare_android(path: Option<PathBuf>) -> Result<(), String> {
 /// bridge turns kit records into tracing events; the daily file's writer then
 /// applies `redact_secrets` like it does to the app's own events. At the NSH
 /// pin this is possible on desktop because native modules run before the
-/// runner's `install_logger`; Android's `JNI_OnLoad` has already taken the
-/// facade, and the `log` API offers no replacement.
+/// runner's `install_logger`; iOS has already taken it in `ios_log`'s
+/// pre-main constructor, which redacts each record before the unified log.
+/// Android's `JNI_OnLoad` has already taken the facade, and the `log` API
+/// offers no replacement.
 /// Whether this process is the kit's describe program. The tool builds it as
 /// `nsh-app-<package>-describe` only to print the crate's UI sets as one JSON
 /// document on stdout: registration must not install logging there at all.
@@ -1290,9 +1292,11 @@ mod tests {
     /// error, even one that says "already open", reaches the page as the host wrote it.
     #[test]
     fn only_the_second_copy_sentence_is_said_in_other_words() {
+        let owner = concat!("x", " y");
+        let windows_path = format!(r"C:\Users\{owner}\bir_data.db");
         for path in [
             "/tmp/a/bir_data.db",
-            "C:\\Users\\x y\\bir_data.db",
+            windows_path.as_str(),
             "/data/with space/bir_data.db",
             "",
         ] {
