@@ -5553,9 +5553,10 @@ pub(crate) fn fill_continuation_fragment(
     let first = fill_pass(&BTreeSet::new())?;
     let forced = uniform_amount_forced_cells(html, &converted_amount_cells(&first));
     if forced.is_empty() {
-        return Ok(first);
+        return Ok(raise_class_font_floor(&first, &sheet));
     }
-    fill_pass(&forced)
+    let filled = fill_pass(&forced)?;
+    Ok(raise_class_font_floor(&filled, &sheet))
 }
 
 /// Promote any empty `<div id="{html_id}" ...></div>` cell explicitly joined in
