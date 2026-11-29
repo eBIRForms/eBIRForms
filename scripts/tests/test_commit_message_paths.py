@@ -300,6 +300,7 @@ class LocalPathPatternTests(unittest.TestCase):
             with self.subTest(message=message):
                 self.assertFalse(has_absolute_local_path(message))
         self.assertTrue(has_absolute_local_path(r"built in C:\Users\ALICE~1\AppData\Local\Temp"))
+        self.assertTrue(has_absolute_local_path(r"built in C:\\Users\\runneradmin Smith/project"))
 
 
 class CommitRangeTests(unittest.TestCase):

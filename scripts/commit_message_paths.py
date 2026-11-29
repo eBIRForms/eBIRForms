@@ -23,7 +23,7 @@ POSIX_HOME_PATTERN = re.compile(r"(?P<root>/Users/|/home/|/var/home/)(?P<name>[\
 WINDOWS_MOUNT_HOME_START_PATTERN = re.compile(r"/c/+Users/+|/mnt/+c/+Users/+|/cygdrive/+c/+Users/+", re.IGNORECASE)
 WINDOWS_HOME_START_PATTERN = re.compile(r"(?:[\\/]{2}\?[\\/]+)?c:[\\/]+Users[\\/]+", re.IGNORECASE)
 WSL_HOME_START_PATTERN = re.compile(r"[\\/]{2}wsl(?:\$|\.localhost)[\\/]+[^\\/]+[\\/]+home[\\/]+", re.IGNORECASE)
-WINDOWS_SPACED_NAME_PATTERN = re.compile(r"(?P<name>[\w.-]+(?: [\w.-]+)+)(?=\\|[\"'])")
+WINDOWS_SPACED_NAME_PATTERN = re.compile(r"(?P<name>[\w.-]+(?: [\w.-]+)+)(?=[\\/]|[\"'])")
 WINDOWS_NAME_TOKEN_PATTERN = re.compile(r"[\w.~-]+")
 VOLUME_PATTERN = re.compile(r"/Volumes/(?!…)")
 ALLOWED_POSIX_HOME_NAMES = {
