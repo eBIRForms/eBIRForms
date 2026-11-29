@@ -1098,6 +1098,8 @@ function DigitCellInput(props: DigitCellEditProps) {
   let typed = initial;
   let echoes: string[] = [];
   let input: InputRef | undefined;
+  // A key or paste edit reports its caret before its text: that report is the edit's own, not a user-placed caret.
+  let editSelection = false;
   let blink: ReturnType<typeof setInterval> | undefined;
   let hold: ReturnType<typeof setTimeout> | undefined;
   let correct: ReturnType<typeof setTimeout> | undefined;
@@ -1198,7 +1200,18 @@ function DigitCellInput(props: DigitCellEditProps) {
         testID={props.testID}
         value={field()}
         onChange={(e) => change(e.value)}
+        onKeyPress={(e) => {
+          const erases = (e.key === "Backspace" || e.key === "Delete") && untracked(field).length > 0;
+          if ([...e.key].length === 1 || erases) editSelection = true;
+        }}
+        onPaste={(e) => {
+          if (e.text) editSelection = true;
+        }}
         onSelectionChange={(e) => {
+          if (editSelection) {
+            editSelection = false;
+            return;
+          }
           // The caret stays at the end: nothing is edited in the middle.
           const end = untracked(field).length;
           if (e.start !== end || e.end !== end) input?.setSelection(end, end);
