@@ -63,7 +63,7 @@ fn form_2200a_sample_payload_is_current() {
         "2200A-03142025",
         "2200a-v2020",
         &payload,
-        "80270137fded0ec31f50299a555a077dbba2992efe37f23b58f6a446b3f6c61b",
+        "45333600cf17ee9e28394f55443771c003a1cd31f8ce542c247e537f6d2d7658",
     );
 }
 

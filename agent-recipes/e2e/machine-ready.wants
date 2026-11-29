@@ -1,0 +1,7 @@
+# Machine readiness, every form factor: a fresh scratch database opens first-run setup, "Just me" accepts a press,
+# and the New taxpayer form appears. Run through `just e2e <target> machine-setup` (the runner supplies the dry-run
+# test environment and scratch database); no sign-in, send, fixed coordinates, or OS keystrokes.
+wait_until setup-solo --timeout-ms 30000 --screenshot
+click setup-solo
+wait_until new-tp-name --timeout-ms 10000 --screenshot
+assert new-tp-name --visible

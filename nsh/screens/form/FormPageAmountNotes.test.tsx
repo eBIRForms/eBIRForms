@@ -298,6 +298,40 @@ test("Queue pressed while a refused amount is still being typed slowly: the cell
   expect(probe(app)).toBe("1,234.56");
 }, 40_000);
 
+// Sample mode with a non-empty base: the refused overflow rolls back to the base, and setting the period keeps it.
+test("[664] sample mode: a refused overflow after refocus keeps the base amount after the period is set", async () => {
+  const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "2551Q", year: 0, period: 0, mode: "sample", probeKey: PROBE } } });
+  await app.waitFor("text:BIR Form 2551Q");
+  await app.press("id:fp-nav-2");
+  await app.waitFor(BOX);
+  await app.clear(BOX);
+  await app.type(BOX, "1234.56");
+  await app.keyboard.press("tab");
+  await app.wait(800);
+  expect(app.value(BOX)).toBe("1,234.56");
+  // Focus comes back with 1,234.56 held; the over-limit typing is one edit from that base.
+  await app.type(BOX, "");
+  for (let i = 0; i < 3; i++) await app.keyboard.press("backspace");
+  for (const ch of "999999999") {
+    await app.keyboard.press(ch);
+    await app.wait(SLOW_KEY);
+  }
+  await app.wait(400);
+  await app.keyboard.press("tab");
+  await app.wait(800);
+  expect(app.value(BOX)).toBe("1,234.56");
+  await app.press("id:fp-save");
+  await app.waitFor("id:sample-period");
+  await app.type("id:sample-period-year_end_month", "12");
+  await app.type("id:sample-period-year", "2025");
+  await app.press("id:sample-period-q1");
+  await app.press("id:sample-period-save");
+  await app.wait(2500);
+  await app.press("id:fp-nav-2");
+  await app.waitFor(BOX);
+  expect(app.value(BOX)).toBe("1,234.56");
+}, 40_000);
+
 // Sample mode: the rollback also drops the typing from typedEdits, so setting the period does not bring the prefix back.
 test("sample mode: a refused amount typed slowly stays rolled back after the period is set", async () => {
   const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "2551Q", year: 0, period: 0, mode: "sample", probeKey: PROBE } } });
