@@ -187,19 +187,22 @@ test("phone: the badge's menu locks the app and logs out, each back at the sign-
 });
 
 test("desktop: Lock app leaves a focused amount first, and unlocking holds the typed amount", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { ...SOLO, start: "form=2551Q/2025/1" } } });
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...SOLO, readout: false, years: true, open2551Q: true } } });
   await app.waitFor("id:auth-card");
   await app.type("id:auth-tin", "000123453");
   await app.type("id:auth-tp-pin", "1234");
   await app.waitFor("id:frame");
+  await app.press("id:demo-open-2551q");
   await app.waitFor("text:BIR Form 2551Q", { timeout: 15_000 });
-  await app.press("id:fp-nav-2");
   const box = "id:fp-frm2551Qv2018:txt15";
+  for (let i = 0; i < 30 && !app.shows(box); i++) await app.scroll("id:form-scroll", 700).catch(() => {});
   await app.waitFor(box, { timeout: 10_000 });
   await app.clear(box);
   await app.type(box, "500.25");
   await app.keyboard.press("mod+l");
   await app.waitFor("id:auth-card", { timeout: 10_000 });
+  // Before the sign-in boxes take the keys, the lock itself has already put the typed amount in the return.
+  await app.waitFor("text:/txt15 probe: 500\\.25 · txt15 fill: unlocked/", { timeout: 8_000 });
   await app.type("id:auth-tin", "000123453");
   await app.type("id:auth-tp-pin", "1234");
   await app.waitFor("id:frame", { timeout: 10_000 });

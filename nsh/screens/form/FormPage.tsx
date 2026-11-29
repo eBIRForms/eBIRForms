@@ -70,6 +70,8 @@ export interface FormPageProps {
   mode: FormTarget["mode"];
   /** filed_original: the history snapshot. */
   snapshotId?: number;
+  /** Parts open when the page first mounts. */
+  openParts?: number[];
   /** The page wants to go (nothing calls it yet: the frame's own back does). */
   onClose?: () => void;
   /** The page now shows another return (a sample became its return, an offer loaded one): the frame follows it. */
@@ -122,7 +124,7 @@ export function FormPage(props: FormPageProps) {
     // frame's fast Queued watch over (the re-reads at once and after 1, 3 and 10 s, and the watch's 30 s of 3 s looks from store.lastQueueAction).
   };
   const s = new FormSession(
-    { tin: props.tin, formCode: props.formCode, year: props.year, period: props.period, key: props.key ?? null, mode: props.mode, snapshotId: props.snapshotId },
+    { tin: props.tin, formCode: props.formCode, year: props.year, period: props.period, key: props.key ?? null, mode: props.mode, snapshotId: props.snapshotId, openParts: props.openParts },
     hooks,
   );
   props.onSession?.(s);

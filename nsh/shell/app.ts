@@ -79,6 +79,8 @@ export interface OpenReturnOptions {
   snapshotId?: number;
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** Parts open when the page first mounts (test/dev opens use this for a deep box). */
+  openParts?: number[];
 }
 
 const KEYS = {
@@ -832,6 +834,7 @@ export function openReturn(opts: OpenReturnOptions): void {
     snapshotId: opts.snapshotId,
     newKey: opts.newKey,
     newKeyFrom: opts.newKeyFrom,
+    openParts: opts.openParts,
   };
   navigate("form", { target }, from);
 }

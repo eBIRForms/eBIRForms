@@ -102,6 +102,8 @@ export interface FormTarget {
   /** A new return started under this key (the typed date), offered for the sample newKeyFrom. */
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** Parts open when the page first mounts (default only the first); the shell start/test fixtures use this to open a deep box. */
+  openParts?: number[];
 }
 
 export interface ToastAction {
@@ -457,7 +459,7 @@ function freshState(target: FormTarget): St {
     askDone: new Set(), askDoneRaw: new Map(), profileChanged: [], errors: [], messages: {},
     messageKeys: {}, messageCounts: {}, rejected: {}, amountNotes: {}, notesShown: {}, unfixable: new Set(), dirtyBatch: null, boxMessages: {}, boxNotes: {}, formErrors: [], checkable: {}, electionAt: null, electionPick: null, electionSavedAt: null,
     profileRefreshed: false, dateErrors: {}, datesEdited: new Set(), pending: {}, rangeHeld: {}, forget: [], chosenFrom: {}, dirty: false,
-    editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set([0]), current: 0,
+    editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set(target.openParts ?? [0]), current: target.openParts?.[0] ?? 0,
     touched: new Set(), showAll: false, previewOpen: false, overlay: null, saveState: { state: "idle" },
     electionReady: undefined, moreOpen: new Set(),
   };
