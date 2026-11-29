@@ -1038,7 +1038,29 @@ fn pid_alive(pid: u32) -> bool {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn pid_alive(pid: u32) -> bool {
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE,
+    };
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            // A process this process may not open counts as running.
+            return GetLastError() == ERROR_ACCESS_DENIED;
+        }
+        let mut code = 0u32;
+        let running = GetExitCodeProcess(process, &mut code) != 0 && code == STILL_ACTIVE as u32;
+        CloseHandle(process);
+        running
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
 fn pid_alive(_pid: u32) -> bool {
     // no portable liveness probe here: a foreign temp is kept unless it is old — safe side
     true
@@ -2455,12 +2477,23 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn parent_pid_alive() -> u32 {
+    fn foreign_live_pid() -> u32 {
         std::os::unix::process::parent_id()
     }
 
-    #[cfg(not(unix))]
-    fn parent_pid_alive() -> u32 {
+    #[cfg(windows)]
+    fn foreign_live_process() -> std::process::Child {
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 30"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn a live foreign process")
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    fn foreign_live_pid() -> u32 {
         1
     }
 
@@ -2490,10 +2523,15 @@ mod tests {
                 assert!(!leftover.exists(), "a save sweeps the write temp first");
                 assert!(path.is_file(), "positive control: the save itself landed");
                 // #6: a live foreign process's in-flight temp survives a save — the sweep is
-                // pid-scoped. The parent pid is alive and never the pid the save stamps.
-                let foreign = dir
-                    .path()
-                    .join(format!("account.json.write-{}", parent_pid_alive()));
+                // pid-scoped. On Unix the parent pid is alive and never the pid the save stamps;
+                // on Windows a sleeping child stays alive across the assertion.
+                #[cfg(not(windows))]
+                let foreign_pid = foreign_live_pid();
+                #[cfg(windows)]
+                let mut foreign_process = foreign_live_process();
+                #[cfg(windows)]
+                let foreign_pid = foreign_process.id();
+                let foreign = dir.path().join(format!("account.json.write-{foreign_pid}"));
                 std::fs::write(&foreign, b"refresh-secret").unwrap();
                 save_stored_account(&stored).unwrap();
                 assert!(
@@ -2501,6 +2539,11 @@ mod tests {
                     "a live foreign temp survives a save: the sweep is pid-scoped"
                 );
                 let _ = std::fs::remove_file(&foreign);
+                #[cfg(windows)]
+                {
+                    let _ = foreign_process.kill();
+                    let _ = foreign_process.wait();
+                }
             },
         );
     }
