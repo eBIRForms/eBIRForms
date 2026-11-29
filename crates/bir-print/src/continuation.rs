@@ -544,42 +544,27 @@ pub fn continuation_pages_html_with_truncated(
                 // "2,000,000.00" needs more than that already at 7.5 pt, so
                 // adjacent amount columns printed over each other. Size the
                 // columns explicitly instead — amount columns wide enough for
-                // "999,999,999.99" at 7.5 pt, wrapping columns narrower — and
-                // when every column cannot keep that width inside the content
-                // width, split the schedule into stacked column bands that each
-                // repeat the row number.
-                let bands = wide_table_bands(&sched.columns);
-                let band_count = bands.len();
-                for (band_index, band) in bands.iter().enumerate() {
-                    let widths = wide_band_widths(&sched.columns, band);
-                    if band_index > 0 {
-                        out.push_str("<div style=\"height:8pt\"></div>");
-                    }
-                    emit_plain_schedule_table(
-                        &mut out,
-                        sched,
-                        rows,
-                        band,
-                        Some(&widths),
-                        "2pt 2pt",
-                        "7.5pt",
-                        chunk.is_last_chunk_of_schedule,
-                        band_index == 0 || band_count == 1,
-                        slug,
-                    );
-                }
-            } else {
-                let all_columns: Vec<usize> = (0..sched.columns.len()).collect();
+                // "999,999,999.99" at 7.5 pt, wrapping columns narrower.
+                let widths = wide_band_widths(&sched.columns);
                 emit_plain_schedule_table(
                     &mut out,
                     sched,
                     rows,
-                    &all_columns,
+                    Some(&widths),
+                    "2pt 2pt",
+                    "7.5pt",
+                    chunk.is_last_chunk_of_schedule,
+                    slug,
+                );
+            } else {
+                emit_plain_schedule_table(
+                    &mut out,
+                    sched,
+                    rows,
                     None,
                     "3pt 4pt",
                     "8.6pt",
                     chunk.is_last_chunk_of_schedule,
-                    true,
                     slug,
                 );
             }
@@ -654,47 +639,17 @@ fn wide_column_min_width(column: &OverflowColumn) -> f64 {
     }
 }
 
-/// Split a wide table's columns into bands that each fit the content width.
-/// Every column keeps at least its minimum width; the split points balance the
-/// bands. One band when every column fits side by side.
-fn wide_table_bands(columns: &[OverflowColumn]) -> Vec<Vec<usize>> {
-    let mins: Vec<f64> = columns.iter().map(wide_column_min_width).collect();
-    let data_budget = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
-    let total: f64 = mins.iter().sum();
-    if total <= data_budget {
-        return vec![(0..columns.len()).collect()];
-    }
-    let band_count = (total / data_budget).ceil() as usize;
-    let target = total / band_count as f64;
-    let mut bands: Vec<Vec<usize>> = Vec::new();
-    let mut current: Vec<usize> = Vec::new();
-    let mut width = 0.0;
-    for (index, min) in mins.iter().enumerate() {
-        if !current.is_empty() && width + min > target && bands.len() + 1 < band_count {
-            bands.push(std::mem::take(&mut current));
-            width = 0.0;
-        }
-        current.push(index);
-        width += min;
-    }
-    bands.push(current);
-    bands
-}
-
-/// Column widths of one band: minimum widths, with the slack shared between
-/// the band's wrapping columns up to a cap so a short column does not balloon.
-/// Slack left over simply leaves the table narrower than the page.
-fn wide_band_widths(columns: &[OverflowColumn], band: &[usize]) -> Vec<f64> {
-    let mut widths: Vec<f64> = band
-        .iter()
-        .map(|&index| wide_column_min_width(&columns[index]))
-        .collect();
+/// Column widths of a wide table: minimum widths, with the slack shared
+/// between the wrapping columns up to a cap so a short column does not
+/// balloon. Slack left over simply leaves the table narrower than the page.
+fn wide_band_widths(columns: &[OverflowColumn]) -> Vec<f64> {
+    let mut widths: Vec<f64> = columns.iter().map(wide_column_min_width).collect();
     let data_budget = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
     let mut slack = data_budget - widths.iter().sum::<f64>();
-    let text_positions: Vec<usize> = band
+    let text_positions: Vec<usize> = columns
         .iter()
         .enumerate()
-        .filter(|(_, &index)| !columns[index].is_amount)
+        .filter(|(_, column)| !column.is_amount)
         .map(|(position, _)| position)
         .collect();
     while slack > 0.0 {
@@ -734,20 +689,18 @@ fn fmt_pt(width: f64) -> String {
     }
 }
 
-/// Emit one plain continuation table for `band` columns of `sched`. `widths`
-/// gives each band column's explicit width in points (wide tables); `None`
-/// keeps the roomier automatic layout of narrower tables.
+/// Emit one plain continuation table for `sched`. `widths` gives each
+/// column's explicit width in points (wide tables); `None` keeps the roomier
+/// automatic layout of narrower tables.
 #[allow(clippy::too_many_arguments)]
 fn emit_plain_schedule_table(
     out: &mut String,
     sched: &OverflowSchedule,
     rows: &[OverflowRow],
-    band: &[usize],
     widths: Option<&[f64]>,
     cell_padding: &str,
     font_size: &str,
     is_last_chunk_of_schedule: bool,
-    label_subtotal: bool,
     slug: &str,
 ) {
     let (table_layout, table_width) = match widths {
@@ -764,8 +717,8 @@ fn emit_plain_schedule_table(
         "<th style=\"width:{};border:0.75pt solid #000;background:#f2f2f2;padding:{cell_padding};text-align:center;font-weight:700;vertical-align:bottom\">#</th>",
         fmt_pt(ROW_NUMBER_COLUMN_PT),
     ));
-    for (position, &index) in band.iter().enumerate() {
-        let col = &sched.columns[index];
+    for (position, col) in sched.columns.iter().enumerate() {
+        let col = col;
         let align = if col.is_amount { "right" } else { "left" };
         let width_attr = widths
             .map(|widths| format!("width:{};", fmt_pt(widths[position])))
@@ -789,8 +742,7 @@ fn emit_plain_schedule_table(
             "<td style=\"border:0.75pt solid #000;padding:{cell_padding};text-align:center;vertical-align:top;color:#333\">{}</td>",
             row.row_number,
         ));
-        for &index in band {
-            let col = &sched.columns[index];
+        for (index, col) in sched.columns.iter().enumerate() {
             let val = row.values.get(index).cloned().unwrap_or_default();
             let display = if col.is_amount {
                 parse_amount(&val)
@@ -821,14 +773,13 @@ fn emit_plain_schedule_table(
             "<td style=\"border:0.75pt solid #000;padding:3.5pt 3pt;text-align:center\"></td>",
         );
         let mut labeled = false;
-        for &index in band {
-            let col = &sched.columns[index];
+        for col in &sched.columns {
             if let Some(sub) = &col.subtotal {
                 out.push_str(&format!(
                     "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums\">{}</td>",
                     escape_html(sub),
                 ));
-            } else if !labeled && label_subtotal {
+            } else if !labeled {
                 labeled = true;
                 out.push_str(
                     "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:left\">Subtotal (additional rows)</td>",
@@ -4015,67 +3966,6 @@ mod tests {
             failures.len(),
             failures.join("\n  - ")
         );
-    }
-
-    #[test]
-    fn wide_table_bands_split_only_when_the_columns_cannot_fit() {
-        let amount = |heading: &str| OverflowColumn {
-            heading: heading.into(),
-            is_amount: true,
-            subtotal: None,
-        };
-        let text = |heading: &str| OverflowColumn {
-            heading: heading.into(),
-            is_amount: false,
-            subtotal: None,
-        };
-
-        // Few enough amount columns: one band keeps every column side by side.
-        let few: Vec<OverflowColumn> = [amount("A"), amount("B"), text("place")]
-            .into_iter()
-            .collect();
-        assert_eq!(wide_table_bands(&few).len(), 1);
-
-        // 2200M Schedule 1's mix (4 amount + 9 text of 13) fits the 556 pt
-        // content width without splitting.
-        let mut thirteen: Vec<OverflowColumn> = Vec::new();
-        for index in 0..13 {
-            thirteen.push(if [1, 8, 9, 10].contains(&index) {
-                amount(&format!("amount{index}"))
-            } else {
-                text(&format!("text{index}"))
-            });
-        }
-        let bands = wide_table_bands(&thirteen);
-        assert_eq!(bands.len(), 1, "4 amounts + 9 texts fit in one table");
-
-        // Eight or more amount columns cannot keep the amount width inside the
-        // content width: the bands split, cover every column once in order, and
-        // each band fits the budget at minimum widths.
-        let mut many: Vec<OverflowColumn> = Vec::new();
-        for index in 0..13 {
-            many.push(if index > 0 && index < 11 {
-                amount(&format!("amount{index}"))
-            } else {
-                text(&format!("text{index}"))
-            });
-        }
-        let bands = wide_table_bands(&many);
-        assert!(bands.len() >= 2, "ten amount columns must split into bands");
-        let mut covered: Vec<usize> = bands.iter().flatten().copied().collect();
-        covered.sort_unstable();
-        assert_eq!(covered, (0..13).collect::<Vec<_>>());
-        let data_budget = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
-        for band in &bands {
-            let minimum: f64 = band
-                .iter()
-                .map(|&index| wide_column_min_width(&many[index]))
-                .sum();
-            assert!(
-                minimum <= data_budget,
-                "a band must fit the content width at minimum widths, got {minimum}"
-            );
-        }
     }
 
     #[test]
