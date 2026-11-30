@@ -325,7 +325,10 @@ pub fn write_device_dir_marker() {
     ));
     let written = std::fs::write(&temp, &content).and_then(|()| std::fs::rename(&temp, &marker));
     if let Err(error) = written {
-        eprintln!("the test-device marker could not be written: {error}");
+        eprintln!(
+            "the test-device marker could not be written: {}",
+            crate::logging::redact_secrets(&error.to_string())
+        );
     }
 }
 

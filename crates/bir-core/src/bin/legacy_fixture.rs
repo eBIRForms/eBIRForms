@@ -25,7 +25,7 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("{error}");
+            eprintln!("{}", bir_core::logging::redact_secrets(&error.to_string()));
             std::process::ExitCode::from(2)
         }
     }
