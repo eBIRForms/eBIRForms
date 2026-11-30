@@ -115,6 +115,37 @@ class CompareShotsTest(unittest.TestCase):
             compare_shots.main([self.a, self.b, "--out", os.path.join(self.a, "out")])
         self.assertNotEqual(raised.exception.code, 0)
 
+    def test_main_refuses_missing_or_empty_inputs_even_allowing_diffs(self):
+        missing = os.path.join(self.tmp, "missing")
+        with self.assertRaises(SystemExit):
+            compare_shots.main([missing, self.b, "--allow-diff"])
+        with self.assertRaises(SystemExit):
+            compare_shots.main([self.a, self.b, "--allow-diff"])
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        with self.assertRaises(SystemExit):
+            compare_shots.main([self.a, self.b, "--allow-diff"])
+
+    def test_out_equal_to_an_input_is_refused(self):
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"))
+        for root in (self.a, self.b):
+            with self.assertRaises(SystemExit):
+                compare_shots.main([self.a, self.b, "--out", root])
+
+    def test_rerun_removes_only_its_own_stale_side_by_side(self):
+        out = os.path.join(self.tmp, "out")
+        make_image(os.path.join(self.a, "01-recipe", "001-s1.png"))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"), changed=((1, 1), (99, 0, 0)))
+        compare_shots.compare_runs(self.a, self.b, out)
+        written = os.path.join(out, "01-recipe_001-s1.png")
+        unrelated = os.path.join(out, "unrelated.png")
+        make_image(unrelated)
+        self.assertTrue(os.path.isfile(written))
+        make_image(os.path.join(self.b, "01-recipe", "001-s1.png"))
+        compare_shots.compare_runs(self.a, self.b, out)
+        self.assertFalse(os.path.exists(written))
+        self.assertTrue(os.path.isfile(unrelated))
+
 
 if __name__ == "__main__":
     unittest.main()

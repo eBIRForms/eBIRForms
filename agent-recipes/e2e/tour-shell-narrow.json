@@ -1,0 +1,60 @@
+{
+ "v": 1,
+ "name": "tour-shell-narrow",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "nb-avatar"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "nb-menu-settings",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s3",
+   "op": "click",
+   "target": "nb-menu-settings"
+  },
+  {
+   "id": "s4",
+   "op": "wait_until",
+   "target": "settings-list-scroll",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "s5",
+   "op": "click",
+   "target": "settings-nav-general"
+  },
+  {
+   "id": "s6",
+   "op": "wait_until",
+   "target": "settings-scroll",
+   "timeout_ms": 5000,
+   "screenshot": true
+  },
+  {
+   "id": "s7",
+   "op": "scroll",
+   "target": "settings-scroll",
+   "dy": 1500
+  },
+  {
+   "id": "s8",
+   "op": "scroll",
+   "target": "settings-scroll",
+   "dy": 1500
+  },
+  {
+   "id": "s9",
+   "op": "wait_until",
+   "target": "settings-scroll",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

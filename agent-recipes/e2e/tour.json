@@ -60,7 +60,7 @@
    "name": "shell",
    "desktop": "tour-shell.json",
    "windows": "tour-shell-windows.json",
-   "linux": "navigate-phone.wants"
+   "linux": "tour-shell-narrow.json"
   },
   {
    "name": "home",
@@ -97,8 +97,8 @@
    "file": "tour-schedule-rows.json",
    "needs_cli": "0.4.1",
    "fallback": {
-    "phone": "tour-schedule-rows.json",
-    "file": "tour-schedule-rows.json"
+    "phone": "tour-schedule-rows-unpaced.json",
+    "file": "tour-schedule-rows-unpaced.json"
    }
   },
   {

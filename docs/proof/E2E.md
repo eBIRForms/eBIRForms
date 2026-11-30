@@ -299,8 +299,20 @@ just e2e macos tour     # or ios / windows / linux / android: builds, runs, scre
 ```
 
 Pictures land one folder per recipe under the run's evidence directory. Run it at the change's
-base and again at its head (same window size, same display scale), then compare the two run
-folders:
+base and again at its head (same window size, same display scale). The runner reads the suite from
+the checkout it runs in, so a base older than the tour needs the tour copied into that baseline
+worktree (never committed there), together with the runner version that understands it:
+
+```sh
+git worktree add ../buwiz-base <base-commit>
+git worktree add ../buwiz-head <head-commit>
+cp -R ../buwiz-head/agent-recipes/e2e/. ../buwiz-base/agent-recipes/e2e/
+cp -R ../buwiz-head/scripts/e2e/. ../buwiz-base/scripts/e2e/
+(cd ../buwiz-base && just e2e macos tour --out ~/BuwizNsh/evidence/tour-before)
+(cd ../buwiz-head && just e2e macos tour --out ~/BuwizNsh/evidence/tour-after)
+```
+
+Then compare the two run folders:
 
 ```sh
 uv run -q --no-project --with 'pillow>=11.1' python scripts/e2e/compare_shots.py <before-run> <after-run> --out compare-out

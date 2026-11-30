@@ -76,20 +76,40 @@ def side_by_side(before_path, after_path, out_path):
 
 
 def compare_runs(before_root, after_root, out_dir=None, mask_top=0, mask_bottom=0):
+    for root in (before_root, after_root):
+        if not os.path.isdir(root):
+            raise ValueError(f"input folder is not readable: {root}")
     before, after = collect(before_root), collect(after_root)
+    if not before or not after:
+        raise ValueError("nothing to compare: both tour runs need at least one screenshot")
+    generated = []
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+        manifest = os.path.join(out_dir, "compare.json")
+        if os.path.isfile(manifest):
+            try:
+                with open(manifest) as fh:
+                    old_generated = json.load(fh).get("generated", [])
+            except (OSError, json.JSONDecodeError):
+                old_generated = []
+            out_real = os.path.realpath(out_dir)
+            for name in old_generated:
+                stale = os.path.realpath(os.path.join(out_dir, name))
+                if stale.startswith(out_real + os.sep) and os.path.isfile(stale):
+                    os.remove(stale)
     rows = []
     for key in sorted(set(before) & set(after)):
         row = {"pair": key, **compare_pair(before[key], after[key], mask_top, mask_bottom)}
         rows.append(row)
         if out_dir and row.get("same_size") and not row.get("identical", True):
-            os.makedirs(out_dir, exist_ok=True)
-            side_by_side(before[key], after[key],
-                         os.path.join(out_dir, key.replace(os.sep, "_").replace("/", "_")))
+            name = key.replace(os.sep, "_").replace("/", "_")
+            side_by_side(before[key], after[key], os.path.join(out_dir, name))
+            generated.append(name)
     result = {"rows": rows,
               "only_before": sorted(set(before) - set(after)),
-              "only_after": sorted(set(after) - set(before))}
+              "only_after": sorted(set(after) - set(before)),
+              "generated": generated}
     if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, "compare.json"), "w") as fh:
             json.dump(result, fh, indent=1)
     return result
@@ -105,10 +125,16 @@ def main(argv=None):
     parser.add_argument("--allow-diff", action="store_true",
                         help="exit 0 even when pairs differ (the old behaviour)")
     args = parser.parse_args(argv)
-    for root in (os.path.realpath(args.before), os.path.realpath(args.after)):
-        if args.out and os.path.realpath(args.out).startswith(root + os.sep):
-            parser.error("--out must not be inside an input folder")
-    result = compare_runs(args.before, args.after, args.out, args.mask_top, args.mask_bottom)
+    if args.out:
+        out = os.path.normcase(os.path.realpath(args.out))
+        for path in (args.before, args.after):
+            root = os.path.normcase(os.path.realpath(path))
+            if out == root or out.startswith(root + os.sep):
+                parser.error("--out must not be inside an input folder")
+    try:
+        result = compare_runs(args.before, args.after, args.out, args.mask_top, args.mask_bottom)
+    except ValueError as error:
+        parser.error(str(error))
     print(f"{'pair':48s} {'result':10s} {'diff-px':>9s}  box")
     for row in result["rows"]:
         tag = "identical" if row.get("identical") else ("differs" if row.get("same_size") else "SIZE-DIFF")
