@@ -26,7 +26,7 @@ pub fn temp_dir() -> PathBuf {
 }
 
 /// iOS apps cannot spawn processes, so scheduled shell commands always fail.
-pub async fn run_shell_command(_cmd: &str) -> Result<std::process::Output, std::io::Error> {
+pub async fn run_shell_command(_cmd: &str, _capture_cap: usize) -> Result<std::process::Output, std::io::Error> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
         "shell commands are not available on iOS",

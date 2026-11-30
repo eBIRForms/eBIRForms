@@ -1185,3 +1185,41 @@ mod tests {
         });
     }
 }
+
+/// Read a child stream to its end, keeping at most `cap` bytes. The pipe is
+/// always drained to the end, so the child never blocks on a full pipe; memory
+/// stays bounded by the cap plus one read buffer however much the job prints.
+#[cfg(any(not(feature = "mas_build"), windows))]
+pub(crate) async fn drain_capped<R: tokio::io::AsyncRead + Unpin>(mut reader: R, cap: usize) -> Vec<u8> {
+    use tokio::io::AsyncReadExt;
+    let mut kept = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        match reader.read(&mut buf).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => {
+                let room = cap.saturating_sub(kept.len());
+                if room > 0 {
+                    kept.extend_from_slice(&buf[..n.min(room)]);
+                }
+            }
+        }
+    }
+    kept
+}
+
+/// Spawn the command with both streams piped and read them incrementally,
+/// keeping at most `cap` bytes of each. A job that prints forever cannot fill
+/// memory: the pipes are drained but the bytes past the cap are never stored.
+#[cfg(any(not(feature = "mas_build"), windows))]
+pub(crate) async fn run_capped(command: &mut tokio::process::Command, cap: usize) -> Result<std::process::Output, std::io::Error> {
+    let mut child = command
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    let stdout = child.stdout.take().expect("stdout is piped");
+    let stderr = child.stderr.take().expect("stderr is piped");
+    let (stdout, stderr) = tokio::join!(drain_capped(stdout, cap), drain_capped(stderr, cap));
+    let status = child.wait().await?;
+    Ok(std::process::Output { status, stdout, stderr })
+}
