@@ -281,6 +281,126 @@ fn previews_sweep_allowed(previews: &std::path::Path, data: &std::path::Path) ->
     previews.starts_with(data)
 }
 
+const PRINT_JOB_OWNER_FILE: &str = ".ebirforms-print-job";
+
+fn print_job_owner_text(folder_name: &str) -> String {
+    format!("ebirforms-print-job-v1\n{folder_name}\n")
+}
+
+/// Mark a folder as one print job of this app. The launch sweep outside app
+/// data deletes only folders carrying this exact positive ownership proof.
+pub fn mark_print_job_folder(folder: &std::path::Path) -> std::io::Result<()> {
+    use std::io::Write;
+    let Some(folder_name) = folder.file_name().and_then(|name| name.to_str()) else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "a print-job folder has no UTF-8 name",
+        ));
+    };
+    if !folder_name.starts_with("job-") {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "a print-job folder's name does not start with job-",
+        ));
+    }
+    let meta = std::fs::symlink_metadata(folder)?;
+    if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "a print-job folder is not a real folder",
+        ));
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options
+        .open(folder.join(PRINT_JOB_OWNER_FILE))?
+        .write_all(print_job_owner_text(folder_name).as_bytes())
+}
+
+/// Whether `folder` is positive proof of one of this app's print jobs: a real
+/// `job-*` folder whose marker is a real file naming exactly that folder.
+fn marked_print_job_folder(folder: &std::path::Path) -> bool {
+    let Some(folder_name) = folder.file_name().and_then(|name| name.to_str()) else {
+        return false;
+    };
+    if !folder_name.starts_with("job-") {
+        return false;
+    }
+    let Ok(meta) = std::fs::symlink_metadata(folder) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_dir() {
+        return false;
+    }
+    let marker = folder.join(PRINT_JOB_OWNER_FILE);
+    let Ok(marker_meta) = std::fs::symlink_metadata(&marker) else {
+        return false;
+    };
+    if marker_meta.file_type().is_symlink()
+        || is_reparse_point(&marker_meta)
+        || !marker_meta.is_file()
+    {
+        return false;
+    }
+    std::fs::read_to_string(marker).is_ok_and(|text| text == print_job_owner_text(folder_name))
+}
+
+/// Delete only positively marked print-job folders directly inside `folder`.
+/// Every unmarked or doubtfully marked object stays, so a development previews
+/// folder outside app data never loses anything the app cannot prove is its own.
+fn sweep_marked_print_jobs_in(folder: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+    let folder = folder.as_ref();
+    let Ok(meta) = std::fs::symlink_metadata(folder) else {
+        return Ok(());
+    };
+    if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_dir() {
+        return Ok(());
+    }
+    let mut failures: Vec<String> = Vec::new();
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                failures.push(format!("{} cannot be listed: {error}", folder.display()));
+                continue;
+            }
+        };
+        if !marked_print_job_folder(&entry.path()) {
+            continue;
+        }
+        let meta = match std::fs::symlink_metadata(entry.path()) {
+            Ok(meta) => meta,
+            Err(error) => {
+                failures.push(format!(
+                    "{} cannot be inspected: {error}",
+                    entry.path().display()
+                ));
+                continue;
+            }
+        };
+        if let Err(error) = remove_preview_object(&entry.path(), &meta) {
+            failures.push(format!(
+                "{} cannot be removed: {error}",
+                entry.path().display()
+            ));
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(failures.join("; ")))
+    }
+}
+
 /// Sweep every print-preview hand-off location once at launch. The current
 /// private folder is emptied; the retired `$TMPDIR/bir-*-preview.html` and
 /// Android `data_dir()/tmp/bir-*-preview.html` files are removed by exact
@@ -291,24 +411,32 @@ pub fn prepare_print_previews() {
     SWEPT.call_once(|| {
         #[cfg(test)]
         PRINT_SWEEP_RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let mut errors = Vec::new();
-        // Never sweep outside the app's own data directory: in a dev single-room run the scratch database can sit in
-        // Documents, and emptying a "previews" folder there deletes what is not ours. The previews still write there;
-        // they are just never swept.
-        if previews_sweep_allowed(&print_previews_dir(), &data_dir()) {
-            if let Err(error) = sweep_preview_html_in(print_previews_dir()) {
-                errors.push(format!("print previews not swept at launch: {error}"));
-            }
-        }
-        if let Err(error) = sweep_retired_preview_files_in(std::env::temp_dir(), data_dir()) {
-            errors.push(format!(
-                "retired print previews not swept at launch: {error}"
-            ));
-        }
-        if !errors.is_empty() {
-            LAUNCH_STORAGE.record(true, errors.join("; "));
-        }
+        sweep_print_previews_now();
     });
+}
+
+/// One launch sweep. The public entry runs this once per process; tests call
+/// it against their own scratch database path directly.
+fn sweep_print_previews_now() {
+    let mut errors = Vec::new();
+    // Never empty a previews folder outside the app's own data directory: in a dev single-room run the scratch
+    // database can sit in Documents, and emptying a "previews" folder there deletes what is not ours. Only a print-job
+    // folder carrying the app's exact ownership marker is removed there.
+    if previews_sweep_allowed(&print_previews_dir(), &data_dir()) {
+        if let Err(error) = sweep_preview_html_in(print_previews_dir()) {
+            errors.push(format!("print previews not swept at launch: {error}"));
+        }
+    } else if let Err(error) = sweep_marked_print_jobs_in(print_previews_dir().join("print")) {
+        errors.push(format!("crashed print jobs not swept at launch: {error}"));
+    }
+    if let Err(error) = sweep_retired_preview_files_in(std::env::temp_dir(), data_dir()) {
+        errors.push(format!(
+            "retired print previews not swept at launch: {error}"
+        ));
+    }
+    if !errors.is_empty() {
+        LAUNCH_STORAGE.record(true, errors.join("; "));
+    }
 }
 
 /// Empty `folder` without following a link out of it. The folder itself stays
@@ -534,6 +662,72 @@ mod tests {
             std::path::Path::new("/Users/<name>/Documents/previews"),
             &data
         ));
+    }
+
+    /// A crashed print job whose folder carries the app's ownership marker is
+    /// swept even when a development single-room layout put `previews/` outside
+    /// app data.
+    #[test]
+    fn a_crashed_marked_print_job_outside_app_data_is_swept() {
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("room").join("bir_data.db");
+        crate::db::capture_database_path_override().run(|| {
+            crate::db::set_database_path_override(Some(database.clone()));
+            let previews = scratch.path().join("room").join("previews");
+            let job = previews.join("print").join("job-1601C-testcrash");
+            let profile = job.join("webview2-profile");
+            std::fs::create_dir_all(&profile).unwrap();
+            std::fs::write(profile.join("cookies"), "browser state").unwrap();
+            std::fs::write(
+                job.join(".ebirforms-print-job"),
+                "ebirforms-print-job-v1\njob-1601C-testcrash\n",
+            )
+            .unwrap();
+            sweep_print_previews_now();
+            assert!(!job.exists(), "the marked crashed job is swept");
+            assert!(previews.exists(), "the previews folder itself stays");
+            crate::db::set_database_path_override(None);
+        });
+    }
+
+    /// A folder without the app's ownership marker is never deleted by the
+    /// outside-app-data sweep, however its name is shaped.
+    #[test]
+    fn an_unmarked_print_job_outside_app_data_is_never_touched() {
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("room").join("bir_data.db");
+        crate::db::capture_database_path_override().run(|| {
+            crate::db::set_database_path_override(Some(database.clone()));
+            let previews = scratch.path().join("room").join("previews");
+            let job = previews.join("print").join("job-1601C-notours");
+            std::fs::create_dir_all(&job).unwrap();
+            std::fs::write(job.join("sheet.html"), "filled").unwrap();
+            sweep_print_previews_now();
+            assert!(job.exists(), "an unmarked folder is never touched");
+            crate::db::set_database_path_override(None);
+        });
+    }
+
+    /// A marker that names another folder is no ownership proof: the exact
+    /// positive match is required before anything outside app data is deleted.
+    #[test]
+    fn a_mismatched_print_job_marker_outside_app_data_is_never_touched() {
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("room").join("bir_data.db");
+        crate::db::capture_database_path_override().run(|| {
+            crate::db::set_database_path_override(Some(database.clone()));
+            let previews = scratch.path().join("room").join("previews");
+            let job = previews.join("print").join("job-1601C-mismatched");
+            std::fs::create_dir_all(&job).unwrap();
+            std::fs::write(
+                job.join(".ebirforms-print-job"),
+                "ebirforms-print-job-v1\njob-1601C-other\n",
+            )
+            .unwrap();
+            sweep_print_previews_now();
+            assert!(job.exists(), "a mismatched marker is never ownership proof");
+            crate::db::set_database_path_override(None);
+        });
     }
 
     /// The one preview folder is the room layout's folder. In a single-room

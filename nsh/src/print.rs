@@ -1353,6 +1353,8 @@ mod engine_print {
         let folder = root.join(format!("job-{stem}"));
         super::private_dir(&folder)
             .map_err(|error| format!("Could not make the print folder: {error}"))?;
+        bir_core::platform::mark_print_job_folder(&folder)
+            .map_err(|error| format!("Could not mark the print folder: {error}"))?;
         let sheet = folder.join(super::sheet_file_name(&stem));
         let printed = for_print(form, html);
         super::write_private(&sheet, printed.as_bytes())
@@ -3437,6 +3439,8 @@ mod tests {
         assert!(sheet_name.starts_with("2551Q-"), "{sheet_name}");
         assert!(sheet_name.ends_with("-sheet.html"), "{sheet_name}");
         assert!(!sheet_name.contains("Juana"), "{sheet_name}");
+        let owner = std::fs::read_to_string(folder.join(".ebirforms-print-job")).unwrap();
+        assert_eq!(owner, format!("ebirforms-print-job-v1\n{folder_name}\n"));
         let printed = std::fs::read_to_string(&sheet).unwrap();
         assert!(
             printed.contains("<title>2551Q</title>"),
