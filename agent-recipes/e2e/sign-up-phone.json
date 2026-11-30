@@ -67,8 +67,9 @@
   },
   {
    "id": "s8f",
-   "op": "wait",
-   "timeout_ms": 400
+   "op": "wait_until",
+   "target": "new-tp-zip_code-trigger",
+   "timeout_ms": 5000
   },
   {
    "id": "s9",
@@ -144,8 +145,9 @@
   },
   {
    "id": "s19y",
-   "op": "wait",
-   "timeout_ms": 400
+   "op": "wait_until",
+   "target": "new-tp-save",
+   "timeout_ms": 5000
   },
   {
    "id": "s20",

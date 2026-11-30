@@ -46,10 +46,10 @@ With the form first scrolled so the trigger is reachable, the same app/kit combi
 
 `ddb7e5dec267ff313be6ca6cab6ac440e5925934` changes only `agent-recipes/e2e/sign-up-phone.json`:
 
-1. scroll `auth-scroll` by 300 px and wait 400 ms before pressing the ZIP trigger;
-2. scroll `auth-scroll` by 300 px and wait 400 ms again before pressing Create taxpayer.
+1. scroll `auth-scroll` by 300 px and wait for the ZIP trigger before pressing it;
+2. scroll `auth-scroll` by 300 px and wait for Create taxpayer before pressing it.
 
-No product code, Rust crate, or NSH kit code changed.
+No product code, Rust crate, or NSH kit code changed. The copied after-receipt is historical evidence for the first version of this recipe change; the main-branch recipe uses those targeted `wait_until` steps rather than untargeted 400 ms waits.
 
 ## Files
 
