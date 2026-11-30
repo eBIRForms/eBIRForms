@@ -4,23 +4,23 @@
  "session_reused": true,
  "screenshots": [
   {
-   "path": "/tmp/749-ios-final-run/02-relief-2551q/slice-2-shots/008-still-special.png",
+   "path": "02-relief-2551q/slice-2-shots/008-still-special.png",
    "ok": true
   },
   {
-   "path": "/tmp/749-ios-final-run/02-relief-2551q/slice-2-shots/011-print-special-native.png",
+   "path": "02-relief-2551q/slice-2-shots/011-print-special-native.png",
    "ok": true
   }
  ],
- "elapsed_ms": 14447,
+ "elapsed_ms": 14913,
  "recipe": "relief-2551q-phone.json",
  "steps": [
   {
    "id": "open",
    "ok": true,
-   "elapsed_ms": 472,
+   "elapsed_ms": 467,
    "screenshot": {
-    "path": "/tmp/749-ios-final-run/02-relief-2551q/slice-1-shots/001-open.png",
+    "path": "02-relief-2551q/slice-1-shots/001-open.png",
     "ok": true
    }
   },
@@ -28,18 +28,18 @@
    "id": "first-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 767
+   "elapsed_ms": 745
   },
   {
    "id": "first-sections-shown",
    "ok": true,
-   "elapsed_ms": 16
+   "elapsed_ms": 26
   },
   {
    "id": "first-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 675
+   "elapsed_ms": 664
   },
   {
    "id": "first-part1-settle",
@@ -49,86 +49,86 @@
   {
    "id": "initial-no-closed",
    "ok": true,
-   "elapsed_ms": 21
+   "elapsed_ms": 19
   },
   {
    "id": "yes",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 536
+   "elapsed_ms": 520
   },
   {
    "id": "choice-shown",
    "ok": true,
-   "elapsed_ms": 9
+   "elapsed_ms": 10
   },
   {
    "id": "scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 727
+   "elapsed_ms": 758
   },
   {
    "id": "first-open-list",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 742
+   "elapsed_ms": 721
   },
   {
    "id": "first-special-in-list",
    "ok": true,
-   "elapsed_ms": 18
+   "elapsed_ms": 12
   },
   {
    "id": "first-pick-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 921
+   "elapsed_ms": 942
   },
   {
    "id": "first-picked-special",
    "ok": true,
-   "elapsed_ms": 15
+   "elapsed_ms": 16
   },
   {
    "id": "no",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 651
+   "elapsed_ms": 584
   },
   {
    "id": "no-closed",
    "ok": true,
-   "elapsed_ms": 19
+   "elapsed_ms": 11
   },
   {
    "id": "yes-again",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 466
+   "elapsed_ms": 445
   },
   {
    "id": "choice-shown-again",
    "ok": true,
-   "elapsed_ms": 23
+   "elapsed_ms": 10
   },
   {
    "id": "blank-after-yes-again",
    "ok": true,
-   "elapsed_ms": 14
+   "elapsed_ms": 9
   },
   {
    "id": "open-list",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 771
+   "elapsed_ms": 738
   },
   {
    "id": "special-in-list",
    "ok": true,
-   "elapsed_ms": 155,
+   "elapsed_ms": 150,
    "screenshot": {
-    "path": "/tmp/749-ios-final-run/02-relief-2551q/slice-1-shots/020-special-in-list.png",
+    "path": "02-relief-2551q/slice-1-shots/020-special-in-list.png",
     "ok": true
    }
   },
@@ -140,30 +140,30 @@
   {
    "id": "special-label",
    "ok": true,
-   "elapsed_ms": 35
+   "elapsed_ms": 19
   },
   {
    "id": "treaty-in-list",
    "ok": true,
-   "elapsed_ms": 20
+   "elapsed_ms": 15
   },
   {
    "id": "treaty-label",
    "ok": true,
-   "elapsed_ms": 17
+   "elapsed_ms": 11
   },
   {
    "id": "pick-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 662
+   "elapsed_ms": 638
   },
   {
    "id": "picked-special",
    "ok": true,
-   "elapsed_ms": 162,
+   "elapsed_ms": 154,
    "screenshot": {
-    "path": "/tmp/749-ios-final-run/02-relief-2551q/slice-1-shots/026-picked-special.png",
+    "path": "02-relief-2551q/slice-1-shots/026-picked-special.png",
     "ok": true
    }
   },
@@ -175,91 +175,91 @@
   {
    "id": "saved-special",
    "ok": true,
-   "elapsed_ms": 311
+   "elapsed_ms": 305
   },
   {
    "id": "to-filings-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 467
+   "elapsed_ms": 446
   },
   {
    "id": "filings",
    "ok": true,
-   "elapsed_ms": 7
+   "elapsed_ms": 4
   },
   {
    "id": "reopen-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 464
+   "elapsed_ms": 451
   },
   {
    "id": "reopened-special",
    "ok": true,
-   "elapsed_ms": 9
+   "elapsed_ms": 8
   },
   {
    "id": "special-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 753
+   "elapsed_ms": 772
   },
   {
    "id": "special-sections-shown",
    "ok": true,
-   "elapsed_ms": 21
+   "elapsed_ms": 16
   },
   {
    "id": "special-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 638
+   "elapsed_ms": 657
   },
   {
    "id": "special-part1-settle",
    "ok": true,
-   "elapsed_ms": 1
+   "elapsed_ms": 0
   },
   {
    "id": "special-scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 645
+   "elapsed_ms": 731
   },
   {
    "id": "still-special",
    "ok": true,
-   "elapsed_ms": 173,
+   "elapsed_ms": 158,
    "screenshot": {
-    "path": "/tmp/749-ios-final-run/02-relief-2551q/slice-2-shots/008-still-special.png",
+    "path": "02-relief-2551q/slice-2-shots/008-still-special.png",
     "ok": true
    }
   },
   {
    "id": "still-special-hold",
    "ok": true,
-   "elapsed_ms": 0
+   "elapsed_ms": 1
   },
   {
    "id": "print-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1732
+   "elapsed_ms": 1728
   },
   {
    "id": "print-special-native",
    "ok": true,
-   "elapsed_ms": 1289,
+   "elapsed_ms": 1928,
    "screenshot": {
-    "path": "/tmp/749-ios-final-run/02-relief-2551q/slice-2-shots/011-print-special-native.png",
+    "path": "02-relief-2551q/slice-2-shots/011-print-special-native.png",
     "ok": true
    }
   },
   {
    "id": "print-special-native-hold",
    "ok": true,
-   "elapsed_ms": 1
+   "elapsed_ms": 2
   }
  ],
  "fingerprints": [
