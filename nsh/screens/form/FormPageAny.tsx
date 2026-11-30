@@ -69,6 +69,7 @@ async function seedParity(tin: string) {
 const toasts = signal<string[]>([]);
 const sessionFields = signal("");
 const probeValue = signal("");
+const probeSamples = signal(0);
 const blurKeys = signal<string[]>([]);
 let count = 0;
 
@@ -144,7 +145,10 @@ function Fixture() {
               for (const [k, v] of Object.entries(p.edits || {})) s.edit(k, v);
               if (p.stepRow) s.jumpTo(Number(p.stepRow.split(":")[0]), p.stepRow);
               probeTimer = setInterval(() => {
-              if (p.probeKey) probeValue.set(s.valueOf(p.probeKey!) || "");
+              if (p.probeKey) {
+                probeSamples.set(probeSamples() + 1);
+                probeValue.set(s.valueOf(p.probeKey!) || "");
+              }
               pollBoxFrames();
             }, 100);
             })
@@ -155,6 +159,7 @@ function Fixture() {
         <Text>{`saved returns ${store.savedReturns().length}`}</Text>
         <Text testID="fx-session-fields">{`session fields ${sessionFields()}`}</Text>
         <Text>{`probe ${probeValue()}`}</Text>
+        <Text>{`probe-samples ${probeSamples()}`}</Text>
         <Text>{`blurs ${blurKeys().join(",")}`}</Text>
         <Text testID="fx-box-xs">{`boxx ${JSON.stringify(boxFrames())}`}</Text>
         <Each of={toasts()}>{(t) => <Text>{t()}</Text>}</Each>

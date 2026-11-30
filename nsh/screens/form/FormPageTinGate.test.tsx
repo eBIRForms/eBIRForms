@@ -189,6 +189,7 @@ test("desktop: an amount typed during the account read drops the press with its 
   // #682: the typing is no edit of the draft until the box is left. This first path is the filer's own leave:
   // Tab blurs the box natively while the read is still on the wire, and the gate must catch the write it stages.
   await app.keyboard.press("tab");
+  await app.waitUntil(() => app.texts().some((t) => /blurs .*frm2551Qv2018:txt15/.test(t)), { timeout: 5000 });
   await app.waitUntil(() => app.texts().some((t) => t.includes("Queue was stopped")), { timeout: 12000 });
   expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
 }, 40_000);

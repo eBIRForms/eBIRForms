@@ -165,7 +165,6 @@ export function CodePage(props: { prefix: string }) {
           error={said()?.danger === true}
           disabled={page().checking || page().tooMany}
           focusRef={takeFocus}
-          onFocus={signInFlow.noteCodeFocus}
         />
         <View class={`${SAID_SLOT} items-center`} testID={`${props.prefix}-code-slot`}>
           <If when={page().checking} else={<SaidLine said={said()} testID={`${props.prefix}-code-said`} />}>

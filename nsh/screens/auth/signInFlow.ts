@@ -77,8 +77,6 @@ const emailOpen = signal(false);
 const emailText = signal("");
 /** The code as typed in the boxes. */
 const codeText = signal("");
-/** How often the code boxes reported focus (the deliberate deferred auto-focus; the fixture readout observes it). */
-const codeFocuses = signal(0);
 /** The clock the code page counts down by (ms), moved each second while the code page shows. */
 const now = signal(Date.now());
 /** Each request is a new run; an answer of an older run (after Change email, a reset) changes nothing. */
@@ -384,10 +382,6 @@ export const signInFlow = {
     if (current.kind === "email" && current.said) setState({ kind: "email", said: null });
   },
   codeText: (): string => codeText(),
-  codeFocuses: (): number => codeFocuses(),
-  noteCodeFocus: (): void => {
-    codeFocuses.set(codeFocuses() + 1);
-  },
   /** Whether the email page now showing comes after Change email (its field then selects the address); true once. */
   takeReselect: (): boolean => {
     const was = reselect;

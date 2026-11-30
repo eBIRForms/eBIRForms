@@ -534,8 +534,8 @@ for (const { name, size, device } of SIZES) {
   test(`${name}: the code page opens with the keys in the boxes: six digits typed with no tap sign in and go Home`, async () => {
     const app = await at({ demo: true, mode: "solo", firstRun: false });
     await toCode(app);
-    // Focus is intentionally deferred one tick until the boxes exist; wait for that focus itself, then the first key proves no tap was needed.
-    await app.waitUntil(() => app.texts().some((t) => /^code focus: [1-9]/.test(t)), { timeout: 5000 });
+    // Focus is intentionally deferred one tick until the boxes exist; wait for the caret the focus draws, then the first key proves no tap was needed.
+    await app.waitFor("id:gate-code-boxes-caret", { timeout: 5000 });
     // The first key lands in the boxes, though nothing pressed them: they have the focus.
     await typeKeys(app, "2");
     expect(app.value("id:gate-code-boxes")).toBe("2");
