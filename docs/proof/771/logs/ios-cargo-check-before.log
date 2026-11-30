@@ -156,7 +156,7 @@
     Checking url v2.5.8
     Checking tower-http v0.6.11
     Checking reqwest v0.12.28
-    Checking bir-submit v0.2.1 (~/repos/buwiz-forms-771/crates/bir-submit)
+    Checking bir-submit v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-submit)
 error[E0433]: cannot find `logging` in the crate root
    --> crates/bir-submit/src/ios_storage.rs:367:20
     |

@@ -148,27 +148,27 @@
    Compiling thread_local v1.1.10
    Compiling nu-ansi-term v0.50.3
    Compiling fastrand v2.5.0
-   Compiling bir-submit v0.2.1 (~/repos/buwiz-forms-771/crates/bir-submit)
+   Compiling bir-submit v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-submit)
    Compiling tracing-subscriber v0.3.23
    Compiling tempfile v3.27.0
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[73019]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-submit` (test "tax_profiles_fixture") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[73029]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-submit` (lib test) generated 1 warning
     Finished `test` profile [unoptimized] target(s) in 11.01s
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_submit-20b37129273630c5)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_submit-20b37129273630c5)
 
 running 2 tests
 test logging::tests::an_ordinary_filename_is_unchanged ... ok
@@ -176,7 +176,7 @@ test logging::tests::a_filename_masks_a_leading_tin_and_email ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 136 filtered out; finished in 0.00s
 
-     Running tests/tax_profiles_fixture.rs (~/repos/target-771/debug/deps/tax_profiles_fixture-b10c2b858993c33f)
+     Running tests/tax_profiles_fixture.rs (<home>/repos/target-771/debug/deps/tax_profiles_fixture-b10c2b858993c33f)
 
 running 0 tests
 

@@ -1,4 +1,4 @@
-2026-11-30T03:40:11.289Z	launch	nsh-run-agent ios /Users/devin/BuwizNsh/agents/e2e-ios-20261129-194011.db	started	0ms
+2026-11-30T03:40:11.289Z	launch	nsh-run-agent ios <home>/BuwizNsh/agents/e2e-ios-20261129-194011.db	started	0ms
 2026-11-30T03:40:47.316Z	wait	window plane	ready	36025ms
 2026-11-30T03:40:47.355Z	wait	data plane	ready	37ms
 2026-11-30T03:40:47.399Z	app.info	database	test	43ms
@@ -10,4 +10,4 @@
 2026-11-30T03:41:33.790Z	recipe	open-2551q	fail at s2: wait_until timed out: node `new-return-2551Q` not found	8402ms
 2026-11-30T03:41:34.208Z	stop	app	stopped	418ms
 2026-11-30T03:41:34.639Z	close	ios	the app stopped on the device	430ms
-2026-11-30T03:41:34.640Z	clean	/Users/devin/BuwizNsh/agents/e2e-ios-20261129-194011.db	scratch database removed	0ms
+2026-11-30T03:41:34.640Z	clean	<home>/BuwizNsh/agents/e2e-ios-20261129-194011.db	scratch database removed	0ms

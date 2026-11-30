@@ -1,4 +1,4 @@
-build: app 99d570c2, nsh 8c78cfd6 beside it, tool nsh 0.6.1 (8c78cfd), cargo 1.99.0 (5f94df478 2026-08-27) (~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/cargo), folder ~/BuwizNsh/target-nsh
+build: app 99d570c2, nsh 8c78cfd6 beside it, tool nsh 0.6.1 (8c78cfd), cargo 1.99.0 (5f94df478 2026-08-27) (<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/bin/cargo), folder <home>/BuwizNsh/target-nsh
 ✓ built the Rust crate nsh-app-ebirforms (23.2s, 7 warnings: -v shows them)
 ✓ built App.tsx (1.6 MB js, 5.8 MB bytecode, 162ms)
 ✓ built the development host for macOS (14.4s, 8 warnings: -v shows them)

@@ -20,7 +20,7 @@ App bf2cd186, gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll
 | 2 | sign-up | pass | 23919 |  |  |
 | 3 | tax-year | pass | 8193 |  |  |
 | 4 | navigate | pass | 3773 |  |  |
-| 5 | open-2551q | fail | 8402 | s2 `wait_until new-return-2551Q --timeout-ms 5000` | wait_until timed out: node `new-return-2551Q` not found [screenshot](05-open-2551q/failure.png) |
+| 5 | open-2551q | fail | 8402 | s2 `wait_until new-return-2551Q --timeout-ms 5000` | wait_until timed out: node `new-return-2551Q` not found [screenshot](ios-smoke/05-open-2551q/failure.png) |
 | 6 | money-boxes | not run | 0 |  | open-2551q failed and the suite needs it |
 | 7 | sheet-press | not run | 0 |  | open-2551q failed and the suite needs it |
 | 8 | delete-row | not run | 0 |  | open-2551q failed and the suite needs it |
@@ -48,9 +48,9 @@ App 99d570c2, gpui-agent-cli 0.5.0, host desktop (desktop), features: press, scr
 | 6 | money-boxes | pass | 16918 |  |  |
 | 7 | sheet-press | skipped | 0 |  | no desktop variant |
 | 8 | delete-row | setup | 271 |  | $table: no node matches {"id_regex": "^(fp-table-.+)-add$", "group": 1} |
-| 9 | queue | fail | 36834 | s18 `wait_until fp-send-line --timeout-ms 20000 --screenshot` | wait_until timed out: node `fp-send-line` not found [screenshot](09-queue/failure.png) |
+| 9 | queue | fail | 36834 | s18 `wait_until fp-send-line --timeout-ms 20000 --screenshot` | wait_until timed out: node `fp-send-line` not found [screenshot](macos-smoke/09-queue/failure.png) |
 | 10 | birth-date | pass | 3944 |  |  |
-| 11 | sign-out | known gap | 12029 | s4 `wait_until locked-screen --timeout-ms 10000 --screenshot` | wait_until timed out: node `locked-screen` not found (known gap: under the mandatory BIR_AUTH_BYPASS=1 there is no lock gate: Log out is pressed (nb-menu-logout) but no locked-screen ever appears, so the wait can never pass in this environment) [screenshot](11-sign-out/failure.png) |
+| 11 | sign-out | known gap | 12029 | s4 `wait_until locked-screen --timeout-ms 10000 --screenshot` | wait_until timed out: node `locked-screen` not found (known gap: under the mandatory BIR_AUTH_BYPASS=1 there is no lock gate: Log out is pressed (nb-menu-logout) but no locked-screen ever appears, so the wait can never pass in this environment) [screenshot](macos-smoke/11-sign-out/failure.png) |
 
 macOS sign-up passes. The delete-row setup, queue validation/send wait, and sign-out lock-screen results match the suite's documented unresolved gaps in `docs/proof/E2E.md`; they are not caused by this branch.
 

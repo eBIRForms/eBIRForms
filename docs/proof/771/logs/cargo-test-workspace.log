@@ -165,7 +165,7 @@
    Compiling tokio-tungstenite v0.28.0
    Compiling hashbrown v0.14.5
    Compiling cipher v0.4.4
-   Compiling bir-rules v0.2.1 (~/repos/buwiz-forms-771/crates/bir-rules)
+   Compiling bir-rules v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-rules)
    Compiling block2 v0.6.2
    Compiling objc2-core-foundation v0.3.2
    Compiling tendril v0.5.1
@@ -209,7 +209,7 @@
    Compiling darling v0.20.11
    Compiling derive_builder_core v0.20.2
    Compiling bcrypt-pbkdf v0.11.0
-   Compiling bir-submit v0.2.1 (~/repos/buwiz-forms-771/crates/bir-submit)
+   Compiling bir-submit v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-submit)
    Compiling ssh-cipher v0.3.0
    Compiling sha3 v0.11.0
    Compiling quick-xml v0.41.0
@@ -269,13 +269,13 @@
    Compiling winnow v0.7.15
    Compiling bufstream v0.1.4
    Compiling constant_time_eq v0.3.1
-   Compiling bir-core v0.2.1 (~/repos/buwiz-forms-771/crates/bir-core)
+   Compiling bir-core v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-core)
    Compiling md5 v0.8.1
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[75129]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (build script) generated 1 warning
@@ -315,13 +315,13 @@ warning: `bir-core` (build script) generated 1 warning
    Compiling md-5 v0.10.6
    Compiling rangemap v1.8.0
    Compiling dyn-clone v1.0.20
-   Compiling bir-print v0.2.1 (~/repos/buwiz-forms-771/crates/bir-print)
+   Compiling bir-print v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-print)
    Compiling weezl v0.1.12
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[75670]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (build script) generated 1 warning
@@ -346,18 +346,18 @@ warning: `bir-print` (build script) generated 1 warning
    Compiling clap_lex v1.1.1
    Compiling anstream v1.0.0
    Compiling clap_builder v4.6.7
-   Compiling bir-app-api v0.2.1 (~/repos/buwiz-forms-771/crates/bir-app-api)
+   Compiling bir-app-api v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-app-api)
    Compiling clap_derive v4.6.7
    Compiling schemars_derive v1.2.2
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[77448]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-app-api` (build script) generated 1 warning
-   Compiling bir-host-shim v0.2.1 (~/repos/buwiz-forms-771/crates/bir-host-shim)
+   Compiling bir-host-shim v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-host-shim)
    Compiling proc-macro2 v1.0.107
    Compiling quote v1.0.47
    Compiling regex-lite v0.1.9
@@ -369,7 +369,7 @@ warning: `bir-app-api` (build script) generated 1 warning
    Compiling ascii v1.1.0
    Compiling tiny_http v0.12.0
    Compiling rusqlite v0.32.1
-   Compiling bir-rules-codegen v0.2.1 (~/repos/buwiz-forms-771/crates/bir-rules-codegen)
+   Compiling bir-rules-codegen v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-rules-codegen)
    Compiling clap v4.6.7
 warning: unused imports: `AbsentValuePolicy`, `BlankValuePolicy`, `BodyCodec`, and `ExactDatePattern`
  --> crates/bir-rules/src/generated/form_2550q_v2024_04_01_p7_9_6_0.rs:5:5
@@ -383,20 +383,20 @@ warning: unused imports: `AbsentValuePolicy`, `BlankValuePolicy`, `BodyCodec`, a
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[81833]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-submit` (test "tax_profiles_fixture") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[82315]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-host-shim` (lib test) generated 1 warning
-   Compiling bir-rules-platform v0.2.1 (~/repos/buwiz-forms-771/crates/bir-rules-platform)
+   Compiling bir-rules-platform v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-rules-platform)
 warning: unused import: `std::fs`
    --> crates/bir-rules-platform/src/lib.rs:192:9
     |
@@ -428,24 +428,24 @@ warning: static `TEST_COUNTER` is never used
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[82593]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-rules-platform` (lib test) generated 5 warnings (run `cargo fix --lib -p bir-rules-platform --tests` to apply 3 suggestions)
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[86703]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-rules` (lib test) generated 2 warnings (run `cargo fix --lib -p bir-rules --tests` to apply 1 suggestion)
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[86755]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-submit` (lib test) generated 1 warning
@@ -474,8 +474,8 @@ warning: unused import: `std::error::Error as StdError`
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[99541]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-rules-codegen` (bin "bir-rules-codegen" test) generated 1 warning
@@ -508,79 +508,79 @@ warning: function `prepare_plan` is never used
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[6473]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-rules-codegen` (lib test) generated 7 warnings (run `cargo fix --lib -p bir-rules-codegen --tests` to apply 2 suggestions)
-   Compiling bir-mcp v0.2.1 (~/repos/buwiz-forms-771/crates/bir-mcp)
+   Compiling bir-mcp v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-mcp)
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10526]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "keychain_off_switch_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10558]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (test "frozen_inventory_digests") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10811]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (bin "test_cron" test) generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10837]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (test "value_cells_on_drawn_boxes") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10855]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (bin "verify_certification_pdf" test) generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10856]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10860]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10859]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "post_commit_refresh_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10863]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (bin "test_parse") generated 1 warning
@@ -589,167 +589,167 @@ warning: `bir-core` (test "dashboard_profile_matrix_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10865]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "test_isolation_guard") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10879]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (test "self_contained_print") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10884]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (test "official_samples_print_parity") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[10885]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "debug_masking_policy") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11237]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (bin "generate_form_capabilities") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11314]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "adversarial_stress_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11337]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (test "frozen_sheet_faults") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11390]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "deadline_start_date_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11406]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-mcp` (bin "bir-mcp" test) generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11521]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (bin "dump_xml" test) generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11530]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (bin "mock_account") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11548]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (test "print_missing_values") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11549]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "test_key_never_quarantines_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11565]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "per_year_forms_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11919]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (bin "test_parse" test) generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[11998]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "form_lifecycle_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12119]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (bin "verify_certification_pdf") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12129]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "periodic_deadlines_golden_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12160]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (bin "test_cron") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12233]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12236]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (bin "generate_form_capabilities" test) generated 1 warning
@@ -757,31 +757,31 @@ warning: `bir-print` (test "uniform_amount_sections") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12461]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (test "joined_cells_unstamped") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12710]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "temp_test") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12804]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12796]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (bin "mock_account" test) generated 1 warning
@@ -789,15 +789,15 @@ warning: `bir-core` (test "cron_shutdown") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12816]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[12819]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "debug_masking_format") generated 1 warning
@@ -805,16 +805,16 @@ warning: `bir-print` (test "print_tin_branch") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[13329]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-mcp` (lib test) generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[14366]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (test "sample_payloads_test") generated 1 warning
@@ -826,52 +826,52 @@ warning: unused import: `ContextFingerprint`
     |
     = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
-   Compiling bir-cli v0.2.1 (~/repos/buwiz-forms-771/crates/bir-cli)
+   Compiling bir-cli v0.2.1 (<home>/repos/buwiz-forms-771/crates/bir-cli)
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[18909]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-cli` (test "headless_detach") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[19083]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-cli` (bin "bir" test) generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[19267]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-cli` (bin "bir") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[19330]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-app-api` (test "proof_renders") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[19756]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-app-api` (test "page_bounds_proof") generated 1 warning
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[20314]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-print` (lib test) generated 1 warning
@@ -894,23 +894,23 @@ warning: unused import: `bir_submit::secrets::SecretStore`
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[29434]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-app-api` (lib test) generated 2 warnings (run `cargo fix --lib -p bir-app-api --tests` to apply 1 suggestion)
 warning: stripping debug info with `rust-objcopy` failed: signal: 6 (SIGABRT)
   |
   = note: dyld[29476]: Library not loaded: @rpath/libLLVM.dylib
-            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> ~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
-            Reason: tried: '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '~/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '~/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
+            Referenced from: <D6B3C499-A2AF-3E42-8F77-C42BD658AAB5> <home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/rust-objcopy
+            Reason: tried: '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/.rustup/toolchains/1.99.0-aarch64-apple-darwin/lib/rustlib/aarch64-apple-darwin/bin/../lib/libLLVM.dylib' (no such file), '<home>/repos/target-771/debug/deps/libLLVM.dylib' (no such file), '<home>/lib/libLLVM.dylib' (no such file), '/usr/local/lib/libLLVM.dylib' (no such file), '/usr/lib/libLLVM.dylib' (no such file, not in dyld cache)
           
 
 warning: `bir-core` (lib test) generated 3 warnings (run `cargo fix --lib -p bir-core --tests` to apply 1 suggestion)
     Finished `test` profile [unoptimized] target(s) in 2m 30s
 warning: the following packages contain code that will be rejected by a future version of Rust: imap-proto v0.10.2
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_app_api-885bc9c2532aef24)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_app_api-885bc9c2532aef24)
 
 running 1091 tests
 test account_gate::tests::bypass_needs_both_flags ... ok
@@ -2188,27 +2188,27 @@ test screen_form_module::tests::the_off_check_agrees_with_each_box_alone_across_
 
 test result: ok. 1084 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 155.59s
 
-     Running tests/page_bounds_proof.rs (~/repos/target-771/debug/deps/page_bounds_proof-c00dc263df11956a)
+     Running tests/page_bounds_proof.rs (<home>/repos/target-771/debug/deps/page_bounds_proof-c00dc263df11956a)
 
 running 1 test
 test schedule_rows_stay_inside_the_pdf_page_bounds ... ignored, proof: renders every schedule-heavy form through Chrome and inspects PDF geometry
 
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/proof_renders.rs (~/repos/target-771/debug/deps/proof_renders-221b862581505bd3)
+     Running tests/proof_renders.rs (<home>/repos/target-771/debug/deps/proof_renders-221b862581505bd3)
 
 running 1 test
 test write_uniform_section_renders ... ignored, writes proof render files
 
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/main.rs (~/repos/target-771/debug/deps/bir-78d45d30fd6b25e9)
+     Running unittests src/main.rs (<home>/repos/target-771/debug/deps/bir-78d45d30fd6b25e9)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/headless_detach.rs (~/repos/target-771/debug/deps/headless_detach-54bff0f737914fbe)
+     Running tests/headless_detach.rs (<home>/repos/target-771/debug/deps/headless_detach-54bff0f737914fbe)
 
 running 5 tests
 test daemon_exit_wait_times_out_while_the_process_and_pid_file_remain ... ok
@@ -2219,7 +2219,7 @@ test detach_status_logs_follow_shutdown_and_second_detach ... ok
 
 test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.10s
 
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_core-917fe8ccfab2073b)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_core-917fe8ccfab2073b)
 
 running 2073 tests
 test account_session::tests::ending_the_session_clears_and_runs_the_hook_each_time ... ok
@@ -4391,31 +4391,31 @@ test transport::tests::dispatcher_wrap_roundtrip_strips_bom ... ok
 
 test result: ok. 2060 passed; 0 failed; 13 ignored; 0 measured; 0 filtered out; finished in 26.53s
 
-     Running unittests src/bin/dump_xml.rs (~/repos/target-771/debug/deps/dump_xml-a1bcb2425a539a17)
+     Running unittests src/bin/dump_xml.rs (<home>/repos/target-771/debug/deps/dump_xml-a1bcb2425a539a17)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/bin/mock_account.rs (~/repos/target-771/debug/deps/mock_account-c392781654b399d1)
+     Running unittests src/bin/mock_account.rs (<home>/repos/target-771/debug/deps/mock_account-c392781654b399d1)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/bin/test_cron.rs (~/repos/target-771/debug/deps/test_cron-3e7915f1ce551104)
+     Running unittests src/bin/test_cron.rs (<home>/repos/target-771/debug/deps/test_cron-3e7915f1ce551104)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/bin/test_parse.rs (~/repos/target-771/debug/deps/test_parse-c5ed93dc7335935b)
+     Running unittests src/bin/test_parse.rs (<home>/repos/target-771/debug/deps/test_parse-c5ed93dc7335935b)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/adversarial_stress_test.rs (~/repos/target-771/debug/deps/adversarial_stress_test-94824aad7d5334e4)
+     Running tests/adversarial_stress_test.rs (<home>/repos/target-771/debug/deps/adversarial_stress_test-94824aad7d5334e4)
 
 running 4 tests
 test test_adversarial_mid_year_transition_union ... ok
@@ -4425,14 +4425,14 @@ test test_adversarial_year_aware_deprecations ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
 
-     Running tests/cron_shutdown.rs (~/repos/target-771/debug/deps/cron_shutdown-b06e67609e3471a9)
+     Running tests/cron_shutdown.rs (<home>/repos/target-771/debug/deps/cron_shutdown-b06e67609e3471a9)
 
 running 1 test
 test request_shutdown_stops_the_background_cron ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.20s
 
-     Running tests/dashboard_profile_matrix_test.rs (~/repos/target-771/debug/deps/dashboard_profile_matrix_test-41934c28fe2c685e)
+     Running tests/dashboard_profile_matrix_test.rs (<home>/repos/target-771/debug/deps/dashboard_profile_matrix_test-41934c28fe2c685e)
 
 running 25 tests
 test confirming_new_cor_version_auto_closes_previous_version ... ok
@@ -4463,7 +4463,7 @@ test profile_override_validation_requires_reason_and_source ... ok
 
 test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
-     Running tests/deadline_start_date_test.rs (~/repos/target-771/debug/deps/deadline_start_date_test-f0d604f160a16e0f)
+     Running tests/deadline_start_date_test.rs (<home>/repos/target-771/debug/deps/deadline_start_date_test-f0d604f160a16e0f)
 
 running 17 tests
 test a_later_version_with_an_earlier_date_moves_the_start_earlier ... ok
@@ -4486,7 +4486,7 @@ test no_start_date_lists_every_period ... ok
 
 test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/debug_masking_format.rs (~/repos/target-771/debug/deps/debug_masking_format-ec93e473d972f92f)
+     Running tests/debug_masking_format.rs (<home>/repos/target-771/debug/deps/debug_masking_format-ec93e473d972f92f)
 
 running 2 tests
 test core_data_debug_output_masks_invented_taxpayer_values ... ok
@@ -4494,27 +4494,27 @@ test form_debug_output_masks_invented_taxpayer_values ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
-     Running tests/debug_masking_policy.rs (~/repos/target-771/debug/deps/debug_masking_policy-f33bfd6dea1fd6af)
+     Running tests/debug_masking_policy.rs (<home>/repos/target-771/debug/deps/debug_masking_policy-f33bfd6dea1fd6af)
 
 running 1 test
 test taxpayer_pii_types_never_derive_debug ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.51s
 
-     Running tests/form_lifecycle_test.rs (~/repos/target-771/debug/deps/form_lifecycle_test-1d86656b756575d0)
+     Running tests/form_lifecycle_test.rs (<home>/repos/target-771/debug/deps/form_lifecycle_test-1d86656b756575d0)
 
 running 1 test
 test test_full_form_lifecycle ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
-     Running tests/keychain_off_switch_test.rs (~/repos/target-771/debug/deps/keychain_off_switch_test-bca7dbfa55bb9582)
+     Running tests/keychain_off_switch_test.rs (<home>/repos/target-771/debug/deps/keychain_off_switch_test-bca7dbfa55bb9582)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/per_year_forms_test.rs (~/repos/target-771/debug/deps/per_year_forms_test-4ce5e2729f664b99)
+     Running tests/per_year_forms_test.rs (<home>/repos/target-771/debug/deps/per_year_forms_test-4ce5e2729f664b99)
 
 running 22 tests
 test closest_prior_forms_year_returns_latest_active_unconfigured_year ... ok
@@ -4542,7 +4542,7 @@ test undated_migration_backfill_preserves_existing_forms_set ... ok
 
 test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.34s
 
-     Running tests/periodic_deadlines_golden_test.rs (~/repos/target-771/debug/deps/periodic_deadlines_golden_test-4ea91706e4b6cc31)
+     Running tests/periodic_deadlines_golden_test.rs (<home>/repos/target-771/debug/deps/periodic_deadlines_golden_test-4ea91706e4b6cc31)
 
 running 2 tests
 test the_golden_holds_1606_as_an_event_row_only ... ok
@@ -4550,7 +4550,7 @@ test periodic_deadline_rows_match_the_golden ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running tests/post_commit_refresh_test.rs (~/repos/target-771/debug/deps/post_commit_refresh_test-ccb93d3ba0af5dab)
+     Running tests/post_commit_refresh_test.rs (<home>/repos/target-771/debug/deps/post_commit_refresh_test-ccb93d3ba0af5dab)
 
 running 2 tests
 test profile_refresh_failure_warns_without_rolling_back_committed_profile ... ok
@@ -4558,7 +4558,7 @@ test profile_save_reports_recorded_post_commit_refresh_request ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 
-     Running tests/sample_payloads_test.rs (~/repos/target-771/debug/deps/sample_payloads_test-c75de06c189a5ee7)
+     Running tests/sample_payloads_test.rs (<home>/repos/target-771/debug/deps/sample_payloads_test-c75de06c189a5ee7)
 
 running 152 tests
 test sample_payloads::form_0605::form_0605_penalty_items_follow_the_shared_model ... ok
@@ -4718,14 +4718,14 @@ test sample_payloads::agent_forms::agent_forms_are_derived_from_the_samples ... 
 
 test result: ok. 151 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 145.62s
 
-     Running tests/temp_test.rs (~/repos/target-771/debug/deps/temp_test-751b32c535ad78ee)
+     Running tests/temp_test.rs (<home>/repos/target-771/debug/deps/temp_test-751b32c535ad78ee)
 
 running 1 test
 test compensation_profile_resolves_only_the_annual_return ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 
-     Running tests/test_isolation_guard.rs (~/repos/target-771/debug/deps/test_isolation_guard-76b868d358f471ae)
+     Running tests/test_isolation_guard.rs (<home>/repos/target-771/debug/deps/test_isolation_guard-76b868d358f471ae)
 
 running 6 tests
 test this_test_build_has_the_keychain_off ... ok
@@ -4737,13 +4737,13 @@ test every_keychain_call_site_is_reviewed ... ok
 
 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.96s
 
-     Running tests/test_key_never_quarantines_test.rs (~/repos/target-771/debug/deps/test_key_never_quarantines_test-72d213e054a7f606)
+     Running tests/test_key_never_quarantines_test.rs (<home>/repos/target-771/debug/deps/test_key_never_quarantines_test-72d213e054a7f606)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
 
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_host_shim-ea459a338574a144)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_host_shim-ea459a338574a144)
 
 running 6 tests
 test host_modules::tests::argument_readers_name_the_position ... ok
@@ -4755,7 +4755,7 @@ test host_modules::tests::call_and_begin_dispatch_by_kind ... ok
 
 test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_mcp-03690e2cbc713270)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_mcp-03690e2cbc713270)
 
 running 53 tests
 test apps::tests::rejects_records_from_the_retired_app_even_with_a_known_executable ... ok
@@ -4814,13 +4814,13 @@ test tokens::tests::group_or_world_readable_file_is_refused ... ok
 
 test result: ok. 53 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
 
-     Running unittests src/main.rs (~/repos/target-771/debug/deps/bir_mcp-d839415d9b97fea2)
+     Running unittests src/main.rs (<home>/repos/target-771/debug/deps/bir_mcp-d839415d9b97fea2)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_print-b1f6d9790d8dd032)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_print-b1f6d9790d8dd032)
 
 running 275 tests
 test certification_observation::tests::rejects_promotion_nonce_reuse_and_geometry_drift ... ok
@@ -5102,7 +5102,7 @@ test frozen_html::tests::every_sheet_fits_every_plain_line_in_its_cell ... ok
 
 test result: ok. 270 passed; 0 failed; 5 ignored; 0 measured; 0 filtered out; finished in 116.95s
 
-     Running unittests src/bin/generate_form_capabilities.rs (~/repos/target-771/debug/deps/generate_form_capabilities-e8516f8d20f146fa)
+     Running unittests src/bin/generate_form_capabilities.rs (<home>/repos/target-771/debug/deps/generate_form_capabilities-e8516f8d20f146fa)
 
 running 2 tests
 test tests::generated_manifest_is_registry_complete_and_derived ... ok
@@ -5110,7 +5110,7 @@ test tests::generated_manifest_writes_atomically_as_valid_json ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
-     Running unittests src/bin/verify_certification_pdf.rs (~/repos/target-771/debug/deps/verify_certification_pdf-83ca9940ad306566)
+     Running unittests src/bin/verify_certification_pdf.rs (<home>/repos/target-771/debug/deps/verify_certification_pdf-83ca9940ad306566)
 
 running 3 tests
 test tests::accepts_only_canonical_lowercase_sha256 ... ok
@@ -5119,7 +5119,7 @@ test tests::validates_a_real_owned_two_page_export ... ok
 
 test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
-     Running tests/frozen_inventory_digests.rs (~/repos/target-771/debug/deps/frozen_inventory_digests-edc94c220a0aa40d)
+     Running tests/frozen_inventory_digests.rs (<home>/repos/target-771/debug/deps/frozen_inventory_digests-edc94c220a0aa40d)
 
 running 2 tests
 test the_page_layout_block_alone_is_left_out ... ok
@@ -5127,7 +5127,7 @@ test every_inventory_digest_is_its_sheet_without_the_page_layout ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
 
-     Running tests/frozen_sheet_faults.rs (~/repos/target-771/debug/deps/frozen_sheet_faults-ca7513e19cf5bb94)
+     Running tests/frozen_sheet_faults.rs (<home>/repos/target-771/debug/deps/frozen_sheet_faults-ca7513e19cf5bb94)
 
 running 8 tests
 test form_2200s_prints_both_other_descriptions ... ok
@@ -5141,7 +5141,7 @@ test pages_one_and_two_and_the_upload_agree_on_the_branch ... ok
 
 test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.28s
 
-     Running tests/joined_cells_unstamped.rs (~/repos/target-771/debug/deps/joined_cells_unstamped-9fc7ff949dd725d8)
+     Running tests/joined_cells_unstamped.rs (<home>/repos/target-771/debug/deps/joined_cells_unstamped-9fc7ff949dd725d8)
 
 running 2 tests
 test a_stamped_input_in_a_sheet_joins_cell_fails ... ok
@@ -5149,14 +5149,14 @@ test no_input_of_a_joined_cell_is_named_other_than_its_cell ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.74s
 
-     Running tests/official_samples_print_parity.rs (~/repos/target-771/debug/deps/official_samples_print_parity-64b318418a00d052)
+     Running tests/official_samples_print_parity.rs (<home>/repos/target-771/debug/deps/official_samples_print_parity-64b318418a00d052)
 
 running 1 test
 test form_1702mx_official_samples_print_every_joined_key_exact ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.58s
 
-     Running tests/print_missing_values.rs (~/repos/target-771/debug/deps/print_missing_values-03412ad2df1efe36)
+     Running tests/print_missing_values.rs (<home>/repos/target-771/debug/deps/print_missing_values-03412ad2df1efe36)
 
 running 10 tests
 test form_1707a_prints_item_12a_tax_relief_specify ... ok
@@ -5172,7 +5172,7 @@ test form_1701_prints_schedule1_employer_names_and_tins ... ok
 
 test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.25s
 
-     Running tests/print_tin_branch.rs (~/repos/target-771/debug/deps/print_tin_branch-7de1c70fe09d2249)
+     Running tests/print_tin_branch.rs (<home>/repos/target-771/debug/deps/print_tin_branch-7de1c70fe09d2249)
 
 running 9 tests
 test form_2000_header_tin_left_pads_branch ... ok
@@ -5187,14 +5187,14 @@ test form_2200a_header_tin_left_pads_branch ... ok
 
 test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.78s
 
-     Running tests/self_contained_print.rs (~/repos/target-771/debug/deps/self_contained_print-a088658ad52cfa3e)
+     Running tests/self_contained_print.rs (<home>/repos/target-771/debug/deps/self_contained_print-a088658ad52cfa3e)
 
 running 1 test
 test filled_documents_reference_nothing_outside_themselves ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.69s
 
-     Running tests/uniform_amount_sections.rs (~/repos/target-771/debug/deps/uniform_amount_sections-de1fab31ecf1e1aa)
+     Running tests/uniform_amount_sections.rs (<home>/repos/target-771/debug/deps/uniform_amount_sections-de1fab31ecf1e1aa)
 
 running 29 tests
 test a_zero_1702q_draft_converts_nothing ... ok
@@ -5229,7 +5229,7 @@ test whole_peso_and_bracketed_amounts_are_money ... ok
 
 test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.76s
 
-     Running tests/value_cells_on_drawn_boxes.rs (~/repos/target-771/debug/deps/value_cells_on_drawn_boxes-a82d0919d35e81c1)
+     Running tests/value_cells_on_drawn_boxes.rs (<home>/repos/target-771/debug/deps/value_cells_on_drawn_boxes-a82d0919d35e81c1)
 
 running 4 tests
 test a_self_boxed_cell_shrunk_inside_its_row_fails ... ok
@@ -5239,7 +5239,7 @@ test every_value_cell_lies_on_its_drawn_box ... ok
 
 test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.45s
 
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_rules-df64e3c832498da6)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_rules-df64e3c832498da6)
 
 running 124 tests
 test identity::tests::form_code_is_canonical_and_digest_is_exact ... ok
@@ -5369,7 +5369,7 @@ test generated::form_2550q_v2024_04_01_p7_9_6_0::evaluation_fixture_tests::evalu
 
 test result: ok. 124 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
 
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_rules_codegen-d9fa687b10ace4ad)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_rules_codegen-d9fa687b10ace4ad)
 
 running 344 tests
 test audit::reviewed_completeness_tests::documented_official_no_op_requires_exact_validation_and_review_decision ... ok
@@ -5719,7 +5719,7 @@ test generate::tests::required_rule_set_focus_is_a_byte_neutral_presence_asserti
 
 test result: ok. 344 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.18s
 
-     Running unittests src/main.rs (~/repos/target-771/debug/deps/bir_rules_codegen-83f86fc1335be6e9)
+     Running unittests src/main.rs (<home>/repos/target-771/debug/deps/bir_rules_codegen-83f86fc1335be6e9)
 
 running 2 tests
 test tests::vault_acquisition_rejects_duplicate_external_path_flags ... ok
@@ -5727,13 +5727,13 @@ test tests::usage_documents_explicit_promotion_mode ... ok
 
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
 
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_rules_platform-7a21a5bea29d8fab)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_rules_platform-7a21a5bea29d8fab)
 
 running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-     Running unittests src/lib.rs (~/repos/target-771/debug/deps/bir_submit-2f2133883f359a97)
+     Running unittests src/lib.rs (<home>/repos/target-771/debug/deps/bir_submit-2f2133883f359a97)
 
 running 138 tests
 test client::tests::a_dropped_relay_that_opened_says_bir_may_have_the_return ... ok
@@ -5877,7 +5877,7 @@ test pipe::tests::the_result_says_whether_a_stream_opened_and_whether_the_way_in
 
 test result: ok. 137 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 5.19s
 
-     Running tests/tax_profiles_fixture.rs (~/repos/target-771/debug/deps/tax_profiles_fixture-993839e94bad0e7e)
+     Running tests/tax_profiles_fixture.rs (<home>/repos/target-771/debug/deps/tax_profiles_fixture-993839e94bad0e7e)
 
 running 1 test
 test the_golden_include_all_answer_parses ... ok
