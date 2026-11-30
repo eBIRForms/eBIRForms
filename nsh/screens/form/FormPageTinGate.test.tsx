@@ -18,6 +18,7 @@ interface App {
   press: (sel: string) => Promise<void>;
   type: (sel: string, text: string) => Promise<void>;
   submit: (sel: string) => Promise<void>;
+  keyboard: { press: (keys: string) => Promise<void> };
   waitFor: (sel: string, opts?: object) => Promise<void>;
   waitUntil: (fn: () => boolean, opts?: object) => Promise<void>;
 }
@@ -181,11 +182,14 @@ test("desktop: after the account owner changes a failing read clears the old lis
 test("desktop: an amount typed during the account read drops the press with its reason, nothing queued", async () => {
   // What the read checked was the draft as the press saw it. An edit during the read is not in it, and 2551Q queues
   // the STORED row: queueing anyway would file what the screen never showed. The press drops with a toast instead.
-  const app = await pageAndQueue("activated", { tinsDelayMs: 2500, openParts: "all" });
+  const app = await pageAndQueue("activated", { tinsDelayMs: 2500, openParts: "all", observeLeave: true });
   await pressToRead(app);
   await app.waitUntil(() => tinsCalls(app).some((c) => c === "account_tins(0)"), { timeout: 10000 });
   await app.type("id:fp-frm2551Qv2018:txt15", "100");
-  // #682: the typing is no edit of the draft until the box is left; leaving during the read is what the gate must catch.
+  // #682: the typing is no edit of the draft until the box is left. This first path is the filer's own leave:
+  // Tab blurs the box natively while the read is still on the wire, and the gate must catch the write it stages.
+  await app.keyboard.press("tab");
+  await app.waitUntil(() => app.texts().some((t) => /blurs .*frm2551Qv2018:txt15/.test(t)), { timeout: 5000 });
   await app.waitUntil(() => app.texts().some((t) => t.includes("Queue was stopped")), { timeout: 12000 });
   expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
 }, 40_000);
@@ -198,6 +202,18 @@ test("desktop: focused amount text during the account read stops Queue, nothing 
   await app.type("id:fp-frm2551Qv2018:txt15", "100");
   await app.waitUntil(() => app.texts().some((t) => t.includes("Queue was stopped")), { timeout: 12000 });
   expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
+}, 40_000);
+
+test("desktop: control-local amount typing during the account read reaches the return before the queue decision", async () => {
+  // #744(a): app.type leaves the keys in the box. The account read must not let Queue read an older stored row:
+  // the forced leave commits the typed amount first, and the generation change drops this press instead.
+  const app = await pageAndQueue("activated", { tinsDelayMs: 2500, openParts: "all", probeKey: "frm2551Qv2018:txt15" });
+  await pressToRead(app);
+  await app.waitUntil(() => tinsCalls(app).some((c) => c === "account_tins(0)"), { timeout: 10000 });
+  await app.type("id:fp-frm2551Qv2018:txt15", "100");
+  await app.waitUntil(() => app.texts().some((t) => t.includes("Queue was stopped")), { timeout: 12000 });
+  expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
+  await app.waitUntil(() => app.texts().some((t) => t === "probe 100.00"), { timeout: 5000 });
 }, 40_000);
 
 test("desktop: a switch to the filed original during the account read queues nothing", async () => {

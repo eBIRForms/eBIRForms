@@ -241,8 +241,8 @@ export interface ScreenFormFilled {
     pools: Record<string, string>;
     /** A sample's boxes still blank (null for a return). */
     blank?: string[] | null;
-    /** Rows the filer typed that this edit removed (an answer that closes a section, a cleared ATC): the page asks `message` first and offers Undo with `done`. */
-    removes?: { message: string; done: string; rows: number } | null;
+    /** Rows the filer typed that this edit removed (an answer that closes a section, a cleared ATC): the page asks `message` first and offers Undo with `done`. `inline_clearances` and `clearance_generation` identify this preview's clearance report, so Cancel can forget exactly it. */
+    removes?: { message: string; done: string; rows: number; inline_clearances?: string[]; clearance_generation?: number } | null;
     /** Delete row removed a backing row object. False means the drawer held only tentative input and there is no draft row to Undo. */
     row_removed?: boolean;
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
@@ -322,6 +322,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
+export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 "#;
 
 pub fn register(module: HostModule) -> HostModule {
@@ -348,6 +350,10 @@ pub fn register(module: HostModule) -> HostModule {
         .function("screen_form_cancel_queue", screen_form_cancel_queue)
         .function("screen_form_notes_seen", screen_form_notes_seen)
         .function("screen_form_check_notice", screen_form_check_notice)
+        .function(
+            "screen_form_forget_inline_clearances",
+            screen_form_forget_inline_clearances,
+        )
 }
 
 /// Record the one-time notes an opening offered as seen (D3), each by an
@@ -414,6 +420,15 @@ fn screen_form_check_notice(arguments: &HostArguments) -> HostResult {
     let draft = draft_argument(arguments, 1)?;
     let token = arguments.string(2)?.to_owned();
     with_database(|db| rows_1604::check_notice(db, kind, &draft, &token).map_err(host_error))?;
+    Ok(HostValue::Null)
+}
+
+fn screen_form_forget_inline_clearances(arguments: &HostArguments) -> HostResult {
+    let draft = draft_argument(arguments, 0)?;
+    let generation = arguments.integer(1)? as u64;
+    let gates: BTreeSet<String> = serde_json::from_value(to_json(arguments.value(2)?))
+        .map_err(|error| host_error(format!("gates must be strings: {error}")))?;
+    forget_inline_clearances(clearance_report_id(&draft), generation, &gates);
     Ok(HostValue::Null)
 }
 
@@ -3465,7 +3480,10 @@ fn put_sample_mark(draft: &mut Value, mark: Option<&SampleMark>) {
 #[derive(Default)]
 struct InlineClearanceReport {
     generation: u64,
-    gates: BTreeSet<String>,
+    // Each gate remembers which report generations showed it. A window preview
+    // reports the same gate again; forgetting one generation must not erase
+    // another report of the same clearing.
+    gates: BTreeMap<String, BTreeSet<u64>>,
 }
 
 thread_local! {
@@ -3482,8 +3500,15 @@ pub(crate) fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<Strin
         let mut reports = reports.borrow_mut();
         let report = reports.entry(id).or_default();
         report.generation += 1;
-        report.gates.extend(gates.iter().cloned());
-        Some(report.generation)
+        let generation = report.generation;
+        for gate in gates {
+            report
+                .gates
+                .entry(gate.clone())
+                .or_default()
+                .insert(generation);
+        }
+        Some(generation)
     })
 }
 
@@ -3492,7 +3517,12 @@ pub(crate) fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
         return BTreeSet::new();
     };
     INLINE_CLEARANCE_REPORTS
-        .with(|reports| reports.borrow().get(&id).map(|report| report.gates.clone()))
+        .with(|reports| {
+            reports
+                .borrow()
+                .get(&id)
+                .map(|report| report.gates.keys().cloned().collect())
+        })
         .unwrap_or_default()
 }
 
@@ -3520,11 +3550,13 @@ pub(crate) fn forget_inline_clearances(id: Option<i64>, generation: u64, gates: 
         let Some(reported) = reports.get_mut(&id) else {
             return;
         };
-        if reported.generation != generation {
-            return;
-        }
         for gate in gates {
-            reported.gates.remove(gate);
+            if let Some(shown) = reported.gates.get_mut(gate) {
+                shown.remove(&generation);
+                if shown.is_empty() {
+                    reported.gates.remove(gate);
+                }
+            }
         }
         if reported.gates.is_empty() {
             reports.remove(&id);
@@ -5604,7 +5636,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // 4's, PR 5's, PR 6's, PR 7's, PR 8's, PR 9's, PR 10's and PR 11's forms;
     // the integration merge chains PR 2's and
     // PR 3's below).
-    let removes = removes(kind, &before, &draft, &edits);
+    let mut removes = removes(kind, &before, &draft, &edits);
     // Locks this fill opened or shut (PR 8: a folded 1702RT item, item 42;
     // PR 11: an excise return's penalties kept as entered, then computed),
     // each with its note; `null` opens the box. bir-core's, as the open's.
@@ -5706,7 +5738,14 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         }
     }
     let inline_clearances = inline_clearances_between(kind, &before, &draft);
-    remember_inline_clearances(clearance_report_id, &inline_clearances);
+    let clearance_generation = remember_inline_clearances(clearance_report_id, &inline_clearances);
+    if let (Some(removal), Some(generation)) = (
+        removes.as_mut().and_then(Value::as_object_mut),
+        clearance_generation,
+    ) {
+        removal.insert("clearance_generation".to_string(), json!(generation));
+        removal.insert("inline_clearances".to_string(), json!(inline_clearances));
+    }
     put_sample_mark(&mut draft, sample.as_ref());
     put_amendment_mark(&mut draft, amendment);
     Ok(json(json!({

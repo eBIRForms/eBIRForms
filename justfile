@@ -124,6 +124,7 @@ core-plain-test:
     set -euo pipefail
     export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
     unset BIR_SFTP_LIVE BIR_DATABASE_PATH
+    source scripts/dotenv-skip-guard.sh
     cargo test -p bir-core --no-default-features
     cargo test -p bir-app-api --no-default-features
 
@@ -1142,6 +1143,7 @@ nsh-test *args="":
     scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     unset BIR_SFTP_LIVE BIR_DATABASE_PATH
+    source scripts/dotenv-skip-guard.sh
     cd nsh
     args=({{args}})
     has_path=0 skip=0 filter=()
@@ -1190,6 +1192,15 @@ nsh-test *args="":
     $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
     Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
     Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue
+    # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
+    # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
+    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
+    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
+        if (",$dotenvSkip," -notlike "*,$name,*") {
+            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
+        }
+    }
+    $env:BIR_DOTENV_SKIP = $dotenvSkip
     Set-Location nsh
     $given = @'
     {{args}}
@@ -1401,6 +1412,7 @@ nsh-run db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_nsh-db-guard 
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     unset BIR_SFTP_LIVE
     if [ -n "{{db}}" ]; then export BIR_DATABASE_PATH="{{db}}"; else unset BIR_DATABASE_PATH; fi
+    source scripts/dotenv-skip-guard.sh
     cd nsh
     exec nsh run --target macos {{args}}
 
@@ -1448,6 +1460,21 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     else
         unset BIR_DATABASE_PATH
     fi
+    # A controlled sign-in mode can remove only the sign-in bypass or account/live-send keys through BIR_LAUNCH_REMOVE (names only). The
+    # dry-run, test-mode and no-keychain pins are never removable. The variable itself does not reach the app.
+    launch_remove="$(printf '%s' "${BIR_LAUNCH_REMOVE:-}" | tr ',[:space:]' ' ')"
+    unset BIR_LAUNCH_REMOVE
+    for name in $launch_remove; do
+        case "$name" in
+            BIR_AUTH_BYPASS|BIR_SFTP_LIVE|BIR_SFTP_HOST|BIR_SFTP_PORT|BIR_SFTP_USERNAME|BIR_SFTP_PASSWORD|BIR_SFTP_ACCEPT_ANY_HOST_KEY|BIR_RELAY_URL|BUWIZ_RELAY_SEND|BUWIZ_SERVER_URL|BUWIZ_ACCOUNT_URL)
+                unset "$name" "SIMCTL_CHILD_$name" ;;
+            *) echo "nsh-run-agent: $name is not removable in a guarded agent launch" >&2; exit 1 ;;
+        esac
+    done
+    # The app may read the repository .env again at startup. Every safety name this recipe pinned or removed is listed
+    # (names only, never values), so that read cannot put a removed key back or replace a pinned one. A launching
+    # runner can add names of its own through the same variable. The shared list already names every removable key.
+    source scripts/dotenv-skip-guard.sh
     port="${GPUI_AGENT_ADDR##*:}"
     run_args=()
     if [ "{{target}}" = android ] && [ "$(uname -s)" = Linux ]; then
@@ -1473,15 +1500,16 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # adds one): forward both. The window plane reads its switch and address from the launch intent's extras, so a
         # second background job relaunches the host with them once the first launch is up (android-handoff.sh plug).
         export BUWIZ_ANDROID_DEV=1
-        auth_bypass="BIR_AUTH_BYPASS=1;"
+        android_dev_env="EBIR_TEST_ENV=1"
+        if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env="$android_dev_env;BIR_AUTH_BYPASS=$BIR_AUTH_BYPASS"; fi
+        android_dev_env="$android_dev_env;BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1"
         account_settings=""
         device_settings=""
         if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
-            auth_bypass="BIR_AUTH_BYPASS=0;"
             account_settings="BUWIZ_SERVER_URL=$E2E_MOCK_ACCOUNT_URL;BUWIZ_ACCOUNT_URL=$E2E_MOCK_ACCOUNT_URL;"
             device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: mock mode needs BIR_DATABASE_PATH};"
         fi
-        export BUWIZ_ANDROID_DEV_ENV="EBIR_TEST_ENV=1;${auth_bypass}BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1;${account_settings}${device_settings}GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
+        export BUWIZ_ANDROID_DEV_ENV="${android_dev_env};${account_settings}${device_settings}GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
         # One adb and one device for the whole launch: the SDK's adb and the device nsh starts the app on, checked before
         # anything is built (nsh/agent/android-handoff.sh). The writer ends with this launcher: a failed or cancelled launch
         # writes no token afterwards.
@@ -1505,7 +1533,10 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # the window plane's switch and address as GPUI_AGENT / GPUI_AGENT_ADDR and its token into the host's data container
         # (nsh/agent/ios-handoff.sh, in the background until this launcher dies). The data plane listens on the port after
         # the window's (src/agent.rs choose() adds one).
-        unset SIMCTL_CHILD_BIR_SFTP_LIVE SIMCTL_CHILD_BIR_DATABASE_PATH
+        unset SIMCTL_CHILD_BIR_SFTP_LIVE SIMCTL_CHILD_BIR_SFTP_HOST SIMCTL_CHILD_BIR_SFTP_PORT \
+            SIMCTL_CHILD_BIR_SFTP_USERNAME SIMCTL_CHILD_BIR_SFTP_PASSWORD SIMCTL_CHILD_BIR_SFTP_ACCEPT_ANY_HOST_KEY \
+            SIMCTL_CHILD_BIR_RELAY_URL SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_SERVER_URL \
+            SIMCTL_CHILD_BUWIZ_ACCOUNT_URL SIMCTL_CHILD_BIR_DATABASE_PATH
         export SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN=1 SIMCTL_CHILD_EBIR_TEST_ENV=1 SIMCTL_CHILD_BIR_SFTP_DRY_RUN=1
         if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
             export SIMCTL_CHILD_BIR_AUTH_BYPASS=0
@@ -1516,7 +1547,11 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
                 export SIMCTL_CHILD_BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json" SIMCTL_CHILD_BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
             fi
         else
-            export SIMCTL_CHILD_BIR_AUTH_BYPASS=1
+            case "${BIR_AUTH_BYPASS:-}" in
+                1) export SIMCTL_CHILD_BIR_AUTH_BYPASS=1 ;;
+                "") unset SIMCTL_CHILD_BIR_AUTH_BYPASS ;;
+                *) export SIMCTL_CHILD_BIR_AUTH_BYPASS="$BIR_AUTH_BYPASS" ;;
+            esac
             unset SIMCTL_CHILD_BIR_DEVICE_DIR
         fi
         export SIMCTL_CHILD_BIR_AGENT_TOKEN="$GPUI_AGENT_TOKEN"
@@ -1623,16 +1658,40 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
         $env:BUWIZ_CLOUD_ACCOUNT_FILE = "$($env:BIR_DATABASE_PATH).buwiz-cloud-account.json"
         $env:BUWIZ_PENDING_SIGN_IN_FILE = "$($env:BIR_DATABASE_PATH).buwiz-pending-sign-in.json"
     }
+    # A controlled sign-in mode can remove only the sign-in bypass or account/live-send keys through BIR_LAUNCH_REMOVE (names only). The
+    # dry-run, test-mode and no-keychain pins are never removable. The variable itself does not reach the app.
+    $launchRemove = @()
+    if ($env:BIR_LAUNCH_REMOVE) { $launchRemove = @($env:BIR_LAUNCH_REMOVE -split '[,\s]+' | Where-Object { $_ }) }
+    Remove-Item Env:BIR_LAUNCH_REMOVE -ErrorAction SilentlyContinue
+    foreach ($name in $launchRemove) {
+        if ($name -notin 'BIR_AUTH_BYPASS', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL') {
+            [Console]::Error.WriteLine("nsh-run-agent: $name is not removable in a guarded agent launch")
+            exit 1
+        }
+        Remove-Item "Env:$name" -ErrorAction SilentlyContinue
+    }
+    # The app may read the repository .env again at startup. Every safety name this recipe pinned or removed is listed
+    # (names only, never values), so that read cannot put a removed key back or replace a pinned one. A launching
+    # runner can add names of its own through the same variable.
+    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
+    foreach ($name in $launchRemove + @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'GPUI_AGENT', 'GPUI_AGENT_TOKEN', 'GPUI_AGENT_ADDR', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
+        if (",$dotenvSkip," -notlike "*,$name,*") {
+            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
+        }
+    }
+    $env:BIR_DOTENV_SKIP = $dotenvSkip
     if ('{{target}}' -eq 'android') {
         # Same Android hand-off as the Unix recipe: the dry-run switches and the data plane's switch and address are baked
         # into the development build (nsh/src/dev_env.rs); the token is not — it goes into the host's private files with
         # `run-as` once `nsh run` installs it, over stdin so it is in no process's arguments (src/agent.rs, take_token).
         $port = [int](($env:GPUI_AGENT_ADDR -split ':')[-1])
         $env:BUWIZ_ANDROID_DEV = '1'
-        $authBypass = if ($env:E2E_ACCOUNTS -eq 'mock') { 'BIR_AUTH_BYPASS=0;' } else { 'BIR_AUTH_BYPASS=1;' }
+        $androidDevEnv = 'EBIR_TEST_ENV=1'
+        if ($env:BIR_AUTH_BYPASS) { $androidDevEnv += ";BIR_AUTH_BYPASS=$env:BIR_AUTH_BYPASS" }
+        $androidDevEnv += ";BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1"
         $accountSettings = if ($env:E2E_ACCOUNTS -eq 'mock') { "BUWIZ_SERVER_URL=$($env:E2E_MOCK_ACCOUNT_URL);BUWIZ_ACCOUNT_URL=$($env:E2E_MOCK_ACCOUNT_URL);" } else { '' }
         $deviceSettings = if ($env:E2E_ACCOUNTS -eq 'mock') { "BIR_DEVICE_DIR=$($env:BIR_DEVICE_DIR);BIR_DATABASE_PATH=$($env:BIR_DATABASE_PATH);" } else { '' }
-        $env:BUWIZ_ANDROID_DEV_ENV = "EBIR_TEST_ENV=1;$($authBypass)BUWIZ_NO_KEYCHAIN=1;BIR_SFTP_DRY_RUN=1;$($accountSettings)$($deviceSettings)GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
+        $env:BUWIZ_ANDROID_DEV_ENV = "$androidDevEnv;$($accountSettings)$($deviceSettings)GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
         # adb is the one nsh itself runs: in the SDK it finds (ANDROID_HOME, ANDROID_SDK_ROOT, then Android Studio's
         # default place), not whichever is on PATH. Checked here, before anything is built or launched.
         $sdkRoot = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT) | Where-Object { $_ } | Select-Object -First 1
@@ -1821,6 +1880,7 @@ nsh-agent-check:
     scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     unset BIR_SFTP_LIVE BIR_DATABASE_PATH
+    source scripts/dotenv-skip-guard.sh
     work="$(mktemp -d)"
     out="$HOME/BuwizNsh/evidence/agent"
     mkdir -p "$out"
@@ -1858,6 +1918,7 @@ nsh-shots name="base" *args="":
     scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     unset BIR_SFTP_LIVE
+    source scripts/dotenv-skip-guard.sh
     {{just_executable()}} _nsh-db-guard "${BIR_DATABASE_PATH:-}"
     test_file="$(pwd -P)/nsh/shots/{{name}}.test.tsx"
     [ -f "$test_file" ] || { echo "no $test_file: shots tests live in nsh/shots/<name>.test.tsx"; exit 1; }
