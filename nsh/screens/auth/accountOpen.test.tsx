@@ -74,6 +74,20 @@ test("desktop: opening and moving do not flash between their two sentences when 
   expect(app.texts()).not.toContain("Moving your returns…");
 }, 30_000);
 
+for (const [kind, page, control] of [
+  ["transient", "migration-transient", "migration-transient-sign-out"],
+  ["offered", "migration-offer", "migration-offer-not-now"],
+] as const) {
+  test(`desktop: moving becomes ${kind}: the progress page is replaced`, async () => {
+    const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "moving", flip: kind, commitAfter: 99 } } });
+    await app.waitFor("id:migration-moving", { timeout: 5000 });
+    await run(app, 1200);
+    await app.waitFor(`id:${page}`, { timeout: 5000 });
+    expect(app.shows("id:migration-moving")).toBe(false);
+    expect(app.shows(`id:${control}`)).toBe(true);
+  }, 30_000);
+}
+
 for (const [kind, page, button] of [
   ["transient", "migration-transient", "migration-transient-sign-out"],
   ["moved_not_opened", "migration-moved-not-opened", "migration-moved-sign-out"],

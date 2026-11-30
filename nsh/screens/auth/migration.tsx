@@ -252,11 +252,14 @@ export function OfferPage() {
 
 /** The migration page for the state now up, if one is (LockedScreen draws it before everything else). */
 export function MigrationPages() {
-  const page = migrationPage();
-  if (page === null) return null;
-  if (page.kind === "opening" || page.kind === "moving") return <MovingPage />;
-  if (page.kind === "transient") return <TransientPage copySaved={page.copySaved} detail={page.detail} />;
-  if (page.kind === "moved_not_opened") return <MovedNotOpenedPage detail={page.detail} />;
-  if (page.kind === "device_store") return <DeviceStorePage detail={page.detail} />;
-  return <OfferPage />;
+  const kind = () => migrationPage()?.kind ?? "none";
+  return (
+    <>
+      <If when={kind() === "opening" || kind() === "moving"}><MovingPage /></If>
+      <If when={kind() === "transient"}><TransientPage copySaved={migrationPage()?.copySaved === true} detail={migrationPage()?.detail ?? ""} /></If>
+      <If when={kind() === "moved_not_opened"}><MovedNotOpenedPage detail={migrationPage()?.detail ?? ""} /></If>
+      <If when={kind() === "device_store"}><DeviceStorePage detail={migrationPage()?.detail ?? ""} /></If>
+      <If when={kind() === "offered"}><OfferPage /></If>
+    </>
+  );
 }

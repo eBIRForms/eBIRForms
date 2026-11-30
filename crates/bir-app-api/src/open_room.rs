@@ -27,6 +27,10 @@ static DEVICE_GUARDS: std::sync::LazyLock<
     Mutex<std::collections::HashMap<std::path::PathBuf, bir_core::db::OwnerLock>>,
 > = std::sync::LazyLock::new(|| Mutex::new(std::collections::HashMap::new()));
 
+/// Migrations and checkpoints inside `Database::open` are serialised against the registry
+/// check-insert, so two opens of one path cannot both pass a stale reuse check.
+static OPEN_SERIAL: Mutex<()> = Mutex::new(());
+
 /// Take the device-wide one-copy guard for `device_dir`, or re-answer the one this process already
 /// holds. `Err` while another copy — a new one or an older one running — holds it.
 pub(crate) fn hold_device_guard(device_dir: &std::path::Path) -> Result<(), String> {
@@ -99,7 +103,6 @@ pub(crate) fn open_path(
     {
         std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
-    static OPEN_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _opening = lock(&OPEN_SERIAL);
     let reuse = {
         let mut registry = lock(&REGISTRY);
@@ -130,6 +133,46 @@ pub(crate) fn open_path(
 pub(crate) fn reopen_fresh(path: &std::path::Path) -> Result<Arc<Mutex<Database>>, String> {
     lock(&REGISTRY).remove(path);
     open_path(path, None)
+}
+
+/// Reopen `path` inside the room handle already installed in the session, after that handle's
+/// connection was swapped away. Reuses the owner lock the registry still holds for this same
+/// handle when it can; after `reopen_fresh` has removed that entry, takes a fresh owner lock
+/// and puts the entry back. A live entry for another handle is a refusal: opening a second
+/// connection here would break the registry's one-connection rule.
+pub(crate) fn reopen_in_place(
+    path: &std::path::Path,
+    handle: &Arc<Mutex<Database>>,
+) -> Result<(), String> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let _opening = lock(&OPEN_SERIAL);
+    let entry_is_this_handle = {
+        let mut registry = lock(&REGISTRY);
+        registry.retain(|_, (weak, _)| weak.strong_count() > 0);
+        match registry.get(path).and_then(|(weak, _)| Weak::upgrade(weak)) {
+            Some(live) if Arc::ptr_eq(&live, handle) => true,
+            Some(_) => return Err("the room database is open elsewhere".to_string()),
+            None => false,
+        }
+    };
+    let owner_lock = if entry_is_this_handle {
+        None
+    } else {
+        Some(bir_core::db::hold_owner_lock(path).map_err(|error| owner_lock_error(path, error))?)
+    };
+    let database = Database::open(path).map_err(|error| {
+        tracing::warn!(path = %path.display(), "room database not reopened in place: {error}");
+        "the room database cannot be opened".to_string()
+    })?;
+    *lock(handle) = database;
+    if let Some(owner_lock) = owner_lock {
+        lock(&REGISTRY).insert(path.to_path_buf(), (Arc::downgrade(handle), owner_lock));
+    }
+    Ok(())
 }
 
 /// Whether the registry holds a live connection for `path` (F8): a send's or screen's Arc of the

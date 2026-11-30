@@ -535,6 +535,49 @@ pub(crate) const ACCOUNT_CHANGED: &str = "the signed-in account changed; start b
 
 type HeadlessRoomSlot = Arc<Mutex<Option<Arc<Mutex<Database>>>>>;
 
+/// The running serve loop's shared account-change flag. The session-ended hook is process-global,
+/// while the flag is per serve loop, so the loop deposits its flag here when it starts.
+static SERVE_ACCOUNT_CLOSE: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>> = Mutex::new(None);
+static SERVE_SESSION_HOOK_REGISTERED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The daemon's session-ended hook: the rejected refresh credential ends the saved sign-in only
+/// when it is still the saved credential, then asks the serve loop for the shared account-change
+/// close. A newer sign-in — even of the same owner — is neither cleared nor closed by an old token.
+fn serve_session_ended(
+    owner: bir_core::account_session::OwnerKey,
+    _epoch: u64,
+    failed_refresh_token: String,
+) {
+    let matches = {
+        let _account = bir_core::account_session::lock();
+        let matches = bir_core::cloud_account::load_stored_account()
+            .ok()
+            .flatten()
+            .map(|stored| {
+                bir_core::account_session::OwnerKey::of(&stored).as_ref() == Some(&owner)
+                    && stored.refresh_token == failed_refresh_token
+            })
+            .unwrap_or(false);
+        if matches && let Err(error) = bir_core::account_session::forget_stored() {
+            tracing::warn!("serve session-ended left the saved sign-in on this device: {error}");
+        }
+        matches
+    };
+    if !matches {
+        tracing::info!("serve session-ended ignored: the stored credential is not the failed one");
+        return;
+    }
+    bir_core::account_session::cache_owner(None);
+    if let Some(flag) = SERVE_ACCOUNT_CLOSE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+    {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
 fn stored_owner_and_server() -> Result<Option<(bir_core::account_session::OwnerKey, String)>, String>
 {
     // #4: the shared read holds the account-session lock the save writes under — a same-owner
@@ -805,6 +848,12 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         }
 
         let account_close = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        *SERVE_ACCOUNT_CLOSE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(account_close.clone());
+        if !SERVE_SESSION_HOOK_REGISTERED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            bir_core::account_session::on_session_ended(serve_session_ended);
+        }
         let cron_source = headless_room_source(
             room_slot.clone(),
             expected_account.clone(),
@@ -1214,6 +1263,33 @@ mod tests {
         profile
     }
 
+    /// A local OAuth server whose every token answer is invalid_grant. The test process exits
+    /// with the threads still listening; the server is for one test's refresh calls only.
+    fn invalid_grant_server() -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else {
+                    continue;
+                };
+                std::thread::spawn(move || {
+                    let mut request = [0_u8; 4096];
+                    let _ = stream.read(&mut request);
+                    let body = br#"{"error":"invalid_grant"}"#;
+                    let response = format!(
+                        "HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                    let _ = stream.write_all(body);
+                });
+            }
+        });
+        format!("http://{addr}")
+    }
+
     /// F4 through the daemon's production room source and cron loop: A's queued return is sent
     /// while A remains signed in (the positive control); when the disk says B, the same source
     /// refuses, empties the room slot, and the owner lock can be taken again.
@@ -1562,6 +1638,91 @@ mod tests {
 
             // the Drop guards restore STORED_OWNER, the transport, and the cron worker even
             // when an assertion panics — the release workflows' cargo test runs these too.
+        });
+    }
+
+    /// D3: a refresh the server rejects is the revoked account's end in the daemon too. The
+    /// hook serve registered clears only the matching stored credential, asks for the shared
+    /// close, and the serve loop exits with the account-change code instead of serving the room on.
+    #[test]
+    fn serve_exits_with_code_3_after_a_rejected_refresh() {
+        let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+        use bir_core::forms::{Form2551QDraft, form_2551q::Item13Election};
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        {
+            let (opened, _) = bir_core::db::open_serve_database_at(&db_path).unwrap();
+            let profile = reviewed_profile();
+            let mut draft = Form2551QDraft::new_from_effective_profile(&profile, 2024, 1);
+            draft.item_13_election = Item13Election::Graduated;
+            draft.transition_to_queued().unwrap();
+            opened.save_profile(profile).unwrap();
+            opened.save_queued_2551q_draft_and_election(&draft).unwrap();
+        }
+
+        let server_url = invalid_grant_server();
+        let mut account = stored_for(&server_url, "user-a");
+        account.access_expires_at_unix = 0;
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            ("BIR_SFTP_DRY_RUN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::account_session::save_stored(&account).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+
+            wait_for_serve_exit(&outcome);
+            let finished = outcome.lock().unwrap();
+            let result = finished.as_ref().unwrap().as_ref();
+            assert!(
+                matches!(result, Err(code) if *code == std::process::ExitCode::from(3)),
+                "a rejected refresh exits with code 3, got {result:?}; log: {}",
+                std::fs::read_to_string(dir.path().join("serve.log")).unwrap_or_default()
+            );
+            assert!(
+                bir_core::cloud_account::load_stored_account()
+                    .unwrap()
+                    .is_none(),
+                "the rejected credential stayed stored"
+            );
         });
     }
 

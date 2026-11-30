@@ -9,7 +9,7 @@
 //! The relay client ([`bir_submit::Submitter`]) asks [`AccountTokens`] for an
 //! access token. Tokens are never logged.
 
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard};
 
 use crate::cloud_account::{self, CloudError, Http, StoredAccount};
 
@@ -20,7 +20,7 @@ const EXPIRY_MARGIN_SECONDS: i64 = 30;
 const RECENT_REFRESH_SECONDS: i64 = 10;
 
 static ACCOUNT_LOCK: Mutex<()> = Mutex::new(());
-static SESSION_ENDED: OnceLock<fn(OwnerKey, u64, String)> = OnceLock::new();
+static SESSION_ENDED: Mutex<Vec<fn(OwnerKey, u64, String)>> = Mutex::new(Vec::new());
 
 /// The send's context (revision 5's BUG 3): who the send is for, the session epoch it was
 /// spawned in, and — recorded at the token fetch — the credential its access token came from.
@@ -530,22 +530,30 @@ pub fn token_fetches_for(owner: &OwnerKey) -> u64 {
         .unwrap_or(0)
 }
 
-/// What the host does when the sign-in ends outside a user action (rejected refresh, device
-/// removed): bir-app-api registers session::server_ended, which takes the owner, the epoch the
-/// ending acted for and the REFRESH TOKEN the server rejected — the credential the ending is
-/// for, so a newer sign-in of even the same owner is never cleared by an old token's 401.
-/// Set once; later calls are ignored.
+/// What a host does when the sign-in ends outside a user action (rejected refresh, device
+/// removed): bir-app-api's GUI registers session::server_ended and its headless daemon registers
+/// its own close. Each takes the owner, the epoch the ending acted for and the REFRESH TOKEN the
+/// server rejected — the credential the ending is for, so a newer sign-in of even the same owner
+/// is never cleared by an old token's 401. Every registered hook runs: the GUI and the daemon are
+/// separate processes in production, but one test process exercises both.
 pub fn on_session_ended(hook: fn(OwnerKey, u64, String)) {
-    let _ = SESSION_ENDED.set(hook);
+    SESSION_ENDED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push(hook);
 }
 
 /// The sign-in of `owner` ended at the server (a 401, an InvalidGrant), in the session of
 /// `epoch`, on the credential `failed_refresh_token`. bir-core no longer clears anything itself
-/// (§4): it ONLY calls the registered hook — session::server_ended — which clears only if the
-/// stored credential IS the failed one, and closes only if the epoch still matches.
+/// (§4): it ONLY calls the registered hooks — each clears only if the stored credential IS the
+/// failed one, and closes only what belongs to it.
 pub fn end_session_for(owner: OwnerKey, epoch: u64, failed_refresh_token: String) {
-    if let Some(hook) = SESSION_ENDED.get() {
-        hook(owner, epoch, failed_refresh_token);
+    let hooks = SESSION_ENDED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    for hook in hooks {
+        hook(owner.clone(), epoch, failed_refresh_token.clone());
     }
 }
 
@@ -1995,20 +2003,24 @@ mod tests {
     }
 
     #[test]
-    fn end_session_for_only_runs_the_hook() {
+    fn end_session_for_runs_every_registered_hook_and_clears_nothing_itself() {
         let _turn = turn();
-        // §4: bir-core no longer clears anything itself — the hook (the machine's server_ended)
-        // owns the clear and the close.
-        let ran = std::sync::atomic::AtomicUsize::new(0);
-        let hook = |_: OwnerKey, _: u64| {
-            ran.fetch_add(1, Ordering::SeqCst);
-        };
-        // The registration is process-global; in the test binary nothing registers, so the hook
-        // is a no-op — what is tested is end_session_for's own shape: it does not touch a store.
+        static FIRST: AtomicUsize = AtomicUsize::new(0);
+        static SECOND: AtomicUsize = AtomicUsize::new(0);
+        fn first(_: OwnerKey, _: u64, _: String) {
+            FIRST.fetch_add(1, Ordering::SeqCst);
+        }
+        fn second(_: OwnerKey, _: u64, _: String) {
+            SECOND.fetch_add(1, Ordering::SeqCst);
+        }
+        on_session_ended(first);
+        on_session_ended(second);
+        // §4: bir-core no longer clears anything itself — the registered hooks own the clear
+        // and the close. Both run here: the GUI and the daemon are one test process.
         let store = MemoryStore::with(account(5_000, 500));
-        let _ = hook;
         end_session_for(test_owner(), 1, "refresh-token".to_string());
-        end_session_for(test_owner(), 1, "refresh-token".to_string());
+        assert_eq!(FIRST.load(Ordering::SeqCst), 1);
+        assert_eq!(SECOND.load(Ordering::SeqCst), 1);
         assert!(store.current().is_some(), "nothing is cleared here");
     }
 }

@@ -3322,6 +3322,10 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
+#[cfg(test)]
+static FAIL_NEXT_RESTORE_REOPEN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 /// §A.3.8: the newest 3 import safety copies per room are kept; the older ones go. The copies are
 /// `bir_data.safety-<stamp>.db` of the one folder — the room's own in rooms mode — so pruning the
 /// folder is pruning the room.
@@ -3388,6 +3392,26 @@ fn open_room_busy(open_prefix: &str) -> bool {
                 .any(|key| bir_core::background_cron::room_of_job_key(key) == open_prefix)
         })
         .unwrap_or(false)
+}
+
+type RestoreRoomTarget = (
+    u64,
+    std::sync::Arc<std::sync::Mutex<Database>>,
+    std::path::PathBuf,
+);
+
+/// The session's open room as a restore-recovery target: its installed handle and the live file
+/// that handle must be put back on after the import swap. Legacy mode restores the legacy file
+/// rather than a room-id path.
+fn restore_room_target() -> Option<RestoreRoomTarget> {
+    let snap = crate::session::snapshot();
+    let (handle, _, _, room_path) = snap.room?;
+    let path = if matches!(snap.phase_kind, crate::session::PhaseKind::Legacy) {
+        bir_core::rooms::Layout::here().legacy_database()
+    } else {
+        room_path
+    };
+    Some((snap.epoch, handle, path))
 }
 
 /// Steps 2 and 3 of [`restore_database_archive`] for a database already
@@ -3478,16 +3502,19 @@ fn restore_staged_database(
             // the room reopens on the restored file at once, a new Arc and a new generation,
             // reinstalled into the machine. §5.8's wider boundary — the importing flag, the
             // epoch CAS and the room-lock re-check — remains the send worker's concern.
-            let snap = crate::session::snapshot();
-            if let Some((_, _, _room_id, room_path)) = snap.room {
-                let path = if matches!(snap.phase_kind, crate::session::PhaseKind::Legacy) {
-                    bir_core::rooms::Layout::here().legacy_database()
-                } else {
-                    room_path
-                };
-                match crate::open_room::reopen_fresh(&path) {
+            if let Some((epoch, room_handle, path)) = restore_room_target() {
+                #[cfg(test)]
+                let reopen =
+                    if FAIL_NEXT_RESTORE_REOPEN.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                        Err("the test's injected reopen failure".to_string())
+                    } else {
+                        crate::open_room::reopen_fresh(&path)
+                    };
+                #[cfg(not(test))]
+                let reopen = crate::open_room::reopen_fresh(&path);
+                match reopen {
                     Ok(handle) => {
-                        if !crate::session::reinstall_room(snap.epoch, handle, path) {
+                        if !crate::session::reinstall_room(epoch, handle, path.clone()) {
                             tracing::warn!(
                                 "the room did not reinstall on the restored file: the session moved on"
                             );
@@ -3495,15 +3522,37 @@ fn restore_staged_database(
                     }
                     Err(error) => {
                         tracing::warn!("the room did not reopen on the restored file: {error}");
+                        if let Err(recovery) =
+                            crate::open_room::reopen_in_place(&path, &room_handle)
+                        {
+                            return Err(HostError::new(format!(
+                                "The database was restored, but the open room could not be reopened ({error}); recovery also failed ({recovery})."
+                            )));
+                        }
                     }
                 }
             }
             Ok(HostObject::new().field("kind", "database").into())
         }
         Err(error) => {
-            // Back on the file that is still there, now rather than at the next call.
-            let _ = open_database_slot();
-            Err(HostError::new(error.to_string()))
+            // Back on the file that is still there, now rather than at the next call. In rooms
+            // mode the session's handle itself is reopened: open_database_slot would only answer
+            // the same Arc, still holding the ephemeral placeholder.
+            let recovery = match restore_room_target() {
+                Some((_, room_handle, path)) => {
+                    crate::open_room::reopen_in_place(&path, &room_handle)
+                }
+                None => open_database_slot()
+                    .map(|_| ())
+                    .map_err(|slot_error| slot_error.to_string()),
+            };
+            let message = match recovery {
+                Ok(()) => error.to_string(),
+                Err(recovery) => format!(
+                    "{error}; the open room could not be put back on its database ({recovery})"
+                ),
+            };
+            Err(HostError::new(message))
         }
     }
 }
@@ -7075,6 +7124,90 @@ mod tests {
             "a_commit_between_the_checkpoint_and_the_safety_copy_waits_or_is_copied",
             &ScratchDir::new("gap"),
         );
+    }
+
+    /// A3a/D2: a successful install whose fresh room reopen fails still cannot leave the room's
+    /// handle on the placeholder. The live restored file is opened back into that handle, so the
+    /// next read sees the restored data.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle() {
+        let _turn = crate::session::test_turn();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(folder.path());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        std::fs::create_dir_all(folder.path().join("inputs")).unwrap();
+        crate::account_gate::set_unlocked(true);
+        crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "example.test".into(),
+        )
+        .unwrap();
+        with_database(|db| {
+            db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        let archive = good_database_archive(folder.path());
+        FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+
+        restore_database_archive(&archive, 92).expect("the install itself succeeded");
+        assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+
+        crate::session::reset_for_tests();
+        crate::open_room::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        bir_core::platform::set_device_dir_override(None);
+        crate::account_gate::set_unlocked(false);
+    }
+
+    /// A3a/D2: in rooms mode the session's room handle is the slot. A failed install must put
+    /// that same handle back on the live file at once — not leave the in-memory placeholder
+    /// the swap installed — so the next read still sees the room's data.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_failed_install_reopens_the_rooms_live_file() {
+        let _turn = crate::session::test_turn();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(folder.path());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        std::fs::create_dir_all(folder.path().join("inputs")).unwrap();
+        crate::account_gate::set_unlocked(true);
+        crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "example.test".into(),
+        )
+        .unwrap();
+        with_database(|db| {
+            db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        let archive = good_database_archive(folder.path());
+        let db_path = layout.legacy_database();
+        let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+        std::fs::remove_file(staged.path()).unwrap();
+
+        assert!(restore_staged_database(staged, &db_path, 91).is_err());
+        assert_eq!(profile_names(), ["Kept Trading Corp"]);
+
+        crate::session::reset_for_tests();
+        crate::open_room::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        bir_core::platform::set_device_dir_override(None);
+        crate::account_gate::set_unlocked(false);
     }
 
     /// Plain build: the replace fails after the connection was let go (the

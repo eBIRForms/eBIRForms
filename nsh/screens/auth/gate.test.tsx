@@ -651,3 +651,21 @@ test("desktop: signed out as the menu's Sign Out does, the gate opens on its fir
   await app.press("id:gate-back");
   await app.waitFor("id:gate-start");
 }, 60_000);
+
+test("desktop: a second sign-in in one run reloads the kept values of the new room", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { gate: true, demo: true, years: true, mode: "solo", firstRun: false, signOut: true, readout: true } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:frame", { timeout: 15000 });
+  await app.press("id:demo-sign-out");
+  await app.waitFor("id:gate-start", { timeout: 15000 });
+
+  await toEmail(app);
+  await app.clear("id:gate-email");
+  await app.type("id:gate-email", "juana@example.com");
+  await app.press("id:gate-continue");
+  await app.waitFor("id:gate-code-page", { timeout: 15000 });
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:frame", { timeout: 15000 });
+  expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
+}, 60_000);

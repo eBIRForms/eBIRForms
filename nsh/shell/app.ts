@@ -1412,20 +1412,25 @@ async function accountOpened(start?: string): Promise<void> {
   stopAccountOpenPoll();
   gateError.set(null);
   const wasLocked = cloudLocked();
-  if (!keptLoaded) {
-    await loadKept(start);
-    cloudLocked.set(false);
-    // At the first synchronous boot unlock the route runs after booted, as before A3a: fixture effects
-    // that sign a session in when booted first fire must not erase it. A later commit is already after boot.
-    if (start && !initialAccountOpen) runStartRoute(start);
-  } else {
-    if (wasLocked) {
-      sessionChanged();
-      // I4 (§A.6): loadKept runs again for every room. It re-reads databasePath after the room opened,
-      // so Recent, the selection and read notifications are read and written under the new room's path.
-      await loadKept();
+  try {
+    if (!keptLoaded) {
+      await loadKept(start);
+      // At the first synchronous boot unlock the route runs after booted, as before A3a: fixture effects
+      // that sign a session in when booted first fire must not erase it. A later commit is already after boot.
+      if (start && !initialAccountOpen) runStartRoute(start);
+    } else {
+      if (wasLocked) {
+        sessionChanged();
+        // I4 (§A.6): loadKept runs again for every room. It re-reads databasePath after the room opened,
+        // so Recent, the selection and read notifications are read and written under the new room's path.
+        await loadKept();
+      }
+      store.bump();
     }
-    store.bump();
+  } catch (error) {
+    gateError.set(errorText(error));
+    throw error;
+  } finally {
     cloudLocked.set(false);
   }
 }
@@ -1441,6 +1446,20 @@ async function accountOpenStep(): Promise<AccountOpenOutcome> {
     }
     cloudLocked.set(true);
     if (read.kind === "opening" || read.kind === "moving") return "waiting";
+    if (read.kind === "none") {
+      // The gate and migration reads are not one host transaction: the commit may land between them.
+      // Re-read the gate once before stopping the poll, or that commit is never seen.
+      let unlockedNow = false;
+      try {
+        unlockedNow = bir.cloud_account_gate().unlocked;
+      } catch (error) {
+        gateError.set(errorText(error));
+      }
+      if (unlockedNow) {
+        await accountOpened(bootStart);
+        return "unlocked";
+      }
+    }
     // Blocked states keep their migration page; none is the ordinary sign-in page. Neither is polled further.
     stopAccountOpenPoll();
     return "stopped";

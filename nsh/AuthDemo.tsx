@@ -58,7 +58,7 @@ interface Params extends EmailParams {
   claim?: "opening" | "moving";
   signInClaim?: "opening" | "moving";
   commitAfter?: number;
-  flip?: "opening" | "moving";
+  flip?: "opening" | "moving" | "transient" | "offered";
   migrationBlocked?: "transient" | "moved_not_opened" | "permanent";
   start?: string;
   firstRun?: boolean;
@@ -111,7 +111,7 @@ let gateOpen = false;
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
-  type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent";
+  type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered";
   gateOpen = p.unlocked === true;
   let migrationKind = (p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
   if (p.open2551Q) {
