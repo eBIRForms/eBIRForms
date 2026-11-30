@@ -172,7 +172,9 @@ function ProfileLists(props: { tp: Taxpayer }) {
           />
         )}
       </Each>
-      <NavRow testID="panel-add-branch" leading="plus" label="Add branch" onPress={() => app.go("new_branch")} />
+      <If when={app.session().kind !== "taxpayer"}>
+        <NavRow testID="panel-add-branch" leading="plus" label="Add branch" onPress={() => app.go("new_branch")} />
+      </If>
       <If when={app.isAdmin()}>
         <If when={others().length > 0}>
           <GroupLabel>Switch taxpayer</GroupLabel>

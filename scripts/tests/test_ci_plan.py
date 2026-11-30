@@ -1106,5 +1106,23 @@ class ScreenShardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
 
 
+    def test_print_proofs_run_explicitly_on_the_linux_test_lane_with_safety_env(self):
+        check = job(CI, "check")
+        step = check.split("- name: Print proofs (page bounds and adjacent amounts)", 1)[1]
+        step = step.split("\n    - name:", 1)[0]
+        self.assertIn("if: ${{ success() && matrix.tests && runner.os == 'Linux' }}", step)
+        for name in ("EBIR_TEST_ENV", "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN"):
+            self.assertIn(f'{name}: "1"', step)
+        self.assertIn("print_pdf_text_lines_stay_within_page_bounds", step)
+        self.assertIn("adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table", step)
+        self.assertIn("tee -a tmp/ci-test-logs/rust-tests.txt", step)
+        self.assertIn('export BIR_PRINT_PROOF_BROWSER="$(command -v "$browser")"', step)
+        self.assertIn("hosted ubuntu-22.04 image ships google-chrome", step)
+        self.assertIn("one_passed='^test result: ok\\. 1 passed; 0 failed;'", step)
+        self.assertIn('bounds_passed=$(grep -c "$one_passed" "$bounds_output" || true)', step)
+        self.assertIn('overlap_passed=$(grep -c "$one_passed" "$overlap_output" || true)', step)
+        self.assertIn('test "$bounds" -eq 0 -a "$overlap" -eq 0 -a "$bounds_passed" -eq 1 -a "$overlap_passed" -eq 1', step)
+
+
 if __name__ == "__main__":
     unittest.main()
