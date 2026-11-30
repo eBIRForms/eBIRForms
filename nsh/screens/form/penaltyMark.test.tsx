@@ -1,4 +1,27 @@
 import { expect, open, test } from "nsh/test";
+import type { App } from "nsh/test";
+
+// A scroll throws while the form is still laying out — the scroll view has no
+// range yet — and the loops below count their attempts: on a slow runner the
+// attempts can run out before layout settles. Wait for the range first (#730):
+// a one-point scroll succeeds only once the content overflows the view, then
+// scroll back so the loop starts at the top.
+// This wait relies on the headless driver throwing past the end; real windows stop quietly, so this file is headless-only.
+async function scrollableRange(app: App): Promise<void> {
+  for (let i = 0; i < 40; i++) {
+    const scrolled = await app.scroll("id:form-scroll", 1).then(() => true).catch((error) => {
+      const text = error instanceof Error ? error.message : String(error);
+      if (/\bat \d+ of \d+\b/.test(text)) return false;
+      throw error;
+    });
+    if (scrolled) {
+      await app.scroll("id:form-scroll", -1).catch(() => {});
+      return;
+    }
+    await app.wait(250);
+  }
+  throw new Error("form-scroll never became scrollable after 40 probes");
+}
 
 // The page's "Computed from other items" mark sits on exactly the open penalty boxes
 // whose component the filer never typed. A shut box carries no mark: its own lock and
@@ -10,6 +33,7 @@ test("no penalty mark on a shut box on 1701", async () => {
   });
   await app.waitFor("text:BIR Form 1701");
   const box = "id:fp-frm1701:txtPg1I27A";
+  await scrollableRange(app);
   for (let i = 0; i < 40 && !app.shows(box); i++) await app.scroll("id:form-scroll", 800);
   expect(app.count(box)).toBe(1);
   // Untouched, the group is locked: the boxes are shut, and no mark and no wrapper show.
@@ -19,6 +43,7 @@ test("no penalty mark on a shut box on 1701", async () => {
     expect(app.count(`id:fp-penrow-${k}`)).toBe(0);
   }
   // Rows mount as they scroll into view (the list recycles): Item 29 is below Item 27.
+  await scrollableRange(app);
   for (let i = 0; i < 12 && !app.shows("id:fp-frm1701:txtPg1I29A"); i++) await app.scroll("id:form-scroll", 300);
   expect(app.count("id:fp-mark-info-frm1701:txtPg1I29A")).toBe(0);
   // A non-penalty box is never wrapped: Item 14's foreign tax number is in the same part.
@@ -31,6 +56,7 @@ test("no penalty mark on a shut box on 1701 phone", async () => {
   });
   await app.waitFor("text:BIR Form 1701");
   const box = "id:fp-frm1701:txtPg1I27A";
+  await scrollableRange(app);
   for (let i = 0; i < 40 && !app.shows(box); i++) await app.scroll("id:form-scroll", 800);
   expect(app.count(box)).toBe(1);
   expect(app.count("id:fp-mark-info-frm1701:txtPg1I27A")).toBe(0);
@@ -50,6 +76,7 @@ test("penalty mark lifts on the typed component", async () => {
   });
   await app.waitFor("text:BIR Form 1701");
   const box = "id:fp-frm1701:txtPg1I28A";
+  await scrollableRange(app);
   for (let i = 0; i < 40 && !app.shows(box); i++) await app.scroll("id:form-scroll", 800);
   expect(app.count(box)).toBe(1);
   expect(app.count("id:fp-mark-info-frm1701:txtPg1I28A")).toBe(0);
@@ -62,6 +89,8 @@ test("penalty mark lifts on the typed component", async () => {
   // Clear the prefilled 0.00 first: app.type appends.
   await app.clear(box);
   await app.type(box, "1000");
+  // #682: the box writes once when it is left, so the edit's round trip starts at the leave.
+  await app.submit(box);
   await app.waitFor("text:✓ Saved", { timeout: 15_000 }).catch(() => {});
   for (let i = 0; i < 40 && app.count("id:fp-mark-info-frm1701:txtPg1I28A") !== 0; i++) await app.wait(250);
   expect(app.count("id:fp-mark-info-frm1701:txtPg1I28A")).toBe(0);
@@ -96,6 +125,7 @@ test("joint 1701: the penalty rows' boxes keep the columns of the rows above", a
   };
   const keysOf = (at: Record<string, number>) =>
     Object.keys(at).filter((k) => /frm1701:txtPg1I2[2-9][AB]/.test(k) || /frm1701:txtPg1I30[AB]/.test(k));
+  await scrollableRange(app);
   for (let i = 0; i < 40 && !app.shows("id:fp-frm1701:txtPg1I28A"); i++) await app.scroll("id:form-scroll", 800);
   expect(app.count("id:fp-frm1701:txtPg1I28A")).toBe(1);
   for (let i = 0; i < 20 && keysOf(xs()).length < 10; i++) await app.wait(250);
@@ -146,6 +176,7 @@ test("the penalty mark never covers the computed amount", async () => {
   await app.waitFor("text:BIR Form 1701");
   const frames = () =>
     JSON.parse((app.texts().find((t) => t.startsWith("boxx ")) ?? "boxx {}").slice("boxx ".length)) as Record<string, { x: number; width: number }>;
+  await scrollableRange(app);
   for (let i = 0; i < 40 && !app.shows("id:fp-frm1701:txtPg1I28A"); i++) await app.scroll("id:form-scroll", 800);
   expect(app.count("id:fp-frm1701:txtPg1I28A")).toBe(1);
   await app.press("id:fp-penalty-2:6");

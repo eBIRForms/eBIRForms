@@ -16,8 +16,8 @@ use serde_json::Value;
 pub const SENDING_LINE: &str = "Sending now. Keep eBIRForms open.";
 /// The line of a Queued return with no reason kept.
 pub const QUEUED_LINE: &str = "Queued to send.";
-/// The line of a dry-run send: the app's one sentence for a test send, the
-/// one the OS notice says too (bir-core).
+/// The line of a Submitted test send: the app's one sentence for it, the
+/// one the OS notice says too (bir-core). A Confirmed dry run reads as filed.
 pub const TEST_SENT_LINE: &str = bir_core::background_cron::TEST_SENT_LINE;
 /// The line of a send the Buwiz relay gave a receipt for.
 pub const SENT_LINE: &str =
@@ -49,7 +49,7 @@ pub struct SendFacts<'a> {
 
 /// What the screens show about a return's send (`send` in `screen_form_open`
 /// and in each `list_returns` row).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct SendState {
     /// queued | sending | checking | waiting | held | needs_attention | refused | sent | test_sent
     pub stage: &'static str,
@@ -61,6 +61,18 @@ pub struct SendState {
     pub next_try_at: Option<String>,
     /// The person may answer whether the BIR's email came (`resolve_unknown_send`).
     pub can_resolve: bool,
+}
+
+impl std::fmt::Debug for SendState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SendState")
+            .field("stage", &self.stage)
+            .field("line", &"•••")
+            .field("code", &self.code)
+            .field("next_try_at", &self.next_try_at)
+            .field("can_resolve", &self.can_resolve)
+            .finish()
+    }
 }
 
 impl SendState {
@@ -713,5 +725,25 @@ mod tests {
                 "can_resolve": true,
             })
         );
+    }
+    #[test]
+    fn send_state_debug_masks_invented_text() {
+        let value = SendState {
+            stage: "refused",
+            line: "Juana Dela Cruz 123-456-789-000 juana@example.com".to_string(),
+            code: Some("tin_not_active".to_string()),
+            next_try_at: None,
+            can_resolve: false,
+        };
+        let debug = format!("{value:?}");
+        for raw in [
+            "Juana Dela Cruz",
+            "123-456-789-000",
+            "123456789000",
+            "juana@example.com",
+        ] {
+            assert!(!debug.contains(raw), "{raw} in {debug}");
+        }
+        assert!(debug.contains("•••"), "{debug}");
     }
 }

@@ -992,7 +992,7 @@ fn audit_all_screen_forms() {
                                 // `screen_form_print` calls it.
                                 let printed = with_database(|db| {
                                     print_map(db, kind, &reopened["draft"])
-                                        .map(|(fields, _)| fields)
+                                        .map(|(fields, _, _)| fields)
                                 });
                                 match printed {
                                     Err(error) => findings
@@ -2358,6 +2358,186 @@ fn p1_relief_dropdowns_offer_each_forms_official_choices() {
     assert_eq!(shown, "");
 }
 
+/// Issue 717: 2551Q Item 12A is the official closed two-choice list. The
+/// page and assistant write its numeric code, while the sheet prints the
+/// choice's text.
+#[test]
+fn form_2551q_tax_relief_dropdown_is_closed_and_prints_labels() {
+    let code = "2551Q";
+    let key = "frm2551Qv2018:txtTaxReliefSpecify";
+    let form = schema_entry(code).expect("schema");
+    let field = form["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|p| p["items"].as_array().unwrap())
+        .flat_map(|it| it["f"].as_array().cloned().unwrap_or_default())
+        .find(|f| f["k"] == key)
+        .expect("on screen");
+    assert_eq!(
+        field["o"],
+        json!([
+            {"value": "1", "label": "Special Rate"},
+            {"value": "2", "label": "International Tax Treaty"}
+        ]),
+        "official closed choices in order"
+    );
+
+    for (value, label) in [("1", "Special Rate"), ("2", "International Tax Treaty")] {
+        seed_fictional_profile();
+        let period = page_period_for(code);
+        let opened = open(code, period).expect("opens");
+        let filled = call(
+            "screen_form_fill",
+            vec![
+                code.into(),
+                json(opened["draft"].clone()),
+                json(json!({
+                    "frm2551Qv2018:taxTreaty_1": "true",
+                    "frm2551Qv2018:taxTreaty_2": "false",
+                    "frm2551Qv2018:taxRate1": "true",
+                    "frm2551Qv2018:taxRate2": "false",
+                    key: value,
+                })),
+            ],
+        )
+        .expect("fill runs");
+        assert!(
+            filled["rejected"].as_object().is_none_or(|r| r.is_empty()),
+            "{label} refused: {}",
+            filled["rejected"]
+        );
+        call(
+            "screen_form_save",
+            vec![code.into(), json(filled["draft"].clone())],
+        )
+        .expect("saves");
+        let reopened = open(code, period).expect("reopens");
+        assert_eq!(
+            reopened["draft"].pointer("/tax_relief_specification"),
+            Some(&json!(value)),
+            "draft stores the numeric code for {label}"
+        );
+        assert_eq!(
+            string_map(&reopened["values"]).get(key).map(String::as_str),
+            Some(value),
+            "{label} reopens as its code"
+        );
+        let printed = print_map_of(kind_of(code).unwrap(), &reopened["draft"]).expect("print map");
+        assert_eq!(
+            printed
+                .get("frm2551Qv2018:txtTaxReliefSpecify")
+                .map(String::as_str),
+            Some(value),
+            "the upload field keeps the numeric code"
+        );
+        assert_eq!(
+            printed
+                .get("derived:line:tax_relief_specify")
+                .map(String::as_str),
+            Some(label),
+            "the printed sheet renders text"
+        );
+        let typed = serde_json::from_value::<bir_core::forms::form_2551q::Form2551QDraft>(
+            reopened["draft"].clone(),
+        )
+        .expect("2551Q draft deserializes");
+        let payload = typed.to_bir_xml_payload().expect("payload validates");
+        assert!(
+            payload.contains(&format!("frm2551Qv2018:txtTaxReliefSpecify={value}")),
+            "the upload payload holds code {value} for {label}"
+        );
+    }
+
+    // Item 12 = No clears the selector in the stored draft; turning it back
+    // to Yes starts blank rather than resurrecting the dormant choice.
+    seed_fictional_profile();
+    let period = page_period_for(code);
+    let opened = open(code, period).expect("opens");
+    let filled = call(
+        "screen_form_fill",
+        vec![
+            code.into(),
+            json(opened["draft"].clone()),
+            json(json!({
+                "frm2551Qv2018:taxTreaty_1": "true",
+                "frm2551Qv2018:taxTreaty_2": "false",
+                "frm2551Qv2018:taxRate1": "true",
+                "frm2551Qv2018:taxRate2": "false",
+                key: "2",
+            })),
+        ],
+    )
+    .expect("fill runs");
+    let saved = call(
+        "screen_form_save",
+        vec![code.into(), json(filled["draft"].clone())],
+    )
+    .expect("saves");
+    let cleared = call(
+        "screen_form_fill",
+        vec![
+            code.into(),
+            json(saved["draft"].clone()),
+            json(json!({
+                "frm2551Qv2018:taxTreaty_1": "false",
+                "frm2551Qv2018:taxTreaty_2": "true",
+            })),
+        ],
+    )
+    .expect("No fill runs");
+    assert_eq!(
+        cleared["draft"].pointer("/tax_relief_specification"),
+        Some(&json!("")),
+        "Item 12 = No clears the stored specification"
+    );
+    call(
+        "screen_form_save",
+        vec![code.into(), json(cleared["draft"].clone())],
+    )
+    .expect("cleared saves");
+    let reopened = open(code, period).expect("cleared reopen");
+    let yes_again = call(
+        "screen_form_fill",
+        vec![
+            code.into(),
+            json(reopened["draft"].clone()),
+            json(json!({
+                "frm2551Qv2018:taxTreaty_1": "true",
+                "frm2551Qv2018:taxTreaty_2": "false",
+            })),
+        ],
+    )
+    .expect("Yes fill runs");
+    assert_eq!(
+        string_map(&yes_again["values"])
+            .get(key)
+            .map(String::as_str),
+        Some(""),
+        "Yes again shows a blank selector"
+    );
+
+    seed_fictional_profile();
+    let opened = open(code, page_period_for(code)).expect("opens");
+    let refused = call(
+        "screen_form_fill",
+        vec![
+            code.into(),
+            json(opened["draft"].clone()),
+            json(json!({
+                "frm2551Qv2018:taxTreaty_1": "true",
+                key: "Special law 123",
+            })),
+        ],
+    )
+    .expect("fill runs");
+    assert!(
+        refused["rejected"].get(key).is_some(),
+        "free text must be refused: {}",
+        refused["rejected"]
+    );
+}
+
 /// D02: 1604C Item 11's refund date is one MM/DD/YYYY field shown as a
 /// month select and day and year boxes. With refunds released it is entered
 /// a box at a time, survives save and reopen, and prints as entered; turning
@@ -3187,14 +3367,34 @@ fn every_shell_form_print_map_has_a_sheet_or_reviewed_reason() {
             let Some(bound) = kind.definition().bindings.get(&entry.key) else {
                 continue;
             };
-            let value = match &bound.binding {
+            let mut value = match &bound.binding {
                 agent::Binding::Text { date: Some(_), .. } => "06/15/2025",
                 agent::Binding::Text { .. } => "SAMPLE",
                 agent::Binding::Amount { .. } => "1234.50",
                 agent::Binding::Whole { .. } => "1",
                 _ => continue,
             };
+            if entry.key.contains("txtSched1_xa_others") {
+                continue;
+            }
             let _ = agent::fill(kind, &mut filled, &entry.key, &Value::from(value), None);
+        }
+        if code == "2200A" {
+            for row in 1..=12 {
+                for (column, value) in [
+                    ("Atc", "997"),
+                    ("Desc", "SAMPLE PRODUCT"),
+                    ("Bracket", "PER LITER"),
+                    ("Rate", "10"),
+                    ("Export", "100.00"),
+                    ("Taxable", "1000.00"),
+                    ("Due", "100.00"),
+                ] {
+                    let key = format!("frm2200Av2020:txtSched1_xa_others{row}_{column}");
+                    agent::fill(kind, &mut filled, &key, &Value::from(value), None)
+                        .unwrap_or_else(|error| panic!("{key}: {error}"));
+                }
+            }
         }
         agent::compute(kind, &mut filled).expect("filled draft computes");
 
@@ -3204,7 +3404,10 @@ fn every_shell_form_print_map_has_a_sheet_or_reviewed_reason() {
             let fields = print_map_of(kind, draft)
                 .unwrap_or_else(|error| panic!("{code}: print map: {error}"));
             let missing = bir_print::frozen_html::unprinted_keys(slug, &fields)
-                .unwrap_or_else(|error| panic!("{code} ({slug}): {error}"));
+                .unwrap_or_else(|error| panic!("{code} ({slug}): {error}"))
+                .into_iter()
+                .filter(|key| !bir_print::continuation::continuation_covers_key(slug, key))
+                .collect::<Vec<_>>();
             assert!(
                 missing.is_empty(),
                 "{code} ({slug}): values have no printed box or reviewed not_joined reason: {missing:#?}"

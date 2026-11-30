@@ -74,24 +74,28 @@ for (const size of SIZES) {
     expect(edit(app, "email")).toBe("juana@example.test" + "x");
   });
 
-  test(`${size.name}: money stays plain while typing, reports the plain number, groups with two decimals on leaving`, async () => {
+  test(`${size.name}: money stays plain while typing and reports nothing, the leave reports the plain number once, grouped with two decimals`, async () => {
     const app = await gallery(size.options);
     expect(app.value("id:fp-money")).toBe("1,250,000.50");
     await app.clear("id:fp-money");
-    await app.type("id:fp-money", "1250000");
-    expect(app.value("id:fp-money")).toBe("1250000");
-    expect(edit(app, "money")).toBe("1250000");
+    await app.type("id:fp-money", "1250001");
+    expect(app.value("id:fp-money")).toBe("1250001");
+    // #682: while the box has the keys nothing is reported, as the official program does.
+    expect(edit(app, "money")).toBe("");
     await app.type("id:fp-money", ".5");
-    expect(app.value("id:fp-money")).toBe("1250000.5");
-    expect(edit(app, "money")).toBe("1250000.5");
+    expect(app.value("id:fp-money")).toBe("1250001.5");
+    expect(edit(app, "money")).toBe("");
     await app.type("id:fp-name", " ");
     expect(blurs(app, "money")).toBe(1);
-    expect(app.value("id:fp-money")).toBe("1,250,000.50");
+    expect(edit(app, "money")).toBe("1250001.50");
+    expect(app.value("id:fp-money")).toBe("1,250,001.50");
     // Whole pesos show no centavos.
     expect(app.value("id:fp-whole")).toBe("48,000");
-    // A pasted amount with the peso sign and separators is the plain number.
+    // A pasted amount with the peso sign and separators is the plain number, reported on the leave.
     await app.clear("id:fp-money");
     await app.paste("id:fp-money", { text: "₱ 2,500.75" });
+    expect(edit(app, "money")).toBe("1250001.50");
+    await app.type("id:fp-name", " ");
     expect(edit(app, "money")).toBe("2500.75");
   });
 
@@ -192,23 +196,27 @@ for (const size of SIZES) {
     expect(app.count("label:/Taxpayer TIN/")).toBeGreaterThan(0);
   });
 
-  test(`${size.name}: a date takes typed text in any old format and reports MM/DD/YYYY`, async () => {
+  test(`${size.name}: a date keeps typed text local and reports MM/DD/YYYY once when left`, async () => {
     const app = await gallery(size.options);
     expect(app.value("id:fp-date")).toBe("December 10, 2020");
     await app.clear("id:fp-date");
     await app.type("id:fp-date", "12012020");
-    expect(edit(app, "date")).toBe("12/01/2020");
+    expect(edit(app, "date")).toBe("");
     await app.type("id:fp-name", " ");
+    expect(edit(app, "date")).toBe("12/01/2020");
     expect(blurs(app, "date")).toBe(1);
     expect(app.value("id:fp-date")).toBe("December 1, 2020");
     await app.clear("id:fp-date");
     await app.type("id:fp-date", "Mar 5 2021");
+    expect(edit(app, "date")).toBe("12/01/2020");
+    await app.type("id:fp-name", " ");
     expect(edit(app, "date")).toBe("03/05/2021");
-    // Text that is no date is reported as typed; the page's own message line says what is wrong (the control prints no sentence).
+    // Text that is no date is reported as typed on the same leave; the page's own message line says what is wrong (the control prints no sentence).
     await app.clear("id:fp-date");
     await app.type("id:fp-date", "13/45");
-    expect(edit(app, "date")).toBe("13/45");
+    expect(edit(app, "date")).toBe("03/05/2021");
     await app.type("id:fp-name", " ");
+    expect(edit(app, "date")).toBe("13/45");
     expect(app.texts().some((t) => t.startsWith("Enter a valid date"))).toBe(false);
     // The calendar button is there for the pointer and the finger.
     expect(app.count("id:fp-date-calendar")).toBe(1);
@@ -300,7 +308,9 @@ for (const size of SIZES) {
     await app.type("id:fp-sch1pay", "Santos Realty");
     await app.clear("id:fp-sch1amt");
     await app.type("id:fp-sch1amt", "5");
-    expect(app.texts()).toContain("Santos Realty · WI100 · 5 · 600.00");
+    // #682: the cell writes once when it is left, so the row's line waits for the leave.
+    await app.submit("id:fp-sch1amt");
+    expect(app.texts()).toContain("Santos Realty · WI100 · 5.00 · 600.00");
     expect(edit(app, "sch1pay")).toBeNull();
     // A tick box in the drawer.
     await app.press("id:fp-sch1res");

@@ -380,7 +380,7 @@ mod live {
     /// reload replaces: the launcher writes the file once and [`take_token`] deletes it, so the replacement listener is
     /// authorized with the token this launch already read. A process holds one, so it ends with the launch; a token
     /// file that arrives later (the launcher ran again against the live process) replaces it.
-    #[derive(Debug, Default)]
+    #[derive(Default)]
     pub struct LaunchToken(std::sync::Mutex<Option<String>>);
 
     impl LaunchToken {

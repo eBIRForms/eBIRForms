@@ -167,6 +167,10 @@ export interface TaxDeadline {
 export function list_deadlines(): TaxDeadline[];
 export interface ImportResult {
     kind: "database" | "profile" | "invalid" | "cancelled";
+    restored?: number;
+    kept_newer?: number;
+    unmatched?: number;
+    skipped_mid_send?: number;
 }
 export function import_archive(): Promise<ImportResult>;
 export interface ExportResult {
@@ -264,6 +268,9 @@ export function cloud_account_email_verify(code: string): Promise<CloudEmailChec
 export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
+
+/** Tell the host whether the signed-in person is a taxpayer client. Internal frame state; screens never call it. */
+export function set_client_session(active: boolean): null;
 
 export type BranchFieldName = "rdo_code" | "registered_address" | "zip_code" | "phone" | "email";
 export interface BranchFacts {
@@ -475,8 +482,12 @@ export interface InboxState {
     google_available: boolean;
     oauth_inbox_email: string | null;
     oauth_updated_at: string | null;
-    /** A sibling on this inbox still has a Submitted return awaiting its BIR receipt. */
+    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
     still_pending: boolean;
+    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
+    past_window: boolean;
+    /** How far back the inbox is searched for the BIR's emails (bir_core::email::BIR_EMAIL_WINDOW_DAYS). */
+    window_days: number;
     matching_tins: string[];
     /** Last run of this inbox's `bir_poll_email` job, when one exists. */
     last_check_at: string | null;
@@ -494,6 +505,8 @@ export interface InboxVerifyResult { ok: boolean; message: string; state: InboxS
 export interface InboxCheckResult {
     ok: boolean;
     still_pending: boolean;
+    /** The inbox was searched: something was waiting for a BIR email. False: nothing was, so nothing was looked at. */
+    looked: boolean;
     error: string | null;
     state: InboxState;
 }

@@ -320,7 +320,7 @@ fn slot_from_i64(slot: Option<i64>) -> Option<u8> {
     slot.and_then(|value| u8::try_from(value).ok())
 }
 
-pub(super) fn period_from_legacy_slot(
+pub(crate) fn period_from_legacy_slot(
     form_code: &str,
     slot: Option<u8>,
     default_open_ended_key: u32,
@@ -338,6 +338,17 @@ pub(super) fn period_from_legacy_slot(
         }
     }
 }
+
+/// A stored return's send time as text: its `submitted_at`, at the top level or under `lifecycle` (every real send
+/// writes it: 1601C, 2551Q and the queueable forms); empty counts as missing. No fallback to `updated_at`: a later
+/// write (an amendment link, a migration, an import) must not make an old send look recent.
+const SEND_TIME_TEXT_SQL: &str = "(CASE WHEN json_valid(data_json) THEN COALESCE(\
+    NULLIF(json_extract(data_json, '$.submitted_at'), ''), \
+    NULLIF(json_extract(data_json, '$.lifecycle.submitted_at'), '')) END)";
+/// [`SEND_TIME_TEXT_SQL`] as a Julian day (offsets included); NULL when missing or unreadable.
+const SEND_TIME_SQL: &str = "julianday(CASE WHEN json_valid(data_json) THEN COALESCE(\
+    NULLIF(json_extract(data_json, '$.submitted_at'), ''), \
+    NULLIF(json_extract(data_json, '$.lifecycle.submitted_at'), '')) END)";
 
 fn period_from_row(
     form_code: &str,
@@ -404,7 +415,7 @@ fn draft_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<FormDraft
 }
 
 impl Database {
-    fn next_open_ended_period_number(
+    pub(crate) fn next_open_ended_period_number(
         &self,
         tin: &str,
         form_code: &str,
@@ -3149,6 +3160,7 @@ impl Database {
         year: u16,
         quarter: Option<u8>,
         month: Option<u8>,
+        submitted_at: Option<&str>,
     ) -> Result<i64, DbError> {
         if form_code == "2551Q" {
             return Err(DbError::Other(
@@ -3193,42 +3205,26 @@ impl Database {
                 )
                 .optional()?;
 
-            let id = if let Some((id, status, raw_json)) = existing {
-                if status != "Draft" {
-                    return Err(DbError::Other(
-                        "An imported 1601C return cannot replace a queued or filed snapshot"
-                            .to_string(),
-                    ));
-                }
-                let stored: Form1601CDraft = serde_json::from_str(&raw_json)?;
-                if !matches!(stored.status, FilingStatus::Draft) {
-                    return Err(DbError::Other(
-                        "An imported 1601C return cannot replace a queued or filed snapshot"
-                            .to_string(),
-                    ));
-                }
-                let updated = tx.execute(
-                    "UPDATE form_drafts
-                     SET quarter = ?1, status = 'Submitted', data_json = '{}',
-                         updated_at = datetime('now')
-                     WHERE id = ?2 AND status = 'Draft' AND data_json = ?3",
-                    params![legacy_slot, id, raw_json],
-                )?;
-                if updated != 1 {
-                    return Err(DbError::Other(
-                        "1601C draft changed before the imported return was saved".to_string(),
-                    ));
-                }
-                id
-            } else {
-                tx.execute(
-                    "INSERT INTO form_drafts
-                        (tin, form_code, taxable_year, quarter, period_key, status, data_json)
-                     VALUES (?1, '1601C', ?2, ?3, ?4, 'Submitted', '{}')",
-                    params![tin, i64::from(year), legacy_slot, &period_key],
-                )?;
-                tx.last_insert_rowid()
-            };
+            if existing.is_some() {
+                return Err(DbError::Other(
+                    "An imported 1601C placeholder cannot replace a device draft or filing snapshot"
+                        .to_string(),
+                ));
+            }
+            let mut placeholder = serde_json::json!({
+                "imported_placeholder": true,
+            });
+            if let Some(sent_at) = submitted_at.filter(|value| !value.trim().is_empty()) {
+                placeholder["submitted_at"] = serde_json::json!(sent_at);
+            }
+            let placeholder = serde_json::to_string(&placeholder)?;
+            tx.execute(
+                "INSERT INTO form_drafts
+                    (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES (?1, '1601C', ?2, ?3, ?4, 'Submitted', ?5)",
+                params![tin, i64::from(year), legacy_slot, &period_key, placeholder],
+            )?;
+            let id = tx.last_insert_rowid();
             tx.commit()?;
             let _ = self.request_google_calendar_sync();
             return Ok(id);
@@ -3364,37 +3360,99 @@ impl Database {
         Ok(summaries)
     }
 
-    /// Whether `tin` holds a return of `year` that waits for the BIR's
-    /// confirmation email: Submitted (or the legacy "Filed") and not a dry
-    /// run, which reached nobody and is sent no email
-    /// ([`crate::forms::dry_run`]).
-    pub fn has_return_awaiting_bir_email(&self, tin: &str, year: u16) -> Result<bool, DbError> {
+    /// Whether `tin` holds a return that waits for the BIR's confirmation email at `now`: Submitted (or the legacy
+    /// "Filed"), not a dry run (which reached nobody and is sent no email, [`crate::forms::dry_run`]), and sent within
+    /// the last [`crate::email::BIR_EMAIL_WINDOW_DAYS`] days, the inbox search's window. It goes by the return's own
+    /// state, whatever its taxable year: a December return sent in January, an annual return sent in April, a return
+    /// sent on 29 December whose email comes on 2 January all wait.
+    pub fn has_return_awaiting_bir_email(
+        &self,
+        tin: &str,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, DbError> {
+        let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
+        self.has_unconfirmed_send(tin, &format!("{SEND_TIME_SQL} >= julianday(?2)"), since)
+    }
+
+    /// Whether `tin` holds an unconfirmed return (as above) sent more than [`crate::email::BIR_EMAIL_WINDOW_DAYS`]
+    /// days before `now`, or whose send time cannot be read: it is no longer checked automatically (an explicit check
+    /// still searches back for it, [`Self::oldest_unconfirmed_send_date`]). Never neither: a return with an empty or
+    /// unreadable `submitted_at`, such as an imported or rewritten one, counts here rather than going untracked.
+    pub fn has_return_past_bir_email_window(
+        &self,
+        tin: &str,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, DbError> {
+        let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
+        self.has_unconfirmed_send(
+            tin,
+            &format!("({SEND_TIME_SQL} IS NULL OR {SEND_TIME_SQL} < julianday(?2))"),
+            since,
+        )
+    }
+
+    /// The day the oldest unconfirmed return of `tin` was sent, no earlier than `floor` (an unreadable send time counts
+    /// as `floor`); `None` when nothing is unconfirmed. An explicit inbox check searches back to it.
+    pub fn oldest_unconfirmed_send_date(
+        &self,
+        tin: &str,
+        floor: chrono::NaiveDate,
+    ) -> Result<Option<chrono::NaiveDate>, DbError> {
+        let oldest: Option<String> = self.conn.query_row(
+            &format!(
+                "SELECT MIN(COALESCE(date({SEND_TIME_TEXT_SQL}), ?2)) FROM form_drafts
+                  WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}",
+                crate::forms::dry_run::STORED_DRY_RUN_SQL
+            ),
+            params![tin, floor.format("%Y-%m-%d").to_string()],
+            |row| row.get(0),
+        )?;
+        Ok(oldest
+            .and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok())
+            .map(|day| day.max(floor)))
+    }
+
+    /// A Submitted (or "Filed"), not-dry-run return of `tin` whose send time meets `test` (SQL over ?2, `since`).
+    fn has_unconfirmed_send(
+        &self,
+        tin: &str,
+        test: &str,
+        since: chrono::DateTime<chrono::Utc>,
+    ) -> Result<bool, DbError> {
         Ok(self.conn.query_row(
             &format!(
                 "SELECT EXISTS(SELECT 1 FROM form_drafts
-                  WHERE tin = ?1 AND taxable_year = ?2
+                  WHERE tin = ?1
                     AND status IN ('Submitted', 'Filed')
-                    AND NOT {})",
+                    AND NOT {}
+                    AND {test})",
                 crate::forms::dry_run::STORED_DRY_RUN_SQL
             ),
-            params![tin, i64::from(year)],
+            params![tin, since.to_rfc3339()],
             |row| row.get(0),
         )?)
     }
 
-    /// The returns of `tin`, whatever their taxable year, that wait for the BIR's confirmation email: the rows
-    /// [`Self::has_return_awaiting_bir_email`] counts (Submitted or the legacy "Filed", not a dry run).
-    pub fn returns_awaiting_bir_email(&self, tin: &str) -> Result<Vec<FormDraftSummary>, DbError> {
+    /// The returns of `tin`, whatever their taxable year, that wait for the BIR's confirmation email at `now`: the rows
+    /// [`Self::has_return_awaiting_bir_email`] counts (Submitted or the legacy "Filed", not a dry run, sent within the
+    /// inbox search's window). A return past the window is not listed, so no poll is queued for it.
+    pub fn returns_awaiting_bir_email(
+        &self,
+        tin: &str,
+        now: chrono::DateTime<chrono::Utc>,
+    ) -> Result<Vec<FormDraftSummary>, DbError> {
+        let since = now - chrono::Duration::days(crate::email::BIR_EMAIL_WINDOW_DAYS);
         let mut stmt = self.conn.prepare(&format!(
             "SELECT id, tin, form_code, taxable_year, quarter, period_key, status, updated_at
              FROM form_drafts
              WHERE tin = ?1 AND status IN ('Submitted', 'Filed') AND NOT {}
                AND NOT (json_valid(data_json) AND
                     COALESCE(NULLIF(json_type(data_json, '$.submitted_via_relay'), 'null'),
-                             json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true')",
+                             json_type(data_json, '$.lifecycle.submitted_via_relay'), 'false') = 'true')
+               AND {SEND_TIME_SQL} >= julianday(?2)",
             crate::forms::dry_run::STORED_DRY_RUN_SQL
         ))?;
-        let rows = stmt.query_map(params![tin], draft_summary_from_row)?;
+        let rows = stmt.query_map(params![tin, since.to_rfc3339()], draft_summary_from_row)?;
         let mut summaries = Vec::new();
         for row in rows {
             summaries.push(row?);
@@ -4317,6 +4375,7 @@ mod tests {
                 stale_editable.taxable_year,
                 None,
                 Some(stale_editable.month),
+                None,
             )
             .is_err()
         );
@@ -5366,7 +5425,7 @@ mod tests {
         let profile = test_profile();
 
         assert!(
-            db.save_imported_form(&profile.tin.full(), "2551Q", 2035, Some(4), None)
+            db.save_imported_form(&profile.tin.full(), "2551Q", 2035, Some(4), None, None)
                 .is_err()
         );
         let create_count: i64 = db
@@ -5446,7 +5505,7 @@ mod tests {
                 .unwrap();
 
             assert!(
-                db.save_imported_form(&stored.tin, "2551Q", year, Some(1), None)
+                db.save_imported_form(&stored.tin, "2551Q", year, Some(1), None, None)
                     .is_err(),
                 "import must reject existing {status:?} state (claimed={claimed})"
             );
@@ -5468,6 +5527,64 @@ mod tests {
                 .unwrap();
             assert_eq!(after, before);
         }
+    }
+
+    #[test]
+    fn imported_1601c_refuses_to_overwrite_a_device_draft() {
+        let db = test_db();
+        let profile = test_profile();
+        insert_test_profile(&db, &profile);
+        let draft = Form1601CDraft::new_from_profile(&profile, 2026, 5);
+        let raw_json = serde_json::to_string(&draft).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts
+                    (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES (?1, '1601C', 2026, 5, 'M05', 'Draft', ?2)",
+                params![&draft.tin, &raw_json],
+            )
+            .unwrap();
+
+        assert!(
+            db.save_imported_form(&draft.tin, "1601C", 2026, None, Some(5), None)
+                .is_err()
+        );
+        let after: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts
+                 WHERE tin = ?1 AND form_code = '1601C' AND taxable_year = 2026",
+                params![&draft.tin],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(after, raw_json);
+    }
+
+    #[test]
+    fn imported_1601c_carries_a_send_time_when_present() {
+        let db = test_db();
+        let sent_at = "2026-05-10T01:02:03+00:00";
+        let id = db
+            .save_imported_form("123456789000", "1601C", 2026, None, Some(5), Some(sent_at))
+            .unwrap();
+        let raw_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&raw_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some(sent_at)
+        );
+        assert_eq!(
+            value.get("imported_placeholder").and_then(|v| v.as_bool()),
+            Some(true)
+        );
     }
 
     #[test]
@@ -7225,5 +7342,22 @@ mod tests {
         assert_eq!(summaries[1].form_code, "2551Q");
         assert_eq!(summaries[1].quarter, Some(4));
         assert_eq!(summaries[1].month, None);
+    }
+}
+
+#[cfg(test)]
+impl Database {
+    /// Tests only: rewrite the stored send time (`submitted_at`) of `tin`'s sent returns; `None` removes it. A sent
+    /// return is made through the worker's own path, which stamps the real time; tests of the inbox window need others.
+    pub(crate) fn set_sent_at_for_tests(&self, tin: &str, sent: Option<&str>) {
+        self.conn
+            .execute(
+                "UPDATE form_drafts SET data_json = CASE WHEN ?2 IS NULL
+                    THEN json_remove(data_json, '$.submitted_at')
+                    ELSE json_set(data_json, '$.submitted_at', ?2) END
+                  WHERE tin = ?1 AND status IN ('Submitted', 'Filed')",
+                params![tin, sent],
+            )
+            .expect("the send time is rewritten");
     }
 }

@@ -15,6 +15,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +38,23 @@ def write(folder, name, text):
 def suite_of(folder, recipes, params=None):
     path = write(folder, "s.json", json.dumps({"v": 1, "params": params or {}, "recipes": recipes}))
     return E2E.load_suite(str(path))
+
+
+def without_keyboard_hide(data):
+    data = dict(data)
+    data["steps"] = [step for step in data["steps"]
+                     if not (step.get("op") == "system" and step.get("action") == "keyboard_hide")]
+    return data
+
+
+def assert_minus_keyboard_hide_equals(testcase, phone_file, copy_file):
+    folder = ROOT / "agent-recipes" / "e2e"
+    phone = json.loads((folder / phone_file).read_text(encoding="utf-8"))
+    copy = json.loads((folder / copy_file).read_text(encoding="utf-8"))
+    expected = without_keyboard_hide(phone)
+    testcase.assertEqual(expected["steps"], copy["steps"], copy_file)
+    testcase.assertEqual({key: value for key, value in expected.items() if key != "name"},
+                         {key: value for key, value in copy.items() if key != "name"}, copy_file)
 
 
 class VersionTests(unittest.TestCase):
@@ -125,13 +143,55 @@ class RecipeReadingTests(unittest.TestCase):
         self.assertEqual(E2E.placeholders(ROOT / "agent-recipes" / "e2e" / "money-boxes-paced.json"),
                          {"prior", "amount", "amount_shown"})
 
+    def test_json_placeholders_scan_only_where_the_cli_substitutes(self):
+        recipe = {
+            "v": 1,
+            "name": "$recipe_name",
+            "description": "$recipe_description",
+            "params": [
+                {"name": "used", "description": "$param_description", "pattern": "$param_pattern",
+                 "default": "$param_default"},
+                "dy", "max_steps",
+            ],
+            "steps": [
+                {"id": "$step_id", "needs": ["$need"], "op": "click", "target": "$used",
+                 "screenshot": "$flag"},
+                {"id": "node", "op": "click", "target": "$table.node"},
+                {"id": "invoke", "op": "invoke", "name": "$invoke_name",
+                 "args": {"outer": ["$invoke_arg"]}},
+                {"id": "system", "op": "system", "action": "keyboard_hide", "value": "$system_value"},
+                {"id": "scroll", "op": "scroll_until", "target": "$scroll_target", "until": "$until_text",
+                 "dy": "$dy", "max_steps": "$max_steps"},
+            ],
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            path = write(folder, "params.json", json.dumps(recipe))
+            self.assertEqual(E2E.placeholders(path), {
+                "used", "invoke_name", "invoke_arg", "system_value", "scroll_target", "until_text", "dy",
+                "max_steps",
+            })
+
+    def test_json_slices_keep_a_typed_param_only_where_the_slice_uses_it(self):
+        typed = {"name": "table", "type": "string", "pattern": "^fp-table-"}
+        recipe = {"v": 1, "name": "late-json", "params": [typed, "unused"], "steps": [
+            {"id": "expand", "op": "click", "target": "expose-table"},
+            {"id": "add", "op": "click", "target": "$table-add"},
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            path = write(folder, "late.json", json.dumps(recipe))
+            parts = E2E.write_recipe_slices(path, [1], folder)
+            first = json.loads(parts[0]["path"].read_text(encoding="utf-8"))
+            second = json.loads(parts[1]["path"].read_text(encoding="utf-8"))
+            self.assertEqual(first["params"], [])
+            self.assertEqual(second["params"], [typed])
+
     def test_a_step_node_reference_is_no_param_and_keeps_its_step_in_the_same_slice(self):
         # gpui-agent 0.5.0: `$<step>.node` names the node a scroll_until step matched; the runner neither asks for
         # it as a param nor cuts a recipe between the step and its user.
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "find.json"
             path.write_text(json.dumps({"name": "find", "params": ["row"], "steps": [
-                {"id": "find", "op": "scroll_until", "target": "list", "pattern": "$row", "dy": 200},
+                {"id": "find", "op": "scroll_until", "target": "list", "until": "$row", "dy": 200},
                 {"id": "hold", "op": "long_press", "target": "${find}.node"},
                 {"id": "press", "op": "click", "target": "$find.node"},
             ]}), encoding="utf-8")
@@ -172,11 +232,12 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(E2E.send_env_ok({"BIR_SFTP_DRY_RUN": "1"}))
         self.assertFalse(E2E.send_env_ok({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1", "BIR_SFTP_LIVE": "1"}))
 
-    def test_plan_refuses_a_send_recipe_without_allow_send_and_the_environment(self):
+    def test_plan_skips_a_send_recipe_without_allow_send_and_refuses_a_bad_environment(self):
         entry = {"name": "queue", "file": "queue.wants", "send": True}
         context = {"target": "macos", "form_factor": "desktop", "features": [], "cli_version": "0.4.0",
                    "allow_send": False, "env": {"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}}
-        self.assertEqual(E2E.plan_entry(entry, {}, context)[2], "refused")
+        self.assertEqual(E2E.plan_entry(entry, {}, context),
+                         (None, "needs --allow-send", "skipped (needs --allow-send)"))
         context["allow_send"] = True
         # The app must say it runs on a test database.
         self.assertEqual(E2E.plan_entry(entry, {}, context)[2], "refused")
@@ -315,14 +376,261 @@ class FileTests(unittest.TestCase):
 
 
 class SuiteTests(unittest.TestCase):
+    def test_desktop_host_features_match_the_pinned_plug(self):
+        self.assertEqual(E2E.DESKTOP_HOST_FEATURES, {
+            "press", "scroll", "hover", "drag", "viewport", "press_within", "assert_states",
+        })
+        self.assertNotIn("screenshot_inline", E2E.DESKTOP_HOST_FEATURES)
+
     def test_the_smoke_suite_can_run(self):
         suite = E2E.load_suite("smoke")
         self.assertEqual(E2E.check_suite(suite), [])
         names = [entry["name"] for entry in suite["recipes"]]
         for flow in ("sign-up", "tax-year", "navigate", "birth-date", "money-boxes", "delete-row", "queue", "sign-out"):
             self.assertIn(flow, names)
+        queue_send = next(entry for entry in suite["recipes"] if entry["name"] == "queue-send")
+        self.assertTrue(queue_send["send"])
+        sign_up = next(entry for entry in suite["recipes"] if entry["name"] == "sign-up")
+        tax_year = next(entry for entry in suite["recipes"] if entry["name"] == "tax-year")
+        delete_row = next(entry for entry in suite["recipes"] if entry["name"] == "delete-row")
+        self.assertEqual(sign_up["android"], "sign-up-android.json")
+        self.assertEqual(tax_year["android"], "tax-year-android.json")
+        self.assertEqual(delete_row["phone"], "delete-row.json")
         queue = next(entry for entry in suite["recipes"] if entry["name"] == "queue")
-        self.assertTrue(queue["send"])
+        queue_send = next(entry for entry in suite["recipes"] if entry["name"] == "queue-send")
+        self.assertEqual((queue["linux"], queue_send["linux"]), ("queue-linux.json", "queue-send-linux.json"))
+        self.assertNotIn("needs_cli", queue)
+        self.assertEqual(queue["send_needs_cli"], "0.4.1")
+        self.assertEqual(queue["send_variants"]["windows"], "queue-after-send-windows.wants")
+        self.assertEqual(queue["send_variants"]["desktop"], "queue-after-send-desktop.json")
+        self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
+        self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
+
+    def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
+        for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
+            suite = E2E.load_suite(suite_name)
+            entry = next(entry for entry in suite["recipes"] if entry["name"] == "sign-up")
+            spec = entry["resolve"]["tin_field"]
+            self.assertTrue(spec.get("before_first_use"), suite_name)
+            self.assertNotIn("after", spec, suite_name)
+            # Every variant of the flow, whatever its step numbering: the TIN box is looked up right before the
+            # first step that uses it, and by then the start option has been clicked (choosing it can redraw the
+            # form, so an id read before that click may be stale).
+            variants = sorted({value for key, value in entry.items()
+                               if key in ("desktop", "linux", "windows", "macos", "android", "phone", "file")
+                               and isinstance(value, str)})
+            self.assertTrue(variants, suite_name)
+            for file in variants:
+                with self.subTest(suite=suite_name, file=file):
+                    path = suite["_dir"] / file
+                    ids = E2E.step_ids(path)
+                    used = E2E.recipe_step_params(path)
+                    after = E2E.resolve_after("tin_field", spec, ids, used)
+                    first_use = next(index for index, names in enumerate(used) if "tin_field" in names)
+                    self.assertEqual(after, ids[first_use - 1])
+                    option_steps = [index for index, names in enumerate(used) if "start_option" in names]
+                    self.assertTrue(option_steps, "the variant never chooses a start option")
+                    self.assertGreaterEqual(ids.index(after), max(option_steps),
+                                            f"$tin_field would be read at {after}, before the last $start_option step")
+
+    def test_a_resolve_names_after_or_before_first_use_never_both(self):
+        ids, used = ["s1", "s2", "s3"], [set(), {"other"}, {"box"}]
+        self.assertEqual(E2E.resolve_after("box", {"after": "s1"}, ids, used), "s1")
+        self.assertEqual(E2E.resolve_after("box", {"before_first_use": True}, ids, used), "s2")
+        # Used by the very first step: there is nothing to wait for, so it is resolved before the recipe starts.
+        self.assertIsNone(E2E.resolve_after("box", {"before_first_use": True}, ids, [{"box"}, set(), set()]))
+        self.assertIsNone(E2E.resolve_after("box", {"role": ["textbox"]}, ids, used))
+        with self.assertRaises(E2E.SuiteError):
+            E2E.resolve_after("box", {"after": "s1", "before_first_use": True}, ids, used)
+
+        ui_steps = E2E.recipe_steps(ROOT / "agent-recipes" / "ui" / "ui-sign-up.wants")
+        self.assertEqual([(step.get("op"), step.get("target")) for step in ui_steps[:3]], [
+            ("wait_until", "setup-solo"),
+            ("click", "setup-solo"),
+            ("wait_until", "new-tp-name"),
+        ])
+        first_use = next(index for index, step in enumerate(ui_steps, 1) if "$tin_field" in json.dumps(step))
+        self.assertGreater(first_use, 3)
+
+    def test_queue_recipes_open_their_own_fresh_period_before_setup(self):
+        def json_open(path, opener, period):
+            steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / path)
+            opening = [(step.get("op"), step.get("target")) for step in steps[:8]]
+            self.assertEqual(opening, [
+                ("click", opener),
+                ("wait_until", "new-return-2551Q"),
+                ("click", "new-return-2551Q"),
+                ("click", "new-return-period-trigger"),
+                ("wait_until", f"new-return-period-opt-{period}"),
+                ("click", f"new-return-period-opt-{period}"),
+                ("click", "new-return-open"),
+                ("wait_until", "form-page"),
+            ], path)
+            return steps
+
+        for path, opener in (("queue-desktop.json", "sb-new"), ("queue-phone.json", "nb-new"),
+                             ("queue-linux.json", "nb-new"), ("queue-after-send-desktop.json", "sb-new"),
+                             ("queue-after-send-phone.json", "nb-new"), ("queue-after-send-linux.json", "nb-new")):
+            steps = json_open(path, opener, 2)
+            check = next(i for i, step in enumerate(steps) if step.get("target") == "fp-check")
+            precondition = steps[check + 1]
+            self.assertEqual((precondition.get("op"), precondition.get("target"), precondition.get("exists")),
+                             ("wait_until", "fp-pill-count", False), path)
+            self.assertLess(check, next(i for i, step in enumerate(steps) if step.get("target") == "fp-queue"), path)
+
+        for path, opener in (("queue-send-desktop.json", "sb-new"), ("queue-send-phone.json", "nb-new"),
+                             ("queue-send-linux.json", "nb-new")):
+            steps = json_open(path, opener, 3)
+            self.assertIn(("wait_until", "fp-pill-count"), [(step.get("op"), step.get("target")) for step in steps], path)
+
+        windows = (ROOT / "agent-recipes" / "e2e" / "queue-windows.wants").read_text(encoding="utf-8")
+        self.assertLess(windows.index("click sb-new"), windows.index("click new-return-period-opt-2"))
+        self.assertLess(windows.index("click new-return-period-opt-2"), windows.index("wait_until form-page"))
+        self.assertLess(windows.index("click fp-check"), windows.index("wait_until fp-pill-count"))
+        self.assertLess(windows.index("wait_until fp-pill-count"), windows.index("wait_until fp-queue"))
+        send_windows = (ROOT / "agent-recipes" / "e2e" / "queue-send-windows.wants").read_text(encoding="utf-8")
+        self.assertLess(send_windows.index("click sb-new"), send_windows.index("click new-return-period-opt-3"))
+        self.assertLess(send_windows.index("click new-return-period-opt-3"), send_windows.index("wait_until form-page"))
+        after_windows = (ROOT / "agent-recipes" / "e2e" / "queue-after-send-windows.wants").read_text(encoding="utf-8")
+        self.assertLess(after_windows.index("click sb-new"), after_windows.index("click new-return-period-opt-2"))
+        self.assertLess(after_windows.index("click new-return-period-opt-2"), after_windows.index("wait_until form-page"))
+        self.assertLess(after_windows.index("click fp-check"), after_windows.index("wait_until fp-pill-count"))
+        self.assertLess(after_windows.index("wait_until fp-pill-count"), after_windows.index("wait_until fp-queue"))
+
+    def test_android_queue_hides_the_keyboard_after_typing_and_money_boxes_waits_ready(self):
+        steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / "queue-phone.json")
+        email_type = next(i for i, step in enumerate(steps) if step.get("id") == "s22")
+        self.assertEqual((steps[email_type + 1].get("op"), steps[email_type + 1].get("action")),
+                         ("system", "keyboard_hide"))
+        for linux_file in ("queue-linux.json", "queue-send-linux.json"):
+            linux_steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / linux_file)
+            self.assertNotIn("system", [step.get("op") for step in linux_steps], linux_file)
+        money = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / "money-boxes-paced-phone.json")
+        self.assertEqual((money[0].get("op"), money[0].get("target"), money[0].get("timeout_ms")),
+                         ("wait_until", "fp-frm2551Qv2018:amendedRtn_1", 8000))
+        self.assertEqual((money[1].get("op"), money[1].get("target")),
+                         ("click", "fp-frm2551Qv2018:amendedRtn_1"))
+
+    def test_every_queue_variant_fills_item_15_before_check(self):
+        # Each queue rehearsal opens its own fresh 2551Q return, where Item 15 (creditable percentage tax withheld)
+        # starts empty and is required: Check would leave "1 item needs attention" and the recipe would stop at its
+        # `fp-pill-count --absent` wait. On main the queue ran on money-boxes' return, which had filled it.
+        suite = E2E.load_suite("smoke")
+        for name in ("queue", "queue-send"):
+            entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
+            files = sorted(set(E2E.entry_files(entry)))
+            self.assertTrue(files, name)
+            for file in files:
+                with self.subTest(recipe=name, file=file):
+                    steps = E2E.recipe_steps(suite["_dir"] / file)
+                    text = [json.dumps(step) for step in steps]
+                    check = next(i for i, step in enumerate(text) if "fp-check" in step)
+                    # A money box takes a value only once focused and typed into (a set_value on a box never
+                    # focused leaves it empty), and the saved-answer toast can cover the Part II header.
+                    clicks = [i for i, step in enumerate(text)
+                              if "fp-frm2551Qv2018:txt15" in step and '"click"' in step]
+                    types = [i for i, step in enumerate(text)
+                             if "fp-frm2551Qv2018:txt15" in step and '"type"' in step]
+                    toast = [i for i, step in enumerate(text)
+                             if '"toast"' in step and ("absent" in step or '"exists": false' in step)]
+                    part2 = next(i for i, step in enumerate(text)
+                                 if "fp-part-2-toggle" in step or "fp-nav-2" in step)
+                    self.assertTrue(toast and toast[-1] < part2, f"{file} waits for the toast before Part II")
+                    self.assertTrue(clicks and types and clicks[0] < types[0] < check,
+                                    f"{file} clicks then types Item 15 before Check")
+
+    def test_every_queue_variant_answers_item_20_before_check(self):
+        # The fresh Q2/Q3 returns are past their deadlines, so the late-filing path asks for the EOPT
+        # tier ("Missing in tax profile ... Answer it at Item 20, then queue."). The answer card saves
+        # the tier to the tax profile once, and it renders only while the profile lacks the tier, so the
+        # click is fatal wherever the card is absent (the recipe format has no optional step). queue-send
+        # therefore runs before queue and answers both profile-fact cards itself: the cards are certain
+        # to be there whether it runs in the suite or alone on a scratch database, and queue reads the
+        # saved facts back from the profile without any card click of its own.
+        suite = E2E.load_suite("smoke")
+        order = [entry["name"] for entry in suite["recipes"]]
+        self.assertLess(order.index("queue-send"), order.index("queue"),
+                        "queue-send runs before queue so its card answers are always there")
+        files = []
+        for name in ("queue-send",):
+            entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
+            files += sorted({value for key, value in entry.items()
+                             if key in ("desktop", "windows", "linux", "macos", "phone", "android", "ios", "file")
+                             and isinstance(value, str)})
+        self.assertTrue(files)
+        for file in files:
+            with self.subTest(file=file):
+                steps = E2E.recipe_steps(suite["_dir"] / file)
+                text = [json.dumps(step) for step in steps]
+                check = next(i for i, step in enumerate(text) if "fp-check" in step)
+                answers = [i for i, step in enumerate(text)
+                           if "fp-ask-eopt_tier-choices" in step and ("click" in step or "\"click\"" in step)]
+                self.assertTrue(answers and answers[0] < check,
+                                f"{file} answers the EOPT tier at Item 20 before Check")
+
+    def test_after_send_queue_variants_skip_the_one_shot_profile_cards(self):
+        base = ROOT / "agent-recipes" / "e2e"
+        for file in ("queue-after-send-desktop.json", "queue-after-send-linux.json", "queue-after-send-phone.json"):
+            with self.subTest(file=file):
+                text = (base / file).read_text(encoding="utf-8")
+                self.assertNotIn("fp-set-profile-income_tax_election", text)
+                self.assertNotIn("fp-election-eight_percent", text)
+                self.assertNotIn("fp-election-save", text)
+        windows = (base / "queue-after-send-windows.wants").read_text(encoding="utf-8")
+        self.assertNotIn("fp-ask-tax_classification-choices", windows)
+        self.assertNotIn("fp-ask-eopt_tier-choices", windows)
+        for file, needle in (("queue-desktop.json", "fp-set-profile-income_tax_election"),
+                             ("queue-linux.json", "fp-election-eight_percent"),
+                             ("queue-phone.json", "fp-election-eight_percent")):
+            self.assertIn(needle, (base / file).read_text(encoding="utf-8"), file)
+        fresh_windows = (base / "queue-windows.wants").read_text(encoding="utf-8")
+        self.assertIn("fp-ask-tax_classification-choices", fresh_windows)
+        self.assertIn("fp-ask-eopt_tier-choices", fresh_windows)
+
+    def test_linux_queue_files_are_the_phone_files_minus_keyboard_hide(self):
+        for phone_file, linux_file in (("queue-phone.json", "queue-linux.json"),
+                                       ("queue-send-phone.json", "queue-send-linux.json"),
+                                       ("queue-after-send-phone.json", "queue-after-send-linux.json")):
+            with self.subTest(linux=linux_file):
+                assert_minus_keyboard_hide_equals(self, phone_file, linux_file)
+
+    def test_ios_keyboard_hide_is_a_needs_or_removed_per_recipe(self):
+        suite = E2E.load_suite("smoke")
+        for name in ("queue", "queue-send"):
+            entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
+            self.assertEqual((entry.get("needs_feature") or {}).get("ios"), "system.keyboard_hide", name)
+        money = next(entry for entry in suite["recipes"] if entry["name"] == "money-boxes")
+        self.assertNotIn("ios", money)
+        self.assertEqual((money.get("needs_feature") or {}).get("ios"), "system.keyboard_hide")
+        ios_path = ROOT / "agent-recipes" / "e2e" / "money-boxes-paced-ios.json"
+        self.assertFalse(ios_path.exists(), "the unproven iOS money-box variant stays cut")
+        self.assertEqual(E2E.check_suite(suite), [])
+
+    def test_delete_row_navigates_to_schedule_one_before_resolving_its_table(self):
+        suite = E2E.load_suite("smoke")
+        entry = next(entry for entry in suite["recipes"] if entry["name"] == "delete-row")
+        self.assertEqual((entry["desktop"], entry["linux"], entry["phone"]),
+                         ("delete-row-desktop.json", "delete-row.json", "delete-row.json"))
+        spec = entry["resolve"]["table"]
+        self.assertEqual(spec.get("after"), "s3")
+        for file, opener in (("delete-row-desktop.json", "sb-new"), ("delete-row.json", "nb-new")):
+            recipe = json.loads((ROOT / "agent-recipes" / "e2e" / file).read_text(encoding="utf-8"))
+            self.assertIn("table", recipe["params"], file)
+            steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / file)
+            self.assertEqual((steps[0].get("op"), steps[0].get("target")), ("click", opener), file)
+            self.assertIn(("click", "new-return-period-opt-1"),
+                          [(step.get("op"), step.get("target")) for step in steps[:8]], file)
+            exposed = next(i for i, step in enumerate(steps) if step.get("id") == "s1")
+            self.assertEqual([(step.get("id"), step.get("op"), step.get("target"))
+                              for step in steps[exposed:exposed + 3]], [
+                ("s1", "scroll", "form-scroll"),
+                ("s2", "click", "fp-part-4-toggle"),
+                ("s3", "scroll", "form-scroll"),
+            ], file)
+            for step in steps[:exposed + 3]:
+                self.assertNotIn("$table", json.dumps(step), file)
+            self.assertEqual((steps[exposed + 4].get("op"), steps[exposed + 4].get("target")),
+                             ("click", "$table-add"), file)
 
     def test_problems_are_named(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -339,12 +647,210 @@ class SuiteTests(unittest.TestCase):
                 {"name": "c", "file": "param.wants"},
                 {"name": "d", "file": "paced.json"},
                 {"name": "e", "file": "clicky.json", "needs_cli": "0.4.1", "fallback": "send.wants", "send": True},
+                {"name": "f", "file": "send.wants", "send": True, "send_variants": {"desktop": "paced.json"}},
                 {"name": "a", "file": "nowhere.wants"},
             ])
             problems = "\n".join(E2E.check_suite(suite))
-        for expected in ("a send step", "password", "$missing", "mark it \"needs_cli\"", "only type is paced",
-                         "unique name", "does not exist"):
+        for expected in ("a send step", "password", "$missing", "mark it \"needs_cli\"",
+                         "mark it \"send_needs_cli\"", "only type is paced", "unique name", "does not exist"):
             self.assertIn(expected, problems)
+
+    def test_a_json_recipe_declares_every_placeholder_for_the_pinned_cli(self):
+        recipe = {"v": 1, "name": "late-json", "steps": [
+            {"id": "add", "op": "click", "target": "$table-add"},
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "late.json", json.dumps(recipe))
+            suite = suite_of(folder, [{"name": "late", "file": "late.json", "resolve": {
+                "table": {"id_regex": "^(fp-table-.+)-add$", "group": 1}}}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertIn("placeholder $table is not declared in recipe.params", problems)
+
+            for params in (["table"], [{"name": "table"}]):
+                declared = {**recipe, "params": params}
+                write(folder, "late.json", json.dumps(declared))
+                suite = suite_of(folder, [{"name": "late", "file": "late.json", "resolve": {
+                    "table": {"id_regex": "^(fp-table-.+)-add$", "group": 1}}}])
+                self.assertNotIn("not declared in recipe.params", "\n".join(E2E.check_suite(suite)), params)
+
+            unused = {**recipe, "params": ["table", "unused"]}
+            write(folder, "late.json", json.dumps(unused))
+            suite = suite_of(folder, [{"name": "late", "file": "late.json", "resolve": {
+                "table": {"id_regex": "^(fp-table-.+)-add$", "group": 1}}}])
+            self.assertIn("param `unused` is declared but no step uses $unused", "\n".join(E2E.check_suite(suite)))
+
+    def test_state_assertions_and_press_within_pass_the_desktop_feature_check(self):
+        recipe = {"v": 1, "name": "features", "steps": [
+            {"id": "w", "op": "wait_until", "target": "x", "state": "checked", "timeout_ms": 1000},
+            {"id": "p", "op": "press", "target": "x", "within": {"x": 1, "y": 1}},
+            {"id": "l", "op": "long_press", "target": "x", "within": {"x": 1, "y": 1}},
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "features.json", json.dumps(recipe))
+            suite = suite_of(folder, [{"name": "features", "desktop": "features.json"}])
+            self.assertEqual(E2E.check_suite(suite), [])
+
+            inline = {"v": 1, "name": "inline", "steps": [
+                {"id": "shot", "op": "screenshot", "inline": True},
+            ]}
+            write(folder, "inline.json", json.dumps(inline))
+            suite = suite_of(folder, [{"name": "inline", "desktop": "inline.json"}])
+            self.assertIn("screenshot_inline", "\n".join(E2E.check_suite(suite)))
+
+    def test_a_feature_step_is_not_mapped_to_a_host_that_lacks_it(self):
+        recipe = {"v": 1, "name": "narrow-queue", "steps": [
+            {"id": "s22", "op": "type", "target": "fp-txtEmail#occurrence-1", "text": "e2e@example.com"},
+            {"id": "s22h", "op": "system", "action": "keyboard_hide"},
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "narrow.json", json.dumps(recipe))
+            suite = suite_of(folder, [{"name": "queue", "linux": "narrow.json", "phone": "narrow.json"}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertIn("narrow.json: step s22h needs system.keyboard_hide", problems)
+            self.assertIn("linux", problems)
+
+            suite = suite_of(folder, [{"name": "queue", "ios": "narrow.json", "phone": "narrow.json"}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertIn("narrow.json: step s22h needs system.keyboard_hide", problems)
+            self.assertIn("ios", problems)
+
+            suite = suite_of(folder, [{"name": "queue", "android": "narrow.json", "phone": "narrow.json"}])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertIn("which ios phone hosts do not list", problems)
+            self.assertNotIn("which android phone hosts do not list", problems)
+
+            suite = suite_of(folder, [{"name": "queue", "android": "narrow.json", "phone": "narrow.json",
+                                       "needs_feature": {"ios": "system.keyboard_hide"}}])
+            self.assertNotIn("system.keyboard_hide", "\n".join(E2E.check_suite(suite)))
+
+            gated = {"name": "queue", "linux": "narrow.json", "needs_feature": {"linux": "system.keyboard_hide"},
+                     "fallback": "plain.wants"}
+            write(folder, "plain.wants", "click fp-check\n")
+            suite = suite_of(folder, [gated])
+            self.assertNotIn("system.keyboard_hide", "\n".join(E2E.check_suite(suite)))
+
+            bad_fallback = {"v": 1, "name": "bad-fallback", "steps": [
+                {"id": "hide", "op": "system", "action": "keyboard_hide"},
+            ]}
+            write(folder, "bad-fallback.json", json.dumps(bad_fallback))
+            gated = {"name": "queue", "linux": "narrow.json", "needs_feature": {"linux": "system.keyboard_hide"},
+                     "fallback": "bad-fallback.json"}
+            suite = suite_of(folder, [gated])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertIn("bad-fallback.json: step hide needs system.keyboard_hide", problems)
+
+    def test_a_step_that_scrolled_without_may_scroll_fails(self):
+        # The plug scrolls an occluded press's target clear and retries (#28): a step written to fail when a layout
+        # moved its target under something could pass that way, so it fails unless the suite allows it.
+        phone = {"target": "android", "form_factor": "phone"}
+        receipt = {"ok": True, "steps": [
+            {"id": "s13", "ok": True, "result": {"changed": True}},
+            {"id": "s14", "ok": True, "result": {"scrolled": 1}},
+        ]}
+        scrolled, failure = E2E.scroll_check(receipt, {"name": "money-boxes"}, phone)
+        self.assertEqual(scrolled, {"s14": 1})
+        self.assertEqual(failure, ("s14", "this step scrolled 1 time(s) to reach its target; add 's14' to this suite "
+                                          "entry's \"may_scroll\" if that is intended"))
+
+    def test_a_step_allowed_to_scroll_passes_and_its_count_is_recorded(self):
+        phone = {"target": "android", "form_factor": "phone"}
+        receipt = {"ok": True, "steps": [{"id": "s14", "ok": True, "result": {"scrolled": 2}}]}
+        for may_scroll in (["s14"], {"phone": ["s14"]}, {"android": ["s14"]}):
+            with self.subTest(may_scroll=may_scroll):
+                scrolled, failure = E2E.scroll_check(receipt, {"may_scroll": may_scroll}, phone)
+                self.assertEqual((scrolled, failure), ({"s14": 2}, None))
+        # Allowed on a phone is not allowed on a desktop.
+        desktop = {"target": "macos", "form_factor": "desktop"}
+        self.assertIsNotNone(E2E.scroll_check(receipt, {"may_scroll": {"phone": ["s14"]}}, desktop)[1])
+
+    def test_a_step_refused_after_scrolling_records_its_scrolls(self):
+        # The plug answers only an error then ("occluded_by: 9 after 2 scroll(s) towards the middle"): the count is
+        # read from it, so a failed step's scrolls show in the report too.
+        context = {"target": "android", "form_factor": "phone"}
+        receipt = {"ok": False, "steps": [
+            {"id": "s5", "ok": False, "error": "occluded_by: cover after 2 scroll(s) towards the middle"},
+        ]}
+        self.assertEqual(E2E.scroll_check(receipt, {"may_scroll": ["s5"]}, context), ({"s5": 2}, None))
+        self.assertEqual(E2E.scroll_check(receipt, {}, context)[0], {"s5": 2})
+        refused = {"ok": False, "steps": [{"id": "s5", "ok": False, "error": "occluded_by: cover"}]}
+        self.assertEqual(E2E.scroll_check(refused, {}, context), ({}, None))
+
+    def test_a_step_that_did_not_scroll_is_untouched(self):
+        context = {"target": "linux", "form_factor": "desktop"}
+        for result in (None, {}, {"changed": True}, {"scrolled": 0}, {"scrolled": True}, "text"):
+            with self.subTest(result=result):
+                receipt = {"ok": True, "steps": [{"id": "s1", "ok": True, "result": result}]}
+                self.assertEqual(E2E.scroll_check(receipt, {}, context), ({}, None))
+        self.assertEqual(E2E.scroll_check(None, {}, context), ({}, None))
+
+    def test_an_unapproved_scroll_failure_saves_evidence(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    out = Path(args[args.index("--out") + 1])
+                    out.write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": [{"id": "root", "role": "window"}]}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = write(folder, "scroll.wants", "click save\n")
+            out = folder / "out"
+            out.mkdir()
+            recipe_out = out / "01-scroll"
+            recipe_out.mkdir()
+            log = E2E.RunLog(out / "run.log", echo=False)
+            receipt = {"ok": True, "steps": [{"id": "s1", "ok": True, "result": {"scrolled": 1}}]}
+            result = E2E.finish_recipe(
+                {"name": "scroll"}, {"name": "scroll"}, path, 0, "", "", receipt, None, 0,
+                {"target": "linux", "form_factor": "desktop"}, FakeDriver(), log, recipe_out)
+            self.assertEqual(result["status"], "fail")
+            self.assertEqual(result["error_code"], "scrolled")
+            self.assertTrue((recipe_out / "failure.png").exists())
+            self.assertTrue((recipe_out / "failure-tree.json").exists())
+            self.assertEqual(result["screenshot"], str(recipe_out / "failure.png"))
+            self.assertEqual(result["tree"], str(recipe_out / "failure-tree.json"))
+
+    def test_an_unwritable_failure_tree_is_recorded_and_the_run_continues(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": []}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            log = E2E.RunLog(folder / "run.log", echo=False)
+            result = {}
+
+            def unwritable(self, *args, **kwargs):
+                raise OSError("disk full")
+
+            with mock.patch.object(Path, "write_text", unwritable):
+                E2E.capture_failure_evidence(result, folder, FakeDriver(), log)
+            self.assertTrue((folder / "failure.png").exists())
+            self.assertEqual(result["screenshot"], str(folder / "failure.png"))
+            self.assertNotIn("tree", result)
+            self.assertIn("disk full", result["evidence_error"])
+
+    def test_may_scroll_names_steps_its_recipes_have(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "press.json", json.dumps({"name": "p", "steps": [
+                {"id": "s14", "op": "click", "target": "x"}]}))
+            good = suite_of(folder, [{"name": "p", "phone": "press.json", "may_scroll": {"phone": ["s14"]}}])
+            self.assertEqual(E2E.check_suite(good), [])
+            for may_scroll, expected in (({"phone": ["s99"]}, "may_scroll names 's99'"),
+                                         ({"phone": "s14"}, "may_scroll is a list of step ids"),
+                                         (True, "may_scroll is a list of step ids")):
+                suite = suite_of(folder, [{"name": "p", "phone": "press.json", "may_scroll": may_scroll}])
+                self.assertIn(expected, "\n".join(E2E.check_suite(suite)))
 
     def test_a_parameter_used_at_or_before_its_after_step_is_refused_by_check(self):
         cases = [
@@ -360,7 +866,7 @@ class SuiteTests(unittest.TestCase):
             self.assertIn(f"uses $table at {used_at}, at or before its resolve's after step s2", problems)
 
     def test_a_json_after_that_cuts_a_needs_edge_is_refused_by_check(self):
-        recipe = {"v": 1, "name": "cut", "steps": [
+        recipe = {"v": 1, "name": "cut", "params": ["table"], "steps": [
             {"id": "expose", "op": "click", "target": "expose-table"},
             {"id": "prepare", "op": "click", "target": "prepare-table"},
             {"id": "use", "op": "click", "target": "$table-add", "needs": ["prepare"]},
@@ -402,6 +908,13 @@ class SuiteTests(unittest.TestCase):
         self.assertIn("needs gpui-agent-cli 0.4.1", note)
         self.assertEqual(E2E.plan_entry({"name": "x", "desktop": "d"}, {}, {**base, "target": "ios",
                                                                          "form_factor": "phone"})[2], "skipped")
+        multi = {"name": "multi", "file": "x.wants", "needs_feature": ["software_keyboard", "press_within"]}
+        phone = {"target": "ios", "form_factor": "phone", "cli_version": "0.4.1"}
+        self.assertEqual(E2E.plan_entry(multi, {}, {**base, **phone, "features": []})[2], "needs")
+        self.assertEqual(E2E.plan_entry(multi, {}, {**base, **phone, "features": ["software_keyboard"]})[2], "needs")
+        self.assertEqual(E2E.plan_entry(multi, {}, {**base, **phone,
+                                                    "features": ["software_keyboard", "press_within"]}),
+                         ("x.wants", None, None))
         # Any target may have its own file (Android's sign-up has no picker sheets), and a fallback may differ by form factor.
         own = {"name": "s", "desktop": "d.wants", "phone": "p.json", "android": "a.wants"}
         self.assertEqual(E2E.plan_entry(own, {}, {**base, "target": "android", "form_factor": "phone"})[0], "a.wants")
@@ -411,6 +924,87 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(E2E.plan_entry(split, {}, {**base, "target": target, "form_factor": factor,
                                                         "cli_version": "0.4.0"})[0], file, target)
         self.assertEqual(sorted(E2E.entry_files(own)), ["a.wants", "d.wants", "p.json"])
+
+        conditional = {"name": "queue", "windows": "fresh.wants",
+                       "send_variants": {"windows": "after-send.wants", "desktop": "after-send-desktop.json"}}
+        host = {**base, "target": "windows", "form_factor": "desktop", "cli_version": "0.4.1"}
+        self.assertEqual(E2E.plan_entry(conditional, {}, host)[0], "fresh.wants")
+        self.assertEqual(E2E.plan_entry(conditional, {}, {**host, "allow_send": True})[0], "after-send.wants")
+        self.assertEqual(sorted(E2E.entry_files(conditional)), ["after-send-desktop.json", "after-send.wants", "fresh.wants"])
+
+        conditional["send_needs_cli"] = "0.4.1"
+        old_host = {**host, "cli_version": "0.4.0"}
+        self.assertEqual(E2E.plan_entry(conditional, {}, old_host),
+                         ("fresh.wants", None, None))
+        file, note, status = E2E.plan_entry(conditional, {}, {**old_host, "allow_send": True})
+        self.assertEqual((file, status), (None, "needs"))
+        self.assertIn("needs gpui-agent-cli 0.4.1", note)
+
+    def test_a_run_checks_features_from_the_window_hello(self):
+        recipe = {"v": 1, "name": "within", "steps": [
+            {"id": "p", "op": "press", "target": "x", "within": {"x": 1, "y": 1}},
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            write(folder, "within.json", json.dumps(recipe))
+            suite_path = write(folder, "s.json", json.dumps({
+                "v": 1, "recipes": [{"name": "within", "file": "within.json"}],
+            }))
+            args = SimpleNamespace(
+                suite=str(suite_path), target="macos", db=str(folder / "run.db"), out=str(folder / "out"),
+                addr="127.0.0.1:1", no_launch=False, keep_data=False, allow_send=False, only=[], record=False,
+                form_factor=None, launch_timeout=1, reply_timeout_ms=None, cli="gpui-agent", just="just",
+            )
+            hello = {"ready": True, "platform": "macos", "os": "macos",
+                     "features": ["press", "scroll", "hover", "drag", "viewport"]}
+            with mock.patch.object(E2E, "launch", return_value=None), \
+                    mock.patch.object(E2E, "wait_for", side_effect=[hello, True]), \
+                    mock.patch.object(E2E, "app_database", return_value="test"), \
+                    mock.patch.object(E2E, "installed_cli_version", return_value="0.5.0"), \
+                    mock.patch.object(E2E, "git_head", return_value="test"), \
+                    mock.patch.object(E2E, "run_entry") as run_entry:
+                with self.assertRaises(E2E.SuiteError) as raised:
+                    E2E.run(args)
+            self.assertIn("press_within", str(raised.exception))
+            run_entry.assert_not_called()
+
+    def test_live_feature_check_respects_only_and_plan_entry(self):
+        """`android-420 --only setup-start` never runs money-home, so its host-gated system steps are not preflighted."""
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            args = SimpleNamespace(
+                suite=str(ROOT / "agent-recipes" / "e2e" / "android-420.json"), target="android",
+                db=str(folder / "run.db"), out=str(folder / "out"), addr="127.0.0.1:1", no_launch=False,
+                keep_data=False, allow_send=False, only=["setup-start"], record=False, form_factor=None,
+                launch_timeout=1, reply_timeout_ms=None, cli="gpui-agent", just="just",
+            )
+            hello = {"ready": True, "platform": "mobile", "os": "android",
+                     "features": ["press", "scroll", "hover", "drag", "viewport"]}
+            result = {"name": "setup-start", "status": "pass", "ms": 1, "note": None, "file": None}
+            with mock.patch.object(E2E, "fresh_android"), \
+                    mock.patch.object(E2E, "launch", return_value=None), \
+                    mock.patch.object(E2E, "wait_for", side_effect=[hello, True]), \
+                    mock.patch.object(E2E, "app_database", return_value="test"), \
+                    mock.patch.object(E2E, "installed_cli_version", return_value="0.5.0"), \
+                    mock.patch.object(E2E, "git_head", return_value="test"), \
+                    mock.patch.object(E2E, "run_entry", return_value=result) as run_entry:
+                self.assertEqual(E2E.run(args), 0)
+            run_entry.assert_called_once()
+            self.assertEqual(run_entry.call_args[0][1]["name"], "setup-start")
+
+    def test_android_420s_home_steps_are_gated_on_the_host_feature(self):
+        """The real android-420 suite: a host without system.background (every pinned host today) skips the
+        money-home recipe with a plain line instead of dying unsupported_op inside it."""
+        suite = E2E.load_suite(str(ROOT / "agent-recipes" / "e2e" / "android-420.json"))
+        entry = next(r for r in suite["recipes"] if r["name"] == "money-home")
+        base = {"features": [], "allow_send": False, "env": {}, "cli_version": "0.4.1"}
+        context = {**base, "target": "android", "form_factor": "phone"}
+        file, note, status = E2E.plan_entry(entry, suite, context)
+        self.assertEqual((file, status), (None, "needs"))
+        self.assertIn("system.background", note)
+        # A host listing the feature runs it.
+        file, note, status = E2E.plan_entry(entry, suite, {**context, "features": ["system.background"]})
+        self.assertEqual((file, status), ("android-420-money-home.json", None))
 
 
 class SnapshotTests(unittest.TestCase):
@@ -466,6 +1060,11 @@ class ReportTests(unittest.TestCase):
                           text)
             self.assertIn("| 2 | b | needs | 0 |  | needs gpui-agent-cli 0.4.1 |", text)
             self.assertEqual(json.loads((out / "report.json").read_text())["recipes"][1]["status"], "needs")
+
+    def test_a_setup_that_never_runs_is_a_failure_in_the_summary_and_exit_rule(self):
+        results = [{"status": "setup"}, {"status": "pass"}]
+        self.assertEqual(E2E.summary(results), "1 pass, 1 setup failure")
+        self.assertNotIn("setup", E2E.SUCCESS_STATUSES)
 
 
 LATE_FAKE_CLI = r'''
@@ -570,6 +1169,27 @@ elif op == "recipe":
 
 @unittest.skipUnless(os.name == "posix", "the stand-in CLI is a POSIX script")
 class RunEntryTests(unittest.TestCase):
+    def test_live_validation_reads_the_file_plan_entry_selected(self):
+        # The primary needs a feature this host lacks, so plan_entry takes the fallback: the live validation must
+        # read the fallback's steps, never the primary's. The fallback here presses a send control the entry does
+        # not mark, so the run is refused; validating the primary instead would let it run.
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            write(folder, "clean.json", json.dumps({"name": "c", "steps": [
+                {"id": "a", "op": "wait", "target": "fp-home"}]}))
+            write(folder, "plain.wants", "click fp-queue\n")
+            entry = {"name": "m", "phone": "clean.json", "needs_feature": {"phone": "software_keyboard"},
+                     "fallback": "plain.wants"}
+            suite = suite_of(folder, [entry])
+            out = folder / "out"
+            out.mkdir()
+            log = E2E.RunLog(out / "run.log", echo=False)
+            context = {"target": "android", "form_factor": "phone", "features": [], "cli_version": "0.4.1",
+                       "allow_send": False, "env": {}}
+            result = E2E.run_entry(1, entry, suite, context, None, log, out)
+            self.assertEqual(result["status"], "refused")
+            self.assertIn("plain.wants", result["error"])
+
     def test_a_failed_recipe_reports_its_step_screenshot_and_tree(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
@@ -648,6 +1268,15 @@ class RunEntryTests(unittest.TestCase):
             recipes = [call for call in calls if call[2] == "recipe"]
             self.assertEqual(str(recipe_call_path(recipes[0])), str((folder / "late.wants").resolve()))
             self.assertIn("table=fp-table-x", recipes[0])
+
+    def test_a_resolve_the_variant_never_uses_is_not_resolved(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            fake = install_late_cli(folder, EMPTY_TREE, EMPTY_TREE)
+            entry = self.late_entry(after=None)
+            result, suite, out, log = self.run_late_entry(folder, fake, entry, "click expose-table\n")
+            self.assertEqual(result["status"], "pass")
+            self.assertEqual([call[2] for call in cli_calls(fake)], ["recipe"])
 
     def test_nothing_found_after_the_step_is_setup_with_evidence(self):
         with tempfile.TemporaryDirectory() as folder:

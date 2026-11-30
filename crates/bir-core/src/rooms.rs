@@ -323,7 +323,11 @@ impl std::fmt::Display for DeviceStoreError {
                 "The device store {} was written by a newer version of eBIRForms (version {version}).",
                 path.display()
             ),
-            Self::Sqlite(error) => write!(f, "device store: {error}"),
+            Self::Sqlite(error) => write!(
+                f,
+                "device store: {}",
+                crate::logging::redact_external_text_for_log(&error.to_string())
+            ),
             Self::Io(error) => write!(f, "device store: {error}"),
         }
     }
@@ -355,7 +359,7 @@ impl From<std::io::Error> for DeviceStoreError {
 }
 
 /// One row of `rooms`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RoomRecord {
     pub room_id: RoomId,
     /// The normalised server origin ([`room_origin`]).
@@ -366,6 +370,7 @@ pub struct RoomRecord {
     /// The room is the claimed legacy file (A2).
     pub from_legacy: bool,
 }
+impl_pii_format!(RoomRecord, user_id, email);
 
 /// `device.db`: plain SQLite, device-wide, `journal_mode = WAL` and `synchronous = FULL` (its rows are markers
 /// and lock counts, which must survive a power loss). No exclusive owner lock: the app and `bir-headless` both
@@ -1074,6 +1079,25 @@ mod tests {
             created_at: "2026-11-26T00:00:00+00:00".to_owned(),
             from_legacy: false,
         }
+    }
+
+    /// SQLite writes its own error text, so a device-store error can carry a
+    /// TIN written as 13 solid digits. Its display text is external text and
+    /// must use the TIN-aware masking rather than rely on the log writer.
+    #[test]
+    fn device_store_sqlite_error_display_is_masked_as_tin_bearing() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE t(x);
+             CREATE TRIGGER tin_guard BEFORE INSERT ON t BEGIN
+                 SELECT RAISE(ABORT, 'row refused for TIN 1234567890000');
+             END;",
+        )
+        .unwrap();
+        let error = conn.execute("INSERT INTO t VALUES (1)", []).unwrap_err();
+        let text = DeviceStoreError::from(error).to_string();
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
     }
 
     #[test]

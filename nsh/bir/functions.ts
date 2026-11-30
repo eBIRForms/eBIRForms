@@ -770,6 +770,7 @@ export const NOT_WRAPPED: readonly string[] = [
   "owner_lock_state",
   "profile_detail",
   "save_profile",
+  "set_client_session",
   "set_owner_pin",
   "set_profile_archived",
   "set_profile_pin",
