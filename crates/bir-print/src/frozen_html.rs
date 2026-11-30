@@ -14185,7 +14185,7 @@ no bundle
             .min(size.max(super::PLAIN_TEXT_MIN_PT));
         let target_room = sheet.width(letter, before_b, min_size);
         let next_room = sheet.width(letter, with_b, min_size);
-        let shrunk = next_room - 0.1;
+        let shrunk = target_room + (next_room - target_room) * 0.98;
         let width = shrunk + 1.0 + 1.92 + 2.0;
         let tag = r#"<input class="fi fh5" style="inset:0.96pt 1.92pt 0.96pt 2pt">"#;
         let text = "ALPHA\u{a0}BETAGA";
