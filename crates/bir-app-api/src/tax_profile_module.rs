@@ -3189,7 +3189,7 @@ mod tests {
                 kind,
                 "local mock detail",
             ));
-            let failure = to_json(&apply_connection_result(&db, HEAD, Err(error)).unwrap());
+            let failure = to_json(&apply_connection_result(&db, HEAD, Err(error), None).unwrap());
             let expected = if kind == bir_core::email::MailProbeFailureKind::LoginRefused {
                 format!("Connection failed: {name}. Type the app password.")
             } else {
