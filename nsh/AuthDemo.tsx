@@ -62,6 +62,8 @@ interface Params extends EmailParams {
   probe?: boolean;
   /** Make the first TRUE client-session write fail (the fail-closed sign-in test). */
   clientWriteFails?: boolean;
+  /** Make the first FALSE client-session write fail (the owner-path settle test). */
+  clientFalseWriteFails?: boolean;
 }
 
 /** The second taxpayer (generated data). */
@@ -76,6 +78,8 @@ const txt15FillLocks = signal<string[]>([]);
 const pendingReads = signal(0);
 /** The create probe's last answer (probe): "refused" is the host's client-session sentence exactly. */
 const probeResult = signal("probe: not run");
+/** How often a FALSE client-session write was attempted (the owner-path settle test). */
+const falseWrites = signal(0);
 /** The help desk's recovery key, as setup_helpdesk answered it (the readout shows it). */
 let recoveryKey = "";
 
@@ -111,13 +115,21 @@ let gateOpen = false;
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
-  if (p.clientWriteFails) {
+  if (p.clientWriteFails || p.clientFalseWriteFails) {
     const realCall = Door.call;
-    let failed = false;
+    let failedTrue = false;
+    let failedFalse = false;
     (Door as unknown as { call: typeof Door.call }).call = (name, args) => {
-      if (!failed && name === "set_client_session" && args[0] === true) {
-        failed = true;
-        throw new Error("injected client-session write failure");
+      if (name === "set_client_session") {
+        if (args[0] === false) falseWrites.set(falseWrites() + 1);
+        if (p.clientWriteFails && !failedTrue && args[0] === true) {
+          failedTrue = true;
+          throw new Error("injected client-session write failure");
+        }
+        if (p.clientFalseWriteFails && !failedFalse && args[0] === false) {
+          failedFalse = true;
+          throw new Error("injected client-session false write failure");
+        }
       }
       return realCall(name, args);
     };
@@ -167,6 +179,7 @@ function Readout() {
       <Text testID="demo-pending-reads">{`pending reads: ${pendingReads()}`}</Text>
       <Text testID="demo-fit">{fitLine()}</Text>
       <Text testID="demo-key">{`key: ${recoveryKey}`}</Text>
+      <Text testID="demo-false-writes">{`false writes: ${falseWrites()}`}</Text>
     </View>
   );
 }

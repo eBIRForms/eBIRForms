@@ -248,6 +248,9 @@ export const screen_form_filed_original = (...args: Parameters<typeof Host.scree
 export const screen_form_fill = (...args: Parameters<typeof Host.screen_form_fill>): ReturnType<typeof Host.screen_form_fill> =>
   Door.call("screen_form_fill", args) as ReturnType<typeof Host.screen_form_fill>;
 
+export const screen_form_forget_inline_clearances = (...args: Parameters<typeof Host.screen_form_forget_inline_clearances>): ReturnType<typeof Host.screen_form_forget_inline_clearances> =>
+  Door.call("screen_form_forget_inline_clearances", args) as ReturnType<typeof Host.screen_form_forget_inline_clearances>;
+
 export const screen_form_notes_seen = (...args: Parameters<typeof Host.screen_form_notes_seen>): ReturnType<typeof Host.screen_form_notes_seen> =>
   Door.call("screen_form_notes_seen", args) as ReturnType<typeof Host.screen_form_notes_seen>;
 
@@ -565,6 +568,7 @@ export const bir = {
   screen_form_check_notice,
   screen_form_filed_original,
   screen_form_fill,
+  screen_form_forget_inline_clearances,
   screen_form_notes_seen,
   screen_form_open,
   screen_form_preview_sync,
@@ -701,6 +705,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "screen_form_check_notice", kind: "sync" },
   { name: "screen_form_filed_original", kind: "async" },
   { name: "screen_form_fill", kind: "sync" },
+  { name: "screen_form_forget_inline_clearances", kind: "sync" },
   { name: "screen_form_notes_seen", kind: "sync" },
   { name: "screen_form_open", kind: "async" },
   { name: "screen_form_preview_sync", kind: "sync" },

@@ -717,6 +717,17 @@ fn is_breakable_whitespace(c: char) -> bool {
     c.is_whitespace() && c != '\u{a0}'
 }
 
+/// Trim white space that may end a print line. A no-break space is content:
+/// it keeps its width and moves with the unbreakable word around it.
+fn trim_wrap_start(text: &str) -> &str {
+    text.trim_start_matches(is_breakable_whitespace)
+}
+
+/// Trim white space that may end a print line, keeping a no-break space.
+fn trim_wrap_end(text: &str) -> &str {
+    text.trim_end_matches(is_breakable_whitespace)
+}
+
 /// The face a sheet sets its `.fi` inputs in (form.css `font-family`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Face {
@@ -1097,14 +1108,14 @@ fn truncate_with_ellipsis_mode(
     let mut best_end = 0;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let candidate = format!("{}...", text[..end].trim_end());
+        let candidate = format!("{}...", trim_wrap_end(&text[..end]));
         if sheet.width(letter, &candidate, size) <= room {
             best_end = end;
         } else {
             break;
         }
     }
-    let prefix = text[..best_end].trim_end();
+    let prefix = trim_wrap_end(&text[..best_end]);
     // A Rule 6 band ends on a whole word: a fragment cut mid-word prints as
     // if it were a word of its own. Back off to the last word boundary the
     // fit reached. A single word longer than the room still cuts at the
@@ -1114,7 +1125,7 @@ fn truncate_with_ellipsis_mode(
             || text[..best_end].ends_with(is_breakable_whitespace);
         if !at_word_end {
             if let Some(space) = prefix.rfind(is_breakable_whitespace) {
-                let word_end = prefix[..space].trim_end();
+                let word_end = trim_wrap_end(&prefix[..space]);
                 if !word_end.is_empty() {
                     return Some(format!("{word_end}..."));
                 }
@@ -1162,13 +1173,16 @@ fn fit_two_lines(
     for (idx, ch) in text.char_indices() {
         if is_breakable_whitespace(ch) {
             had_space = true;
-            let l1 = text[..idx].trim_end();
-            let l2 = text[idx + ch.len_utf8()..].trim_start();
+            let l1 = trim_wrap_end(&text[..idx]);
+            let l2 = trim_wrap_start(&text[idx + ch.len_utf8()..]);
             consider(l1, l2);
         }
     }
     if !had_space {
         for (idx, _) in text.char_indices().skip(1) {
+            if text[..idx].ends_with('\u{a0}') || text[idx..].starts_with('\u{a0}') {
+                continue;
+            }
             consider(&text[..idx], &text[idx..]);
         }
     }
@@ -1189,7 +1203,7 @@ fn wrap_and_truncate_two_lines_mode(
     let mut last_fit_space = None;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let slice = text[..end].trim_end();
+        let slice = trim_wrap_end(&text[..end]);
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
             if is_breakable_whitespace(ch) {
@@ -1199,14 +1213,16 @@ fn wrap_and_truncate_two_lines_mode(
             break;
         }
     }
-    let split_at = last_fit_space
-        .filter(|&pos| !text[..pos].trim_end().is_empty())
-        .unwrap_or(last_fit_char);
+    let split_at = match last_fit_space.filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty()) {
+        Some(pos) => pos,
+        None if whole_words => return None,
+        None => last_fit_char,
+    };
     if split_at == 0 || split_at >= text.len() {
         return None;
     }
-    let l1 = text[..split_at].trim_end().to_string();
-    let rest = text[split_at..].trim_start();
+    let l1 = trim_wrap_end(&text[..split_at]).to_string();
+    let rest = trim_wrap_start(&text[split_at..]);
     if l1.is_empty() || rest.is_empty() {
         return None;
     }
@@ -2738,11 +2754,14 @@ fn strip_page_rect_separators(page: &str) -> String {
                             // Extends into a neighbouring row above or below: split cleanly.
                             modified = true;
                             touched_this_box = true;
-                            if sy0 < bt + 0.5 {
-                                next.push((sy0, bt + 0.5));
+                            // Trim flush at the cell edges: any ink kept inside
+                            // the box prints as a small rule stub on the row
+                            // (#657), and adjacent rows leave no gap to bridge.
+                            if sy0 < bt {
+                                next.push((sy0, bt));
                             }
-                            if sy1 > bb - 0.5 {
-                                next.push((bb - 0.5, sy1));
+                            if sy1 > bb {
+                                next.push((bb, sy1));
                             }
                         }
                     }
@@ -5686,14 +5705,15 @@ struct Rule6Insertion {
 /// (lifted from #510: a text that fits whole is never split — the mid-word
 /// cut with no ellipsis the owner caught)
 fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, size: f64) -> usize {
-    if !text.trim_end().is_empty() && sheet.width(letter, text.trim_end(), size) <= room {
+    let trimmed_end = trim_wrap_end(text);
+    if !trimmed_end.is_empty() && sheet.width(letter, trimmed_end, size) <= room {
         return text.len();
     }
     let mut last_fit_char = 0;
     let mut last_fit_space = None;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let slice = text[..end].trim_end();
+        let slice = trim_wrap_end(&text[..end]);
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
             if is_breakable_whitespace(ch) {
@@ -5704,8 +5724,20 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
         }
     }
     let split_at = last_fit_space
-        .filter(|&pos| !text[..pos].trim_end().is_empty())
+        .filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty())
         .unwrap_or(last_fit_char);
+    let split_at = if split_at > 0
+        && text[..split_at].ends_with('\u{a0}')
+        && text[split_at..].starts_with('\u{a0}')
+    {
+        let mut start = split_at;
+        while start > 0 && text[..start].ends_with('\u{a0}') {
+            start -= '\u{a0}'.len_utf8();
+        }
+        start
+    } else {
+        split_at
+    };
     if split_at == 0 {
         return 0;
     }
@@ -5714,7 +5746,7 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
         let Some(ch) = text[consumed..].chars().next() else {
             break;
         };
-        if !ch.is_whitespace() {
+        if !is_breakable_whitespace(ch) {
             break;
         }
         consumed += ch.len_utf8();
@@ -5735,7 +5767,7 @@ fn wrap_lines_at(
     size: f64,
 ) -> Option<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
-    let mut rest = text.trim_start();
+    let mut rest = trim_wrap_start(text);
     for (i, room) in widths.iter().enumerate() {
         if rest.is_empty() {
             return Some(lines);
@@ -5744,8 +5776,11 @@ fn wrap_lines_at(
         if consumed == 0 {
             return None;
         }
-        lines.push(rest[..consumed].trim_end().to_string());
-        rest = rest[consumed..].trim_start();
+        lines.push(trim_wrap_end(&rest[..consumed]).to_string());
+        rest = trim_wrap_start(&rest[consumed..]);
+        if !rest.is_empty() && rest.chars().all(|ch| ch == '\u{a0}') {
+            rest = "";
+        }
         if i + 1 == widths.len() && !rest.is_empty() {
             return None;
         }
@@ -5875,11 +5910,11 @@ fn compose_rule6_cell_and_band(
     if c1 == 0 {
         return Rule6Composition::Legacy;
     }
-    let cell = full_val[..c1].trim_end().to_string();
+    let cell = trim_wrap_end(&full_val[..c1]).to_string();
     if cell.is_empty() {
         return Rule6Composition::Legacy;
     }
-    let mut rest = full_val[c1..].trim_start().to_string();
+    let mut rest = trim_wrap_start(&full_val[c1..]).to_string();
     let mut band_lines: Vec<String> = Vec::new();
     for line_no in 0..max_lines {
         if rest.is_empty() {
@@ -5888,9 +5923,9 @@ fn compose_rule6_cell_and_band(
         if line_no + 1 == max_lines {
             // The cap line: everything left, whole-word truncated with "...".
             let consumed = wrap_one_line_at(sheet, letter, band_room, &rest, s);
-            let fits = consumed >= rest.trim_end().len();
+            let fits = consumed >= trim_wrap_end(&rest).len();
             if fits {
-                band_lines.push(rest.trim_end().to_string());
+                band_lines.push(trim_wrap_end(&rest).to_string());
                 rest.clear();
             } else {
                 let Some(trunc) =
@@ -5906,8 +5941,8 @@ fn compose_rule6_cell_and_band(
         if consumed == 0 {
             return Rule6Composition::Legacy;
         }
-        band_lines.push(rest[..consumed].trim_end().to_string());
-        rest = rest[consumed..].trim_start().to_string();
+        band_lines.push(trim_wrap_end(&rest[..consumed]).to_string());
+        rest = trim_wrap_start(&rest[consumed..]).to_string();
     }
     if band_lines.is_empty() {
         return Rule6Composition::Legacy;
@@ -14104,6 +14139,113 @@ no bundle
         assert_eq!(&text[..consumed], target);
     }
 
+    /// With no breakable word boundary inside the first line's room, the
+    /// two-line truncated mode must decline the split so its caller uses the
+    /// marked single-line fallback instead of cutting the first word.
+    #[test]
+    fn two_line_wrap_without_a_first_line_word_boundary_falls_back_to_one_line() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "AAAAAAAAAAAAAAAAAAAAAAAAAAAA TAIL";
+        let room = sheet.width(letter, "AAAAAAAAAA", 7.5);
+        let got = super::wrap_and_truncate_two_lines_mode(&sheet, letter, room, text, 7.5, true);
+        assert_eq!(got, None);
+    }
+
+    /// The plain-text caller uses the fallback the declined two-line split
+    /// asks for: one marked truncated line, not a mid-word first line.
+    #[test]
+    fn plain_text_without_a_first_line_word_boundary_prints_a_marked_single_line() {
+        let loaded = super::bundle("1601c-2018").expect("1601c bundle");
+        let sheet = super::SheetType::of_sheet("1601c-2018", loaded.css);
+        let tag = r#"<input class="fi fh5" style="inset:0.96pt 1.92pt 0.96pt 2pt">"#;
+        let text = "AAAAAAAAAAAAAAAAAAAAAAAAAAAA TAIL";
+        let fit = super::fit_plain_text(&sheet, 30.0, 30.0, tag, text, true, false)
+            .expect("the overlong text does not fit at the class size");
+        assert!(!fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
+        assert!(!fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    /// A no-space plain text must not split immediately beside a no-break
+    /// space: that would use the no-break space as a visual line boundary
+    /// without even marking the split as truncation.
+    #[test]
+    fn plain_text_does_not_split_beside_a_no_break_space() {
+        let loaded = super::bundle("1800-2018").expect("1800 bundle");
+        let sheet = super::SheetType::of_sheet("1800-2018", loaded.css);
+        let classes = "fi fh5";
+        let size = sheet.size_for(classes).expect("fh5 size");
+        let letter = sheet.letter_for(classes);
+        let before_b = "ALPHA\u{a0}";
+        let with_b = "ALPHA\u{a0}B";
+        let min_size = sheet
+            .a4_min_text_pt()
+            .min(size.max(super::PLAIN_TEXT_MIN_PT));
+        let target_room = sheet.width(letter, before_b, min_size);
+        let next_room = sheet.width(letter, with_b, min_size);
+        let shrunk = target_room + (next_room - target_room) * 0.98;
+        let width = shrunk + 1.0 + 1.92 + 2.0;
+        let tag = r#"<input class="fi fh5" style="inset:0.96pt 1.92pt 0.96pt 2pt">"#;
+        let text = "ALPHA\u{a0}BETAGA";
+        let fit = super::fit_plain_text(&sheet, width, 30.0, tag, text, true, false)
+            .expect("the overlong text does not fit at the class size");
+        assert!(!fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
+        assert!(!fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    /// A trailing no-break space is not worth a line of its own.
+    #[test]
+    fn wrap_drops_a_trailing_no_break_space_remainder() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}";
+        let room = sheet.width(letter, "ALPHA", 7.5);
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, room], text, 7.5)
+            .expect("ALPHA itself fits");
+        assert_eq!(lines, vec!["ALPHA".to_string()]);
+    }
+
+    /// A no-break space is print content, not discardable wrapping white
+    /// space: when the word before it exactly fills a line, the no-break
+    /// space moves with the next part of the unbreakable word.
+    #[test]
+    fn wrap_moves_a_no_break_space_that_does_not_fit() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let room = sheet.width(letter, "ALPHA", 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], "ALPHA");
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, 500.0], text, 7.5)
+            .expect("the wide second line holds the rest");
+        assert_eq!(
+            lines,
+            vec!["ALPHA".to_string(), "\u{a0}BETA TAIL".to_string()]
+        );
+    }
+
+    /// A run of no-break spaces is not split either: when only part of the
+    /// run fits, the whole run moves with the rest of the unbreakable word.
+    #[test]
+    fn wrap_moves_a_whole_no_break_space_run() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}\u{a0}BETA TAIL";
+        let room = sheet.width(letter, "ALPHA\u{a0}", 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], "ALPHA");
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, 500.0], text, 7.5)
+            .expect("the wide second line holds the rest");
+        assert_eq!(
+            lines,
+            vec!["ALPHA".to_string(), "\u{a0}\u{a0}BETA TAIL".to_string()]
+        );
+    }
+
     /// A no-break space is not a line-break opportunity, so the whole-word
     /// back-off must not treat it as the end of a word.
     #[test]
@@ -15300,11 +15442,11 @@ mod donor_estate_print_tests {
         for (slug, golden) in [
             (
                 "1706-2018",
-                "b1161301be938a1b947987814010acd9f096ad811c70e3f8d5ec2e4fe85be8b5",
+                "b7cd77217108a0843223d283dba2f41749ba3f6c801f46b21e8b3745f7f084dc",
             ),
             (
                 "2000-ot-2018",
-                "02ff6f2d8df0cac5bed665828020396013572f25e53b59e0b1a2ebdf185baaa6",
+                "8089a594f80df56773bd803a366352d1e6616bbaa0092193f1402f3c9917d37e",
             ),
             (
                 "1801-2018",
@@ -15312,7 +15454,7 @@ mod donor_estate_print_tests {
             ),
             (
                 "1800-2018",
-                "437c7fdb7235f990a065b286f60ac9e9a5681b3b0e76e4a3b080dd66236c102b",
+                "d8e27531ae46ab8e9198dee1d2298ae70d8d4fe38c39802afe5d4231ffaa99dd",
             ),
         ] {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
@@ -15340,6 +15482,41 @@ mod donor_estate_print_tests {
         assert!(out.contains("data-rule-id=\"v_outer_left\""));
         // Shared vertical rule spanning rows above & below is split into two pieces, not deleted
         assert_eq!(out.matches("data-rule-id=\"v_shared\"").count(), 2);
+        // … and the split is flush at the box edges: the upper piece ends
+        // exactly at the box top, the lower piece starts exactly at the box
+        // bottom — a 0.5pt overlap inside the box prints as a stub (#657).
+        let rb = out.split("data-rect-box=\"").nth(1).expect("rect box");
+        let edges: Vec<f64> = rb[..rb.find('"').unwrap()]
+            .split(',')
+            .map(|s| s.trim().parse().unwrap())
+            .collect();
+        let (bt, bb) = (edges[1], edges[3]);
+        let mut pieces: Vec<(f64, f64)> = Vec::new();
+        let mut cur = 0;
+        while let Some(rel) = out[cur..].find("data-rule-id=\"v_shared\"") {
+            let at = cur + rel;
+            let tag_start = out[..at].rfind("<rect ").unwrap();
+            let tag = &out[tag_start..at];
+            let get = |k: &str| -> f64 {
+                let n = format!(" {k}=\"");
+                let s = tag.find(&n).unwrap() + n.len();
+                tag[s..].split('"').next().unwrap().parse().unwrap()
+            };
+            pieces.push((get("y"), get("height")));
+            cur = at + 1;
+        }
+        pieces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        assert_eq!(pieces.len(), 2);
+        assert!(
+            (pieces[0].0 + pieces[0].1 - bt).abs() < 0.02,
+            "upper piece ends exactly at the box top {bt}, saw yend {}",
+            pieces[0].0 + pieces[0].1
+        );
+        assert!(
+            (pieces[1].0 - bb).abs() < 0.02,
+            "lower piece starts exactly at the box bottom {bb}, saw y {}",
+            pieces[1].0
+        );
         // Hidden SVG rule IDs recorded on owning cloned cell
         assert!(out.contains("data-hidden-svg-rules=\"v_inner,v_shared\""));
         assert!(out.contains("data-overflow-of=\"cont_sched1_r2_p1c10\""));
@@ -16555,7 +16732,8 @@ mod donor_estate_print_tests {
             );
         }
 
-        // Unbreakably long words past 2 lines at 7.5pt: stay on 2 lines with "..." + additional sheet.
+        // When even the first boundary is past the line, the marked
+        // single-line fallback applies instead of a mid-word first line.
         let extreme_name = "SUPEREXTRAORDINARILYLONGHYPHENATEDFAMILYNAME-VILLANUEVACRUZDELASANTOS EXTRAORDINARILYLONGSECONDWORDWITHOUTBREAKSFORPRINTINGOVERFLOWTESTINGANDADDITIONALTEXT BEYOND TWO LINES";
         let mut fields2 = BTreeMap::new();
         fields2.insert(
@@ -16573,13 +16751,13 @@ mod donor_estate_print_tests {
         let lines2: Vec<&str> = val2.lines().collect();
         assert_eq!(
             lines2.len(),
-            2,
-            "extreme long-word name must stay on 2 lines, got: {val2:?}"
+            1,
+            "extreme long-word name must use one marked line, got: {val2:?}"
         );
         assert!(
-            lines2[1].ends_with("..."),
-            "line 2 must ellipsize: {:?}",
-            lines2[1]
+            lines2[0].ends_with("..."),
+            "the single line must ellipsize: {:?}",
+            lines2[0]
         );
         assert!(tag2.contains("font-size:8.55pt"), "got: {tag2}");
         assert_eq!(
