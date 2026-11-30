@@ -26,6 +26,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 tracing = "0.1"
 log = "0.4"
 tracing-log = "0.2"
+tracing-core = "0.1"
 # Print preview (src/print.rs): the PDF is made from the same sheet as the printer gets; bir-print merges the pages.
 bir-print = { path = "../crates/bir-print", default-features = false }
 lopdf = "0.34"
@@ -45,7 +46,7 @@ libc = "0.2"
 jni = "0.21"
 # The window's own control plane on Android is the plug's nsh-gpui-agent-android crate, linked for the
 # constructor it self-installs with; same rev as the other platform crates.
-nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "b0c1a5f2e0a23d9b37a8c3059fac52c0c9feae0b", optional = true }
+nsh-gpui-agent-android = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "0291f9094b99903686046d3c6e3966a6e8c69586", optional = true }
 
 # The database guard on Windows: the account's profile folder from its token (GetUserProfileDirectoryW), never
 # USERPROFILE, and a file or folder known by volume and file index (GetFileInformationByHandle). The version the lock
@@ -72,7 +73,7 @@ webkit6 = "0.6"
 # macOS crate, a development listener gated on GPUI_AGENT=1 (there is no in-process server feature on this crate).
 # Every platform dep must name the same rev or the plug's shared crates (nsh-gpui-agent, nsh-agent-actions)
 # resolve twice.
-nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "b0c1a5f2e0a23d9b37a8c3059fac52c0c9feae0b", optional = true }
+nsh-gpui-agent-linux = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "0291f9094b99903686046d3c6e3966a6e8c69586", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_UI_Shell"] }
@@ -85,7 +86,7 @@ windows = { version = "0.62", features = ["Foundation", "Security_Credentials_UI
 windows-future = "0.3"
 # The window's own control plane on Windows is the plug's, in nsh-gpui-agent-windows; same rev as the other
 # platform crates.
-nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "b0c1a5f2e0a23d9b37a8c3059fac52c0c9feae0b", optional = true }
+nsh-gpui-agent-windows = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "0291f9094b99903686046d3c6e3966a6e8c69586", optional = true }
 
 # Touch ID / the account password and Windows Hello (admin recovery, `mac_login`): the old host's crate and version
 # (the retired shell's Cargo.toml). Used by src/auth.rs.
@@ -108,9 +109,14 @@ objc2-local-authentication = { version = "0.3.2", default-features = false, feat
 # CGRect for the hidden web view on iOS (objc2-foundation names it NSRect on macOS only). Already in the lock.
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CFCGTypes"] }
+# The pre-main logger installs no kit patch: it delegates each already-masked record to the kit's own unified-log
+# writer, so system-log categories, chunking and stderr behavior stay the kit's.
+nsh-platform-apple = { path = "../../nsh/crates/nsh-platform-apple" }
+# Runs `ios_log`'s facade installation before the generated host's `main` (the kit host installs its own logger there).
+ctor = "1"
 # The window's own control plane on iOS is the plug's `nsh-gpui-agent` crate's ios feature (the driver lives in
 # the shared crate; same rev as the other platform crates).
-nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "b0c1a5f2e0a23d9b37a8c3059fac52c0c9feae0b", features = ["ios"], optional = true }
+nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "0291f9094b99903686046d3c6e3966a6e8c69586", features = ["ios"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # The window's own control plane (semantic tree, press, type, paste, scroll, screenshot) is the plug's, in
@@ -119,7 +125,7 @@ nsh-gpui-agent = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "b0c
 # `scroll`, and each `type` or `key` presses the box again, which moved the caret in a filled money box. Only under
 # `agent`; see nsh/AGENTS.md "Agent remote control". The plug's NSH pin is redirected to this app's checkout by the
 # [patch] below.
-nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "b0c1a5f2e0a23d9b37a8c3059fac52c0c9feae0b", optional = true }
+nsh-gpui-agent-macos = { git = "https://github.com/hexuria/nsh-gpui-agent", rev = "0291f9094b99903686046d3c6e3966a6e8c69586", optional = true }
 
 [features]
 default = []
@@ -155,3 +161,4 @@ bir-core = { path = "../crates/bir-core", default-features = false, features = [
 futures = "0.3"
 temp-env = "0.3"
 tempfile = "3"
+tracing-subscriber = "0.3"

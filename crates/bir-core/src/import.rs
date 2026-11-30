@@ -169,6 +169,72 @@ fn import_may_replace(
     }
 }
 
+/// Merge one stored send time into a winning sent row that cannot carry it.
+///
+/// Sync archives are form-generic JSON, so this works at the two places the
+/// app's forms store the send time: the legacy forms' top level and the
+/// queueable lifecycle. A newer generation that has its own time is left
+/// exactly as it is; only an unreadable send time is filled.
+fn sent_json_with_preserved_send_time(
+    existing_data: &str,
+    incoming_data: &str,
+    incoming_status: &str,
+) -> String {
+    if !matches!(
+        incoming_status,
+        "Submitted" | "Filed" | "Confirmed" | "Paid"
+    ) {
+        return incoming_data.to_string();
+    }
+    let Ok(existing) = serde_json::from_str::<serde_json::Value>(existing_data) else {
+        return incoming_data.to_string();
+    };
+    let Ok(mut incoming) = serde_json::from_str::<serde_json::Value>(incoming_data) else {
+        return incoming_data.to_string();
+    };
+    // A rehearsal's time must never become a real filing's send time: a dry run stamps
+    // submitted_at too (transition_to_submitted), so a stored dry-run row donates nothing.
+    if existing
+        .get("submitted_dry_run")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return incoming_data.to_string();
+    }
+    // Two amendments must not share a time: no generation field exists to tell them apart,
+    // so when either row is amended nothing is copied — only between original rows.
+    let amended = |value: &serde_json::Value| {
+        value
+            .get("is_amended")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false)
+    };
+    if amended(&existing) || amended(&incoming) {
+        return incoming_data.to_string();
+    }
+    // The one shape the app's forms write: the queueable lifecycle is #[serde(flatten)]
+    // and the legacy forms write their own top level, so the send time is always the
+    // top-level `submitted_at`; no nested shape exists in the app's archives.
+    let send_time = |value: &serde_json::Value| -> Option<String> {
+        value
+            .get("submitted_at")
+            .and_then(|v| v.as_str())
+            .filter(|v| !v.is_empty())
+            .map(str::to_string)
+    };
+    if send_time(&incoming).is_some() {
+        return incoming_data.to_string();
+    }
+    let Some(kept) = send_time(&existing) else {
+        return incoming_data.to_string();
+    };
+    let Some(object) = incoming.as_object_mut() else {
+        return incoming_data.to_string();
+    };
+    object.insert("submitted_at".to_string(), serde_json::json!(kept));
+    serde_json::to_string(&incoming).unwrap_or_else(|_| incoming_data.to_string())
+}
+
 /// The archive/device timestamp as a trustable UTC instant. A stamp far in
 /// front of this device's clock is no evidence at all: treating it as
 /// undated means a wrong clock or a re-stamped old copy can never pin a row.
@@ -965,6 +1031,15 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                                         newer
                                     };
                                 if may {
+                                    let merged_data = if cross_amendment {
+                                        data_json.to_string()
+                                    } else {
+                                        sent_json_with_preserved_send_time(
+                                            &existing_data,
+                                            data_json,
+                                            &status,
+                                        )
+                                    };
                                     db.conn.execute(
                                         "UPDATE form_drafts
                                          SET status = ?1, data_json = ?2,
@@ -973,7 +1048,7 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                                          WHERE id = ?4",
                                         rusqlite::params![
                                             status,
-                                            data_json,
+                                            merged_data,
                                             incoming_updated_at,
                                             id,
                                             if existing_key.is_none() {
@@ -1618,6 +1693,59 @@ fn rename_over_live(staged: &Path, out_db_path: &Path) -> Result<(), DbError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// (a) A rehearsal's time must never become a real filing's send time: the stored row
+    /// was submitted as a dry run, so nothing is copied and the dry-run flag itself is not
+    /// carried into the incoming row.
+    #[test]
+    fn a_stored_dry_run_send_time_is_never_copied() {
+        let stored =
+            r#"{"tin":"123","submitted_at":"2026-05-10T01:02:03+00:00","submitted_dry_run":true}"#;
+        let incoming = r#"{"tin":"123"}"#;
+        let merged = sent_json_with_preserved_send_time(stored, incoming, "Confirmed");
+        assert_eq!(merged, incoming, "nothing is copied from a dry-run row");
+        assert!(
+            !merged.contains("submitted_dry_run"),
+            "the flag is not carried either"
+        );
+    }
+
+    /// (b) Two amendments must not share a time — no generation field exists to tell them
+    /// apart: when either row is amended, nothing is copied.
+    #[test]
+    fn no_send_time_is_copied_between_amendments() {
+        let stored =
+            r#"{"tin":"123","is_amended":true,"submitted_at":"2026-05-10T01:02:03+00:00"}"#;
+        let incoming = r#"{"tin":"123","is_amended":true}"#;
+        assert_eq!(
+            sent_json_with_preserved_send_time(stored, incoming, "Submitted"),
+            incoming,
+            "amendment to amendment"
+        );
+        let original_incoming = r#"{"tin":"123"}"#;
+        assert_eq!(
+            sent_json_with_preserved_send_time(stored, original_incoming, "Submitted"),
+            original_incoming,
+            "an amended stored row never donates, even to an original"
+        );
+    }
+
+    /// Control: between original, non-dry-run rows the copy still happens — and at the
+    /// top level, the one shape the app's forms write (the queueable lifecycle is
+    /// #[serde(flatten)], the legacy forms write the top level themselves).
+    #[test]
+    fn the_send_time_is_copied_between_original_rows_at_the_top_level() {
+        let stored = r#"{"tin":"123","submitted_at":"2026-05-10T01:02:03+00:00"}"#;
+        let incoming = r#"{"tin":"123"}"#;
+        let merged = sent_json_with_preserved_send_time(stored, incoming, "Submitted");
+        let value: serde_json::Value = serde_json::from_str(&merged).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some("2026-05-10T01:02:03+00:00"),
+            "the original's time lands at the top level"
+        );
+    }
+
     use crate::db::{Database, Submission};
     use crate::profile::{TaxpayerProfile, TaxpayerType};
     use tempfile::tempdir;
@@ -4762,5 +4890,150 @@ mod tests {
             "{counts:?}"
         );
     }
+    /// A merge that rewrites a sent row keeps the send time the device already
+    /// holds when the winning copy cannot carry it.
+    #[test]
+    fn import_merge_keeps_the_stored_send_time_when_the_winning_row_lacks_it() {
+        // The one shape the app writes: the queueable lifecycle is #[serde(flatten)] and the
+        // legacy forms write their own top level, so the send time is always the top-level
+        // `submitted_at`; no nested shape exists in the app's archives.
+        {
+            let dir = tempdir().unwrap();
+            let db = Database::open_ephemeral().unwrap();
+            db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+            let sent_at = "2024-05-10T01:02:03+00:00";
+            let stored =
+                serde_json::json!({"status": "Submitted", "submitted_at": sent_at, "mine": true});
+            db.conn
+                .execute(
+                    "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                     VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Submitted', ?2, '2024-01-01T00:00:00Z')",
+                    rusqlite::params![TIN_X, serde_json::to_string(&stored).unwrap()],
+                )
+                .unwrap();
+            let archive = dir.path().join("a.zip");
+            archive_with_drafts(
+                &archive,
+                TIN_X,
+                &[file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Confirmed",
+                    serde_json::json!({"status": "Confirmed", "mine": false}),
+                    Some("2024-06-01T00:00:00Z"),
+                    Some("Q1"),
+                )],
+            );
+            import_profile_data(&db, &archive).unwrap();
+            let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+            let merged: serde_json::Value = serde_json::from_str(&rows[0].4).unwrap();
+            let kept = merged
+                .get("submitted_at")
+                .and_then(|v| v.as_str())
+                .or_else(|| {
+                    merged
+                        .get("lifecycle")
+                        .and_then(|l| l.get("submitted_at"))
+                        .and_then(|v| v.as_str())
+                });
+            assert_eq!(kept, Some(sent_at), "{merged}");
+        }
+    }
+
+    /// Across filing generations the old original's send time is never copied
+    /// into the amendment: that time belongs only to the original send.
+    #[test]
+    fn import_merge_does_not_copy_a_send_time_across_an_amendment() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Submitted', ?2, '2024-01-01T00:00:00Z')",
+                rusqlite::params![
+                    TIN_X,
+                    serde_json::json!({
+                        "status": "Submitted",
+                        "submitted_at": "2024-05-10T01:02:03+00:00",
+                        "is_amended": false
+                    })
+                    .to_string()
+                ],
+            )
+            .unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Submitted",
+                serde_json::json!({"status": "Submitted", "is_amended": true}),
+                Some("2024-06-01T00:00:00Z"),
+                Some("Q1"),
+            )],
+        );
+        import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        let merged: serde_json::Value = serde_json::from_str(&rows[0].4).unwrap();
+        assert!(merged.get("submitted_at").is_none(), "{merged}");
+    }
+
+    /// End to end through the archive merge: the device holds a stored dry
+    /// run — submitted_dry_run true, a rehearsal time stamped — and the
+    /// archive holds the real Confirmed filing without a send time. The SAVED
+    /// row, not just the helper's result, must carry neither the copied
+    /// rehearsal time nor the dry-run flag.
+    #[test]
+    fn import_archive_merge_never_saves_a_dry_run_send_time_on_the_real_filing() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Submitted', '{\"status\":\"Submitted\",\"submitted_dry_run\":true,\"submitted_at\":\"2026-05-10T01:02:03+00:00\",\"mine\":true}', '2024-01-01T00:00:00Z')",
+                rusqlite::params![TIN_X],
+            )
+            .unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Confirmed",
+                serde_json::json!({"status": "Confirmed", "mine": false}),
+                Some("2024-12-01T00:00:00Z"),
+                Some("Q1"),
+            )],
+        );
+        import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].3, "Confirmed", "the real filing wins by rank");
+        assert!(
+            rows[0].4.contains("\"mine\":false"),
+            "the archive row is the one saved: {}",
+            rows[0].4
+        );
+        assert!(
+            !rows[0].4.contains("submitted_at"),
+            "no copied rehearsal time in the saved row: {}",
+            rows[0].4
+        );
+        assert!(
+            !rows[0].4.contains("submitted_dry_run"),
+            "no dry-run flag in the saved row: {}",
+            rows[0].4
+        );
+    }
+
 
 }

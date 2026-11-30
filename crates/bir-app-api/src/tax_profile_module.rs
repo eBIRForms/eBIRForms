@@ -662,6 +662,7 @@ fn reject_wrong_check_digit(tin_root: &str) -> Result<(), HostError> {
 }
 
 fn create_taxpayer(arguments: &HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     let input = object_argument(arguments, 0)?;
     let head = input.get("head_office").cloned().unwrap_or(Value::Null);
     let fact = |key: &str| -> Result<String, HostError> {
@@ -743,6 +744,7 @@ fn move_taxpayer_tin(arguments: &HostArguments) -> HostResult {
 // ---------- branches ----------
 
 fn create_branch(arguments: &HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     let tin_root = arguments.string(0)?;
     let input = object_argument(arguments, 1)?;
     let new = NewBranch {
@@ -1404,8 +1406,16 @@ fn connect_inbox_oauth_run(
 ) -> HostResult {
     // Blocking: browser consent + a loopback listener. Same error surface the
     // legacy Profile Manager shows ("OAuth failed: ...").
-    let (email, access_token, refresh_token) =
-        run_oauth_flow()?.map_err(|error| HostError::new(format!("OAuth failed: {error}")))?;
+    let (email, access_token, refresh_token) = run_oauth_flow()?.map_err(|error| {
+        if error
+            .downcast_ref::<bir_core::email::BrowserNotOpened>()
+            .is_some()
+        {
+            HostError::new(error.to_string())
+        } else {
+            HostError::new(format!("OAuth failed: {error}"))
+        }
+    })?;
     if refresh_token.trim().is_empty() {
         return Err(HostError::new(
             "Google did not return a refresh token. Re-authorize with consent so a new refresh token is issued.",
@@ -1939,6 +1949,44 @@ mod tests {
                 json!({"tin_root": tin_root, "name": "Juana Santos", "taxpayer_type": "Individual", "head_office": {}}),
             ],
         )
+    }
+
+    #[test]
+    fn create_taxpayer_refuses_a_client_session() {
+        use_ephemeral_database();
+        crate::client_session::set_client_session(true);
+        let error = create_with("000-123-453").unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
+        let exists =
+            with_database(|db| Ok(db.get_taxpayer("000123453").map_err(host_error)?.is_some()))
+                .unwrap();
+        assert!(!exists, "a refused create added the taxpayer");
+    }
+
+    #[test]
+    fn create_branch_refuses_a_client_session() {
+        setup();
+        crate::client_session::set_client_session(true);
+        let error = call(
+            create_branch,
+            vec![
+                json!(ROOT),
+                json!({"branch_code": "00002", "name": "Example Store", "fields": {"zip_code": "1700"}}),
+            ],
+        )
+        .unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
+        let branches = with_database(|db| {
+            Ok(db
+                .get_taxpayer(ROOT)
+                .map_err(host_error)?
+                .map(|taxpayer| taxpayer.branches.len())
+                .unwrap_or(0))
+        })
+        .unwrap();
+        assert_eq!(branches, 1, "a refused create added the branch profile");
     }
 
     #[test]
@@ -2986,6 +3034,31 @@ mod tests {
         let state = to_json(&connect_inbox_oauth_run(HEAD, &db).unwrap());
         assert_eq!(state["oauth_connected"], true);
         assert_eq!(state["oauth_inbox_email"], "receipts@example.com");
+    }
+
+    /// The browser-open failure keeps its own plain sentence through the host error surface, rather than becoming a
+    /// generic OAuth failure. Other OAuth failures keep the legacy prefix.
+    #[test]
+    fn connect_inbox_oauth_browser_failure_stays_plain_and_other_failures_keep_the_prefix() {
+        setup();
+        let db = database_handle().unwrap();
+        TEST_INBOX_OAUTH.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| {
+                Err(anyhow::Error::new(bir_core::email::BrowserNotOpened))
+            }));
+        });
+        assert_eq!(
+            connect_inbox_oauth_run(HEAD, &db).unwrap_err().message(),
+            bir_core::email::BROWSER_NOT_OPENED_MESSAGE
+        );
+
+        TEST_INBOX_OAUTH.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|| Err(anyhow::anyhow!("callback refused"))));
+        });
+        assert_eq!(
+            connect_inbox_oauth_run(HEAD, &db).unwrap_err().message(),
+            "OAuth failed: callback refused"
+        );
     }
 
     // ---------- year facts (interface I-1) ----------

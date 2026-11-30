@@ -2,7 +2,10 @@
 // Done stays shut with the reason until the row is fixed or cleared, clearing takes the page back
 // to Saved, and the count beside the table counts the rows there are, not the rows the paper has.
 import { expect, open, test } from "nsh/test";
-import { warmForms } from "../../bir/testing";
+import { bir } from "../../bir";
+import { createDemoTaxpayer, DEMO, warmForms } from "../../bir/testing";
+import { scheduleProps } from "./rows";
+import { FormSession, type FormTarget } from "./session";
 
 warmForms();
 
@@ -37,23 +40,50 @@ test("1600VT: typing a tax base with no ATC shuts Done with the reason; clearing
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
   await app.type(BASE, "1000");
-  // The host refuses the write: the box carries the sentence, the drawer shows it, Done is shut.
+  // #682: the box writes once when it is left, so Done presses the leave through first: the host refuses
+  // the write, the box carries the sentence, the drawer shows it, and the close is blocked.
+  await app.press(`id:${TABLE}-done`);
   await app.waitFor(`text:${REFUSAL}`, { timeout: 15_000 });
   expect(app.shows(`id:${TABLE}-unfinished`)).toBe(true);
-  expect(app.enabled(`id:${TABLE}-done`)).toBe(false);
-  // Clearing the unsavable text takes the refusal away: Done opens, the drawer closes, and the
+  expect(app.texts()).toContain("Row 13");
+  // Clearing the unsavable text takes the refusal away once the leave commits it: the drawer closes, and the
   // save line settles on Saved — never stuck on Unsaved changes for a row that is not there.
   await app.clear(BASE);
-  await app.waitUntil(() => app.enabled(`id:${TABLE}-done`) === true, { timeout: 10_000 });
   await app.press(`id:${TABLE}-done`);
-  await app.waitFor("text:Row 13", { state: "gone" });
+  await app.waitFor("text:Row 13", { state: "gone", timeout: 10_000 });
   await app.waitFor("text:✓ Saved", { timeout: 15_000 });
   expect(app.shows(`id:${TABLE}-none`)).toBe(true);
   expect(app.texts().some((t) => /^\d+ rows?$/.test(t))).toBe(false);
   expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);
 });
 
-test("1600VT: an ATC pick the host refuses (Item 10 unanswered) shuts Done with the reason on its box", async () => {
+test("1600VT: tabbing through a new row's untouched blank tax base neither fills nor unsaves", async () => {
+  const app = await openAtTable();
+  await app.press(`id:${TABLE}-add`);
+  await app.waitFor("text:Row 13");
+  await app.type(BASE, "");
+  await app.keyboard.press("tab");
+  await app.wait(200);
+  expect(app.value(BASE)).toBe("");
+  expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);
+});
+
+test("1600VT: tabbing through a refused row's untouched blank base keeps the row and its refusal", async () => {
+  const app = await openAtTable();
+  await app.press(`id:${TABLE}-add`);
+  await app.waitFor("text:Row 13");
+  await app.press("id:fp-frm1600VT:txtAtcCd1-trigger");
+  await app.waitFor("text:/^WV010/", { timeout: 10_000 });
+  await app.press("text:/^WV010/");
+  await app.waitFor("text:/not necessary when item no. 3|select an option for Item 10/", { timeout: 15_000 });
+  await app.type(BASE, "");
+  await app.keyboard.press("tab");
+  await app.wait(200);
+  expect(app.texts()).toContain("Row 13");
+  expect(app.texts().some((t) => /not necessary when item no. 3|select an option for Item 10/.test(t))).toBe(true);
+});
+
+test("1600VT: an ATC pick the host refuses (Item 10 unanswered) holds the drawer open with the reason on its box", async () => {
   // No answers: the host refuses every ATC pick until Item 10 says the withholding agent's category.
   const app = await openAtTable();
   await app.press(`id:${TABLE}-add`);
@@ -61,10 +91,9 @@ test("1600VT: an ATC pick the host refuses (Item 10 unanswered) shuts Done with 
   await app.press("id:fp-frm1600VT:txtAtcCd1-trigger");
   await app.waitFor("text:/^WV010/", { timeout: 10_000 });
   await app.press("text:/^WV010/");
-  // The refusal is the box's own message, the drawer shows it, and Done stays shut.
+  // The refusal is the box's own message and the drawer shows it. #682: Done is never shut — the gate holds the close instead.
   await app.waitFor("text:/not necessary when item no. 3|select an option for Item 10/", { timeout: 15_000 });
   expect(app.shows(`id:${TABLE}-unfinished`)).toBe(true);
-  expect(app.enabled(`id:${TABLE}-done`)).toBe(false);
   // The way out without reopening the form: Delete row clears the unsavable pick and the page saves.
   await app.press(`id:${TABLE}-delete`);
   await app.waitFor("text:Row 13", { state: "gone" });
@@ -113,8 +142,12 @@ async function refusedBase(app: any) {
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
   await app.type(BASE, "1000");
+  // #682: the box writes once when it is left. Done is never shut (a shut Done could never commit the fix
+  // that reopens it), so the press itself forces the leave; the refusal the write earns holds the drawer open.
+  await app.press(`id:${TABLE}-done`);
   await app.waitFor(`text:${REFUSAL}`, { timeout: 15_000 });
-  expect(app.enabled(`id:${TABLE}-done`)).toBe(false);
+  expect(app.texts()).toContain("Row 13");
+  expect(app.shows(`id:${TABLE}-unfinished`)).toBe(true);
 }
 
 async function refusedPick(app: any) {
@@ -124,7 +157,6 @@ async function refusedPick(app: any) {
   await app.waitFor("text:/^WV010/", { timeout: 10_000 });
   await app.press("text:/^WV010/");
   await app.waitFor("text:/not necessary when item no. 3|select an option for Item 10/", { timeout: 15_000 });
-  expect(app.enabled(`id:${TABLE}-done`)).toBe(false);
 }
 
 // Each way out, attempted from the refused state. A press that the harness cannot
@@ -150,10 +182,10 @@ for (const [way, attempt] of WAYS) {
     // The refused text is not the row's content: no line lists it, no count stands beside the table.
     expect(app.count(ROWLINE)).toBe(0);
     expect(app.texts().some((t) => /^\d+ rows?$/.test(t))).toBe(false);
-    // The documented way out: clearing the box. The drawer may close now and the page settles Saved.
+    // The documented way out: clearing the box. The Done press forces the leave, the empty write commits, and the close goes through.
     await app.clear(BASE);
-    await app.waitUntil(() => app.enabled(`id:${TABLE}-done`) === true, { timeout: 10_000 });
     await app.press(`id:${TABLE}-done`);
+    await app.waitFor("text:Row 13", { state: "gone", timeout: 10_000 });
     await app.waitFor("text:✓ Saved", { timeout: 15_000 });
     expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);
     // Reopened, the return never had the row.
@@ -213,6 +245,8 @@ test("1600VT: opening another row cannot close the drawer over a refused one", a
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 14");
   await app.type("id:fp-frm1600VT:txtPg1P2TaxBase2", "1000");
+  // #682: Done forces the leave; the refusal the write earns is what the gate judges.
+  await app.press(`id:${TABLE}-done`);
   await app.waitFor(`text:${REFUSAL}`, { timeout: 15_000 });
   await app.press(ROWLINE).catch(() => {});
   await new Promise((r) => setTimeout(r, 400));
@@ -253,3 +287,80 @@ test("1600VT: a message that is not a refused edit does not hold the drawer shut
   await app.press(`id:${PAYEE_TABLE}-done`);
   await app.waitFor("text:Row 1", { state: "gone" });
 }, 120_000);
+
+test("1600VT: a close settling across View the filed original and Back does not park the next close", async () => {
+  // A filed original the host genuinely opens: period 2 is this test's own, so the shared scratch database's
+  // period-1 rows above do not matter. Stored as Submitted, then opened through the production amend path.
+  createDemoTaxpayer();
+  const first = await bir.screen_form_open(DEMO.tin, "1600VT", 2025, 2);
+  bir.screen_form_save("1600VT", first.draft);
+  const filedDraft = bir.get_form_draft(DEMO.tin, "1600VT", 2025, 2);
+  if (!filedDraft) throw new Error("the filed 1600VT was not saved");
+  bir.save_form_draft(DEMO.tin, "1600VT", 2025, 2, "Submitted", { ...filedDraft, status: "Submitted" });
+
+  const validate = bir.screen_form_validate;
+  const door = bir as { screen_form_validate: typeof validate };
+  let holding = false;
+  let releaseGate: () => void = () => {};
+  let gate: Promise<void> = Promise.resolve();
+  door.screen_form_validate = ((...args: Parameters<typeof validate>): ReturnType<typeof validate> =>
+    validate(...args).then(async (r) => {
+      const wait = gate;
+      if (holding) await wait;
+      return r;
+    })) as typeof validate;
+
+  const target: FormTarget = { tin: DEMO.tin, formCode: "1600VT", year: 2025, period: 2, mode: "amend" };
+  const s = new FormSession(target);
+  try {
+    expect(await s.open()).toBe(null);
+    await s.idle();
+    // An amendment puts the filed version into its history on its first save; reopening reads that history link.
+    s.saveNow();
+    await s.idle();
+    expect(await s.open({ ...target, mode: "return" })).toBe(null);
+    await s.idle();
+    expect(s.header().filedOriginal).toBeTruthy();
+    s.pickRadio("frm1600VT:rdoPg1I3TaxWithheldYes");
+    s.pickRadio("frm1600VT:rdoPg1I10CategoryofWthholdAgentPriv");
+    await s.idle();
+    const wv012 = s.box("frm1600VT:txtAtcCd1").options().find((o) => o.label.startsWith("WV012"))!.value;
+    s.choose({ "frm1600VT:txtAtcCd1": wv012 });
+    await s.idle();
+
+    const it = s.schema!.parts.flatMap((p) => p.items).find((i) => i.keys?.some((row) => row.includes("frm1600VT:txtAtcCd1")))!;
+    const table = scheduleProps(s, s.itemIdForKey("frm1600VT:txtAtcCd1")!, it, () => false);
+    table.onOpenRow(0);
+    expect(table.openRow()).toBe(0);
+
+    // The write's flush/validation keeps the first close settling while the session is twice reopened.
+    holding = true;
+    gate = new Promise((resolve) => {
+      releaseGate = resolve;
+    });
+    s.edit("frm1600VT:txtPg1P2TaxBase1", "500");
+    table.onOpenRow(null);
+    const inner = s as unknown as { st: { target: FormTarget; loading: boolean } };
+    s.openFiledOriginal();
+    for (let i = 0; i < 200 && inner.st.target.mode !== "filed_original"; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(inner.st.target.mode).toBe("filed_original");
+    for (let i = 0; i < 200 && inner.st.loading; i++) await new Promise((r) => setTimeout(r, 25));
+    s.backToAmendment();
+    for (let i = 0; i < 200 && inner.st.target.mode !== "return"; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(inner.st.target.mode).toBe("return");
+    for (let i = 0; i < 200 && inner.st.loading; i++) await new Promise((r) => setTimeout(r, 25));
+    holding = false;
+    releaseGate();
+    await s.idle();
+
+    // The stale first callback must clear the settle. This close is fresh, judges the valid row, and closes.
+    table.onOpenRow(null);
+    for (let i = 0; i < 80 && table.openRow() !== null; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(table.openRow()).toBe(null);
+  } finally {
+    holding = false;
+    releaseGate();
+    door.screen_form_validate = validate;
+    s.dispose();
+  }
+}, 30_000);
