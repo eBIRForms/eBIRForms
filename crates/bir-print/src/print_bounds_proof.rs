@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use lopdf::content::Content;
 use lopdf::{Document, Object};
@@ -41,6 +41,11 @@ struct ExpectedRow {
     heading: String,
     row_number: usize,
     values: Vec<String>,
+}
+
+fn proof_text_marker(schedule_index: usize, row_num: usize, column_index: usize) -> String {
+    let prefix = (b'A' + schedule_index.min(25) as u8) as char;
+    format!("{prefix}{row_num:02X}{column_index:X}")
 }
 
 fn proof_fields(slug: &str) -> Option<(BTreeMap<String, String>, Vec<ExpectedRow>)> {
@@ -93,10 +98,16 @@ fn proof_fields(slug: &str) -> Option<(BTreeMap<String, String>, Vec<ExpectedRow
                         "{}.00",
                         10_000 + schedule_index * 1_000 + row_num * 17 + column_index
                     )
-                } else if heading.contains("date") || heading.contains("month") {
+                } else if heading.contains("date") {
                     format!("01/{:02}/2026", ((row_num + column_index) % 28) + 1)
+                } else if heading.contains("month") {
+                    format!("{:02}/2026", ((row_num + column_index) % 12) + 1)
+                } else if heading.contains("rate") || heading.contains("percent") {
+                    format!("{}", 10 + ((row_num * 7 + column_index) % 80))
+                } else if heading.contains("area") {
+                    format!("{}", 100 + ((row_num * 7 + column_index) % 900))
                 } else {
-                    format!("P{schedule_index}R{row_num}C{column_index}")
+                    proof_text_marker(schedule_index, row_num, column_index)
                 };
                 if raw_idx > max_idx && !value.trim().is_empty() {
                     expected_values.push(value.clone());
@@ -124,10 +135,16 @@ fn proof_fields(slug: &str) -> Option<(BTreeMap<String, String>, Vec<ExpectedRow
                         "{}.00",
                         50_000 + popup_index * 1_000 + row_num * 19 + column_index
                     )
-                } else if heading.contains("date") || heading.contains("month") {
-                    format!("02/{:02}/2026", (row_num % 28) + 1)
+                } else if heading.contains("date") {
+                    format!("02/{:02}/2026", ((row_num + column_index) % 28) + 1)
+                } else if heading.contains("month") {
+                    format!("{:02}/2026", ((row_num + column_index) % 12) + 1)
+                } else if heading.contains("rate") || heading.contains("percent") {
+                    format!("{}", 10 + ((row_num * 7 + column_index) % 80))
+                } else if heading.contains("area") {
+                    format!("{}", 100 + ((row_num * 7 + column_index) % 900))
                 } else {
-                    format!("P{popup_index}R{row_num}C{column_index}")
+                    proof_text_marker(16 + popup_index, row_num, column_index)
                 };
                 if !value.trim().is_empty() {
                     expected_values.push(value.clone());
@@ -195,6 +212,8 @@ fn print_html_to_pdf(browser: &Path, html_path: &Path, pdf_path: &Path, profile_
         .arg(format!("--user-data-dir={}", profile_dir.display()))
         .arg(format!("--print-to-pdf={}", pdf_path.display()))
         .arg(file_url(html_path))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .unwrap_or_else(|err| panic!("failed to start {}: {err}", browser.display()));
 
@@ -555,7 +574,7 @@ fn parse_to_unicode_cmap(content: &[u8]) -> BTreeMap<u32, String> {
             let (Some(start), Some(end)) = (cid(&tokens[0]), cid(&tokens[1])) else {
                 continue;
             };
-            if end.saturating_sub(start) > 4096 {
+            if end < start || end - start > 4096 {
                 continue;
             }
             if line.contains('[') {
@@ -1087,6 +1106,73 @@ fn pdf_has_value(pdf_text: &str, expected: &str) -> bool {
     !digits.is_empty() && digits_only(pdf_text).contains(&digits)
 }
 
+fn pdf_row_texts(lines: &[TextBounds]) -> Vec<String> {
+    let mut ordered: Vec<&TextBounds> = lines.iter().collect();
+    ordered.sort_by(|left, right| {
+        let left_center = (left.y0 + left.y1) / 2.0;
+        let right_center = (right.y0 + right.y1) / 2.0;
+        (left.page, left_center, left.x0)
+            .partial_cmp(&(right.page, right_center, right.x0))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut rows = Vec::new();
+    let mut row: Vec<&TextBounds> = Vec::new();
+    let mut row_page = 0;
+    let mut row_center = 0.0;
+    for line in ordered {
+        let center = (line.y0 + line.y1) / 2.0;
+        if !row.is_empty() && (line.page != row_page || (center - row_center).abs() > 2.0) {
+            row.sort_by(|left, right| {
+                left.x0
+                    .partial_cmp(&right.x0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            rows.push(
+                row.iter()
+                    .map(|part| part.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
+            row.clear();
+        }
+        if row.is_empty() {
+            row_page = line.page;
+            row_center = center;
+        }
+        row.push(line);
+    }
+    if !row.is_empty() {
+        row.sort_by(|left, right| {
+            left.x0
+                .partial_cmp(&right.x0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        rows.push(
+            row.iter()
+                .map(|part| part.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
+    }
+    rows
+}
+
+fn missing_in_own_pdf_row(row_texts: &[String], values: &[String]) -> Vec<String> {
+    values
+        .iter()
+        .filter(|expected| {
+            !row_texts.iter().any(|row_text| {
+                pdf_has_value(row_text, expected)
+                    && (values.len() == 1
+                        || values
+                            .iter()
+                            .any(|other| other != *expected && pdf_has_value(row_text, other)))
+            })
+        })
+        .cloned()
+        .collect()
+}
+
 fn static_print_html(slug: &str, html: &str) -> String {
     let mut prepared = print_html::prepare_html(html);
     let override_path = checkout_root()
@@ -1154,18 +1240,9 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
             !lines.is_empty(),
             "{slug}: the proof PDF has no extractable text lines"
         );
-        let pdf_text = lines
-            .iter()
-            .map(|line| line.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
+        let row_texts = pdf_row_texts(&lines);
         for row in &expected_rows {
-            let missing: Vec<String> = row
-                .values
-                .iter()
-                .filter(|expected| !pdf_has_value(&pdf_text, expected))
-                .cloned()
-                .collect();
+            let missing = missing_in_own_pdf_row(&row_texts, &row.values);
             if !missing.is_empty() {
                 missing_rows.push(format!(
                     "{slug}: {} row {} missing PDF text {}",
@@ -1229,6 +1306,37 @@ fn expected_text_matches_whole_tokens_and_significant_digits() {
     assert!(whole_token_present("P 0 R 1 C 1", "P0R1C1"));
     assert_eq!(significant_digits("50,799.00"), "50799");
     assert_eq!(significant_digits("02/05/2026"), "02052026");
+}
+
+#[test]
+fn expected_cells_must_match_in_their_own_pdf_row() {
+    let line = |y0: f64, text: &str| TextBounds {
+        page: 1,
+        x0: 0.0,
+        y0,
+        x1: 10.0,
+        y1: y0 + 6.0,
+        width: 10.0,
+        height: 6.0,
+        text: text.to_string(),
+    };
+    let lines = vec![
+        line(10.0, "P0R1C1"),
+        line(10.0, "50,799.00"),
+        line(20.0, "02/05/2026"),
+    ];
+    let rows = pdf_row_texts(&lines);
+    assert_eq!(
+        missing_in_own_pdf_row(
+            &rows,
+            &[
+                "P0R1C1".to_string(),
+                "50,799.00".to_string(),
+                "02/05/2026".to_string(),
+            ],
+        ),
+        vec!["02/05/2026".to_string()]
+    );
 }
 
 #[test]

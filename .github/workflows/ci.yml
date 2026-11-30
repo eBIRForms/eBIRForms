@@ -338,6 +338,7 @@ jobs:
       run: |
         set -o pipefail
         mkdir -p tmp/ci-test-logs
+        # GitHub's hosted ubuntu-22.04 image ships google-chrome; probe it explicitly rather than assuming PATH.
         browser=""
         for candidate in google-chrome chromium chromium-browser chrome; do
           if command -v "$candidate" >/dev/null 2>&1; then browser="$candidate"; break; fi
@@ -346,12 +347,18 @@ jobs:
           echo "Print proofs need a Chromium browser on PATH (google-chrome, chromium, chromium-browser, or chrome)." | tee -a tmp/ci-test-logs/rust-tests.txt
           exit 1
         fi
+        export BIR_PRINT_PROOF_BROWSER="$(command -v "$browser")"
         "$browser" --version | tee -a tmp/ci-test-logs/rust-tests.txt
         bounds=0 overlap=0
-        cargo test --locked --workspace -- --ignored --nocapture print_pdf_text_lines_stay_within_page_bounds 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt || bounds=$?
-        cargo test --locked --workspace -- --ignored --nocapture adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt || overlap=$?
-        echo "print proof statuses: page-bounds=$bounds adjacent-overlap=$overlap" | tee -a tmp/ci-test-logs/rust-tests.txt
-        test "$bounds" -eq 0 -a "$overlap" -eq 0
+        one_passed='^test result: ok\. 1 passed; 0 failed;'
+        bounds_output=tmp/ci-test-logs/print-page-bounds-proof.txt
+        cargo test --locked --workspace -- --ignored --nocapture print_pdf_text_lines_stay_within_page_bounds 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt | tee "$bounds_output" || bounds=$?
+        bounds_passed=$(grep -c "$one_passed" "$bounds_output" || true)
+        overlap_output=tmp/ci-test-logs/print-adjacent-overlap-proof.txt
+        cargo test --locked --workspace -- --ignored --nocapture adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt | tee "$overlap_output" || overlap=$?
+        overlap_passed=$(grep -c "$one_passed" "$overlap_output" || true)
+        echo "print proof statuses: page-bounds=$bounds passed=$bounds_passed adjacent-overlap=$overlap passed=$overlap_passed" | tee -a tmp/ci-test-logs/rust-tests.txt
+        test "$bounds" -eq 0 -a "$overlap" -eq 0 -a "$bounds_passed" -eq 1 -a "$overlap_passed" -eq 1
 
     - name: Summarize failing tests
       if: ${{ !cancelled() }}

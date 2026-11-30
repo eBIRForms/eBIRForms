@@ -1116,6 +1116,12 @@ class ScreenShardTests(unittest.TestCase):
         self.assertIn("print_pdf_text_lines_stay_within_page_bounds", step)
         self.assertIn("adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table", step)
         self.assertIn("tee -a tmp/ci-test-logs/rust-tests.txt", step)
+        self.assertIn('export BIR_PRINT_PROOF_BROWSER="$(command -v "$browser")"', step)
+        self.assertIn("hosted ubuntu-22.04 image ships google-chrome", step)
+        self.assertIn("one_passed='^test result: ok\\. 1 passed; 0 failed;'", step)
+        self.assertIn('bounds_passed=$(grep -c "$one_passed" "$bounds_output" || true)', step)
+        self.assertIn('overlap_passed=$(grep -c "$one_passed" "$overlap_output" || true)', step)
+        self.assertIn('test "$bounds" -eq 0 -a "$overlap" -eq 0 -a "$bounds_passed" -eq 1 -a "$overlap_passed" -eq 1', step)
 
 
 if __name__ == "__main__":
