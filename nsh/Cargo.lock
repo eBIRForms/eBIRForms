@@ -786,7 +786,7 @@ dependencies = [
  "stylo_taffy",
  "stylo_traits",
  "svgtypes",
- "taffy 0.15.1",
+ "taffy",
  "thin-vec",
  "thread_local",
  "url",
@@ -827,7 +827,7 @@ dependencies = [
  "skrifa",
  "smallvec",
  "stylo",
- "taffy 0.15.1",
+ "taffy",
  "usvg 0.48.1",
 ]
 
@@ -4952,7 +4952,7 @@ dependencies = [
  "sha2 0.10.9",
  "simplecss",
  "slab",
- "taffy 0.16.0",
+ "taffy",
  "tokio",
  "tokio-tungstenite",
  "ttf-parser",
@@ -8536,7 +8536,7 @@ dependencies = [
  "bitflags 2.13.2",
  "stylo",
  "stylo_atoms",
- "taffy 0.15.1",
+ "taffy",
 ]
 
 [[package]]
@@ -8710,17 +8710,6 @@ name = "taffy"
 version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d"
-dependencies = [
- "serde",
- "slotmap",
- "smallvec",
-]
-
-[[package]]
-name = "taffy"
-version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cae92eb1b204bfd239b5c463e1bd2c3ce4913d2d3abfb5c64f5cfee9d65e5c68"
 dependencies = [
  "serde",
  "slotmap",

@@ -588,14 +588,7 @@ fn tin_word_near(text: &str, start: usize, end: usize) -> bool {
         || (end..after).any(|at| ascii_word(bytes, at, b"tin"))
 }
 
-/// The masked spelling of one token, or `None` when it is not a TIN. Separators
-/// are either absent everywhere or in the official grouping (`3-3-3`, plus a
-/// 3-, 4- or 5-digit branch); dash, space, dot, slash and underscore kinds may
-/// be mixed, while partial or differently placed separators are not TINs.
-/// There is no IPv4 exemption: only an address with at least one group shorter
-/// than three digits stays visible, because the official grouping never has
-/// one. An all-three-digit dotted quad is genuinely ambiguous with a dotted
-/// TIN — even when it really is an address, the safe side is to mask it (#639).
+/// The masked spelling of one token, or `None` when it is not a TIN.
 /// A compact 13-digit run is masked only when the adjacent word TIN disambiguates it
 /// from a millisecond timestamp or count. Separated TINs are handled by `masked_tin`.
 fn masked_tin_for_context(token: &str, tin_word_near: bool) -> Option<String> {
@@ -608,6 +601,13 @@ fn masked_tin_for_context(token: &str, tin_word_near: bool) -> Option<String> {
     None
 }
 
+/// Separators are either absent everywhere or in the official grouping (`3-3-3`, plus a
+/// 3-, 4- or 5-digit branch); dash, space, dot, slash and underscore kinds may
+/// be mixed, while partial or differently placed separators are not TINs.
+/// There is no IPv4 exemption: only an address with at least one group shorter
+/// than three digits stays visible, because the official grouping never has
+/// one. An all-three-digit dotted quad is genuinely ambiguous with a dotted
+/// TIN — even when it really is an address, the safe side is to mask it (#639).
 fn masked_tin(token: &str) -> Option<String> {
     if token.starts_with('-') || token.ends_with('-') || token.contains("--") {
         return None;
@@ -2864,6 +2864,37 @@ fn fourth(tin: String) {
         assert!(
             source.matches(".with_ansi(false)").count() >= 2,
             "both the file writer and the stdout writer must disable ANSI colour escapes"
+        );
+    }
+
+    /// The emitted daily-file bytes themselves carry no terminal escape: a colour escape inside
+    /// a sensitive token would split it before the redacting writer saw the whole token.
+    #[test]
+    fn an_emitted_file_log_line_has_no_escape_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: false,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    tracing::error!(target: "bir_core", "ansi escape probe");
+                });
+                let bytes =
+                    std::fs::read(log_files::today_log_path(dir.path())).expect("log bytes");
+                assert!(String::from_utf8_lossy(&bytes).contains("ansi escape probe"));
+                assert!(
+                    !bytes.contains(&0x1b),
+                    "the emitted log line carries a terminal escape: {}",
+                    String::from_utf8_lossy(&bytes)
+                );
+            },
         );
     }
 

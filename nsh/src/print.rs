@@ -1726,11 +1726,15 @@ mod windows_print {
     /// Removes a print-job folder. WebView2's browser processes can hold its profile open briefly after the hidden
     /// view closes, so the removal is retried before the launch sweep becomes the fallback for a crash or failure.
     fn remove_job_folder(folder: &Path) {
-        for _ in 0..50 {
+        remove_job_folder_with_retries(folder, 50, std::time::Duration::from_millis(100));
+    }
+
+    fn remove_job_folder_with_retries(folder: &Path, attempts: usize, pause: std::time::Duration) {
+        for _ in 0..attempts {
             if !folder.exists() || std::fs::remove_dir_all(folder).is_ok() {
                 return;
             }
-            std::thread::sleep(std::time::Duration::from_millis(100));
+            std::thread::sleep(pause);
         }
         if folder.exists()
             && let Err(error) = std::fs::remove_dir_all(folder)
@@ -1739,8 +1743,54 @@ mod windows_print {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn remove_job_folder_quick_for_test(folder: &Path) {
+        remove_job_folder_with_retries(folder, 1, std::time::Duration::ZERO);
+    }
+
+    #[cfg(all(test, windows, target_env = "msvc"))]
+    pub(super) struct HeldOpenFolder(windows_sys::Win32::Foundation::HANDLE);
+
+    #[cfg(all(test, windows, target_env = "msvc"))]
+    impl Drop for HeldOpenFolder {
+        fn drop(&mut self) {
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.0);
+            }
+        }
+    }
+
+    /// Hold a directory open without the delete share, as WebView2's browser processes can hold its profile.
+    #[cfg(all(test, windows, target_env = "msvc"))]
+    pub(super) fn hold_folder_open_for_test(folder: &Path) -> HeldOpenFolder {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::{GENERIC_READ, INVALID_HANDLE_VALUE};
+        use windows_sys::Win32::Storage::FileSystem::{
+            CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_READ, FILE_SHARE_WRITE,
+            OPEN_EXISTING,
+        };
+        let wide: Vec<u16> = folder.as_os_str().encode_wide().chain(Some(0)).collect();
+        let handle = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                GENERIC_READ,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                std::ptr::null(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS,
+                std::ptr::null_mut(),
+            )
+        };
+        assert_ne!(handle, INVALID_HANDLE_VALUE, "hold {}", folder.display());
+        HeldOpenFolder(handle)
+    }
+
     pub(super) fn warn_unremoved_job_folder(folder: &Path, error: &std::io::Error) {
-        tracing::warn!(path = %folder.display(), %error, "print job folder could not be removed; launch sweep will retry it");
+        let file_name = folder
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "<print job folder>".to_owned());
+        tracing::warn!(file_name = %bir_core::logging::submission_filename_for_log(&file_name), %error, "print job folder could not be removed; launch sweep will retry it");
     }
 
     /// One top-level window as the preview-owner search sees it.
@@ -4435,6 +4485,15 @@ mod tests {
     #[test]
     fn a_failed_print_or_save_is_written_to_the_log_and_a_cancel_is_not() {
         let folder = tempfile::tempdir().unwrap();
+        #[cfg(all(windows, target_env = "msvc"))]
+        let (unremoved_job, held_open, _job_root) = {
+            let root = tempfile::tempdir().unwrap();
+            let job = root.path().join("job-2551Q-test");
+            std::fs::create_dir_all(&job).unwrap();
+            std::fs::write(job.join("webview2-profile"), "locked").unwrap();
+            let held = windows_print::hold_folder_open_for_test(&job);
+            (job, held, root)
+        };
         // The app's own default filter (door.rs install_logging): this crate at info.
         let options = bir_core::logging::InstallOptions {
             stdout: false,
@@ -4464,13 +4523,12 @@ mod tests {
                     );
                     Print::stopped_waiting("Save as PDF".to_owned());
                     #[cfg(all(windows, target_env = "msvc"))]
-                    windows_print::warn_unremoved_job_folder(
-                        Path::new("job-2551Q-test"),
-                        &std::io::Error::other("in use"),
-                    );
+                    windows_print::remove_job_folder_quick_for_test(&unremoved_job);
                 });
             },
         );
+        #[cfg(all(windows, target_env = "msvc"))]
+        drop(held_open);
         let log: String = std::fs::read_dir(folder.path())
             .unwrap()
             .filter_map(|entry| std::fs::read_to_string(entry.ok()?.path()).ok())
@@ -4488,9 +4546,15 @@ mod tests {
         assert!(line("Save as PDF: the person stopped waiting for it to finish").contains("WARN"));
         assert_eq!(log.matches(" failed: ").count(), 2, "{log}");
         #[cfg(all(windows, target_env = "msvc"))]
-        assert!(
-            line("print job folder could not be removed; launch sweep will retry it").contains("WARN"),
-            "{log}"
-        );
+        {
+            let warning = line("print job folder could not be removed; launch sweep will retry it");
+            assert!(warning.contains("WARN"), "{warning}");
+            assert!(warning.contains("job-2551Q-test"), "{warning}");
+            let parent = unremoved_job.parent().unwrap().display().to_string();
+            assert!(
+                !warning.contains(&parent),
+                "the warning carries the folder name, not its home-bearing path: {warning}"
+            );
+        }
     }
 }

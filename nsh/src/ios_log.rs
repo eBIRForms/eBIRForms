@@ -29,9 +29,19 @@ fn development() -> bool {
 /// kit's cap at info through the check below: this constructor owns the facade
 /// first, so the kit's install returns before it can set that maximum itself.
 fn forward_masked(record: &Record<'_>, inner: &dyn Log) {
-    if record.level() > Level::Info
-        && record.level() > tracing_core::LevelFilter::current().as_log()
-    {
+    forward_masked_with_tracing_max(
+        record,
+        inner,
+        tracing_core::LevelFilter::current().as_log(),
+    );
+}
+
+fn forward_masked_with_tracing_max(
+    record: &Record<'_>,
+    inner: &dyn Log,
+    tracing_max: log::LevelFilter,
+) {
+    if record.level() > Level::Info && record.level() > tracing_max {
         return;
     }
     let text = record.args().to_string();
@@ -108,7 +118,7 @@ mod tests {
 
     use log::{Level, Log, Metadata, Record};
 
-    use super::forward_masked;
+    use super::{forward_masked, forward_masked_with_tracing_max};
 
     struct Capture {
         lines: Mutex<Vec<String>>,
@@ -149,16 +159,6 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone()
-    }
-
-    #[test]
-    fn the_log_facade_is_capped_at_info_not_left_wide_open() {
-        let source = include_str!("ios_log.rs")
-            .split("#[cfg(test)]")
-            .next()
-            .expect("production source");
-        assert!(source.contains("log::set_max_level(log::LevelFilter::Info)"));
-        assert!(!source.contains("log::set_max_level(log::LevelFilter::Trace)"));
     }
 
     #[test]
@@ -223,8 +223,28 @@ mod tests {
 
     #[test]
     fn the_unified_log_keeps_the_kits_info_cap() {
-        assert!(forwarded(Level::Debug, "debug detail").is_empty());
-        assert!(forwarded(Level::Trace, "trace detail").is_empty());
-        assert_eq!(forwarded(Level::Info, "info detail").len(), 1);
+        // The constructor itself is iOS-only and outside unit tests. With a permissive tracing
+        // maximum injected, the emitted destination itself proves the cap: debug and trace produce
+        // no inner-log line, info does.
+        let forwarded_with_trace_max = |level, message| {
+            let capture = Capture {
+                lines: Mutex::new(Vec::new()),
+            };
+            let args = format_args!("{message}");
+            let record = Record::builder()
+                .level(level)
+                .target("nsh_engine")
+                .args(args)
+                .build();
+            forward_masked_with_tracing_max(&record, &capture, log::LevelFilter::Trace);
+            capture
+                .lines
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone()
+        };
+        assert!(forwarded_with_trace_max(Level::Debug, "debug detail").is_empty());
+        assert!(forwarded_with_trace_max(Level::Trace, "trace detail").is_empty());
+        assert_eq!(forwarded_with_trace_max(Level::Info, "info detail").len(), 1);
     }
 }

@@ -7919,7 +7919,7 @@ pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> Pr
 /// text, is what the window map sees; keeping it by form lets live edits find the sample window.
 fn unsaved_preview_key(form_code: &str) -> String {
     thread_local! {
-        static KEYS: RefCell<BTreeMap<String, String>> = RefCell::new(BTreeMap::new());
+        static KEYS: RefCell<BTreeMap<String, String>> = const { RefCell::new(BTreeMap::new()) };
     }
     KEYS.with(|keys| {
         keys.borrow_mut()
@@ -7933,6 +7933,27 @@ fn unsaved_preview_key(form_code: &str) -> String {
 /// (including the filed original an unsaved amendment was copied from), otherwise a random id.
 fn print_preview_key_for_draft(form_code: &str, draft: &Value) -> String {
     clearance_report_id(draft).map_or_else(
+        || unsaved_preview_key(form_code),
+        |id| crate::bir_module::print_preview_key(form_code, Some(id)),
+    )
+}
+
+fn host_integer(value: &HostValue) -> Option<i64> {
+    let number = value.as_number()?;
+    (number.fract() == 0.0 && number >= i64::MIN as f64 && number <= i64::MAX as f64)
+        .then_some(number as i64)
+}
+
+/// The same key read straight from the host argument, before the draft is converted or recomputed.
+/// A malformed draft has no saved id, so it looks up only the unsaved key and can still answer false cheaply.
+fn print_preview_key_for_host_draft(form_code: &str, draft: &HostValue) -> String {
+    let id = draft.get("id").and_then(host_integer).or_else(|| {
+        draft
+            .get(AMENDMENT_MARK)
+            .and_then(|mark| mark.get("id"))
+            .and_then(host_integer)
+    });
+    id.map_or_else(
         || unsaved_preview_key(form_code),
         |id| crate::bir_module::print_preview_key(form_code, Some(id)),
     )
@@ -8062,10 +8083,13 @@ fn screen_form_preview_sync(arguments: &HostArguments) -> HostResult {
     let started = std::time::Instant::now();
     let code = arguments.string(0)?.to_owned();
     let kind = kind_of(&code)?;
-    let (draft, sample, opened_dry_run, preview_key) = draft_with_staged_edits(kind, arguments)?;
+    let preview_key = print_preview_key_for_host_draft(kind.form_code(), arguments.value(1)?);
     if !crate::hooks::hooks().print_preview_has_live(&preview_key) {
         return Ok(HostValue::Bool(false));
     }
+    let (draft, sample, opened_dry_run, parsed_preview_key) =
+        draft_with_staged_edits(kind, arguments)?;
+    debug_assert_eq!(parsed_preview_key, preview_key);
     let slug = crate::bir_module::print_slug_for(kind.form_code())
         .ok_or_else(|| host_error(format!("Form {code} has no print sheet")))?;
     with_database(|db| {
@@ -17835,6 +17859,53 @@ mod tests {
             vec!["2551Q".into(), json(shown["draft"].clone())],
         );
         assert!(refused.is_err(), "screen_form_print takes a return");
+    }
+
+    /// An unsaved sample keeps one random preview key on this thread: the live update is handed to the
+    /// same privacy-safe window the print call opened, never a form/TIN key.
+    #[test]
+    fn an_unsaved_sample_preview_live_update_uses_its_random_window_key() {
+        setup();
+        crate::hooks::take_default_print_preview_updates();
+        let shown = sample("2551Q");
+        call(
+            "screen_form_print_sample",
+            vec![
+                "2551Q".into(),
+                json(shown["draft"].clone()),
+                json(json!({})),
+            ],
+        )
+        .expect("the unsaved sample preview opens");
+        let synced = call(
+            "screen_form_preview_sync",
+            vec![
+                "2551Q".into(),
+                json(shown["draft"].clone()),
+                json(json!({"frm2551Qv2018:txtSheets": "4"})),
+            ],
+        )
+        .expect("the open unsaved sample preview syncs");
+        assert_eq!(synced, Value::Bool(true));
+        let updates = crate::hooks::take_default_print_preview_updates();
+        assert_eq!(updates.len(), 1, "{updates:?}");
+        let key = &updates[0];
+        assert!(key.starts_with("2551Q-preview-"), "{key}");
+        assert!(crate::hooks::hooks().print_preview_has_live(key), "{key}");
+        assert!(!key.contains(TIN), "{key}");
+    }
+
+    /// With no live preview window, sync is a cheap false even when the draft argument is malformed:
+    /// the window check comes before the draft is parsed or recomputed.
+    #[test]
+    fn preview_sync_without_a_live_window_is_false_before_parsing_the_draft() {
+        setup();
+        let synced = call(
+            "screen_form_preview_sync",
+            vec!["2551Q".into(), HostValue::Null, json(json!({}))],
+        )
+        .expect("no open preview is false, not an error");
+        assert_eq!(synced, Value::Bool(false));
     }
 
     /// What a sample's preview prints: the page's staged edits, and its held

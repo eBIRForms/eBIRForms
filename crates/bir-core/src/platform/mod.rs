@@ -381,6 +381,14 @@ fn real_print_job_root(folder: &std::path::Path) -> bool {
     true
 }
 
+/// The privacy-safe name of a sweep object: enough to correlate one failure,
+/// never the home-bearing folders above it.
+fn sweep_object_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "<root>".to_owned())
+}
+
 /// Delete one positively marked print-job folder. Its marker is the last
 /// object removed, so a failure leaves ownership proof in place for the next
 /// launch's retry.
@@ -417,7 +425,10 @@ fn sweep_marked_print_jobs_in(folder: impl AsRef<std::path::Path>) -> std::io::R
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) => {
-                failures.push(format!("{} cannot be listed: {error}", folder.display()));
+                failures.push(format!(
+                    "{} cannot be listed: {error}",
+                    sweep_object_name(folder)
+                ));
                 continue;
             }
         };
@@ -430,7 +441,7 @@ fn sweep_marked_print_jobs_in(folder: impl AsRef<std::path::Path>) -> std::io::R
             let _ = mark_print_job_folder(&entry.path());
             failures.push(format!(
                 "{} cannot be removed: {error}",
-                entry.path().display()
+                sweep_object_name(&entry.path())
             ));
         }
     }
@@ -509,7 +520,10 @@ fn sweep_preview_html_with(
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) => {
-                failures.push(format!("{} cannot be listed: {error}", folder.display()));
+                failures.push(format!(
+                    "{} cannot be listed: {error}",
+                    sweep_object_name(folder)
+                ));
                 continue;
             }
         };
@@ -518,7 +532,7 @@ fn sweep_preview_html_with(
         if let Err(error) = result {
             failures.push(format!(
                 "{} cannot be removed: {error}",
-                entry.path().display()
+                sweep_object_name(&entry.path())
             ));
         }
     }
@@ -549,7 +563,10 @@ fn sweep_retired_preview_files_in(
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(error) => {
-                    failures.push(format!("{} cannot be listed: {error}", folder.display()));
+                    failures.push(format!(
+                        "{} cannot be listed: {error}",
+                        sweep_object_name(&folder)
+                    ));
                     continue;
                 }
             };
@@ -565,7 +582,7 @@ fn sweep_retired_preview_files_in(
                 Err(error) => {
                     failures.push(format!(
                         "{} cannot be inspected: {error}",
-                        entry.path().display()
+                        sweep_object_name(&entry.path())
                     ));
                     continue;
                 }
@@ -578,7 +595,7 @@ fn sweep_retired_preview_files_in(
             {
                 failures.push(format!(
                     "{} cannot be removed: {error}",
-                    entry.path().display()
+                    sweep_object_name(&entry.path())
                 ));
             }
         }
@@ -985,7 +1002,14 @@ mod tests {
                 std::fs::remove_file(path)
             }
         });
-        assert!(result.is_err());
+        let message = result
+            .expect_err("the stuck object is reported")
+            .to_string();
+        assert!(message.contains("first.html"), "{message}");
+        assert!(
+            !message.contains(&previews.display().to_string()),
+            "the failure carries the object name, not its home-bearing path: {message}"
+        );
         let attempted = attempted.borrow();
         assert!(
             attempted.len() > 1,

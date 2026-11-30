@@ -19,7 +19,7 @@ export function windowId(key: string, _identity?: string | null): string {
  * UI and anything they log never carry a taxpayer's name or TIN. The name stays inside the printed sheet itself.
  */
 export function previewTitle(hostTitle: string, period?: string | null): string {
-  const form = hostTitle.replace(/\s+—\s+.*$/, "");
+  const form = hostTitle.replace(/\s+[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]\s+.*$/u, "");
   return period ? `${form} · ${period}` : form;
 }
 

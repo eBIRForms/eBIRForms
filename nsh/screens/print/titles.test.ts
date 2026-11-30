@@ -11,6 +11,11 @@ describe("window title", () => {
     expect(previewTitle("BIR Form 2551Q — Juana Santos", null)).toBe("BIR Form 2551Q");
     expect(previewTitle("BIR Form 2551Q — Juana Santos", "")).toBe("BIR Form 2551Q");
   });
+  test("every dash kind starts the stripped name suffix", () => {
+    for (const dash of ["-", "‐", "‑", "‒", "–", "—", "―", "−", "﹘", "﹣", "－"]) {
+      expect(previewTitle(`BIR Form 2551Q ${dash} Juana Santos`, null)).toBe("BIR Form 2551Q");
+    }
+  });
   test("a window id is the privacy-safe preview key only, never return identity", () => {
     expect(windowId("draft-17")).toBe("print:draft-17");
     expect(windowId("draft-17", null)).toBe("print:draft-17");
