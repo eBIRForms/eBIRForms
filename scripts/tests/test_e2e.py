@@ -2052,9 +2052,8 @@ class ProcessControlTests(unittest.TestCase):
         self.assertIn("adb -s <serial> reverse --remove tcp:3008", text)
 
     def test_agent_instructions_name_the_mock_bypass_exception(self):
-        sentence = ("One exception: the e2e runner's `--accounts mock` mode may set `BIR_AUTH_BYPASS` to `0` instead "
-                    "of `1` only because it pins sign-in to a loopback mock account server; the other three safety "
-                    "variables are unchanged.")
+        sentence = ("One exception: the runner's mock-account mode may leave the sign-in bypass off only because "
+                    "it pins sign-in to a loopback mock account server; the other safety settings are unchanged.")
         for file in ("AGENTS.md", "crew/RULES.md", "crew/playbooks/machine-order.md", "nsh/AGENTS.md"):
             with self.subTest(file=file):
                 self.assertIn(sentence, (E2E.ROOT / file).read_text(encoding="utf-8"))
