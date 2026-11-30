@@ -80,11 +80,46 @@
    ]
   },
   {
+   "id": "first-open-list",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
+   "needs": [
+    "scroll-choice"
+   ]
+  },
+  {
+   "id": "first-special-in-list",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-opt-1",
+   "timeout_ms": 5000,
+   "needs": [
+    "first-open-list"
+   ]
+  },
+  {
+   "id": "first-pick-special",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-opt-1",
+   "needs": [
+    "first-special-in-list"
+   ]
+  },
+  {
+   "id": "first-picked-special",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
+   "value": "Special Rate",
+   "timeout_ms": 5000,
+   "needs": [
+    "first-pick-special"
+   ]
+  },
+  {
    "id": "no",
    "op": "click",
    "target": "fp-frm2551Qv2018:taxTreaty_2",
    "needs": [
-    "scroll-choice"
+    "first-picked-special"
    ]
   },
   {
@@ -217,7 +252,7 @@
   {
    "id": "to-filings-special",
    "op": "click",
-   "target": "tab-filings",
+   "target": "nav-filings",
    "needs": [
     "saved-special"
    ]

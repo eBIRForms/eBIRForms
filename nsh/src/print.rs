@@ -35,9 +35,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+#[cfg(target_os = "ios")]
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
+#[cfg(target_os = "ios")]
+use std::sync::{LazyLock, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
 
@@ -55,6 +59,41 @@ pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
 /// The retired fixed name of the sheet inside a preview's folder; tests still use it for generic files.
 #[cfg(test)]
 const SHEET: &str = "sheet.html";
+
+#[cfg(target_os = "ios")]
+static NATIVE_SHOWN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(|| Mutex::new(HashSet::new()));
+
+/// Marks this request's system print sheet as up (iOS only).
+#[cfg(target_os = "ios")]
+fn mark_native_shown(request_id: &str) {
+    NATIVE_SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(request_id.to_owned());
+}
+
+/// Forgets this request's system print sheet (iOS only).
+#[cfg(target_os = "ios")]
+fn clear_native_shown(request_id: &str) {
+    NATIVE_SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(request_id);
+}
+
+/// Whether this request's system print sheet is up. Other platforms never answer true.
+fn native_shown(request_id: &str) -> bool {
+    #[cfg(target_os = "ios")]
+    return NATIVE_SHOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .contains(request_id);
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = request_id;
+        false
+    }
+}
 
 /// What happened to a preview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PropEnum)]
@@ -2470,6 +2509,7 @@ mod ios_print {
         request: super::PreviewRequest,
     ) -> Result<(), String> {
         let (tx, rx) = mpsc::channel::<Result<(), String>>();
+        let shown_id = request.id.clone();
         DispatchQueue::main().exec_async(move || {
             // SAFETY: UIKit's documented API, on the main thread. The completion block runs on the main thread once,
             // when the sheet is dismissed.
@@ -2495,8 +2535,10 @@ mod ios_print {
                     let data = NSData::with_bytes(&pdf);
                     let _: () = msg_send![&controller, setPrintingItem: &*data];
                     let finished = tx.clone();
+                    let clear_id = shown_id.clone();
                     let done = RcBlock::new(
                         move |_: *mut AnyObject, completed: Bool, error: *mut AnyObject| {
+                            super::clear_native_shown(&clear_id);
                             let error = error.as_ref().map(|error| {
                                 let text: Option<Retained<NSString>> =
                                     msg_send![error, localizedDescription];
@@ -2514,6 +2556,7 @@ mod ios_print {
                     let shown: Bool =
                         msg_send![&controller, presentAnimated: true, completionHandler: &*done];
                     if shown.as_bool() {
+                        super::mark_native_shown(&shown_id);
                         Ok(())
                     } else {
                         Err("The print sheet could not open.".to_owned())
@@ -2942,6 +2985,12 @@ impl Print {
                 .get(&key)
                 .is_some_and(|open| open.request.id == request_id && open.request.is_live())
         })
+    }
+
+    /// Whether this exact native-preview request's system print sheet is up (iOS; false elsewhere). The sheet itself
+    /// is UIKit's, outside the app's semantic tree, so this is how the host knows the preview really opened.
+    pub fn native_shown(request_id: String) -> bool {
+        native_shown(&request_id)
     }
 
     /// Ends only this request; a late callback must not close its replacement.
