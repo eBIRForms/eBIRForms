@@ -64,6 +64,7 @@ pub mod job_display;
 // Its master-key half (`resolve_master_key`, `KeyMode`, add-only writes) is
 // used only by the SQLCipher build; Google Calendar uses the rest in both.
 pub mod email_sign_in;
+pub mod env_file;
 pub mod install_id;
 #[cfg(target_os = "macos")]
 #[cfg_attr(not(feature = "sqlcipher"), allow(dead_code))]
@@ -92,6 +93,7 @@ pub mod rooms;
 pub mod safe_fs;
 pub mod schema;
 pub mod send_in_flight;
+pub mod session_epoch;
 pub mod tax_profile;
 #[cfg(test)]
 pub(crate) mod test_logs;
