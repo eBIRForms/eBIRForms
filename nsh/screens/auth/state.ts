@@ -37,6 +37,8 @@ function begin(session: Session): boolean {
   // Start first, clear after: a refused start keeps the typed TIN, so "Try again" is the PIN
   // again rather than retyping everything. The codes still go: a fresh try types them fresh.
   if (!app.startSession(session)) {
+    // The refusal replaces whatever the card was saying: a stale error would hide it.
+    error.set(null);
     clearCodes();
     return false;
   }

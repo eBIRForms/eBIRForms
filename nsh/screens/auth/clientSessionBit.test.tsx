@@ -97,6 +97,18 @@ test("phone: a failed false write on the owner path settles before the owner act
   await app.waitFor("text:probe: other");
 });
 
+test("phone: a refused start after a wrong PIN shows the refusal, not the stale error", async () => {
+  const app = await open(ENTRY, { host: { params: { ...PARAMS, clientWriteFails: true } } });
+  await app.waitFor("id:auth-card");
+  await app.type("id:auth-tin", "000123453");
+  await app.type("id:auth-tp-pin", "9999");
+  await app.waitFor("text:Wrong TIN or PIN. Try again.");
+  // The correct PIN follows, and the TRUE write fails: the refusal replaces the stale error.
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("text:The client sign-in could not be recorded, so the session did not start. Try again.");
+  expect(app.texts().some((t) => t.includes("Wrong TIN or PIN"))).toBe(false);
+});
+
 test("phone: a refused admin override shows no opened-by-the-admin toast", async () => {
   const app = await open(ENTRY, { host: { params: { ...PARAMS, clientWriteFails: true } } });
   await app.waitFor("id:auth-card");

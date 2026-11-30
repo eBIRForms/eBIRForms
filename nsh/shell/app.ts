@@ -318,6 +318,7 @@ function writeClientSession(taxpayerSession: boolean): boolean {
     // and the owner would meet the client refusal at every add-profile route. TRUE is never
     // retried here — a client sign-in must fail closed rather than start unguarded.
     if (!taxpayerSession) {
+      console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again now`);
       try {
         setClientSession(false);
         clientSessionSent = false;
