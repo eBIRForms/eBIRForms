@@ -1,0 +1,157 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-money-boxes-paced",
+  "fingerprint": "fnv1a64:490a16285f830b69",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 961,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1006
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 483
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 251
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 923
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3762
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 349,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/007-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 376
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 4566
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 370,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/010-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 391
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 378,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/012-s12.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 498
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 363,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/014-s14.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 344
+    },
+    {
+      "id": "s12b",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 653
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1021,
+      "screenshot": {
+        "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/017-s15.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/007-s7.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/010-s10.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/012-s12.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/014-s14.png",
+      "ok": true
+    },
+    {
+      "path": "~/BuwizNsh/evidence/e2e/macos-20261129-171154/06-money-boxes/017-s15.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 16703
+}
