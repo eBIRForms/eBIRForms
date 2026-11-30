@@ -2912,7 +2912,7 @@ fn opens_contraction(rest: &str) -> bool {
             && lower[suffix.len()..]
                 .chars()
                 .next()
-                .map_or(true, |next| !next.is_ascii_alphabetic())
+                .is_none_or(|next| !next.is_ascii_alphabetic())
     })
 }
 
