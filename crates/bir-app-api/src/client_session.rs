@@ -14,7 +14,7 @@ thread_local! {
 }
 
 /// Mark or clear a taxpayer client session. The frame calls this on every
-/// sign-in, lock and sign-out; tests call it directly.
+/// sign-in and sign-out; tests call it directly.
 pub fn set_client_session(active: bool) {
     CLIENT_SESSION.with(|session| session.set(active));
 }

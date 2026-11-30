@@ -290,11 +290,14 @@ function syncAgentAccess(): void {
 let clientSessionWanted = false;
 let clientSessionSent: boolean | null = null;
 let clientSessionRetry: ReturnType<typeof setTimeout> | null = null;
+/** Why the last taxpayer sign-in was refused, or null (the sign-in card shows it). */
+const clientSessionRefusal = signal<string | null>(null);
 
 /**
- * The one caller of the host's set_client_session: not part of the bir object screens import, so the
- * frame alone writes the bit. The verb is synchronous on purpose: the bit is thread-local state of
- * this engine thread, and an async host call's work would run on another.
+ * The host holds the client-session bit and refuses the add-profile routes while it is true; the frame
+ * alone writes it through this one caller of set_client_session (not part of the bir object screens import).
+ * The verb is synchronous on purpose: the bit is thread-local state of this engine thread, and an async
+ * host call's work would run on another.
  */
 function setClientSession(active: boolean): void {
   Door.call("set_client_session", [active]);
@@ -304,11 +307,12 @@ function setClientSession(active: boolean): void {
  * Writes the client-session bit now. A failure is logged and tried again until the host hears it:
  * the bit guards every add-profile route, so a host that has not heard is never treated as non-client.
  */
-function writeClientSession(taxpayerSession: boolean): void {
+function writeClientSession(taxpayerSession: boolean): boolean {
   clientSessionWanted = taxpayerSession;
   try {
     setClientSession(taxpayerSession);
     clientSessionSent = taxpayerSession;
+    return true;
   } catch (error) {
     console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again`);
     clientSessionSent = null;
@@ -318,6 +322,7 @@ function writeClientSession(taxpayerSession: boolean): void {
         syncClientSession();
       }, 1000);
     }
+    return false;
   }
 }
 
@@ -1293,7 +1298,15 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
 /** Sign-in succeeded (wave 4's sign-in screens call it): a different person starts from Home, with nothing of the last session. */
 function startSession(next: Session): void {
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
-  writeClientSession(next.kind === "taxpayer");
+  const taxpayer = next.kind === "taxpayer";
+  if (!writeClientSession(taxpayer) && taxpayer) {
+    // The host has not heard TRUE, so it would not guard the add-profile routes yet. Do not open the
+    // session it cannot protect; settle the wanted bit FALSE so the retry cannot later write TRUE by itself.
+    writeClientSession(false);
+    clientSessionRefusal.set("The client sign-in could not be recorded, so the session did not start. Try again.");
+    return;
+  }
+  clientSessionRefusal.set(null);
   batch(() => {
     session.set(next);
     appLocked.set(false);
@@ -1558,6 +1571,7 @@ export const app = {
   cloudLocked: readOnly(cloudLocked),
   /** Why the access state could not be read (the lock screen shows it with Retry), or null. */
   accessError: readOnly(accessError),
+  clientSessionRefusal: readOnly(clientSessionRefusal),
   retryAccess,
   /** Whether the admin has a PIN or an authenticator, asked of the host now: null when it could not say. Never the cached read. */
   adminCodeNow: readAccess,
