@@ -78,6 +78,19 @@ for (const size of [
     expect(app.value("id:p")).toBe("123459");
   });
 
+  test(`${size.name}: the disarm needs no refocus: an arrow's report right after a no-change key is a real caret`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "12345");
+    // A no-change key, then NO focus leave: the zero-delay disarm is the only thing standing between
+    // the arrow's selection report and the swallow. Swallowed, the caret stays mid-code and the digit
+    // inserts there; answered as the user's own, the snap puts the caret back at the end and it appends.
+    await app.keyboard.press("delete");
+    await app.keyboard.press("left");
+    await app.keyboard.press("9");
+    expect(app.value("id:p")).toBe("123459");
+  });
+
   test(`${size.name}: a shortcut letter leaves no edit armed: mod+A then a digit inserts at the caret`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
@@ -182,6 +195,9 @@ test("the caret is solid for 300 ms after an edit, then blinks", async () => {
 test("cellEdit: a full code edited after its first digit keeps the first digit", () => {
   // Typing "9" after the first digit of "123456": the diff carries the old tail in the inserted run.
   expect(cellEdit("123456", 5, "923456", 6)).toBe("192345");
+  // A whole-code paste made with the caret mid-code still replaces: the diff of it carries the digit
+  // after the caret, so without the paste's own flag it truncates to a wrong code the sign-in limiter counts.
+  expect(cellEdit("12", 1, "6543212", 6, true)).toBe("654321");
   // The whole-code gestures still replace: a paste or autofill of the length over a partial or empty code.
   expect(cellEdit("12", 0, "987654", 6)).toBe("987654");
   expect(cellEdit("", 0, "987654", 6)).toBe("987654");

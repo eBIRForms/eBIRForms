@@ -1058,12 +1058,12 @@ function cellDiff(before: string, after: string): [number, string] {
   return [b.length - prefix, a.slice(prefix).join("")];
 }
 
-/** The kit's edit: digits append while the code is short; `length` digits at once replace the code when they are a whole-code gesture — a paste or autofill, a pure insertion with nothing deleted — or when nothing of the code is kept. Otherwise the edit keeps the prefix it started from and caps at the length: a digit typed inside a full code inserts where the caret sits and the tail gives way, it is not the paste's replace. */
-export function cellEdit(shown: string, deleted: number, inserted: string, length: number): string {
+/** The kit's edit: digits append while the code is short; `length` digits at once replace the code when they are a whole-code gesture — a paste or autofill (`pasted`, wherever the caret sits: its diff carries the digit after the caret as a deletion), a pure insertion with nothing deleted — or when nothing of the code is kept. Otherwise the edit keeps the prefix it started from and caps at the length: a digit typed inside a full code inserts where the caret sits and the tail gives way, it is not the paste's replace. */
+export function cellEdit(shown: string, deleted: number, inserted: string, length: number, pasted = false): string {
   const digits = [...inserted].map(cellDigit).filter((d): d is string => d !== null);
   const chars = [...shown];
   chars.length = Math.max(0, chars.length - deleted);
-  if (length > 0 && digits.length >= length && (chars.length === 0 || deleted === 0)) return digits.slice(0, length).join("");
+  if (length > 0 && digits.length >= length && (chars.length === 0 || deleted === 0 || pasted)) return digits.slice(0, length).join("");
   for (const d of digits) {
     if (chars.length >= length) break;
     chars.push(d);
@@ -1100,6 +1100,9 @@ function DigitCellInput(props: DigitCellEditProps) {
   let input: InputRef | undefined;
   // A key or paste edit reports its caret before its text: that report is the edit's own, not a user-placed caret.
   let editSelection = false;
+  // The change a paste announced is the paste's own: a whole-code one replaces wherever the caret sat.
+  // Cleared as editSelection is, and by a key press of one's own: the edit after it is no paste's.
+  let pasteEdit = false;
   let blink: ReturnType<typeof setInterval> | undefined;
   let hold: ReturnType<typeof setTimeout> | undefined;
   let correct: ReturnType<typeof setTimeout> | undefined;
@@ -1149,12 +1152,14 @@ function DigitCellInput(props: DigitCellEditProps) {
   });
   const change = (raw: string) => {
     editSelection = false;
+    const pasted = pasteEdit;
+    pasteEdit = false;
     if (correct) clearTimeout(correct);
     correct = undefined;
     const before = untracked(field);
     const [deleted, inserted] = cellDiff(before, raw);
     const shown = typed;
-    const next = cellEdit(shown, deleted, inserted, len());
+    const next = cellEdit(shown, deleted, inserted, len(), pasted);
     // Correct the native field before the page hears the edit, so a page that clears a complete code cannot have it restored after that answer.
     if (next === raw) {
       if (untracked(field) !== next) field.set(next);
@@ -1217,10 +1222,16 @@ function DigitCellInput(props: DigitCellEditProps) {
         onChange={(e) => change(e.value)}
         onKeyPress={(e) => {
           const erases = (e.key === "Backspace" || e.key === "Delete") && untracked(field).length > 0;
-          if ([...e.key].length === 1 || erases) armEditSelection();
+          if ([...e.key].length === 1 || erases) {
+            pasteEdit = false;
+            armEditSelection();
+          }
         }}
         onPaste={(e) => {
-          if (e.text) armEditSelection();
+          if (e.text) {
+            pasteEdit = true;
+            armEditSelection();
+          }
         }}
         onSelectionChange={(e) => {
           if (editSelection) {
@@ -1233,12 +1244,14 @@ function DigitCellInput(props: DigitCellEditProps) {
         }}
         onFocus={() => {
           editSelection = false;
+          pasteEdit = false;
           focused.set(true);
           startBlink(0);
           props.onFocus?.();
         }}
         onBlur={() => {
           editSelection = false;
+          pasteEdit = false;
           focused.set(false);
           if (blink) clearInterval(blink);
           if (hold) clearTimeout(hold);
