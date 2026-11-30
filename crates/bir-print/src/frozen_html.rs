@@ -1180,6 +1180,9 @@ fn fit_two_lines(
     }
     if !had_space {
         for (idx, _) in text.char_indices().skip(1) {
+            if text[..idx].ends_with('\u{a0}') || text[idx..].starts_with('\u{a0}') {
+                continue;
+            }
             consider(&text[..idx], &text[idx..]);
         }
     }
@@ -5774,6 +5777,9 @@ fn wrap_lines_at(
         }
         lines.push(trim_wrap_end(&rest[..consumed]).to_string());
         rest = trim_wrap_start(&rest[consumed..]);
+        if !rest.is_empty() && rest.chars().all(|ch| ch == '\u{a0}') {
+            rest = "";
+        }
         if i + 1 == widths.len() && !rest.is_empty() {
             return None;
         }
@@ -14159,6 +14165,47 @@ no bundle
         assert!(fit.truncated, "{:?}", fit.text);
         assert!(!fit.text.contains('\n'), "{:?}", fit.text);
         assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    /// A no-space plain text must not split immediately beside a no-break
+    /// space: that would use the no-break space as a visual line boundary
+    /// without even marking the split as truncation.
+    #[test]
+    fn plain_text_does_not_split_beside_a_no_break_space() {
+        let loaded = super::bundle("1800-2018").expect("1800 bundle");
+        let sheet = super::SheetType::of_sheet("1800-2018", loaded.css);
+        let classes = "fi fh5";
+        let size = sheet.size_for(classes).expect("fh5 size");
+        let letter = sheet.letter_for(classes);
+        let before_b = "ALPHA\u{a0}";
+        let with_b = "ALPHA\u{a0}B";
+        let min_size = sheet
+            .a4_min_text_pt()
+            .min(size.max(super::PLAIN_TEXT_MIN_PT));
+        let target_room = sheet.width(letter, before_b, min_size);
+        let next_room = sheet.width(letter, with_b, min_size);
+        let shrunk = next_room - 0.1;
+        let width = shrunk + 1.0 + 1.92 + 2.0;
+        let tag = r#"<input class="fi fh5" style="inset:0.96pt 1.92pt 0.96pt 2pt">"#;
+        let text = "ALPHA\u{a0}BETAGA";
+        let fit = super::fit_plain_text(&sheet, width, 30.0, tag, text, true, false)
+            .expect("the overlong text does not fit at the class size");
+        assert!(!fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
+        assert!(!fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    /// A trailing no-break space is not worth a line of its own.
+    #[test]
+    fn wrap_drops_a_trailing_no_break_space_remainder() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}";
+        let room = sheet.width(letter, "ALPHA", 7.5);
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, room], text, 7.5)
+            .expect("ALPHA itself fits");
+        assert_eq!(lines, vec!["ALPHA".to_string()]);
     }
 
     /// A no-break space is print content, not discardable wrapping white
