@@ -2914,6 +2914,32 @@ const SHELL_CAPTURE_CAP: usize = 64 * 1024;
 /// unterminated in the kept text: masking then covers only the first word
 /// and the rest of the secret would reach the log. The unterminated value is
 /// dropped before masking. The label list mirrors mask_labeled_secrets.
+/// True when `rest` holds a quote that really closes the value: a single
+/// quote with a letter on both sides is an apostrophe inside a word, never
+/// the closing quote.
+#[cfg(not(feature = "mas_build"))]
+fn has_closing_quote(rest: &str, quote: u8) -> bool {
+    let bytes = rest.as_bytes();
+    for i in 0..bytes.len() {
+        if bytes[i] != quote {
+            continue;
+        }
+        if quote == b'\'' {
+            let before = i > 0 && bytes[i - 1].is_ascii_alphabetic();
+            let after = i + 1 < bytes.len() && bytes[i + 1].is_ascii_alphabetic();
+            if before && after {
+                continue;
+            }
+        }
+        return true;
+    }
+    false
+}
+
+/// The newline cut can fall inside a quoted secret, leaving the quote
+/// unterminated in the kept text: masking then covers only the first word
+/// and the rest of the secret would reach the log. The unterminated value is
+/// dropped before masking. The label list mirrors mask_labeled_secrets.
 #[cfg(not(feature = "mas_build"))]
 fn drop_unterminated_labeled_quote(text: &str) -> String {
     use std::sync::OnceLock;
@@ -2928,11 +2954,17 @@ fn drop_unterminated_labeled_quote(text: &str) -> String {
     for found in labels.find_iter(text) {
         let rest = &text[found.end()..];
         let bytes = rest.as_bytes();
-        if !rest.is_empty() && (bytes[0] == b'"' || bytes[0] == b'\'') {
-            let quote = bytes[0] as char;
-            if !rest[1..].contains(quote) {
-                cut = Some(cut.map_or(found.end(), |prev: usize| prev.min(found.end())));
-            }
+        if rest.is_empty() || (bytes[0] != b'"' && bytes[0] != b'\'') {
+            continue;
+        }
+        // An apostrophe is not a quote: a single quote inside a word
+        // ("can't") never closes a quoted secret, and one opening a
+        // contraction ("'s", "'ll") is ordinary text, never the start
+        // of one. Without both rules ordinary diagnostic text after the
+        // label is dropped, or worse, the apostrophe masquerades as the
+        // closing quote and a partial secret is kept.
+        if !has_closing_quote(&rest[1..], bytes[0]) {
+            cut = Some(cut.map_or(found.end(), |prev: usize| prev.min(found.end())));
         }
     }
     match cut {
@@ -3183,7 +3215,9 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
                         success = false;
                     }
                     #[cfg(not(feature = "mas_build"))]
-                    match crate::platform::run_shell_command(cmd).await {
+                    // One byte past the cap, so the redaction below can still tell a
+                    // truncated capture apart from one that fit exactly.
+                    match crate::platform::run_shell_command(cmd, SHELL_CAPTURE_CAP + 1).await {
                         Ok(output) => {
                             // Another program's output is external text: a TIN
                             // written as 13 solid digits there must not ride the
@@ -3349,6 +3383,107 @@ mod tests {
         assert!(note.contains("***-***-789-0000"), "{note}");
         assert!(note.contains("payroll.team@example.com"), "{note}");
         assert!(!note.contains("pa•••@example.com"), "{note}");
+    }
+
+    /// A job that prints far past the cap is still drained to the end, but the
+    /// capture never holds more than the cap plus one byte: memory stays
+    /// bounded by the cap, not by however much the job prints. (Before the
+    /// streaming read this test was red: both streams were buffered whole.)
+    #[cfg(all(
+        not(feature = "mas_build"),
+        any(target_os = "macos", target_os = "linux")
+    ))]
+    #[test]
+    fn shell_capture_memory_stays_bounded_past_the_cap() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("test runtime");
+        let output = runtime
+            .block_on(crate::platform::run_shell_command(
+                "seq 1 30000; seq 1 30000 >&2",
+                super::SHELL_CAPTURE_CAP + 1,
+            ))
+            .expect("the child runs");
+        assert!(output.status.success(), "the child is drained and finishes");
+        assert!(
+            output.stdout.len() <= super::SHELL_CAPTURE_CAP + 1,
+            "stdout is bounded by the cap: {} bytes",
+            output.stdout.len()
+        );
+        assert!(
+            output.stderr.len() <= super::SHELL_CAPTURE_CAP + 1,
+            "stderr is bounded by the cap: {} bytes",
+            output.stderr.len()
+        );
+        assert_eq!(
+            output.stdout.len(),
+            super::SHELL_CAPTURE_CAP + 1,
+            "the child printed well past the cap, so the capture is full"
+        );
+    }
+
+    /// An apostrophe inside a word is not the closing quote: in
+    /// `'hunter2 can't` the quote of `can't` sits inside the word, so the
+    /// single-quoted value is genuinely unterminated and the partial secret
+    /// is dropped, never stored. Red first: the plain byte scan counted the
+    /// apostrophe as the closing quote and kept the whole capture.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn an_apostrophe_inside_a_word_is_not_a_closing_quote() {
+        let input = "password: 'hunter2 can't connect";
+        let dropped = super::drop_unterminated_labeled_quote(input);
+        assert!(
+            !dropped.contains("hunter2"),
+            "the unterminated partial secret is dropped: {dropped}"
+        );
+        // A genuinely closed quote still closes after a word apostrophe.
+        let closed = "password: 'don't stop' tail kept";
+        let kept = super::drop_unterminated_labeled_quote(closed);
+        assert_eq!(kept, closed, "a closed quoted value is untouched");
+    }
+
+    /// Ordinary prose with an apostrophe is kept: no label sits right before
+    /// the quote of "it's", so nothing is a quoted secret and nothing drops.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn ordinary_text_with_an_apostrophe_is_kept() {
+        let input = "the password was rotated; it's fine";
+        let kept = super::drop_unterminated_labeled_quote(input);
+        assert_eq!(kept, input, "ordinary text survives intact");
+    }
+
+    /// End to end through the stored-capture redaction: a quote right after a
+    /// secret label opens a quoted secret, so `'s3cret` and `'t` are openings,
+    /// never contraction apostrophes; unterminated, the partial secret is
+    /// dropped and no part of it is stored. Red first: the contraction
+    /// exemption let both through as ordinary prose.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn unterminated_quote_after_a_label_stores_no_secret_end_to_end() {
+        for input in [
+            b"password: 's3cret hunter2\n".as_slice(),
+            b"password: 't hunter2".as_slice(),
+        ] {
+            let stored = super::redact_shell_output_for_log(input);
+            assert!(
+                !stored.contains("hunter2"),
+                "no part of the secret is stored: {stored}"
+            );
+        }
+    }
+
+    /// A genuinely unterminated quote still drops the partial secret, with no
+    /// apostrophe anywhere: the refinement does not weaken the rule.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn a_real_unterminated_quote_is_still_dropped() {
+        let input = "password: 'hunter2 tail after";
+        let dropped = super::drop_unterminated_labeled_quote(input);
+        assert!(
+            !dropped.contains("hunter2"),
+            "the unterminated secret is dropped: {dropped}"
+        );
     }
 
     /// The TIN pass runs for full-width digits too: stdout whose only digits are a

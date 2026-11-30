@@ -22,6 +22,7 @@ pub mod legacy_import_module;
 pub mod logging;
 pub mod owner_lock_module;
 pub mod packaged;
+pub mod print_fonts;
 pub mod print_sheet;
 pub mod screen_form_module;
 pub mod send_state;
