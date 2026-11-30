@@ -492,10 +492,27 @@ function sameNumber(a: string, b: string): boolean {
 /** The pages open now (flushNow saves them all). */
 const live = new Set<FormSession>();
 
+/** What flushing every live form did. */
+export interface FlushNowResult {
+  ok: boolean;
+  /** The exact save refusals the flush toasted. */
+  failures: string[];
+}
+
+/** Every open form page: typing flushed and saved now where autosave may (the frame awaits it before quit or navigation), with the refusals it toasted. */
+export async function flushNowDetailed(): Promise<FlushNowResult> {
+  const done = await Promise.all(
+    [...live].map(async (s) => {
+      const ok = await s.flushNow();
+      return { ok, failure: s.flushFailure() };
+    }),
+  );
+  return { ok: done.every((s) => s.ok), failures: done.flatMap((s) => (s.failure ? [s.failure] : [])) };
+}
+
 /** Every open form page: typing flushed and saved now where autosave may (the frame awaits it before quit or navigation). False when a save was refused (its message was toasted). */
 export async function flushNow(): Promise<boolean> {
-  const done = await Promise.all([...live].map((s) => s.flushNow()));
-  return done.every(Boolean);
+  return (await flushNowDetailed()).ok;
 }
 /** Leaves the focused amount of every live form in this turn (the app lock/sign-out does it before the session state is put away). */
 export function leaveFocusedAmountsNow(): void {
@@ -5055,6 +5072,11 @@ export class FormSession {
 
   /** What the last flushNow toasted on the way out, so the page's going does not say it again. */
   private leaveSaid: string | null = null;
+
+  /** The refusal the latest flushNow toasted, or null. */
+  flushFailure(): string | null {
+    return this.leaveSaid;
+  }
 
   /** Typing flushed and saved now where autosave may (the frame awaits it before quit or navigation). False when a save was refused (toasted). */
   async flushNow(): Promise<boolean> {
