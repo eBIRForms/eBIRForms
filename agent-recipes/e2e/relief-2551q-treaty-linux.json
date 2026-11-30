@@ -60,12 +60,29 @@
    ]
   },
   {
+   "id": "yes-before-first-treaty",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:taxTreaty_1",
+   "needs": [
+    "change-part1-settle"
+   ]
+  },
+  {
+   "id": "choice-shown-before-first-treaty",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
+   "timeout_ms": 5000,
+   "needs": [
+    "yes-before-first-treaty"
+   ]
+  },
+  {
    "id": "change-scroll-choice",
    "op": "scroll",
    "target": "form-scroll",
    "dy": 220,
    "needs": [
-    "change-part1-settle"
+    "choice-shown-before-first-treaty"
    ]
   },
   {
