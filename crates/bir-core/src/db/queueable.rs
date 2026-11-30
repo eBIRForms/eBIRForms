@@ -1425,20 +1425,26 @@ mod tests {
         };
         let filename = draft.submission_filename();
         draft.lifecycle.transition_to_submitted(filename, false);
+        let sent_at = draft
+            .lifecycle
+            .submitted_at
+            .clone()
+            .expect("the transition stamps the send time");
         db.finish_claimed_queueable_submission(&draft, &token)
             .expect("the completed send is recorded");
         let stored_json: String = db
             .conn
             .query_row(
-                "SELECT data_json FROM form_drafts WHERE form_code = ?1",
-                params![TestForm::CODE],
+                "SELECT data_json FROM form_drafts WHERE id = ?1",
+                params![draft.id.expect("the claimed row carries its id")],
                 |row| row.get(0),
             )
             .unwrap();
         let value: serde_json::Value = serde_json::from_str(&stored_json).unwrap();
-        assert!(
-            value.get("submitted_at").and_then(|v| v.as_str()).is_some(),
-            "the completed send's time is flat at the top level: {stored_json}"
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some(sent_at.as_str()),
+            "the completed send's time is flat at the top level, exactly as the transition stamped it: {stored_json}"
         );
         assert!(value.get("lifecycle").is_none(), "never nested");
         let read_back = db

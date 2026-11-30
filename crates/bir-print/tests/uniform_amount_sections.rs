@@ -513,6 +513,108 @@ fn ten_digits_in_a_nine_box_part7_item_convert_the_section() {
     assert_eq!(printed_cell(&doc, "p4c66").0, "1,000,000");
 }
 
+// ---- #657: blanked rows print without rule stubs -------------------------
+
+/// Vertical SVG rules (`<rect .../>` narrower than 1.5pt, with their byte
+/// range) as (x, y, height).
+fn vertical_rules(doc: &str) -> Vec<(f64, f64, f64)> {
+    let mut out = Vec::new();
+    let mut cur = 0;
+    while let Some(rel) = doc[cur..].find("<rect ") {
+        let start = cur + rel;
+        let Some(end_rel) = doc[start..].find('>') else {
+            break;
+        };
+        let tag = &doc[start..start + end_rel + 1];
+        cur = start + end_rel + 1;
+        let get = |key: &str| -> Option<f64> {
+            let needle = format!(" {key}=\"");
+            let at = tag.find(&needle)? + needle.len();
+            tag[at..].split('"').next()?.parse().ok()
+        };
+        if let (Some(x), Some(y), Some(w), Some(h)) =
+            (get("x"), get("y"), get("width"), get("height"))
+        {
+            if w < 1.5 && h > 0.15 {
+                out.push((x, y, h));
+            }
+        }
+    }
+    out
+}
+
+/// #657: a blanked row of a converted column prints clean — no small
+/// vertical rule stubs survive inside its covering rectangle on the sheet.
+#[test]
+fn blanked_row_of_a_converted_column_carries_no_rule_stubs() {
+    let mut map = std::collections::BTreeMap::new();
+    // 1601C Part II: item 14 overflows and converts the column; item 15's row
+    // (peso p1c61) stays empty and is blanked.
+    map.insert(
+        "frm1601c:txtTax14".to_string(),
+        "12345678901234.00".to_string(),
+    );
+    let doc = bir_print::frozen_html::filled_document("1601c-2018", &map).expect("1601c render");
+    assert!(
+        line_not_comb(&doc, "p1c61"),
+        "the empty row must be covered like the rest of the column"
+    );
+    let (l, t, r, b) = rect_box(&doc, "p1c61");
+    let stubs: Vec<(f64, f64, f64)> = vertical_rules(&doc)
+        .into_iter()
+        .filter(|(x, y, h)| *x > l + 1.0 && *x < r - 1.0 && *y + h > t && *y < b)
+        .collect();
+    assert!(
+        stubs.is_empty(),
+        "the blanked row prints no rule stubs inside its rectangle ({l:.2},{t:.2},{r:.2},{b:.2}), saw {stubs:?}"
+    );
+    // The surviving rule pieces must end flush at the box edges, never half a
+    // point inside them. Above the blanked row the column-header pieces of
+    // v694/v703 survive and end exactly at the box's top edge; reintroducing
+    // the 0.5pt overlap would push their ends to t + 0.5 and fail this.
+    let rules = vertical_rules(&doc);
+    for xrule in [548.86, 563.98] {
+        let at_x: Vec<(f64, f64, f64)> = rules
+            .iter()
+            .copied()
+            .filter(|(x, _, _)| (x - xrule).abs() < 0.3)
+            .collect();
+        let above: Vec<(f64, f64, f64)> = at_x
+            .iter()
+            .copied()
+            .filter(|(_, y, h)| y + h <= t + 0.6 && y + h > t - 0.6)
+            .collect();
+        assert_eq!(
+            above.len(),
+            1,
+            "one rule piece of x{xrule} survives above the box, saw {above:?}"
+        );
+        let (y0, h0) = (above[0].1, above[0].2);
+        assert!(
+            (y0 + h0 - t).abs() < 0.02,
+            "the piece above x{xrule} ends exactly at the box top {t:.2}, saw yend {:.2}",
+            y0 + h0
+        );
+        assert!(
+            y0 < t - 0.1,
+            "the piece above x{xrule} is real ink, not a sliver: y {y0:.2} vs top {t:.2}"
+        );
+        // Below the box the column's rows are contiguous converted rows, so no
+        // ink survives at all inside the column: any piece overlapping the
+        // rows below would have to start inside a box. The exact flush start
+        // at a box bottom edge is pinned in frozen_html's split test.
+        let intruding: Vec<(f64, f64, f64)> = at_x
+            .iter()
+            .copied()
+            .filter(|(_, y, h)| *y < b + 16.0 && y + h > b && *y > t)
+            .collect();
+        assert!(
+            intruding.is_empty(),
+            "no rule ink of x{xrule} survives in the blanked rows below, saw {intruding:?}"
+        );
+    }
+}
+
 // ---- #499 review round 2 ------------------------------------------------
 
 /// The rect box (l,t,r,b) of the line printed over `cell`, parsed from

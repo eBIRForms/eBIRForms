@@ -1335,4 +1335,20 @@ mod debug_masking_tests {
         assert!(!debug.contains("Juana Dela Cruz"), "{debug}");
         assert!(debug.contains("•••"), "{debug}");
     }
+
+    #[test]
+    fn fact_context_debug_masks_a_present_birth_date() {
+        let value = FactContext {
+            year: 2024,
+            name: "Juana Dela Cruz".to_string(),
+            individual: true,
+            branch_return: false,
+            facts: bir_core::tax_profile::YearFacts::default(),
+            birth_date: Some(chrono::NaiveDate::from_ymd_opt(1985, 7, 21).unwrap()),
+            inherited: BTreeSet::new(),
+        };
+        let debug = format!("{value:?}");
+        assert!(!debug.contains("1985-07-21"), "{debug}");
+        assert!(debug.contains("•••"), "{debug}");
+    }
 }
