@@ -522,7 +522,9 @@ fn vertical_rules(doc: &str) -> Vec<(f64, f64, f64)> {
     let mut cur = 0;
     while let Some(rel) = doc[cur..].find("<rect ") {
         let start = cur + rel;
-        let Some(end_rel) = doc[start..].find('>') else { break };
+        let Some(end_rel) = doc[start..].find('>') else {
+            break;
+        };
         let tag = &doc[start..start + end_rel + 1];
         cur = start + end_rel + 1;
         let get = |key: &str| -> Option<f64> {
@@ -560,14 +562,57 @@ fn blanked_row_of_a_converted_column_carries_no_rule_stubs() {
     let (l, t, r, b) = rect_box(&doc, "p1c61");
     let stubs: Vec<(f64, f64, f64)> = vertical_rules(&doc)
         .into_iter()
-        .filter(|(x, y, h)| {
-            *x > l + 1.0 && *x < r - 1.0 && *y + h > t && *y < b
-        })
+        .filter(|(x, y, h)| *x > l + 1.0 && *x < r - 1.0 && *y + h > t && *y < b)
         .collect();
     assert!(
         stubs.is_empty(),
         "the blanked row prints no rule stubs inside its rectangle ({l:.2},{t:.2},{r:.2},{b:.2}), saw {stubs:?}"
     );
+    // The surviving rule pieces must end flush at the box edges, never half a
+    // point inside them. Above the blanked row the column-header pieces of
+    // v694/v703 survive and end exactly at the box's top edge; reintroducing
+    // the 0.5pt overlap would push their ends to t + 0.5 and fail this.
+    let rules = vertical_rules(&doc);
+    for xrule in [548.86, 563.98] {
+        let at_x: Vec<(f64, f64, f64)> = rules
+            .iter()
+            .copied()
+            .filter(|(x, _, _)| (x - xrule).abs() < 0.3)
+            .collect();
+        let above: Vec<(f64, f64, f64)> = at_x
+            .iter()
+            .copied()
+            .filter(|(_, y, h)| y + h <= t + 0.6 && y + h > t - 0.6)
+            .collect();
+        assert_eq!(
+            above.len(),
+            1,
+            "one rule piece of x{xrule} survives above the box, saw {above:?}"
+        );
+        let (y0, h0) = (above[0].1, above[0].2);
+        assert!(
+            (y0 + h0 - t).abs() < 0.02,
+            "the piece above x{xrule} ends exactly at the box top {t:.2}, saw yend {:.2}",
+            y0 + h0
+        );
+        assert!(
+            y0 < t - 0.1,
+            "the piece above x{xrule} is real ink, not a sliver: y {y0:.2} vs top {t:.2}"
+        );
+        // Below the box the column's rows are contiguous converted rows, so no
+        // ink survives at all inside the column: any piece overlapping the
+        // rows below would have to start inside a box. The exact flush start
+        // at a box bottom edge is pinned in frozen_html's split test.
+        let intruding: Vec<(f64, f64, f64)> = at_x
+            .iter()
+            .copied()
+            .filter(|(_, y, h)| *y < b + 16.0 && y + h > b && *y > t)
+            .collect();
+        assert!(
+            intruding.is_empty(),
+            "no rule ink of x{xrule} survives in the blanked rows below, saw {intruding:?}"
+        );
+    }
 }
 
 // ---- #499 review round 2 ------------------------------------------------
@@ -961,4 +1006,3 @@ fn f1701_schedule5_spouse_overflow_never_converts_the_taxpayer_rows() {
         "the taxpayer rows above the 5.B sub-heading keep their combs"
     );
 }
-

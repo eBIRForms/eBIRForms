@@ -15343,6 +15343,41 @@ mod donor_estate_print_tests {
         assert!(out.contains("data-rule-id=\"v_outer_left\""));
         // Shared vertical rule spanning rows above & below is split into two pieces, not deleted
         assert_eq!(out.matches("data-rule-id=\"v_shared\"").count(), 2);
+        // … and the split is flush at the box edges: the upper piece ends
+        // exactly at the box top, the lower piece starts exactly at the box
+        // bottom — a 0.5pt overlap inside the box prints as a stub (#657).
+        let rb = out.split("data-rect-box=\"").nth(1).expect("rect box");
+        let edges: Vec<f64> = rb[..rb.find('"').unwrap()]
+            .split(',')
+            .map(|s| s.trim().parse().unwrap())
+            .collect();
+        let (bt, bb) = (edges[1], edges[3]);
+        let mut pieces: Vec<(f64, f64)> = Vec::new();
+        let mut cur = 0;
+        while let Some(rel) = out[cur..].find("data-rule-id=\"v_shared\"") {
+            let at = cur + rel;
+            let tag_start = out[..at].rfind("<rect ").unwrap();
+            let tag = &out[tag_start..at];
+            let get = |k: &str| -> f64 {
+                let n = format!(" {k}=\"");
+                let s = tag.find(&n).unwrap() + n.len();
+                tag[s..].split('"').next().unwrap().parse().unwrap()
+            };
+            pieces.push((get("y"), get("height")));
+            cur = at + 1;
+        }
+        pieces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        assert_eq!(pieces.len(), 2);
+        assert!(
+            (pieces[0].0 + pieces[0].1 - bt).abs() < 0.02,
+            "upper piece ends exactly at the box top {bt}, saw yend {}",
+            pieces[0].0 + pieces[0].1
+        );
+        assert!(
+            (pieces[1].0 - bb).abs() < 0.02,
+            "lower piece starts exactly at the box bottom {bb}, saw y {}",
+            pieces[1].0
+        );
         // Hidden SVG rule IDs recorded on owning cloned cell
         assert!(out.contains("data-hidden-svg-rules=\"v_inner,v_shared\""));
         assert!(out.contains("data-overflow-of=\"cont_sched1_r2_p1c10\""));
