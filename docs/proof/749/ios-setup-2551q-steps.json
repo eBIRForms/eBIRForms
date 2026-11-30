@@ -9,7 +9,7 @@
       "id": "profile",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 41,
+      "elapsed_ms": 42,
       "result": {
         "created": true,
         "name": "Juana Santos",
@@ -21,7 +21,7 @@
       "id": "select",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 67,
+      "elapsed_ms": 63,
       "result": {
         "candidates": [
           {
@@ -44,7 +44,7 @@
       "id": "open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 131,
+      "elapsed_ms": 138,
       "result": {
         "dry_run": null,
         "form": "2551Q",
@@ -56,5 +56,5 @@
       }
     }
   ],
-  "elapsed_ms": 239
+  "elapsed_ms": 245
 }

@@ -21,6 +21,8 @@ Both runs passed all four suite entries at the branch head with the repo-pinned 
 
 `ios-print-preview.png` is the native iOS print sheet waited for by the phone recipe. The `*-steps.json` files are the gpui-agent step receipts for each suite entry; the macOS receipts prove the unchanged desktop `print-window` variant.
 
+The standalone treaty control (`ios-treaty-standalone-*`: setup, data-plane filings navigation, then the treaty recipe, without the special-rate recipe first) passed 3/3 on iPhone. Before the treaty recipe first switched Item 12 to Yes itself, that control was red at `open-list-before-no` with `target_gone`.
+
 The treaty receipt shows the required clearing order: a relief is picked (`pick-treaty-before-no` / `picked-treaty-before-no`), Item 12 is switched to No, then back to Yes, and `blank-before-treaty` verifies the empty `Choose…` state before Treaty is picked again.
 
 Absolute machine home paths in copied text evidence were replaced with `$HOME`.
