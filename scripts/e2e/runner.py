@@ -1667,15 +1667,6 @@ def run(args):
         if launched_desktop:
             header["data_plane"] = bool(probe_reply)
         header["database"] = app_database(data, log) if header["data_plane"] else None
-        # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
-        # The probe is mandatory there: a launch whose guard cannot be checked at all never runs a window recipe.
-        if launched_desktop:
-            if not probe_reply:
-                raise SuiteError("the app's data plane never admitted the app.env_guard probe")
-            removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
-            problems = env_guard_problems(probe_reply, removed)
-            if problems:
-                raise SuiteError("the launched app's dotenv guard does not hold: " + "; ".join(problems))
         if args.no_launch and header["database"] != "test":
             raise SuiteError(f"the app on {addr} does not answer app.info with \"database\": \"test\" "
                              f"({header['database'] or 'no answer'}): drive only a test build on a scratch database")
@@ -1693,6 +1684,15 @@ def run(args):
         problems = check_suite(suite, feature_check=context, indexed_entries=planned)
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
+        # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
+        # The probe is mandatory there: a launch whose guard cannot be checked at all never runs a window recipe.
+        if launched_desktop:
+            if not probe_reply:
+                raise SuiteError("the app's data plane never admitted the app.env_guard probe")
+            removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
+            problems = env_guard_problems(probe_reply, removed)
+            if problems:
+                raise SuiteError("the launched app's dotenv guard does not hold: " + "; ".join(problems))
         stopped = None
         for index, entry in enumerate(suite["recipes"], 1):
             if args.only and entry["name"] not in args.only:
