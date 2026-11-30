@@ -347,7 +347,54 @@ fn marked_print_job_folder(folder: &std::path::Path) -> bool {
     {
         return false;
     }
-    std::fs::read_to_string(marker).is_ok_and(|text| text == print_job_owner_text(folder_name))
+    let expected = print_job_owner_text(folder_name);
+    if marker_meta.len() != expected.len() as u64 {
+        return false;
+    }
+    use std::io::Read;
+    let Ok(file) = std::fs::File::open(marker) else {
+        return false;
+    };
+    let mut text = String::new();
+    file.take(expected.len() as u64 + 1)
+        .read_to_string(&mut text)
+        .is_ok_and(|_| text == expected)
+}
+
+/// Whether the `print` sweep root and the two layout folders above it are the
+/// real folders their paths name. A link at `device`, `previews` or `print`
+/// must never redirect deletion into another workspace.
+fn real_print_job_root(folder: &std::path::Path) -> bool {
+    let mut at = Some(folder);
+    for _ in 0..3 {
+        let Some(path) = at else {
+            return true;
+        };
+        let Ok(meta) = std::fs::symlink_metadata(path) else {
+            return false;
+        };
+        if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_dir() {
+            return false;
+        }
+        at = path.parent();
+    }
+    true
+}
+
+/// Delete one positively marked print-job folder. Its marker is the last
+/// object removed, so a failure leaves ownership proof in place for the next
+/// launch's retry.
+fn remove_marked_print_job_folder(path: &std::path::Path) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        if entry.file_name() == std::ffi::OsStr::new(PRINT_JOB_OWNER_FILE) {
+            continue;
+        }
+        let child_meta = std::fs::symlink_metadata(entry.path())?;
+        remove_preview_object(&entry.path(), &child_meta)?;
+    }
+    std::fs::remove_file(path.join(PRINT_JOB_OWNER_FILE))?;
+    std::fs::remove_dir(path)
 }
 
 /// Delete only positively marked print-job folders directly inside `folder`.
@@ -361,11 +408,11 @@ fn sweep_marked_print_jobs_in(folder: impl AsRef<std::path::Path>) -> std::io::R
     if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_dir() {
         return Ok(());
     }
+    if !real_print_job_root(folder) {
+        return Ok(());
+    }
     let mut failures: Vec<String> = Vec::new();
-    let entries = match std::fs::read_dir(folder) {
-        Ok(entries) => entries,
-        Err(error) => return Err(error),
-    };
+    let entries = std::fs::read_dir(folder)?;
     for entry in entries {
         let entry = match entry {
             Ok(entry) => entry,
@@ -377,17 +424,10 @@ fn sweep_marked_print_jobs_in(folder: impl AsRef<std::path::Path>) -> std::io::R
         if !marked_print_job_folder(&entry.path()) {
             continue;
         }
-        let meta = match std::fs::symlink_metadata(entry.path()) {
-            Ok(meta) => meta,
-            Err(error) => {
-                failures.push(format!(
-                    "{} cannot be inspected: {error}",
-                    entry.path().display()
-                ));
-                continue;
-            }
-        };
-        if let Err(error) = remove_preview_object(&entry.path(), &meta) {
+        if let Err(error) = remove_marked_print_job_folder(&entry.path()) {
+            // If the folder itself could not be removed after its marker was,
+            // put positive ownership proof back so the next launch retries it.
+            let _ = mark_print_job_folder(&entry.path());
             failures.push(format!(
                 "{} cannot be removed: {error}",
                 entry.path().display()
@@ -416,8 +456,14 @@ pub fn prepare_print_previews() {
 }
 
 /// One launch sweep. The public entry runs this once per process; tests call
-/// it against their own scratch database path directly.
+/// the named-temp form below so no test reaches into the shared OS temp.
 fn sweep_print_previews_now() {
+    sweep_print_previews_in(std::env::temp_dir());
+}
+
+/// One launch sweep with its retired-file temp folder named. Tests pass their
+/// own scratch folder so the full sweep never reaches into the shared OS temp.
+fn sweep_print_previews_in(temp_folder: impl AsRef<std::path::Path>) {
     let mut errors = Vec::new();
     // Never empty a previews folder outside the app's own data directory: in a dev single-room run the scratch
     // database can sit in Documents, and emptying a "previews" folder there deletes what is not ours. Only a print-job
@@ -429,7 +475,7 @@ fn sweep_print_previews_now() {
     } else if let Err(error) = sweep_marked_print_jobs_in(print_previews_dir().join("print")) {
         errors.push(format!("crashed print jobs not swept at launch: {error}"));
     }
-    if let Err(error) = sweep_retired_preview_files_in(std::env::temp_dir(), data_dir()) {
+    if let Err(error) = sweep_retired_preview_files_in(temp_folder, data_dir()) {
         errors.push(format!(
             "retired print previews not swept at launch: {error}"
         ));
@@ -683,7 +729,7 @@ mod tests {
                 "ebirforms-print-job-v1\njob-1601C-testcrash\n",
             )
             .unwrap();
-            sweep_print_previews_now();
+            sweep_print_previews_in(scratch.path().join("test-tmp"));
             assert!(!job.exists(), "the marked crashed job is swept");
             assert!(previews.exists(), "the previews folder itself stays");
             crate::db::set_database_path_override(None);
@@ -702,7 +748,7 @@ mod tests {
             let job = previews.join("print").join("job-1601C-notours");
             std::fs::create_dir_all(&job).unwrap();
             std::fs::write(job.join("sheet.html"), "filled").unwrap();
-            sweep_print_previews_now();
+            sweep_print_previews_in(scratch.path().join("test-tmp"));
             assert!(job.exists(), "an unmarked folder is never touched");
             crate::db::set_database_path_override(None);
         });
@@ -724,8 +770,91 @@ mod tests {
                 "ebirforms-print-job-v1\njob-1601C-other\n",
             )
             .unwrap();
-            sweep_print_previews_now();
+            sweep_print_previews_in(scratch.path().join("test-tmp"));
             assert!(job.exists(), "a mismatched marker is never ownership proof");
+            crate::db::set_database_path_override(None);
+        });
+    }
+
+    /// A link at the layout's `previews` component is never followed into
+    /// another workspace, even when the target holds a correctly marked job.
+    #[cfg(unix)]
+    #[test]
+    fn a_previews_link_never_redirects_the_marked_job_sweep() {
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("room").join("bir_data.db");
+        crate::db::capture_database_path_override().run(|| {
+            crate::db::set_database_path_override(Some(database.clone()));
+            let target = scratch.path().join("other-workspace");
+            let job = target.join("print").join("job-1601C-linkedaway");
+            std::fs::create_dir_all(&job).unwrap();
+            std::fs::write(
+                job.join(".ebirforms-print-job"),
+                "ebirforms-print-job-v1\njob-1601C-linkedaway\n",
+            )
+            .unwrap();
+            std::fs::create_dir_all(scratch.path().join("room")).unwrap();
+            std::os::unix::fs::symlink(&target, scratch.path().join("room").join("previews"))
+                .unwrap();
+            sweep_print_previews_in(scratch.path().join("test-tmp"));
+            assert!(job.exists(), "a linked previews folder is never followed");
+            crate::db::set_database_path_override(None);
+        });
+    }
+
+    /// A marker of the wrong size is no ownership proof and is never read as
+    /// an unbounded string.
+    #[test]
+    fn an_oversized_print_job_marker_is_never_ownership_proof() {
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("room").join("bir_data.db");
+        crate::db::capture_database_path_override().run(|| {
+            crate::db::set_database_path_override(Some(database.clone()));
+            let job = scratch
+                .path()
+                .join("room")
+                .join("previews")
+                .join("print")
+                .join("job-1601C-oversized");
+            std::fs::create_dir_all(&job).unwrap();
+            std::fs::File::create(job.join(".ebirforms-print-job"))
+                .unwrap()
+                .set_len(1024 * 1024)
+                .unwrap();
+            sweep_print_previews_in(scratch.path().join("test-tmp"));
+            assert!(job.exists(), "an oversized marker is never ownership proof");
+            crate::db::set_database_path_override(None);
+        });
+    }
+
+    /// A cleanup failure leaves the ownership marker behind, so the next
+    /// launch retries the job instead of orphaning its remaining files.
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_marked_job_cleanup_keeps_its_ownership_marker() {
+        use std::os::unix::fs::PermissionsExt;
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("room").join("bir_data.db");
+        crate::db::capture_database_path_override().run(|| {
+            crate::db::set_database_path_override(Some(database.clone()));
+            let job = scratch
+                .path()
+                .join("room")
+                .join("previews")
+                .join("print")
+                .join("job-1601C-retry");
+            let held = job.join("held");
+            std::fs::create_dir_all(&held).unwrap();
+            let marker = job.join(".ebirforms-print-job");
+            std::fs::write(&marker, "ebirforms-print-job-v1\njob-1601C-retry\n").unwrap();
+            std::fs::write(held.join("browser-state"), "locked").unwrap();
+            std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o500)).unwrap();
+            sweep_print_previews_in(scratch.path().join("test-tmp"));
+            let job_exists = job.exists();
+            let marker_exists = marker.exists();
+            std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700)).unwrap();
+            assert!(job_exists, "a failed cleanup leaves the job folder");
+            assert!(marker_exists, "a failed cleanup keeps ownership proof");
             crate::db::set_database_path_override(None);
         });
     }
