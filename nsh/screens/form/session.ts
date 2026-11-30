@@ -18,7 +18,7 @@
 //   need attention" and the pill's red count take every message, shown or not (the old page's todo() and partErrors).
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
-import { hasNativePreview, Print } from "../print/native";
+import { hasNativePreview, Print, printFlush } from "../print/native";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -72,7 +72,7 @@ export const VALIDATE_DELAY = 300;
 export const AUTOSAVE_DELAY = 700;
 /** A sample's period is asked about this long after its last change (ms). */
 export const PERIOD_ASK_DELAY = 300;
-/** Live print-preview sync, sooner than the flush (ms). */
+/** Live print-preview sync's debounce: one sync this long after a burst's last edit (ms). */
 export const LIVE_PREVIEW_DELAY = 120;
 /** A removal's Undo is offered this long (the kit's toast with an action); autosave waits it out (ms). */
 export const UNDO_WINDOW = 5000;
@@ -551,6 +551,8 @@ export class FormSession {
   private reopening = false;
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  private previewDirty = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private readyWaiters: (() => void)[] = [];
@@ -1756,10 +1758,7 @@ export class FormSession {
       if (token !== this.token) return;
       this.flush();
     });
-    this.later(LIVE_PREVIEW_DELAY, () => {
-      if (token !== this.token) return;
-      this.livePreview();
-    });
+    // No preview arming here: the flush's applyFill arms the one sync, after the burst's last edit.
   }
 
   /** A choice (sel, chk, a radio pick, a cleared row): committed at once. */
@@ -1988,12 +1987,48 @@ export class FormSession {
     else delete this.st.dateErrors[id];
   }
 
+  /** Arm the one preview sync, LIVE_PREVIEW_DELAY out. Every edit resets it, so a burst of edits —
+   * keystrokes, picks, the flush's own apply — starts exactly one sync, after the burst's last edit. */
+  private schedulePreview() {
+    if (this.previewTimer) {
+      this.timers.delete(this.previewTimer);
+      clearTimeout(this.previewTimer);
+    }
+    const token = this.token;
+    this.previewTimer = this.later(LIVE_PREVIEW_DELAY, () => {
+      this.previewTimer = null;
+      if (token !== this.token) return;
+      this.livePreview();
+    });
+  }
+
+  /** Sync an open preview now, cancelling the debounced sync: flushNow and dispose call it because a
+   * timer-armed sync would never fire once the page is gone — and the filer prints from that window. */
+  private syncPreviewNow() {
+    if (this.previewTimer) {
+      this.timers.delete(this.previewTimer);
+      clearTimeout(this.previewTimer);
+      this.previewTimer = null;
+    }
+    if (!this.previewDirty) return;
+    this.livePreview();
+  }
+
+  /** Print or Save as PDF is happening in any window: what is still staged is applied and the preview
+   * synced now, so neither can print the old values however soon after typing it runs. */
+  syncForPrint() {
+    if (this.disposed) return;
+    this.flush();
+    this.syncPreviewNow();
+  }
+
   /** Push the draft and staged edits to an open print preview (best effort). */
   private livePreview() {
     const s = this.st;
     if (!s.previewOpen || !s.draft) return;
     try {
       bir.screen_form_preview_sync(s.target.formCode, s.draft, s.pending, this.unlockedFor(s.pending));
+      this.previewDirty = false;
     } catch (_) {
       /* best effort */
     }
@@ -2184,7 +2219,8 @@ export class FormSession {
     }
     this.syncShown(before, edits, rej);
     this.checkRangeOrders();
-    this.livePreview();
+    this.previewDirty = true;
+    this.schedulePreview();
     this.sayYearEndPutBack(edits);
     // A batch the host refused whole for shut/locked boxes changed nothing: give `dirty` back (R7).
     const heldDirty = s.dirtyBatch;
@@ -4453,6 +4489,10 @@ export class FormSession {
   print() {
     const s = this.st;
     if (!s.draft) return;
+    // Nothing prints the old values, however soon after typing the press lands: what is staged is applied
+    // and an open preview is synced before any document is made. flush() is a no-op with nothing pending.
+    this.flush();
+    this.syncPreviewNow();
     if (!hasSecondWindow && !hasNativePreview && !Print.previewsNatively()) return void this.toast(NO_PREVIEW, "printer");
     // B2: an amount box that still has the keys is left first, so the paper shows the amount the box holds, not an older one.
     if (this.settleFocused(() => this.print(), "print")) return;
@@ -5085,6 +5125,7 @@ export class FormSession {
     if (this.reopening) await this.idle();
     this.leaveFocusedNow(true);
     const failed = this.finish();
+    this.syncPreviewNow();
     this.publish();
     if (failed) this.toast(failed, "triangle-alert");
     this.leaveSaid = failed;
@@ -5097,6 +5138,7 @@ export class FormSession {
     this.retireRemovalUndo();
     this.leaveFocusedNow();
     const failed = this.finish();
+    this.syncPreviewNow();
     // The frame's flushNow just said the same on the way out: once is enough.
     if (failed && failed !== this.leaveSaid) this.toast(failed, "triangle-alert");
     live.delete(this);
@@ -5106,6 +5148,12 @@ export class FormSession {
     this.token++;
   }
 }
+
+// Print and Save as PDF in a preview window first flush and sync every live form session: they print the document
+// the Rust side holds, which is only as fresh as the last sync — a keystroke still inside the debounce would print old values.
+printFlush.run = () => {
+  for (const session of live) session.syncForPrint();
+};
 
 /** Where a validation message goes: by key, then item number, then a TIN item, then label words, else the first item. */
 export function bindError(e: ScreenFormError, items: { id: string; it: SchemaItem }[], idForKey: (k: string) => string | undefined, fallback = true): string | null {
