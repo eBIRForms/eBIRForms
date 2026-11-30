@@ -235,8 +235,8 @@ a Windows file is named.
 | 5 | `open-2551q` | New return > 2551Q | `open-2551q.wants`; Windows `open-2551q-windows.wants` (also the facts 2551Q validates) | `open-2551q-phone.wants` | `open-2551q-phone.wants` |
 | 6 | `money-boxes` | Amended Yes, Item 16 typed and read back; Item 15 typed, read back, formatted when left, unchanged when focused again; Amended No | `money-boxes-paced.json`, fallback `money-boxes.wants` | `money-boxes-phone.json` | Android `money-boxes-paced-phone.json`; iOS falls back to `money-boxes-phone.json` because the host does not list `system.keyboard_hide` |
 | 7 | `delete-row` | in its own fresh Q1 return, a schedule row added, filled and deleted | `delete-row-desktop.json` | `delete-row.json` | `delete-row.json` |
-| 8 | `queue` | a fresh Q2 return validated; Queue visible but not pressed | `queue-desktop.json`; Windows `queue-windows.wants` | `queue-linux.json` | `queue-phone.json`; on iOS it is `needs system.keyboard_hide` because the plug does not list that action there |
-| 9 | `queue-send` | a fresh Q3 return validated, then the explicit dry-run Queue/Continue rehearsal | `queue-send-desktop.json`; Windows `queue-send-windows.wants` | `queue-send-linux.json` | `queue-send-phone.json`; on iOS it is `needs system.keyboard_hide` because the plug does not list that action there |
+| 8 | `queue` | a fresh Q2 return validated; Queue visible but not pressed | `queue-desktop.json`; Windows `queue-windows.wants` | `queue-linux.json` | `queue-phone.json` |
+| 9 | `queue-send` | a fresh Q3 return validated, then the explicit dry-run Queue/Continue rehearsal | `queue-send-desktop.json`; Windows `queue-send-windows.wants` | `queue-send-linux.json` | `queue-send-phone.json` |
 | 10 | `birth-date` | the birth date, typed in the date box / the date sheet, read back, saved | `birth-date.wants` | `birth-date-phone.json` | `birth-date-phone.json` |
 | 11 | `sign-out` | Log out; the lock screen | `sign-out.wants` | `sign-out-phone.wants` | `sign-out-phone.wants` |
 
@@ -260,12 +260,11 @@ Why the recipes look as they do (each from a machine's run on the real app, `pro
   amount, deletes it and checks the row-2 line is gone (`$table-none` never shows).
 - Log out on a phone is `nb-menu-logout` in the header's account menu (`nsh/shell/Narrow.tsx`).
 - On Android every press inside a bottom sheet is refused (gap 1), so Android's sign-up leaves the ZIP and RDO empty
-  (valid) instead of failing the required recipe; iOS and every desktop keep the pickers. The phone-shaped JSON recipes
-  hide the software keyboard after `set_value`: the next low control is otherwise keyboard-occluded. Linux's window is
-  narrow enough to need the same layout, but its desktop host has no system keyboard actions, so the Linux queue recipes
-  are the phone recipes without the hide step.
-- The iPhone never runs queue or queue-send: their phone recipes hide the keyboard (`system.keyboard_hide`), which
-  the iOS host does not offer, so the suite marks them `needs_feature` for iOS and the run reports them as needs.
+  (valid) instead of failing the required recipe; iOS and every desktop keep the pickers. Linux's window is narrow
+  enough to need the phone layout, but its desktop host has no system keyboard actions, so the Linux queue recipes share
+  the phone layout without mobile system actions.
+- The phone queue recipes do not use `system.keyboard_hide` (the iOS host does not offer it): their scroll positions
+  keep the next control visible, and the first press outside a text box ends the text edit the way a person does.
 
 ## Results on the real apps (2026-11-27, gpui-agent-cli 0.4.1)
 
