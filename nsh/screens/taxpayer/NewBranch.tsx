@@ -4,7 +4,7 @@ import { signal, untracked, View } from "nsh";
 import type { BranchFieldName } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app, back, go, replace, store, toast } from "../../shell";
-import { DigitCells, Field, FieldCell, FieldGrid, FormActions, PageHeader, Switch, TextField } from "../../ui";
+import { DigitCells, Field, FieldCell, FieldGrid, FormActions, PageHeader, Switch, Text, TextField } from "../../ui";
 import { SearchPick } from "../form/controls";
 import { BRANCH_CODE_ERROR, BRANCH_FIELDS, factError, shownErrors } from "./logic";
 import { knownRdo } from "./page";
@@ -35,6 +35,14 @@ function problems(d: Draft): Record<string, string> {
 }
 
 export function NewBranchPage() {
+  if (app.session().kind === "taxpayer") {
+    return (
+      <View testID="new-branch-refused" class="gap-4">
+        <PageHeader title="New branch" />
+        <Text>A client cannot add a tax profile. Sign in as the owner or the help desk admin.</Text>
+      </View>
+    );
+  }
   const first = untracked(() => {
     app.closePanel();
     const t = app.taxpayer();
