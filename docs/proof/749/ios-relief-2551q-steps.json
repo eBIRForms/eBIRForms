@@ -12,13 +12,13 @@
    "ok": true
   }
  ],
- "elapsed_ms": 14913,
+ "elapsed_ms": 14000,
  "recipe": "relief-2551q-phone.json",
  "steps": [
   {
    "id": "open",
    "ok": true,
-   "elapsed_ms": 467,
+   "elapsed_ms": 469,
    "screenshot": {
     "path": "02-relief-2551q/slice-1-shots/001-open.png",
     "ok": true
@@ -28,18 +28,18 @@
    "id": "first-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 745
+   "elapsed_ms": 758
   },
   {
    "id": "first-sections-shown",
    "ok": true,
-   "elapsed_ms": 26
+   "elapsed_ms": 15
   },
   {
    "id": "first-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 664
+   "elapsed_ms": 661
   },
   {
    "id": "first-part1-settle",
@@ -49,68 +49,68 @@
   {
    "id": "initial-no-closed",
    "ok": true,
-   "elapsed_ms": 19
+   "elapsed_ms": 16
   },
   {
    "id": "yes",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 520
+   "elapsed_ms": 526
   },
   {
    "id": "choice-shown",
    "ok": true,
-   "elapsed_ms": 10
+   "elapsed_ms": 11
   },
   {
    "id": "scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 758
+   "elapsed_ms": 729
   },
   {
    "id": "first-open-list",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 721
+   "elapsed_ms": 703
   },
   {
    "id": "first-special-in-list",
    "ok": true,
-   "elapsed_ms": 12
+   "elapsed_ms": 11
   },
   {
    "id": "first-pick-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 942
+   "elapsed_ms": 946
   },
   {
    "id": "first-picked-special",
    "ok": true,
-   "elapsed_ms": 16
+   "elapsed_ms": 12
   },
   {
    "id": "no",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 584
+   "elapsed_ms": 593
   },
   {
    "id": "no-closed",
    "ok": true,
-   "elapsed_ms": 11
+   "elapsed_ms": 14
   },
   {
    "id": "yes-again",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 445
+   "elapsed_ms": 459
   },
   {
    "id": "choice-shown-again",
    "ok": true,
-   "elapsed_ms": 10
+   "elapsed_ms": 17
   },
   {
    "id": "blank-after-yes-again",
@@ -121,12 +121,12 @@
    "id": "open-list",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 738
+   "elapsed_ms": 707
   },
   {
    "id": "special-in-list",
    "ok": true,
-   "elapsed_ms": 150,
+   "elapsed_ms": 140,
    "screenshot": {
     "path": "02-relief-2551q/slice-1-shots/020-special-in-list.png",
     "ok": true
@@ -135,33 +135,33 @@
   {
    "id": "special-in-list-hold",
    "ok": true,
-   "elapsed_ms": 1
+   "elapsed_ms": 0
   },
   {
    "id": "special-label",
    "ok": true,
-   "elapsed_ms": 19
+   "elapsed_ms": 16
   },
   {
    "id": "treaty-in-list",
    "ok": true,
-   "elapsed_ms": 15
+   "elapsed_ms": 23
   },
   {
    "id": "treaty-label",
    "ok": true,
-   "elapsed_ms": 11
+   "elapsed_ms": 15
   },
   {
    "id": "pick-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 638
+   "elapsed_ms": 645
   },
   {
    "id": "picked-special",
    "ok": true,
-   "elapsed_ms": 154,
+   "elapsed_ms": 146,
    "screenshot": {
     "path": "02-relief-2551q/slice-1-shots/026-picked-special.png",
     "ok": true
@@ -175,18 +175,18 @@
   {
    "id": "saved-special",
    "ok": true,
-   "elapsed_ms": 305
+   "elapsed_ms": 322
   },
   {
    "id": "to-filings-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 446
+   "elapsed_ms": 441
   },
   {
    "id": "filings",
    "ok": true,
-   "elapsed_ms": 4
+   "elapsed_ms": 5
   },
   {
    "id": "reopen-special",
@@ -197,24 +197,24 @@
   {
    "id": "reopened-special",
    "ok": true,
-   "elapsed_ms": 8
+   "elapsed_ms": 7
   },
   {
    "id": "special-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 772
+   "elapsed_ms": 728
   },
   {
    "id": "special-sections-shown",
    "ok": true,
-   "elapsed_ms": 16
+   "elapsed_ms": 13
   },
   {
    "id": "special-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 657
+   "elapsed_ms": 668
   },
   {
    "id": "special-part1-settle",
@@ -225,12 +225,12 @@
    "id": "special-scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 731
+   "elapsed_ms": 747
   },
   {
    "id": "still-special",
    "ok": true,
-   "elapsed_ms": 158,
+   "elapsed_ms": 146,
    "screenshot": {
     "path": "02-relief-2551q/slice-2-shots/008-still-special.png",
     "ok": true
@@ -239,18 +239,18 @@
   {
    "id": "still-special-hold",
    "ok": true,
-   "elapsed_ms": 1
+   "elapsed_ms": 0
   },
   {
    "id": "print-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1728
+   "elapsed_ms": 1696
   },
   {
    "id": "print-special-native",
    "ok": true,
-   "elapsed_ms": 1928,
+   "elapsed_ms": 1111,
    "screenshot": {
     "path": "02-relief-2551q/slice-2-shots/011-print-special-native.png",
     "ok": true
@@ -259,7 +259,7 @@
   {
    "id": "print-special-native-hold",
    "ok": true,
-   "elapsed_ms": 2
+   "elapsed_ms": 1
   }
  ],
  "fingerprints": [

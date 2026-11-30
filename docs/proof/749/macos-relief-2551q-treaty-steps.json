@@ -2,7 +2,7 @@
  "v": 1,
  "fingerprint": "fnv1a64:76da2763a2d71cf8",
  "session_reused": true,
- "elapsed_ms": 13546,
+ "elapsed_ms": 13575,
  "screenshots": [
   {
    "path": "04-relief-2551q-treaty/slice-2-shots/020-picked-treaty.png",
@@ -22,117 +22,117 @@
   {
    "id": "filings",
    "ok": true,
-   "elapsed_ms": 185
+   "elapsed_ms": 188
   },
   {
    "id": "reopen-for-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 484
+   "elapsed_ms": 445
   },
   {
    "id": "reopened-for-treaty",
    "ok": true,
-   "elapsed_ms": 137
+   "elapsed_ms": 116
   },
   {
    "id": "change-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 382
+   "elapsed_ms": 396
   },
   {
    "id": "change-sections-shown",
    "ok": true,
-   "elapsed_ms": 153
+   "elapsed_ms": 141
   },
   {
    "id": "change-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 800
+   "elapsed_ms": 803
   },
   {
    "id": "change-part1-settle",
    "ok": true,
-   "elapsed_ms": 0
+   "elapsed_ms": 1
   },
   {
    "id": "change-scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 744
+   "elapsed_ms": 798
   },
   {
    "id": "open-list-before-no",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 774
+   "elapsed_ms": 823
   },
   {
    "id": "treaty-before-no-in-list",
    "ok": true,
-   "elapsed_ms": 172
+   "elapsed_ms": 143
   },
   {
    "id": "pick-treaty-before-no",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 422
+   "elapsed_ms": 413
   },
   {
    "id": "picked-treaty-before-no",
    "ok": true,
-   "elapsed_ms": 173
+   "elapsed_ms": 141
   },
   {
    "id": "no-before-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 420
+   "elapsed_ms": 413
   },
   {
    "id": "no-closed-before-treaty",
    "ok": true,
-   "elapsed_ms": 157
+   "elapsed_ms": 144
   },
   {
    "id": "yes-before-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 430
+   "elapsed_ms": 437
   },
   {
    "id": "choice-shown-before-treaty",
    "ok": true,
-   "elapsed_ms": 170
+   "elapsed_ms": 160
   },
   {
    "id": "blank-before-treaty",
    "ok": true,
-   "elapsed_ms": 163
+   "elapsed_ms": 141
   },
   {
    "id": "open-list-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 423
+   "elapsed_ms": 449
   },
   {
    "id": "treaty-in-list-again",
    "ok": true,
-   "elapsed_ms": 167
+   "elapsed_ms": 153
   },
   {
    "id": "pick-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 403
+   "elapsed_ms": 439
   },
   {
    "id": "picked-treaty",
    "ok": true,
-   "elapsed_ms": 250,
+   "elapsed_ms": 256,
    "screenshot": {
     "path": "04-relief-2551q-treaty/slice-2-shots/020-picked-treaty.png",
     "ok": true
@@ -146,62 +146,62 @@
   {
    "id": "saved-treaty",
    "ok": true,
-   "elapsed_ms": 554
+   "elapsed_ms": 534
   },
   {
    "id": "to-filings-after-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 501
+   "elapsed_ms": 438
   },
   {
    "id": "filings-after-treaty",
    "ok": true,
-   "elapsed_ms": 50
+   "elapsed_ms": 52
   },
   {
    "id": "reopen-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 498
+   "elapsed_ms": 471
   },
   {
    "id": "reopened-treaty",
    "ok": true,
-   "elapsed_ms": 141
+   "elapsed_ms": 111
   },
   {
    "id": "again-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 388
+   "elapsed_ms": 360
   },
   {
    "id": "again-sections-shown",
    "ok": true,
-   "elapsed_ms": 142
+   "elapsed_ms": 137
   },
   {
    "id": "again-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 725
+   "elapsed_ms": 909
   },
   {
    "id": "again-part1-settle",
    "ok": true,
-   "elapsed_ms": 0
+   "elapsed_ms": 1
   },
   {
    "id": "again-scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 750
+   "elapsed_ms": 760
   },
   {
    "id": "still-treaty",
    "ok": true,
-   "elapsed_ms": 276,
+   "elapsed_ms": 266,
    "screenshot": {
     "path": "04-relief-2551q-treaty/slice-2-shots/032-still-treaty.png",
     "ok": true
@@ -216,12 +216,12 @@
    "id": "print-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 2216
+   "elapsed_ms": 2284
   },
   {
    "id": "print-treaty-window",
    "ok": true,
-   "elapsed_ms": 273,
+   "elapsed_ms": 234,
    "screenshot": {
     "path": "04-relief-2551q-treaty/slice-2-shots/035-print-treaty-window.png",
     "ok": true
