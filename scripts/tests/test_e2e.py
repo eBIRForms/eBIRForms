@@ -418,6 +418,34 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(result["error_code"], "scrolled")
             self.assertTrue((recipe_out / "failure.png").exists())
             self.assertTrue((recipe_out / "failure-tree.json").exists())
+            self.assertEqual(result["screenshot"], str(recipe_out / "failure.png"))
+            self.assertEqual(result["tree"], str(recipe_out / "failure-tree.json"))
+
+    def test_an_unwritable_failure_tree_is_recorded_and_the_run_continues(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": []}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            log = E2E.RunLog(folder / "run.log", echo=False)
+            result = {}
+
+            def unwritable(self, *args, **kwargs):
+                raise OSError("disk full")
+
+            with mock.patch.object(Path, "write_text", unwritable):
+                E2E.capture_failure_evidence(result, folder, FakeDriver(), log)
+            self.assertTrue((folder / "failure.png").exists())
+            self.assertEqual(result["screenshot"], str(folder / "failure.png"))
+            self.assertNotIn("tree", result)
+            self.assertIn("disk full", result["evidence_error"])
 
     def test_may_scroll_names_steps_its_recipes_have(self):
         with tempfile.TemporaryDirectory() as folder:

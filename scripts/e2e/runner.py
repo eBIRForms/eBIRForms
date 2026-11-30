@@ -850,6 +850,8 @@ def capture_failure_evidence(result, folder, agent, log):
         result["tree"] = str(Path(folder) / "failure-tree.json")
     except SuiteError:
         pass
+    except OSError as err:
+        result["evidence_error"] = str(err)
 
 
 def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log, folder,
