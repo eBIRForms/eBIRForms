@@ -10,7 +10,7 @@
 // the main window. So do a lock, a log out, a sign-out (the session changes), a switch to another taxpayer, and whatever else takes the frame away (the Buwiz gate, the
 // sign-in screen): a preview shows a taxpayer's TIN and amounts, and Print and Save as PDF still work in it. The user closing the window
 // tells the Rust side, which forgets the preview.
-import { effect, untracked } from "nsh";
+import { effect, signal, untracked } from "nsh";
 import { displays, isAvailable, Window } from "nsh/desktop";
 import { errorText } from "../../lib/errors";
 import { frequencyOf, type Frequency, periodLabel } from "../../lib/periods";
@@ -23,6 +23,9 @@ import { previews } from "./store";
 import { formIdentity } from "./titles";
 
 export { UNAVAILABLE } from "./titles";
+
+/** True only while a phone's own print preview is up. iOS's sheet is UIKit's, outside the semantic tree; this signal backs the test-only marker in App.tsx. */
+export const nativePrintPreviewShown = signal(false);
 
 /** The period of the return on screen, as the sidebar says it ("Q1 2026"); null for a Form library sample or no form page. */
 function periodNow(): string | null {
@@ -42,6 +45,7 @@ function startSize(): { width: number; height: number } {
 const host = createPreviewHost({
   available: isAvailable,
   ...(hasNativePreview ? { androidPreview: (key: string, title: string, requestId: string) => Print.openNative(key, title, requestId) } : {}),
+  nativePreviewShown: (shown: boolean) => nativePrintPreviewShown.set(shown),
   windows: {
     get: (id) => Window.get(id),
     open: (id, title, key) =>
@@ -57,7 +61,11 @@ const host = createPreviewHost({
     onFirstOpen: () => void Window.get("main")?.on("close", () => host.closeAll()),
   },
   ...(Print.previewsNatively()
-    ? { nativePreview: (key: string, requestId: string) => Print.printRequest(key, requestId), dismissNative: () => Print.dismissNative() }
+    ? {
+        nativePreview: (key: string, requestId: string) => Print.printRequest(key, requestId),
+        dismissNative: () => Print.dismissNative(),
+        nativeShown: (requestId: string) => Print.nativeShown(requestId),
+      }
     : {}),
   print: {
     closed: (key, requestId) => requestId ? Print.closedRequest(key, requestId) : Print.closed(key),

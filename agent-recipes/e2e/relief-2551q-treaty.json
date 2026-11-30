@@ -69,11 +69,101 @@
    ]
   },
   {
+   "id": "special-before-treaty-proof",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
+   "value": "Special Rate",
+   "timeout_ms": 5000,
+   "needs": [
+    "change-scroll-choice"
+   ]
+  },
+  {
+   "id": "open-list-before-no",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
+   "needs": [
+    "special-before-treaty-proof"
+   ]
+  },
+  {
+   "id": "treaty-before-no-in-list",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-opt-2",
+   "timeout_ms": 5000,
+   "needs": [
+    "open-list-before-no"
+   ]
+  },
+  {
+   "id": "pick-treaty-before-no",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-opt-2",
+   "needs": [
+    "treaty-before-no-in-list"
+   ]
+  },
+  {
+   "id": "picked-treaty-before-no",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
+   "value": "International Tax Treaty",
+   "timeout_ms": 5000,
+   "needs": [
+    "pick-treaty-before-no"
+   ]
+  },
+  {
+   "id": "no-before-treaty",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:taxTreaty_2",
+   "needs": [
+    "picked-treaty-before-no"
+   ]
+  },
+  {
+   "id": "no-closed-before-treaty",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify",
+   "exists": false,
+   "timeout_ms": 5000,
+   "needs": [
+    "no-before-treaty"
+   ]
+  },
+  {
+   "id": "yes-before-treaty",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:taxTreaty_1",
+   "needs": [
+    "no-closed-before-treaty"
+   ]
+  },
+  {
+   "id": "choice-shown-before-treaty",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
+   "timeout_ms": 5000,
+   "needs": [
+    "yes-before-treaty"
+   ]
+  },
+  {
+   "id": "blank-before-treaty",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
+   "value": "Choose\u2026",
+   "timeout_ms": 5000,
+   "needs": [
+    "choice-shown-before-treaty"
+   ]
+  },
+  {
    "id": "open-list-treaty",
    "op": "click",
    "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
    "needs": [
-    "change-scroll-choice"
+    "blank-before-treaty"
    ]
   },
   {
@@ -125,7 +215,7 @@
   {
    "id": "to-filings-after-treaty",
    "op": "click",
-   "target": "tab-filings",
+   "target": "nav-filings",
    "needs": [
     "saved-treaty"
    ]

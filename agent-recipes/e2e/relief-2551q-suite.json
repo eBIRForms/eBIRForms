@@ -39,7 +39,8 @@
      "first-part1",
      "special-part1"
     ]
-   }
+   },
+   "phone": "relief-2551q-phone.json"
   },
   {
    "name": "nav-filings-after-special-print",
@@ -66,7 +67,8 @@
      "change-part1",
      "again-part1"
     ]
-   }
+   },
+   "phone": "relief-2551q-treaty-phone.json"
   }
  ]
 }
