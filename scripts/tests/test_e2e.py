@@ -322,6 +322,64 @@ class SafetyTests(unittest.TestCase):
         self.assertTrue(E2E.send_env_ok(env))
         self.assertEqual((env["GPUI_AGENT_TOKEN"], env["PATH"]), ("tok", "/bin"))
 
+    def test_the_launch_environment_names_every_guarded_key_for_dotenv(self):
+        env = E2E.launch_env({"BIR_DOTENV_SKIP": "SENTINEL_CALLER_KEY",
+                              "BIR_SFTP_HOST": "sftp.invalid", "BIR_SFTP_LIVE": "1"}, "tok", "127.0.0.1:1")
+        skipped = E2E.dotenv_skip_keys(env[E2E.DOTENV_SKIP])
+        self.assertIn("SENTINEL_CALLER_KEY", skipped)
+        for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PASSWORD", "BIR_RELAY_URL",
+                     "BUWIZ_RELAY_SEND", "BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL", "BIR_DATABASE_PATH",
+                     "EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN"):
+            self.assertIn(name, skipped)
+        self.assertNotIn("BIR_SFTP_HOST", env)
+        self.assertNotIn("BIR_SFTP_LIVE", env)
+
+    def test_a_launcher_can_remove_a_pinned_key_without_letting_dotenv_restore_it(self):
+        env = E2E.launch_env({}, "tok", "127.0.0.1:1")
+        E2E.remove_launch_key(env, "BIR_AUTH_BYPASS")
+        self.assertNotIn("BIR_AUTH_BYPASS", env)
+        self.assertIn("BIR_AUTH_BYPASS", E2E.dotenv_skip_keys(env[E2E.DOTENV_SKIP]))
+        self.assertIn("BIR_AUTH_BYPASS", E2E.dotenv_skip_keys(env[E2E.LAUNCH_REMOVE]))
+        with self.assertRaises(ValueError):
+            E2E.remove_launch_key(env, "BIR_SFTP_DRY_RUN")
+
+    def test_the_unix_agent_recipe_exports_the_dotenv_guard_after_its_env_changes(self):
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        recipe = body[body.index("nsh-run-agent target db="):body.index("# Windows: the same in PowerShell")]
+        self.assertIn("source scripts/dotenv-skip-guard.sh", recipe)
+        self.assertIn("BIR_LAUNCH_REMOVE", recipe)
+        self.assertLess(recipe.index("unset BIR_SFTP_LIVE"), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("exec nsh run"))
+        self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
+        self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
+        for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
+                     "BIR_DATABASE_PATH"):
+            self.assertIn(name, recipe)
+
+    def test_the_windows_nsh_test_recipe_exports_the_dotenv_guard(self):
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        recipe = body[body.index("[windows]\nnsh-test"):body.index("[macos]\nnsh-test") \
+            if "[macos]\nnsh-test" in body else len(body)]
+        assignment = "$env:BIR_DOTENV_SKIP = "
+        self.assertIn(assignment, recipe)
+        self.assertLess(recipe.index("Remove-Item Env:BIR_SFTP_LIVE"), recipe.index(assignment))
+        self.assertLess(recipe.index(assignment), recipe.index("cargo test"))
+        for name in ("BIR_SFTP_LIVE", "BIR_DATABASE_PATH", "BUWIZ_NO_KEYCHAIN", "EBIR_TEST_ENV",
+                     "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN", "BUWIZ_SERVER_URL"):
+            self.assertIn(f"'{name}'", recipe)
+
+    def test_the_windows_agent_recipe_exports_the_dotenv_guard_after_its_env_changes(self):
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        recipe = body[body.index("[windows]\nnsh-run-agent target"):body.index("# Starts the app with nsh-run-agent")]
+        self.assertIn("BIR_DOTENV_SKIP", recipe)
+        self.assertIn("BIR_LAUNCH_REMOVE", recipe)
+        self.assertLess(recipe.index("foreach ($name in 'BIR_SFTP_LIVE'"), recipe.index("BIR_DOTENV_SKIP"))
+        self.assertLess(recipe.index("BIR_DOTENV_SKIP"), recipe.index("nsh run --target"))
+        self.assertIn("if ($env:BIR_AUTH_BYPASS)", recipe)
+        for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
+                     "BIR_DATABASE_PATH"):
+            self.assertIn(name, recipe)
+
 
 class FileTests(unittest.TestCase):
     def test_files_other_programs_wrote_are_masked_and_the_scratch_database_removed(self):
@@ -361,6 +419,18 @@ class FileTests(unittest.TestCase):
                 self.assertEqual(any("scratch database removed" in line for line in log.lines), removed, system)
                 self.assertEqual(any("not removed" in line for line in log.lines), not removed, system)
 
+    def test_env_guard_problems_name_missing_or_restored_keys_without_values(self):
+        info = {"ok": True, "result": {"env_guard": {
+            "skip": ["BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST"],
+            "present": ["BIR_SFTP_HOST"],
+        }}}
+        self.assertEqual(E2E.env_guard_problems(info, ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE")), [])
+        problems = E2E.env_guard_problems(info, ("BIR_AUTH_BYPASS", "BIR_SFTP_HOST", "BIR_SFTP_PASSWORD"))
+        self.assertIn("BIR_SFTP_HOST is present in the launched process", problems)
+        self.assertIn("BIR_SFTP_PASSWORD is not in the app's dotenv skip list", problems)
+        self.assertEqual(E2E.env_guard_problems({"result": {}}, ("BIR_AUTH_BYPASS",)),
+                         ["app.env_guard has no env_guard report"])
+
     def test_app_database_reads_app_info(self):
         class Data:
             def json(self, *args, timeout=0):
@@ -373,6 +443,26 @@ class FileTests(unittest.TestCase):
         log = E2E.RunLog(None, echo=False)
         self.assertEqual(E2E.app_database(Data(), log), "test")
         self.assertIsNone(E2E.app_database(Silent(), log))
+
+    def test_a_refused_hello_is_not_ready_but_an_admitted_env_guard_probe_is(self):
+        class LockedData:
+            def hello(self):
+                return {"ok": False, "error": "The app is locked."}
+
+            def json(self, *args, timeout=0):
+                if args[:2] == ("invoke", "app.env_guard"):
+                    return 0, {"ok": True, "result": {"env_guard": {
+                        "skip": ["BIR_AUTH_BYPASS"], "present": ["BIR_AUTH_BYPASS"]}}}, ""
+                return 1, {"ok": False, "error": "The app is locked."}, "The app is locked."
+
+        log = E2E.RunLog(None, echo=False)
+        with mock.patch.object(E2E.time, "sleep"):
+            self.assertIsNone(E2E.wait_for(LockedData(), None, 0.01, log, "data plane"))
+            ready = E2E.wait_for(LockedData(), None, 1, log, "data plane",
+                                 probe=lambda agent: E2E.env_guard_probe(agent)[0])
+        self.assertIsInstance(ready, dict)
+        problems = E2E.env_guard_problems(ready, ("BIR_AUTH_BYPASS",))
+        self.assertIn("BIR_AUTH_BYPASS is present in the launched process", problems)
 
 
 class SuiteTests(unittest.TestCase):

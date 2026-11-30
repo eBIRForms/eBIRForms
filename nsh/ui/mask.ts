@@ -22,6 +22,8 @@ export interface Masked {
   caret: number;
   /** The edit was refused: text and caret are as they were before it. */
   rejected?: boolean;
+  /** The mask shortened an otherwise acceptable edit at its length limit. */
+  overLimit?: boolean;
 }
 
 /** A selection in a text (UTF-16 units), as NSH's onSelectionChange reports it; a caret has start equal to end. */
@@ -51,6 +53,8 @@ export interface Mask {
    * applyMask (a stored value on its way to the screen) is never refused.
    */
   insert?: (inserted: string, typed: boolean) => string | null;
+  /** Whether these significant characters exceed the mask's length limit, when it has one. */
+  overLimit?: (sig: string) => boolean;
 }
 
 const isDigit = (ch: string) => ch >= "0" && ch <= "9";
@@ -222,7 +226,8 @@ export function reconcile(
   const out = mask.format(sig);
   let kept = 0;
   for (let i = 0; i < count && i < out.keep.length; i++) if (out.keep[i]) kept++;
-  return { text: out.text, caret: caretAfter(out.text, kept, mask) };
+  const overLimit = mask.overLimit?.(sig) === true;
+  return { text: out.text, caret: caretAfter(out.text, kept, mask), ...(overLimit ? { overLimit: true } : {}) };
 }
 
 /** A whole text through a mask, as a paste into an empty field: the caret at the end. Never refused (see Mask.insert). */
@@ -644,6 +649,7 @@ export function intMask(max?: number): Mask {
     // the fraction into the integer ("1,234.50" becoming 123450) without a word.
     significant: (ch) => isDigit(ch) || ch === ".",
     insert: noMinus,
+    overLimit: max === undefined ? undefined : (sig) => [...sig].length > max,
     format(sig) {
       const keep = [...sig].map((_, i) => max === undefined || i < max);
       return { keep, text: [...sig].filter((_, i) => keep[i]).join("") };

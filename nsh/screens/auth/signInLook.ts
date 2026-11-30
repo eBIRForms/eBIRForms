@@ -123,7 +123,7 @@ export const SAID_SLOT = "min-h-5 w-full";
  * How much of the software keyboard the open page must still keep itself clear of: the keyboard's height over the surface
  * (`keyboardFrame().height`, the bottom safe area under it included), less what the platform already took off the page. One
  * rule, from what the page measures against what the window gives (`guess`, underBackRowGuess, from the page's own top):
- * - iOS (pin 8c78cfd6): the surface keeps its full height under the keyboard (surface.rs `keyboard_changed` only reports it);
+ * - iOS (pin c47f05ef): the surface keeps its full height under the keyboard (surface.rs `keyboard_changed` only reports it);
  *   the kit gives the focused field's scroll view a bottom content inset instead (mount.rs `avoid_keyboard`). The page
  *   measures its full height: all of the keyboard comes off.
  * - Android at the pin: the window lays the app's content out above the keyboard while `windowSize()` and the keyboard's height

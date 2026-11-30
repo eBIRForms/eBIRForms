@@ -47,9 +47,7 @@ use bir_print::html_output::{
     PdfExpectation, merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels,
 };
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
-use nsh_core::prelude::{
-    Callback, JsObject, PropEnum, Stop, blocking, module, pick_save_path, try_os,
-};
+use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
 
 /// The sentence of a device that cannot open a second window.
 pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
@@ -1646,7 +1644,8 @@ mod linux_print {
 /// thread and never the engine's.
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows_print {
-    use std::ffi::c_void;
+    use std::ffi::{OsString, c_void};
+    use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
     use std::sync::{Mutex, mpsc};
 
@@ -1671,17 +1670,26 @@ mod windows_print {
         DEVMODEW, DMCOLLATE_TRUE, DMCOLOR_MONOCHROME, DMDUP_HORIZONTAL, DMDUP_SIMPLEX,
         DMDUP_VERTICAL,
     };
-    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoTaskMemFree, CoUninitialize,
+    };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::Controls::Dialogs::{
         DEVNAMES, PD_NOCURRENTPAGE, PD_NOSELECTION, PD_PAGENUMS, PD_RESULT_PRINT,
         PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGEXW, PRINTPAGERANGE, PrintDlgExW,
         START_PAGE_GENERAL,
     };
+    use windows::Win32::UI::Shell::{
+        Common::COMDLG_FILTERSPEC, FOS_FORCEFILESYSTEM, FileSaveDialog, IFileSaveDialog,
+        IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, GetForegroundWindow, RegisterClassW,
-        WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, GW_OWNER, GetClassNameW,
+        GetForegroundWindow, GetWindow, GetWindowThreadProcessId, InternalGetWindowText,
+        IsWindowVisible, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW,
     };
     use windows::core::{HRESULT, HSTRING, Interface, PCWSTR, w};
 
@@ -1733,6 +1741,235 @@ mod windows_print {
 
     pub(super) fn warn_unremoved_job_folder(folder: &Path, error: &std::io::Error) {
         tracing::warn!(path = %folder.display(), %error, "print job folder could not be removed; launch sweep will retry it");
+    }
+
+    /// One top-level window as the preview-owner search sees it.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub(super) struct WindowRecord {
+        hwnd: isize,
+        pid: u32,
+        class: String,
+        visible: bool,
+        owned: bool,
+        title: String,
+    }
+
+    #[cfg(test)]
+    impl WindowRecord {
+        pub(super) fn for_test(
+            hwnd: isize,
+            pid: u32,
+            class: &str,
+            visible: bool,
+            owned: bool,
+            title: &str,
+        ) -> Self {
+            Self {
+                hwnd,
+                pid,
+                class: class.to_owned(),
+                visible,
+                owned,
+                title: title.to_owned(),
+            }
+        }
+    }
+
+    /// The owner a preview dialog gets: the front window when it is this form's preview, otherwise the one matching
+    /// preview of this process. The main window is never a candidate; nor is another app's foreground window.
+    pub(super) fn pick_preview_owner(
+        foreground: Option<&WindowRecord>,
+        all: &[WindowRecord],
+        our_pid: u32,
+        key: &str,
+        main_title: &str,
+    ) -> Option<isize> {
+        let key = key.to_ascii_lowercase();
+        let candidate = |window: &WindowRecord| {
+            window.pid == our_pid
+                && window.class == "NshWindow"
+                && window.visible
+                && !window.owned
+                && window.title != main_title
+                && window.title.to_ascii_lowercase().contains(&key)
+        };
+        if let Some(front) = foreground.filter(|front| candidate(front)) {
+            return Some(front.hwnd);
+        }
+        let mut candidates = all.iter().filter(|window| candidate(window));
+        match (candidates.next(), candidates.next()) {
+            (Some(only), None) => Some(only.hwnd),
+            _ => None,
+        }
+    }
+
+    fn window_record(hwnd: HWND, our_pid: u32) -> WindowRecord {
+        let mut pid = 0u32;
+        let mut class = [0u16; 64];
+        // SAFETY: plain queries on a window handle; GetClassNameW writes at most `class.len()` units.
+        let (length, visible, owner) = unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            (
+                GetClassNameW(hwnd, &mut class),
+                IsWindowVisible(hwnd).as_bool(),
+                GetWindow(hwnd, GW_OWNER),
+            )
+        };
+        let class = String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]);
+        let title = if pid == our_pid && class == "NshWindow" {
+            let mut text = [0u16; 256];
+            // SAFETY: it writes at most `text.len()` units into the buffer.
+            let length = unsafe { InternalGetWindowText(hwnd, &mut text) };
+            String::from_utf16_lossy(&text[..usize::try_from(length).unwrap_or(0)])
+        } else {
+            String::new()
+        };
+        WindowRecord {
+            hwnd: hwnd.0 as isize,
+            pid,
+            class,
+            visible,
+            owned: owner.is_ok_and(|owner| !owner.is_invalid()),
+            title,
+        }
+    }
+
+    unsafe extern "system" fn collect_window(hwnd: HWND, all: LPARAM) -> windows::core::BOOL {
+        // SAFETY: `all` is the `&mut (pid, Vec)` passed by `preview_owner` for the duration of EnumWindows.
+        let (our_pid, all) = unsafe { &mut *(all.0 as *mut (u32, Vec<WindowRecord>)) };
+        all.push(window_record(hwnd, *our_pid));
+        windows::core::BOOL(1)
+    }
+
+    /// The preview window of `key`, found by class/title rather than whichever surface happened to ask for the panel.
+    pub(super) fn preview_owner(key: &str) -> isize {
+        // SAFETY: plain queries.
+        let our_pid = unsafe { GetCurrentProcessId() };
+        let foreground = unsafe { GetForegroundWindow() };
+        let foreground = (!foreground.is_invalid()).then(|| window_record(foreground, our_pid));
+        let mut all = (our_pid, Vec::<WindowRecord>::new());
+        // SAFETY: the callback only reads each window and pushes into `all`, which outlives the call.
+        let _ = unsafe {
+            EnumWindows(
+                Some(collect_window),
+                LPARAM(&mut all as *mut (u32, Vec<WindowRecord>) as isize),
+            )
+        };
+        let owner = pick_preview_owner(
+            foreground.as_ref(),
+            &all.1,
+            our_pid,
+            key,
+            crate::os_login::APP_WINDOW_TITLE,
+        );
+        if owner.is_none() {
+            tracing::warn!(%key, "print preview save panel: no unique preview owner; opening unowned");
+        }
+        owner.unwrap_or(0)
+    }
+
+    /// The shell item of a folder path, for the dialog's first folder.
+    fn shell_item(path: &Path) -> windows::core::Result<IShellItem> {
+        // SAFETY: a valid wide string whose lifetime covers the call.
+        unsafe { SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None) }
+    }
+
+    /// The display path of `item`.
+    fn item_path(item: &IShellItem) -> windows::core::Result<Option<PathBuf>> {
+        // SAFETY: the shell-owned name is copied, then freed.
+        unsafe {
+            let name = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = Some(PathBuf::from(OsString::from_wide(name.as_wide())));
+            CoTaskMemFree(Some(name.0 as *const _));
+            Ok(path)
+        }
+    }
+
+    /// Save-as dialog `dialog`, owned by the preview window handle `foreground` when there is one. It is the print
+    /// preview's own panel rather than the main window surface's, so Windows does not lift the main window over the
+    /// preview when it opens or closes.
+    pub(super) fn save_path_owned(
+        request: super::SaveDialog,
+        foreground: isize,
+    ) -> Result<Option<PathBuf>, String> {
+        let work = move || {
+            // SAFETY: this thread becomes a single-threaded COM apartment, balanced before it ends.
+            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok() }
+                .map_err(|error| format!("The save panel could not open: {error}"))?;
+            let answer = (|| {
+                let owned = foreground;
+                let owner = (owned != 0).then_some(HWND(owned as *mut c_void));
+                unsafe {
+                    let dialog: IFileSaveDialog =
+                        CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+                    dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM)?;
+                    if let Some(name) = &request.file_name {
+                        dialog.SetFileName(&HSTRING::from(name.as_str()))?;
+                    }
+                    if let Some(title) = &request.title {
+                        dialog.SetTitle(&HSTRING::from(title.as_str()))?;
+                    }
+                    if let Some(label) = &request.button_label {
+                        dialog.SetOkButtonLabel(&HSTRING::from(label.as_str()))?;
+                    }
+                    if let Some(folder) =
+                        request.directory.as_ref().and_then(|d| shell_item(d).ok())
+                    {
+                        dialog.SetFolder(&folder)?;
+                    }
+                    if !request.filters.is_empty() {
+                        let strings: Vec<(HSTRING, HSTRING)> = request
+                            .filters
+                            .iter()
+                            .map(|filter| {
+                                let pattern = filter
+                                    .extensions
+                                    .iter()
+                                    .map(|extension| format!("*.{extension}"))
+                                    .collect::<Vec<_>>()
+                                    .join(";");
+                                (
+                                    HSTRING::from(format!("{} ({pattern})", filter.name)),
+                                    HSTRING::from(pattern),
+                                )
+                            })
+                            .collect();
+                        let specs: Vec<COMDLG_FILTERSPEC> = strings
+                            .iter()
+                            .map(|(name, pattern)| COMDLG_FILTERSPEC {
+                                pszName: PCWSTR(name.as_ptr()),
+                                pszSpec: PCWSTR(pattern.as_ptr()),
+                            })
+                            .collect();
+                        dialog.SetFileTypes(&specs)?;
+                        if let Some(extension) = request.filters[0].extensions.first() {
+                            dialog.SetDefaultExtension(&HSTRING::from(extension.as_str()))?;
+                        }
+                    }
+                    match dialog.Show(owner) {
+                        Ok(()) => item_path(&dialog.GetResult()?),
+                        Err(error)
+                            if error.code()
+                                == HRESULT::from_win32(
+                                    windows::Win32::Foundation::ERROR_CANCELLED.0,
+                                ) =>
+                        {
+                            Ok(None)
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
+            })();
+            // SAFETY: balances the successful CoInitializeEx above on this thread.
+            unsafe { CoUninitialize() };
+            answer.map_err(|error| format!("The save panel could not open: {error}"))
+        };
+        std::thread::Builder::new()
+            .name("print-save-dialog".into())
+            .spawn(work)
+            .map_err(|error| format!("The save panel could not open: {error}"))?
+            .join()
+            .unwrap_or_else(|_| Err("The save panel ended without an answer.".to_owned()))
     }
 
     /// The PDF of `html`: WebView2's `PrintToPdf` of the document, A4 with no margins, one page per sheet, checked
@@ -2895,7 +3132,16 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             if let Some(folder) = documents() {
                 dialog = dialog.directory(folder);
             }
-            match pick_save_path(dialog).await {
+            #[cfg(all(windows, target_env = "msvc"))]
+            let picked = {
+                let owner = windows_print::preview_owner(&key);
+                blocking(move || windows_print::save_path_owned(dialog, owner))
+                    .await
+                    .map_err(|error| error.to_string())?
+            };
+            #[cfg(not(all(windows, target_env = "msvc")))]
+            let picked = nsh_core::prelude::pick_save_path(dialog).await;
+            match picked {
                 Ok(Some(path)) => with_pdf_extension(path),
                 Ok(None) => return Ok(None),
                 Err(error) => return Err(format!("The save panel could not open: {error}")),
@@ -3259,7 +3505,9 @@ mod tests {
                 &format!(r"C:\Users\{owner}\AppData\Local\Temp\ebirforms-print-1\2551Q\sheet.html"),
                 true
             ),
-            format!("file:///C:/Users/{owner}/AppData/Local/Temp/ebirforms-print-1/2551Q/sheet.html")
+            format!(
+                "file:///C:/Users/{owner}/AppData/Local/Temp/ebirforms-print-1/2551Q/sheet.html"
+            )
         );
         assert_eq!(
             file_url(&format!(r"C:\Users\{short_owner}\a b\é.html"), true),
@@ -4009,6 +4257,39 @@ mod tests {
         );
         remove_all();
         assert!(!second_path.exists());
+    }
+
+    /// Windows pins the preview as its save panel's owner: another app's foreground window and the main window are
+    /// rejected, and the one visible unowned preview whose title names the form owns the panel.
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn the_save_panel_owner_is_the_preview_window() {
+        use windows_print::WindowRecord;
+        let main = crate::os_login::APP_WINDOW_TITLE;
+        let preview =
+            || WindowRecord::for_test(44, 7, "NshWindow", true, false, "BIR Form 2551Q · Q4 2026");
+        let chrome = WindowRecord::for_test(10, 8, "Chrome_WidgetWin_1", true, false, "");
+        let app_main = WindowRecord::for_test(11, 7, "NshWindow", true, false, main);
+        assert_eq!(
+            windows_print::pick_preview_owner(
+                Some(&chrome),
+                &[app_main.clone(), preview()],
+                7,
+                "2551Q",
+                main
+            ),
+            Some(44)
+        );
+        assert_eq!(
+            windows_print::pick_preview_owner(Some(&preview()), &[], 7, "2551Q", main),
+            Some(44),
+            "the foreground preview wins"
+        );
+        assert_eq!(
+            windows_print::pick_preview_owner(Some(&chrome), &[app_main], 7, "2551Q", main),
+            None,
+            "the main window is never the owner"
+        );
     }
 
     #[test]
