@@ -520,7 +520,7 @@ mod tests {
     /// store error proves the path exists and stays only in the log.
     #[test]
     fn offer_errors_never_carry_os_paths() {
-        let path = std::path::PathBuf::from("/Users/os-user/private/device.db");
+        let path = std::path::PathBuf::from("<home>/private/device.db");
         let raw = path.to_string_lossy().to_string();
         let errors = [
             bir_core::rooms::DeviceStoreError::Unreadable {

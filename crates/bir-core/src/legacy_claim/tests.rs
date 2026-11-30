@@ -2208,7 +2208,7 @@ fn a_transient_finish_after_the_move_does_not_fill_the_started_set() {
 /// path to hide where one exists.
 #[test]
 fn transient_details_never_carry_os_paths() {
-    let path = std::path::PathBuf::from("/Users/os-user/private/device.db");
+    let path = std::path::PathBuf::from("<home>/private/device.db");
     let raw = path.to_string_lossy().to_string();
     for error in [
         crate::rooms::DeviceStoreError::Lost(path.clone()),

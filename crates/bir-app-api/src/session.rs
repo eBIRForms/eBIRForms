@@ -3417,7 +3417,7 @@ mod tests {
     /// path in the log, never on screen.
     #[test]
     fn migration_record_read_details_never_carry_os_paths() {
-        let path = std::path::PathBuf::from("/Users/os-user/private/device.db");
+        let path = std::path::PathBuf::from("<home>/private/device.db");
         let raw = path.to_string_lossy().to_string();
         let error = bir_core::rooms::DeviceStoreError::Unreadable {
             path,
