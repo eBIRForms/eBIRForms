@@ -2649,7 +2649,7 @@ pub(crate) fn job_log_tail() -> HostResult {
 }
 
 /// The frozen print-sheet slug each form's painted `PRINT_SLUG` names.
-pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
+pub fn print_slug_for(form_code: &str) -> Option<&'static str> {
     Some(match form_code {
         "0605" => "0605-1999",
         "0619E" => "0619e-2018",

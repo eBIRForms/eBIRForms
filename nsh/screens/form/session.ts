@@ -19,7 +19,7 @@
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
 import { hasNativePreview, Print } from "../print/native";
-import { registerFormFocusHandler } from "../print/focusBridge";
+import { registerFormBridge, type PreviewTarget } from "../print/focusBridge";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -46,7 +46,7 @@ import { DATE_ERROR, formatIso, formatLongDate, formatMDY, isTwoDigitDate, oneDa
 import { dateRange } from "./dateRules";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { choiceLabel, dateParts, dateRanges, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -585,7 +585,11 @@ export class FormSession {
   /** A schedule cell whose note Queue is bringing into view: its row's drawer opens when the schedule is drawn (rows.tsx). */
   private sDrawerAsk = signal<string | null>(null);
   readonly drawerAsk: Accessor<string | null> = () => this.sDrawerAsk();
-  private sReveal = signal<{ row: string | null; part: number; seq: number } | null>(null);
+  private sReveal = signal<{ row: string | null; part: number; seq: number; focusKey?: string; scheduleRow?: number; fromPreview?: boolean } | null>(null);
+  /** The preview-click highlight: a row's pulse sequence (0 none), so a second click restarts the fade. */
+  private highlightSeq = 0;
+  private sRowHighlight = new SignalMap<number>(0);
+  private sScheduleHighlight = signal<{ rowId: string; row: number; seq: number } | null>(null);
   private sAttention = signal(0);
   private revealSeq = 0;
   private boxes = new Map<string, BoxState>();
@@ -819,7 +823,15 @@ export class FormSession {
   readonly allPartsOpen: Accessor<boolean> = () => this.sAllOpen();
   /** A step's row to reveal (scroll to, then focus); seq changes on every step. */
   /** What the page brings into view: a step's row (then its keyboard focus), or a part the navigator or a part step went to. */
-  readonly reveal: Accessor<{ row: string | null; part: number; seq: number } | null> = () => this.sReveal();
+  readonly reveal: Accessor<{ row: string | null; part: number; seq: number; focusKey?: string; scheduleRow?: number; fromPreview?: boolean } | null> = () => this.sReveal();
+  /** A row's preview-click highlight pulse sequence: the row fades its border in over 5 seconds when it changes. */
+  rowHighlight(rowId: string): Accessor<number> {
+    return () => this.sRowHighlight.get(rowId)();
+  }
+  /** The schedule row a preview click lit up, or null. */
+  scheduleHighlight(): { rowId: string; row: number; seq: number } | null {
+    return this.sScheduleHighlight();
+  }
   private sFocusedRow = signal<{ row: string; seq: number } | null>(null);
   /** The row whose box last took the keyboard (the page keeps it clear of the floating pill). */
   readonly focusedRow: Accessor<{ row: string; seq: number } | null> = () => this.sFocusedRow();
@@ -1099,7 +1111,11 @@ export class FormSession {
     this.reopening = false;
     this.st.loading = false;
     this.takeOpened(r);
-    registerFormFocusHandler((id) => this.focusByCellOrKey(id));
+    registerFormBridge({
+      formCode: this.st.target.formCode,
+      resolveCell: (cellId, writerKey) => this.resolvePreviewCell(cellId, writerKey),
+      focusTarget: (target) => this.focusPreviewTarget(target),
+    });
     // A stored return was checked before: the messages the host returns at its opening show at once (as the old page
     // shows them). A message that comes later shows once its row is left, or after Check.
     if (!keep && this.st.saved) for (const id of Object.keys(this.st.messages)) this.st.touched.add(id);
@@ -3545,47 +3561,6 @@ export class FormSession {
     return false;
   }
 
-  focusByCellOrKey(rawId: string): boolean {
-    const id = rawId.replace(/-s\d+$/, "").replace(/-i$/, "");
-    if (this.focusers.has(rawId)) return this.focusField(rawId);
-    if (this.focusers.has(id)) return this.focusField(id);
-
-    const cellMap: Record<string, string> = {
-      p1c42: "frm2551Qv2018:txtTaxReliefSpecify",
-      p1c48: "frm2551Qv2018:txt17Specify",
-      p1c187: "frm2551Qv2018:txt17Specify",
-      p1c52: "frm2551Qv2018:txt15",
-      p1c58: "frm2551Qv2018:txt16",
-      p1c60: "frm2551Qv2018:txt17",
-      p1c67: "frm2551Qv2018:txt18",
-      p1c71: "frm2551Qv2018:txt19",
-      p1c76: "frm2551Qv2018:txt20",
-      p1c80: "frm2551Qv2018:txt21",
-      p1c84: "frm2551Qv2018:txt22",
-      p1c89: "frm2551Qv2018:txt24",
-      p2c14: "drpATC1",
-      p2c15: "txtATCAmt1",
-      p2c25: "drpATC2",
-      p2c26: "txtATCAmt2",
-      p2c36: "drpATC3",
-      p2c37: "txtATCAmt3",
-      p2c47: "drpATC4",
-      p2c48: "txtATCAmt4",
-      p2c58: "drpATC5",
-      p2c59: "txtATCAmt5",
-      p2c69: "drpATC6",
-      p2c70: "txtATCAmt6",
-    };
-    if (cellMap[id]) return this.focusField(cellMap[id]);
-
-    const amtMatch = /^p2c_amt(?:_c)?(\d+)$/.exec(id);
-    if (amtMatch) return this.focusField(`txtATCAmt${amtMatch[1]}`);
-    const atcMatch = /^p2c_atc(\d+)$/.exec(id);
-    if (atcMatch) return this.focusField(`drpATC${atcMatch[1]}`);
-
-    return false;
-  }
-
   /** Expand all, or Collapse all when every part is open. */
   toggleAllParts() {
     const s = this.st;
@@ -3601,14 +3576,143 @@ export class FormSession {
     this.revealTarget(pi, row);
   }
 
-  private revealTarget(pi: number, row: string | null) {
+  private revealTarget(pi: number, row: string | null, focusKey?: string, scheduleRow?: number, fromPreview?: boolean) {
     const s = this.st;
     s.openParts.add(pi);
     if (row && this.tuckedItems(pi).includes(Number(row.split(":")[1]))) s.profileOpen.add(pi);
     s.current = pi;
     s.stepAt = row;
     this.publish();
-    this.sReveal.set({ row, part: pi, seq: ++this.revealSeq });
+    this.sReveal.set({ row, part: pi, seq: ++this.revealSeq, focusKey, scheduleRow, fromPreview });
+  }
+
+  /** Focus the exact control `k` names, without opening parts or scrolling (the reveal already did). */
+  focusFieldOnly(k: string): boolean {
+    const focus = this.focusers.get(k);
+    if (!focus) return false;
+    focus();
+    return true;
+  }
+
+  /** What a print-preview cell maps to on this page, or null when it has no counterpart here:
+   *  fields with no form-page box never show a bounding box on the preview. */
+  resolvePreviewCell(cellId: string, writerKey: string): PreviewTarget | null {
+    if (!this.schema || this.disposed) return null;
+    let formKey = writerKey;
+    // Print-side keys map back to the form schema's key (derived print lines,
+    // page-2 copies and the schedule rows' generated keys).
+    const schedAtc = /^derived:sched1_atc(\d+)$/.exec(formKey);
+    const schedRate = /^derived:sched1_rate(\d+)$/.exec(formKey);
+    if (formKey === "derived:tin_digits") {
+      formKey = this.firstTinKey() ?? formKey;
+    } else if (formKey === "derived:address_line1" || formKey === "derived:line:address_line2") {
+      formKey = [...this.keyIndex.keys()].find((k) => k.endsWith("registeredAddress")) ?? formKey;
+    } else if (formKey === "derived:line:tax_relief_specify") {
+      formKey = [...this.keyIndex.keys()].find((k) => k.includes("TaxReliefSpecify")) ?? formKey;
+    } else if (schedAtc) {
+      formKey = `drpATC${schedAtc[1]}`;
+    } else if (schedRate) {
+      formKey = `txtATCRate${schedRate[1]}`;
+    } else if (/:txtPg2TaxpayerName$/.test(formKey)) {
+      formKey = [...this.keyIndex.keys()].find((k) => k.endsWith("registeredName")) ?? formKey;
+    }
+    let resolvedKey = formKey;
+    if (!this.keyIndex.has(resolvedKey)) {
+      if (this.keyIndex.has(`${formKey}#occurrence-1`)) resolvedKey = `${formKey}#occurrence-1`;
+      else return null;
+    }
+    const rowId = this.keyIndex.get(resolvedKey);
+    if (!rowId) return null;
+    const item = this.items.get(rowId);
+    if (!item || this.row(rowId)().hidden) return null;
+
+    // A schedule table's row: the whole printed row is one bounding box.
+    if (item.rows && item.keys) {
+      const scheduleRow = item.keys.findIndex((row) => row.includes(resolvedKey));
+      if (scheduleRow < 0) return null;
+      const cols = item.cols || [];
+      const exists = item.keys[scheduleRow].some((k, ci) => {
+        const col = cols[ci];
+        if (!col || col.t === "hidden") return false;
+        const box = this.boxes.get(k) ?? this.box(k);
+        const v = box.value();
+        // A dropdown still on its placeholder ("0", or a catalog position not yet picked) holds nothing.
+        if (col.t === "sel" && (v === "0" || v.startsWith("catalog:"))) return false;
+        return !emptyCell(v, col.t);
+      });
+      if (!exists) return null;
+      return { groupId: `sched:${rowId}:${scheduleRow}`, mode: "union", rowId, focusKey: item.keys[scheduleRow][0], scheduleRow };
+    }
+
+    // The TIN: the page-2 14-slot comb is one box; page 1's digit groups light up together.
+    if (isTinItem(item)) {
+      if (writerKey === "derived:tin_digits") {
+        return { groupId: `cell:${cellId}`, mode: "single", rowId, focusKey: item.f?.[0]?.k };
+      }
+      return { groupId: `tin:${rowId}`, mode: "multi", rowId, focusKey: item.f?.[0]?.k };
+    }
+
+    // Split-option charboxes (Calendar vs Fiscal): one box each, the same row on click.
+    const field = this.fieldOf.get(resolvedKey);
+    if (field && (field.t === "radio" || field.t === "chk") && (item.f || []).filter((f) => f.t === field.t).length > 1) {
+      return { groupId: `cell:${cellId}`, mode: "single", rowId, focusKey: `radio:${rowId}` };
+    }
+
+    // Year Ended MM/YYYY and one-date triples light up as one field.
+    if (onePeriods(item).some((p) => [p.month.k, p.year.k, p.periodKey].includes(resolvedKey))
+      || oneDates(item).some((d) => [d.month.k, d.day?.k, d.year.k, d.oneKey].includes(resolvedKey))) {
+      return { groupId: `period:${rowId}`, mode: "multi", rowId, focusKey: resolvedKey };
+    }
+
+    // Money joins: peso and centavo cells share one bounding box.
+    if (field?.t === "money") {
+      return { groupId: `money:${resolvedKey}`, mode: "union", rowId, focusKey: resolvedKey };
+    }
+
+    // Everything else: single cells get one tight box; multi-cell fields (a two-line
+    // address, a Rule 6 specify + its continuation band) light up together.
+    return { groupId: `key:${resolvedKey}`, mode: "multi", rowId, focusKey: resolvedKey };
+  }
+
+  /** The first TIN field key of the schema (the item the TIN grid draws). */
+  private firstTinKey(): string | null {
+    for (const [id, item] of this.items) {
+      if (isTinItem(item) && item.f?.length) return item.f[0].k;
+    }
+    return null;
+  }
+
+  /** The preview-click highlight pulse: 5 seconds of fading border on the row, or on the one
+   *  schedule row when the click was a schedule cell (never both — the table's own frame does
+   *  not glow for a row click). The pulse clears itself just after the fade, so a row remounted
+   *  later (the list virtualizes) never replays a stale highlight. `FormPage`'s reveal restarts
+   *  it once the row is scrolled into view; called here too so a headless session still pulses. */
+  pulsePreviewHighlight(rowId: string, scheduleRow?: number) {
+    const seq = ++this.highlightSeq;
+    if (scheduleRow !== undefined) {
+      this.sScheduleHighlight.set({ rowId, row: scheduleRow, seq });
+    } else {
+      this.sRowHighlight.get(rowId).set(seq);
+    }
+    const id = setTimeout(() => {
+      this.timers.delete(id);
+      if (scheduleRow !== undefined) {
+        if (this.sScheduleHighlight()?.seq === seq) this.sScheduleHighlight.set(null);
+      } else if (this.sRowHighlight.get(rowId)() === seq) {
+        this.sRowHighlight.get(rowId).set(0);
+      }
+    }, 5200);
+    this.timers.add(id);
+  }
+
+  /** A click on a mapped preview cell: scroll the row into view, pulse its highlight
+   *  border for 5 seconds and focus the target control. */
+  focusPreviewTarget(target: PreviewTarget): boolean {
+    const pi = Number(target.rowId.split(":")[0]);
+    if (!this.schema?.parts[pi]) return false;
+    this.revealTarget(pi, target.rowId, target.focusKey, target.scheduleRow, true);
+    this.pulsePreviewHighlight(target.rowId, target.scheduleRow);
+    return true;
   }
 
   /** The part the scroll shows now (the page reports it; the pill names it). */
@@ -5051,7 +5155,7 @@ export class FormSession {
   /** The page goes: what is typed is flushed and, where autosave may, saved (a refusal is toasted); Undo and timers stop. */
   dispose() {
     if (this.disposed) return;
-    registerFormFocusHandler(null);
+    registerFormBridge(null);
     this.retireRemovalUndo();
     this.leaveFocusedNow();
     const failed = this.finish();

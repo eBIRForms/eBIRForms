@@ -61,8 +61,8 @@ describe("the page script", () => {
     expect(fit).toContain("html{background:#e2e2e7 !important}");
     expect(fit).not.toContain(".sheet{background");
     expect(fit).toContain("window.innerWidth-48");
-    const full = chromeScript("100", "#0e0e10", true);
-    expect(full).toContain('"100"');
+    const full = chromeScript(1, "#0e0e10", true);
+    expect(full).toContain('typeof m==="number"');
     expect(full).toContain("rgba(0,0,0,.6)");
     // The first and last characters make one call (the page runs it as written).
     expect(fit.startsWith("(function(m,css){")).toBe(true);

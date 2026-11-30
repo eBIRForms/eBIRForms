@@ -26,6 +26,6 @@ pub mod send_state;
 pub mod static_html;
 pub mod tax_profile_module;
 
-pub use bir_module::module;
+pub use bir_module::{module, print_slug_for};
 pub use gpui_shell as host;
 pub use hooks::{Hooks, hooks, install_hooks};

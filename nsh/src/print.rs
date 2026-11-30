@@ -1041,6 +1041,26 @@ pub struct SheetFormPage {
     pub texts: Vec<SheetText>,
     /// `.fi.fs` field values (they paint over the captions).
     pub fields: Vec<SheetText>,
+    /// The fillable cells with their writer keys, in form-page points, for the
+    /// preview's hover/click hit testing (the desktop field links).
+    pub cells: Vec<SheetCell>,
+}
+
+/// One fillable cell's hit box and the writer key whose value fills it.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct SheetCell {
+    /// The cell id (`p1c7`); a Rule 6 continuation band carries its origin
+    /// cell's id, so both light up together.
+    pub id: String,
+    /// The writer key whose value fills the cell (`frm2551Qv2018:txtTIN1`),
+    /// empty when the cell is not a known writer box.
+    pub writer_key: String,
+    /// Hit box top-left in form-page points.
+    pub x: f64,
+    pub y: f64,
+    /// Hit box size in form-page points.
+    pub w: f64,
+    pub h: f64,
 }
 
 /// One `<rect>` or `<image>` of the `.rl` svg layer.
@@ -1114,9 +1134,25 @@ fn sheet_text(t: crate::sheetdoc::Text) -> SheetText {
     }
 }
 
-/// The static document parsed for the canvas preview (the HTML->NSH spike).
+/// The static document parsed for the canvas preview, without writer keys
+/// (tests that fill plain markup).
 fn sheet_document(html: &str) -> SheetDocument {
-    let doc = crate::sheetdoc::parse(html);
+    sheet_document_for_html(html, &std::collections::BTreeMap::new())
+}
+
+/// The static document parsed for the canvas preview (the HTML->NSH spike):
+/// `key` (a form code) resolves the print slug's cell writer map, so the
+/// parsed pages carry their cells' writer keys for the desktop field links.
+fn sheet_document_for(key: &str, html: &str) -> SheetDocument {
+    let writers = bir_app_api::print_slug_for(key)
+        .map(bir_print::frozen_html::cell_writer_map)
+        .unwrap_or_default();
+    sheet_document_for_html(html, &writers)
+}
+
+/// The static document parsed for the canvas preview (the HTML->NSH spike).
+fn sheet_document_for_html(html: &str, writers: &std::collections::BTreeMap<String, String>) -> SheetDocument {
+    let doc = crate::sheetdoc::parse_with_writers(html, writers);
     SheetDocument {
         sheets: doc
             .sheets
@@ -1147,6 +1183,18 @@ fn sheet_document(html: &str) -> SheetDocument {
                             .collect(),
                         texts: p.texts.into_iter().map(sheet_text).collect(),
                         fields: p.fields.into_iter().map(sheet_text).collect(),
+                        cells: p
+                            .cells
+                            .into_iter()
+                            .map(|c| SheetCell {
+                                id: c.id,
+                                writer_key: c.writer_key,
+                                x: c.x,
+                                y: c.y,
+                                w: c.w,
+                                h: c.h,
+                            })
+                            .collect(),
                     })
                     .collect(),
             })
@@ -2947,7 +2995,7 @@ impl Print {
     /// Asked again after every change of the document.
     pub async fn sheet_doc(key: String) -> Result<SheetDocument, String> {
         let (html, _, _) = snapshot(&key).ok_or("The preview is closed.")?;
-        blocking(move || sheet_document(&html))
+        blocking(move || sheet_document_for(&key, &html))
             .await
             .map_err(|error| error.to_string())
     }

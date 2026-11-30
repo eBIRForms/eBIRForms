@@ -2,7 +2,7 @@
 // message line, fact cards, Item 13's card), and a part's "From tax profile" fold. Each row reads its own RowInfo
 // signal and its boxes' signals only, so an edit re-runs the rows it changed and nothing else.
 import type { Accessor, JSX, Signal, ViewRef } from "nsh";
-import { effect, signal, untracked, View } from "nsh";
+import { createAnimatedValue, Easing, effect, signal, token, untracked, View } from "nsh";
 import { probing, registerMeasure, reportBoxFrame } from "./layoutProbe";
 import { AppButton, CalendarButton, Chip, Code, DateField, DateTouchField, Dropdown, Icon, type IconName, ListRow, Segmented, Switch, Text, TextField, Tooltip } from "../../ui";
 import type { FieldControlProps, RadioGroupProps, ScheduleProps, SchemaField, SchemaItem } from "./contract";
@@ -117,6 +117,10 @@ export function scheduleProps(s: FormSession, id: string, it: SchemaItem, narrow
     narrow,
     columns,
     rowName,
+    highlightedRow: () => {
+      const h = s.scheduleHighlight();
+      return h && h.rowId === id ? { row: h.row, seq: h.seq } : null;
+    },
     summary: (r) => () =>
       columns
         .map((c) => {
@@ -654,6 +658,15 @@ export function ItemRow(props: RowProps) {
     const message = boxMessage(date);
     return message ? messageRefs.get(message.key)?.() ?? null : info().message ? rowMessageRef() : null;
   };
+  /** The preview-click highlight: the border fades out over 5 seconds, restarting when the row is clicked again. */
+  const highlightOpacity = createAnimatedValue(0);
+  effect(() => {
+    const seq = s.rowHighlight(id)();
+    if (seq > 0) {
+      highlightOpacity.set(1);
+      void highlightOpacity.timing(0, { duration: 5000, easing: Easing.out(Easing.cubic) });
+    }
+  });
   const errorDescription = (date: OneDate) => boxMessage(date)?.sentence || info().message;
   // G1: a row whose every drawn box another answer keeps shut is not drawn at all (its number and title too).
   return (
@@ -661,7 +674,7 @@ export function ItemRow(props: RowProps) {
     <View
       ref={(r: ViewRef) => props.onRef(id, r)}
       testID={`fp-item-${id}`}
-      class="flex-row gap-3 border-border pt-3.5 pr-5 pb-2 pl-3"
+      class="relative flex-row gap-3 border-border pt-3.5 pr-5 pb-2 pl-3"
       classList={{
         "border-t": !props.first?.(),
         "rounded-b-(--radius-card)": Boolean(props.last?.()),
@@ -670,6 +683,21 @@ export function ItemRow(props: RowProps) {
         "pr-3": props.narrow(),
       }}
     >
+      <View
+        testID={`fp-highlight-${id}`}
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          bottom: 0,
+          left: 0,
+          borderWidth: 2,
+          borderColor: token("accent-blue"),
+          borderRadius: 8,
+          opacity: highlightOpacity,
+          pointerEvents: "none",
+        }}
+      />
       {/* Under 600 pt the number sits in the label's line instead of a column of its own, so the boxes below start
           at the number's left edge and take the row's whole width (a phone has none to spare for an indent). */}
       <If when={!props.narrow()}>

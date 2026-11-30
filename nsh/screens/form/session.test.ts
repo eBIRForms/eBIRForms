@@ -547,3 +547,75 @@ test("the three heaviest forms build a session without error", async () => {
   }
   expect(counts).toEqual({ "1702RT": 364, "1700": 289, "1701": 379 }); // PR 3: each year-end pair is one period field
 });
+
+test("preview click mapping: the TIN lights its four boxes, split options box alone, unmapped keys give nothing", async () => {
+  const s = await opened();
+  // Page 1's digit groups: multi, the TIN's row, the first box focused.
+  const tin = s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1");
+  expect(tin).not.toBe(null);
+  expect(tin!.mode).toBe("multi");
+  expect(tin!.groupId.startsWith("tin:")).toBe(true);
+  expect(tin!.focusKey).toBe("frm2551Qv2018:txtTIN1");
+  // Page 2's 14-slot comb: a single box on itself.
+  const comb = s.resolvePreviewCell("p2c5", "derived:tin_digits");
+  expect(comb).not.toBe(null);
+  expect(comb!.mode).toBe("single");
+  expect(comb!.rowId).toBe(tin!.rowId);
+  // Calendar vs Fiscal: single boxes, the same row.
+  const cal = s.resolvePreviewCell("p1c7", "frm2551Qv2018:forThe_1");
+  const fisc = s.resolvePreviewCell("p1c8", "frm2551Qv2018:forThe_2");
+  expect(cal).not.toBe(null);
+  expect(fisc).not.toBe(null);
+  expect(cal!.mode).toBe("single");
+  expect(fisc!.mode).toBe("single");
+  expect(cal!.rowId).toBe(fisc!.rowId);
+  expect(cal!.groupId).not.toBe(fisc!.groupId);
+  // A money amount: peso and cents union on the one key.
+  const money = s.resolvePreviewCell("p1c55", "frm2551Qv2018:txt15");
+  expect(money).not.toBe(null);
+  expect(money!.mode).toBe("union");
+  expect(money!.focusKey).toBe("frm2551Qv2018:txt15");
+  // Nothing on the form page: never a target.
+  expect(s.resolvePreviewCell("p1c0", "")).toBe(null);
+  expect(s.resolvePreviewCell("p1c116", "")).toBe(null);
+  expect(s.resolvePreviewCell("p1c999", "frm2551Qv2018:noSuchBox")).toBe(null);
+  s.dispose();
+  // A disposed session resolves nothing either.
+  expect(s.resolvePreviewCell("p1c20", "frm2551Qv2018:txtTIN1")).toBe(null);
+});
+
+test("preview click mapping: a filled schedule row is a union with its row index, an empty row is nothing", async () => {
+  // A period no other test of this file touches (they share the one database).
+  const s = await opened({ tin: DEMO.tin, formCode: "2551Q", year: 2024, period: 4, mode: "return" });
+  // Row 2 is empty: it is not a row on the form page yet (row 1 starts with PT010 picked).
+  expect(s.resolvePreviewCell("p2c26", "txtATCAmt2")).toBe(null);
+  // Row 1's pre-picked ATC already makes it a row on the form page.
+  expect(s.resolvePreviewCell("p2c15", "txtATCAmt1")).not.toBe(null);
+  s.edit("txtATCAmt1", "10000");
+  await s.idle();
+  const hit = s.resolvePreviewCell("p2c15", "txtATCAmt1");
+  expect(hit).not.toBe(null);
+  expect(hit!.mode).toBe("union");
+  expect(hit!.scheduleRow).toBe(0);
+  expect(hit!.groupId).toBe(`sched:${hit!.rowId}:0`);
+  // The printed ATC cell of the same row lands on the same row.
+  const atc = s.resolvePreviewCell("p2c14", "derived:sched1_atc1");
+  expect(atc).not.toBe(null);
+  expect(atc!.rowId).toBe(hit!.rowId);
+  expect(atc!.scheduleRow).toBe(0);
+  // A click reveals the row, pulses the highlight and names the schedule row.
+  expect(s.focusPreviewTarget(hit!)).toBe(true);
+  const pulse = s.scheduleHighlight();
+  expect(pulse).not.toBe(null);
+  expect(pulse!.row).toBe(0);
+  expect(pulse!.seq).toBeGreaterThan(0);
+  // Only the one schedule row glows: the table's own frame stays unlit.
+  expect(s.rowHighlight(hit!.rowId)()).toBe(0);
+  expect(s.reveal()?.row).toBe(hit!.rowId);
+  // A plain field click pulses the row's own highlight instead.
+  const money = s.resolvePreviewCell("p1c55", "frm2551Qv2018:txt15");
+  expect(money).not.toBe(null);
+  expect(s.focusPreviewTarget(money!)).toBe(true);
+  expect(s.rowHighlight(money!.rowId)()).toBeGreaterThan(0);
+  s.dispose();
+});

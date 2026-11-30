@@ -5,20 +5,24 @@ import { expect, open, test } from "nsh/test";
 
 const DEMO = "./PreviewDemo.tsx";
 
-test("desktop: the toolbar says the page rule; Print and Save as PDF ask for their work and note the result", async () => {
+test("desktop: the info popover says the page rule; Print and Save as PDF ask for their work and note the result", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-window");
-  expect(app.texts()).toContain("A4 · 4 pages · Folio sheet at 88%");
-  expect(app.shows("id:print-zoom")).toBe(true);
-  expect(app.texts()).toContain("Fit width");
-  expect(app.texts()).toContain("100%");
+  // The page rule is not in the toolbar: the info button's popover says it.
+  expect(app.texts()).not.toContain("A4 · 4 pages · Folio sheet at 88%");
+  expect(app.shows("id:print-zoom-out")).toBe(true);
+  expect(app.shows("id:print-zoom-in")).toBe(true);
+  expect(app.shows("id:print-zoom-100")).toBe(true);
+  expect(app.shows("id:print-zoom-fit")).toBe(true);
+  await app.press("id:print-info");
+  await app.waitFor("text:A4 · 4 pages · Folio sheet at 88%");
 
   await app.press("id:print-print");
-  await app.waitFor("text:Preparing the PDF…");
-  // Busy: neither button works twice.
+  // Busy: neither button works twice, and the busy one is a spinner (no toolbar text).
   expect(app.enabled("id:print-print")).toBe(false);
   expect(app.enabled("id:print-save-pdf")).toBe(false);
-  await app.waitFor("text:Preparing the PDF…", { state: "gone" });
+  // The call is recorded as it starts; the button works again once the work ends.
+  await app.waitUntil(() => app.enabled("id:print-print"));
   expect(app.texts()).toContain("calls: print 2551Q");
 
   await app.press("id:print-save-pdf");
@@ -31,7 +35,6 @@ test("desktop: a cancelled save says nothing; a failure says why, in words", asy
   const cancelled = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "cancel" } } });
   await cancelled.press("id:print-save-pdf");
   await cancelled.waitFor("text:calls: save 2551Q");
-  await cancelled.waitFor("text:Preparing the PDF…", { state: "gone" });
   expect(cancelled.texts().some((t) => t.startsWith("Saved"))).toBe(false);
 
   const failing = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "fail" } } });
@@ -47,7 +50,7 @@ test("desktop: a wait that never ends has a Cancel that always works and is logg
   await app.waitFor("id:print-window");
   expect(app.shows("id:print-stop-waiting")).toBe(false);
   await app.press("id:print-save-pdf");
-  await app.waitFor("text:Preparing the PDF…");
+  await app.waitFor("id:print-stop-waiting");
   expect(app.enabled("id:print-save-pdf")).toBe(false);
   await app.press("id:print-stop-waiting");
   await app.waitFor("text:Stopped waiting. Press the button again to try once more.");
@@ -69,11 +72,17 @@ test("the least width of the window (560): both buttons are there and press", as
   await app.waitFor("text:calls: print 2551Q");
 });
 
-test("the zoom choice is a pressable pair", async () => {
+test("the zoom buttons step by 5%, and 100% and Fit width reset", async () => {
   const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
   await app.waitFor("id:print-window");
-  await app.press("text:100%");
-  await app.press("text:Fit width");
+  // Fit width at first: the step starts from the fitted percent.
+  await app.press("id:print-zoom-in");
+  await app.press("id:print-zoom-in");
+  await app.press("id:print-zoom-out");
+  await app.press("id:print-zoom-100");
+  await app.press("id:print-info");
+  await app.waitFor("text:Showing at 100%");
+  await app.press("id:print-zoom-fit");
   expect(app.shows("id:print-sheet")).toBe(true);
 });
 
@@ -83,4 +92,32 @@ test("the canvas path mounts the sheet's canvases; without sheetDoc the web view
   const web = await open(DEMO, { width: 940, height: 900, platform: "macos", host: { params: { mode: "webview" } } });
   await web.waitFor("id:print-window");
   await web.waitFor("id:print-sheet");
+});
+
+test("desktop: the Form guide switch is there, off by default, and presses on", async () => {
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  await app.waitFor("id:print-window");
+  expect(app.shows("id:print-form-guide")).toBe(true);
+  await app.press("id:print-form-guide");
+  await app.press("id:print-form-guide");
+});
+
+test("phone: no Form guide switch (the preview's click-to-focus is a desktop thing)", async () => {
+  const app = await open(DEMO, { width: 390, height: 844, platform: "ios" });
+  await app.waitFor("id:print-window");
+  expect(app.shows("id:print-form-guide")).toBe(false);
+});
+
+test("desktop: with the form guide OFF a canvas press focuses nothing; toggled ON, a press on a mapped cell focuses it", async () => {
+  // The demo fixture registers its own bridge inside the app's engine (a test file's module state never
+  // crosses into it) and logs every focus with the button calls, as `focus 0:0` for the demo cell's row.
+  const app = await open(DEMO, { width: 940, height: 900, platform: "macos" });
+  await app.waitFor("id:print-sheet-1");
+  // OFF by default: pressing the sheet does nothing at all.
+  await app.press("id:print-sheet-1");
+  expect(app.texts().some((t) => t.includes("focus"))).toBe(false);
+  // Toggled on: the same press lands on the demo cell and focuses its target.
+  await app.press("id:print-form-guide");
+  await app.press("id:print-sheet-1");
+  await app.waitFor("text:/focus 0:0/");
 });
