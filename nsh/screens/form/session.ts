@@ -2448,6 +2448,13 @@ export class FormSession {
     const held = s.removal;
     s.removal = null;
     s.overlay = null;
+    const preview = held?.r.removes;
+    if (held && preview?.clearance_generation && preview.inline_clearances?.length) {
+      // Cancel means this preview's clearing never happened. Forget exactly its
+      // report generation: an agent's earlier report of the same fill is a
+      // separate generation and is forgotten when the held fill settles.
+      bir.screen_form_forget_inline_clearances(held.draft, preview.clearance_generation, preview.inline_clearances);
+    }
     if (held && Object.keys(held.typed).length) {
       const typed = held.typed;
       try {

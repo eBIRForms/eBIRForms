@@ -4303,8 +4303,8 @@ mod tests {
         ask_foreign_tax_removal(&mut session);
 
         // Continue applies the same removal in the window before its autosave;
-        // the page's approved fill reports the clearance again. Reading the
-        // return within that delay must not mistake it for Cancel.
+        // the window's preview reports the clearance again. Reading the return
+        // within that delay must not mistake it for Cancel.
         crate::screen_form_module::remember_inline_clearances(
             Some(id),
             &BTreeSet::from(["1701a_foreign_tax_number".to_string()]),
@@ -4333,6 +4333,26 @@ mod tests {
         let (_kind, _before, id) = open_1701a_with_foreign_tax(&mut session);
         ask_foreign_tax_removal(&mut session);
 
+        // The window previews the fill before the filer answers. That fill reports the same
+        // clearing inline. Cancel forgets exactly the preview's generation; the agent's
+        // earlier report still has to be forgotten when the held fill settles.
+        let choose = session.commands.pop().expect("the window is told");
+        assert_eq!(choose["op"], "choose", "{choose}");
+        let preview = crate::screen_form_module::remember_inline_clearances(
+            Some(id),
+            &BTreeSet::from(["1701a_foreign_tax_number".to_string()]),
+        )
+        .expect("the preview reports the clearing");
+        crate::screen_form_module::forget_inline_clearances(
+            Some(id),
+            preview,
+            &BTreeSet::from(["1701a_foreign_tax_number".to_string()]),
+        );
+        let during = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            during.contains("1701a_foreign_tax_number"),
+            "Cancel forgets only the preview; the agent's report waits for settle: {during:?}"
+        );
         call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
 
         let reported = crate::screen_form_module::reported_inline_clearances(Some(id));
