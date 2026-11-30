@@ -4596,6 +4596,7 @@ mod tests {
 
     #[test]
     fn an_answer_is_refused_unless_the_return_waits_for_one() {
+        let _turn = crate::open_room::room_test_turn();
         setup();
         for (code, period, reason_key) in SHAPES {
             // Not saved at all.
