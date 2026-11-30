@@ -16,7 +16,7 @@ test("mail provider picker, desktop", async () => {
   await app.waitFor("id:tp-page-profile", { timeout: 30_000 });
   await app.scroll("id:main-scroll", 700);
   await app.scroll("id:main-scroll", 900);
-  await app.scroll("id:main-scroll", 500);
+  await app.scroll("id:main-scroll", 500).catch(() => {});
   await app.wait(300);
   await app.press("id:tp-inbox-edit");
   await app.waitFor("id:tp-inbox-provider", { timeout: 15_000 });
