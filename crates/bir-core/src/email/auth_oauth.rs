@@ -149,7 +149,7 @@ impl ImapAuthenticator for GoogleOAuthAuth {
                 // redact_secrets never is (it masks TINs and secrets, not names).
                 warn!(
                     "XOAUTH2 authentication failed for {}: {}. Attempting to refresh access token...",
-                    self.email,
+                    crate::logging::mask_emails(&self.email),
                     crate::logging::redact_secrets(&format!("{:?}", err))
                 );
                 match refresh_access_token(&self.refresh_token) {

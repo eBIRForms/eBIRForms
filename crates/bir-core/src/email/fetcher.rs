@@ -499,7 +499,7 @@ fn poll_inbox(
                 // scanner (it masks TINs and secrets, not names).
                 tracing::warn!(
                     "Email polling failed for {}: {}",
-                    email_address,
+                    crate::logging::mask_emails(email_address),
                     crate::logging::redact_secrets(&format!("{}", e))
                 );
                 let err_msg = crate::logging::redact_secrets(&format!("{}", e));

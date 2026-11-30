@@ -2744,7 +2744,9 @@ fn release_unaccepted(
 ) {
     let how = error.no_receipt();
     let error_text = error.to_string();
-    let error_for_log = crate::logging::redact_external_text_for_log(&error_text);
+    // The logged copy masks TINs, secrets and emails in one composition
+    // straight from the error; the durable note below keeps the detail.
+    let error_for_log = crate::logging::redact_external_text_for_log(&error.to_string());
     let note = match how {
         NoReceipt::Unknown => {
             warn!(
@@ -2899,7 +2901,16 @@ const SHELL_CAPTURE_CAP: usize = 64 * 1024;
 fn redact_shell_output_for_log(output: &[u8]) -> String {
     let truncated = output.len() > SHELL_CAPTURE_CAP;
     let output = if truncated {
-        &output[..SHELL_CAPTURE_CAP]
+        // The cut falls at the last newline at or before the cap, so a token
+        // can never straddle it in clear; a capture with no newline in reach
+        // stores only the truncation note.
+        match output[..=SHELL_CAPTURE_CAP]
+            .iter()
+            .rposition(|byte| *byte == b'\n')
+        {
+            Some(newline) => &output[..=newline],
+            None => &output[..0],
+        }
     } else {
         output
     };
@@ -3271,7 +3282,7 @@ mod tests {
         );
     }
     /// The stored capture is bounded: a shell job can print forever, but the
-    /// output log keeps only a capped tail's worth of text, so the stored log
+    /// output log keeps only a capped head's worth of text, so the stored log
     /// and the TIN scan over it stay small. Invented filler only.
     #[cfg(not(feature = "mas_build"))]
     #[test]
@@ -3282,6 +3293,50 @@ mod tests {
             masked.len() <= 65536 + 128,
             "the capture is capped: {} bytes",
             masked.len()
+        );
+    }
+
+    /// A token split by the cap is dropped, never stored in clear: the cut
+    /// falls at the last newline, so the partial tail of a line never reaches
+    /// the log. Here a dashed TIN starts eight bytes before the raw cap, so a
+    /// plain byte cut would keep `123-456-` in clear. Invented values only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn the_cap_never_splits_a_tin() {
+        // Masking the passwords shrinks the filler, so the fragment left by a
+        // plain byte cut lands ahead of the trailing re-cap: on a plain byte
+        // cut it is stored in clear; the newline cut drops it instead.
+        let secret_line = format!("password: {}\n", "a".repeat(40));
+        let mut prefix = secret_line.repeat(3);
+        let target = super::SHELL_CAPTURE_CAP - 8;
+        prefix.push_str(&"x".repeat(target - prefix.len() - 1));
+        prefix.push('\n');
+        let input = format!("{prefix}123-456-789-0001");
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert!(
+            !redacted.contains("123-456"),
+            "no TIN fragment survives the cap"
+        );
+        assert!(!redacted.contains('1'), "no digit of the TIN survives");
+    }
+
+    /// A quoted passphrase cut before its closing quote is dropped the same
+    /// way: the partial line never reaches the log. Invented values only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn the_cap_never_splits_a_quoted_secret() {
+        // The line reaches past the raw cap, so a plain byte cut drops the
+        // closing quote: the first word masks but the rest of the passphrase
+        // would be stored in clear. The newline cut drops the line instead.
+        let target = super::SHELL_CAPTURE_CAP - 60;
+        let mut prefix = "x".repeat(target - 1);
+        prefix.push('\n');
+        let input =
+            format!("{prefix}password: \"correct horse battery staple and then some more words\"");
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert!(
+            !redacted.contains("horse"),
+            "no passphrase fragment survives the cap"
         );
     }
 

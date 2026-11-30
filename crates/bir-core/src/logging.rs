@@ -473,7 +473,7 @@ impl TinNormalized {
 /// Mask the local part of an email address, keeping the domain for
 /// operational diagnosis. The regex is compiled once and the regex crate's
 /// search is linear in the input size.
-fn mask_emails(text: &str) -> String {
+pub(crate) fn mask_emails(text: &str) -> String {
     email_candidate()
         .replace_all(text, |captures: &regex::Captures<'_>| {
             let local = &captures[1];
@@ -1029,25 +1029,24 @@ mod tests {
     ];
 
     /// The regex fragment matching a call to a trusted masking helper, with
-    /// no leading boundary: the caller anchors it as its pattern needs.
-    fn masking_helper_call_pattern(with_redact_secrets: bool) -> String {
-        let names = MASKING_HELPERS.join("|");
-        let secrets = if with_redact_secrets {
-            "|redact_secrets"
-        } else {
-            ""
+    /// no leading boundary: the caller anchors it as its pattern needs. For
+    /// the NAME scan only tin_for_log counts: redact_secrets never masks a
+    /// taxpayer name, and the echo helpers (submission_*_for_log,
+    /// redact_external_*_for_log, redact_shell_output_for_log) pass most of
+    /// their input through, so they mask TINs but never names.
+    fn masking_helper_call_pattern(kind: ScanKind) -> String {
+        let names = match kind {
+            ScanKind::Tin => format!("{}|redact_secrets", MASKING_HELPERS.join("|")),
+            ScanKind::Name => "tin_for_log".to_string(),
         };
-        format!(r"(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*(?:{names}{secrets})\s*\(")
+        format!(r"(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*(?:{names})\s*\(")
     }
 
     fn safe_call_ranges(code: &str, kind: ScanKind) -> Vec<(usize, usize)> {
         // redact_secrets masks TINs (and secrets) but never taxpayer names,
         // so its calls are safe output for the TIN scan only.
-        let helper_call = Regex::new(&format!(
-            "\\b{}",
-            masking_helper_call_pattern(kind == ScanKind::Tin)
-        ))
-        .expect("static safe helper call regex");
+        let helper_call = Regex::new(&format!("\\b{}", masking_helper_call_pattern(kind)))
+            .expect("static safe helper call regex");
         let mut ranges = Vec::new();
         for found in helper_call.find_iter(code) {
             let open = found.end() - 1;
@@ -1352,6 +1351,19 @@ mod tests {
         }) {
             return true;
         }
+        // The echo helpers pass their input through, so a sensitive value
+        // inside one of their calls reaches the output unmasked. They are
+        // blanked as safe for the TIN scan before this point, so this arm
+        // only ever fires where they are not trusted (the NAME scan).
+        if has_sensitive
+            && Regex::new(
+                r"^\s*&?\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*(?:submission_filename_for_log|submission_path_for_log|redact_external_text_for_log|redact_external_stderr_bytes_for_log|redact_shell_output_for_log)\s*\(",
+            )
+            .expect("static echo helper regex")
+            .is_match(trimmed)
+        {
+            return true;
+        }
         match kind {
             ScanKind::Tin => Regex::new(
                 r"^\s*&?\s*[A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*\s*\.\s*(?:tin|tin_root)(?:\s*\(\s*\))?(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*\s*\([^;]*?\))*\s*\??\s*$",
@@ -1413,7 +1425,7 @@ mod tests {
         // so its bindings count as redacted for the TIN scan only.
         let assignment = Regex::new(&format!(
             r"\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*{}",
-            masking_helper_call_pattern(kind == ScanKind::Tin)
+            masking_helper_call_pattern(kind)
         ))
         .expect("static redacted assignment regex");
         assignment
@@ -2068,17 +2080,16 @@ mod tests {
         path.ends_with("crates/bir-rules-codegen/src/main.rs")
     }
 
-    fn crates_test_path(path: &Path) -> bool {
-        let text = path.to_string_lossy().replace('\\', "/");
-        // Only the path inside the repository decides: the checkout's own
-        // parent folders (a `tests` folder above it, say) are not part of the
-        // match, so what counts is what follows the crates/ segment itself.
-        let start = match text.find("/crates/") {
-            Some(at) => at + 1,
-            None if text.starts_with("crates/") => 0,
-            None => return false,
-        };
-        let inside = &text[start..];
+    fn crates_test_path(repo_root: &Path, path: &Path) -> bool {
+        // Only the path relative to the repository root decides: the
+        // checkout's own parent folders (a `tests` or `crates` folder above
+        // it, say) are not part of the match at all.
+        let relative = path.strip_prefix(repo_root).unwrap_or(path);
+        let text = relative.to_string_lossy().replace('\\', "/");
+        if !text.starts_with("crates/") {
+            return false;
+        }
+        let inside = &text;
         inside.contains("/tests/")
             || inside.ends_with("_test.rs")
             || inside.ends_with("_tests.rs")
@@ -2090,12 +2101,15 @@ mod tests {
 
     #[test]
     fn crates_test_path_accepts_windows_separators() {
-        assert!(crates_test_path(Path::new(
-            r"C:\repo\crates\bir-submit\tests\tax_profiles_fixture.rs"
-        )));
-        assert!(crates_test_path(Path::new(
-            r"C:\repo\crates\bir-print\src\print_bounds_proof.rs"
-        )));
+        let root = Path::new(r"C:\repo");
+        assert!(crates_test_path(
+            root,
+            Path::new(r"C:\repo\crates\bir-submit\tests\tax_profiles_fixture.rs")
+        ));
+        assert!(crates_test_path(
+            root,
+            Path::new(r"C:\repo\crates\bir-print\src\print_bounds_proof.rs")
+        ));
     }
 
     /// The exemption matches the path inside the repository, not every folder
@@ -2103,15 +2117,38 @@ mod tests {
     /// crate production files test fixtures. Invented paths only.
     #[test]
     fn crates_test_path_matches_inside_the_checkout() {
+        let root = Path::new("C:\\tests\\buwiz-forms");
         assert!(
-            !crates_test_path(Path::new(
-                "C:\\tests\\buwiz-forms\\crates\\bir-submit\\src\\job.rs"
-            )),
+            !crates_test_path(
+                root,
+                Path::new("C:\\tests\\buwiz-forms\\crates\\bir-submit\\src\\job.rs")
+            ),
             "a production file stays scanned under a tests-named parent"
         );
-        assert!(crates_test_path(Path::new(
-            "C:\\tests\\buwiz-forms\\crates\\bir-submit\\tests\\fixture.rs"
-        )));
+        assert!(crates_test_path(
+            root,
+            Path::new("C:\\tests\\buwiz-forms\\crates\\bir-submit\\tests\\fixture.rs")
+        ));
+    }
+
+    /// The match is the path relative to the repository root, so parent
+    /// folders named like source folders never decide: a checkout at
+    /// /work/crates/tests/buwiz-forms still scans production files and still
+    /// exempts real test fixtures. Invented paths only.
+    #[test]
+    fn crates_test_path_is_relative_to_the_repository_root() {
+        let root = Path::new("/work/crates/tests/buwiz-forms");
+        assert!(
+            !crates_test_path(
+                root,
+                Path::new("/work/crates/tests/buwiz-forms/crates/bir-submit/src/job.rs")
+            ),
+            "a production file stays scanned under crates/tests parents"
+        );
+        assert!(crates_test_path(
+            root,
+            Path::new("/work/crates/tests/buwiz-forms/crates/bir-submit/tests/fixture.rs")
+        ));
     }
 
     /// Generated and built output under the scanned roots is never a policy
@@ -2145,26 +2182,49 @@ mod tests {
                 probe.display()
             );
         }
+
+        // Only the two direct children of nsh/ are skipped: a folder named
+        // target at any other depth is scanned like any other source folder.
+        let nested = repo_dir.join("nsh/screens/target/policy_probe_nested.rs");
+        std::fs::create_dir_all(nested.parent().expect("nested parent")).expect("nested dir");
+        std::fs::write(&nested, "// probe").expect("nested write");
+        let scanned: Vec<String> = policy_sources()
+            .iter()
+            .map(|(path, _)| path.to_string_lossy().replace('\\', "/"))
+            .collect();
+        let _ = std::fs::remove_file(&nested);
+        assert!(
+            scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_nested")),
+            "a nested target folder is still scanned"
+        );
+    }
+
+    fn policy_repo_root() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("crates/bir-core has the crates directory as its parent")
+            .parent()
+            .expect("crates has the repository root as its parent")
+            .to_path_buf()
     }
 
     fn policy_sources() -> Vec<(std::path::PathBuf, String)> {
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("crates/bir-core has the crates directory as its parent");
-        let repo_dir = crates_dir
-            .parent()
-            .expect("crates has the repository root as its parent");
+        let repo_dir = policy_repo_root();
+        let crates_dir = repo_dir.join("crates");
+        let crates_dir = crates_dir.as_path();
         let mut files = Vec::new();
         let mut stack = vec![crates_dir.to_path_buf(), repo_dir.join("nsh")];
         while let Some(dir) = stack.pop() {
             for entry in std::fs::read_dir(&dir).expect("read policy directory") {
                 let path = entry.expect("read policy entry").path();
                 if path.is_dir() {
-                    // Build output is not a policy source: the generated rust
-                    // under nsh/.nsh and every target folder only repeat what
-                    // the real sources say (and make local runs slow).
-                    let name = path.file_name().unwrap_or_default();
-                    if name != ".nsh" && name != "target" {
+                    // Build output is not a policy source: only the generated
+                    // rust under nsh/.nsh and the nsh/target build folder are
+                    // skipped; a folder merely named target deeper in the tree
+                    // is scanned like any other source folder.
+                    if path != repo_dir.join("nsh/.nsh") && path != repo_dir.join("nsh/target") {
                         stack.push(path);
                     }
                 } else if path.extension().is_some_and(|extension| extension == "rs") {
@@ -2271,9 +2331,10 @@ fn demo(
                 }
             }
         }
+        let repo_root = policy_repo_root();
         let mut failures = Vec::new();
         for (path, source) in &sources {
-            if crates_test_path(path) {
+            if crates_test_path(&repo_root, path) {
                 continue;
             }
             for hit in raw_interpolations_with_types(source, &type_names, ScanKind::Tin) {
@@ -2356,9 +2417,10 @@ fn after_tests(tin: String) {
 
     #[test]
     fn output_macros_never_interpolate_a_taxpayer_name() {
+        let repo_root = policy_repo_root();
         let mut failures = Vec::new();
         for (path, source) in policy_sources() {
-            if crates_test_path(&path) {
+            if crates_test_path(&repo_root, &path) {
                 continue;
             }
             for hit in raw_name_interpolations(&source) {
@@ -2376,6 +2438,30 @@ fn after_tests(tin: String) {
                 "
 "
             )
+        );
+    }
+
+    /// The echoing helpers pass most of their input through, so they mask
+    /// neither a binding nor an inline call for the NAME scan; only
+    /// tin_for_log — which replaces its input wholesale — is name-safe.
+    #[test]
+    fn echoing_helpers_do_not_mask_names() {
+        let bound = r#"fn demo(taxpayer_name: String) {
+    let printed = submission_filename_for_log(&taxpayer_name);
+    info!("{printed}");
+}
+"#;
+        assert!(
+            !raw_name_interpolations(bound).is_empty(),
+            "a binding through submission_filename_for_log is flagged"
+        );
+        let inline = r#"fn demo(taxpayer_name: String) {
+    info!("{}", redact_external_text_for_log(&taxpayer_name));
+}
+"#;
+        assert!(
+            !raw_name_interpolations(inline).is_empty(),
+            "an inline redact_external_text_for_log call is flagged"
         );
     }
 
