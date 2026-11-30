@@ -671,10 +671,28 @@ mod tests {
             assert!(!response.ok);
             assert_eq!(response.error.as_deref(), Some("The app is locked."));
         }
-        let probe = guard.recv_timeout(Duration::from_millis(200));
+        let probe = guard
+            .recv_timeout(Duration::from_millis(200))
+            .expect("the probe alone is let in: the drain answers it rather than refusing");
         assert!(
-            probe.is_ok(),
-            "the probe alone is let in: the drain answers it rather than refusing"
+            probe.ok,
+            "the probe reply is not a refusal: {:?}",
+            probe.error
+        );
+        let report = probe
+            .result
+            .as_ref()
+            .and_then(|result| result.get("env_guard"))
+            .expect("the probe carries the redacted env_guard report");
+        assert!(
+            report.get("skip").is_some_and(|skip| skip.is_array()),
+            "{report}"
+        );
+        assert!(
+            report
+                .get("present")
+                .is_some_and(|present| present.is_array()),
+            "{report}"
         );
         assert!(session.borrow().needs_db(), "no database was opened for it");
         // Nothing waiting: the gate is not even asked.

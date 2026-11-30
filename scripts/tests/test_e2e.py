@@ -383,6 +383,26 @@ class FileTests(unittest.TestCase):
         self.assertEqual(E2E.app_database(Data(), log), "test")
         self.assertIsNone(E2E.app_database(Silent(), log))
 
+    def test_a_refused_hello_is_not_ready_but_an_admitted_env_guard_probe_is(self):
+        class LockedData:
+            def hello(self):
+                return {"ok": False, "error": "The app is locked."}
+
+            def json(self, *args, timeout=0):
+                if args[:2] == ("invoke", "app.env_guard"):
+                    return 0, {"ok": True, "result": {"env_guard": {
+                        "skip": ["BIR_AUTH_BYPASS"], "present": ["BIR_AUTH_BYPASS"]}}}, ""
+                return 1, {"ok": False, "error": "The app is locked."}, "The app is locked."
+
+        log = E2E.RunLog(None, echo=False)
+        with mock.patch.object(E2E.time, "sleep"):
+            self.assertIsNone(E2E.wait_for(LockedData(), None, 0.01, log, "data plane"))
+            ready = E2E.wait_for(LockedData(), None, 1, log, "data plane",
+                                 probe=lambda agent: E2E.env_guard_probe(agent)[0])
+        self.assertIsInstance(ready, dict)
+        problems = E2E.env_guard_problems(ready, ("BIR_AUTH_BYPASS",))
+        self.assertIn("BIR_AUTH_BYPASS is present in the launched process", problems)
+
 
 class SuiteTests(unittest.TestCase):
     def test_the_smoke_suite_can_run(self):

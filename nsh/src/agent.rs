@@ -146,12 +146,12 @@ pub fn admission(
     locked: bool,
     taxpayer_session: bool,
 ) -> Result<(), bir_app_api::host_lock::HostLock> {
-    if locked {
-        Err(bir_app_api::host_lock::HostLock::Locked(LOCKED.to_owned()))
-    } else if taxpayer_session {
+    if taxpayer_session {
         Err(bir_app_api::host_lock::HostLock::TaxpayerSession(
             TAXPAYER_SESSION_REFUSED.to_owned(),
         ))
+    } else if locked {
+        Err(bir_app_api::host_lock::HostLock::Locked(LOCKED.to_owned()))
     } else {
         Ok(())
     }
@@ -551,14 +551,23 @@ mod tests {
         );
         assert_eq!(
             admission(true, true),
-            Err(HostLock::Locked(LOCKED.to_owned())),
-            "the lock is said first"
+            Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned())),
+            "a taxpayer session is refused even when the frame is also locked"
         );
         assert_eq!(
             admission(false, true),
             Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned()))
         );
         assert_eq!(admission(false, false), Ok(()));
+    }
+
+    #[test]
+    fn a_taxpayer_session_wins_over_a_locked_frame() {
+        use bir_app_api::host_lock::HostLock;
+        assert_eq!(
+            admission(true, true),
+            Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned()))
+        );
     }
 
     #[test]

@@ -1170,16 +1170,32 @@ def stop(proc, log):
     log.line("stop", "app", "stopped", (time.monotonic() - t0) * 1000)
 
 
-def wait_for(agent, proc, timeout_s, log, what):
+def is_refusal(reply):
+    """A gpui reply that is a refusal, even when the CLI still exits zero and returns a JSON object."""
+    return isinstance(reply, dict) and (reply.get("ok") is False or bool(reply.get("error")))
+
+
+def env_guard_probe(agent, timeout=30):
+    """The redacted env_guard report when the data plane admits the probe; None for a refusal or malformed reply."""
+    code, info, error = agent.json("invoke", "app.env_guard", timeout=timeout)
+    if code or is_refusal(info) or not isinstance(info, dict):
+        return None, error
+    guard = find_json_key(info, "env_guard")
+    if not isinstance(guard, dict):
+        return None, error or "app.env_guard has no env_guard report"
+    return info, error
+
+
+def wait_for(agent, proc, timeout_s, log, what, probe=None):
     t0 = time.monotonic()
     while time.monotonic() - t0 < timeout_s:
         if proc is not None and proc.poll() is not None:
             log.line("wait", what, f"the app ended (exit {proc.returncode}): see app.log", (time.monotonic() - t0) * 1000)
             return None
-        hello = agent.hello()
-        if hello and hello.get("ready", True):
+        reply = probe(agent) if probe else agent.hello()
+        if reply and not is_refusal(reply) and reply.get("ready", True):
             log.line("wait", what, "ready", (time.monotonic() - t0) * 1000)
-            return hello
+            return reply
         time.sleep(2)
     log.line("wait", what, f"no answer in {timeout_s} s", (time.monotonic() - t0) * 1000)
     return None
@@ -1348,21 +1364,23 @@ def run(args):
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
         header.update(platform=hello.get("platform"), os=hello.get("os"), features=features, form_factor=form_factor)
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
-        header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
+        launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
+        if launched_desktop:
+            probe_reply = wait_for(data, None, 60, log, "data plane",
+                                   probe=lambda agent: env_guard_probe(agent)[0])
+        else:
+            probe_reply = None
+            header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
+        if launched_desktop:
+            header["data_plane"] = bool(probe_reply)
         header["database"] = app_database(data, log) if header["data_plane"] else None
         # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
         # The probe is mandatory there: a launch whose guard cannot be checked at all never runs a window recipe.
-        if not args.no_launch and args.target in ("macos", "linux", "windows"):
-            if not header["data_plane"]:
-                raise SuiteError("the app's data plane never answered, so the app.env_guard probe cannot run")
-            try:
-                _, info, probe_err = data.json("invoke", "app.env_guard", timeout=30)
-            except Exception as error:
-                raise SuiteError(f"the app.env_guard probe cannot run: {error}") from error
+        if launched_desktop:
+            if not probe_reply:
+                raise SuiteError("the app's data plane never admitted the app.env_guard probe")
             removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
-            problems = env_guard_problems(info, removed)
-            if not isinstance(info, dict) and "app.env_guard has no env_guard report" not in problems:
-                problems.append(f"the app.env_guard probe cannot run: {probe_err or 'no answer'}")
+            problems = env_guard_problems(probe_reply, removed)
             if problems:
                 raise SuiteError("the launched app's dotenv guard does not hold: " + "; ".join(problems))
         if args.no_launch and header["database"] != "test":
