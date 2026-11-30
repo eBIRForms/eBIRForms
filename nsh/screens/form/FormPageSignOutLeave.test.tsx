@@ -51,15 +51,21 @@ test("menu Sign Out saves a focused amount before the sign-out handler", async (
     await flushNow();
     order.push("form flush done");
   });
+  const door = bir as unknown as { screen_form_save: typeof bir.screen_form_save };
+  const realSave = door.screen_form_save;
   let back: FormSession | undefined;
   try {
+    door.screen_form_save = ((...args: Parameters<typeof bir.screen_form_save>) => {
+      order.push("form save");
+      return realSave(...args);
+    }) as typeof bir.screen_form_save;
     leavingBox(s, key, "1500", "1500.50");
     setSignOutHandler(() => {
       order.push("sign-out handler");
     });
     perform("sign-out", "macos");
     await until(() => order.includes("sign-out handler"), "the sign-out handler");
-    expect(order).toEqual(["form flush done", "sign-out handler"]);
+    expect(order).toEqual(["form save", "form flush done", "sign-out handler"]);
 
     s.dispose();
     back = new FormSession(target);
@@ -67,6 +73,7 @@ test("menu Sign Out saves a focused amount before the sign-out handler", async (
     await back.idle();
     expect(back.valueOf(key)).toBe("1,500.50");
   } finally {
+    door.screen_form_save = realSave;
     setSignOutHandler(null);
     stop();
     s.dispose();
