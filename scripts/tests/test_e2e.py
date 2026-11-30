@@ -67,7 +67,7 @@ class WindowsPortabilityTests(unittest.TestCase):
     def test_clean_env_keeps_the_windows_and_posix_home_variables(self):
         kept = {"USERPROFILE": "C:\\Users\\runner", "HOMEDRIVE": "C:", "HOMEPATH": "\\Users\\runner",
                 "SYSTEMROOT": "C:\\Windows", "TEMP": "C:\\Temp", "TMP": "C:\\Temp", "PATH": "/bin",
-                "HOME": "/home/runner"}
+                "HOME": str(Path(tempfile.gettempdir()).resolve() / "e2e-test-home")}
         with mock.patch.dict(os.environ, kept, clear=True):
             env = clean_env()
         for name, value in kept.items():
@@ -1622,7 +1622,7 @@ class AccountsMockTests(unittest.TestCase):
                                        device_dir=device_dir, database_path=database)
 
     def test_platform_default_data_dirs_follow_the_platform_sources(self):
-        home = Path("/home/example")
+        home = Path(tempfile.gettempdir()).resolve() / "e2e-test-platform-home"
         self.assertEqual(E2E.platform_default_data_dir("macos", {}, home), home / "Library" / "Application Support" / "dev.goldcoders.bir")
         self.assertEqual(E2E.platform_default_data_dir("ios", {}, home), home / "Library" / "Application Support" / "dev.goldcoders.bir")
         self.assertEqual(E2E.platform_default_data_dir("linux", {}, home), home / ".local" / "share" / "dev.goldcoders.bir")
