@@ -8,8 +8,8 @@ const DESKTOP = { width: 1440, height: 900, platform: "macos" as const };
 const BOX = "id:fp-frm2551Qv2018:txt15";
 const PROBE = "frm2551Qv2018:txt15";
 
-async function page(year: number, period: number, extra: Record<string, unknown> = {}) {
-  const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "2551Q", year, period, probeKey: PROBE, ...extra } } });
+async function page(year: number, period: number, extra: Record<string, unknown> = {}, manualClock = false) {
+  const app = await open(ENTRY, { ...DESKTOP, ...(manualClock ? { clock: {} } : {}), host: { params: { formCode: "2551Q", year, period, probeKey: PROBE, ...extra } } });
   await app.waitFor("text:BIR Form 2551Q");
   await app.press("id:fp-nav-2");
   await app.waitFor(BOX);
@@ -51,11 +51,12 @@ test("(2) a burst of 500.25 in one type reads 500.25 in the return after the lea
 }, 30_000);
 
 test("(3) appends 5 at the end of a filled box (app.type does not click), leaves, and keeps today's reading (board step 27 undecided)", async () => {
-  const app = await page(2025, 3, { edits: { "frm2551Qv2018:txt15": "1234.56" }, observeLeave: true });
+  const app = await page(2025, 3, { edits: { "frm2551Qv2018:txt15": "1234.56" }, observeLeave: true }, true);
   await app.waitUntil(() => app.value(BOX) === "1,234.56", { timeout: 5000 });
   await app.type(BOX, "5");
   await app.keyboard.press("tab");
-  await app.waitUntil(() => probe(app) === "1,234.57" && !app.texts().includes("✓ Saved"), { timeout: 5000 });
+  await app.waitUntil(() => app.texts().includes("Unsaved changes"), { timeout: 5000 });
+  await app.waitUntil(() => probe(app) === "1,234.57", { timeout: 5000 });
   await app.waitFor("text:✓ Saved", { timeout: 5000 });
   const savedAt = probeSamples(app);
   await app.waitUntil(() => probeSamples(app) >= savedAt + 1, { timeout: 5000 });
