@@ -399,6 +399,8 @@ class SuiteTests(unittest.TestCase):
         queue = next(entry for entry in suite["recipes"] if entry["name"] == "queue")
         queue_send = next(entry for entry in suite["recipes"] if entry["name"] == "queue-send")
         self.assertEqual((queue["linux"], queue_send["linux"]), ("queue-linux.json", "queue-send-linux.json"))
+        self.assertNotIn("needs_cli", queue)
+        self.assertEqual(queue["send_needs_cli"], "0.4.1")
         self.assertEqual(queue["send_variants"]["windows"], "queue-after-send-windows.wants")
         self.assertEqual(queue["send_variants"]["desktop"], "queue-after-send-desktop.json")
         self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
@@ -598,14 +600,10 @@ class SuiteTests(unittest.TestCase):
             entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
             self.assertEqual((entry.get("needs_feature") or {}).get("ios"), "system.keyboard_hide", name)
         money = next(entry for entry in suite["recipes"] if entry["name"] == "money-boxes")
-        self.assertEqual(money.get("ios"), "money-boxes-paced-ios.json")
+        self.assertNotIn("ios", money)
+        self.assertEqual((money.get("needs_feature") or {}).get("ios"), "system.keyboard_hide")
         ios_path = ROOT / "agent-recipes" / "e2e" / "money-boxes-paced-ios.json"
-        if not ios_path.is_file():
-            self.fail("money-boxes-paced-ios.json does not exist")
-        assert_minus_keyboard_hide_equals(self, "money-boxes-paced-phone.json", "money-boxes-paced-ios.json")
-        ios_steps = E2E.recipe_steps(ios_path)
-        self.assertNotIn(("system", "keyboard_hide"),
-                         [(step.get("op"), step.get("action")) for step in ios_steps])
+        self.assertFalse(ios_path.exists(), "the unproven iOS money-box variant stays cut")
         self.assertEqual(E2E.check_suite(suite), [])
 
     def test_delete_row_navigates_to_schedule_one_before_resolving_its_table(self):
@@ -875,6 +873,14 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(E2E.plan_entry(conditional, {}, host)[0], "fresh.wants")
         self.assertEqual(E2E.plan_entry(conditional, {}, {**host, "allow_send": True})[0], "after-send.wants")
         self.assertEqual(sorted(E2E.entry_files(conditional)), ["after-send-desktop.json", "after-send.wants", "fresh.wants"])
+
+        conditional["send_needs_cli"] = "0.4.1"
+        old_host = {**host, "cli_version": "0.4.0"}
+        self.assertEqual(E2E.plan_entry(conditional, {}, old_host),
+                         ("fresh.wants", None, None))
+        file, note, status = E2E.plan_entry(conditional, {}, {**old_host, "allow_send": True})
+        self.assertEqual((file, status), (None, "needs"))
+        self.assertIn("needs gpui-agent-cli 0.4.1", note)
 
     def test_a_run_checks_features_from_the_window_hello(self):
         recipe = {"v": 1, "name": "within", "steps": [

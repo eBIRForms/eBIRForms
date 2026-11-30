@@ -70,8 +70,10 @@
    "desktop": "money-boxes-paced.json",
    "linux": "money-boxes-phone.json",
    "phone": "money-boxes-paced-phone.json",
-   "ios": "money-boxes-paced-ios.json",
    "needs_cli": "0.4.1",
+   "needs_feature": {
+    "ios": "system.keyboard_hide"
+   },
    "may_scroll": {
     "phone": [
      "s14",
@@ -127,7 +129,7 @@
    "desktop": "queue-desktop.json",
    "phone": "queue-phone.json",
    "linux": "queue-linux.json",
-   "needs_cli": "0.4.1",
+   "send_needs_cli": "0.4.1",
    "send_variants": {
     "windows": "queue-after-send-windows.wants",
     "desktop": "queue-after-send-desktop.json",

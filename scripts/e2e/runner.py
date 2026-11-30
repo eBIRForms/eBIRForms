@@ -632,6 +632,20 @@ def entry_files(entry):
     return names
 
 
+def file_needs_cli(entry, file):
+    """The CLI requirement for one file of an entry.
+
+    `send_needs_cli` belongs only to the after-send variants: without `--allow-send` the unpaced variant still runs on
+    an older client, while an --allow-send run reports the entry as needing the newer client instead of running paced
+    typing the client does not have."""
+    send_variants = entry.get("send_variants")
+    if isinstance(send_variants, dict):
+        send_files = [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)]
+        if file in send_files:
+            return entry.get("send_needs_cli") or entry.get("needs_cli")
+    return entry.get("needs_cli")
+
+
 def fallback_variant(entry, form_factor):
     """The fallback file a host of `form_factor` would take, as plan_entry chooses it."""
     fallback = entry.get("fallback")
@@ -732,7 +746,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None):
                         problems.append(f"{where}: {file}: ${param} resolves after {after!r}, cutting the needs edge "
                                         f"{needed} -> {dependent}")
             problems += [f"{where}: {problem}" for problem in step_problems(steps, bound, file, entry)]
-            if any(step.get("key_delay_ms") is not None for step in steps) and not entry.get("needs_cli"):
+            if any(step.get("key_delay_ms") is not None for step in steps) and not file_needs_cli(entry, file):
                 problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"needs_cli\": \"0.4.1\" "
                                 "with a fallback")
         may_scroll = entry.get("may_scroll")
@@ -1155,7 +1169,7 @@ def plan_entry(entry, suite, context):
     if not file:
         return None, f"no {form_factor} variant", "skipped"
     reasons = []
-    need_cli = entry.get("needs_cli")
+    need_cli = file_needs_cli(entry, file)
     if need_cli and not version_at_least(context.get("cli_version"), need_cli):
         reasons.append(f"needs gpui-agent-cli {need_cli} (this machine has {context.get('cli_version') or 'unknown'})")
     need_feature = for_host(entry.get("needs_feature"), context)
@@ -1464,8 +1478,9 @@ def check(suite_name, cli):
                 if not path.is_file():
                     continue
                 paced = any(step.get("key_delay_ms") is not None for step in recipe_steps(path))
-                if paced and not version_at_least(cli_version, entry.get("needs_cli") or "999.0.0"):
-                    print(f"skip  {file}: paced typing needs gpui-agent-cli {entry.get('needs_cli')}")
+                needed_cli = file_needs_cli(entry, file)
+                if paced and not version_at_least(cli_version, needed_cli or "999.0.0"):
+                    print(f"skip  {file}: paced typing needs gpui-agent-cli {needed_cli}")
                     continue
                 done = subprocess.run([cli, "recipe", "--schema", str(SCHEMA), "validate", str(path)],
                                       capture_output=True, text=True)

@@ -190,7 +190,8 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 - `send`, `sign_in`: see Safety.
 - `send_variants`: variant files to use only in an `--allow-send` run, in the same target/form-factor shape as the
   entry's variants. Use it when an earlier send rehearsal has already answered one-shot profile cards the no-send
-  variant still has to answer.
+  variant still has to answer. `send_needs_cli` is the CLI requirement of those after-send files alone, so an older
+  client can still run the unpaced no-send variant.
 - `plane`: `"data"` for data-plane invokes.
 - `timeout_s`: the recipe's time limit (900 s by default).
 
@@ -223,7 +224,7 @@ a Windows file is named.
 | 3 | `tax-year` | the year and 2551Q in Edit forms (New return is refused without them) | `tax-year.wants` | `tax-year-narrow.wants` | `tax-year.wants` / `tax-year-narrow.wants`; Android `tax-year-android.json` |
 | 4 | `navigate` | every screen | `../ui/ui-navigate-app.wants` | `navigate-phone.wants` | `navigate-phone.wants` |
 | 5 | `open-2551q` | New return > 2551Q | `open-2551q.wants`; Windows `open-2551q-windows.wants` (also the facts 2551Q validates) | `open-2551q-phone.wants` | `open-2551q-phone.wants` |
-| 6 | `money-boxes` | Amended Yes, Item 16 typed and read back; Item 15 typed, read back, formatted when left, unchanged when focused again; Amended No | `money-boxes-paced.json`, fallback `money-boxes.wants` | `money-boxes-phone.json` | iOS `money-boxes-paced-ios.json` / Android `money-boxes-paced-phone.json` (await the software keyboard), fallback `money-boxes-phone.json` |
+| 6 | `money-boxes` | Amended Yes, Item 16 typed and read back; Item 15 typed, read back, formatted when left, unchanged when focused again; Amended No | `money-boxes-paced.json`, fallback `money-boxes.wants` | `money-boxes-phone.json` | Android `money-boxes-paced-phone.json`; iOS falls back to `money-boxes-phone.json` because the host does not list `system.keyboard_hide` |
 | 7 | `delete-row` | in its own fresh Q1 return, a schedule row added, filled and deleted | `delete-row-desktop.json` | `delete-row.json` | `delete-row.json` |
 | 8 | `queue` | a fresh Q2 return validated; Queue visible but not pressed | `queue-desktop.json`; Windows `queue-windows.wants` | `queue-linux.json` | `queue-phone.json`; on iOS it is `needs system.keyboard_hide` because the plug does not list that action there |
 | 9 | `queue-send` | a fresh Q3 return validated, then the explicit dry-run Queue/Continue rehearsal | `queue-send-desktop.json`; Windows `queue-send-windows.wants` | `queue-send-linux.json` | `queue-send-phone.json`; on iOS it is `needs system.keyboard_hide` because the plug does not list that action there |
@@ -290,8 +291,9 @@ In gpui-agent and the plug (nsh-gpui-agent):
   focus flags read false everywhere; every step reports `delivered_unverified`, landed or not.
 - **Money boxes under injected text** (hexuria/nsh-gpui-agent#15): paced `500.25` lands as `0.25` on macOS and as
   scrambled digits on iOS; the same recipe passed on Windows. Re-run on main (#403) before acting.
-- **The software keyboard in the tree** (hexuria/nsh-gpui-agent#11): until it ships, phones run the money-box fallback,
-  which is not a person's keyed input (labelled `known gap` on phones).
+- **The software keyboard in the tree** (hexuria/nsh-gpui-agent#11): Android lists `system.keyboard_hide`, so
+  `money-boxes-paced-phone.json` hides the keyboard before scrolling back. iOS does not list that action, so the smoke
+  entry falls back to `money-boxes-phone.json` there; neither phone recipe waits for a software-keyboard node.
 
 In the app and this repo:
 - **sign-out under `BIR_AUTH_BYPASS=1`** (#450): no lock screen exists after Log out, and on Windows Log out needs an
