@@ -364,7 +364,7 @@ pub fn protect_file(file: &Path) {
         let file_name = file.file_name().unwrap_or_default().to_string_lossy();
         tracing::warn!(
             "file protection not set on {}: {error}",
-            crate::logging::file_name_for_log(&file_name)
+            crate::logging::submission_filename_for_log(&file_name)
         );
     }
     #[cfg(not(target_os = "ios"))]

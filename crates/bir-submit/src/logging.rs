@@ -24,7 +24,7 @@ fn tin_for_log(tin: &str) -> String {
 }
 
 /// Mask a leading TIN in a submission-style filename.
-fn submission_filename_for_log(filename: &str) -> String {
+fn submission_filename_tin_for_log(filename: &str) -> String {
     static LEADING_TIN: OnceLock<Regex> = OnceLock::new();
     let pattern = LEADING_TIN.get_or_init(|| {
         Regex::new(r"^([0-9]{9}(?:[0-9]{3,5})?)-").expect("static filename TIN regex")
@@ -66,18 +66,18 @@ fn mask_emails(text: &str) -> String {
 }
 
 /// `filename` with taxpayer identifiers masked for a log line.
-pub(crate) fn file_name_for_log(filename: &str) -> String {
-    mask_emails(&submission_filename_for_log(filename))
+pub(crate) fn submission_filename_for_log(filename: &str) -> String {
+    mask_emails(&submission_filename_tin_for_log(filename))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::file_name_for_log;
+    use super::submission_filename_for_log;
 
     #[test]
     fn a_filename_masks_a_leading_tin_and_email() {
         assert_eq!(
-            file_name_for_log("123456789000-2551Q-012026#person@example.com#.xml"),
+            submission_filename_for_log("123456789000-2551Q-012026#person@example.com#.xml"),
             "***-***-789-000-2551Q-012026#pe•••@example.com#.xml"
         );
     }
@@ -85,7 +85,7 @@ mod tests {
     #[test]
     fn an_ordinary_filename_is_unchanged() {
         assert_eq!(
-            file_name_for_log("buwiz_submit_device-key.txt"),
+            submission_filename_for_log("buwiz_submit_device-key.txt"),
             "buwiz_submit_device-key.txt"
         );
     }
