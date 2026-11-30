@@ -211,6 +211,8 @@ interface MaskedProps {
   commaStates?: boolean;
   /** Money comma reading allows a negative. */
   commaNegative?: boolean;
+  /** Leave reports the typed reading without the settle rounding (an opt-in host-refusal surface). */
+  reportUnrounded?: boolean;
   /** The zero rendering an untouched zero amount carries as its placeholder instead of text. */
   zeroPlaceholder?: string;
   /** Defaults where the caller sets none. */
@@ -245,6 +247,11 @@ export function isRecomputeCollapse(selection: TextSelection, length: number, si
  * what was reported: an edit the mask refuses is taken back out of the native box, and leaving a box the filer edited
  * reports the value it settled on (a typed 1.255 shown as 1.26 is 1.26 in the draft too) when that is not the one last
  * reported. A box left unedited never reports: a stored value is shown, not changed.
+ *
+ * A noLiveFormat box (the money boxes) reports NOTHING while it has the keys: the typed text is the filer's own, there is
+ * no race with answers and nothing to debounce. The leave — Tab, Shift+Tab, Enter, a click or tap elsewhere, the page's
+ * own forced leave before Check, Queue, Save, Print or navigation — reads what the box holds and reports once, as the
+ * official program does. A masked box (percent, whole numbers) still reports as the mask answers each edit.
  *
  * Every way the native text changes comes to `change` as one edit of the text the box showed: typing, Backspace or Delete over
  * a caret or a selection (Cmd+A and Backspace, a drag and Delete), Cut, a paste, a digit over a selection. NSH reports each as a
@@ -290,10 +297,10 @@ function MaskedField(props: MaskedProps) {
   let outsideValue: string | undefined;
   // The sentence this box draws itself when no form session does it for it; null while focused or readable.
   const leftUnreadable = signal<string | null>(null);
-  // The value shown when this focus began: an unreadable edit rolls the report back to it once.
+  // The value held outside when this focus began: an unreadable edit rolls the report back to it once.
   let focusValue = props.value ?? "";
-  let invalidActive = false;
-  let rollbackReported = false;
+  // Whether this box held stored content when the current edit session began; a tentative schedule row does not.
+  let storedAtFocus = props.field.amountStored?.() ?? true;
   // F6 (Windows and Linux): an outside write into the unfocused box, followed closely by keyboard focus, can collapse select-all.
   let outsideWriteAt = 0;
   let armWindowsReselect = false;
@@ -342,50 +349,45 @@ function MaskedField(props: MaskedProps) {
     last = value;
     const now = untracked(text);
     const emptyIsZero = now === "" && zeroAmount(value);
-    if (!same(props.valueOf(now), value) && !emptyIsZero) {
+    // An empty or zero rollback of a schedule row that never stored is not content to put over the filer's
+    // refused text: the text stays visible so clearing it is the row's documented way out.
+    const unstoredRollback = (value.trim() === "" || zeroAmount(value)) && !storedAtFocus;
+    if (!unstoredRollback && !same(props.valueOf(now), value) && !emptyIsZero) {
       if (RECOMPUTE_RESELECT) outsideWriteAt = Date.now();
       writeText(shownUnfocused(value));
-      invalidActive = false;
-      rollbackReported = false;
     }
   });
   const change = (raw: string) => {
     armWindowsReselect = false;
-    typedThisFocus = true;
     const prev = untracked(text);
+    if (!untracked(focused)) {
+      // A forced leave can blur away the logical edit session while the platform keeps or restores the keys without
+      // another focus event. The next edit is a new session measured from the text it actually starts from.
+      focused.set(true);
+      boxText = undefined;
+      edited = false;
+      focusValue = props.value ?? "";
+      storedAtFocus = props.field.amountStored?.() ?? true;
+      leftUnreadable.set(null);
+      lastReportEmpty = false;
+      outsideAfterEmpty = false;
+      commaState = initialCommaState(prev);
+      props.field.onFocus?.();
+    }
+    typedThisFocus = true;
     if (outsideAfterEmpty) outsideAfterEmpty = false;
     const from = editFrom;
     const typed = editTyped;
     editFrom = undefined;
     editTyped = false;
     if (props.noLiveFormat) {
-      // Focused text is authoritative: strict reading decides the report; no mask rewrite or refusal answer is computed for it.
-      boxText = raw;
+      // Focused text is authoritative and nothing is reported while the box has the keys: the leave reads what the
+      // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
       text.set(raw);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
-      const reading = raw;
-      const valid = commaValid(reading, false);
-      if (!valid) {
-        invalidActive = true;
-        if (!rollbackReported) {
-          rollbackReported = true;
-          // A newer value held for this focus is the fallback, not the older value the box had when focus began.
-          const fallback = untracked(focused) ? (outsideValue ?? focusValue) : last;
-          if (!same(fallback, last)) {
-            report(fallback);
-          }
-        }
-        return;
-      }
-      if (invalidActive) {
-        invalidActive = false;
-        rollbackReported = false;
-      }
-      const value = commaValueOf(reading, false);
-      // A key and its Backspace are no edit: a value held from outside still wins on leaving.
-      edited = !same(value, focusValue);
-      if (sameLiveReport(value, last)) return;
-      report(value);
+      // A key and its Backspace are no edit: the amount the focus began with still wins on leaving. Decimal
+      // commas are read with the leaving rule here so an amount only knowable on the leave still counts as typed.
+      edited = !same(commaValueOf(raw, true), focusValue);
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -425,21 +427,21 @@ function MaskedField(props: MaskedProps) {
           const hint = held.includes(",") ? " Use a point for centavos, and commas only between thousands." : "";
           if (props.field.onLeftUnreadable) props.field.onLeftUnreadable(held, kept);
           else leftUnreadable.set(`${held} is not an amount. ${kept === "" ? "The box was left blank." : `The box kept ${kept}.`}${hint}`);
-          invalidActive = false;
-          rollbackReported = false;
         } else {
           const refillWins = outsideAfterEmpty && reading.trim() === "";
           const filerEdited = edited && !refillWins;
           if (write && !filerEdited && outsideValue !== undefined) writeText(shownUnfocused(outsideValue));
-          const heldZero = reading.trim() === "" && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
+          const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+          const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
           const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
-          const semanticShown = filerEdited && props.settle ? props.settle(laidOut) : laidOut;
+          const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
           // Blank is what nullable amounts hold; a zero amount is its placeholder outside focus.
           const shownText = displayShown(semanticShown);
           if (write && shownText !== text()) writeText(shownText);
-          const value = commaValueOf(semanticShown, true);
-          if (!sameReported(value, last)) {
-            report(value);
+          const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
+          const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+          if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
+            report(parsed);
           }
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that
           // reading (no outside value won): the caller may say so under the box.
@@ -554,8 +556,7 @@ function MaskedField(props: MaskedProps) {
         edited = false;
         typedThisFocus = false;
         focusValue = props.value ?? "";
-        rollbackReported = false;
-        invalidActive = false;
+        storedAtFocus = props.field.amountStored?.() ?? true;
         leftUnreadable.set(null);
         lastReportEmpty = false;
         outsideAfterEmpty = false;
@@ -611,10 +612,9 @@ export interface MoneyInputProps extends MaskedFieldProps {
   /** The plain number as text: "1250000.50", "-250", "" for none. A negative value is shown negative whatever `negative` says. */
   value: string;
   /**
-   * The plain number as text after each edit: digits, one "." and a leading "-", no separators or ₱ ("1250000.5", "-250",
-   * ".5" while typing, "" for none; whatever else arrives is shown as it is and reported unchanged). Leaving the box
-   * reports again only when its formatting changed the number (a typed 1.255 shown as 1.26 reports "1.26"; 1250000.5
-   * shown as 1,250,000.50 reports nothing).
+   * Nothing is reported while the box has the keys. Leaving it reports the plain number once: digits, one "." and a
+   * leading "-", no separators or ₱ ("1250000.50", "-250", "" for none). The leave reads what the box holds; settling
+   * centavos is reported as settled ("1.255" reports "1.26") unless unroundedOnLeave is set.
    */
   onChange: (plain: string) => void;
   /** Whole pesos: leaving the box shows "1,234" rather than "1,234.00". */
@@ -623,12 +623,15 @@ export interface MoneyInputProps extends MaskedFieldProps {
   prefix?: string;
   /** A minus may be typed or pasted; unset, a pasted negative is refused and a typed minus does nothing (a negative value that is there stays negative). */
   negative?: boolean;
+  /** Leave reports the typed reading without centavo rounding (for a host that must refuse it itself). */
+  unroundedOnLeave?: boolean;
 }
 
 /**
  * An amount: digits and one decimal point, plain digits while it has the keys, thousands separators when left, right-aligned in tabular figures, a ₱
  * before it; leaving the box writes two decimals (formatMoney, on the digits: decimal rounding half up, any length). The
  * value out is the plain numeric string, and the box never shows a number other than the one reported.
+ * Nothing is reported while the box has the keys: the value is written once, when the box is left.
  */
 export function MoneyInput(props: MoneyInputProps) {
   return (
@@ -649,6 +652,7 @@ export function MoneyInput(props: MoneyInputProps) {
       noLiveFormat
       commaStates
       commaNegative={props.negative}
+      reportUnrounded={props.unroundedOnLeave}
     />
   );
 }

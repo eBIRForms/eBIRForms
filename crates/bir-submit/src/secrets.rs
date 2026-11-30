@@ -22,9 +22,9 @@ pub const SERVICE: &str = "com.buwiz.bir";
 pub struct StoreError(pub String);
 
 pub trait SecretStore: Send + Sync {
-    fn get(&self, name: &str) -> Result<Option<String>, StoreError>;
-    fn set(&self, name: &str, value: &str) -> Result<(), StoreError>;
-    fn delete(&self, name: &str) -> Result<(), StoreError>;
+    fn get(&self, key: &str) -> Result<Option<String>, StoreError>;
+    fn set(&self, key: &str, value: &str) -> Result<(), StoreError>;
+    fn delete(&self, key: &str) -> Result<(), StoreError>;
 }
 
 /// The store for this platform: with `use_keychain`, the OS credential
@@ -51,9 +51,9 @@ pub fn platform_store(data_dir: PathBuf, use_keychain: bool) -> Box<dyn SecretSt
 /// The OS credential store's three calls, so a test can stand in for it.
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 trait Keychain: Send + Sync {
-    fn get(&self, name: &str) -> Result<String, keyring::Error>;
-    fn set(&self, name: &str, value: &str) -> Result<(), keyring::Error>;
-    fn delete(&self, name: &str) -> Result<(), keyring::Error>;
+    fn get(&self, key: &str) -> Result<String, keyring::Error>;
+    fn set(&self, key: &str, value: &str) -> Result<(), keyring::Error>;
+    fn delete(&self, key: &str) -> Result<(), keyring::Error>;
 }
 
 /// The real one: entries of [`SERVICE`] named `device-key`, `device-id`.
@@ -62,23 +62,23 @@ struct OsKeychain;
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl OsKeychain {
-    fn entry(name: &str) -> Result<keyring::Entry, keyring::Error> {
-        keyring::Entry::new(SERVICE, &name.replace('_', "-"))
+    fn entry(key: &str) -> Result<keyring::Entry, keyring::Error> {
+        keyring::Entry::new(SERVICE, &key.replace('_', "-"))
     }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl Keychain for OsKeychain {
-    fn get(&self, name: &str) -> Result<String, keyring::Error> {
-        Self::entry(name).and_then(|entry| entry.get_password())
+    fn get(&self, key: &str) -> Result<String, keyring::Error> {
+        Self::entry(key).and_then(|entry| entry.get_password())
     }
 
-    fn set(&self, name: &str, value: &str) -> Result<(), keyring::Error> {
-        Self::entry(name).and_then(|entry| entry.set_password(value))
+    fn set(&self, key: &str, value: &str) -> Result<(), keyring::Error> {
+        Self::entry(key).and_then(|entry| entry.set_password(value))
     }
 
-    fn delete(&self, name: &str) -> Result<(), keyring::Error> {
-        Self::entry(name).and_then(|entry| entry.delete_credential())
+    fn delete(&self, key: &str) -> Result<(), keyring::Error> {
+        Self::entry(key).and_then(|entry| entry.delete_credential())
     }
 }
 
@@ -103,11 +103,11 @@ impl KeyringStore {
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl SecretStore for KeyringStore {
-    fn get(&self, name: &str) -> Result<Option<String>, StoreError> {
-        if let Some(value) = self.fallback.get(name)? {
+    fn get(&self, key: &str) -> Result<Option<String>, StoreError> {
+        if let Some(value) = self.fallback.get(key)? {
             return Ok(Some(value));
         }
-        match self.keychain.get(name) {
+        match self.keychain.get(key) {
             Ok(value) => Ok(Some(value)),
             Err(keyring::Error::NoEntry) => Ok(None),
             Err(error) if Self::unavailable(&error) => Ok(None),
@@ -115,32 +115,30 @@ impl SecretStore for KeyringStore {
         }
     }
 
-    fn set(&self, name: &str, value: &str) -> Result<(), StoreError> {
-        match self.keychain.set(name, value) {
+    fn set(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        match self.keychain.set(key, value) {
             // A keyring built without a backend reports success and
             // forgets: only a value read back is kept there.
-            Ok(()) if self.keychain.get(name).ok().as_deref() == Some(value) => {
-                self.fallback.delete(name)
+            Ok(()) if self.keychain.get(key).ok().as_deref() == Some(value) => {
+                self.fallback.delete(key)
             }
             Ok(()) => {
-                tracing::warn!(
-                    "credential store did not keep {name}; keeping it in a private file"
-                );
-                self.fallback.set(name, value)
+                tracing::warn!("credential store did not keep {key}; keeping it in a private file");
+                self.fallback.set(key, value)
             }
             Err(error) if Self::unavailable(&error) => {
                 tracing::warn!(
-                    "credential store unavailable ({error}); keeping {name} in a private file"
+                    "credential store unavailable ({error}); keeping {key} in a private file"
                 );
-                self.fallback.set(name, value)
+                self.fallback.set(key, value)
             }
             Err(error) => Err(StoreError(error.to_string())),
         }
     }
 
-    fn delete(&self, name: &str) -> Result<(), StoreError> {
-        self.fallback.delete(name)?;
-        match self.keychain.delete(name) {
+    fn delete(&self, key: &str) -> Result<(), StoreError> {
+        self.fallback.delete(key)?;
+        match self.keychain.delete(key) {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(error) if Self::unavailable(&error) => Ok(()),
             Err(error) => Err(StoreError(error.to_string())),
@@ -158,23 +156,23 @@ impl FileStore {
         Self { dir }
     }
 
-    fn path(&self, name: &str) -> PathBuf {
-        self.dir.join(format!("buwiz_submit_{name}.txt"))
+    fn path(&self, key: &str) -> PathBuf {
+        self.dir.join(format!("buwiz_submit_{key}.txt"))
     }
 }
 
 impl SecretStore for FileStore {
-    fn get(&self, name: &str) -> Result<Option<String>, StoreError> {
-        match std::fs::read_to_string(self.path(name)) {
+    fn get(&self, key: &str) -> Result<Option<String>, StoreError> {
+        match std::fs::read_to_string(self.path(key)) {
             Ok(value) => Ok(Some(value)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(StoreError(error.to_string())),
         }
     }
 
-    fn set(&self, name: &str, value: &str) -> Result<(), StoreError> {
+    fn set(&self, key: &str, value: &str) -> Result<(), StoreError> {
         std::fs::create_dir_all(&self.dir).map_err(|error| StoreError(error.to_string()))?;
-        let path = self.path(name);
+        let path = self.path(key);
         let temporary = path.with_extension("tmp");
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create(true).truncate(true);
@@ -191,8 +189,8 @@ impl SecretStore for FileStore {
         Ok(())
     }
 
-    fn delete(&self, name: &str) -> Result<(), StoreError> {
-        match std::fs::remove_file(self.path(name)) {
+    fn delete(&self, key: &str) -> Result<(), StoreError> {
+        match std::fs::remove_file(self.path(key)) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(error) => Err(StoreError(error.to_string())),
@@ -205,20 +203,20 @@ impl SecretStore for FileStore {
 pub struct MemoryStore(Mutex<HashMap<String, String>>);
 
 impl SecretStore for MemoryStore {
-    fn get(&self, name: &str) -> Result<Option<String>, StoreError> {
-        Ok(self.0.lock().expect("memory store").get(name).cloned())
+    fn get(&self, key: &str) -> Result<Option<String>, StoreError> {
+        Ok(self.0.lock().expect("memory store").get(key).cloned())
     }
 
-    fn set(&self, name: &str, value: &str) -> Result<(), StoreError> {
+    fn set(&self, key: &str, value: &str) -> Result<(), StoreError> {
         self.0
             .lock()
             .expect("memory store")
-            .insert(name.to_owned(), value.to_owned());
+            .insert(key.to_owned(), value.to_owned());
         Ok(())
     }
 
-    fn delete(&self, name: &str) -> Result<(), StoreError> {
-        self.0.lock().expect("memory store").remove(name);
+    fn delete(&self, key: &str) -> Result<(), StoreError> {
+        self.0.lock().expect("memory store").remove(key);
         Ok(())
     }
 }
@@ -282,26 +280,26 @@ mod tests {
         }
 
         impl Keychain for Fake {
-            fn get(&self, name: &str) -> Result<String, keyring::Error> {
+            fn get(&self, key: &str) -> Result<String, keyring::Error> {
                 match self.kind {
                     Kind::Unavailable => Err(keyring::Error::PlatformFailure("no keychain".into())),
                     _ => self
                         .entries
                         .lock()
                         .unwrap()
-                        .get(name)
+                        .get(key)
                         .cloned()
                         .ok_or(keyring::Error::NoEntry),
                 }
             }
 
-            fn set(&self, name: &str, value: &str) -> Result<(), keyring::Error> {
+            fn set(&self, key: &str, value: &str) -> Result<(), keyring::Error> {
                 match self.kind {
                     Kind::Keeps => {
                         self.entries
                             .lock()
                             .unwrap()
-                            .insert(name.to_owned(), value.to_owned());
+                            .insert(key.to_owned(), value.to_owned());
                         Ok(())
                     }
                     Kind::Forgets => Ok(()),
@@ -309,14 +307,14 @@ mod tests {
                 }
             }
 
-            fn delete(&self, name: &str) -> Result<(), keyring::Error> {
+            fn delete(&self, key: &str) -> Result<(), keyring::Error> {
                 match self.kind {
                     Kind::Unavailable => Err(keyring::Error::PlatformFailure("no keychain".into())),
                     _ => self
                         .entries
                         .lock()
                         .unwrap()
-                        .remove(name)
+                        .remove(key)
                         .map(drop)
                         .ok_or(keyring::Error::NoEntry),
                 }

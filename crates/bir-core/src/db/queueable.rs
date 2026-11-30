@@ -1399,6 +1399,55 @@ mod tests {
         );
     }
 
+    /// The completed send path, end to end through the database: the worker
+    /// claims the queued row, the send finishes through
+    /// `finish_claimed_queueable_submission`, and the stored row must carry
+    /// the send time at the TOP level of its JSON — the one shape archive
+    /// imports read. A hand-saved draft would pass even if that path stopped
+    /// writing it; this drives the path itself.
+    #[test]
+    fn the_completed_send_writes_the_send_time_at_the_top_level() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let form = queued();
+        store(&db, &form);
+        let claimed = db
+            .claim_queued_queueable::<TestForm>(
+                TIN,
+                2025,
+                6,
+                &form.lifecycle.queued_submission_fingerprint,
+                &form.lifecycle.next_retry_at,
+                form.lifecycle.submission_attempts,
+            )
+            .unwrap();
+        let ClaimQueueableResult::Claimed { mut draft, token } = claimed else {
+            panic!("the queued draft is claimed");
+        };
+        let filename = draft.submission_filename();
+        draft.lifecycle.transition_to_submitted(filename, false);
+        db.finish_claimed_queueable_submission(&draft, &token)
+            .expect("the completed send is recorded");
+        let stored_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE form_code = ?1",
+                params![TestForm::CODE],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&stored_json).unwrap();
+        assert!(
+            value.get("submitted_at").and_then(|v| v.as_str()).is_some(),
+            "the completed send's time is flat at the top level: {stored_json}"
+        );
+        assert!(value.get("lifecycle").is_none(), "never nested");
+        let read_back = db
+            .get_queueable_draft::<TestForm>(TIN, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert!(read_back.lifecycle.submitted_at.is_some());
+    }
+
     #[test]
     fn a_legacy_row_with_a_null_period_column_is_adopted_not_duplicated() {
         let db = Database::open_in_memory_for_tests().unwrap();

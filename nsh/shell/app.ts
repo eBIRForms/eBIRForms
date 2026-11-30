@@ -23,6 +23,7 @@ import { DRY_RUN_WORD, isDryRun } from "../lib/statusWord";
 import { POLL, startPolls } from "../lib/poll";
 import { addRecent, bumpRecent, loadRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
+import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
@@ -79,6 +80,8 @@ export interface OpenReturnOptions {
   snapshotId?: number;
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** Parts open when the page first mounts (test/dev opens use this for a deep box). */
+  openParts?: number[];
 }
 
 const KEYS = {
@@ -875,6 +878,7 @@ export function openReturn(opts: OpenReturnOptions): void {
     snapshotId: opts.snapshotId,
     newKey: opts.newKey,
     newKeyFrom: opts.newKeyFrom,
+    openParts: opts.openParts,
   };
   navigate("form", { target }, from);
 }
@@ -1264,6 +1268,8 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
     toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
     return;
   }
+  // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
+  formUi.leaveFocused();
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
@@ -1493,6 +1499,8 @@ function lockCloud(): void {
   } catch {
     // The host already locked the process.
   }
+  // The focused amount is part of the frame the account gate hides: leave it before the gate can take the keys.
+  formUi.leaveFocused();
   batch(() => {
     for (const hook of cloudLockHooks) hook();
     gateError.set(null);

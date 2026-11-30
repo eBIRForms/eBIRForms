@@ -19,9 +19,9 @@ use serde_json::{Value, json};
 const TIN: &str = "00012345300000";
 const SHEETS: &str = "fp-frm2551Qv2018:txtSheets";
 
-fn env(name: &str) -> String {
-    std::env::var(name)
-        .unwrap_or_else(|_| panic!("{name} is not set: run this through `just nsh-agent-check`"))
+fn env(key: &str) -> String {
+    std::env::var(key)
+        .unwrap_or_else(|_| panic!("{key} is not set: run this through `just nsh-agent-check`"))
 }
 
 fn flat<'a>(nodes: &'a [UiNode], out: &mut Vec<&'a UiNode>) {
@@ -81,10 +81,10 @@ fn until(ui: &mut AgentClient, what: &str, ready: impl Fn(&UiTree) -> bool) -> U
     }
 }
 
-fn invoke(client: &mut AgentClient, name: &str, args: Value) -> Value {
+fn invoke(client: &mut AgentClient, command: &str, args: Value) -> Value {
     client
-        .invoke(name, args)
-        .unwrap_or_else(|error| panic!("invoke {name} failed: {error}"))
+        .invoke(command, args)
+        .unwrap_or_else(|error| panic!("invoke {command} failed: {}", bir_core::logging::redact_secrets(&error.to_string())))
         .result
         .unwrap_or(Value::Null)
 }

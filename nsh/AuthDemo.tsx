@@ -45,6 +45,7 @@ interface Params extends EmailParams {
   pins?: Record<string, string>;
   totps?: Record<string, string>;
   recent?: boolean;
+  open2551Q?: boolean;
   gate?: boolean;
   readout?: boolean;
   lock?: boolean;
@@ -66,6 +67,8 @@ const SECOND = { root: "000111225", name: "Sample Trading Corp" };
 /** The host functions the app called that this fixture answers (the readout lists them). */
 const calls = signal<string[]>([]);
 const called = (name: string) => calls.set([...calls(), name]);
+/** Whether the 2551Q probe amount fill ran before or after the lock (the test probe reads this). */
+const txt15FillLocks = signal<string[]>([]);
 /** How often the kept email request was read (cloud_account_email_pending). */
 const pendingReads = signal(0);
 /** The create probe's last answer (probe): "refused" is the host's client-session sentence exactly. */
@@ -105,6 +108,13 @@ let gateOpen = false;
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
+  if (p.open2551Q) {
+    const realFill = bir.screen_form_fill;
+    h.screen_form_fill = (...args: Parameters<typeof bir.screen_form_fill>) => {
+      if ("frm2551Qv2018:txt15" in (args[2] ?? {})) txt15FillLocks.set([...txt15FillLocks(), app.appLocked() ? "locked" : app.cloudLocked() ? "cloud" : "unlocked"]);
+      return realFill(...args);
+    };
+  }
   if (p.gate) {
     const realOpened = bir.cloud_account_session_opened;
     h.cloud_account_gate = () => ({ unlocked: gateOpen, offline: false, server_url: "http://localhost:3008", email: null, detail: "" });
@@ -184,6 +194,41 @@ function filingEvent(): void {
   pollSteps.deviceFilings();
 }
 
+function Open2551QProbe() {
+  const probe = signal("txt15 probe: pending");
+  let unlockedOnce = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let reads = 0;
+  let reading = false;
+  const read = () => {
+    if (reading) return;
+    const t = bir.list_taxpayers()[0];
+    if (!t) return;
+    reading = true;
+    reads++;
+    void bir.screen_form_open(t.branches[0].tin, "2551Q", new Date().getFullYear(), 1, null, null).then((r) => {
+      probe.set(`txt15 probe: ${r.values["frm2551Qv2018:txt15"] ?? ""}`);
+    }).catch((error) => {
+      probe.set(`txt15 probe: error ${error instanceof Error ? error.message : String(error)}`);
+    }).finally(() => {
+      reading = false;
+      if (reads >= 40 && timer) clearInterval(timer);
+    });
+  };
+  effect(() => {
+    if (!app.booted()) return;
+    const locked = app.appLocked() || app.cloudLocked();
+    if (!locked) {
+      unlockedOnce = true;
+      return;
+    }
+    if (!unlockedOnce || timer) return;
+    timer = setInterval(read, 150);
+    read();
+  });
+  return <Text testID="demo-txt15-probe" class="absolute bottom-0 left-0 text-meta">{`${probe()} · txt15 fill: ${txt15FillLocks().join(",") || "none"}`}</Text>;
+}
+
 function Demo() {
   const p = host.params as Params;
   fakeAccount(p);
@@ -216,10 +261,24 @@ function Demo() {
       <If when={ready()}>
         <Shell start={p.start} polling={false} firstRun={p.firstRun !== false} />
       </If>
+      <If when={p.open2551Q === true}>
+        <Open2551QProbe />
+      </If>
       <If when={p.readout}>
         <Readout />
       </If>
       <View class="absolute bottom-0 right-0 flex-row gap-1">
+        <If when={p.open2551Q === true}>
+          <AppButton
+            testID="demo-open-2551q"
+            label="Test: open 2551Q"
+            size="sm"
+            onPress={() => {
+              const t = bir.list_taxpayers()[0];
+              if (t) app.openReturn({ tin: t.branches[0].tin, code: "2551Q", year: new Date().getFullYear(), period: 1, returnKey: null, openParts: [2] });
+            }}
+          />
+        </If>
         <If when={Boolean(p.authFails)}>
           <AppButton testID="demo-auth-heal" label="Test: heal auth" size="sm" onPress={() => authBroken.set(false)} />
         </If>
