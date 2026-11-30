@@ -35,6 +35,8 @@ interface Params {
   flushDelayMs?: number;
   /** The TIN the page runs on (default the demo taxpayer's); tests pass a legacy 12-digit row through this. */
   tin?: string;
+  /** Only the leave tests turn on the blur/probe-sample readouts; every other page stays exactly as it was. */
+  observeLeave?: boolean;
   /** The account's TIN list faked for the queue gate (D2); the calls are published as `tinscalls ...` lines. */
   tins?: FakeTinsKind;
   /** After this many account_tins reads the fake throws. */
@@ -73,6 +75,8 @@ async function seedParity(tin: string) {
 const toasts = signal<string[]>([]);
 const sessionFields = signal("");
 const probeValue = signal("");
+const probeSamples = signal(0);
+const blurKeys = signal<string[]>([]);
 let count = 0;
 
 const tinsCalls = signal<string[]>([]);
@@ -110,6 +114,13 @@ function Fixture() {
           }}
           dismissToast={(id) => toasts.set([...toasts(), `dismissed ${id}`])}
           onSession={(s) => {
+            if (p.observeLeave) {
+              const realBlur = s.blur.bind(s);
+              s.blur = (key) => {
+                blurKeys.set([...blurKeys(), key]);
+                realBlur(key);
+              };
+            }
             if (p.reopenOnTinsRead || p.swapFiledOriginalOnTinsRead || p.swapTargetOnTinsRead || p.pickOnTinsRead || p.typeOnTinsRead) {
               let done = false;
               const timer = setInterval(() => {
@@ -144,6 +155,7 @@ function Fixture() {
               let flushed = false;
               probeTimer = setInterval(() => {
               if (p.probeKey) {
+                if (p.observeLeave) probeSamples.set(probeSamples() + 1);
                 const value = s.valueOf(p.probeKey!) || "";
                 probeValue.set(value);
                 if (!flushed && value === p.flushWhenProbe) {
@@ -161,6 +173,10 @@ function Fixture() {
         <Text>{`saved returns ${store.savedReturns().length}`}</Text>
         <Text testID="fx-session-fields">{`session fields ${sessionFields()}`}</Text>
         <Text>{`probe ${probeValue()}`}</Text>
+        <If when={p.observeLeave === true}>
+          <Text>{`probe-samples ${probeSamples()}`}</Text>
+          <Text>{`blurs ${blurKeys().join(",")}`}</Text>
+        </If>
         <Text testID="fx-box-xs">{`boxx ${JSON.stringify(boxFrames())}`}</Text>
         <Each of={toasts()}>{(t) => <Text>{t()}</Text>}</Each>
         <Each of={tinsCalls()}>{(t) => <Text>{`tins ${t()}`}</Text>}</Each>
