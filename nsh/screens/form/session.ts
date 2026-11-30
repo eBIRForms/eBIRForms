@@ -965,7 +965,7 @@ export class FormSession {
   leaveFocusedNow(blur = false) {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
-    if (!held || (kind !== "money" && kind !== "num")) return;
+    if (!held || !NUMBER_KINDS.has(kind ?? "")) return;
     this.leavers.get(held)?.();
     // F1-1: a page that stays after the flush (a refused save, a navigation the frame did not take) must not leave the keys in a box
     // the session and the box both count as left: the box is blurred too. Its blur is the same leave, already run: it adds nothing.
@@ -999,7 +999,7 @@ export class FormSession {
     }
     const held = this.st.focusKey;
     const heldKind = held ? this.kindOf.get(held) : undefined;
-    if (!held || (heldKind !== "money" && heldKind !== "num")) return false;
+    if (!held || !NUMBER_KINDS.has(heldKind ?? "")) return false;
     const blurHeld = this.blurers.get(held);
     // A focused key whose box is gone (it unregistered its blur): the box ran its own leave logic as it went; it is treated as left.
     if (!blurHeld) {
@@ -1047,7 +1047,7 @@ export class FormSession {
   settleClose(then: (current: boolean) => void): boolean {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
-    if (held && (kind === "money" || kind === "num")) this.leaveFocusedNow(true);
+    if (held && NUMBER_KINDS.has(kind ?? "")) this.leaveFocusedNow(true);
     // The press that asked for the close may already have blurred the box: its write is staged but the host's
     // answer is not back, so the judge waits for the fill and validation — never for autosave, which does not
     // change the refusal and whose debounce would otherwise hold the drawer open for seconds.
@@ -1939,7 +1939,7 @@ export class FormSession {
     }
     if (Object.keys(s.pending).length) this.flush();
     else this.publish();
-    if (kind === "money" || kind === "num") this.noteRefusedAmount(k, raw);
+    if (NUMBER_KINDS.has(kind ?? "")) this.noteRefusedAmount(k, raw);
     this.typeBase.delete(k);
     this.syncHostCase(k);
     // Q1 P1b: leaving a profile-backed box with a new complete value asks "Save to profile?" once.
@@ -2271,20 +2271,24 @@ export class FormSession {
   }
 
   /**
-   * A money box left with an amount the host refused (more than the field's 12 digits, a negative where none may be): it shows what
+   * A number box left with a value the host refused (more than the field's digits, a negative where none may be): it shows what
    * the return holds, and a note says what was typed and why it was not taken. The refusal goes with it: the box and the return agree.
    */
   private noteRefusedAmount(k: string, typed: string) {
     const s = this.st;
     const reason = s.rejected[k];
     if (reason === undefined || s.unfixable.has(k) || s.focusKey === k || this.isShut(k) || k in s.pending) return;
-    // Only a refusal of the amount itself becomes the amount note. A relational refusal (a schedule row's missing ATC,
+    // Only a refusal of the number itself becomes the number note. A relational refusal (a schedule row's missing ATC,
     // for one) is fixable with what was typed still in the box: converting it would blank the very text the filer must clear or repair.
     if (!/amount|peso|centavo|digit/i.test(reason)) return;
-    const whole = this.kindOf.get(k) === "money" && this.wholeKeys.has(k);
+    const kind = this.kindOf.get(k);
+    const amount = kind === "money" || kind === "num";
+    const whole = kind === "money" && this.wholeKeys.has(k);
     const stored = String(s.values[k] ?? "");
+    const shownStored = stored === "" ? "no amount" : amount ? exactMoney(stored, whole) : stored.trim();
+    const shownTyped = amount ? exactMoney(typed, whole) : typed.trim();
     delete s.rejected[k];
-    s.amountNotes[k] = `amount refused|${stored === "" ? "no amount" : exactMoney(stored, whole)}|${exactMoney(typed, whole)}|${reason}`;
+    s.amountNotes[k] = `amount refused|${shownStored}|${shownTyped}|${reason}`;
     this.sValue.get(k).set(this.shownText(k));
     this.setErrors(s.errors);
     this.publish();
