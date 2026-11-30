@@ -1362,21 +1362,28 @@ fn settle_queueable<F: QueueableForm>(
         "Cron: {} submission preparation failed for {}: {}",
         F::FORM_CODE,
         draft.period_code(),
-        error_message
+        crate::logging::redact_external_text_for_log(&error_message)
     );
-    draft
-        .lifecycle_mut()
-        .settle_without_receipt(error_message, how);
+    draft.lifecycle_mut().settle_without_receipt(
+        crate::logging::redact_external_text_for_note(&error_message),
+        how,
+    );
     replace_queueable(db, draft, generation);
 }
 
 /// The note kept on a return whose send ended before any claim. A hold says its own sentence (the person reads
-/// it); anything else is the SFTP session failing, as before.
+/// it); anything else is the SFTP session failing, as before. The note is
+/// person-facing, so it is narrowly masked here before the settle path logs
+/// the same failure with the full external mask.
 fn before_claim_note(error: &crate::transport::TransportError) -> String {
-    match error {
+    let note = match error {
         crate::transport::TransportError::RelayHeld { reason, .. } => reason.clone(),
-        _ => format!("BIR SFTP session failed before upload (no PUT attempted): {error}"),
-    }
+        _ => format!(
+            "BIR SFTP session failed before upload (no PUT attempted): {}",
+            error.unmasked_text()
+        ),
+    };
+    crate::logging::redact_external_text_for_note(&note)
 }
 
 /// Human-readable period for notices: `09/26`, `Q3/26` or `2026`.
@@ -3062,7 +3069,7 @@ fn release_unaccepted(
     settle: impl FnOnce(&Database, String, NoReceipt) -> Result<bool, crate::db::DbError>,
 ) {
     let how = error.no_receipt();
-    let error_text = error.to_string();
+    let error_text = crate::logging::redact_external_text_for_note(&error.unmasked_text());
     let note = match how {
         NoReceipt::Unknown => {
             warn!(
@@ -3116,9 +3123,12 @@ fn settle_draft_2551q(
     warn!(
         "Cron: Submission failed for {}: {}",
         draft.period_code(),
-        error_msg
+        crate::logging::redact_external_text_for_log(&error_msg)
     );
-    draft.settle_without_receipt(error_msg, how);
+    draft.settle_without_receipt(
+        crate::logging::redact_external_text_for_note(&error_msg),
+        how,
+    );
     if matches!(draft.status, FilingStatus::Draft) {
         warn!(
             "Cron: Max attempts reached for {}. Giving up.",
@@ -3169,9 +3179,12 @@ fn settle_draft_1601c(
     warn!(
         "Cron: 1601C submission preparation failed for {}: {}",
         draft.period_code(),
-        error_message
+        crate::logging::redact_external_text_for_log(&error_message)
     );
-    draft.settle_without_receipt(error_message, how);
+    draft.settle_without_receipt(
+        crate::logging::redact_external_text_for_note(&error_message),
+        how,
+    );
     if let Ok(db_guard) = lock_timing::lock(&db) {
         match db_guard.replace_unclaimed_queued_1601c_submission(
             draft,
@@ -3364,6 +3377,10 @@ async fn process_generic_jobs(db: Arc<Mutex<Database>>) {
     process_generic_jobs_until(db, &CronStop::new(), FIXED_ROOM_KEY).await;
 }
 
+fn email_poll_failure_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
+}
+
 async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop, room_key: &str) {
     let jobs = {
         let db_guard = match lock_timing::lock(&db) {
@@ -3498,6 +3515,7 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop, r
                     } else {
                         let log = err_msg
                             .unwrap_or_else(|| "Email polling failed (unknown error).".to_string());
+                        let log = email_poll_failure_for_log(&log);
                         warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
                         success = false;
                         job.output_log = Some(log);
@@ -4555,6 +4573,39 @@ mod tests {
         assert!(a.contains(&inner), "the inner key is lost");
     }
 
+    /// A relay answer stored as a return note is external text. The note masks
+    /// compact TINs while keeping an ordinary address readable; the daily file
+    /// still keeps the full external mask.
+    #[test]
+    fn relay_answer_text_is_masked_in_the_note_and_log_file() {
+        let db = std::sync::Arc::new(std::sync::Mutex::new(
+            crate::db::Database::open_in_memory_for_tests().expect("db"),
+        ));
+        let error = crate::transport::TransportError::RelayUnknown(
+            "relay cannot say whether TIN 1234567890000 was accepted; write payroll.team@example.com".into(),
+        );
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+        let captured_in_test = captured.clone();
+        let text = crate::logging::log_text_after(move || {
+            release_unaccepted("2551Q", "Q1/26", &error, &db, move |_, note, _| {
+                *captured_in_test.lock().unwrap() = Some(note);
+                Ok(true)
+            });
+        });
+        let note = captured
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("the note is stored");
+        for text in [&note, &text] {
+            assert!(!text.contains("1234567890000"), "{text}");
+        }
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(note.contains("***-***-789-0000"), "{note}");
+        assert!(note.contains("payroll.team@example.com"), "{note}");
+        assert!(!note.contains("pa•••@example.com"), "{note}");
+    }
+
     /// A job that prints far past the cap is still drained to the end, but the
     /// capture never holds more than the cap plus one byte: memory stays
     /// bounded by the cap, not by however much the job prints. (Before the
@@ -5416,6 +5467,8 @@ mod tests {
         BuwizHeld,
         /// Buwiz was not ready before any claim (signed out, unreachable): not a try.
         BuwizHeldBeforeClaim,
+        /// The same hold carrying external detail the person must be able to read.
+        BuwizHeldBeforeClaimExternal,
         /// The Buwiz relay cannot say whether the BIR has the return.
         BuwizUnknown,
         /// The app is stopped during the send, after both notes: the send never ends.
@@ -5538,6 +5591,12 @@ mod tests {
                             wait_until: None,
                         })
                     }
+                    TestTransportOutcome::BuwizHeldBeforeClaimExternal => {
+                        Err(crate::transport::TransportError::RelayHeld {
+                            reason: "held for TIN 1234567890000; Wrong password: please reset it; write payroll.team@example.com; reference ABC9876543210000".into(),
+                            wait_until: None,
+                        })
+                    }
                     _ => Ok(form_type),
                 }
             })
@@ -5618,7 +5677,8 @@ mod tests {
                             "The relay ended without a result.".into(),
                         ))
                     }
-                    TestTransportOutcome::BuwizHeldBeforeClaim => {
+                    TestTransportOutcome::BuwizHeldBeforeClaim
+                    | TestTransportOutcome::BuwizHeldBeforeClaimExternal => {
                         panic!("PUT must not run when Buwiz was not ready")
                     }
                     TestTransportOutcome::BuwizKilled => std::future::pending().await,
@@ -6088,10 +6148,13 @@ mod tests {
         assert!(!text.contains("pa•••@example.com"), "{text}");
         assert!(!text.contains("write payroll"), "{text}");
         let note = noted.lock().expect("noted lock").clone();
+        assert!(!note.contains("1234567890000"), "{note}");
+        assert!(note.contains("payroll.team@example.com"), "{note}");
         assert!(
-            note.contains("TIN 1234567890000 refused"),
-            "the durable note keeps the detail: {note}"
+            note.contains("TIN ***-***-789-0000 refused"),
+            "the durable note keeps the masked detail: {note}"
         );
+        assert!(!note.contains("pa•••@example.com"), "{note}");
     }
 
     #[tokio::test]
@@ -7437,6 +7500,62 @@ mod tests {
                 "{path}"
             );
         }
+    }
+
+    #[test]
+    fn cron_poll_failure_error_text_never_reaches_the_log_raw() {
+        let detail = email_poll_failure_for_log(
+            "poll failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            warn!("Cron: Email polling job failed: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    /// A hold before the claim is server text. Its TIN never reaches either
+    /// the log or the durable note raw, while the note keeps prose, ordinary
+    /// addresses and alphanumeric references readable for the person.
+    #[test]
+    fn relay_hold_before_claim_is_masked_in_the_log_but_readable_in_the_note() {
+        let profile = test_profile();
+        let db = test_db();
+        let (queued, summary) = queued_test_form(&db);
+        let transport =
+            RecordingSubmissionTransport::new(TestTransportOutcome::BuwizHeldBeforeClaimExternal);
+        let worker_db = db.clone();
+        let log = crate::logging::log_text_after(|| {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("test runtime");
+            runtime.block_on(process_queued_queueable::<TestForm, _>(
+                &summary,
+                &profile,
+                worker_db,
+                &transport,
+                allow_test_form,
+            ));
+        });
+        assert!(!log.contains("1234567890000"), "log: {log}");
+        assert!(!log.contains("payroll.team@example.com"), "log: {log}");
+
+        let note = stored_test_form(&db, &queued)
+            .lifecycle
+            .submission_error
+            .expect("the held return keeps its note");
+        assert!(!note.contains("1234567890000"), "note: {note}");
+        assert!(note.contains("***-***-789-0000"), "note: {note}");
+        assert!(
+            note.contains("Wrong password: please reset it"),
+            "note: {note}"
+        );
+        assert!(
+            note.contains("write payroll.team@example.com"),
+            "note: {note}"
+        );
+        assert!(note.contains("ABC9876543210000"), "note: {note}");
     }
 
     #[tokio::test]

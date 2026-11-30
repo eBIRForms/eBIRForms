@@ -207,7 +207,7 @@ pub fn google_calendar_connection_from_db(db: &Database) -> GoogleCalendarConnec
 }
 
 pub fn connect_google_calendar_account(db: Arc<Mutex<Database>>) -> Result<String, anyhow::Error> {
-    let credentials = start_calendar_oauth_flow()?;
+    let credentials = start_calendar_oauth_flow().map_err(external_calendar_error)?;
     save_credentials(&credentials)?;
     let persist_result = lock_timing::lock(&db)
         .map_err(|_| anyhow::anyhow!("Database lock poisoned"))
@@ -220,7 +220,10 @@ pub fn connect_google_calendar_account(db: Arc<Mutex<Database>>) -> Result<Strin
         return match rollback {
             Ok(()) => Err(error),
             Err(rollback_error) => Err(anyhow::anyhow!(
-                "Failed to save the connected Google account ({error}); credential rollback also failed ({rollback_error})"
+                "{}",
+                crate::logging::redact_external_text_for_log(&format!(
+                    "Failed to save the connected Google account ({error}); credential rollback also failed ({rollback_error})"
+                ))
             )),
         };
     }
@@ -247,7 +250,10 @@ pub fn disconnect_google_calendar_account(db: Arc<Mutex<Database>>) -> Result<()
             match rollback {
                 Ok(()) => Err(error),
                 Err(rollback_error) => Err(anyhow::anyhow!(
-                    "Failed to clear the connected Google account ({error}); credential rollback also failed ({rollback_error})"
+                    "{}",
+                    crate::logging::redact_external_text_for_log(&format!(
+                        "Failed to clear the connected Google account ({error}); credential rollback also failed ({rollback_error})"
+                    ))
                 )),
             }
         }
@@ -298,8 +304,10 @@ pub fn create_profile_calendar(
         .map(str::to_string)
         .unwrap_or_else(|| default_profile_calendar_name(&profile));
 
-    let mut client = GoogleCalendarClient::new()?;
-    let calendar_id = client.create_calendar(&calendar_name)?;
+    let mut client = GoogleCalendarClient::new().map_err(external_calendar_error)?;
+    let calendar_id = client
+        .create_calendar(&calendar_name)
+        .map_err(external_calendar_error)?;
     let link = ProfileCalendarLink {
         profile_tin: tin.to_string(),
         google_calendar_id: calendar_id,
@@ -317,7 +325,10 @@ pub fn create_profile_calendar(
         return match rollback {
             Ok(()) => Err(error.into()),
             Err(rollback_error) => Err(anyhow::anyhow!(
-                "Failed to save the calendar link ({error}); also failed to remove the newly created Google calendar ({rollback_error})"
+                "{}",
+                crate::logging::redact_external_text_for_log(&format!(
+                    "Failed to save the calendar link ({error}); also failed to remove the newly created Google calendar ({rollback_error})"
+                ))
             )),
         };
     }
@@ -331,9 +342,12 @@ pub fn create_profile_calendar(
             match (rollback_remote, rollback_local) {
                 (Ok(()), Ok(())) => Err(error),
                 (remote, local) => Err(anyhow::anyhow!(
-                    "Initial calendar sync failed ({error}); rollback was incomplete (remote: {}; local: {})",
-                    rollback_result_label(&remote),
-                    rollback_result_label(&local)
+                    "{}",
+                    crate::logging::redact_external_text_for_log(&format!(
+                        "Initial calendar sync failed ({error}); rollback was incomplete (remote: {}; local: {})",
+                        rollback_result_label(&remote),
+                        rollback_result_label(&local)
+                    ))
                 )),
             }
         }
@@ -352,11 +366,11 @@ pub fn delete_profile_calendar(db: Arc<Mutex<Database>>, tin: &str) -> Result<()
         db.get_profile_calendar_link(tin)?
             .ok_or_else(|| anyhow::anyhow!("No linked Google Calendar"))?
     };
-    let mut client = GoogleCalendarClient::new()?;
+    let mut client = GoogleCalendarClient::new().map_err(external_calendar_error)?;
     if let Err(error) = client.delete_calendar(&link.google_calendar_id)
         && !is_resource_not_found(&error)
     {
-        return Err(error);
+        return Err(external_calendar_error(error));
     }
     unlink_profile_calendar(db, tin)
 }
@@ -410,7 +424,12 @@ pub fn sync_all_profile_calendars_until(
                     return stopped(results);
                 }
             }
-            Err(error) => results.push((tin, Err(error.to_string()))),
+            Err(error) => results.push((
+                tin,
+                Err(crate::logging::redact_external_text_for_log(
+                    &error.to_string(),
+                )),
+            )),
         }
     }
     CalendarSyncRun {
@@ -441,21 +460,26 @@ fn sync_profile_calendar_until(
         (link, desired, existing, excluded)
     };
 
-    let result = GoogleCalendarClient::new().and_then(|mut client| {
-        sync_snapshot(
-            &db,
-            &link,
-            desired,
-            existing,
-            excluded_undated,
-            &mut client,
-            stop,
-        )
-    });
+    let result = GoogleCalendarClient::new()
+        .map_err(external_calendar_error)
+        .and_then(|mut client| {
+            sync_snapshot(
+                &db,
+                &link,
+                desired,
+                existing,
+                excluded_undated,
+                &mut client,
+                stop,
+            )
+        });
     if !matches!(result, Ok((_, true)))
         && let Ok(db_guard) = lock_timing::lock(&db)
     {
-        let error = result.as_ref().err().map(|error| error.to_string());
+        let error = result
+            .as_ref()
+            .err()
+            .map(|error| crate::logging::redact_external_text_for_log(&error.to_string()));
         let _ = db_guard.set_profile_calendar_sync_result(tin, error.as_deref());
     }
     result
@@ -501,6 +525,15 @@ fn desired_events_for_sync(
     } else {
         build_desired_events(db, profile)
     }
+}
+
+/// Google/rollback detail is external or operating-system text before it is stored
+/// as a sync result or logged by the worker.
+fn external_calendar_error(error: anyhow::Error) -> anyhow::Error {
+    anyhow::anyhow!(
+        "{}",
+        crate::logging::redact_external_text_for_log(&format!("{error:#}"))
+    )
 }
 
 /// One calendar's events made to match `desired`. `stop` is checked before each call to `client`: once it says so, the
@@ -552,18 +585,21 @@ fn sync_snapshot(
                     if stop() {
                         return Ok((report, true));
                     }
-                    let google_event_id =
-                        client.create_event(&link.google_calendar_id, &event.body)?;
+                    let google_event_id = client
+                        .create_event(&link.google_calendar_id, &event.body)
+                        .map_err(external_calendar_error)?;
                     save_event_mapping(db, &link.profile_tin, event, &google_event_id)?;
                     report.updated += 1;
                 }
-                Err(error) => return Err(error),
+                Err(error) => return Err(external_calendar_error(error)),
             }
         } else {
             if stop() {
                 return Ok((report, true));
             }
-            let google_event_id = client.create_event(&link.google_calendar_id, &event.body)?;
+            let google_event_id = client
+                .create_event(&link.google_calendar_id, &event.body)
+                .map_err(external_calendar_error)?;
             save_event_mapping(db, &link.profile_tin, event, &google_event_id)?;
             report.inserted += 1;
         }
@@ -579,7 +615,7 @@ fn sync_snapshot(
         if let Err(error) = client.delete_event(&link.google_calendar_id, &stored.google_event_id)
             && !is_resource_not_found(&error)
         {
-            return Err(error);
+            return Err(external_calendar_error(error));
         }
         let db = lock_timing::lock(db).map_err(|_| anyhow::anyhow!("Database lock poisoned"))?;
         db.delete_calendar_event_link(&link.profile_tin, key)?;
@@ -1875,6 +1911,77 @@ mod tests {
         }
     }
 
+    /// Google API failure detail is external text: a sync error handed to the worker
+    /// (and then stored/logged) masks compact TINs and addresses.
+    struct FailingCalendar;
+
+    impl CalendarEvents for FailingCalendar {
+        fn create_event(
+            &mut self,
+            _calendar_id: &str,
+            _body: &Value,
+        ) -> Result<String, anyhow::Error> {
+            Err(anyhow::anyhow!(
+                "Google refused TIN 1234567890000; write payroll.team@example.com"
+            ))
+        }
+
+        fn update_event(
+            &mut self,
+            _calendar_id: &str,
+            _event_id: &str,
+            _body: &Value,
+        ) -> Result<(), anyhow::Error> {
+            Err(anyhow::anyhow!(
+                "Google refused TIN 1234567890000; write payroll.team@example.com"
+            ))
+        }
+
+        fn delete_event(
+            &mut self,
+            _calendar_id: &str,
+            _event_id: &str,
+        ) -> Result<(), anyhow::Error> {
+            Err(anyhow::anyhow!(
+                "Google refused TIN 1234567890000; write payroll.team@example.com"
+            ))
+        }
+    }
+
+    #[test]
+    fn google_calendar_error_text_is_masked_in_the_log_file() {
+        let (_file, db) = test_database();
+        let profile = test_profile();
+        let tin = profile.tin.full();
+        db.save_profile(profile.clone()).unwrap();
+        let (desired, excluded) = build_desired_events(&db, &profile).unwrap();
+        assert!(!desired.is_empty(), "one event to create");
+        let db = Arc::new(Mutex::new(db));
+        let mut google = FailingCalendar;
+        let error = sync_snapshot(
+            &db,
+            &linked(&tin),
+            desired,
+            Vec::new(),
+            excluded,
+            &mut google,
+            &|| false,
+        )
+        .unwrap_err();
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("Google Calendar sync failed: {error}");
+        });
+        assert!(!error.to_string().contains("1234567890000"), "{error}");
+        assert!(
+            !error.to_string().contains("payroll.team@example.com"),
+            "{error}"
+        );
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
+    }
+
     /// A stop inside one calendar's sync: checked before each call to Google, so after the call in flight nothing
     /// more is asked, the sync says it was cut short, and only what was made is mapped (the rest waits for the next
     /// sync). Before, one calendar's sync ran every create, update and delete to the end, holding the database.
@@ -1928,5 +2035,34 @@ mod tests {
             (wanted, wanted),
             "nothing to stop it: every event"
         );
+    }
+
+    fn assert_external_calendar_log_masked(action: &str) {
+        let error = external_calendar_error(anyhow::anyhow!(
+            "google {action} failed for TIN 1234567890000; write payroll.team@example.com"
+        ));
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("calendar {action} failed: {error}");
+        });
+        assert!(!text.contains("1234567890000"), "{action}: {text}");
+        assert!(
+            !text.contains("payroll.team@example.com"),
+            "{action}: {text}"
+        );
+    }
+
+    #[test]
+    fn google_connect_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("connect");
+    }
+
+    #[test]
+    fn google_disconnect_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("disconnect");
+    }
+
+    #[test]
+    fn google_create_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("create");
     }
 }

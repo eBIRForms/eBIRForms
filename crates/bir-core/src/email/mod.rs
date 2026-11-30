@@ -32,6 +32,58 @@ pub use inbox::{
     EmailPollPlan, plan_email_poll_for_address, resolve_inbox_fetch_profile,
     select_imap_auth_profile,
 };
+
+/// Mask IMAP/TLS/server detail carried by a mail error for the alert or other
+/// person-facing copy. A caller that writes the same failure to the log applies
+/// the full external log mask to this text.
+pub(crate) fn masked_external_error_text(error: &anyhow::Error) -> String {
+    crate::logging::redact_external_text_for_note(&format!("{error:#}"))
+}
+
+pub(crate) fn masked_external_error(error: anyhow::Error) -> anyhow::Error {
+    anyhow::anyhow!("{}", masked_external_error_text(&error))
+}
+
+pub(crate) fn masked_external_result<T>(
+    result: Result<T, anyhow::Error>,
+) -> Result<T, anyhow::Error> {
+    result.map_err(masked_external_error)
+}
+
+#[cfg(test)]
+mod tests {
+
+    #[test]
+    fn mail_alert_text_masks_secrets_and_tins_but_keeps_prose_and_addresses() {
+        let error = anyhow::anyhow!(
+            "Wrong password: please reset it; write payroll.team@example.com; password=hunter2; TIN 1234567890000"
+        );
+        let text = super::masked_external_error_text(&error);
+        assert!(text.contains("Wrong password: please reset it"), "{text}");
+        assert!(text.contains("payroll.team@example.com"), "{text}");
+        assert!(!text.contains("hunter2"), "{text}");
+        assert!(!text.contains("1234567890000"), "{text}");
+    }
+
+    /// IMAP/TLS/server detail returned by a mail check is external text. The mail
+    /// boundary masks it before cron logs or stores it as the job's output log.
+    #[test]
+    fn mail_error_text_is_masked_in_the_log_file() {
+        let error =
+            anyhow::anyhow!("IMAP refused TIN 1234567890000; write payroll.team@example.com");
+        let error = super::masked_external_error_text(&error);
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!(
+                "mail check failed: {}",
+                crate::logging::redact_external_text_for_log(&error)
+            );
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
+    }
+}
 /// F4: cancel every OAuth loopback listener waiting now — called when the room a consent was
 /// started in closes, so the grant cannot complete into the next sign-in.
 pub use oauth_server::cancel_listeners as cancel_oauth_listeners;
