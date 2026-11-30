@@ -137,6 +137,10 @@ pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
     Ok(submitter)
 }
 
+fn relay_client_error_for_log(error: &impl std::fmt::Display) -> String {
+    crate::logging::redact_external_text_for_log(&error.to_string())
+}
+
 /// Forget this device's key on the Buwiz server's side of things: a new
 /// sign-in registers a new key. The account layer calls it on sign-in and
 /// sign-out. Nothing to forget when the client cannot be made.
@@ -146,7 +150,7 @@ pub fn forget_device() {
     {
         tracing::warn!(
             "could not forget the relay device key: {}",
-            crate::logging::redact_external_text_for_log(&error.to_string())
+            relay_client_error_for_log(&error)
         );
     }
 }
@@ -210,9 +214,7 @@ fn register_with(
     match runtime.block_on(submitter.register_device()) {
         Ok(bir_submit::Registered::New) => Registration::Registered,
         Ok(bir_submit::Registered::AlreadyDone) => Registration::AlreadyDone,
-        Err(error) => Registration::Failed(crate::logging::redact_external_text_for_log(
-            &error.to_string(),
-        )),
+        Err(error) => Registration::Failed(relay_client_error_for_log(&error)),
     }
 }
 
@@ -384,7 +386,10 @@ pub fn dry_run_result_fixture_report() -> StoreReport {
 fn send_failure(error: SendError) -> TransportError {
     match error {
         SendError::NotSent(reason) if is_final_reason(&reason) => {
-            TransportError::Refused(TinRefusal::capped(&reason, REFUSAL_CHARS))
+            TransportError::Refused(TinRefusal::capped(
+                &crate::logging::redact_external_text_for_note(&reason),
+                REFUSAL_CHARS,
+            ))
         }
         SendError::NotSent(reason) | SendError::Counted { reason, .. } => {
             TransportError::RelayFailed(reason)
@@ -800,6 +805,16 @@ mod tests {
         }
     }
 
+    /// Cap the refusal only after external-text masking: otherwise cutting a
+    /// compact TIN at the 300-character cap would leave a raw digit prefix.
+    #[test]
+    fn a_refusal_is_masked_before_it_is_capped() {
+        let reason = format!("{} 1234567890000 (tin_not_active)", "x".repeat(291));
+        let error = send_failure(SendError::NotSent(reason)).to_string();
+        assert!(!error.contains("12345678"), "{error}");
+        assert!(error.contains("(tin_not_active)"), "{error}");
+    }
+
     /// A refusal or transport detail handed on by the relay client is external text:
     /// a compact 13-digit TIN and an address in it never reach the daily log raw.
     #[test]
@@ -814,5 +829,29 @@ mod tests {
         assert!(!text.contains("payroll.team@example.com"), "{text}");
         assert!(text.contains("***-***-789-0000"), "{text}");
         assert!(text.contains("pa•••@example.com"), "{text}");
+    }
+
+    #[test]
+    fn relay_forget_error_text_never_reaches_the_log_raw() {
+        let detail = relay_client_error_for_log(
+            &"forget failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("could not forget the relay device key: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    #[test]
+    fn relay_register_error_text_never_reaches_the_log_raw() {
+        let detail = relay_client_error_for_log(
+            &"register failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("device registration failed ({detail}); the first send registers");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
     }
 }

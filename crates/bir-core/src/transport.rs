@@ -114,9 +114,13 @@ pub struct StoreReport {
     pub simulated: bool,
 }
 
-impl std::fmt::Display for TransportError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let text = match self {
+impl TransportError {
+    /// The transport error's detail before log redaction. Callers that write a
+    /// durable person-facing note use this with the narrower note masker, so
+    /// an ordinary address stays readable there while the log keeps the full
+    /// external mask.
+    pub(crate) fn unmasked_text(&self) -> String {
+        match self {
             Self::Sftp(detail) => format!("SFTP error: {detail}"),
             Self::Dispatcher(detail) => format!("dispatcher error: {detail}"),
             Self::Crypto(detail) => format!("credential unwrap failed: {detail}"),
@@ -131,10 +135,19 @@ impl std::fmt::Display for TransportError {
                 detail.clone()
             }
             Self::RelayHeld { reason, .. } => reason.clone(),
-        };
+        }
+    }
+}
+
+impl std::fmt::Display for TransportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         // Transport and relay detail is external text: compact thirteen-digit
         // TINs in it must not ride the ordinary log masker's timestamp exception.
-        write!(f, "{}", crate::logging::redact_external_text_for_log(&text))
+        write!(
+            f,
+            "{}",
+            crate::logging::redact_external_text_for_log(&self.unmasked_text())
+        )
     }
 }
 

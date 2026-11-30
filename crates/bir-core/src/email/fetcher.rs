@@ -410,7 +410,7 @@ fn fetch_with_auth(
                                 body_len,
                                 body_sha256 = %body_sha256,
                                 "Failed to parse BIR receipt email. Error: {}",
-                                crate::logging::redact_external_text_for_log(&format!("{e:?}"))
+                                receipt_parse_error_for_log(&format!("{e:?}"))
                             );
                         }
                     }
@@ -421,6 +421,14 @@ fn fetch_with_auth(
 
     session.logout()?;
     Ok(processed)
+}
+
+fn receipt_parse_error_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
+}
+
+fn poll_failure_error_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
 }
 
 /// Fetch emails for a specific email address, across all profiles.
@@ -506,12 +514,13 @@ fn poll_inbox(
                 (true, remaining_pending, None)
             }
             Err(e) => {
-                // The failure record and this log line use the same masked copy.
+                // The failure record uses the narrow person-facing copy; the
+                // log line applies the full external mask to it.
                 let err_msg = super::masked_external_error_text(&e);
                 tracing::warn!(
                     "Email polling failed for {}: {}",
                     crate::logging::mask_emails(email_address),
-                    err_msg
+                    poll_failure_error_for_log(&err_msg)
                 );
 
                 // A missing refresh is "not connected", not a failed refresh.
@@ -835,5 +844,32 @@ mod tests {
         assert_eq!(stream.read_timeout().unwrap(), Some(IMAP_IO_TIMEOUT));
         assert_eq!(stream.write_timeout().unwrap(), Some(IMAP_IO_TIMEOUT));
         assert_eq!(IMAP_IO_TIMEOUT, std::time::Duration::from_secs(30));
+    }
+}
+
+#[cfg(test)]
+mod external_log_tests {
+    #[test]
+    fn receipt_parse_error_text_never_reaches_the_log_raw() {
+        let detail = super::receipt_parse_error_for_log(
+            "parse failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::error!("Failed to parse BIR receipt email. Error: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    #[test]
+    fn poll_failure_error_text_never_reaches_the_log_raw() {
+        let detail = super::poll_failure_error_for_log(
+            "poll failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("Email polling failed: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
     }
 }

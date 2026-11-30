@@ -2035,4 +2035,33 @@ mod tests {
             "nothing to stop it: every event"
         );
     }
+
+    fn assert_external_calendar_log_masked(action: &str) {
+        let error = external_calendar_error(anyhow::anyhow!(
+            "google {action} failed for TIN 1234567890000; write payroll.team@example.com"
+        ));
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("calendar {action} failed: {error}");
+        });
+        assert!(!text.contains("1234567890000"), "{action}: {text}");
+        assert!(
+            !text.contains("payroll.team@example.com"),
+            "{action}: {text}"
+        );
+    }
+
+    #[test]
+    fn google_connect_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("connect");
+    }
+
+    #[test]
+    fn google_disconnect_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("disconnect");
+    }
+
+    #[test]
+    fn google_create_error_text_never_reaches_the_log_raw() {
+        assert_external_calendar_log_masked("create");
+    }
 }
