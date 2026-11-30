@@ -1,6 +1,6 @@
 # e2e smoke on ios
 
-App 2cae3dbf, gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll, drag, swipe, long_press, system.back, software_keyboard, paste, press_within, assert_states, snapshot_since, snapshot_compact, expect_fingerprint, secret_redaction, screenshot_inline.
+App code unchanged from 2cae3dbf (the branch adds recipes, a test and docs only; the run was at the branch head), gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll, drag, swipe, long_press, system.back, software_keyboard, paste, press_within, assert_states, snapshot_since, snapshot_compact, expect_fingerprint, secret_redaction, screenshot_inline.
 
 | # | recipe | result | ms | failing step | error / note |
 |---|---|---|---|---|---|
