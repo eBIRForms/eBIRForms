@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "e2e-queue-after-send-phone",
+  "fingerprint": "fnv1a64:efb2f48889344625",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": false,
+      "error": "occluded_by: n395",
+      "error_code": "host_error",
+      "delivery_status": "delivery_uncertain",
+      "elapsed_ms": 348
+    }
+  ],
+  "elapsed_ms": 348
+}
