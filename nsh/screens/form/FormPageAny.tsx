@@ -69,6 +69,7 @@ async function seedParity(tin: string) {
 const toasts = signal<string[]>([]);
 const sessionFields = signal("");
 const probeValue = signal("");
+const blurKeys = signal<string[]>([]);
 let count = 0;
 
 const tinsCalls = signal<string[]>([]);
@@ -106,6 +107,11 @@ function Fixture() {
           }}
           dismissToast={(id) => toasts.set([...toasts(), `dismissed ${id}`])}
           onSession={(s) => {
+            const realBlur = s.blur.bind(s);
+            s.blur = (key) => {
+              blurKeys.set([...blurKeys(), key]);
+              realBlur(key);
+            };
             if (p.reopenOnTinsRead || p.swapFiledOriginalOnTinsRead || p.swapTargetOnTinsRead || p.pickOnTinsRead || p.typeOnTinsRead) {
               let done = false;
               const timer = setInterval(() => {
@@ -149,6 +155,7 @@ function Fixture() {
         <Text>{`saved returns ${store.savedReturns().length}`}</Text>
         <Text testID="fx-session-fields">{`session fields ${sessionFields()}`}</Text>
         <Text>{`probe ${probeValue()}`}</Text>
+        <Text>{`blurs ${blurKeys().join(",")}`}</Text>
         <Text testID="fx-box-xs">{`boxx ${JSON.stringify(boxFrames())}`}</Text>
         <Each of={toasts()}>{(t) => <Text>{t()}</Text>}</Each>
         <Each of={tinsCalls()}>{(t) => <Text>{`tins ${t()}`}</Text>}</Each>
