@@ -4,6 +4,7 @@
 import { expect, test } from "nsh/test";
 import { bir } from "../../bir";
 import { DEMO, createDemoTaxpayer, warmForms } from "../../bir/testing";
+import { printFlush } from "../print/native";
 import { FormSession, type FormTarget } from "./session";
 
 warmForms();
@@ -51,6 +52,45 @@ test("flushNow right after an edit still syncs the open preview with the edit", 
     s.edit(KEY, "xyzzy-flush");
     await s.flushNow();
     expect(stub.calls.some((c) => c.includes("xyzzy-flush"))).toBe(true);
+  } finally {
+    stub.restore();
+    s.dispose();
+  }
+}, 30_000);
+
+/** What the preview window's Print and Save as PDF do first (PreviewWindow.tsx run()): the print flush. */
+function requestPrintFromPreview() {
+  expect(printFlush.run).not.toBe(null);
+  printFlush.run!();
+}
+
+test("print requested right after an edit prints or syncs the new value, not the old", async () => {
+  const s = await opened();
+  const stub = stubSync();
+  try {
+    s.edit(KEY, "xyzzy-print");
+    // The filer types and hits the preview window's Print at once: the print flush must apply the edit
+    // and sync the preview synchronously, before the Rust side makes the PDF.
+    requestPrintFromPreview();
+    expect(stub.calls.some((c) => c.includes("xyzzy-print"))).toBe(true);
+  } finally {
+    stub.restore();
+    s.dispose();
+  }
+}, 30_000);
+
+test("the form page's own Print, pressed right after an edit, applies the edit and syncs the preview before printing", async () => {
+  const s = await opened();
+  const stub = stubSync();
+  try {
+    s.edit(KEY, "xyzzy-ownprint");
+    s.print();
+    // The headless engine has no second window, so the print itself is refused at the gate; what the filer
+    // can never get, on any platform, is a print of the old values: nothing staged survives the press,
+    // and an open preview is synced synchronously with the new value.
+    const st = (s as unknown as { st: { pending: object } }).st;
+    expect(Object.keys(st.pending).length).toBe(0);
+    expect(stub.calls.some((c) => c.includes("xyzzy-ownprint"))).toBe(true);
   } finally {
     stub.restore();
     s.dispose();

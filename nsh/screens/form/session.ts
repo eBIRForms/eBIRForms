@@ -18,7 +18,7 @@
 //   need attention" and the pill's red count take every message, shown or not (the old page's todo() and partErrors).
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
-import { hasNativePreview, Print } from "../print/native";
+import { hasNativePreview, Print, printFlush } from "../print/native";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -535,6 +535,7 @@ export class FormSession {
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  private previewDirty = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private readyWaiters: (() => void)[] = [];
@@ -1992,7 +1993,16 @@ export class FormSession {
       clearTimeout(this.previewTimer);
       this.previewTimer = null;
     }
+    if (!this.previewDirty) return;
     this.livePreview();
+  }
+
+  /** Print or Save as PDF is happening in any window: what is still staged is applied and the preview
+   * synced now, so neither can print the old values however soon after typing it runs. */
+  syncForPrint() {
+    if (this.disposed) return;
+    this.flush();
+    this.syncPreviewNow();
   }
 
   /** Push the draft and staged edits to an open print preview (best effort). */
@@ -2001,6 +2011,7 @@ export class FormSession {
     if (!s.previewOpen || !s.draft) return;
     try {
       bir.screen_form_preview_sync(s.target.formCode, s.draft, s.pending, this.unlockedFor(s.pending));
+      this.previewDirty = false;
     } catch (_) {
       /* best effort */
     }
@@ -2191,6 +2202,7 @@ export class FormSession {
     }
     this.syncShown(before, edits, rej);
     this.checkRangeOrders();
+    this.previewDirty = true;
     this.schedulePreview();
     this.sayYearEndPutBack(edits);
     // A batch the host refused whole for shut/locked boxes changed nothing: give `dirty` back (R7).
@@ -4460,6 +4472,10 @@ export class FormSession {
   print() {
     const s = this.st;
     if (!s.draft) return;
+    // Nothing prints the old values, however soon after typing the press lands: what is staged is applied
+    // and an open preview is synced before any document is made. flush() is a no-op with nothing pending.
+    this.flush();
+    this.syncPreviewNow();
     if (!hasSecondWindow && !hasNativePreview && !Print.previewsNatively()) return void this.toast(NO_PREVIEW, "printer");
     // B2: an amount box that still has the keys is left first, so the paper shows the amount the box holds, not an older one.
     if (this.settleFocused(() => this.print(), "print")) return;
@@ -5110,6 +5126,12 @@ export class FormSession {
     this.token++;
   }
 }
+
+// Print and Save as PDF in a preview window first flush and sync every live form session: they print the document
+// the Rust side holds, which is only as fresh as the last sync — a keystroke still inside the debounce would print old values.
+printFlush.run = () => {
+  for (const session of live) session.syncForPrint();
+};
 
 /** Where a validation message goes: by key, then item number, then a TIN item, then label words, else the first item. */
 export function bindError(e: ScreenFormError, items: { id: string; it: SchemaItem }[], idForKey: (k: string) => string | undefined, fallback = true): string | null {

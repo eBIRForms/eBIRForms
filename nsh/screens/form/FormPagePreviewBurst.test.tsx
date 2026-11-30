@@ -26,11 +26,12 @@ function revision(app: App): number {
   return m ? Number(m[1]) : 0;
 }
 
-/** The edit's whole cycle has settled: the flush validated and autosaved it (every preview timer of the
- * burst fires well before the autosave), so the revision now shows every refresh the burst will ever start. */
-async function settled(app: App) {
-  await app.waitUntil(() => app.texts().some((t) => t.includes("Unsaved changes")), { timeout: 10_000 });
-  await app.waitUntil(() => app.texts().includes("✓ Saved"), { timeout: 15_000 });
+/** The edit's whole cycle has settled: the revision shows the edit's own refresh AND the autosave of it
+ * has landed — every preview timer of the burst fires well before the autosave, so the revision now shows
+ * every refresh the burst will ever start. Watching only the end state (never the passing "Unsaved changes",
+ * which a fast autosave can skip past before the watcher is looking). */
+async function settled(app: App, rev: number) {
+  await app.waitUntil(() => revision(app) >= rev && app.texts().includes("✓ Saved"), { timeout: 15_000 });
 }
 
 test("desktop: a burst of quick keys in a text box starts exactly one preview refresh", async () => {
@@ -38,9 +39,8 @@ test("desktop: a burst of quick keys in a text box starts exactly one preview re
   await ready(app);
   await app.clear(BOX);
   for (const ch of "abcde") await app.type(BOX, ch);
-  // The one refresh has happened once the revision moves; the settled save proves no more are coming.
-  await app.waitUntil(() => revision(app) >= 2, { timeout: 10_000 });
-  await settled(app);
+  // The settled save of the edit proves no more refreshes are coming.
+  await settled(app, 2);
   expect(revision(app)).toBe(2);
 }, 120_000);
 
@@ -50,10 +50,8 @@ test("desktop: two edits a pause apart still start two refreshes", async () => {
   await app.type(BOX, "x");
   // The pause is the condition itself: revision 2 is the first edit's own refresh, which only lands
   // after its debounce — typing the second key before it would be a burst, not a slow pair.
-  await app.waitUntil(() => revision(app) === 2, { timeout: 10_000 });
-  await settled(app);
+  await settled(app, 2);
   await app.type(BOX, "y");
-  await app.waitUntil(() => revision(app) === 3, { timeout: 10_000 });
-  await settled(app);
+  await settled(app, 3);
   expect(revision(app)).toBe(3);
 }, 120_000);
