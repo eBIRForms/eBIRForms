@@ -7876,6 +7876,29 @@ pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> Pr
     Ok((fields, page, test_send))
 }
 
+/// One stable random key for an unsaved sample or draft copy. The random id, not taxpayer
+/// text, is what the window map sees; keeping it by form lets live edits find the sample window.
+fn unsaved_preview_key(form_code: &str) -> String {
+    thread_local! {
+        static KEYS: RefCell<BTreeMap<String, String>> = RefCell::new(BTreeMap::new());
+    }
+    KEYS.with(|keys| {
+        keys.borrow_mut()
+            .entry(form_code.to_string())
+            .or_insert_with(|| crate::bir_module::print_preview_key(form_code, None))
+            .clone()
+    })
+}
+
+/// The preview window key for the draft the page holds: its saved row id when it has one
+/// (including the filed original an unsaved amendment was copied from), otherwise a random id.
+fn print_preview_key_for_draft(form_code: &str, draft: &Value) -> String {
+    clearance_report_id(draft).map_or_else(
+        || unsaved_preview_key(form_code),
+        |id| crate::bir_module::print_preview_key(form_code, Some(id)),
+    )
+}
+
 /// Print preview of the draft the page holds (save it first). Works from the
 /// draft itself, so forms stored under a transaction-date key print too.
 fn screen_form_print(arguments: &HostArguments) -> HostResult {
@@ -7884,6 +7907,7 @@ fn screen_form_print(arguments: &HostArguments) -> HostResult {
     let opened_dry_run = opened_dry_run_argument(arguments, 1)?;
     let mut draft = flattened_lifecycle_for_print(&draft_argument(arguments, 1)?);
     refuse_sample(&mut draft, "printed")?;
+    let preview_key = print_preview_key_for_draft(kind.form_code(), &draft);
     take_amendment_mark(&mut draft);
     let slug = crate::bir_module::print_slug_for(kind.form_code())
         .ok_or_else(|| host_error(format!("Form {code} has no print sheet")))?;
@@ -7896,6 +7920,7 @@ fn screen_form_print(arguments: &HostArguments) -> HostResult {
             slug,
             kind.form_code(),
             year,
+            &preview_key,
             &fields,
             receipt.as_ref(),
             test_send,
@@ -7910,9 +7935,10 @@ fn screen_form_print(arguments: &HostArguments) -> HostResult {
 fn draft_with_staged_edits(
     kind: AgentFormKind,
     arguments: &HostArguments,
-) -> Result<(Value, Option<SampleMark>, bool), HostError> {
+) -> Result<(Value, Option<SampleMark>, bool, String), HostError> {
     let opened_dry_run = opened_dry_run_argument(arguments, 1)?;
     let mut draft = draft_argument(arguments, 1)?;
+    let preview_key = print_preview_key_for_draft(kind.form_code(), &draft);
     let mut sample = take_sample_mark(&mut draft);
     take_amendment_mark(&mut draft);
     if let Some(edits) = arguments.value(2).ok().and_then(|v| v.as_object()) {
@@ -7929,7 +7955,7 @@ fn draft_with_staged_edits(
             }
         }
     }
-    Ok((draft, sample, opened_dry_run))
+    Ok((draft, sample, opened_dry_run, preview_key))
 }
 
 /// The print sheet's fields for `draft`; a sample's held boxes print blank.
@@ -7965,7 +7991,7 @@ fn page_print_map(
 fn screen_form_print_sample(arguments: &HostArguments) -> HostResult {
     let code = arguments.string(0)?.to_owned();
     let kind = kind_of(&code)?;
-    let (draft, sample, opened_dry_run) = draft_with_staged_edits(kind, arguments)?;
+    let (draft, sample, opened_dry_run, preview_key) = draft_with_staged_edits(kind, arguments)?;
     if sample.is_none() {
         return Err(host_error(format!(
             "Form {code}: only a Form library sample previews unsaved; print a return with screen_form_print"
@@ -7981,6 +8007,7 @@ fn screen_form_print_sample(arguments: &HostArguments) -> HostResult {
             slug,
             kind.form_code(),
             identity.taxable_year,
+            &preview_key,
             &fields,
             receipt.as_ref(),
             test_send,
@@ -7996,10 +8023,10 @@ fn screen_form_preview_sync(arguments: &HostArguments) -> HostResult {
     let started = std::time::Instant::now();
     let code = arguments.string(0)?.to_owned();
     let kind = kind_of(&code)?;
-    if !crate::hooks::hooks().print_preview_has_live(kind.form_code()) {
+    let (draft, sample, opened_dry_run, preview_key) = draft_with_staged_edits(kind, arguments)?;
+    if !crate::hooks::hooks().print_preview_has_live(&preview_key) {
         return Ok(HostValue::Bool(false));
     }
-    let (draft, sample, opened_dry_run) = draft_with_staged_edits(kind, arguments)?;
     let slug = crate::bir_module::print_slug_for(kind.form_code())
         .ok_or_else(|| host_error(format!("Form {code} has no print sheet")))?;
     with_database(|db| {
@@ -8011,7 +8038,7 @@ fn screen_form_preview_sync(arguments: &HostArguments) -> HostResult {
             crate::bir_module::preview_document(&slug, &fields, receipt.as_ref(), test_send)
                 .unwrap_or_default()
         });
-        crate::hooks::hooks().print_preview_live_update(kind.form_code(), produce, started);
+        crate::hooks::hooks().print_preview_live_update(&preview_key, produce, started);
         Ok(HostValue::Bool(true))
     })
 }
@@ -16955,6 +16982,35 @@ mod tests {
             .expect("screen_form_print wrote a print-preview document")
     }
 
+    /// The window key is the saved draft's id, never the form-and-period or taxpayer identity: two
+    /// periods of one form cannot overwrite each other and no TIN-shaped value reaches the host map.
+    #[test]
+    fn a_print_preview_window_is_keyed_by_the_draft_id() {
+        setup_taxpayer_filing(&["1601C"]);
+        let fresh = open_for(TIN, "1601C", 2026, 6);
+        let saved = save("1601C", &fresh["draft"]);
+        let id = saved["id"].as_i64().expect("saved draft id");
+        let open = open_for(TIN, "1601C", 2026, 6);
+        assert_eq!(open["draft"]["id"], saved["id"]);
+        call(
+            "screen_form_print",
+            vec!["1601C".into(), json(open["draft"].clone())],
+        )
+        .unwrap();
+        assert!(
+            crate::hooks::hooks().print_preview_has_live(&format!("draft-{id}")),
+            "the live preview key is the draft id"
+        );
+        assert!(
+            !crate::hooks::hooks().print_preview_has_live("1601C"),
+            "the form code alone is not the key"
+        );
+        assert!(
+            !crate::hooks::hooks().print_preview_has_live(TIN),
+            "the TIN is never the key"
+        );
+    }
+
     #[test]
     fn a_test_send_print_preview_is_marked_from_the_opened_fact() {
         setup_taxpayer_filing(&["1601C"]);
@@ -17758,7 +17814,8 @@ mod tests {
                 json(shown["draft"].clone()),
                 json(edits),
             ]);
-            let (draft, mark, opened_dry_run) = draft_with_staged_edits(kind, &arguments).unwrap();
+            let (draft, mark, opened_dry_run, _) =
+                draft_with_staged_edits(kind, &arguments).unwrap();
             assert!(mark.is_some(), "the sample's mark");
             with_database(|db| page_print_map(db, kind, &draft, mark.as_ref(), opened_dry_run))
                 .unwrap()

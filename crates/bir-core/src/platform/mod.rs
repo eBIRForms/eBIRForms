@@ -490,6 +490,13 @@ fn sweep_print_previews_in(temp_folder: impl AsRef<std::path::Path>) {
 /// that object, never traversed. Real folders inside it are removed
 /// recursively after their own contents have been checked.
 fn sweep_preview_html_in(folder: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+    sweep_preview_html_with(folder, remove_preview_object)
+}
+
+fn sweep_preview_html_with(
+    folder: impl AsRef<std::path::Path>,
+    mut remove: impl FnMut(&std::path::Path, &std::fs::Metadata) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let folder = folder.as_ref();
     let Ok(meta) = std::fs::symlink_metadata(folder) else {
         return Ok(());
@@ -497,12 +504,29 @@ fn sweep_preview_html_in(folder: impl AsRef<std::path::Path>) -> std::io::Result
     if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_dir() {
         return remove_preview_object(folder, &meta);
     }
+    let mut failures: Vec<String> = Vec::new();
     for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        let child_meta = std::fs::symlink_metadata(entry.path())?;
-        remove_preview_object(&entry.path(), &child_meta)?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                failures.push(format!("{} cannot be listed: {error}", folder.display()));
+                continue;
+            }
+        };
+        let result = std::fs::symlink_metadata(entry.path())
+            .and_then(|child_meta| remove(&entry.path(), &child_meta));
+        if let Err(error) = result {
+            failures.push(format!(
+                "{} cannot be removed: {error}",
+                entry.path().display()
+            ));
+        }
     }
-    Ok(())
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(failures.join("; ")))
+    }
 }
 
 /// Remove exact `bir-*-preview.html` matches in the retired OS temp folder
@@ -939,6 +963,36 @@ mod tests {
         assert!(stuck.exists());
         assert!(!later.exists());
         std::fs::set_permissions(&old_temp, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// One stuck preview object does not stop the sweep before a later object.
+    #[test]
+    fn the_preview_sweep_continues_after_a_file_it_cannot_remove() {
+        let scratch = tempfile::tempdir().unwrap();
+        let previews = scratch.path().join("previews");
+        std::fs::create_dir_all(&previews).unwrap();
+        let first = previews.join("first.html");
+        let later = previews.join("later.html");
+        std::fs::write(&first, "first").unwrap();
+        std::fs::write(&later, "later").unwrap();
+        let attempted = std::cell::RefCell::new(Vec::new());
+        let result = sweep_preview_html_with(&previews, |path, _| {
+            let mut attempted = attempted.borrow_mut();
+            attempted.push(path.to_path_buf());
+            if attempted.len() == 1 {
+                Err(std::io::Error::other("in use"))
+            } else {
+                std::fs::remove_file(path)
+            }
+        });
+        assert!(result.is_err());
+        let attempted = attempted.borrow();
+        assert!(
+            attempted.len() > 1,
+            "a later object was never attempted: {attempted:?}"
+        );
+        assert!(attempted[0].exists());
+        assert!(!attempted[1].exists());
     }
 
     /// The public launch sweep is process-once: repeated Door calls do not

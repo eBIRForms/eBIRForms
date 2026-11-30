@@ -96,7 +96,9 @@ fn install_masking_logger() {
         // The facade bridge this replaces (`tracing_log::LogTracer`) uses the
         // maximum level. Fine selection is tracing's filter and, for the
         // unified log, `forward_masked` plus the kit logger's own rules.
-        log::set_max_level(log::LevelFilter::Trace);
+        // Info, not Trace: the facade maximum must not leave every debug or trace record
+        // enabled before tracing's own filter has a chance to refuse it.
+        log::set_max_level(log::LevelFilter::Info);
     }
 }
 
@@ -147,6 +149,16 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone()
+    }
+
+    #[test]
+    fn the_log_facade_is_capped_at_info_not_left_wide_open() {
+        let source = include_str!("ios_log.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .expect("production source");
+        assert!(source.contains("log::set_max_level(log::LevelFilter::Info)"));
+        assert!(!source.contains("log::set_max_level(log::LevelFilter::Trace)"));
     }
 
     #[test]

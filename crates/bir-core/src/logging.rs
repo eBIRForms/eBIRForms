@@ -149,6 +149,9 @@ fn subscriber(options: InstallOptions) -> impl tracing::Subscriber + Send + Sync
     });
     let stdout_layer = tracing_subscriber::fmt::layer()
         .with_writer(RedactingMake::new(std::io::stdout))
+        // No terminal colour codes: an escape inserted inside a sensitive value can split it
+        // before the redacting writer sees the whole token.
+        .with_ansi(false)
         .with_target(true)
         .with_file(options.developer_mode)
         .with_line_number(options.developer_mode);
@@ -212,8 +215,26 @@ pub fn report_panic(info: &std::panic::PanicHookInfo<'_>) {
     }
     let payload = redact_secrets(&panic_payload(info));
     let location = panic_location(info);
-    tracing::error!(target: "panic", "panic at {location}: {payload}");
+    if let Some(backtrace) = masked_panic_backtrace() {
+        tracing::error!(target: "panic", "panic at {location}: {payload}
+masked backtrace:
+{backtrace}");
+    } else {
+        tracing::error!(target: "panic", "panic at {location}: {payload}");
+    }
     PANIC_HOOK_GUARD.with(|guard| guard.set(false));
+}
+
+/// A backtrace is included only when the caller asked Rust for one. Its text is passed through the same
+/// secret and TIN masker as the panic message before it reaches the report.
+fn masked_panic_backtrace() -> Option<String> {
+    let requested = std::env::var("RUST_BACKTRACE").is_ok_and(|value| value != "0");
+    requested
+        .then(|| mask_backtrace_for_log(&std::backtrace::Backtrace::force_capture().to_string()))
+}
+
+fn mask_backtrace_for_log(backtrace: &str) -> String {
+    redact_secrets(backtrace)
 }
 
 fn panic_location(info: &std::panic::PanicHookInfo<'_>) -> String {
@@ -399,8 +420,9 @@ fn mask_tins(text: &str) -> String {
     for candidate in tin_candidate().find_iter(haystack) {
         let start = candidate.start();
         let mut end = candidate.end();
+        let tin_near = tin_word_near(haystack, start, end);
         if !tin_boundaries(haystack.as_bytes(), start, end)
-            || masked_tin(&haystack[start..end]).is_none()
+            || masked_tin_for_context(&haystack[start..end], tin_near).is_none()
         {
             // A greedy branch-shaped tail can make the real nine-digit TIN look
             // like part of a longer number (`123456789 2551Q`). Retry the root.
@@ -416,10 +438,10 @@ fn mask_tins(text: &str) -> String {
             }
             end = root_end;
         }
-        if space_root_needs_context(&haystack[start..end]) && !tin_word_near(haystack, start, end) {
+        if space_root_needs_context(&haystack[start..end]) && !tin_near {
             continue;
         }
-        let Some(masked) = masked_tin(&haystack[start..end]) else {
+        let Some(masked) = masked_tin_for_context(&haystack[start..end], tin_near) else {
             continue;
         };
         let original_start = normalized.original_pos(start);
@@ -574,6 +596,18 @@ fn tin_word_near(text: &str, start: usize, end: usize) -> bool {
 /// than three digits stays visible, because the official grouping never has
 /// one. An all-three-digit dotted quad is genuinely ambiguous with a dotted
 /// TIN — even when it really is an address, the safe side is to mask it (#639).
+/// A compact 13-digit run is masked only when the adjacent word TIN disambiguates it
+/// from a millisecond timestamp or count. Separated TINs are handled by `masked_tin`.
+fn masked_tin_for_context(token: &str, tin_word_near: bool) -> Option<String> {
+    if let some @ Some(_) = masked_tin(token) {
+        return some;
+    }
+    if tin_word_near && token.len() == 13 && token.bytes().all(|c| c.is_ascii_digit()) {
+        return Some(format!("***-***-{}-{}", &token[6..9], &token[9..]));
+    }
+    None
+}
+
 fn masked_tin(token: &str) -> Option<String> {
     if token.starts_with('-') || token.ends_with('-') || token.contains("--") {
         return None;
@@ -2804,6 +2838,32 @@ fn fourth(tin: String) {
         assert_eq!(
             log_line_level("continuation of a wrapped message"),
             LogLineLevel::Other
+        );
+    }
+
+    #[test]
+    fn a_requested_panic_backtrace_is_included_only_when_asked_and_masked() {
+        temp_env::with_var("RUST_BACKTRACE", Some("1"), || {
+            let masked = mask_backtrace_for_log("frame helper TIN 1234567890000 password=hunter2");
+            assert!(masked.contains("***-***-789-0000"), "{masked}");
+            assert!(masked.contains("[redacted]"), "{masked}");
+            assert!(!masked.contains("1234567890000"), "{masked}");
+            assert!(!masked.contains("hunter2"), "{masked}");
+        });
+        temp_env::with_var("RUST_BACKTRACE", None::<&str>, || {
+            assert!(masked_panic_backtrace().is_none());
+        });
+    }
+
+    #[test]
+    fn console_and_file_writers_have_no_colour_codes_before_masking() {
+        let source = include_str!("logging.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .expect("production source");
+        assert!(
+            source.matches(".with_ansi(false)").count() >= 2,
+            "both the file writer and the stdout writer must disable ANSI colour escapes"
         );
     }
 

@@ -395,7 +395,10 @@ fn file_stem(title: &str) -> String {
     let stem: String = title
         .chars()
         .map(|c| {
-            if matches!(c, '/' | ':' | '\\' | '\u{2014}') {
+            if matches!(
+                c,
+                '/' | ':' | '\\' | '-' | '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{fe58}' | '\u{fe63}' | '\u{ff0d}'
+            ) {
                 '-'
             } else {
                 c
@@ -471,7 +474,14 @@ fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 )]
 fn write_pdf(dir: &Path, form: &str, pdf: &[u8]) -> std::io::Result<PathBuf> {
     private_dir(dir)?;
-    let path = dir.join(format!("{}.pdf", artifact_stem(form)));
+    // Reuse the random private preview folder's own stem for its one PDF. Repeated Print presses
+    // then replace that file instead of leaving one random PDF copy each until the window closes.
+    let stem = dir
+        .file_name()
+        .and_then(|name| name.to_str())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| format!("{}-print", sanitize(form)));
+    let path = dir.join(format!("{stem}.pdf"));
     write_private(&path, pdf)?;
     Ok(path)
 }
@@ -1714,7 +1724,15 @@ mod windows_print {
             }
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        let _ = std::fs::remove_dir_all(folder);
+        if folder.exists()
+            && let Err(error) = std::fs::remove_dir_all(folder)
+        {
+            warn_unremoved_job_folder(folder, &error);
+        }
+    }
+
+    pub(super) fn warn_unremoved_job_folder(folder: &Path, error: &std::io::Error) {
+        tracing::warn!(path = %folder.display(), %error, "print job folder could not be removed; launch sweep will retry it");
     }
 
     /// The PDF of `html`: WebView2's `PrintToPdf` of the document, A4 with no margins, one page per sheet, checked
@@ -3207,8 +3225,29 @@ mod tests {
             file_stem("BIR Form 1701Q \u{2014} Juana Santos"),
             "BIR Form 1701Q - Juana Santos"
         );
+        assert_eq!(file_stem("BIR Form 1701Q – Juana Santos"), "BIR Form 1701Q - Juana Santos");
+        assert_eq!(file_stem("BIR Form 1701Q - Juana Santos"), "BIR Form 1701Q - Juana Santos");
         assert_eq!(file_stem("a/b:c"), "a-b-c");
         assert_eq!(file_stem("  "), "Print preview");
+    }
+
+    /// Repeated Print presses reuse the one PDF path inside the preview's already random private folder instead
+    /// of leaving one random PDF copy per press until the window closes.
+    #[test]
+    fn repeated_prints_reuse_one_private_pdf_path() {
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path().join("2551Q-deadbeefcafebabe");
+        let first = write_pdf(&folder, "2551Q", b"%PDF-one").unwrap();
+        let second = write_pdf(&folder, "2551Q", b"%PDF-two").unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first.file_name().unwrap(), "2551Q-deadbeefcafebabe.pdf");
+        let pdfs: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.ends_with(".pdf"))
+            .collect();
+        assert_eq!(pdfs.len(), 1, "{pdfs:?}");
+        assert_eq!(std::fs::read(&second).unwrap(), b"%PDF-two");
     }
 
     #[test]
@@ -4143,6 +4182,11 @@ mod tests {
                         Err("The save panel could not open: no owner window".into()),
                     );
                     Print::stopped_waiting("Save as PDF".to_owned());
+                    #[cfg(all(windows, target_env = "msvc"))]
+                    windows_print::warn_unremoved_job_folder(
+                        Path::new("job-2551Q-test"),
+                        &std::io::Error::other("in use"),
+                    );
                 });
             },
         );
@@ -4162,5 +4206,10 @@ mod tests {
         );
         assert!(line("Save as PDF: the person stopped waiting for it to finish").contains("WARN"));
         assert_eq!(log.matches(" failed: ").count(), 2, "{log}");
+        #[cfg(all(windows, target_env = "msvc"))]
+        assert!(
+            line("print job folder could not be removed; launch sweep will retry it").contains("WARN"),
+            "{log}"
+        );
     }
 }
