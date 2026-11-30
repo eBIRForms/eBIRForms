@@ -513,6 +513,63 @@ fn ten_digits_in_a_nine_box_part7_item_convert_the_section() {
     assert_eq!(printed_cell(&doc, "p4c66").0, "1,000,000");
 }
 
+// ---- #657: blanked rows print without rule stubs -------------------------
+
+/// Vertical SVG rules (`<rect .../>` narrower than 1.5pt, with their byte
+/// range) as (x, y, height).
+fn vertical_rules(doc: &str) -> Vec<(f64, f64, f64)> {
+    let mut out = Vec::new();
+    let mut cur = 0;
+    while let Some(rel) = doc[cur..].find("<rect ") {
+        let start = cur + rel;
+        let Some(end_rel) = doc[start..].find('>') else { break };
+        let tag = &doc[start..start + end_rel + 1];
+        cur = start + end_rel + 1;
+        let get = |key: &str| -> Option<f64> {
+            let needle = format!(" {key}=\"");
+            let at = tag.find(&needle)? + needle.len();
+            tag[at..].split('"').next()?.parse().ok()
+        };
+        if let (Some(x), Some(y), Some(w), Some(h)) =
+            (get("x"), get("y"), get("width"), get("height"))
+        {
+            if w < 1.5 && h > 0.15 {
+                out.push((x, y, h));
+            }
+        }
+    }
+    out
+}
+
+/// #657: a blanked row of a converted column prints clean — no small
+/// vertical rule stubs survive inside its covering rectangle on the sheet.
+#[test]
+fn blanked_row_of_a_converted_column_carries_no_rule_stubs() {
+    let mut map = std::collections::BTreeMap::new();
+    // 1601C Part II: item 14 overflows and converts the column; item 15's row
+    // (peso p1c61) stays empty and is blanked.
+    map.insert(
+        "frm1601c:txtTax14".to_string(),
+        "12345678901234.00".to_string(),
+    );
+    let doc = bir_print::frozen_html::filled_document("1601c-2018", &map).expect("1601c render");
+    assert!(
+        line_not_comb(&doc, "p1c61"),
+        "the empty row must be covered like the rest of the column"
+    );
+    let (l, t, r, b) = rect_box(&doc, "p1c61");
+    let stubs: Vec<(f64, f64, f64)> = vertical_rules(&doc)
+        .into_iter()
+        .filter(|(x, y, h)| {
+            *x > l + 1.0 && *x < r - 1.0 && *y + h > t && *y < b
+        })
+        .collect();
+    assert!(
+        stubs.is_empty(),
+        "the blanked row prints no rule stubs inside its rectangle ({l:.2},{t:.2},{r:.2},{b:.2}), saw {stubs:?}"
+    );
+}
+
 // ---- #499 review round 2 ------------------------------------------------
 
 /// The rect box (l,t,r,b) of the line printed over `cell`, parsed from
@@ -904,3 +961,4 @@ fn f1701_schedule5_spouse_overflow_never_converts_the_taxpayer_rows() {
         "the taxpayer rows above the 5.B sub-heading keep their combs"
     );
 }
+
