@@ -2901,21 +2901,6 @@ const SHELL_CAPTURE_CAP: usize = 64 * 1024;
 /// unterminated in the kept text: masking then covers only the first word
 /// and the rest of the secret would reach the log. The unterminated value is
 /// dropped before masking. The label list mirrors mask_labeled_secrets.
-/// True when `rest` starts with a contraction suffix (`s`, `t`, `ll`, `re`,
-/// `ve`, `d`, `m`, ...) as a whole word: the quote before it is an apostrophe.
-#[cfg(not(feature = "mas_build"))]
-fn opens_contraction(rest: &str) -> bool {
-    const CONTRACTIONS: [&str; 9] = ["s", "t", "ll", "re", "ve", "d", "m", "em", "cause"];
-    let lower = rest.to_ascii_lowercase();
-    CONTRACTIONS.iter().any(|suffix| {
-        lower.starts_with(suffix)
-            && lower[suffix.len()..]
-                .chars()
-                .next()
-                .is_none_or(|next| !next.is_ascii_alphabetic())
-    })
-}
-
 /// True when `rest` holds a quote that really closes the value: a single
 /// quote with a letter on both sides is an apostrophe inside a word, never
 /// the closing quote.
@@ -2938,6 +2923,10 @@ fn has_closing_quote(rest: &str, quote: u8) -> bool {
     false
 }
 
+/// The newline cut can fall inside a quoted secret, leaving the quote
+/// unterminated in the kept text: masking then covers only the first word
+/// and the rest of the secret would reach the log. The unterminated value is
+/// dropped before masking. The label list mirrors mask_labeled_secrets.
 #[cfg(not(feature = "mas_build"))]
 fn drop_unterminated_labeled_quote(text: &str) -> String {
     use std::sync::OnceLock;
@@ -2961,9 +2950,6 @@ fn drop_unterminated_labeled_quote(text: &str) -> String {
         // of one. Without both rules ordinary diagnostic text after the
         // label is dropped, or worse, the apostrophe masquerades as the
         // closing quote and a partial secret is kept.
-        if bytes[0] == b'\'' && opens_contraction(&rest[1..]) {
-            continue;
-        }
         if !has_closing_quote(&rest[1..], bytes[0]) {
             cut = Some(cut.map_or(found.end(), |prev: usize| prev.min(found.end())));
         }
@@ -3348,10 +3334,6 @@ impl Drop for JobCleanup {
 #[cfg(test)]
 mod tests {
 
-    /// The TIN pass runs for full-width digits too: stdout whose only digits are a
-    /// full-width 13-digit TIN is still masked. Invented value only.
-    #[cfg(not(feature = "mas_build"))]
-    #[test]
     /// A job that prints far past the cap is still drained to the end, but the
     /// capture never holds more than the cap plus one byte: memory stays
     /// bounded by the cap, not by however much the job prints. (Before the
@@ -3410,16 +3392,34 @@ mod tests {
         assert_eq!(kept, closed, "a closed quoted value is untouched");
     }
 
-    /// Ordinary text with an apostrophe is kept: `password:'s` is the
-    /// possessive of prose, not the opening quote of a secret, so nothing is
-    /// dropped. Red first: the possessive read as an unterminated quote and
-    /// the diagnostic text after it was dropped.
+    /// Ordinary prose with an apostrophe is kept: no label sits right before
+    /// the quote of "it's", so nothing is a quoted secret and nothing drops.
     #[cfg(not(feature = "mas_build"))]
     #[test]
     fn ordinary_text_with_an_apostrophe_is_kept() {
-        let input = "the password:'s value was rotated; nothing sensitive here";
+        let input = "the password was rotated; it's fine";
         let kept = super::drop_unterminated_labeled_quote(input);
         assert_eq!(kept, input, "ordinary text survives intact");
+    }
+
+    /// End to end through the stored-capture redaction: a quote right after a
+    /// secret label opens a quoted secret, so `'s3cret` and `'t` are openings,
+    /// never contraction apostrophes; unterminated, the partial secret is
+    /// dropped and no part of it is stored. Red first: the contraction
+    /// exemption let both through as ordinary prose.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn unterminated_quote_after_a_label_stores_no_secret_end_to_end() {
+        for input in [
+            b"password: 's3cret hunter2\n".as_slice(),
+            b"password: 't hunter2".as_slice(),
+        ] {
+            let stored = super::redact_shell_output_for_log(input);
+            assert!(
+                !stored.contains("hunter2"),
+                "no part of the secret is stored: {stored}"
+            );
+        }
     }
 
     /// A genuinely unterminated quote still drops the partial secret, with no
@@ -3435,6 +3435,10 @@ mod tests {
         );
     }
 
+    /// The TIN pass runs for full-width digits too: stdout whose only digits are a
+    /// full-width 13-digit TIN is still masked. Invented value only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
     fn full_width_digit_tins_are_masked_in_shell_output() {
         let output = "tin \u{FF11}\u{FF12}\u{FF13}-\u{FF14}\u{FF15}\u{FF16}-\u{FF17}\u{FF18}\u{FF19}-\u{FF10}\u{FF10}\u{FF10}\u{FF10}".as_bytes();
         let masked = redact_shell_output_for_log(output);
