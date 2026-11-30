@@ -20,8 +20,8 @@ function Root() {
     <View class="flex-1">
       <Shell start={process.env.BIR_SHELL_START} polling={polling} watchQueued warm firstRun agent />
       <DesktopHost />
-      <If when={nativePrintPreviewShown()}>
-        <View testID="print-native-preview" class="absolute w-px h-px" />
+      <If when={status.testEnvironment && nativePrintPreviewShown()}>
+        <View testID="print-native-preview" class="absolute w-px h-px" style={{ pointerEvents: "none" }} />
       </If>
     </View>
   );

@@ -1,12 +1,12 @@
-2026-11-30T15:02:15.413Z	launch	nsh-run-agent macos $HOME/BuwizNsh/agents/e2e-macos-20261130-070215.db	started	0ms
-2026-11-30T15:02:59.377Z	wait	window plane	ready	43962ms
-2026-11-30T15:02:59.413Z	wait	data plane	ready	34ms
-2026-11-30T15:02:59.469Z	app.info	database	test	54ms
-2026-11-30T15:02:59.782Z	recipe	setup-2551q	pass	285ms
-2026-11-30T15:03:08.531Z	resolve	$draft_card	return-1	68ms
-2026-11-30T15:03:13.715Z	recipe	relief-2551q	pass	13933ms
-2026-11-30T15:03:13.800Z	recipe	nav-filings-after-special-print	pass	86ms
-2026-11-30T15:03:14.036Z	resolve	$draft_card	return-1	65ms
-2026-11-30T15:03:27.608Z	recipe	relief-2551q-treaty	pass	13807ms
-2026-11-30T15:03:27.814Z	stop	app	stopped	205ms
-2026-11-30T15:03:27.815Z	clean	$HOME/BuwizNsh/agents/e2e-macos-20261130-070215.db	scratch database removed	0ms
+2026-11-30T16:02:09.534Z	launch	nsh-run-agent macos $HOME/BuwizNsh/agents/e2e-macos-20261130-080209.db	started	0ms
+2026-11-30T16:02:59.660Z	wait	window plane	ready	50123ms
+2026-11-30T16:02:59.726Z	wait	data plane	ready	65ms
+2026-11-30T16:02:59.782Z	app.info	database	test	55ms
+2026-11-30T16:03:00.086Z	recipe	setup-2551q	pass	274ms
+2026-11-30T16:03:08.838Z	resolve	$draft_card	return-1	55ms
+2026-11-30T16:03:14.375Z	recipe	relief-2551q	pass	14289ms
+2026-11-30T16:03:14.435Z	recipe	nav-filings-after-special-print	pass	60ms
+2026-11-30T16:03:14.667Z	resolve	$draft_card	return-1	57ms
+2026-11-30T16:03:28.252Z	recipe	relief-2551q-treaty	pass	13817ms
+2026-11-30T16:03:28.261Z	stop	app	stopped	8ms
+2026-11-30T16:03:28.262Z	clean	$HOME/BuwizNsh/agents/e2e-macos-20261130-080209.db	scratch database removed	0ms

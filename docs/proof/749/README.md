@@ -12,14 +12,14 @@ python3 scripts/e2e check relief-2551q-suite
 
 ## Result
 
-Both runs passed all four suite entries on the branch working tree:
+Both runs passed all four suite entries on the branch working tree with the repo-pinned NSH kit (`c47f05ef`, tool `nsh 0.6.1 (c47f05e)`, cargo 1.99.0):
 
 | target | setup-2551q | relief-2551q | nav-filings-after-special-print | relief-2551q-treaty |
 |---|---|---|---|---|
 | iPhone 17 Pro Simulator | pass | pass | pass | pass |
 | macOS desktop | pass | pass | pass | pass |
 
-`ios-print-preview.png` is the native iOS print sheet waited for by the phone recipe. `macos-print-window.png` is the unchanged desktop preview window. The `*-steps.json` files are the gpui-agent step receipts for each suite entry.
+`ios-print-preview.png` is the native iOS print sheet waited for by the phone recipe. The `*-steps.json` files are the gpui-agent step receipts for each suite entry; the macOS receipts prove the unchanged desktop `print-window` variant.
 
 The treaty receipt shows the required clearing order: a relief is picked (`pick-treaty-before-no` / `picked-treaty-before-no`), Item 12 is switched to No, then back to Yes, and `blank-before-treaty` verifies the empty `Choose…` state before Treaty is picked again.
 

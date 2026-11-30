@@ -4,23 +4,23 @@
  "session_reused": true,
  "screenshots": [
   {
-   "path": "/tmp/749-macos-run3/02-relief-2551q/slice-2-shots/008-still-special.png",
+   "path": "/tmp/749-macos-c47-run1/02-relief-2551q/slice-2-shots/008-still-special.png",
    "ok": true
   },
   {
-   "path": "/tmp/749-macos-run3/02-relief-2551q/slice-2-shots/011-print-special-window.png",
+   "path": "/tmp/749-macos-c47-run1/02-relief-2551q/slice-2-shots/011-print-special-window.png",
    "ok": true
   }
  ],
- "elapsed_ms": 13833,
+ "elapsed_ms": 14198,
  "recipe": "relief-2551q.json",
  "steps": [
   {
    "id": "open",
    "ok": true,
-   "elapsed_ms": 512,
+   "elapsed_ms": 471,
    "screenshot": {
-    "path": "/tmp/749-macos-run3/02-relief-2551q/slice-1-shots/001-open.png",
+    "path": "/tmp/749-macos-c47-run1/02-relief-2551q/slice-1-shots/001-open.png",
     "ok": true
    }
   },
@@ -28,107 +28,107 @@
    "id": "first-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 449
+   "elapsed_ms": 488
   },
   {
    "id": "first-sections-shown",
    "ok": true,
-   "elapsed_ms": 121
+   "elapsed_ms": 125
   },
   {
    "id": "first-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 807
+   "elapsed_ms": 943
   },
   {
    "id": "first-part1-settle",
    "ok": true,
-   "elapsed_ms": 1
+   "elapsed_ms": 2
   },
   {
    "id": "initial-no-closed",
    "ok": true,
-   "elapsed_ms": 154
+   "elapsed_ms": 168
   },
   {
    "id": "yes",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 456
+   "elapsed_ms": 441
   },
   {
    "id": "choice-shown",
    "ok": true,
-   "elapsed_ms": 164
+   "elapsed_ms": 155
   },
   {
    "id": "scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 692
+   "elapsed_ms": 689
   },
   {
    "id": "first-open-list",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 406
+   "elapsed_ms": 402
   },
   {
    "id": "first-special-in-list",
    "ok": true,
-   "elapsed_ms": 158
+   "elapsed_ms": 163
   },
   {
    "id": "first-pick-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 416
+   "elapsed_ms": 374
   },
   {
    "id": "first-picked-special",
    "ok": true,
-   "elapsed_ms": 150
+   "elapsed_ms": 138
   },
   {
    "id": "no",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 386
+   "elapsed_ms": 408
   },
   {
    "id": "no-closed",
    "ok": true,
-   "elapsed_ms": 158
+   "elapsed_ms": 149
   },
   {
    "id": "yes-again",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 407
+   "elapsed_ms": 455
   },
   {
    "id": "choice-shown-again",
    "ok": true,
-   "elapsed_ms": 155
+   "elapsed_ms": 159
   },
   {
    "id": "blank-after-yes-again",
    "ok": true,
-   "elapsed_ms": 149
+   "elapsed_ms": 144
   },
   {
    "id": "open-list",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 470
+   "elapsed_ms": 413
   },
   {
    "id": "special-in-list",
    "ok": true,
-   "elapsed_ms": 248,
+   "elapsed_ms": 240,
    "screenshot": {
-    "path": "/tmp/749-macos-run3/02-relief-2551q/slice-1-shots/020-special-in-list.png",
+    "path": "/tmp/749-macos-c47-run1/02-relief-2551q/slice-1-shots/020-special-in-list.png",
     "ok": true
    }
   },
@@ -140,30 +140,30 @@
   {
    "id": "special-label",
    "ok": true,
-   "elapsed_ms": 148
+   "elapsed_ms": 146
   },
   {
    "id": "treaty-in-list",
    "ok": true,
-   "elapsed_ms": 158
+   "elapsed_ms": 150
   },
   {
    "id": "treaty-label",
    "ok": true,
-   "elapsed_ms": 149
+   "elapsed_ms": 152
   },
   {
    "id": "pick-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 386
+   "elapsed_ms": 373
   },
   {
    "id": "picked-special",
    "ok": true,
-   "elapsed_ms": 237,
+   "elapsed_ms": 235,
    "screenshot": {
-    "path": "/tmp/749-macos-run3/02-relief-2551q/slice-1-shots/026-picked-special.png",
+    "path": "/tmp/749-macos-c47-run1/02-relief-2551q/slice-1-shots/026-picked-special.png",
     "ok": true
    }
   },
@@ -175,46 +175,46 @@
   {
    "id": "saved-special",
    "ok": true,
-   "elapsed_ms": 622
+   "elapsed_ms": 601
   },
   {
    "id": "to-filings-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 439
+   "elapsed_ms": 429
   },
   {
    "id": "filings",
    "ok": true,
-   "elapsed_ms": 53
+   "elapsed_ms": 48
   },
   {
    "id": "reopen-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 509
+   "elapsed_ms": 522
   },
   {
    "id": "reopened-special",
    "ok": true,
-   "elapsed_ms": 109
+   "elapsed_ms": 120
   },
   {
    "id": "special-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 386
+   "elapsed_ms": 399
   },
   {
    "id": "special-sections-shown",
    "ok": true,
-   "elapsed_ms": 130
+   "elapsed_ms": 125
   },
   {
    "id": "special-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 814
+   "elapsed_ms": 758
   },
   {
    "id": "special-part1-settle",
@@ -225,14 +225,14 @@
    "id": "special-scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 758
+   "elapsed_ms": 766
   },
   {
    "id": "still-special",
    "ok": true,
-   "elapsed_ms": 286,
+   "elapsed_ms": 250,
    "screenshot": {
-    "path": "/tmp/749-macos-run3/02-relief-2551q/slice-2-shots/008-still-special.png",
+    "path": "/tmp/749-macos-c47-run1/02-relief-2551q/slice-2-shots/008-still-special.png",
     "ok": true
    }
   },
@@ -245,14 +245,14 @@
    "id": "print-special",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1616
+   "elapsed_ms": 2328
   },
   {
    "id": "print-special-window",
    "ok": true,
-   "elapsed_ms": 553,
+   "elapsed_ms": 246,
    "screenshot": {
-    "path": "/tmp/749-macos-run3/02-relief-2551q/slice-2-shots/011-print-special-window.png",
+    "path": "/tmp/749-macos-c47-run1/02-relief-2551q/slice-2-shots/011-print-special-window.png",
     "ok": true
    }
   },
