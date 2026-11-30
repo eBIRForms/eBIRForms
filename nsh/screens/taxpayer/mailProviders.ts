@@ -56,7 +56,7 @@ export const MAIL_PROVIDERS: MailProvider[] = [
     server: "imap.zoho.com",
     port: 993,
     userRule: "Use the full Zoho email address.",
-    hint: "Enable IMAP access in Zoho Mail; with multi-factor authentication, use an application-specific password.",
+    hint: "Enable IMAP access in Zoho Mail; with multi-factor authentication, use an application-specific password. Zoho Organization mailboxes on a custom domain use imappro.zoho.com:993.",
     appPasswordUrl: "https://help.zoho.com/portal/en/kb/accounts/manage-your-zoho-account/articles/mfa-application-specific-passwords",
   },
   {

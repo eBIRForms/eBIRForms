@@ -411,15 +411,24 @@ export function createPageState() {
     // Google's "saving" is the Connect button's grant; only an app password has credentials to keep.
     if (!e || !b || e.method !== "AppPassword") return;
     const email = e.email.trim();
-    if (!EMAIL_RE.test(email)) return void inbox.set({ ...e, error: "Type an email like name@example.com." });
     const provider = mailProvider(e.provider);
+    if (!email) return void inbox.set({ ...e, error: "Type the user name your mail provider gives for IMAP." });
+    if (!["other", "icloud"].includes(provider.key) && !EMAIL_RE.test(email)) return void inbox.set({ ...e, error: "Type an email like name@example.com." });
     const host = (provider.server ?? e.host).trim();
     const portText = e.port.trim() || "993";
     if (!host) return void inbox.set({ ...e, error: "Type the provider's IMAP server." });
     if (!/^\d+$/.test(portText) || Number(portText) < 1 || Number(portText) > 65535) return void inbox.set({ ...e, error: "Type a TCP port number." });
     if (Number(portText) === 143) return void inbox.set({ ...e, error: "use the provider's SSL/TLS port (usually 993); this app has no plain-IMAP or STARTTLS mode" });
+    const password = e.password.trim();
+    const stored = store.inboxState(b.tin);
+    if (!password && !stored?.has_app_password) return void inbox.set({ ...e, error: "Type the app password." });
+    const storedHost = (stored?.imap_host || "imap.gmail.com").trim();
+    const storedPort = Number(stored?.imap_port || 993);
+    if (!password && stored?.has_app_password && (host !== storedHost || Number(portText) !== storedPort)) {
+      return void inbox.set({ ...e, error: "Type the app password again for the new server." });
+    }
     try {
-      store.write("set_inbox_app_password", b.tin, { imap_email: email, imap_host: host || null, imap_port: Number(portText), app_password: e.password.trim() || null });
+      store.write("set_inbox_app_password", b.tin, { imap_email: email, imap_host: host || null, imap_port: Number(portText), app_password: password || null });
       inbox.set(null);
       toast("Inbox credentials saved. Verify the connection to start tracking.");
     } catch (err) {

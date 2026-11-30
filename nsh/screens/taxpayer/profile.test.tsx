@@ -156,6 +156,8 @@ test("desktop: agent filing grants and revokes, the inbox keeps credentials, and
   await app.waitFor("text:Type an email like name@example.com.");
   await app.clear("id:tp-inbox-email");
   await app.type("id:tp-inbox-email", "juana@example.com");
+  await app.press("id:tp-inbox-save");
+  await app.waitFor("text:Type the app password.");
   await app.type("id:tp-inbox-password", "abcdabcdabcdabcd");
   await app.press("id:tp-inbox-save");
   await app.waitFor("text:Inbox credentials saved. Verify the connection to start tracking.");
@@ -180,6 +182,8 @@ test("desktop: the mail provider picker presets, Other, and the SSL port answer"
   // An older profile has no provider field: imap.gmail.com:993 opens on the Gmail preset.
   expect(app.texts()).toContain("imap.gmail.com · 993");
   expect(app.texts().some((t) => t.includes("Microsoft accounts need a sign-in this app does not have"))).toBe(true);
+  await app.press("id:tp-inbox-provider >> label:Zoho Mail");
+  await app.waitFor("text:/Zoho Organization mailboxes on a custom domain use imappro\\.zoho\\.com:993/");
 
   await app.press("id:tp-inbox-provider >> label:Yahoo Mail");
   await app.waitFor("text:imap.mail.yahoo.com · 993");
@@ -191,7 +195,8 @@ test("desktop: the mail provider picker presets, Other, and the SSL port answer"
   await app.clear("id:tp-inbox-port");
   await app.type("id:tp-inbox-port", "143");
   await app.clear("id:tp-inbox-email");
-  await app.type("id:tp-inbox-email", "juana@example.test");
+  await app.type("id:tp-inbox-email", "juana");
+  await app.type("id:tp-inbox-password", "fixture-password");
   await app.press("id:tp-inbox-save");
   await app.waitFor("text:/use the provider's SSL\\/TLS port/");
   await app.clear("id:tp-inbox-port");
@@ -201,6 +206,14 @@ test("desktop: the mail provider picker presets, Other, and the SSL port answer"
   expect(app.texts()).toContain("Other");
   expect(app.texts()).toContain("imap.example.test");
   expect(app.texts()).toContain("993");
+
+  await app.press("id:tp-inbox-edit");
+  await app.waitFor("id:tp-inbox-provider");
+  await app.press("id:tp-inbox-provider >> label:Yahoo Mail");
+  await app.clear("id:tp-inbox-email");
+  await app.type("id:tp-inbox-email", "juana@example.test");
+  await app.press("id:tp-inbox-save");
+  await app.waitFor("text:Type the app password again for the new server.");
 });
 test("desktop: a build with no Google client id offers the inbox's app password only, and says so", async () => {
   const app = await desk({ google: false });

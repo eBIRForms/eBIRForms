@@ -231,27 +231,37 @@ fn fetch_with_resolved_profile(
     let email = profile.inbox_email();
 
     // Build the right authenticator
-    let (authenticator, host): (Box<dyn ImapAuthenticator>, String) = match profile
-        .email_auth_method
-    {
-        EmailAuthMethod::AppPassword => {
-            let host = profile
-                .imap_host
-                .as_deref()
-                .unwrap_or("imap.gmail.com")
-                .to_string();
-            let auth =
-                AppPasswordAuth::new(email, profile.imap_app_password.as_deref().unwrap_or(""))?;
-            (Box::new(auth), host)
-        }
-        EmailAuthMethod::GoogleOAuth => {
-            let access = profile.oauth_access_token.as_deref().unwrap_or("");
-            let refresh = profile.oauth_refresh_token.as_deref().unwrap_or("");
-            let auth = GoogleOAuthAuth::new(email, access, refresh)?;
-            let host = "imap.gmail.com".to_string();
-            (Box::new(auth), host)
-        }
-    };
+    let (authenticator, host): (Box<dyn ImapAuthenticator>, String) =
+        match profile.email_auth_method {
+            EmailAuthMethod::AppPassword => {
+                let host = profile
+                    .imap_host
+                    .as_deref()
+                    .unwrap_or("imap.gmail.com")
+                    .to_string();
+                let auth =
+                    AppPasswordAuth::new(email, profile.imap_app_password.as_deref().unwrap_or(""))
+                        .map_err(|error| {
+                            probe_error(
+                                MailProbeFailureKind::LoginRefused,
+                                format!("type an app password ({error})"),
+                            )
+                        })?;
+                (Box::new(auth), host)
+            }
+            EmailAuthMethod::GoogleOAuth => {
+                let access = profile.oauth_access_token.as_deref().unwrap_or("");
+                let refresh = profile.oauth_refresh_token.as_deref().unwrap_or("");
+                let auth = GoogleOAuthAuth::new(email, access, refresh).map_err(|error| {
+                    probe_error(
+                        MailProbeFailureKind::LoginRefused,
+                        format!("reconnect the Google account ({error})"),
+                    )
+                })?;
+                let host = "imap.gmail.com".to_string();
+                (Box::new(auth), host)
+            }
+        };
 
     fetch_with_auth(authenticator.as_ref(), &host, db, profile, stop, since)
 }
@@ -268,26 +278,36 @@ fn test_connection_with_connector(
     tls: &native_tls::TlsConnector,
 ) -> Result<Option<String>, anyhow::Error> {
     let email = profile.inbox_email();
-    let (authenticator, host): (Box<dyn ImapAuthenticator>, String) = match profile
-        .email_auth_method
-    {
-        EmailAuthMethod::AppPassword => {
-            let host = profile
-                .imap_host
-                .as_deref()
-                .unwrap_or("imap.gmail.com")
-                .to_string();
-            let auth =
-                AppPasswordAuth::new(email, profile.imap_app_password.as_deref().unwrap_or(""))?;
-            (Box::new(auth), host)
-        }
-        EmailAuthMethod::GoogleOAuth => {
-            let access = profile.oauth_access_token.as_deref().unwrap_or("");
-            let refresh = profile.oauth_refresh_token.as_deref().unwrap_or("");
-            let auth = GoogleOAuthAuth::new(email, access, refresh)?;
-            (Box::new(auth), "imap.gmail.com".to_string())
-        }
-    };
+    let (authenticator, host): (Box<dyn ImapAuthenticator>, String) =
+        match profile.email_auth_method {
+            EmailAuthMethod::AppPassword => {
+                let host = profile
+                    .imap_host
+                    .as_deref()
+                    .unwrap_or("imap.gmail.com")
+                    .to_string();
+                let auth =
+                    AppPasswordAuth::new(email, profile.imap_app_password.as_deref().unwrap_or(""))
+                        .map_err(|error| {
+                            probe_error(
+                                MailProbeFailureKind::LoginRefused,
+                                format!("type an app password ({error})"),
+                            )
+                        })?;
+                (Box::new(auth), host)
+            }
+            EmailAuthMethod::GoogleOAuth => {
+                let access = profile.oauth_access_token.as_deref().unwrap_or("");
+                let refresh = profile.oauth_refresh_token.as_deref().unwrap_or("");
+                let auth = GoogleOAuthAuth::new(email, access, refresh).map_err(|error| {
+                    probe_error(
+                        MailProbeFailureKind::LoginRefused,
+                        format!("reconnect the Google account ({error})"),
+                    )
+                })?;
+                (Box::new(auth), "imap.gmail.com".to_string())
+            }
+        };
     let client = imap_connect(&host, imap_port(profile), tls)?;
     let (mut session, new_access_token) = authenticator.authenticate(client).map_err(|error| {
         probe_error(
@@ -301,7 +321,12 @@ fn test_connection_with_connector(
             format!("the server did not open an IMAP inbox ({error})"),
         )
     })?;
-    session.logout()?;
+    session.logout().map_err(|error| {
+        probe_error(
+            MailProbeFailureKind::NotMailServer,
+            format!("the server did not finish the read-only check ({error})"),
+        )
+    })?;
     Ok(new_access_token)
 }
 
@@ -963,6 +988,33 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_app_password_is_login_refused_with_what_to_type() {
+        let mut profile = probe_profile(993);
+        profile.imap_app_password = None;
+        let error = test_connection(&profile).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::LoginRefused);
+        assert!(
+            error.to_string().contains("type an app password"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn missing_google_tokens_are_login_refused_without_raw_constructor_text() {
+        let mut profile = probe_profile(993);
+        profile.email_auth_method = EmailAuthMethod::GoogleOAuth;
+        profile.oauth_access_token = None;
+        profile.oauth_refresh_token = None;
+        let error = test_connection(&profile).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::LoginRefused);
+        assert!(error.to_string().starts_with("login refused:"), "{error}");
+        assert!(
+            error.to_string().contains("reconnect the Google account"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn a_server_that_does_not_answer_is_server_not_reached() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -1002,7 +1054,7 @@ mod tests {
         use openssl::pkey::PKey;
         use openssl::rsa::Rsa;
         use openssl::x509::X509NameBuilder;
-        use openssl::x509::extension::SubjectAlternativeName;
+        use openssl::x509::extension::{ExtendedKeyUsage, SubjectAlternativeName};
 
         let key = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
         let mut name = X509NameBuilder::new().unwrap();
@@ -1024,17 +1076,20 @@ mod tests {
             .build(&cert.x509v3_context(None, None))
             .unwrap();
         cert.append_extension(san).unwrap();
+        let eku = ExtendedKeyUsage::new().server_auth().build().unwrap();
+        cert.append_extension(eku).unwrap();
         cert.sign(&key, MessageDigest::sha256()).unwrap();
         let cert = cert.build();
         let pkcs12 = openssl::pkcs12::Pkcs12::builder()
             .name("localhost")
             .pkey(&key)
             .cert(&cert)
-            .build2("")
+            .build2("local-test-certificate")
             .unwrap()
             .to_der()
             .unwrap();
-        let identity = native_tls::Identity::from_pkcs12(&pkcs12, "").unwrap();
+        let identity =
+            native_tls::Identity::from_pkcs12(&pkcs12, "local-test-certificate").unwrap();
         let root = native_tls::Certificate::from_der(&cert.to_der().unwrap()).unwrap();
         let connector = native_tls::TlsConnector::builder()
             .add_root_certificate(root)
@@ -1148,6 +1203,47 @@ mod tests {
         let profile = probe_profile(port);
         let error = test_connection_with_connector(&profile, &connector).unwrap_err();
         assert_eq!(probe_kind(&error), MailProbeFailureKind::LoginRefused);
+    }
+
+    /// A server that accepts LOGIN and EXAMINE, then drops the connection before LOGOUT.
+    fn local_imap_server_closing_after_examine(identity: native_tls::Identity) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            let Ok(mut tls) = acceptor.accept(stream) else {
+                return;
+            };
+            use std::io::Write;
+            let _ = tls.write_all(b"* OK local IMAP test server ready\r\n");
+            loop {
+                let line = read_imap_line(&mut tls);
+                if line.trim().is_empty() {
+                    break;
+                }
+                let tag = line.split_whitespace().next().unwrap_or("a").to_string();
+                if let Some(answer) = answer_imap(&tag, &line) {
+                    let _ = tls.write_all(answer.as_bytes());
+                    let _ = tls.flush();
+                }
+                if line.to_ascii_uppercase().contains(" EXAMINE ") {
+                    break;
+                }
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn a_logout_failure_is_tagged_instead_of_raw() {
+        let (connector, identity) = local_tls();
+        let port = local_imap_server_closing_after_examine(identity);
+        let profile = probe_profile(port);
+        let error = test_connection_with_connector(&profile, &connector).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::NotMailServer);
     }
 
     #[test]
