@@ -76,6 +76,11 @@
    },
    "may_scroll": {
     "phone": [
+     "s1",
+     "s14",
+     "s2"
+    ],
+    "android": [
      "s14",
      "s2"
     ],
