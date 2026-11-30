@@ -87,7 +87,7 @@ async fn live_put() -> Result<String, String> {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    dotenvy::dotenv().ok();
+    bir_core::env_file::load_dotenv().ok();
     let args: Vec<String> = env::args().collect();
     let dry_run = args.iter().any(|arg| arg == "--dry-run") || args.len() == 1;
     let live_connect_flag = args.iter().any(|arg| arg == "--live-connect");
