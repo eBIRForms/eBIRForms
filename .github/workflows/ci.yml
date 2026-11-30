@@ -336,9 +336,22 @@ jobs:
         BUWIZ_NO_KEYCHAIN: "1"
       shell: bash
       run: |
-        set -euo pipefail
-        cargo test --locked -p bir-print print_pdf_text_lines_stay_within_page_bounds -- --ignored --nocapture
-        cargo test --locked -p bir-print adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table -- --ignored --nocapture
+        set -o pipefail
+        mkdir -p tmp/ci-test-logs
+        browser=""
+        for candidate in google-chrome chromium chromium-browser chrome; do
+          if command -v "$candidate" >/dev/null 2>&1; then browser="$candidate"; break; fi
+        done
+        if [ -z "$browser" ]; then
+          echo "Print proofs need a Chromium browser on PATH (google-chrome, chromium, chromium-browser, or chrome)." | tee -a tmp/ci-test-logs/rust-tests.txt
+          exit 1
+        fi
+        "$browser" --version | tee -a tmp/ci-test-logs/rust-tests.txt
+        bounds=0 overlap=0
+        cargo test --locked --workspace -- --ignored --nocapture print_pdf_text_lines_stay_within_page_bounds 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt || bounds=$?
+        cargo test --locked --workspace -- --ignored --nocapture adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table 2>&1 | tee -a tmp/ci-test-logs/rust-tests.txt || overlap=$?
+        echo "print proof statuses: page-bounds=$bounds adjacent-overlap=$overlap" | tee -a tmp/ci-test-logs/rust-tests.txt
+        test "$bounds" -eq 0 -a "$overlap" -eq 0
 
     - name: Summarize failing tests
       if: ${{ !cancelled() }}

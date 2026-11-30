@@ -37,7 +37,13 @@ fn form_slugs() -> Vec<String> {
     slugs
 }
 
-fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
+struct ExpectedRow {
+    heading: String,
+    row_number: usize,
+    values: Vec<String>,
+}
+
+fn proof_fields(slug: &str) -> Option<(BTreeMap<String, String>, Vec<ExpectedRow>)> {
     let parsed: Value = serde_json::from_str(frozen_html::writer_cells_json(slug)?).ok()?;
     let specs = discover_schedules(&parsed);
     let popup_defs: Vec<_> = POPUP_SCHEDULES
@@ -49,6 +55,7 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
     }
 
     let mut fields = BTreeMap::new();
+    let mut expected_rows = Vec::new();
     fields.insert("derived:tin".to_string(), "00012345300000".to_string());
 
     // Fill the official rows as well as EXTRA_ROWS rows beyond each schedule's
@@ -75,6 +82,7 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
             .unwrap_or(1);
         for raw_idx in min_idx..=(max_idx + EXTRA_ROWS) {
             let row_num = if min_idx == 0 { raw_idx + 1 } else { raw_idx };
+            let mut expected_values = Vec::new();
             for (column_index, col) in spec.columns.iter().enumerate() {
                 if raw_idx <= max_idx && (raw_idx < col.start_idx || raw_idx > col.end_idx) {
                     continue;
@@ -90,7 +98,17 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
                 } else {
                     format!("P{schedule_index}R{row_num}C{column_index}")
                 };
+                if raw_idx > max_idx && !value.trim().is_empty() {
+                    expected_values.push(value.clone());
+                }
                 fields.insert(format!("{}{raw_idx}", col.stem), value);
+            }
+            if raw_idx > max_idx && !expected_values.is_empty() {
+                expected_rows.push(ExpectedRow {
+                    heading: spec.heading.clone(),
+                    row_number: row_num,
+                    values: expected_values,
+                });
             }
         }
     }
@@ -98,6 +116,7 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
     for (popup_index, def) in popup_defs.iter().enumerate() {
         for n in 1..=EXTRA_ROWS {
             let row_num = def.row_num_base + n;
+            let mut expected_values = Vec::new();
             for (column_index, col) in def.columns.iter().enumerate() {
                 let heading = col.heading.to_ascii_lowercase();
                 let value = if col.is_amount {
@@ -110,12 +129,22 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
                 } else {
                     format!("P{popup_index}R{row_num}C{column_index}")
                 };
+                if !value.trim().is_empty() {
+                    expected_values.push(value.clone());
+                }
                 fields.insert(col.key_template.replace("{n}", &n.to_string()), value);
+            }
+            if !expected_values.is_empty() {
+                expected_rows.push(ExpectedRow {
+                    heading: def.heading.to_string(),
+                    row_number: row_num,
+                    values: expected_values,
+                });
             }
         }
     }
 
-    Some(fields)
+    Some((fields, expected_rows))
 }
 
 fn find_browser() -> Option<PathBuf> {
@@ -176,19 +205,23 @@ fn print_html_to_pdf(browser: &Path, html_path: &Path, pdf_path: &Path, profile_
     // captured pipes and keep the test blocked after printing.
     let mut exited = None;
     let mut stable_size = None;
-    for _ in 0..120 {
+    let mut stable_for = 0usize;
+    for _ in 0..600 {
         if let Ok(Some(status)) = child.try_wait() {
             exited = Some(status);
             break;
         }
         let size = pdf_path.metadata().ok().map(|metadata| metadata.len());
-        if let (Some(previous), Some(current)) = (stable_size, size) {
-            if previous == current && current > 0 {
+        if stable_size == size && size.unwrap_or(0) > 0 {
+            stable_for += 1;
+            if stable_for >= 10 {
                 let _ = child.kill();
                 let _ = child.wait();
                 exited = None;
                 break;
             }
+        } else {
+            stable_for = 0;
         }
         stable_size = size;
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -522,8 +555,16 @@ fn parse_to_unicode_cmap(content: &[u8]) -> BTreeMap<u32, String> {
             let (Some(start), Some(end)) = (cid(&tokens[0]), cid(&tokens[1])) else {
                 continue;
             };
+            if end.saturating_sub(start) > 4096 {
+                continue;
+            }
             if line.contains('[') {
-                for (offset, destination) in tokens.iter().skip(2).enumerate() {
+                for (offset, destination) in tokens
+                    .iter()
+                    .skip(2)
+                    .enumerate()
+                    .take((end - start + 1) as usize)
+                {
                     map.insert(start + offset as u32, utf16_hex(destination));
                 }
             } else if let Some(destination) = cid(&tokens[2]) {
@@ -993,6 +1034,59 @@ fn compact_text(text: &str) -> String {
     text.chars().filter(|ch| !ch.is_whitespace()).collect()
 }
 
+fn digits_only(text: &str) -> String {
+    text.chars().filter(|ch| ch.is_ascii_digit()).collect()
+}
+
+fn whole_token_present(haystack: &str, needle: &str) -> bool {
+    let chars: Vec<char> = needle.chars().collect();
+    let text: Vec<char> = haystack.chars().collect();
+    text.iter().enumerate().any(|(start, first)| {
+        if Some(first) != chars.first() {
+            return false;
+        }
+        if start > 0 && text[start - 1].is_ascii_alphanumeric() {
+            return false;
+        }
+        let mut at = start + 1;
+        for wanted in &chars[1..] {
+            while at < text.len() && text[at].is_whitespace() {
+                at += 1;
+            }
+            if at >= text.len() || text[at] != *wanted {
+                return false;
+            }
+            at += 1;
+        }
+        at >= text.len() || !text[at].is_ascii_alphanumeric()
+    })
+}
+
+fn significant_digits(text: &str) -> String {
+    let mut text = text.trim().to_string();
+    if let Some(dot) = text.find('.') {
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.len() == dot + 1 {
+            text.pop();
+        }
+    }
+    digits_only(&text)
+}
+
+fn pdf_has_value(pdf_text: &str, expected: &str) -> bool {
+    let compact = compact_text(expected);
+    if compact.is_empty() {
+        return true;
+    }
+    if expected.chars().any(|ch| ch.is_ascii_alphabetic()) {
+        return whole_token_present(pdf_text, &compact);
+    }
+    let digits = significant_digits(expected);
+    !digits.is_empty() && digits_only(pdf_text).contains(&digits)
+}
+
 fn static_print_html(slug: &str, html: &str) -> String {
     let mut prepared = print_html::prepare_html(html);
     let override_path = checkout_root()
@@ -1018,7 +1112,7 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
     let mut checked_lines = 0usize;
 
     for slug in form_slugs() {
-        let Some(fields) = proof_fields(&slug) else {
+        let Some((fields, expected_rows)) = proof_fields(&slug) else {
             continue;
         };
         checked_forms += 1;
@@ -1060,36 +1154,25 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
             !lines.is_empty(),
             "{slug}: the proof PDF has no extractable text lines"
         );
-        let pdf_text = compact_text(
-            &lines
+        let pdf_text = lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        for row in &expected_rows {
+            let missing: Vec<String> = row
+                .values
                 .iter()
-                .map(|line| line.text.as_str())
-                .collect::<String>(),
-        );
-        for schedule in &document.overflow.schedules {
-            for row in &schedule.rows {
-                let missing: Vec<String> = schedule
-                    .columns
-                    .iter()
-                    .zip(row.values.iter())
-                    .filter(|(column, value)| {
-                        let heading = column.heading.to_ascii_lowercase();
-                        !column.is_amount
-                            && !heading.contains("date")
-                            && !heading.contains("month")
-                            && !value.trim().is_empty()
-                    })
-                    .map(|(_, value)| value.to_string())
-                    .filter(|expected| !pdf_text.contains(&compact_text(expected)))
-                    .collect();
-                if !missing.is_empty() {
-                    missing_rows.push(format!(
-                        "{slug}: {} row {} missing PDF text {}",
-                        schedule.heading,
-                        row.row_number,
-                        missing.join(", ")
-                    ));
-                }
+                .filter(|expected| !pdf_has_value(&pdf_text, expected))
+                .cloned()
+                .collect();
+            if !missing.is_empty() {
+                missing_rows.push(format!(
+                    "{slug}: {} row {} missing PDF text {}",
+                    row.heading,
+                    row.row_number,
+                    missing.join(", ")
+                ));
             }
         }
         checked_lines += lines.len();
@@ -1139,6 +1222,34 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
             .join("\n  - ")
     );
 }
+#[test]
+fn expected_text_matches_whole_tokens_and_significant_digits() {
+    assert!(whole_token_present("prefix P0R1C1 suffix", "P0R1C1"));
+    assert!(!whole_token_present("P0R1C10", "P0R1C1"));
+    assert!(whole_token_present("P 0 R 1 C 1", "P0R1C1"));
+    assert_eq!(significant_digits("50,799.00"), "50799");
+    assert_eq!(significant_digits("02/05/2026"), "02052026");
+}
+
+#[test]
+fn to_unicode_cmap_decodes_chars_and_bounded_ranges() {
+    let cmap = br"3 beginbfchar
+<0001> <0041>
+endbfchar
+1 beginbfrange
+<0002> <0004> <0042>
+endbfrange
+1 beginbfrange
+<0005> <5005> <0043>
+endbfrange";
+    let map = parse_to_unicode_cmap(cmap);
+    assert_eq!(map.get(&1).map(String::as_str), Some("A"));
+    assert_eq!(map.get(&2).map(String::as_str), Some("B"));
+    assert_eq!(map.get(&4).map(String::as_str), Some("D"));
+    assert!(!map.contains_key(&5), "an enormous range is capped");
+    assert_eq!(decode_cid_text(&[0, 1, 0, 3], &map), "AC");
+}
+
 fn test_metrics() -> FontMetrics {
     FontMetrics {
         widths: FontWidths::default(),
