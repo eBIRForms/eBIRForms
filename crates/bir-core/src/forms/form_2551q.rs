@@ -1730,19 +1730,23 @@ impl Form2551QDraft {
                 fields.insert(format!("txtATCRate{n}"), atc_rate.to_string());
                 fields.insert(format!("txtATCDue{n}"), atc_due);
             }
-            let rate = fields
-                .get(&format!("txtATCRate{n}"))
-                .and_then(|rate| rate.parse::<f64>().ok())
-                .filter(|rate| *rate > 0.0)
-                .map(|rate| {
-                    if rate.fract() == 0.0 && rate < 10.0 {
-                        format!("0{}", rate as u32)
-                    } else {
-                        let text = format!("{rate}");
-                        text.strip_prefix('0').unwrap_or(&text).to_string()
-                    }
-                })
-                .unwrap_or_default();
+            let rate = if row.atc.trim().is_empty() {
+                String::new()
+            } else {
+                fields
+                    .get(&format!("txtATCRate{n}"))
+                    .and_then(|rate| rate.parse::<f64>().ok())
+                    .filter(|rate| *rate >= 0.0)
+                    .map(|rate| {
+                        if rate.fract() == 0.0 && rate < 10.0 {
+                            format!("0{}", rate as u32)
+                        } else {
+                            let text = format!("{rate}");
+                            text.strip_prefix('0').unwrap_or(&text).to_string()
+                        }
+                    })
+                    .unwrap_or_default()
+            };
             derived.push((format!("sched1_atc{n}"), row.atc.trim().to_uppercase()));
             derived.push((format!("sched1_rate{n}"), rate));
         }
@@ -5245,6 +5249,34 @@ mod tests {
         assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "0");
         assert_eq!(print_map["derived:line:tax_relief_specify"], "");
     }
+    #[test]
+    fn print_field_map_formats_zero_percent_atc_rate_as_00() {
+        let mut draft = make_draft(0.0, 0.0, 2026, 1);
+        let mut rows: Vec<Schedule1Row> = (1..=8)
+            .map(|_| Schedule1Row {
+                atc: String::new(),
+                atc_description: String::new(),
+                taxable_amount: 0.0,
+                tax_rate: 0.0,
+                tax_due: 0.0,
+            })
+            .collect();
+        rows[0] = Schedule1Row::new("PT102").expect("PT102 must exist");
+        rows.push(Schedule1Row::new("PT102").expect("PT102 must exist"));
+        draft.schedule_1 = rows;
+        draft.recompute(None);
+
+        let print_map = draft.to_print_field_map();
+        assert_eq!(print_map["derived:sched1_atc1"], "PT102");
+        assert_eq!(print_map["derived:sched1_rate1"], "00");
+        assert_eq!(print_map["derived:sched1_atc9"], "PT102");
+        assert_eq!(print_map["derived:sched1_rate9"], "00");
+
+        // Rows without an ATC stay blank, even though their rate is 0.0 too.
+        assert_eq!(print_map["derived:sched1_rate2"], "");
+        assert_eq!(print_map["derived:sched1_rate8"], "");
+    }
+
     #[test]
     fn print_field_map_populates_schedule_rows_seven_through_nine() {
         let mut draft = make_draft(0.0, 0.0, 2026, 1);

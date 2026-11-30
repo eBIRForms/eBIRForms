@@ -5662,10 +5662,16 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
             .map(String::as_str)
             .unwrap_or("");
         let formatted_rate;
-        if let Ok(rate_num) = rate.parse::<f64>() {
-            if rate_num > 0.0 && rate_num < 10.0 && rate_num.fract() == 0.0 && !rate.starts_with('0') {
-                formatted_rate = format!("0{}", rate_num as u32);
-                rate = &formatted_rate;
+        if !atc.trim().is_empty() {
+            if let Ok(rate_num) = rate.parse::<f64>() {
+                if rate_num >= 0.0
+                    && rate_num < 10.0
+                    && rate_num.fract() == 0.0
+                    && !(rate.len() == 2 && rate.bytes().all(|b| b.is_ascii_digit()))
+                {
+                    formatted_rate = format!("0{}", rate_num as u32);
+                    rate = &formatted_rate;
+                }
             }
         }
         let due = fields.get(&format!("txtATCDue{r}")).map(String::as_str).unwrap_or("");
