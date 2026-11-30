@@ -290,6 +290,7 @@ interface RemovalHeld {
   edits: Record<string, string>;
   typed: Record<string, string>;
   draft: object;
+  discardedPreview?: ScreenFormFilled["removes"];
 }
 
 interface St {
@@ -2065,13 +2066,13 @@ export class FormSession {
               s.values[k] = chosen[k] ?? "";
               this.sValue.get(k).set(this.shownText(k));
             }
-            if (t.removes) return this.holdRemoval(t, typed);
+            if (t.removes) return this.holdRemoval(t, typed, r.removes);
             this.applyFill(t, typed);
           } else {
             this.applyFill(t, typed);
             s.forget = forget;
             const c = this.fill(s.draft, picked);
-            if (c.removes) return this.holdRemoval(c, picked);
+            if (c.removes) return this.holdRemoval(c, picked, r.removes);
             this.applyFill(c, picked);
           }
           filled = true;
@@ -2463,12 +2464,12 @@ export class FormSession {
   }
 
   /** An answer that removes typed rows asks first: the old answer shows until Continue. */
-  private holdRemoval(r: ScreenFormFilled, edits: Record<string, string>) {
+  private holdRemoval(r: ScreenFormFilled, edits: Record<string, string>, discardedPreview?: ScreenFormFilled["removes"]) {
     const s = this.st;
     const chosen = s.chosenFrom || {};
     for (const k of Object.keys(edits)) if (k in chosen) s.values[k] = chosen[k] ?? "";
     const typed = Object.fromEntries(Object.entries(edits).filter(([k]) => !(k in chosen)));
-    s.removal = { r, edits, typed, draft: s.draft! };
+    s.removal = { r, edits, typed, draft: s.draft!, discardedPreview };
     for (const k of Object.keys(chosen)) this.sValue.get(k).set(this.shownText(k));
     s.overlay = { kind: "removal", message: r.removes!.message };
     this.markUnsaved();
@@ -2505,6 +2506,15 @@ export class FormSession {
     const held = s.removal;
     s.removal = null;
     s.overlay = null;
+    const previews = [held?.discardedPreview, held?.r.removes];
+    for (const preview of previews) {
+      if (held && preview?.clearance_generation && preview.inline_clearances?.length) {
+        // Cancel means these previews' clearing never happened. Forget exactly their
+        // report generations: an agent's earlier report of the same fill is a
+        // separate generation and is forgotten when the held fill settles.
+        bir.screen_form_forget_inline_clearances(held.draft, preview.clearance_generation, preview.inline_clearances);
+      }
+    }
     if (held && Object.keys(held.typed).length) {
       const typed = held.typed;
       try {

@@ -34,7 +34,15 @@ function fail(message: string): void {
 }
 
 /** Signed in: the frame takes over; the screen is left clean for the next lock. */
-function begin(session: Session): void {
+function begin(session: Session): boolean {
+  // Start first, clear after: a refused start keeps the typed TIN, so "Try again" is the PIN
+  // again rather than retyping everything. The codes still go: a fresh try types them fresh.
+  if (!app.startSession(session)) {
+    // The refusal replaces whatever the card was saying: a stale error would hide it.
+    error.set(null);
+    clearCodes();
+    return false;
+  }
   batch(() => {
     error.set(null);
     forgot.set(false);
@@ -42,7 +50,7 @@ function begin(session: Session): void {
     tin.set("");
     clearCodes();
   });
-  app.startSession(session);
+  return true;
 }
 
 function target() {
@@ -100,8 +108,10 @@ function submitOverride(): void {
   if (t.admin) return fail("That is the admin's TIN. Use the recovery key or your Mac login below.");
   const why = adminCodeError();
   if (why) return fail(why);
-  begin({ kind: "taxpayer", root: t.root });
-  toast("Opened by the admin. Set a new PIN in Settings.", "lock");
+  // The toast belongs to a started session only: a refused start already tells its own story.
+  if (begin({ kind: "taxpayer", root: t.root })) {
+    toast("Opened by the admin. Set a new PIN in Settings.", "lock");
+  }
 }
 
 function recoveredAdmin(message: string): void {

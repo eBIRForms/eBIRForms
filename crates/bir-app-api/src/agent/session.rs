@@ -177,9 +177,9 @@ impl Session {
     }
 
     fn invoke(&mut self, name: &str, args: &Value) -> Result<DispatchResult, String> {
-        // Dismissing reads nothing of the return: a held return that can no
-        // longer be read again must still be closable.
-        if name != "form.dismiss" {
+        // Dismissing reads nothing of the return: a held return that can no longer be read again must still be
+        // closable. The redacted launch probe is answerable before sign-in, so it touches no draft either.
+        if name != "form.dismiss" && name != "app.env_guard" {
             self.settle()?;
         }
         match INVOKES.iter().find(|invoke| invoke.name == name) {
@@ -219,12 +219,33 @@ impl Session {
                 row
             })
             .collect();
-        Ok(DispatchResult::json(json!({
+        let mut info = json!({
             "app": APP,
             "mode": "desktop",
             "database": database_kind(),
             "profiles": profiles,
-        })))
+        });
+        let guard = Self::env_guard_report();
+        if !guard["skip"].as_array().is_some_and(|skip| skip.is_empty()) {
+            info["env_guard"] = guard;
+        }
+        Ok(DispatchResult::json(info))
+    }
+
+    fn env_guard_report() -> Value {
+        let skip = bir_core::env_file::skip_keys();
+        let present: Vec<String> = skip
+            .iter()
+            .filter(|name| bir_core::config::var(name).is_ok())
+            .cloned()
+            .collect();
+        json!({"skip": skip, "present": present})
+    }
+
+    fn env_guard(&self) -> Result<DispatchResult, String> {
+        Ok(DispatchResult::json(
+            json!({"env_guard": Self::env_guard_report()}),
+        ))
     }
 
     fn profile_list(&self) -> Result<DispatchResult, String> {
@@ -1579,6 +1600,7 @@ const INVOKES: &[Invoke] = &[
         session.navigate(page)
     }),
     invoke("app.info", |session, _| session.app_info()),
+    invoke("app.env_guard", |session, _| session.env_guard()),
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
@@ -2308,6 +2330,7 @@ mod tests {
     const INVOKE_ARGS: &[(&str, &[&str])] = &[
         ("nav.go", &["page"]),
         ("app.info", &[]),
+        ("app.env_guard", &[]),
         ("profile.list", &[]),
         ("profile.set", &["tin", "q", "view"]),
         ("profile.save", PROFILE_SAVE_ARGS),
@@ -2408,6 +2431,10 @@ mod tests {
         ("form.submit_external", "always refused"),
         ("filing.file", "always refused"),
         ("profile.ensure", "always refused: not implemented"),
+        (
+            "app.env_guard",
+            "an internal launch-safety probe; it reports names and presence only, never values",
+        ),
         (
             "form.send",
             "sends the return; offered through the MCP tool bir_form_send",
@@ -2622,6 +2649,60 @@ mod tests {
         let error = shot.error.expect("screenshot error");
         assert!(screenshot_unavailable("x").starts_with("screenshot_unavailable"));
         assert!(error.contains("screenshot_unavailable"), "{error}");
+    }
+
+    #[test]
+    fn env_guard_answers_without_a_database_or_values() {
+        let mut session = Session::new(UiQueue::new());
+        temp_env::with_vars(
+            [
+                (
+                    bir_core::env_file::DOTENV_SKIP_ENV,
+                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                ),
+                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
+            ],
+            || {
+                let info = call(&mut session, "app.env_guard", json!({})).unwrap();
+                assert_eq!(
+                    info["env_guard"]["skip"],
+                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert_eq!(
+                    info["env_guard"]["present"],
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert!(!info.to_string().contains("invented-live-sentinel"));
+            },
+        );
+    }
+
+    #[test]
+    fn app_info_reports_dotenv_guard_names_and_presence_never_values() {
+        let mut session = session();
+        temp_env::with_vars(
+            [
+                (
+                    bir_core::env_file::DOTENV_SKIP_ENV,
+                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                ),
+                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
+            ],
+            || {
+                let info = call(&mut session, "app.info", json!({})).unwrap();
+                assert_eq!(
+                    info["env_guard"]["skip"],
+                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert_eq!(
+                    info["env_guard"]["present"],
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert!(!info.to_string().contains("invented-live-sentinel"));
+            },
+        );
     }
 
     #[test]
@@ -4251,6 +4332,35 @@ mod tests {
         (open.kind, draft, id)
     }
 
+    fn window_call(name: &str, values: Vec<gpui_shell::HostValue>) -> Value {
+        crate::bir_module::module()
+            .call(name, &gpui_shell::HostArguments::new(values))
+            .map(|value| crate::bir_module::to_json(&value))
+            .unwrap_or_else(|error| panic!("{name} answers: {error}"))
+    }
+
+    fn window_screen_fill(draft: &Value, edits: &Value) -> Value {
+        window_call(
+            "screen_form_fill",
+            vec![
+                "1701A".into(),
+                crate::bir_module::json(draft.clone()),
+                crate::bir_module::json(edits.clone()),
+            ],
+        )
+    }
+
+    fn window_forget_inline_clearances(draft: &Value, generation: u64, gates: &[String]) {
+        window_call(
+            "screen_form_forget_inline_clearances",
+            vec![
+                crate::bir_module::json(draft.clone()),
+                crate::bir_module::json(json!(generation)),
+                crate::bir_module::json(json!(gates)),
+            ],
+        );
+    }
+
     fn ask_foreign_tax_removal(session: &mut Session) {
         while session.commands.pop().is_some() {}
         let error = call(
@@ -4358,8 +4468,8 @@ mod tests {
         ask_foreign_tax_removal(&mut session);
 
         // Continue applies the same removal in the window before its autosave;
-        // the page's approved fill reports the clearance again. Reading the
-        // return within that delay must not mistake it for Cancel.
+        // the window's preview reports the clearance again. Reading the return
+        // within that delay must not mistake it for Cancel.
         crate::screen_form_module::remember_inline_clearances(
             Some(id),
             &BTreeSet::from(["1701a_foreign_tax_number".to_string()]),
@@ -4385,9 +4495,35 @@ mod tests {
     #[test]
     fn an_assistant_yes_to_no_cancel_then_dismiss_forgets_the_report() {
         let mut session = session();
-        let (_kind, _before, id) = open_1701a_with_foreign_tax(&mut session);
+        let (_kind, before, id) = open_1701a_with_foreign_tax(&mut session);
         ask_foreign_tax_removal(&mut session);
 
+        // The window previews the fill before the filer answers. That fill reports the same
+        // clearing inline. Cancel forgets exactly the preview's generation; the agent's
+        // earlier report still has to be forgotten when the held fill settles.
+        let choose = session.commands.pop().expect("the window is told");
+        assert_eq!(choose["op"], "choose", "{choose}");
+        let preview_fill = window_screen_fill(&before, &choose["edits"]);
+        let removal = preview_fill["removes"]
+            .as_object()
+            .unwrap_or_else(|| panic!("the window preview asks before clearing: {preview_fill}"));
+        let generation = removal["clearance_generation"]
+            .as_u64()
+            .expect("the preview carries its report generation");
+        let gates: Vec<String> = removal["inline_clearances"]
+            .as_array()
+            .expect("the preview carries the gates it reports")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        assert_eq!(gates, ["1701a_foreign_tax_number"]);
+        window_forget_inline_clearances(&before, generation, &gates);
+        let during = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            during.contains("1701a_foreign_tax_number"),
+            "Cancel forgets only the preview; the agent's report waits for settle: {during:?}"
+        );
         call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
 
         let reported = crate::screen_form_module::reported_inline_clearances(Some(id));
