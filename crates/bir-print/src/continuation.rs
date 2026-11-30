@@ -712,12 +712,31 @@ fn numeric_valued_text(text: &str) -> bool {
 /// The least width a wide-table column may keep: every numeric-valued cell
 /// stays whole at its widest value, while ordinary text may wrap at word
 /// boundaries but does not split its widest word merely to fit the page.
-fn wide_column_floor(sched: &OverflowSchedule, index: usize) -> f64 {
+fn wide_column_numeric_floor(sched: &OverflowSchedule, index: usize) -> f64 {
     let column = &sched.columns[index];
     if column.is_amount {
         return WIDE_AMOUNT_COLUMN_PT;
     }
     let mut numeric_widest = 0.0f64;
+    for row in &sched.rows {
+        if let Some(value) = row.values.get(index) {
+            if numeric_valued_text(value) {
+                numeric_widest = numeric_widest.max(arimo_width_pt(value, WIDE_TABLE_FONT_PT));
+            }
+        }
+    }
+    if numeric_widest > 0.0 {
+        numeric_widest + WIDE_CELL_PADDING_PT
+    } else {
+        1.0
+    }
+}
+
+fn wide_column_floor(sched: &OverflowSchedule, index: usize) -> f64 {
+    let column = &sched.columns[index];
+    if column.is_amount {
+        return WIDE_AMOUNT_COLUMN_PT;
+    }
     let mut word_widest = 0.0f64;
     for word in column.heading.split_whitespace() {
         word_widest = word_widest.max(arimo_width_pt(word, WIDE_TABLE_FONT_PT));
@@ -726,15 +745,13 @@ fn wide_column_floor(sched: &OverflowSchedule, index: usize) -> f64 {
         let Some(value) = row.values.get(index) else {
             continue;
         };
-        if numeric_valued_text(value) {
-            numeric_widest = numeric_widest.max(arimo_width_pt(value, WIDE_TABLE_FONT_PT));
-        } else {
+        if !numeric_valued_text(value) {
             for word in value.split_whitespace() {
                 word_widest = word_widest.max(arimo_width_pt(word, WIDE_TABLE_FONT_PT));
             }
         }
     }
-    numeric_widest.max(word_widest) + WIDE_CELL_PADDING_PT
+    (word_widest + WIDE_CELL_PADDING_PT).max(wide_column_numeric_floor(sched, index))
 }
 
 fn free_text_column(column: &OverflowColumn) -> bool {
@@ -805,14 +822,22 @@ fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
     widths
 }
 
-/// Keep the declared widths inside the content budget against float rounding:
-/// trim the widest text column a tenth at a time until they fit.
+/// Keep the declared widths inside the content budget: take the excess out of
+/// the widest shrinkable text column, subject to that pass's floor.
 fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
-    // Description/place columns give up room first. Only if their floor is
-    // reached may other text columns shrink; numeric-valued cells are part of
-    // every floor and never wrap between digits.
-    for free_text_only in [true, false] {
-        for _ in 0..100000 {
+    // Description/place columns give up room first, then other text columns.
+    // Their preferred floors keep whole words intact. If those floors alone
+    // cannot fit the paper, the last pass lets non-numeric text break between
+    // characters (the cells already use `overflow-wrap:break-word`); numeric
+    // values keep their measured floor in every pass.
+    let preferred_floors: Vec<f64> = (0..widths.len())
+        .map(|index| wide_column_floor(sched, index))
+        .collect();
+    let minimum_floors: Vec<f64> = (0..widths.len())
+        .map(|index| wide_column_numeric_floor(sched, index))
+        .collect();
+    for (free_text_only, use_minimum_floor) in [(true, false), (false, false), (false, true)] {
+        for _ in 0..1000 {
             let total: f64 = widths.iter().sum();
             if total <= budget + 1e-9 {
                 return;
@@ -822,17 +847,28 @@ fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f
                 .enumerate()
                 .filter(|(index, width)| {
                     let column = &sched.columns[*index];
-                    !column.is_amount
-                        && (!free_text_only || free_text_column(column))
-                        && **width > wide_column_floor(sched, *index) + 0.05
+                    if column.is_amount || (free_text_only && !free_text_column(column)) {
+                        return false;
+                    }
+                    let floor = if use_minimum_floor {
+                        minimum_floors[*index]
+                    } else {
+                        preferred_floors[*index]
+                    };
+                    **width > floor + 0.001
                 })
                 .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
                 .map(|(index, _)| index);
             let Some(widest) = widest else {
                 break;
             };
-            let floor = wide_column_floor(sched, widest);
-            widths[widest] = (widths[widest] - 0.1).max(floor);
+            let floor = if use_minimum_floor {
+                minimum_floors[widest]
+            } else {
+                preferred_floors[widest]
+            };
+            let excess = total - budget;
+            widths[widest] = round_up_tenth((widths[widest] - excess).max(floor));
         }
     }
 }
@@ -1070,13 +1106,19 @@ fn paginate_plain_pages<'a>(
         let overhead = estimated_schedule_overhead(sched, &widths, font_size);
         while offset < sched.rows.len() {
             let header_cost = 2usize;
-            let first_height = estimated_schedule_row_height(
+            let mut first_height = estimated_schedule_row_height(
                 sched,
                 &sched.rows[offset],
                 &widths,
                 font_size,
                 horizontal_padding,
             );
+            if offset + 1 == sched.rows.len()
+                && sched.has_total
+                && sched.columns.iter().any(|column| column.subtotal.is_some())
+            {
+                first_height += estimated_schedule_subtotal_height(font_size);
+            }
             if !current_scheds.is_empty()
                 && (used_rows + header_cost + 1 > max_rows_per_page
                     || used_height + overhead + first_height > max_rendered_height)
@@ -1126,7 +1168,35 @@ fn paginate_plain_pages<'a>(
                 end += 1;
             }
             if end == offset {
-                continue;
+                if !current_scheds.is_empty() {
+                    pages.push(PlainPagePlan {
+                        schedule_chunks: current_scheds,
+                        truncated_entries: Vec::new(),
+                        truncated_is_continuation: false,
+                    });
+                    current_scheds = Vec::new();
+                    used_rows = 0;
+                    used_height = 0.0;
+                    continue;
+                }
+                // The row loop keeps one over-tall row whole on an empty page;
+                // force the same termination guarantee if future fitting logic
+                // reaches this branch.
+                end = offset + 1;
+                chunk_height = overhead
+                    + estimated_schedule_row_height(
+                        sched,
+                        &sched.rows[offset],
+                        &widths,
+                        font_size,
+                        horizontal_padding,
+                    );
+                if end == sched.rows.len()
+                    && sched.has_total
+                    && sched.columns.iter().any(|column| column.subtotal.is_some())
+                {
+                    chunk_height += estimated_schedule_subtotal_height(font_size);
+                }
             }
             let is_last = end == sched.rows.len();
             current_scheds.push(ScheduleChunk {
@@ -4296,6 +4366,118 @@ mod tests {
     }
 
     #[test]
+    fn a_last_rows_subtotal_counts_against_the_remaining_page_height() {
+        let short_schedule = OverflowSchedule {
+            heading: "Schedule A".into(),
+            printed_capacity: 5,
+            columns: vec![OverflowColumn {
+                heading: "Description".into(),
+                is_amount: false,
+                subtotal: None,
+            }],
+            rows: (1..=13)
+                .map(|row_number| OverflowRow {
+                    row_number,
+                    values: vec![format!("SHORT {row_number}")],
+                    keys: Vec::new(),
+                })
+                .collect(),
+            has_total: false,
+        };
+        // In the narrow-table estimate this single long unbroken value wraps to
+        // 38 lines. It fits in the space left after the thirteen short rows,
+        // but its subtotal does not.
+        let tall_text = "x".repeat(4550);
+        let total_schedule = OverflowSchedule {
+            heading: "Schedule B".into(),
+            printed_capacity: 5,
+            columns: vec![OverflowColumn {
+                heading: "Amount".into(),
+                is_amount: false,
+                subtotal: Some("1,000.00".into()),
+            }],
+            rows: vec![OverflowRow {
+                row_number: 6,
+                values: vec![tall_text],
+                keys: Vec::new(),
+            }],
+            has_total: true,
+        };
+        let schedules = [short_schedule, total_schedule];
+
+        let pages = paginate_plain_pages(&schedules, &[], MAX_ROWS_PER_PAGE, 778.0);
+        assert_eq!(pages.len(), 2, "pages: {}", pages.len());
+        assert_eq!(pages[0].schedule_chunks[0].rows.len(), 13);
+        assert_eq!(pages[1].schedule_chunks[0].rows.len(), 1);
+        assert!(pages[1].schedule_chunks[0].is_last_chunk_of_schedule);
+    }
+
+    #[test]
+    fn wide_table_breaks_non_numeric_words_as_a_last_resort() {
+        let long_word = "X".repeat(20);
+        let long_volume = "999,999,999,999.99";
+        let mut columns = vec![
+            OverflowColumn {
+                heading: "Description".into(),
+                is_amount: false,
+                subtotal: None,
+            },
+            OverflowColumn {
+                heading: "Place of Removal".into(),
+                is_amount: false,
+                subtotal: None,
+            },
+            OverflowColumn {
+                heading: "Taxable Volume".into(),
+                is_amount: false,
+                subtotal: None,
+            },
+        ];
+        for index in 0..5 {
+            columns.push(OverflowColumn {
+                heading: format!("Amount {index}"),
+                is_amount: true,
+                subtotal: None,
+            });
+        }
+        for index in 0..5 {
+            columns.push(OverflowColumn {
+                heading: format!("Rate {index}"),
+                is_amount: false,
+                subtotal: None,
+            });
+        }
+        let mut values = vec![long_word.clone(), long_word, long_volume.into()];
+        values.extend((0..5).map(|_| "1,000.00".to_string()));
+        values.extend((0..5).map(|_| "4%".to_string()));
+        let sched = OverflowSchedule {
+            heading: "Schedule 1".into(),
+            printed_capacity: 10,
+            columns,
+            rows: vec![OverflowRow {
+                row_number: 11,
+                values,
+                keys: Vec::new(),
+            }],
+            has_total: false,
+        };
+
+        let widths = wide_column_widths(&sched);
+        assert!(
+            widths.iter().sum::<f64>()
+                <= CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT + 0.001,
+            "the fixed table must fit the continuation content budget even when long words reach their floors: {widths:?}"
+        );
+        let numeric_needed =
+            round_up_tenth(arimo_width_pt(long_volume, WIDE_TABLE_FONT_PT) + WIDE_CELL_PADDING_PT);
+        assert!(
+            widths[2] + 0.001 >= numeric_needed,
+            "the numeric floor still may not shrink: {} < {numeric_needed}",
+            widths[2]
+        );
+    }
+
+    #[test]
     fn wide_numeric_text_columns_keep_their_widest_value() {
         let long_description = "LONG MINERAL DESCRIPTION ".repeat(12) + "WITH MANY WORDS";
         let long_volume = "999,999,999,999.99";
@@ -4364,7 +4546,7 @@ mod tests {
     }
 
     #[test]
-    fn tall_continuation_rows_split_instead_of_clipping_on_a_fixed_sheet() {
+    fn tall_continuation_rows_split_by_height_in_the_page_plan() {
         let tall = "Tall wrapped value with many words that must stay visible. ".repeat(18);
         let sched = OverflowSchedule {
             heading: "Schedule A".into(),
@@ -4404,7 +4586,7 @@ mod tests {
         let pages = paginate_plain_pages(&schedules, &[], MAX_ROWS_PER_PAGE, 778.0);
         assert!(
             pages.len() > 1,
-            "eighteen tall rows must split by rendered height, not stay on one clipped fixed sheet"
+            "eighteen tall rows must split by estimated height in the page plan"
         );
         let row_numbers: Vec<usize> = pages
             .iter()
