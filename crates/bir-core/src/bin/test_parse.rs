@@ -6,6 +6,9 @@ Penalties may be imposed for any violation of the provisions of the NIRC and iss
 "#;
     match bir_core::receipt::parse_bir_receipt_email(raw, None) {
         Ok(res) => println!("Success: {:?}", res),
-        Err(e) => println!("Error: {:?}", e),
+        Err(e) => {
+            let error_text = format!("{e:?}");
+            println!("Error: {}", bir_core::logging::redact_secrets(&error_text));
+        }
     }
 }

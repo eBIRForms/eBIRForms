@@ -17,7 +17,13 @@ test("desktop: money, percent, integer, TIN and date boxes take the keyboard fro
   ] as const) {
     await app.press(`id:${go}`);
     await app.keyboard.press("5");
-    await app.waitUntil(() => readout(app, key) === shown);
+    if (key === "Money:") {
+      // A money box proves the key landed by its own visible text; its value reports only when it is left (#682).
+      await app.waitUntil(() => app.value("id:f-money") === "5");
+      expect(readout(app, key)).toBe("Money: empty");
+    } else {
+      await app.waitUntil(() => readout(app, key) === shown);
+    }
   }
 });
 

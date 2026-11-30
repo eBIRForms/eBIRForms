@@ -123,13 +123,17 @@ impl FilledDocument {
         let mut lines = self.overflow.warning_lines();
         let cell_warnings = self.cell_overflow_warnings();
         if !cell_warnings.is_empty() {
+            // Blank cells carry no value: an empty amount-small mark is no
+            // overflow of the filer's, so it neither reaches the additional
+            // sheet nor counts here.
+            let non_blank = |w: &&frozen_html::OverflowWarning| !w.value.trim().is_empty();
             let amount_count = cell_warnings
                 .iter()
-                .filter(|w| w.kind == "amount-comb")
+                .filter(|w| w.kind == "amount-comb" && non_blank(w))
                 .count();
             let small_count = cell_warnings
                 .iter()
-                .filter(|w| w.kind == "amount-small")
+                .filter(|w| w.kind == "amount-small" && non_blank(w))
                 .count();
             if small_count == 1 {
                 lines.push(
@@ -200,19 +204,19 @@ impl FilledDocument {
 }
 
 #[derive(Debug, Clone)]
-struct ColumnSpec {
-    stem: String,
-    heading: String,
-    is_amount: bool,
-    start_idx: usize,
-    end_idx: usize,
+pub(crate) struct ColumnSpec {
+    pub(crate) stem: String,
+    pub(crate) heading: String,
+    pub(crate) is_amount: bool,
+    pub(crate) start_idx: usize,
+    pub(crate) end_idx: usize,
 }
 
 #[derive(Debug, Clone)]
-struct ScheduleSpec {
-    heading: String,
-    columns: Vec<ColumnSpec>,
-    has_total: bool,
+pub(crate) struct ScheduleSpec {
+    pub(crate) heading: String,
+    pub(crate) columns: Vec<ColumnSpec>,
+    pub(crate) has_total: bool,
 }
 
 /// Detect schedule rows in `fields` whose values no cell on `slug`'s frozen
@@ -350,10 +354,18 @@ pub fn detect_overflow(
     // popup naming scheme from the printed rows (1700, 1701A, 1702EX, 1702MX,
     // 1702RT, 1707, 1707A).
     for popup_sched in detect_popup_overflow(slug, fields, &unprinted) {
-        if !schedules
-            .iter()
-            .any(|s| s.heading.eq_ignore_ascii_case(&popup_sched.heading))
+        if let Some(existing) = schedules
+            .iter_mut()
+            .find(|s| s.heading.eq_ignore_ascii_case(&popup_sched.heading))
         {
+            // 1601C writer-cell discovery misses the columns whose cells use
+            // specialized split-date joins, so its explicit runtime-row shape is
+            // fuller. Other registry entries keep their long-standing discovered
+            // shapes; replacing those changes established continuation formatting.
+            if popup_sched.columns.len() > existing.columns.len() && slug == "1601c-2018" {
+                *existing = popup_sched;
+            }
+        } else {
             schedules.push(popup_sched);
         }
     }
@@ -407,6 +419,12 @@ pub fn collect_truncated_entries(
             ) {
                 continue;
             }
+            // A blank row of a converted column is blanked to nothing: its
+            // empty amount-small mark carries no value, and an empty entry
+            // on the additional sheet would read as a missing figure.
+            if warning.value.is_empty() {
+                continue;
+            }
             let cell_id = warning.cell.strip_suffix("-i").unwrap_or(&warning.cell);
             let label = resolve_truncated_label(cell_id, page_slice, &cell_labels, overflow);
             entries.push(TruncatedEntry {
@@ -436,7 +454,21 @@ pub fn continuation_pages_html_with_truncated(
     }
 
     let meta = extract_header_meta(slug, fields);
-    let pages = paginate_plain_pages(&report.schedules, truncated_entries, MAX_ROWS_PER_PAGE);
+    let page_height = height
+        .trim_end_matches("pt")
+        .parse::<f64>()
+        .unwrap_or(936.0);
+    let page_body_budget = (page_height
+        - CONTINUATION_PAGE_VERTICAL_PADDING_PT
+        - CONTINUATION_HEADER_HEIGHT_PT
+        - CONTINUATION_BOTTOM_SAFETY_PT)
+        .max(240.0);
+    let pages = paginate_plain_pages(
+        &report.schedules,
+        truncated_entries,
+        MAX_ROWS_PER_PAGE,
+        page_body_budget,
+    );
     let total_pages = pages.len();
 
     let mut out = String::new();
@@ -453,7 +485,6 @@ pub fn continuation_pages_html_with_truncated(
             format!("Additional sheet ({page_num} of {total_pages})")
         };
 
-        let _ = height;
         out.push_str(&format!(
             "<div class=\"page page-continuation\" id=\"{id_attr}\" style=\"width:{width};height:auto;overflow:visible;padding:24pt 28pt;box-sizing:border-box;font-family:'eBIRForms Arimo',Arial,Helvetica,sans-serif;font-size:8.5pt;line-height:1.3;color:#000;background:#fff\">"
         ));
@@ -523,79 +554,44 @@ pub fn continuation_pages_html_with_truncated(
                 last_row,
                 sched.printed_capacity,
             ));
-
-            out.push_str(
-                "<table style=\"width:100%;border-collapse:collapse;table-layout:auto;font-size:8.6pt\"><thead><tr>",
-            );
-            out.push_str(
-                "<th style=\"width:22pt;border:0.75pt solid #000;background:#f2f2f2;padding:3pt 3pt;text-align:center;font-weight:700;vertical-align:bottom\">#</th>",
-            );
-            for col in &sched.columns {
-                let align = if col.is_amount { "right" } else { "left" };
-                out.push_str(&format!(
-                    "<th style=\"border:0.75pt solid #000;background:#f2f2f2;padding:3pt 4pt;text-align:{align};font-weight:700;vertical-align:bottom;overflow-wrap:break-word\">{}</th>",
-                    escape_html(&col.heading),
-                ));
-            }
-            out.push_str("</tr></thead><tbody>");
-
-            for row in rows {
-                out.push_str("<tr>");
-                out.push_str(&format!(
-                    "<td style=\"border:0.75pt solid #000;padding:3pt 3pt;text-align:center;vertical-align:top;color:#333\">{}</td>",
-                    row.row_number,
-                ));
-                for (col, val) in sched.columns.iter().zip(row.values.iter()) {
-                    let display = if col.is_amount {
-                        parse_amount(val)
-                            .map(|amount| format_amount(amount, slug))
-                            .unwrap_or_else(|| val.clone())
-                    } else {
-                        val.clone()
-                    };
-                    let style = if col.is_amount {
-                        "border:0.75pt solid #000;padding:3pt 4pt;text-align:right;vertical-align:top;white-space:nowrap;font-variant-numeric:tabular-nums"
-                    } else {
-                        "border:0.75pt solid #000;padding:3pt 4pt;text-align:left;vertical-align:top;overflow-wrap:break-word"
-                    };
-                    out.push_str(&format!(
-                        "<td style=\"{style}\">{}</td>",
-                        escape_html(&display),
-                    ));
-                }
-                out.push_str("</tr>");
-            }
-
-            if chunk.is_last_chunk_of_schedule
-                && sched.has_total
-                && sched.columns.iter().any(|c| c.subtotal.is_some())
-            {
-                out.push_str("<tr style=\"background:#f7f7f7;font-weight:700\">");
-                out.push_str(
-                    "<td style=\"border:0.75pt solid #000;padding:3.5pt 3pt;text-align:center\"></td>",
+            // Very wide plain continuation tables (notably 2200M Schedule 1)
+            // otherwise size to their unwrapped amount columns and run past the
+            // paper edge. Fixed layout keeps every wide-table column inside the
+            // additional sheet; 7.5 pt is the print-size floor for filled values
+            // (#576), so the compact table must not go below it. Narrower tables
+            // keep the roomier default typography.
+            let wide_table = sched.columns.len() >= 10;
+            if wide_table {
+                // Fixed layout alone only spreads the width evenly: with thirteen
+                // columns that is about 41 pt each, and a long amount like
+                // "2,000,000.00" needs more than that already at 7.5 pt, so
+                // adjacent amount columns printed over each other. Size the
+                // columns explicitly instead — amount columns wide enough for
+                // "999,999,999.99" at 7.5 pt, wrapping columns narrower.
+                let widths = wide_column_widths(sched);
+                emit_plain_schedule_table(
+                    &mut out,
+                    sched,
+                    rows,
+                    Some(&widths),
+                    "2pt 1pt",
+                    "7.5pt",
+                    chunk.is_last_chunk_of_schedule,
+                    slug,
                 );
-                let mut labeled = false;
-                for col in &sched.columns {
-                    if let Some(sub) = &col.subtotal {
-                        out.push_str(&format!(
-                            "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums\">{}</td>",
-                            escape_html(sub),
-                        ));
-                    } else if !labeled {
-                        labeled = true;
-                        out.push_str(
-                            "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:left\">Subtotal (additional rows)</td>",
-                        );
-                    } else {
-                        out.push_str(
-                            "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt\"></td>",
-                        );
-                    }
-                }
-                out.push_str("</tr>");
+            } else {
+                emit_plain_schedule_table(
+                    &mut out,
+                    sched,
+                    rows,
+                    None,
+                    "3pt 4pt",
+                    "8.6pt",
+                    chunk.is_last_chunk_of_schedule,
+                    slug,
+                );
             }
-
-            out.push_str("</tbody></table></div>");
+            out.push_str("</div>");
         }
 
         // Truncated text entries on this page
@@ -646,20 +642,487 @@ struct PlainPagePlan<'a> {
     truncated_is_continuation: bool,
 }
 
+// Width budget of a continuation page's content column: the 612 pt folio page
+// minus 28 pt of padding on each side.
+const CONTINUATION_CONTENT_WIDTH_PT: f64 = 556.0;
+const ROW_NUMBER_COLUMN_PT: f64 = 22.0;
+// An amount column of a wide continuation table fits "999,999,999.99" at the
+// 7.5 pt print floor (#576) with room to spare: in Arimo that string is about
+// 44 pt of figures (eleven digits at 0.556 em plus two commas and a period at
+// 0.278 em), plus cell padding and borders.
+const WIDE_AMOUNT_COLUMN_PT: f64 = 57.0;
+// The wide table prints at the 7.5 pt floor for filled values (#576).
+const WIDE_TABLE_FONT_PT: f64 = 7.5;
+// A measured text column is its content width plus this much for the cell's
+// padding and borders.
+const WIDE_CELL_PADDING_PT: f64 = 4.75;
+
+const CONTINUATION_PAGE_VERTICAL_PADDING_PT: f64 = 48.0;
+const CONTINUATION_HEADER_HEIGHT_PT: f64 = 86.0;
+const CONTINUATION_BOTTOM_SAFETY_PT: f64 = 24.0;
+
+/// The width of one character in Arimo, in em. Arimo is metrically compatible
+/// with Arial: digits and most lowercase letters are 0.556 em, capitals run
+/// from 0.278 (I) to 0.944 (W), punctuation is narrow. Anything outside this
+/// table measures as half an em, close enough for column sizing — the
+/// declared widths are rounded up afterwards.
+fn arimo_em_width(c: char) -> f64 {
+    match c {
+        '0'..='9' => 0.556,
+        'a' | 'b' | 'd' | 'e' | 'g' | 'h' | 'n' | 'o' | 'p' | 'q' | 'u' => 0.556,
+        'c' | 'k' | 's' | 'v' | 'x' | 'y' | 'z' => 0.5,
+        'f' | 't' | '.' | ',' | ' ' | '!' | ':' | ';' => 0.278,
+        'i' | 'j' | 'l' | '\'' | '|' => 0.222,
+        'r' => 0.333,
+        'm' => 0.833,
+        'w' => 0.722,
+        '(' | ')' | '[' | ']' | '{' | '}' => 0.333,
+        '-' | '_' => 0.333,
+        '/' | '\\' => 0.278,
+        'A' | 'B' | 'E' | 'K' | 'S' | 'V' | 'X' | 'Y' => 0.667,
+        'C' | 'D' | 'H' | 'N' | 'R' | 'U' => 0.722,
+        'F' | 'T' | 'Z' => 0.611,
+        'G' | 'O' | 'Q' => 0.778,
+        'I' => 0.278,
+        'J' => 0.5,
+        'L' => 0.556,
+        'M' => 0.833,
+        'P' => 0.667,
+        'W' => 0.944,
+        '#' | '%' | '@' | '&' | '*' | '+' | '=' | '<' | '>' | '?' | '$' | '"' | '^' | '~' | '`'
+        | '\u{00a0}' => 0.556,
+        _ => 0.5,
+    }
+}
+
+/// The width of `text` in Arimo at `font_size` points, summed over the
+/// per-character advances.
+fn arimo_width_pt(text: &str, font_size: f64) -> f64 {
+    text.chars().map(arimo_em_width).sum::<f64>() * font_size
+}
+
+fn round_up_tenth(width: f64) -> f64 {
+    (width * 10.0).ceil() / 10.0
+}
+
+fn numeric_valued_text(text: &str) -> bool {
+    !text.trim().is_empty() && parse_amount(text).is_some()
+}
+
+/// The least width a wide-table column may keep: every numeric-valued cell
+/// stays whole at its widest value, while ordinary text may wrap at word
+/// boundaries but does not split its widest word merely to fit the page.
+fn wide_column_numeric_floor(sched: &OverflowSchedule, index: usize) -> f64 {
+    let column = &sched.columns[index];
+    if column.is_amount {
+        return WIDE_AMOUNT_COLUMN_PT;
+    }
+    let mut numeric_widest = 0.0f64;
+    for row in &sched.rows {
+        if let Some(value) = row.values.get(index) {
+            if numeric_valued_text(value) {
+                numeric_widest = numeric_widest.max(arimo_width_pt(value, WIDE_TABLE_FONT_PT));
+            }
+        }
+    }
+    if numeric_widest > 0.0 {
+        numeric_widest + WIDE_CELL_PADDING_PT
+    } else {
+        1.0
+    }
+}
+
+fn wide_column_floor(sched: &OverflowSchedule, index: usize) -> f64 {
+    let column = &sched.columns[index];
+    if column.is_amount {
+        return WIDE_AMOUNT_COLUMN_PT;
+    }
+    let mut word_widest = 0.0f64;
+    for word in column.heading.split_whitespace() {
+        word_widest = word_widest.max(arimo_width_pt(word, WIDE_TABLE_FONT_PT));
+    }
+    for row in &sched.rows {
+        let Some(value) = row.values.get(index) else {
+            continue;
+        };
+        if !numeric_valued_text(value) {
+            for word in value.split_whitespace() {
+                word_widest = word_widest.max(arimo_width_pt(word, WIDE_TABLE_FONT_PT));
+            }
+        }
+    }
+    (word_widest + WIDE_CELL_PADDING_PT).max(wide_column_numeric_floor(sched, index))
+}
+
+fn free_text_column(column: &OverflowColumn) -> bool {
+    let heading = column.heading.to_lowercase();
+    heading.contains("place of removal") || heading.contains("description")
+}
+
+/// Column widths of a wide table. Amount columns are fixed at the width that
+/// fits "999,999,999.99"; each text column is as wide as its widest value
+/// across the schedule's rows — words of the header label included, since a
+/// value or token narrower than the column breaks mid-token at this size —
+/// measured with the Arimo advances at the 7.5 pt floor plus the cell padding.
+/// What is left of the content width goes to the free-text columns (Place of
+/// Removal and the Description columns), whose values vary most. Every
+/// declared width is a multiple of 0.1 pt rounded up, and they sum to at most
+/// the 534 pt the row-number column leaves of the 556 pt content width.
+fn wide_column_widths(sched: &OverflowSchedule) -> Vec<f64> {
+    let mut widths: Vec<f64> = sched
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| {
+            if column.is_amount {
+                return WIDE_AMOUNT_COLUMN_PT;
+            }
+            let mut widest = 0.0f64;
+            for word in column.heading.split_whitespace() {
+                widest = widest.max(arimo_width_pt(word, WIDE_TABLE_FONT_PT));
+            }
+            for row in &sched.rows {
+                if let Some(value) = row.values.get(index) {
+                    widest = widest.max(arimo_width_pt(value, WIDE_TABLE_FONT_PT));
+                }
+            }
+            widest + WIDE_CELL_PADDING_PT
+        })
+        .collect();
+    for width in widths.iter_mut() {
+        *width = round_up_tenth(*width);
+    }
+    let budget = CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT;
+    let total: f64 = widths.iter().sum();
+    if total > budget {
+        trim_widths_to_budget(&mut widths, sched, budget);
+        return widths;
+    }
+    let leftover = budget - total;
+    let targets: Vec<usize> = sched
+        .columns
+        .iter()
+        .enumerate()
+        .filter(|(_, column)| {
+            let heading = column.heading.to_lowercase();
+            heading.contains("place of removal") || heading.contains("description")
+        })
+        .map(|(index, _)| index)
+        .collect();
+    if !targets.is_empty() {
+        // Rounded down, so the rounded-up declared widths never pass 556 pt.
+        let share = (leftover / targets.len() as f64 * 10.0).floor() / 10.0;
+        if share > 0.0 {
+            for index in targets {
+                widths[index] += share;
+            }
+        }
+    }
+    trim_widths_to_budget(&mut widths, sched, budget);
+    widths
+}
+
+/// Keep the declared widths inside the content budget: take the excess out of
+/// the widest shrinkable text column, subject to that pass's floor.
+fn trim_widths_to_budget(widths: &mut [f64], sched: &OverflowSchedule, budget: f64) {
+    // Description/place columns give up room first, then other text columns.
+    // Their preferred floors keep whole words intact. If those floors alone
+    // cannot fit the paper, the last pass lets non-numeric text break between
+    // characters (the cells already use `overflow-wrap:break-word`); numeric
+    // values keep their measured floor in every pass.
+    let preferred_floors: Vec<f64> = (0..widths.len())
+        .map(|index| wide_column_floor(sched, index))
+        .collect();
+    let minimum_floors: Vec<f64> = (0..widths.len())
+        .map(|index| wide_column_numeric_floor(sched, index))
+        .collect();
+    for (free_text_only, use_minimum_floor) in [(true, false), (false, false), (false, true)] {
+        for _ in 0..1000 {
+            let total: f64 = widths.iter().sum();
+            if total <= budget + 1e-9 {
+                return;
+            }
+            let widest = widths
+                .iter()
+                .enumerate()
+                .filter(|(index, width)| {
+                    let column = &sched.columns[*index];
+                    if column.is_amount || (free_text_only && !free_text_column(column)) {
+                        return false;
+                    }
+                    let floor = if use_minimum_floor {
+                        minimum_floors[*index]
+                    } else {
+                        preferred_floors[*index]
+                    };
+                    **width > floor + 0.001
+                })
+                .max_by(|(_, a), (_, b)| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+                .map(|(index, _)| index);
+            let Some(widest) = widest else {
+                break;
+            };
+            let floor = if use_minimum_floor {
+                minimum_floors[widest]
+            } else {
+                preferred_floors[widest]
+            };
+            let excess = total - budget;
+            widths[widest] = round_up_tenth((widths[widest] - excess).max(floor));
+        }
+    }
+}
+
+fn fmt_pt(width: f64) -> String {
+    let rounded = (width * 10.0).round() / 10.0;
+    if rounded == rounded.floor() {
+        format!("{}pt", rounded as i64)
+    } else {
+        format!("{rounded:.1}pt")
+    }
+}
+
+/// Emit one plain continuation table for `sched`. `widths` gives each
+/// column's explicit width in points (wide tables); `None` keeps the roomier
+/// automatic layout of narrower tables.
+#[allow(clippy::too_many_arguments)]
+fn emit_plain_schedule_table(
+    out: &mut String,
+    sched: &OverflowSchedule,
+    rows: &[OverflowRow],
+    widths: Option<&[f64]>,
+    cell_padding: &str,
+    font_size: &str,
+    is_last_chunk_of_schedule: bool,
+    slug: &str,
+) {
+    let (table_layout, table_width) = match widths {
+        Some(widths) => {
+            let total: f64 = ROW_NUMBER_COLUMN_PT + widths.iter().sum::<f64>();
+            ("fixed", format!("width:{}", fmt_pt(total)))
+        }
+        None => ("auto", "width:100%".to_string()),
+    };
+    out.push_str(&format!(
+        "<table style=\"{table_width};border-collapse:collapse;table-layout:{table_layout};font-size:{font_size}\"><thead><tr>",
+    ));
+    out.push_str(&format!(
+        "<th style=\"width:{};border:0.75pt solid #000;background:#f2f2f2;padding:{cell_padding};text-align:center;font-weight:700;vertical-align:bottom\">#</th>",
+        fmt_pt(ROW_NUMBER_COLUMN_PT),
+    ));
+    for (position, col) in sched.columns.iter().enumerate() {
+        let align = if col.is_amount { "right" } else { "left" };
+        let width_attr = widths
+            .map(|widths| format!("width:{};", fmt_pt(widths[position])))
+            .unwrap_or_default();
+        out.push_str(&format!(
+            "<th style=\"{width_attr}border:0.75pt solid #000;background:#f2f2f2;padding:{cell_padding};text-align:{align};font-weight:700;vertical-align:bottom;overflow-wrap:break-word\">{}</th>",
+            escape_html(&col.heading),
+        ));
+    }
+    out.push_str("</tr></thead><tbody>");
+    let amount_cell_style = format!(
+        "border:0.75pt solid #000;padding:{cell_padding};text-align:right;vertical-align:top;white-space:nowrap;font-variant-numeric:tabular-nums"
+    );
+    let text_cell_style = format!(
+        "border:0.75pt solid #000;padding:{cell_padding};text-align:left;vertical-align:top;overflow-wrap:break-word"
+    );
+
+    for row in rows {
+        out.push_str("<tr>");
+        out.push_str(&format!(
+            "<td style=\"border:0.75pt solid #000;padding:{cell_padding};text-align:center;vertical-align:top;color:#333\">{}</td>",
+            row.row_number,
+        ));
+        for (index, col) in sched.columns.iter().enumerate() {
+            let val = row.values.get(index).cloned().unwrap_or_default();
+            let display = if col.is_amount {
+                parse_amount(&val)
+                    .map(|amount| format_amount(amount, slug))
+                    .unwrap_or(val)
+            } else {
+                val
+            };
+            let style = if col.is_amount {
+                &amount_cell_style
+            } else {
+                &text_cell_style
+            };
+            out.push_str(&format!(
+                "<td style=\"{style}\">{}</td>",
+                escape_html(&display),
+            ));
+        }
+        out.push_str("</tr>");
+    }
+
+    if is_last_chunk_of_schedule
+        && sched.has_total
+        && sched.columns.iter().any(|c| c.subtotal.is_some())
+    {
+        out.push_str("<tr style=\"background:#f7f7f7;font-weight:700\">");
+        out.push_str(
+            "<td style=\"border:0.75pt solid #000;padding:3.5pt 3pt;text-align:center\"></td>",
+        );
+        let mut labeled = false;
+        for col in &sched.columns {
+            if let Some(sub) = &col.subtotal {
+                out.push_str(&format!(
+                    "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums\">{}</td>",
+                    escape_html(sub),
+                ));
+            } else if !labeled {
+                labeled = true;
+                out.push_str(
+                    "<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt;text-align:left\">Subtotal (additional rows)</td>",
+                );
+            } else {
+                out.push_str("<td style=\"border:0.75pt solid #000;padding:3.5pt 4pt\"></td>");
+            }
+        }
+        out.push_str("</tr>");
+    }
+
+    out.push_str("</tbody></table>");
+}
+
+fn estimated_wrapped_lines(
+    text: &str,
+    width: f64,
+    font_size: f64,
+    horizontal_padding: f64,
+) -> usize {
+    let available = (width - horizontal_padding - 1.0).max(font_size * 0.8);
+    let mut lines = 0usize;
+    for source_line in text.lines() {
+        let mut current = 0.0f64;
+        let mut line_count = 1usize;
+        for word in source_line.split_whitespace() {
+            let word_width = arimo_width_pt(word, font_size);
+            if word_width > available {
+                let extra = (word_width / available).ceil() as usize;
+                if current > 0.0 {
+                    line_count += extra;
+                    current = 0.0;
+                } else {
+                    line_count += extra - 1;
+                }
+                continue;
+            }
+            let needed = if current > 0.0 {
+                current + arimo_width_pt(" ", font_size) + word_width
+            } else {
+                word_width
+            };
+            if needed > available && current > 0.0 {
+                line_count += 1;
+                current = word_width;
+            } else {
+                current = needed;
+            }
+        }
+        lines += line_count;
+    }
+    lines.max(1)
+}
+
+fn continuation_column_width_estimates(sched: &OverflowSchedule) -> (Vec<f64>, f64, f64) {
+    let wide = sched.columns.len() >= 10;
+    if wide {
+        (wide_column_widths(sched), 7.5, 2.0)
+    } else {
+        let count = sched.columns.len().max(1) as f64;
+        (
+            vec![
+                (CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT) / count;
+                sched.columns.len()
+            ],
+            8.6,
+            8.0,
+        )
+    }
+}
+
+fn estimated_schedule_row_height(
+    sched: &OverflowSchedule,
+    row: &OverflowRow,
+    widths: &[f64],
+    font_size: f64,
+    horizontal_padding: f64,
+) -> f64 {
+    let wide = sched.columns.len() >= 10;
+    let vertical_padding = if wide { 5.0 } else { 7.0 };
+    let lines = sched
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(index, _)| {
+            let value = row.values.get(index).map(String::as_str).unwrap_or("");
+            estimated_wrapped_lines(value, widths[index], font_size, horizontal_padding)
+        })
+        .max()
+        .unwrap_or(1) as f64;
+    lines * font_size * 1.3 + vertical_padding
+}
+
+fn estimated_schedule_overhead(sched: &OverflowSchedule, widths: &[f64], font_size: f64) -> f64 {
+    let horizontal_padding = if sched.columns.len() >= 10 { 2.0 } else { 8.0 };
+    let header_lines = sched
+        .columns
+        .iter()
+        .enumerate()
+        .map(|(index, column)| {
+            estimated_wrapped_lines(
+                &column.heading,
+                widths[index],
+                font_size,
+                horizontal_padding,
+            )
+        })
+        .max()
+        .unwrap_or(1) as f64;
+    // Section heading and table margin, plus the repeating table header.
+    4.0 + font_size * 1.3 + 4.0 + header_lines * font_size * 1.3 + 5.0 + 14.0
+}
+
+fn estimated_schedule_subtotal_height(font_size: f64) -> f64 {
+    font_size * 1.3 + 8.0
+}
+
 fn paginate_plain_pages<'a>(
     schedules: &'a [OverflowSchedule],
     truncated_entries: &'a [TruncatedEntry],
     max_rows_per_page: usize,
+    max_rendered_height: f64,
 ) -> Vec<PlainPagePlan<'a>> {
     let mut pages: Vec<PlainPagePlan<'a>> = Vec::new();
     let mut current_scheds: Vec<ScheduleChunk<'a>> = Vec::new();
     let mut used_rows = 0usize;
 
+    let mut used_height = 0.0f64;
     for sched in schedules {
         let mut offset = 0usize;
+        let (widths, font_size, horizontal_padding) = continuation_column_width_estimates(sched);
+        let overhead = estimated_schedule_overhead(sched, &widths, font_size);
         while offset < sched.rows.len() {
             let header_cost = 2usize;
-            if !current_scheds.is_empty() && used_rows + header_cost + 1 > max_rows_per_page {
+            let mut first_height = estimated_schedule_row_height(
+                sched,
+                &sched.rows[offset],
+                &widths,
+                font_size,
+                horizontal_padding,
+            );
+            if offset + 1 == sched.rows.len()
+                && sched.has_total
+                && sched.columns.iter().any(|column| column.subtotal.is_some())
+            {
+                first_height += estimated_schedule_subtotal_height(font_size);
+            }
+            if !current_scheds.is_empty()
+                && (used_rows + header_cost + 1 > max_rows_per_page
+                    || used_height + overhead + first_height > max_rendered_height)
+            {
                 pages.push(PlainPagePlan {
                     schedule_chunks: current_scheds,
                     truncated_entries: Vec::new(),
@@ -667,11 +1130,74 @@ fn paginate_plain_pages<'a>(
                 });
                 current_scheds = Vec::new();
                 used_rows = 0;
+                used_height = 0.0;
             }
             let avail = max_rows_per_page
                 .saturating_sub(used_rows + header_cost)
                 .max(1);
-            let end = (offset + avail).min(sched.rows.len());
+            let mut end = offset;
+            let mut chunk_height = overhead;
+            while end < sched.rows.len() && end - offset < avail {
+                let candidate_is_last = end + 1 == sched.rows.len();
+                let mut row_height = estimated_schedule_row_height(
+                    sched,
+                    &sched.rows[end],
+                    &widths,
+                    font_size,
+                    horizontal_padding,
+                );
+                if candidate_is_last
+                    && sched.has_total
+                    && sched.columns.iter().any(|column| column.subtotal.is_some())
+                {
+                    row_height += estimated_schedule_subtotal_height(font_size);
+                }
+                if end > offset && used_height + chunk_height + row_height > max_rendered_height {
+                    break;
+                }
+                if end == offset && used_height + chunk_height + row_height > max_rendered_height {
+                    if current_scheds.is_empty() {
+                        // One pathological row can be taller than a sheet; it cannot
+                        // be split without losing the row boundary, so keep it whole.
+                        chunk_height += row_height;
+                        end += 1;
+                    }
+                    break;
+                }
+                chunk_height += row_height;
+                end += 1;
+            }
+            if end == offset {
+                if !current_scheds.is_empty() {
+                    pages.push(PlainPagePlan {
+                        schedule_chunks: current_scheds,
+                        truncated_entries: Vec::new(),
+                        truncated_is_continuation: false,
+                    });
+                    current_scheds = Vec::new();
+                    used_rows = 0;
+                    used_height = 0.0;
+                    continue;
+                }
+                // The row loop keeps one over-tall row whole on an empty page;
+                // force the same termination guarantee if future fitting logic
+                // reaches this branch.
+                end = offset + 1;
+                chunk_height = overhead
+                    + estimated_schedule_row_height(
+                        sched,
+                        &sched.rows[offset],
+                        &widths,
+                        font_size,
+                        horizontal_padding,
+                    );
+                if end == sched.rows.len()
+                    && sched.has_total
+                    && sched.columns.iter().any(|column| column.subtotal.is_some())
+                {
+                    chunk_height += estimated_schedule_subtotal_height(font_size);
+                }
+            }
             let is_last = end == sched.rows.len();
             current_scheds.push(ScheduleChunk {
                 schedule: sched,
@@ -679,6 +1205,7 @@ fn paginate_plain_pages<'a>(
                 is_last_chunk_of_schedule: is_last,
             });
             used_rows += header_cost + (end - offset);
+            used_height += chunk_height;
             offset = end;
         }
     }
@@ -1041,7 +1568,7 @@ struct RawJoin {
     is_money_section: bool,
 }
 
-fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
+pub(crate) fn discover_schedules(parsed: &Value) -> Vec<ScheduleSpec> {
     let mut raw_joins = Vec::new();
     for (section, is_money) in [
         ("joins", false),
@@ -1358,26 +1885,26 @@ fn extract_schedule_row_and_after(s: &str) -> Option<(String, usize, &str)> {
     Some((sched, row_num, rest))
 }
 
-struct PopupColDef {
+pub(crate) struct PopupColDef {
     /// Key template with `{n}` replaced by the 1-based popup row index.
-    key_template: &'static str,
-    heading: &'static str,
-    is_amount: bool,
+    pub(crate) key_template: &'static str,
+    pub(crate) heading: &'static str,
+    pub(crate) is_amount: bool,
 }
 
-struct PopupScheduleDef {
-    slug: &'static str,
-    heading: &'static str,
-    printed_capacity: usize,
+pub(crate) struct PopupScheduleDef {
+    pub(crate) slug: &'static str,
+    pub(crate) heading: &'static str,
+    pub(crate) printed_capacity: usize,
     /// Continuing row number for popup index `n = 1` is `row_num_base + n`.
-    row_num_base: usize,
-    has_total: bool,
-    columns: &'static [PopupColDef],
+    pub(crate) row_num_base: usize,
+    pub(crate) has_total: bool,
+    pub(crate) columns: &'static [PopupColDef],
 }
 
 /// Complete registry of forms in `crates/bir-core/src/forms/` whose overflow
-/// ("Add more..." / popup / modal) rows are emitted under keys distinct from
-/// the printed row stems (`extend_layout` and friends):
+/// ("Add more..." / popup / modal / runtime-added) rows need an explicit
+/// continuation shape because writer-cells.json cannot discover it:
 /// - `1700-2018` (`form_1700.rs`): Schedule 1 (`4_{n}` employer & comp keys)
 /// - `1701a-2018` (`form_1701a.rs`): Part IV-A (`txtmodalPartIVA*_{n}C1..3`) &
 ///   Part IV-B (`txtmodalPartIVB*_{n}C1..3`)
@@ -1387,7 +1914,99 @@ struct PopupScheduleDef {
 /// - `1707-2021` (`form_1707.rs`): Schedule 2 (`txtPg2Pt4S2_{k}Col1..4`) &
 ///   Schedule 3 (`txtPg2Pt4S3_{k}Col1..2`)
 /// - `1707a-2021` (`form_1707a.rs`): Schedule 1 (`txtS1C*_{k}`) & Schedule 2 (`txtS2C*_{k}`)
-const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
+pub(crate) const POPUP_SCHEDULES: &[PopupScheduleDef] = &[
+    // 1601C Schedule I: the printed sheet has rows 0-2; the official
+    // `addSchedule` runtime handler appends rows under the same zero-based stems.
+    PopupScheduleDef {
+        slug: "1601c-2018",
+        heading: "Schedule I",
+        printed_capacity: 3,
+        row_num_base: 1,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm1601c:sched1:txtMonthYear{n}",
+                heading: "1 Previous Month/s",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm1601c:sched1:txtDatePaid{n}",
+                heading: "2 Date Paid",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm1601c:sched1:txtBankCode{n}",
+                heading: "3 Drawee Bank/Bank Code/Agency",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm1601c:sched1:txtNumber{n}",
+                heading: "4 Number",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm1601c:sched1:txtTaxPaid{n}",
+                heading: "5 Tax Paid",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm1601c:sched1:txtShouldTaxDue{n}",
+                heading: "6 Should be Tax Due for the Month",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm1601c:sched1:txtAdjustments{n}",
+                heading: "7 Adjustments",
+                is_amount: true,
+            },
+        ],
+    },
+    // 2200A Schedule 1 Others: the printed sheet has rows 1-3; `sched1Fields`
+    // generates runtime rows from suffix 4 upward.
+    PopupScheduleDef {
+        slug: "2200a-2020",
+        heading: "Schedule 1 Others",
+        printed_capacity: 3,
+        row_num_base: 0,
+        has_total: true,
+        columns: &[
+            PopupColDef {
+                key_template: "frm2200Av2020:txtSched1_xa_others{n}_Atc",
+                heading: "ATC",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200Av2020:txtSched1_xa_others{n}_Desc",
+                heading: "Description",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200Av2020:txtSched1_xa_others{n}_Bracket",
+                heading: "Tax Bracket/Unit of Measure",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200Av2020:txtSched1_xa_others{n}_Rate",
+                heading: "Applicable Tax Rate",
+                is_amount: false,
+            },
+            PopupColDef {
+                key_template: "frm2200Av2020:txtSched1_xa_others{n}_Export",
+                heading: "Export/Exempt",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200Av2020:txtSched1_xa_others{n}_Taxable",
+                heading: "Taxable",
+                is_amount: true,
+            },
+            PopupColDef {
+                key_template: "frm2200Av2020:txtSched1_xa_others{n}_Due",
+                heading: "Tax Due",
+                is_amount: true,
+            },
+        ],
+    },
     // 1707
     PopupScheduleDef {
         slug: "1707-2021",
@@ -1885,6 +2504,19 @@ fn match_template_index(key: &str, template: &str) -> Option<usize> {
         return None;
     }
     rest.parse::<usize>().ok()
+}
+
+/// Whether the explicit runtime-row continuation registry prints this writer key.
+/// These keys have no box on the fixed official sheet precisely because they are
+/// runtime-added rows; their printed home is the continuation sheet.
+pub fn continuation_covers_key(slug: &str, key: &str) -> bool {
+    POPUP_SCHEDULES.iter().any(|def| {
+        def.slug == slug
+            && def.columns.iter().any(|col| {
+                match_template_index(key, col.key_template)
+                    .is_some_and(|n| def.row_num_base + n > def.printed_capacity)
+            })
+    })
 }
 
 fn detect_popup_overflow(
@@ -2671,6 +3303,220 @@ mod tests {
     }
 
     #[test]
+    fn continuation_coverage_starts_after_the_printed_rows() {
+        assert!(!continuation_covers_key(
+            "1601c-2018",
+            "frm1601c:sched1:txtMonthYear0"
+        ));
+        assert!(!continuation_covers_key(
+            "2200a-2020",
+            "frm2200Av2020:txtSched1_xa_others3_Atc"
+        ));
+        assert!(continuation_covers_key(
+            "1601c-2018",
+            "frm1601c:sched1:txtMonthYear3"
+        ));
+        assert!(continuation_covers_key(
+            "2200a-2020",
+            "frm2200Av2020:txtSched1_xa_others4_Atc"
+        ));
+    }
+
+    #[test]
+    fn detects_1601c_schedule_i_fourth_row_overflow() {
+        let mut fields = BTreeMap::new();
+        for i in 0..4 {
+            fields.insert(
+                format!("frm1601c:sched1:txtMonthYear{i}"),
+                format!("0{}/2026", i + 1),
+            );
+            fields.insert(
+                format!("frm1601c:sched1:txtDatePaid{i}"),
+                format!("0{}/10/2026", i + 1),
+            );
+            fields.insert(
+                format!("frm1601c:sched1:txtBankCode{i}"),
+                format!("AAB-{i}"),
+            );
+            fields.insert(format!("frm1601c:sched1:txtNumber{i}"), format!("REF-{i}"));
+            fields.insert(
+                format!("frm1601c:sched1:txtTaxPaid{i}"),
+                "100.00".to_string(),
+            );
+            fields.insert(
+                format!("frm1601c:sched1:txtShouldTaxDue{i}"),
+                "125.00".to_string(),
+            );
+            fields.insert(
+                format!("frm1601c:sched1:txtAdjustments{i}"),
+                "25.00".to_string(),
+            );
+        }
+        let report = detect_overflow("1601c-2018", &fields).unwrap();
+        let sched = report
+            .schedules
+            .iter()
+            .find(|s| s.heading == "Schedule I")
+            .expect("Schedule I overflow");
+        assert_eq!(sched.printed_capacity, 3);
+        assert_eq!(sched.rows.len(), 1);
+        assert_eq!(sched.rows[0].row_number, 4);
+        assert_eq!(sched.rows[0].values[0], "04/2026");
+    }
+
+    #[test]
+    fn detects_2200a_others_rows_four_and_five_overflow() {
+        let mut fields = BTreeMap::new();
+        for n in 1..=5 {
+            fields.insert(
+                format!("frm2200Av2020:txtSched1_xa_others{n}_Atc"),
+                format!("99{n}"),
+            );
+            fields.insert(
+                format!("frm2200Av2020:txtSched1_xa_others{n}_Desc"),
+                format!("Added product {n}"),
+            );
+            fields.insert(
+                format!("frm2200Av2020:txtSched1_xa_others{n}_Bracket"),
+                "Per liter".to_string(),
+            );
+            fields.insert(
+                format!("frm2200Av2020:txtSched1_xa_others{n}_Rate"),
+                "10".to_string(),
+            );
+            fields.insert(
+                format!("frm2200Av2020:txtSched1_xa_others{n}_Export"),
+                "0.00".to_string(),
+            );
+            fields.insert(
+                format!("frm2200Av2020:txtSched1_xa_others{n}_Taxable"),
+                "100.00".to_string(),
+            );
+            fields.insert(
+                format!("frm2200Av2020:txtSched1_xa_others{n}_Due"),
+                "10.00".to_string(),
+            );
+        }
+        let report = detect_overflow("2200a-2020", &fields).unwrap();
+        let sched = report
+            .schedules
+            .iter()
+            .find(|s| s.heading == "Schedule 1 Others")
+            .expect("2200A Others overflow");
+        assert_eq!(sched.printed_capacity, 3);
+        assert_eq!(sched.rows.len(), 2);
+        assert_eq!(sched.rows[0].row_number, 4);
+        assert_eq!(sched.rows[1].row_number, 5);
+        assert_eq!(sched.rows[0].values[1], "Added product 4");
+        assert_eq!(
+            report.warning_lines(),
+            vec!["Schedule 1 Others: 2 rows are on an additional sheet"]
+        );
+    }
+
+    #[test]
+    fn printed_document_carries_1601c_fourth_schedule_row() {
+        use bir_core::forms::form_1601c::{Form1601CDraft, Form1601CSchedule1Row};
+        use bir_core::profile::TaxpayerProfile;
+        let profile: TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "id": null,
+            "full_name": "ACME CORP.",
+            "tin": bir_core::Tin::parse_digits("00012345300000").unwrap(),
+            "rdo_code": "039",
+            "line_of_business": "TRADING",
+            "registered_address": "123 AYALA AVE",
+            "zip_code": "1226",
+            "phone": "0281234567",
+            "email": "tax@acme.ph",
+            "default_form_type": "1601C"
+        }))
+        .unwrap();
+        let mut draft = Form1601CDraft::new_from_profile(&profile, 2026, 8);
+        draft.schedule_1 = (0..4)
+            .map(|i| Form1601CSchedule1Row {
+                previous_month: format!("0{}/2026", i + 1),
+                date_paid: format!("0{}/10/2026", i + 1),
+                drawee_bank_code_or_agency: format!("BANK-{i}"),
+                payment_number: format!("REF-{i}"),
+                tax_paid: 100.0,
+                should_be_tax_due: 125.0,
+                adjustment: 25.0,
+            })
+            .collect();
+        draft.compute();
+
+        let document = crate::frozen_html::filled_document_with_report(
+            "1601c-2018",
+            &draft.to_print_field_map(),
+            None,
+        )
+        .expect("1601C print");
+        assert!(
+            document.html.contains("BANK-3"),
+            "fourth row missing from print"
+        );
+        assert!(document.html.contains(r#"data-writer-value="04/2026""#));
+        let continuation_comb_values = |suffix: &str| {
+            let mut values = String::new();
+            let mut pos = 0;
+            while let Some(rel) = document.html[pos..].find("<input ") {
+                let start = pos + rel;
+                let Some(end_rel) = document.html[start..].find('>') else {
+                    break;
+                };
+                let tag = &document.html[start..=start + end_rel];
+                pos = start + end_rel + 1;
+                if extract_attr(tag, "name").is_some_and(|name| name.ends_with(suffix)) {
+                    values.push_str(&extract_attr(tag, "value").unwrap_or_default());
+                }
+            }
+            values
+        };
+        assert_eq!(continuation_comb_values("_p2c15"), "04");
+        assert_eq!(continuation_comb_values("_p2c16"), "2026");
+    }
+
+    #[test]
+    fn printed_document_carries_2200a_fourth_others_row() {
+        use bir_core::forms::form_2200a::Form2200ADraft;
+        use bir_core::profile::TaxpayerProfile;
+        let profile: TaxpayerProfile = serde_json::from_value(serde_json::json!({
+            "id": null,
+            "full_name": "ACME CORP.",
+            "tin": bir_core::Tin::parse_digits("00012345300000").unwrap(),
+            "rdo_code": "039",
+            "line_of_business": "TRADING",
+            "registered_address": "123 AYALA AVE",
+            "zip_code": "1226",
+            "phone": "0281234567",
+            "email": "tax@acme.ph",
+            "default_form_type": "2200A"
+        }))
+        .unwrap();
+        let mut draft = Form2200ADraft::new_from_profile(&profile, 2025, 3);
+        let row = draft.other_mut(3).expect("fourth Others row");
+        row.atc_digits = "997".to_string();
+        row.description = "ADDED PRODUCT FOUR".to_string();
+        row.bracket = "PER LITER".to_string();
+        row.rate = "10".to_string();
+        row.amounts.taxable = 440.0;
+        row.amounts.tax_due = 44.0;
+        draft.recompute();
+
+        let document = crate::frozen_html::filled_document_with_report(
+            "2200a-2020",
+            &draft.to_print_field_map(),
+            None,
+        )
+        .expect("2200A print");
+        assert!(
+            document.html.contains("ADDED PRODUCT FOUR"),
+            "fourth Others row missing from print"
+        );
+        assert!(document.html.contains("997"));
+    }
+
+    #[test]
     fn no_overflow_produces_empty_report_and_no_continuation_html() {
         let mut fields = BTreeMap::new();
         for i in 0..5 {
@@ -3307,6 +4153,51 @@ mod tests {
         false
     }
 
+    #[test]
+    fn wide_plain_continuation_rule_reaches_only_2200m_schedule_1() {
+        let root = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../html-frozen"));
+        let mut slugs: Vec<String> = std::fs::read_dir(root)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().join("writer-cells.json").exists())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        slugs.sort();
+
+        let mut plain_wide = Vec::new();
+        let mut band_wide = Vec::new();
+        for slug in slugs {
+            let parsed: Value =
+                serde_json::from_str(frozen_html::writer_cells_json(&slug).unwrap()).unwrap();
+            for spec in discover_schedules(&parsed) {
+                if spec.columns.len() < 10 {
+                    continue;
+                }
+                let col = &spec.columns[0];
+                let key = format!("{}{}", col.stem, col.end_idx + 1);
+                let fields = BTreeMap::from([(key, "PROOF ROW".to_string())]);
+                let doc = frozen_html::filled_document_with_report(&slug, &fields, None)
+                    .unwrap_or_else(|err| panic!("{slug}: fill failed: {err}"));
+                let item = format!("{slug} / {} ({} columns)", spec.heading, spec.columns.len());
+                if doc.html.contains("class=\"page page-continuation\"") {
+                    plain_wide.push(item);
+                } else if doc.html.contains("page-continuation-band") {
+                    band_wide.push(item);
+                }
+            }
+        }
+
+        assert_eq!(
+            plain_wide,
+            vec!["2200m-2018 / Schedule 1 (13 columns)".to_string()]
+        );
+        assert_eq!(
+            band_wide,
+            vec!["2200c-2018 / Schedule 1 (10 columns)".to_string()],
+            "2200C is as wide, but its official-grid band continuation does not use the plain-table rule"
+        );
+    }
+
     /// Safety net across all 43 forms: for every form, fills every repeatable
     /// schedule with more rows than print (`printed_capacity + 3`) and asserts
     /// that every filled row's values appear somewhere in the printed document
@@ -3372,7 +4263,10 @@ mod tests {
                             continue;
                         }
                         let key = format!("{}{}", col.stem, raw_idx);
-                        let is_date = col.heading.to_ascii_lowercase().contains("date");
+                        let is_date = {
+                            let h = col.heading.to_ascii_lowercase();
+                            h.contains("date") || h.contains("month")
+                        };
                         let val = if col.is_amount {
                             format!("{}.00", 10_000 + si * 1000 + row_num * 17 + ci)
                         } else if is_date {
@@ -3402,7 +4296,10 @@ mod tests {
                     let row_num = def.row_num_base + n;
                     for (ci, col) in def.columns.iter().enumerate() {
                         let key = col.key_template.replace("{n}", &n.to_string());
-                        let is_date = col.heading.to_ascii_lowercase().contains("date");
+                        let is_date = {
+                            let h = col.heading.to_ascii_lowercase();
+                            h.contains("date") || h.contains("month")
+                        };
                         let val = if col.is_amount {
                             format!("{}.00", 50_000 + pi * 1000 + n * 19 + ci)
                         } else if is_date {
@@ -3436,7 +4333,10 @@ mod tests {
             // Group missing values per (schedule, row) so the failure list is readable.
             let mut missing_per_sched: BTreeMap<String, Vec<String>> = BTreeMap::new();
             for (sched, row_num, col_heading, val, is_amount) in &expected {
-                if !corpus_contains_value(&corpus, &corpus_no_commas, val, *is_amount) {
+                let writer_value = format!(r#"data-writer-value="{val}""#);
+                if !corpus_contains_value(&corpus, &corpus_no_commas, val, *is_amount)
+                    && !doc.html.contains(&writer_value)
+                {
                     missing_per_sched
                         .entry(sched.clone())
                         .or_default()
@@ -3463,6 +4363,294 @@ mod tests {
             failures.len(),
             failures.join("\n  - ")
         );
+    }
+
+    #[test]
+    fn a_last_rows_subtotal_counts_against_the_remaining_page_height() {
+        let short_schedule = OverflowSchedule {
+            heading: "Schedule A".into(),
+            printed_capacity: 5,
+            columns: vec![OverflowColumn {
+                heading: "Description".into(),
+                is_amount: false,
+                subtotal: None,
+            }],
+            rows: (1..=13)
+                .map(|row_number| OverflowRow {
+                    row_number,
+                    values: vec![format!("SHORT {row_number}")],
+                    keys: Vec::new(),
+                })
+                .collect(),
+            has_total: false,
+        };
+        // In the narrow-table estimate this single long unbroken value wraps to
+        // 38 lines. It fits in the space left after the thirteen short rows,
+        // but its subtotal does not.
+        let tall_text = "x".repeat(4550);
+        let total_schedule = OverflowSchedule {
+            heading: "Schedule B".into(),
+            printed_capacity: 5,
+            columns: vec![OverflowColumn {
+                heading: "Amount".into(),
+                is_amount: false,
+                subtotal: Some("1,000.00".into()),
+            }],
+            rows: vec![OverflowRow {
+                row_number: 6,
+                values: vec![tall_text],
+                keys: Vec::new(),
+            }],
+            has_total: true,
+        };
+        let schedules = [short_schedule, total_schedule];
+
+        let pages = paginate_plain_pages(&schedules, &[], MAX_ROWS_PER_PAGE, 778.0);
+        assert_eq!(pages.len(), 2, "pages: {}", pages.len());
+        assert_eq!(pages[0].schedule_chunks[0].rows.len(), 13);
+        assert_eq!(pages[1].schedule_chunks[0].rows.len(), 1);
+        assert!(pages[1].schedule_chunks[0].is_last_chunk_of_schedule);
+    }
+
+    #[test]
+    fn wide_table_breaks_non_numeric_words_as_a_last_resort() {
+        let long_word = "X".repeat(20);
+        let long_volume = "999,999,999,999.99";
+        let mut columns = vec![
+            OverflowColumn {
+                heading: "Description".into(),
+                is_amount: false,
+                subtotal: None,
+            },
+            OverflowColumn {
+                heading: "Place of Removal".into(),
+                is_amount: false,
+                subtotal: None,
+            },
+            OverflowColumn {
+                heading: "Taxable Volume".into(),
+                is_amount: false,
+                subtotal: None,
+            },
+        ];
+        for index in 0..5 {
+            columns.push(OverflowColumn {
+                heading: format!("Amount {index}"),
+                is_amount: true,
+                subtotal: None,
+            });
+        }
+        for index in 0..5 {
+            columns.push(OverflowColumn {
+                heading: format!("Rate {index}"),
+                is_amount: false,
+                subtotal: None,
+            });
+        }
+        let mut values = vec![long_word.clone(), long_word, long_volume.into()];
+        values.extend((0..5).map(|_| "1,000.00".to_string()));
+        values.extend((0..5).map(|_| "4%".to_string()));
+        let sched = OverflowSchedule {
+            heading: "Schedule 1".into(),
+            printed_capacity: 10,
+            columns,
+            rows: vec![OverflowRow {
+                row_number: 11,
+                values,
+                keys: Vec::new(),
+            }],
+            has_total: false,
+        };
+
+        let widths = wide_column_widths(&sched);
+        assert!(
+            widths.iter().sum::<f64>()
+                <= CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT + 0.001,
+            "the fixed table must fit the continuation content budget even when long words reach their floors: {widths:?}"
+        );
+        let numeric_needed =
+            round_up_tenth(arimo_width_pt(long_volume, WIDE_TABLE_FONT_PT) + WIDE_CELL_PADDING_PT);
+        assert!(
+            widths[2] + 0.001 >= numeric_needed,
+            "the numeric floor still may not shrink: {} < {numeric_needed}",
+            widths[2]
+        );
+    }
+
+    #[test]
+    fn wide_numeric_text_columns_keep_their_widest_value() {
+        let long_description = "LONG MINERAL DESCRIPTION ".repeat(12) + "WITH MANY WORDS";
+        let long_volume = "999,999,999,999.99";
+        let mut columns = vec![
+            OverflowColumn {
+                heading: "Description".into(),
+                is_amount: false,
+                subtotal: None,
+            },
+            OverflowColumn {
+                heading: "Taxable Volume".into(),
+                is_amount: false,
+                subtotal: None,
+            },
+        ];
+        for index in 0..5 {
+            columns.push(OverflowColumn {
+                heading: format!("Amount {index}"),
+                is_amount: true,
+                subtotal: None,
+            });
+        }
+        for index in 0..5 {
+            columns.push(OverflowColumn {
+                heading: format!("Rate {index}"),
+                is_amount: false,
+                subtotal: None,
+            });
+        }
+        let mut values = vec![long_description.clone(), long_volume.into()];
+        values.extend((0..5).map(|_| "1,000.00".to_string()));
+        values.extend((0..5).map(|_| "4%".to_string()));
+        let sched = OverflowSchedule {
+            heading: "Schedule 1".into(),
+            printed_capacity: 10,
+            columns,
+            rows: vec![OverflowRow {
+                row_number: 11,
+                values,
+                keys: Vec::new(),
+            }],
+            has_total: false,
+        };
+
+        let widths = wide_column_widths(&sched);
+        let needed =
+            round_up_tenth(arimo_width_pt(long_volume, WIDE_TABLE_FONT_PT) + WIDE_CELL_PADDING_PT);
+        assert!(
+            widths[1] + 0.001 >= needed,
+            "numeric-valued text column shrank below its widest value: {} < {needed}; widths {widths:?}",
+            widths[1]
+        );
+        let description_natural = round_up_tenth(
+            arimo_width_pt(&long_description, WIDE_TABLE_FONT_PT) + WIDE_CELL_PADDING_PT,
+        );
+        assert!(
+            widths[0] < description_natural,
+            "the long description must absorb the excess by wrapping: width {} natural {description_natural}",
+            widths[0]
+        );
+        assert!(
+            widths.iter().sum::<f64>()
+                <= CONTINUATION_CONTENT_WIDTH_PT - ROW_NUMBER_COLUMN_PT + 0.001,
+            "widths must fit the continuation content budget: {widths:?}"
+        );
+    }
+
+    #[test]
+    fn tall_continuation_rows_split_by_height_in_the_page_plan() {
+        let tall = "Tall wrapped value with many words that must stay visible. ".repeat(18);
+        let sched = OverflowSchedule {
+            heading: "Schedule A".into(),
+            printed_capacity: 5,
+            columns: vec![
+                OverflowColumn {
+                    heading: "Place".into(),
+                    is_amount: false,
+                    subtotal: None,
+                },
+                OverflowColumn {
+                    heading: "Description".into(),
+                    is_amount: false,
+                    subtotal: None,
+                },
+                OverflowColumn {
+                    heading: "Reference".into(),
+                    is_amount: false,
+                    subtotal: None,
+                },
+            ],
+            rows: (1..=18)
+                .map(|row_number| OverflowRow {
+                    row_number,
+                    values: vec![
+                        format!("PLACE {row_number}"),
+                        format!("{tall} row {row_number}"),
+                        format!("REF-{row_number:03}"),
+                    ],
+                    keys: Vec::new(),
+                })
+                .collect(),
+            has_total: false,
+        };
+
+        let schedules = [sched];
+        let pages = paginate_plain_pages(&schedules, &[], MAX_ROWS_PER_PAGE, 778.0);
+        assert!(
+            pages.len() > 1,
+            "eighteen tall rows must split by estimated height in the page plan"
+        );
+        let row_numbers: Vec<usize> = pages
+            .iter()
+            .flat_map(|page| &page.schedule_chunks)
+            .flat_map(|chunk| chunk.rows.iter().map(|row| row.row_number))
+            .collect();
+        assert_eq!(row_numbers, (1..=18).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn form_2200m_wide_schedule_table_stays_inside_the_paper_width() {
+        let mut fields = BTreeMap::new();
+        fields.insert("derived:tin".into(), "00012345300000".into());
+        fields.insert(
+            "frm2200M:txtPg1Pt1I6RegisteredName".into(),
+            "MINERAL PRODUCTS FILING CORPORATION".into(),
+        );
+        for (key, value) in [
+            ("frm2200M:txtSched1_description11", "OTHER MINERAL ROW 11"),
+            ("frm2200M:txtSched1_PlaceOfRemoval11", "PROVINCE 11"),
+            ("frm2200M:txtSched1_VOMRITaxableA11", "10000.00"),
+            ("frm2200M:txtSched1_VOMRIExemptB11", "1000.00"),
+            ("frm2200M:txtSched1_LocallyExtractedRateC11", "2.00"),
+            ("frm2200M:txtSched1_LocallyExtractedRateD11", "3.00"),
+            ("frm2200M:txtSched1_LocallyExtractedTaxRateE11", "4.00"),
+            ("frm2200M:txtSched1_LocallyExtractedTaxDueF11", "500.00"),
+        ] {
+            fields.insert(key.into(), value.into());
+        }
+
+        let report = detect_overflow("2200m-2018", &fields).unwrap();
+        assert_eq!(report.schedules.len(), 1);
+        assert!(
+            report.schedules[0].columns.len() >= 10,
+            "2200M Schedule 1 is the wide plain continuation table"
+        );
+        let html = continuation_pages_html("2200m-2018", &fields, &report, "612pt", "936pt");
+        assert!(
+            html.contains("table-layout:fixed;font-size:7.5pt"),
+            "the wide table must use the compact fixed layout that keeps it inside the paper: {html}"
+        );
+        assert!(html.contains("OTHER MINERAL ROW 11"));
+
+        // Thirteen columns at even spacing gave about 41 pt each and adjacent
+        // amounts printed over each other. Amount columns are now sized for
+        // "999,999,999.99" at the 7.5 pt floor and the text columns measure
+        // their widest value, all inside the 556 pt content width.
+        assert!(
+            html.contains("width:57pt"),
+            "amount columns must be wide enough for 999,999,999.99 at 7.5pt: {html}"
+        );
+        for piece in html.split("<table style=\"width:").skip(1) {
+            let Some(width) = piece
+                .split("pt")
+                .next()
+                .and_then(|number| number.parse::<f64>().ok())
+            else {
+                continue;
+            };
+            assert!(
+                width <= 556.0,
+                "no continuation table may be wider than the 556pt content column, got {width}pt"
+            );
+        }
     }
 
     #[test]

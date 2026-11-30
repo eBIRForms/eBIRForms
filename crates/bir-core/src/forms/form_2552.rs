@@ -98,7 +98,7 @@ pub struct Form2552ExemptRow {
 }
 
 /// Part V — one taxable transaction (columns a–h).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form2552ShareRow {
     /// `MM/DD/YYYY`.
     pub date: String,
@@ -111,9 +111,10 @@ pub struct Form2552ShareRow {
     pub tax_rate: f64,
     pub tax_due: f64,
 }
+impl_masked_format!(Form2552ShareRow, seller, buyer);
 
 /// Part VI — a transaction not subject to percentage tax.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form2552NonTaxableRow {
     /// `MM/DD/YYYY`.
     pub date: String,
@@ -122,8 +123,9 @@ pub struct Form2552NonTaxableRow {
     pub issuing_corporation: String,
     pub number_of_shares: f64,
 }
+impl_masked_format!(Form2552NonTaxableRow, seller, buyer);
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form2552Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -223,6 +225,17 @@ pub struct Form2552Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form2552Draft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business;
+    id
+);
 
 /// `round(this)` / `formatCurrency`: the value an amount field holds.
 fn cents(value: f64) -> f64 {

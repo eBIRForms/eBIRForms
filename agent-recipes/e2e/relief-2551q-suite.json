@@ -1,0 +1,72 @@
+{
+ "v": 1,
+ "description": "PR #722 proof: 2551Q Item 12A is the official closed tax-relief choice, saved and reopened, with the print preview opened. Data-plane setup creates only the demo taxpayer and opens a scratch 2551Q draft; the proof itself drives the real window.",
+ "params": {
+  "tin": "00012345300000",
+  "name": "Juana Santos",
+  "rdo": "039",
+  "address": "Quezon City",
+  "zip": "1100",
+  "year": 2026,
+  "period": 1
+ },
+ "recipes": [
+  {
+   "name": "setup-2551q",
+   "file": "relief-2551q-setup.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "relief-2551q",
+   "file": "relief-2551q.json",
+   "resolve": {
+    "draft_card": {
+     "id_regex": "^return-\\d+$",
+     "after": "filings"
+    }
+   },
+   "required": true,
+   "may_scroll": {
+    "linux": [
+     "yes",
+     "no",
+     "yes-again",
+     "open-list",
+     "pick-special",
+     "print-special",
+     "reopen-special",
+     "first-part1",
+     "special-part1"
+    ]
+   }
+  },
+  {
+   "name": "nav-filings-after-special-print",
+   "file": "relief-2551q-nav-filings.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "relief-2551q-treaty",
+   "file": "relief-2551q-treaty.json",
+   "resolve": {
+    "draft_card": {
+     "id_regex": "^return-\\d+$",
+     "after": "filings"
+    }
+   },
+   "required": true,
+   "may_scroll": {
+    "linux": [
+     "open-list-treaty",
+     "pick-treaty",
+     "print-treaty",
+     "reopen-treaty",
+     "change-part1",
+     "again-part1"
+    ]
+   }
+  }
+ ]
+}

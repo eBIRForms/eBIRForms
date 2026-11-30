@@ -243,23 +243,178 @@ pub fn backup_excluded_dir() -> std::path::PathBuf {
     data_dir()
 }
 
-/// Run once at launch, before the database is opened. iOS: the data
-/// folder is excluded from backups and given the file protection "complete
-/// until first user authentication" (files made in it take it too), and the
-/// three Keychain items one earlier build stored are deleted once
-/// (`bir_submit::ios_storage::remove_old_items`; no Keychain call with
-/// `BUWIZ_NO_KEYCHAIN=1`). Every other system: nothing.
+/// The print-preview hand-off folder: exactly the room layout's `previews/`.
+/// In a single-room test or development run the room layout is beside the
+/// scratch database that run named, so this can never be the installed app's
+/// real data folder; in the ordinary layout it is the device folder's
+/// `previews/`.
+pub fn print_previews_dir() -> std::path::PathBuf {
+    crate::rooms::Layout::here().previews_dir()
+}
+
+/// Run once at launch, before the database is opened. iOS excludes the data
+/// folder from backups, gives it file protection "complete until first user
+/// authentication" (files made in it take it too), and deletes the three
+/// Keychain items one earlier build stored once (`bir_submit::ios_storage::
+/// remove_old_items`; no Keychain call with `BUWIZ_NO_KEYCHAIN=1`).
 ///
-/// It runs at module registration, before logging is installed, so its
-/// outcome is recorded here and logged by [`log_app_storage`] once logging
-/// exists.
+/// Print previews are swept by [`prepare_print_previews`], separately: the
+/// desktop host calls that only after its single-instance guard, so a second
+/// launch cannot delete a file the first copy is writing.
 pub fn prepare_app_storage() {
     #[cfg(target_os = "ios")]
     {
         let (warn, line) = ios::prepare_ios_storage();
         LAUNCH_STORAGE.record(warn, line);
+        // The profile export's temporary copy is removed when the sheet answers; a crash leaves it — sweep those here.
+        let exports = temp_dir().join("profile-exports");
+        if exports.is_dir() {
+            let _ = std::fs::remove_dir_all(&exports);
+        }
     }
 }
+
+/// Whether the launch sweep may empty `previews`: only a path inside the app's own data directory. A dev
+/// single-room run can put its scratch database in Documents, and emptying a "previews" folder there deletes
+/// what is not ours.
+fn previews_sweep_allowed(previews: &std::path::Path, data: &std::path::Path) -> bool {
+    previews.starts_with(data)
+}
+
+/// Sweep every print-preview hand-off location once at launch. The current
+/// private folder is emptied; the retired `$TMPDIR/bir-*-preview.html` and
+/// Android `data_dir()/tmp/bir-*-preview.html` files are removed by exact
+/// filename pattern. Nothing is traversed through a link and a failure is
+/// recorded for the launch log, never fatal.
+pub fn prepare_print_previews() {
+    static SWEPT: std::sync::Once = std::sync::Once::new();
+    SWEPT.call_once(|| {
+        #[cfg(test)]
+        PRINT_SWEEP_RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut errors = Vec::new();
+        // Never sweep outside the app's own data directory: in a dev single-room run the scratch database can sit in
+        // Documents, and emptying a "previews" folder there deletes what is not ours. The previews still write there;
+        // they are just never swept.
+        if previews_sweep_allowed(&print_previews_dir(), &data_dir()) {
+            if let Err(error) = sweep_preview_html_in(print_previews_dir()) {
+                errors.push(format!("print previews not swept at launch: {error}"));
+            }
+        }
+        if let Err(error) = sweep_retired_preview_files_in(std::env::temp_dir(), data_dir()) {
+            errors.push(format!(
+                "retired print previews not swept at launch: {error}"
+            ));
+        }
+        if !errors.is_empty() {
+            LAUNCH_STORAGE.record(true, errors.join("; "));
+        }
+    });
+}
+
+/// Empty `folder` without following a link out of it. The folder itself stays
+/// when it is a real folder; a link or ordinary file at its name is removed as
+/// that object, never traversed. Real folders inside it are removed
+/// recursively after their own contents have been checked.
+fn sweep_preview_html_in(folder: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+    let folder = folder.as_ref();
+    let Ok(meta) = std::fs::symlink_metadata(folder) else {
+        return Ok(());
+    };
+    if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_dir() {
+        return remove_preview_object(folder, &meta);
+    }
+    for entry in std::fs::read_dir(folder)? {
+        let entry = entry?;
+        let child_meta = std::fs::symlink_metadata(entry.path())?;
+        remove_preview_object(&entry.path(), &child_meta)?;
+    }
+    Ok(())
+}
+
+/// Remove exact `bir-*-preview.html` matches in the retired OS temp folder
+/// and Android's `data_dir()/tmp`. A matching symlink is removed as a symlink;
+/// a matching directory is left alone because these locations only ever held
+/// files.
+fn sweep_retired_preview_files_in(
+    temp_folder: impl AsRef<std::path::Path>,
+    app_data: impl AsRef<std::path::Path>,
+) -> std::io::Result<()> {
+    let mut failures: Vec<String> = Vec::new();
+    for folder in [
+        temp_folder.as_ref().to_path_buf(),
+        app_data.as_ref().join("tmp"),
+    ] {
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            continue;
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    failures.push(format!("{} cannot be listed: {error}", folder.display()));
+                    continue;
+                }
+            };
+            let retired = entry
+                .file_name()
+                .to_str()
+                .is_some_and(is_retired_preview_file_name);
+            if !retired {
+                continue;
+            }
+            let meta = match std::fs::symlink_metadata(entry.path()) {
+                Ok(meta) => meta,
+                Err(error) => {
+                    failures.push(format!(
+                        "{} cannot be inspected: {error}",
+                        entry.path().display()
+                    ));
+                    continue;
+                }
+            };
+            if meta.is_dir() && !meta.file_type().is_symlink() && !is_reparse_point(&meta) {
+                continue;
+            }
+            if let Err(error) =
+                std::fs::remove_file(entry.path()).or_else(|_| std::fs::remove_dir(entry.path()))
+            {
+                failures.push(format!(
+                    "{} cannot be removed: {error}",
+                    entry.path().display()
+                ));
+            }
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(failures.join("; ")))
+    }
+}
+
+fn is_retired_preview_file_name(name: &str) -> bool {
+    name.strip_prefix("bir-")
+        .and_then(|rest| rest.strip_suffix("-preview.html"))
+        .is_some_and(|middle| !middle.is_empty())
+}
+
+fn remove_preview_object(path: &std::path::Path, meta: &std::fs::Metadata) -> std::io::Result<()> {
+    if meta.file_type().is_symlink() || is_reparse_point(meta) {
+        return std::fs::remove_file(path).or_else(|_| std::fs::remove_dir(path));
+    }
+    if !meta.is_dir() {
+        return std::fs::remove_file(path);
+    }
+    for entry in std::fs::read_dir(path)? {
+        let entry = entry?;
+        let child_meta = std::fs::symlink_metadata(entry.path())?;
+        remove_preview_object(&entry.path(), &child_meta)?;
+    }
+    std::fs::remove_dir(path)
+}
+
+#[cfg(test)]
+static PRINT_SWEEP_RUNS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// The outcome of [`prepare_app_storage`], until it is logged.
 static LAUNCH_STORAGE: Pending = Pending::new();
@@ -277,35 +432,36 @@ pub fn log_app_storage() {
     });
 }
 
-/// A log line made before logging exists, logged once when it does.
+/// Launch lines made before logging exists, logged once when it does.
 struct Pending {
-    line: std::sync::Mutex<Option<(bool, String)>>,
+    lines: std::sync::Mutex<Vec<(bool, String)>>,
 }
 
 impl Pending {
     const fn new() -> Self {
         Self {
-            line: std::sync::Mutex::new(None),
+            lines: std::sync::Mutex::new(Vec::new()),
         }
     }
 
-    /// Keep `line` (`warn`: at warning level) until [`Pending::flush`].
-    #[cfg_attr(not(any(target_os = "ios", test)), allow(dead_code))]
+    /// Keep `line` (`warn`: at warning level) until [`Pending::flush`]. Lines
+    /// accumulate: a sweep warning must not be overwritten by the storage line.
     fn record(&self, warn: bool, line: String) {
-        *self
-            .line
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((warn, line));
-    }
-
-    /// Hand the kept line to `emit` and forget it: at most once per record.
-    fn flush(&self, emit: impl FnOnce(bool, &str)) {
-        let taken = self
-            .line
+        self.lines
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take();
-        if let Some((warn, line)) = taken {
+            .push((warn, line));
+    }
+
+    /// Hand the kept lines to `emit` and forget them: at most once each.
+    fn flush(&self, mut emit: impl FnMut(bool, &str)) {
+        let taken = std::mem::take(
+            &mut *self
+                .lines
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        );
+        for (warn, line) in taken {
             emit(warn, &line);
         }
     }
@@ -364,14 +520,139 @@ mod tests {
         assert!(!keychain_switch_is_on(Some("Off")));
     }
 
-    /// Off iOS the launch step does nothing: no folder made, no marker
-    /// written, under a home where the data folder would be.
-    #[cfg(not(target_os = "ios"))]
+    /// F8: a previews folder outside the app's data directory is never swept — a dev scratch database in
+    /// Documents must not have its sibling "previews" emptied; one inside the data directory is.
     #[test]
-    fn the_launch_storage_step_does_nothing_off_ios() {
-        let home = tempfile::tempdir().unwrap();
-        temp_env::with_var("HOME", Some(home.path()), prepare_app_storage);
-        assert_eq!(std::fs::read_dir(home.path()).unwrap().count(), 0);
+    fn the_preview_sweep_is_refused_outside_the_data_directory() {
+        let scratch = tempfile::tempdir().unwrap();
+        let data = scratch.path().join("data");
+        let inside = data.join("previews");
+        let outside = scratch.path().join("documents").join("previews");
+        assert!(previews_sweep_allowed(&inside, &data));
+        assert!(!previews_sweep_allowed(&outside, &data));
+        assert!(!previews_sweep_allowed(
+            std::path::Path::new("/Users/<name>/Documents/previews"),
+            &data
+        ));
+    }
+
+    /// The one preview folder is the room layout's folder. In a single-room
+    /// test it is beside that test's scratch database, never the installed
+    /// app's data folder; in the ordinary multi-room layout it is the device
+    /// folder's `previews/`.
+    #[test]
+    fn the_print_preview_folder_is_the_layouts_and_test_scratch_folder() {
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("room").join("bir_data.db");
+        temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+            crate::db::capture_database_path_override().run(|| {
+                crate::db::set_database_path_override(Some(database.clone()));
+                assert_eq!(
+                    print_previews_dir(),
+                    scratch.path().join("room").join("previews")
+                );
+                crate::db::set_database_path_override(None);
+            });
+        });
+    }
+
+    /// Every test gets its own folder: the sweep itself is exercised against
+    /// a folder named by the test, not the process-wide scratch data folder.
+    #[test]
+    fn the_preview_sweep_uses_only_the_folder_it_is_given() {
+        let scratch = tempfile::tempdir().unwrap();
+        let previews = scratch.path().join("previews");
+        std::fs::create_dir_all(&previews).unwrap();
+        let leftover = previews.join("leftover-preview.html");
+        std::fs::write(&leftover, "<html>filled return</html>").unwrap();
+        sweep_preview_html_in(&previews).unwrap();
+        assert!(!leftover.exists(), "the launch sweep removes it");
+    }
+
+    /// The retired temp-folder locations are swept once by their exact
+    /// filename pattern. Other temp files stay, and a match is removed as the
+    /// object it is, never traversed.
+    #[test]
+    fn the_retired_temp_preview_locations_are_swept_by_exact_pattern() {
+        let scratch = tempfile::tempdir().unwrap();
+        let old_temp = scratch.path().join("tmp");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&old_temp).unwrap();
+        std::fs::create_dir_all(data.join("tmp")).unwrap();
+        let retired = old_temp.join("bir-old-preview.html");
+        let android_retired = data.join("tmp").join("bir-android-preview.html");
+        let keep = old_temp.join("bir-other.txt");
+        let keep_prefix = old_temp.join("xbir-old-preview.html");
+        std::fs::write(&retired, "filled").unwrap();
+        std::fs::write(&android_retired, "filled").unwrap();
+        std::fs::write(&keep, "keep").unwrap();
+        std::fs::write(&keep_prefix, "keep").unwrap();
+        sweep_retired_preview_files_in(&old_temp, &data).unwrap();
+        assert!(!retired.exists());
+        assert!(!android_retired.exists());
+        assert!(keep.exists());
+        assert!(keep_prefix.exists());
+    }
+
+    /// An undeletable retired file is one failure, not the end of the sweep:
+    /// later retired files still go and the failure is reported once by the caller.
+    #[cfg(unix)]
+    #[test]
+    fn the_retired_sweep_continues_after_a_file_it_cannot_remove() {
+        use std::os::unix::fs::PermissionsExt;
+        let scratch = tempfile::tempdir().unwrap();
+        let old_temp = scratch.path().join("tmp");
+        let data = scratch.path().join("data");
+        std::fs::create_dir_all(&old_temp).unwrap();
+        std::fs::create_dir_all(data.join("tmp")).unwrap();
+        let stuck = old_temp.join("bir-stuck-preview.html");
+        let later = data.join("tmp").join("bir-later-preview.html");
+        std::fs::write(&stuck, "filled").unwrap();
+        std::fs::write(&later, "filled").unwrap();
+        std::fs::set_permissions(&old_temp, std::fs::Permissions::from_mode(0o555)).unwrap();
+        assert!(sweep_retired_preview_files_in(&old_temp, &data).is_err());
+        assert!(stuck.exists());
+        assert!(!later.exists());
+        std::fs::set_permissions(&old_temp, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// The public launch sweep is process-once: repeated Door calls do not
+    /// sweep (or repeat its warning) again.
+    #[test]
+    fn two_launch_sweep_calls_run_one_sweep() {
+        let scratch = tempfile::tempdir().unwrap();
+        let database = scratch.path().join("room").join("bir_data.db");
+        crate::db::capture_database_path_override().run(|| {
+            crate::db::set_database_path_override(Some(database));
+            prepare_print_previews();
+            prepare_print_previews();
+            crate::db::set_database_path_override(None);
+        });
+        assert_eq!(
+            PRINT_SWEEP_RUNS.load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+    }
+
+    /// A sweep failure and the iOS storage line are both kept, in the order
+    /// they happened, instead of one overwriting the other.
+    #[test]
+    fn pending_launch_storage_lines_do_not_overwrite_each_other() {
+        let pending = Pending::new();
+        let mut logged = Vec::new();
+        pending.record(true, "Print previews not swept at launch: denied".into());
+        pending.record(false, "App storage at launch: protected".into());
+        pending.flush(|warn, line| logged.push((warn, line.to_owned())));
+        assert_eq!(
+            logged,
+            [
+                (
+                    true,
+                    "Print previews not swept at launch: denied".to_owned()
+                ),
+                (false, "App storage at launch: protected".to_owned())
+            ]
+        );
     }
 
     /// The launch outcome is kept until logging exists and logged exactly

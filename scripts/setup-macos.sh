@@ -449,6 +449,11 @@ main() {
         install_impeccable_skill
     fi
 
+    log "Installing git commit-message hooks"
+    if ! python3 "$REPO_ROOT/scripts/install_git_hooks.py" "$REPO_ROOT"; then
+        warn "git hook install failed; continuing without repository commit-message hooks"
+    fi
+
     if [ "$WITH_EXTRAS" -eq 1 ]; then
         log "Installing optional developer tools"
         cargo install cargo-audit --version =0.22.1

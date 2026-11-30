@@ -729,7 +729,10 @@ fn infer_v22_access_mode(conn: &Connection) -> Result<(), DbError> {
     if let Some(root) = owner {
         put("access_mode", "solo")?;
         put("admin_tin_root", &root)?;
-        info!("v22 migration: access mode solo, owner {}", root);
+        info!(
+            "v22 migration: access mode solo, owner {}",
+            crate::logging::tin_for_log(&root)
+        );
     }
     Ok(())
 }
@@ -1152,7 +1155,7 @@ fn migrate_v14_stale_migration_backfills(conn: &Connection) -> Result<(), DbErro
                 }
                 Err(error) => {
                     tracing::warn!(
-                        tin = %stored_tin,
+                        tin = %crate::logging::tin_for_log(&stored_tin),
                         %error,
                         "v14 migration: profile JSON could not be resolved; generated rows fail closed"
                     );
@@ -2040,7 +2043,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -2402,8 +2405,8 @@ mod tests {
             INSERT INTO form_drafts
                 (tin, form_code, taxable_year, quarter, period_key, status, data_json)
             VALUES
-                ('123456789000', '2550Q', 2026, 1, 'Q1', 'Draft',
-                 '{\"legacy\":true}');
+                ('123456789000', '2550Q', 2026, 1, 'Q1', 'Submitted',
+                 '{\"status\":\"Submitted\",\"submitted_at\":\"2026-05-10T01:02:03+00:00\"}');
             PRAGMA user_version = 14;",
         )
         .unwrap();
@@ -2418,7 +2421,10 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
             .unwrap();
-        assert_eq!(stored.0, "{\"legacy\":true}");
+        assert_eq!(
+            stored.0,
+            "{\"status\":\"Submitted\",\"submitted_at\":\"2026-05-10T01:02:03+00:00\"}"
+        );
         assert_eq!(stored.1, None);
         assert_eq!(stored.2, 0);
         assert_eq!(stored.3, None);
@@ -2562,7 +2568,7 @@ mod tests {
                 "line_of_business": "Consulting",
                 "registered_address": "Quezon City",
                 "zip_code": "1100",
-                "phone": "09156837000",
+                "phone": "09170000000",
                 "email": "profile@example.com",
                 "default_form_type": "2551Q",
                 "taxpayer_type": "Individual",
@@ -2723,7 +2729,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "Quezon City",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "profile@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -2849,7 +2855,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "Quezon City",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "profile@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -2975,7 +2981,7 @@ mod tests {
         conn.execute(
             "INSERT INTO form_drafts
              (tin, form_code, taxable_year, quarter, status, data_json)
-             VALUES ('123456789000', '2551Q', 2025, 4, 'Submitted', '{\"snapshot\":true}')",
+             VALUES ('123456789000', '2551Q', 2025, 4, 'Submitted', '{\"submitted_at\":\"2026-05-10T01:02:03+00:00\"}')",
             [],
         )
         .unwrap();
@@ -3059,7 +3065,13 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .unwrap();
-        assert_eq!(draft, ("Submitted".into(), "{\"snapshot\":true}".into()));
+        assert_eq!(
+            draft,
+            (
+                "Submitted".into(),
+                "{\"submitted_at\":\"2026-05-10T01:02:03+00:00\"}".into()
+            )
+        );
 
         // The post-version healer is deliberately safe to repeat.
         migrate_database(&conn).unwrap();
@@ -3357,7 +3369,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2551Q",
             "opted_for_8_percent_flat_rate": true,   // old compat field name
@@ -3449,7 +3461,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -3593,7 +3605,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2550Q",
             "taxpayer_type": "Individual",
@@ -3712,7 +3724,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "QC",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "test@example.com",
             "default_form_type": "2550Q",
             "taxpayer_type": "Individual",
@@ -3797,7 +3809,7 @@ mod tests {
             "line_of_business": "Consulting",
             "registered_address": "Quezon City",
             "zip_code": "1100",
-            "phone": "09156837000",
+            "phone": "09170000000",
             "email": "profile@example.com",
             "default_form_type": "2551Q",
             "taxpayer_type": "Individual",
@@ -4047,7 +4059,7 @@ mod tests {
         }
         conn.execute_batch(
             "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json)
-             VALUES ('11111111100000', '2551Q', 2025, 4, 'Q4', 'Confirmed', '{\"filed\":true}');
+             VALUES ('11111111100000', '2551Q', 2025, 4, 'Q4', 'Confirmed', '{\"submitted_at\":\"2026-05-10T01:02:03+00:00\"}');
              INSERT INTO per_year_forms (tin, taxable_year, form_code, frequency, source)
              VALUES ('33333333300002', 2026, '2551Q', 'quarterly', 'reviewed_cor');",
         )

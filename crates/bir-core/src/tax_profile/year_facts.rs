@@ -94,7 +94,7 @@ pub enum FactOwner {
 }
 
 /// `year_facts.facts_json`: one branch's facts for one tax year.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct YearFacts {
     #[serde(default)]
     pub tax_classification: Option<TaxClassification>,
@@ -114,6 +114,7 @@ pub struct YearFacts {
     #[serde(default)]
     pub atc_codes: Vec<String>,
 }
+impl_pii_format!(YearFacts, line_of_business);
 
 impl YearFacts {
     /// The facts a record takes from the flat profile fields. The election
@@ -234,7 +235,7 @@ fn non_blank(text: &str) -> Option<String> {
 
 /// The keys a `set_year_facts` call writes. `Some(None)` clears a fact;
 /// `None` leaves it as it is.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct YearFactsPatch {
     pub tax_classification: Option<Option<TaxClassification>>,
     pub income_tax_election: Option<Option<IncomeTaxElection>>,
@@ -244,6 +245,7 @@ pub struct YearFactsPatch {
     pub is_government_withholding_entity: Option<Option<bool>>,
     pub atc_codes: Option<Vec<String>>,
 }
+impl_pii_format!(YearFactsPatch, line_of_business);
 
 impl YearFactsPatch {
     /// A patch from a JSON object: only the keys present, `null` clears.
@@ -339,7 +341,7 @@ pub fn election_of_ledger(ledger: &[TaxElectionHistory], year: u16) -> Option<In
 }
 
 /// One branch's effective facts for one year, after head-office ownership.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct EffectiveYearFacts {
     pub tin: String,
     pub year: u16,
@@ -354,6 +356,7 @@ pub struct EffectiveYearFacts {
     /// overlay keeps (the head office's, else the branch's own).
     pub fallback_elections: Vec<TaxElectionHistory>,
 }
+impl_pii_format!(EffectiveYearFacts, tin, facts, head_office_tin);
 
 /// Lay `effective`'s facts over the flat profile fields of `profile`, for
 /// its year: the profile every form prefill and rule reads.
@@ -391,7 +394,7 @@ pub fn overlay_year_facts(profile: &mut TaxpayerProfile, effective: &EffectiveYe
 
 /// What the Tax profile page shows for one branch and year (interface
 /// I-1's `YearFactsView`).
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 pub struct YearFactsView {
     pub tin: String,
     pub year: u16,
@@ -407,7 +410,7 @@ pub struct YearFactsView {
 }
 
 /// [`YearFacts`] as the page reads it: every key present, `null` when not set.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 pub struct ViewFacts {
     pub tax_classification: Option<TaxClassification>,
     pub income_tax_election: Option<IncomeTaxElection>,

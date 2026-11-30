@@ -1,7 +1,7 @@
 //! BIR Form 1701, January 2018 (ENCS).
 //!
 //! The semantic model is limited to the four-page official return and the
-//! exact reviewed editable saves in `/Users/uriah/Downloads/forms`: the plain
+//! exact reviewed editable saves in `~/Downloads/forms`: the plain
 //! save has 837 fields and its encrypted companion has one additional second
 //! address-line field. The separate Part X/attachment worksheets are retained
 //! losslessly when an exact save is imported, but are not interpreted as tax
@@ -265,7 +265,7 @@ impl Form1701AmountPair {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Form1701EmployerRow {
     pub owner: Option<Form1701Party>,
     pub employer_name: String,
@@ -273,6 +273,7 @@ pub struct Form1701EmployerRow {
     pub compensation_income: Option<f64>,
     pub tax_withheld: Option<f64>,
 }
+impl_masked_format!(Form1701EmployerRow, employer_name, employer_tin);
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Form1701SpecialDeductionRow {
@@ -308,7 +309,7 @@ pub struct Form1701PaymentDetails {
     pub item_37_others_description: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct Form1701Spouse {
     pub enabled: bool,
     pub tin: String,
@@ -325,6 +326,7 @@ pub struct Form1701Spouse {
     pub tax_rate: Option<Form1701TaxRate>,
     pub deduction_method: Option<Form1701DeductionMethod>,
 }
+impl_masked_format!(Form1701Spouse, tin, name, contact_number);
 
 /// Main-return computation tables. The official item numbers are the keys.
 /// Maps allow the UI/renderer to iterate exact printed lines without keeping
@@ -358,7 +360,7 @@ pub struct Form1701Computations {
 }
 
 /// Complete local draft for exact identity `1701v2018`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Form1701Draft {
     pub id: Option<i64>,
@@ -445,6 +447,18 @@ pub struct Form1701Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1701Draft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    email,
+    contact_number,
+    line_of_business;
+    id,
+    taxable_year
+);
 
 impl Default for Form1701Draft {
     fn default() -> Self {

@@ -25,7 +25,7 @@ use std::process::ExitCode;
 const DUMMY_TIN: &str = "00000000000000";
 const DUMMY_FORM: &str = "1601Cv2018";
 const DUMMY_IAF: &str =
-    r"C:\eBIRForms\IAF_RDO_Copy\00000000000000-1601Cv2018-092026#codeitlikemiley@gmail.com#.xml";
+    r"C:\eBIRForms\IAF_RDO_Copy\00000000000000-1601Cv2018-092026#filer@example.com#.xml";
 
 fn placeholder_filename() -> String {
     let tin = Tin {
@@ -102,7 +102,10 @@ async fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             Err(error) => {
-                eprintln!("live-connect failed: {error}");
+                eprintln!(
+                    "live-connect failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(1);
             }
         }
@@ -112,33 +115,46 @@ async fn main() -> ExitCode {
         match live_put().await {
             Ok(filename) => {
                 println!("upload=ok");
-                println!("filename={filename}");
+                println!(
+                    "filename={}",
+                    bir_core::logging::submission_filename_for_log(&filename)
+                );
                 return ExitCode::SUCCESS;
             }
             Err(error) => {
-                eprintln!("live-put failed: {error}");
+                eprintln!(
+                    "live-put failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(1);
             }
         }
     }
 
     let filename = placeholder_filename();
-    println!("filename={filename}");
     println!(
-        "filename_prefix_len={}",
-        filename.split('-').next().unwrap_or("").len()
+        "filename={}",
+        bir_core::logging::submission_filename_for_log(&filename)
     );
+    let filename_prefix_len = filename.split('-').next().unwrap_or("").len();
+    println!("filename_prefix_len={filename_prefix_len}");
 
     match wrap_dispatcher_field("lab.example") {
         Ok(wrapped) => match unwrap_dispatcher_field(&wrapped) {
             Ok(plain) => println!("dispatcher_wrap_roundtrip={plain}"),
             Err(error) => {
-                eprintln!("dispatcher unwrap failed: {error}");
+                eprintln!(
+                    "dispatcher unwrap failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(2);
             }
         },
         Err(error) => {
-            eprintln!("dispatcher wrap failed: {error}");
+            eprintln!(
+                "dispatcher wrap failed: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     }
@@ -157,13 +173,19 @@ async fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(error) => {
-                    eprintln!("upload failed: {error}");
+                    eprintln!(
+                        "upload failed: {}",
+                        bir_core::logging::redact_secrets(&error.to_string())
+                    );
                     ExitCode::from(1)
                 }
             }
         }
         Err(error) => {
-            eprintln!("resolve failed: {error}");
+            eprintln!(
+                "resolve failed: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             ExitCode::from(1)
         }
     }

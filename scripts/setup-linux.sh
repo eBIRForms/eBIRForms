@@ -62,6 +62,7 @@ for arg in "$@"; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*" >&2; }
@@ -344,6 +345,11 @@ main() {
     if [ "$WITH_IMPECCABLE" -eq 1 ]; then
         install_impeccable
         install_impeccable_skill
+    fi
+
+    log "Installing git commit-message hooks"
+    if ! python3 "$SCRIPT_DIR/install_git_hooks.py" "$REPO_ROOT"; then
+        warn "git hook install failed; continuing without repository commit-message hooks"
     fi
 
     if [ "$WITH_COMPOSITOR" -eq 1 ]; then
