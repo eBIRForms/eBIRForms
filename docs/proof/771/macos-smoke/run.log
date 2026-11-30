@@ -1,0 +1,18 @@
+2026-11-30T03:33:50.322Z	launch	nsh-run-agent macos ~/BuwizNsh/agents/e2e-macos-20261129-193350.db	started	0ms
+2026-11-30T03:34:30.398Z	wait	window plane	ready	40073ms
+2026-11-30T03:34:30.435Z	wait	data plane	ready	36ms
+2026-11-30T03:34:30.470Z	app.info	database	test	34ms
+2026-11-30T03:34:31.160Z	recipe	setup-start	pass	691ms
+2026-11-30T03:34:31.221Z	resolve	$tin_field	new-tp-tin	59ms
+2026-11-30T03:34:38.357Z	recipe	sign-up	pass	7196ms
+2026-11-30T03:34:44.427Z	recipe	tax-year	pass	6070ms
+2026-11-30T03:34:53.009Z	recipe	navigate	pass	8581ms
+2026-11-30T03:34:54.976Z	recipe	open-2551q	pass	1967ms
+2026-11-30T03:35:11.894Z	recipe	money-boxes	pass	16918ms
+2026-11-30T03:35:11.894Z	recipe	sheet-press	skipped: no desktop variant	0ms
+2026-11-30T03:35:12.165Z	resolve	$table	no node matches {"id_regex": "^(fp-table-.+)-add$", "group": 1}	270ms
+2026-11-30T03:35:49.234Z	recipe	queue	fail at s18: wait_until timed out: node `fp-send-line` not found	36834ms
+2026-11-30T03:35:53.178Z	recipe	birth-date	pass	3944ms
+2026-11-30T03:36:05.451Z	recipe	sign-out	known gap at s4: wait_until timed out: node `locked-screen` not found	12029ms
+2026-11-30T03:36:05.500Z	stop	app	stopped	48ms
+2026-11-30T03:36:05.501Z	clean	~/BuwizNsh/agents/e2e-macos-20261129-193350.db	scratch database removed	0ms
