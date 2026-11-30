@@ -20,12 +20,15 @@ pub mod host_lock;
 pub mod hotkey_combo;
 pub mod legacy_import_module;
 pub mod logging;
+pub mod open_room;
 pub mod owner_lock_module;
 pub mod packaged;
 pub mod print_fonts;
 pub mod print_sheet;
+pub mod room_session;
 pub mod screen_form_module;
 pub mod send_state;
+pub mod session;
 pub mod static_html;
 pub mod tax_profile_module;
 

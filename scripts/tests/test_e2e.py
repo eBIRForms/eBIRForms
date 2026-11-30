@@ -588,10 +588,13 @@ class SuiteTests(unittest.TestCase):
         self.assertLess(after_windows.index("wait_until fp-pill-count"), after_windows.index("wait_until fp-queue"))
 
     def test_android_queue_hides_the_keyboard_after_typing_and_money_boxes_waits_ready(self):
-        steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / "queue-phone.json")
-        email_type = next(i for i, step in enumerate(steps) if step.get("id") == "s22")
-        self.assertEqual((steps[email_type + 1].get("op"), steps[email_type + 1].get("action")),
-                         ("system", "keyboard_hide"))
+        for android_file in ("queue-android.json", "queue-send-android.json", "queue-after-send-android.json"):
+            steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / android_file)
+            email_type = next(i for i, step in enumerate(steps) if step.get("id") == "s22")
+            self.assertEqual((steps[email_type + 1].get("op"), steps[email_type + 1].get("action")),
+                             ("system", "keyboard_hide"), android_file)
+            hides = [step for step in steps if step.get("op") == "system" and step.get("action") == "keyboard_hide"]
+            self.assertEqual(len(hides), 2, android_file)
         for linux_file in ("queue-linux.json", "queue-send-linux.json"):
             linux_steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / linux_file)
             self.assertNotIn("system", [step.get("op") for step in linux_steps], linux_file)
@@ -660,7 +663,8 @@ class SuiteTests(unittest.TestCase):
 
     def test_after_send_queue_variants_skip_the_one_shot_profile_cards(self):
         base = ROOT / "agent-recipes" / "e2e"
-        for file in ("queue-after-send-desktop.json", "queue-after-send-linux.json", "queue-after-send-phone.json"):
+        for file in ("queue-after-send-desktop.json", "queue-after-send-linux.json", "queue-after-send-phone.json",
+                     "queue-after-send-android.json"):
             with self.subTest(file=file):
                 text = (base / file).read_text(encoding="utf-8")
                 self.assertNotIn("fp-set-profile-income_tax_election", text)
@@ -671,24 +675,29 @@ class SuiteTests(unittest.TestCase):
         self.assertNotIn("fp-ask-eopt_tier-choices", windows)
         for file, needle in (("queue-desktop.json", "fp-set-profile-income_tax_election"),
                              ("queue-linux.json", "fp-election-eight_percent"),
-                             ("queue-phone.json", "fp-election-eight_percent")):
+                             ("queue-phone.json", "fp-election-eight_percent"),
+                             ("queue-android.json", "fp-election-eight_percent")):
             self.assertIn(needle, (base / file).read_text(encoding="utf-8"), file)
         fresh_windows = (base / "queue-windows.wants").read_text(encoding="utf-8")
         self.assertIn("fp-ask-tax_classification-choices", fresh_windows)
         self.assertIn("fp-ask-eopt_tier-choices", fresh_windows)
 
-    def test_linux_queue_files_are_the_phone_files_minus_keyboard_hide(self):
-        for phone_file, linux_file in (("queue-phone.json", "queue-linux.json"),
-                                       ("queue-send-phone.json", "queue-send-linux.json"),
-                                       ("queue-after-send-phone.json", "queue-after-send-linux.json")):
+    def test_linux_queue_files_are_the_android_files_minus_keyboard_hide(self):
+        for android_file, linux_file in (("queue-android.json", "queue-linux.json"),
+                                         ("queue-send-android.json", "queue-send-linux.json"),
+                                         ("queue-after-send-android.json", "queue-after-send-linux.json")):
             with self.subTest(linux=linux_file):
-                assert_minus_keyboard_hide_equals(self, phone_file, linux_file)
+                assert_minus_keyboard_hide_equals(self, android_file, linux_file)
 
     def test_ios_keyboard_hide_is_a_needs_or_removed_per_recipe(self):
         suite = E2E.load_suite("smoke")
         for name in ("queue", "queue-send"):
             entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
-            self.assertEqual((entry.get("needs_feature") or {}).get("ios"), "system.keyboard_hide", name)
+            self.assertNotIn("ios", entry.get("needs_feature") or {}, name)
+        for phone_file in ("queue-phone.json", "queue-send-phone.json", "queue-after-send-phone.json"):
+            steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / phone_file)
+            self.assertNotIn("keyboard_hide",
+                             [step.get("action") for step in steps if step.get("op") == "system"], phone_file)
         money = next(entry for entry in suite["recipes"] if entry["name"] == "money-boxes")
         self.assertNotIn("ios", money)
         self.assertEqual((money.get("needs_feature") or {}).get("ios"), "system.keyboard_hide")
