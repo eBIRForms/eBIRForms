@@ -21,6 +21,10 @@ the live SFTP and relay variables (`BIR_SFTP_HOST`, `_PORT`, `_USERNAME`, `_PASS
 them again after its own read of `.env`. An account server that is not on this machine (`BUWIZ_SERVER_URL`,
 `BUWIZ_ACCOUNT_URL`) is removed too, by both, so a debug build talks to the local mock.
 
+## `--accounts test`
+
+`--accounts test` is the one production-account exception. The runner itself launches signed out in rooms mode, then signs in through the real sign-in page only as `jane@buwiz.com`. It requires `VERIFICATION_CODE` in the runner's environment, passes that fixed code to `gpui-agent type --stdin` (never as a recipe parameter or command-line argument), removes it from the app's environment, takes no screenshot while the code is visible, and tests evidence byte scans for leaks. The account URLs are exactly the production account/API hosts; `BIR_AUTH_BYPASS=1` and `BIR_SFTP_LIVE` are refused, while `EBIR_TEST_ENV=1`, `BUWIZ_NO_KEYCHAIN=1` and `BIR_SFTP_DRY_RUN=1` remain. Suite `sign_in` recipes are refused in this mode: sign-in is runner-owned, and no other account may be named. Before stopping, the runner signs out best-effort and records whether the app logged the post-sign-in device registration.
+
 ## `--accounts mock`
 
 A plain run keeps the old development bypass: the account gate is open and no account exists. `--accounts mock` is for

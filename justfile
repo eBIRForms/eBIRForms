@@ -1424,6 +1424,10 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         : "${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR}" "${BIR_DATABASE_PATH:?nsh-run-agent: mock mode needs BIR_DATABASE_PATH}"
         [ "${E2E_MOCK_ACCOUNT_URL:-}" = "http://127.0.0.1:3008" ] || { echo "nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock" >&2; exit 1; }
         export BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
+    elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+        export BIR_AUTH_BYPASS=0
+        : "${BIR_DEVICE_DIR:?nsh-run-agent: test mode needs BIR_DEVICE_DIR}" "${BIR_DATABASE_PATH:?nsh-run-agent: test mode needs BIR_DATABASE_PATH}"
+        export BUWIZ_SERVER_URL=https://api.buwiz.com BUWIZ_ACCOUNT_URL=https://account.buwiz.com
     else
         export BIR_AUTH_BYPASS=1
         unset BIR_DEVICE_DIR
@@ -1433,15 +1437,17 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     unset BIR_SFTP_LIVE BIR_SFTP_HOST BIR_SFTP_PORT BIR_SFTP_USERNAME BIR_SFTP_PASSWORD BIR_SFTP_ACCEPT_ANY_HOST_KEY \
         BIR_RELAY_URL BUWIZ_RELAY_SEND
     # An account server that is not on this machine neither: a debug build then talks to the local mock.
-    for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL; do
-        if [ -n "${!name:-}" ] && [[ ! "${!name}" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]]; then unset "$name"; fi
-    done
+    if [ "${E2E_ACCOUNTS:-bypass}" != test ]; then
+        for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL; do
+            if [ -n "${!name:-}" ] && [[ ! "${!name}" =~ ^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$) ]]; then unset "$name"; fi
+        done
+    fi
     # The guard read a relative path from here, and the app starts in nsh/: hand it the same file, as an absolute path.
     db={{quote(db)}}
     if [ -n "$db" ]; then
         case "$db" in /*) ;; *) db="$root/$db" ;; esac
         export BIR_DATABASE_PATH="$db"
-        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ] || [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
             export BUWIZ_CLOUD_ACCOUNT_FILE="$db.buwiz-cloud-account.json"
             export BUWIZ_PENDING_SIGN_IN_FILE="$db.buwiz-pending-sign-in.json"
         fi

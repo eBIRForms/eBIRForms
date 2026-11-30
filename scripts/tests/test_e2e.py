@@ -3197,3 +3197,61 @@ class RunEntryTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestAccountsTestMode(unittest.TestCase):
+    def test_launch_env_refuses_missing_code_bypass_and_live_send(self):
+        base = {"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}
+        with self.assertRaisesRegex(E2E.SuiteError, "VERIFICATION_CODE"):
+            E2E.launch_env(base, "token", "addr", accounts="test")
+        with self.assertRaisesRegex(E2E.SuiteError, "BIR_AUTH_BYPASS"):
+            E2E.launch_env({**base, "VERIFICATION_CODE": "123456", "BIR_AUTH_BYPASS": "1"}, "token", "addr",
+                           accounts="test")
+        with self.assertRaisesRegex(E2E.SuiteError, "BIR_SFTP_LIVE"):
+            E2E.launch_env({**base, "VERIFICATION_CODE": "123456", "BIR_SFTP_LIVE": "1"}, "token", "addr",
+                           accounts="test")
+
+    def test_launch_env_uses_production_account_urls_without_passing_the_code_to_the_app(self):
+        env = E2E.launch_env({"VERIFICATION_CODE": "123456", "BUWIZ_SERVER_URL": "http://127.0.0.1:3008"},
+                             "token", "addr", accounts="test", device_dir="/tmp/device", database_path="/tmp/device/db")
+        self.assertEqual(env["BIR_AUTH_BYPASS"], "0")
+        self.assertEqual(env["BUWIZ_SERVER_URL"], "https://api.buwiz.com")
+        self.assertEqual(env["BUWIZ_ACCOUNT_URL"], "https://account.buwiz.com")
+        self.assertNotIn("VERIFICATION_CODE", env)
+        self.assertNotIn("E2E_MOCK_ACCOUNT_URL", env)
+        self.assertEqual(env["BIR_SFTP_DRY_RUN"], "1")
+        self.assertNotIn("BIR_SFTP_LIVE", env)
+
+    def test_test_account_sign_in_uses_stdin_and_no_screenshot_or_command_line_secret(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append((args, input_text))
+                return 0, "{}", ""
+
+        result = E2E.sign_in_test_account(FakeAgent(), "135790", E2E.RunLog(echo=False))
+        self.assertEqual(result["status"], "pass")
+        self.assertEqual(calls[5][1], "135790")
+        self.assertEqual(sum(call[1] == "135790" for call in calls), 1)
+        flattened = "\n".join(" ".join(map(str, call[0])) for call in calls)
+        self.assertNotIn("135790", flattened)
+        self.assertNotIn("--screenshot", flattened)
+        self.assertIn("jane@buwiz.com", flattened)
+        self.assertIn("--stdin", flattened)
+
+    def test_evidence_scanner_covers_report_log_receipt_and_screenshot_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("report.md", "report.json", "run.log", "receipt.json", "shot.png"):
+                (root / name).write_bytes(("safe" + name).encode())
+            self.assertIsNone(E2E.evidence_file_with_secret(root, "135790"))
+            (root / "shot.png").write_bytes(b"png-bytes-135790")
+            self.assertEqual(E2E.evidence_file_with_secret(root, "135790"), root / "shot.png")
+
+    def test_test_mode_refuses_sign_in_recipes_and_another_email(self):
+        context = {"launched": True, "env": {}, "accounts": "test", "target": "macos", "form_factor": "desktop", "features": []}
+        self.assertEqual(E2E.plan_entry({"name": "sign-in", "sign_in": True, "file": "sign-in-mock.wants"}, {}, context)[2], "refused")
+        ok = {"op": "type", "target": "gate-email", "text": "jane@buwiz.com"}
+        other = {**ok, "text": "mallory@example.com"}
+        self.assertIsNone(E2E.test_account_step_problem(ok, "test"))
+        self.assertIn("jane@buwiz.com", E2E.test_account_step_problem(other, "test"))
