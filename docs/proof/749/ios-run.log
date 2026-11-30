@@ -1,13 +1,13 @@
-2026-11-30T15:59:52.872Z	launch	nsh-run-agent ios $HOME/BuwizNsh/agents/e2e-ios-20261130-075952.db	started	0ms
-2026-11-30T16:01:22.643Z	wait	window plane	ready	89768ms
-2026-11-30T16:01:22.662Z	wait	data plane	ready	17ms
-2026-11-30T16:01:22.698Z	app.info	database	test	35ms
-2026-11-30T16:01:23.010Z	recipe	setup-2551q	pass	299ms
-2026-11-30T16:01:31.384Z	resolve	$draft_card	return-1	22ms
-2026-11-30T16:01:37.315Z	recipe	relief-2551q	pass	14305ms
-2026-11-30T16:01:37.371Z	recipe	nav-filings-after-special-print	pass	55ms
-2026-11-30T16:01:37.478Z	resolve	$draft_card	return-1	28ms
-2026-11-30T16:01:51.309Z	recipe	relief-2551q-treaty	pass	13938ms
-2026-11-30T16:01:51.631Z	stop	app	stopped	321ms
-2026-11-30T16:01:52.037Z	close	ios	the app stopped on the device	405ms
-2026-11-30T16:01:52.038Z	clean	$HOME/BuwizNsh/agents/e2e-ios-20261130-075952.db	scratch database removed	0ms
+2026-11-30T18:11:40.507Z	launch	nsh-run-agent ios $HOME/BuwizNsh/agents/e2e-ios-20261130-101140.db	started	0ms
+2026-11-30T18:13:23.074Z	wait	window plane	ready	102564ms
+2026-11-30T18:13:23.103Z	wait	data plane	ready	27ms
+2026-11-30T18:13:23.139Z	app.info	database	test	35ms
+2026-11-30T18:13:23.429Z	recipe	setup-2551q	pass	279ms
+2026-11-30T18:13:32.188Z	resolve	$draft_card	return-1	30ms
+2026-11-30T18:13:37.945Z	recipe	relief-2551q	pass	14515ms
+2026-11-30T18:13:38.013Z	recipe	nav-filings-after-special-print	pass	68ms
+2026-11-30T18:13:38.118Z	resolve	$draft_card	return-1	21ms
+2026-11-30T18:13:51.863Z	recipe	relief-2551q-treaty	pass	13850ms
+2026-11-30T18:13:52.363Z	stop	app	stopped	497ms
+2026-11-30T18:13:52.907Z	close	ios	the app stopped on the device	543ms
+2026-11-30T18:13:52.908Z	clean	$HOME/BuwizNsh/agents/e2e-ios-20261130-101140.db	scratch database removed	0ms

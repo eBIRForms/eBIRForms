@@ -2,18 +2,18 @@
  "v": 1,
  "fingerprint": "fnv1a64:d8176824b8501267",
  "session_reused": true,
- "elapsed_ms": 13734,
+ "elapsed_ms": 13868,
  "screenshots": [
   {
-   "path": "/tmp/749-macos-c47-run1/04-relief-2551q-treaty/slice-2-shots/021-picked-treaty.png",
+   "path": "/tmp/749-macos-final-run/04-relief-2551q-treaty/slice-2-shots/021-picked-treaty.png",
    "ok": true
   },
   {
-   "path": "/tmp/749-macos-c47-run1/04-relief-2551q-treaty/slice-2-shots/033-still-treaty.png",
+   "path": "/tmp/749-macos-final-run/04-relief-2551q-treaty/slice-2-shots/033-still-treaty.png",
    "ok": true
   },
   {
-   "path": "/tmp/749-macos-c47-run1/04-relief-2551q-treaty/slice-2-shots/036-print-treaty-window.png",
+   "path": "/tmp/749-macos-final-run/04-relief-2551q-treaty/slice-2-shots/036-print-treaty-window.png",
    "ok": true
   }
  ],
@@ -22,124 +22,124 @@
   {
    "id": "filings",
    "ok": true,
-   "elapsed_ms": 166
+   "elapsed_ms": 201
   },
   {
    "id": "reopen-for-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 453
+   "elapsed_ms": 504
   },
   {
    "id": "reopened-for-treaty",
    "ok": true,
-   "elapsed_ms": 114
+   "elapsed_ms": 145
   },
   {
    "id": "change-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 416
+   "elapsed_ms": 407
   },
   {
    "id": "change-sections-shown",
    "ok": true,
-   "elapsed_ms": 128
+   "elapsed_ms": 169
   },
   {
    "id": "change-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 808
+   "elapsed_ms": 803
   },
   {
    "id": "change-part1-settle",
    "ok": true,
-   "elapsed_ms": 1
+   "elapsed_ms": 0
   },
   {
    "id": "change-scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 740
+   "elapsed_ms": 753
   },
   {
    "id": "special-before-treaty-proof",
    "ok": true,
-   "elapsed_ms": 168
+   "elapsed_ms": 195
   },
   {
    "id": "open-list-before-no",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 739
+   "elapsed_ms": 471
   },
   {
    "id": "treaty-before-no-in-list",
    "ok": true,
-   "elapsed_ms": 168
+   "elapsed_ms": 202
   },
   {
    "id": "pick-treaty-before-no",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 424
+   "elapsed_ms": 400
   },
   {
    "id": "picked-treaty-before-no",
    "ok": true,
-   "elapsed_ms": 158
+   "elapsed_ms": 201
   },
   {
    "id": "no-before-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 420
+   "elapsed_ms": 403
   },
   {
    "id": "no-closed-before-treaty",
    "ok": true,
-   "elapsed_ms": 157
+   "elapsed_ms": 181
   },
   {
    "id": "yes-before-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 413
+   "elapsed_ms": 428
   },
   {
    "id": "choice-shown-before-treaty",
    "ok": true,
-   "elapsed_ms": 136
+   "elapsed_ms": 188
   },
   {
    "id": "blank-before-treaty",
    "ok": true,
-   "elapsed_ms": 138
+   "elapsed_ms": 211
   },
   {
    "id": "open-list-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 503
+   "elapsed_ms": 518
   },
   {
    "id": "treaty-in-list-again",
    "ok": true,
-   "elapsed_ms": 158
+   "elapsed_ms": 193
   },
   {
    "id": "pick-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 396
+   "elapsed_ms": 392
   },
   {
    "id": "picked-treaty",
    "ok": true,
-   "elapsed_ms": 233,
+   "elapsed_ms": 288,
    "screenshot": {
-    "path": "/tmp/749-macos-c47-run1/04-relief-2551q-treaty/slice-2-shots/021-picked-treaty.png",
+    "path": "/tmp/749-macos-final-run/04-relief-2551q-treaty/slice-2-shots/021-picked-treaty.png",
     "ok": true
    }
   },
@@ -151,46 +151,46 @@
   {
    "id": "saved-treaty",
    "ok": true,
-   "elapsed_ms": 619
+   "elapsed_ms": 647
   },
   {
    "id": "to-filings-after-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 411
+   "elapsed_ms": 453
   },
   {
    "id": "filings-after-treaty",
    "ok": true,
-   "elapsed_ms": 56
+   "elapsed_ms": 47
   },
   {
    "id": "reopen-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 644
+   "elapsed_ms": 474
   },
   {
    "id": "reopened-treaty",
    "ok": true,
-   "elapsed_ms": 112
+   "elapsed_ms": 139
   },
   {
    "id": "again-sections",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 439
+   "elapsed_ms": 380
   },
   {
    "id": "again-sections-shown",
    "ok": true,
-   "elapsed_ms": 147
+   "elapsed_ms": 146
   },
   {
    "id": "again-part1",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 772
+   "elapsed_ms": 777
   },
   {
    "id": "again-part1-settle",
@@ -201,14 +201,14 @@
    "id": "again-scroll-choice",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 773
+   "elapsed_ms": 720
   },
   {
    "id": "still-treaty",
    "ok": true,
-   "elapsed_ms": 222,
+   "elapsed_ms": 262,
    "screenshot": {
-    "path": "/tmp/749-macos-c47-run1/04-relief-2551q-treaty/slice-2-shots/033-still-treaty.png",
+    "path": "/tmp/749-macos-final-run/04-relief-2551q-treaty/slice-2-shots/033-still-treaty.png",
     "ok": true
    }
   },
@@ -221,14 +221,14 @@
    "id": "print-treaty",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 2253
+   "elapsed_ms": 2250
   },
   {
    "id": "print-treaty-window",
    "ok": true,
-   "elapsed_ms": 232,
+   "elapsed_ms": 299,
    "screenshot": {
-    "path": "/tmp/749-macos-c47-run1/04-relief-2551q-treaty/slice-2-shots/036-print-treaty-window.png",
+    "path": "/tmp/749-macos-final-run/04-relief-2551q-treaty/slice-2-shots/036-print-treaty-window.png",
     "ok": true
    }
   },

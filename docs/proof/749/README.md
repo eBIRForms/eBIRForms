@@ -12,7 +12,7 @@ python3 scripts/e2e check relief-2551q-suite
 
 ## Result
 
-Both runs passed all four suite entries on the branch working tree with the repo-pinned NSH kit (`c47f05ef`, tool `nsh 0.6.1 (c47f05e)`, cargo 1.99.0):
+Both runs passed all four suite entries at the branch head with the repo-pinned NSH kit (`c47f05ef`, tool `nsh 0.6.1 (c47f05e)`, cargo 1.99.0):
 
 | target | setup-2551q | relief-2551q | nav-filings-after-special-print | relief-2551q-treaty |
 |---|---|---|---|---|
