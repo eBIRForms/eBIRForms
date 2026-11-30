@@ -361,11 +361,11 @@ pub fn remove_old_items(keychain: Option<&dyn Backend>, marker: &Path) -> OldIte
 pub fn protect_file(file: &Path) {
     #[cfg(target_os = "ios")]
     if let Err(error) = set_file_protection(file, false) {
-        let file_name = file.file_name().unwrap_or_default().to_string_lossy();
-        tracing::warn!(
-            "file protection not set on {}: {error}",
-            crate::logging::redact_secrets(&file_name)
-        );
+        // No file name: bir-submit has no redaction helper of its own (the
+        // `crate::logging` path never compiled on iOS), and the scanner treats
+        // a printed file name as sensitive. The protected files are app-fixed
+        // paths, so the error carries the diagnostic.
+        tracing::warn!("file protection not set: {error}");
     }
     #[cfg(not(target_os = "ios"))]
     let _ = file;
