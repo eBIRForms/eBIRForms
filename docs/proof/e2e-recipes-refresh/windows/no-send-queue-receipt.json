@@ -1,0 +1,216 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "queue-windows",
+  "fingerprint": "fnv1a64:f129d9621e9c1edd",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3615
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 73
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 399
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 423
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 81
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 401
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 621
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 261,
+      "screenshot": {
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\008-s8.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 595,
+      "screenshot": {
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\009-s9.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1991,
+      "screenshot": {
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\010-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 532
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 668
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 771
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 725,
+      "screenshot": {
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\014-s14.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 724,
+      "screenshot": {
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\015-s15.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "elapsed_ms": 1750
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1817
+    },
+    {
+      "id": "s18",
+      "ok": true,
+      "elapsed_ms": 80
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 421
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 345
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1915
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2829,
+      "screenshot": {
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\022-s22.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1791
+    },
+    {
+      "id": "s24",
+      "ok": true,
+      "elapsed_ms": 78
+    },
+    {
+      "id": "s25",
+      "ok": true,
+      "elapsed_ms": 232,
+      "screenshot": {
+        "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\025-s25.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s26",
+      "ok": true,
+      "elapsed_ms": 60
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\008-s8.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\009-s9.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\010-s10.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\014-s14.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\015-s15.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\022-s22.png",
+      "ok": true
+    },
+    {
+      "path": "<home>\\BuwizNsh\\evidence\\e2e\\windows-20261129-211115\\10-queue\\025-s25.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 23213
+}

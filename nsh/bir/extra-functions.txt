@@ -36,3 +36,6 @@ welcome_first_time
 
 # Removal questions: Cancel forgets exactly the preview's inline-clearance report.
 screen_form_forget_inline_clearances
+
+# A client session never adds a tax profile: the frame tells the data host who signed in.
+# Deliberately not wrapped: only shell/app.ts may write the bit, through its own helper.
