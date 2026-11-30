@@ -1,10 +1,8 @@
 // The print preview host's decisions, with its world handed in (windows, the Rust side, the store, the frame), so a plain test plays
 // every order of events. host.tsx wires the real ones and owns the effects; nothing here draws.
 //
-// One preview per form code on the Rust side (it keys by code), one window per RETURN here: the window's id carries the return it was
-// asked on (form, TIN, year, period). A request for another return of the same form never lands in a window that is closing for the
-// last one, and a window that was ended from this side never speaks for a newer one: its late close event finds another owner and
-// does nothing (it used to tell Rust the preview was closed, which deleted the new preview's files).
+// One preview per draft/random key on the Rust side, one window per RETURN here: the window's id is that privacy-safe key only.
+// A window that was ended from this side never speaks for a newer one: its late close event finds another owner and does nothing.
 import { UNAVAILABLE, type RouteLike, formIdentity, previewTitle, windowId } from "./titles";
 import type { PrintEvent } from "./native";
 
@@ -95,17 +93,6 @@ export function createPreviewHost(deps: HostDeps) {
     const owner = owners.get(key);
     if (!owner) return;
     gone(key);
-    deps.windows.get(owner.id)?.close();
-  }
-
-  /**
-   * A request for another return of a form that has a window: the old window closes, and the Rust side keeps the new preview (it
-   * already holds the new document; telling it the old window closed would delete it).
-   */
-  function supersede(key: string): void {
-    const owner = owners.get(key);
-    if (!owner) return;
-    owners.delete(key);
     deps.windows.get(owner.id)?.close();
   }
 
@@ -213,8 +200,12 @@ export function createPreviewHost(deps: HostDeps) {
       return;
     }
     const identity = formIdentity(deps.route());
-    const id = windowId(event.key, identity);
-    if (owners.get(event.key)?.id !== id) supersede(event.key);
+    // A quick move can beat the route effect: the preview of the return left behind ends here. Its key is
+    // distinct from the new one, so telling Rust to forget it cannot delete the new preview's files.
+    for (const [otherKey, other] of [...owners]) {
+      if (otherKey !== event.key && other.identity !== null && other.identity !== identity) end(otherKey);
+    }
+    const id = windowId(event.key);
     const title = previewTitle(event.title, deps.period());
     deps.previews.apply(event, title);
     const kept = owners.get(event.key);
