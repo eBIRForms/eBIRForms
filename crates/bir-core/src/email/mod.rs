@@ -23,8 +23,9 @@ pub use auth_oauth::{
 };
 pub use auth_password::AppPasswordAuth;
 pub use fetcher::{
-    ImapAuthenticator, fetch_and_process_emails, fetch_and_process_emails_for_address,
-    fetch_and_process_emails_for_address_until, test_connection,
+    ImapAuthenticator, MailProbeError, MailProbeFailureKind, fetch_and_process_emails,
+    fetch_and_process_emails_for_address, fetch_and_process_emails_for_address_until,
+    test_connection,
 };
 pub use google_error::{BROWSER_NOT_OPENED_MESSAGE, BrowserNotOpened};
 pub use inbox::{

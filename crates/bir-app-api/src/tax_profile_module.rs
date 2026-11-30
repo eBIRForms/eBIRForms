@@ -15,6 +15,7 @@ use bir_core::forms::agent::carry;
 use bir_core::forms::registry::canonical_form_code;
 use bir_core::profile::{
     EmailAuthMethod, IncomeTaxElection, TaxClassification, TaxpayerProfile, TaxpayerType,
+    inbox_emails_match,
 };
 use bir_core::tax_profile::{
     BranchFacts, BranchField, BranchUpdate, FieldSetting, FormTemplate, NewBranch, NewTaxpayer,
@@ -230,6 +231,8 @@ export interface InboxState {
     /** The stored IMAP login, "" when the mailbox falls back to the branch email. */
     imap_login: string;
     imap_host: string;
+    /** IMAP SSL/TLS-on-connect port. Older profiles have no stored port and report 993. */
+    imap_port: number;
     /** An app password is stored — the secret itself never crosses the bridge. */
     has_app_password: boolean;
     /** A usable Google refresh token exists on the profile or the inbox row. */
@@ -254,6 +257,8 @@ export interface InboxCredentialsInput {
     imap_email: string;
     /** Blank means the default imap.gmail.com. */
     imap_host?: string | null;
+    /** SSL/TLS-on-connect port, 993 by default. The app has no STARTTLS/plain-IMAP mode. */
+    imap_port?: number | null;
     /** Omitted keeps the stored password; a string replaces it (spaces stripped). */
     app_password?: string | null;
 }
@@ -267,7 +272,7 @@ export interface InboxCheckResult {
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;
-/** Stores App Password credentials on the profile (encrypted DB); tracking stays off until Verify succeeds. */
+/** Stores App Password credentials on the profile in this device's local database; tracking stays off until Verify succeeds. */
 export function set_inbox_app_password(tin: string, input: InboxCredentialsInput): InboxState;
 export function set_inbox_tracking(tin: string, enabled: boolean): InboxState;
 /** Clears the Google grant for this inbox across every profile sharing it. */
@@ -433,6 +438,29 @@ fn optional_string(value: &Value, key: &str) -> Result<Option<String>, HostError
         Some(Value::String(text)) => Ok(Some(text.clone())),
         Some(_) => Err(HostError::new(format!("`{key}` must be a string"))),
     }
+}
+
+fn optional_port(value: &Value, key: &str) -> Result<Option<u16>, HostError> {
+    let number = match value.get(key) {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::Number(number)) => number.as_u64(),
+        Some(Value::String(text)) => text.trim().parse::<u64>().ok(),
+        Some(_) => None,
+    };
+    let Some(number) = number else {
+        return Err(HostError::new(format!("`{key}` must be a TCP port number")));
+    };
+    if number == 143 {
+        return Err(HostError::new(
+            "use the provider's SSL/TLS port (usually 993); this app has no plain-IMAP or STARTTLS mode",
+        ));
+    }
+    if !(1..=65535).contains(&number) {
+        return Err(HostError::new(format!(
+            "`{key}` must be between 1 and 65535"
+        )));
+    }
+    Ok(Some(number as u16))
 }
 
 fn taxpayer_type(value: &Value, key: &str) -> Result<Option<TaxpayerType>, HostError> {
@@ -1239,6 +1267,7 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
                 .clone()
                 .unwrap_or_else(|| "imap.gmail.com".to_string()),
         )
+        .field("imap_port", profile.imap_port.unwrap_or(993))
         .field(
             "has_app_password",
             profile
@@ -1311,6 +1340,7 @@ fn set_inbox_app_password(arguments: &HostArguments) -> HostResult {
     let imap_host = optional_string(&input, "imap_host")?
         .map(|host| host.trim().to_string())
         .filter(|host| !host.is_empty());
+    let imap_port = optional_port(&input, "imap_port")?;
     // App passwords arrive as "abcd efgh ijkl mnop"; Google strips the spaces.
     let app_password = optional_string(&input, "app_password")?
         .map(|pw| pw.replace(' ', ""))
@@ -1326,15 +1356,55 @@ fn set_inbox_app_password(arguments: &HostArguments) -> HostResult {
         .transpose()?;
     with_database(|db| {
         let mut profile = load_inbox_profile(db, tin)?;
+        let stored_password = profile
+            .imap_app_password
+            .as_deref()
+            .is_some_and(|password| !password.trim().is_empty());
+        if app_password.is_none() {
+            if !stored_password {
+                return Err(HostError::new("Type the app password."));
+            }
+            let old_host = profile.imap_host.as_deref().unwrap_or("imap.gmail.com");
+            let new_host = imap_host.as_deref().unwrap_or("imap.gmail.com");
+            let old_port = profile.imap_port.unwrap_or(993);
+            let new_port = imap_port.unwrap_or(993);
+            if old_host != new_host || old_port != new_port {
+                return Err(HostError::new(
+                    "Type the app password again for the new server.",
+                ));
+            }
+        }
         profile.email_auth_method = EmailAuthMethod::AppPassword;
         profile.imap_email = Some(imap_email);
         profile.imap_host = imap_host;
+        profile.imap_port = imap_port;
         if let Some(password) = app_password {
             profile.imap_app_password = Some(password);
         }
         let inbox = profile.inbox_email().to_string();
         db.save_profile(profile)
             .map_err(|error| HostError::new(error.to_string()))?;
+        // Choosing app-password sign-in retires the inbox's Google grant, exactly like Disconnect.
+        db.disconnect_google_oauth_for_inbox(&inbox)
+            .map_err(|error| HostError::new(error.to_string()))?;
+        // One mailbox has one IMAP login. Keep every TIN sharing it on the credential Verify used,
+        // so the inbox-keyed poll cannot pick a sibling with a different server or password.
+        let source = load_inbox_profile(db, tin)?;
+        for mut sibling in db
+            .list_profiles()
+            .map_err(|error| HostError::new(error.to_string()))?
+        {
+            if sibling.tin.full() == tin || !inbox_emails_match(sibling.inbox_email(), &inbox) {
+                continue;
+            }
+            sibling.email_auth_method = EmailAuthMethod::AppPassword;
+            sibling.imap_email = source.imap_email.clone();
+            sibling.imap_host = source.imap_host.clone();
+            sibling.imap_port = source.imap_port;
+            sibling.imap_app_password = source.imap_app_password.clone();
+            db.save_profile(sibling)
+                .map_err(|error| HostError::new(error.to_string()))?;
+        }
         // A return still waiting for the BIR's email is watched again through the new way in.
         bir_core::background_cron::reschedule_email_polls_for_inbox(db, &inbox);
         inbox_state_value(db, tin)
@@ -1511,13 +1581,34 @@ fn apply_connection_result(
         Err(error) => {
             tracing::warn!(%error, "IMAP login failed");
             let mut profile = load_inbox_profile(&guard, tin)?;
+            let app_password_login = profile.email_auth_method == EmailAuthMethod::AppPassword;
             profile.email_tracking_enabled = false;
             guard
                 .save_profile(profile)
                 .map_err(|error| HostError::new(error.to_string()))?;
+            let probe_kind = error
+                .downcast_ref::<bir_core::email::MailProbeError>()
+                .map(|probe| probe.kind());
+            let failure = probe_kind
+                .map(|kind| kind.name().to_string())
+                .unwrap_or_else(|| {
+                    bir_core::email::MailProbeFailureKind::ServerNotReached
+                        .name()
+                        .to_string()
+                });
+            let remedy = if probe_kind == Some(bir_core::email::MailProbeFailureKind::LoginRefused)
+            {
+                if app_password_login {
+                    ". Type the app password."
+                } else {
+                    ". Reconnect the Google account."
+                }
+            } else {
+                ""
+            };
             Ok(HostObject::new()
                 .field("ok", false)
-                .field("message", format!("Connection failed: {error}"))
+                .field("message", format!("Connection failed: {failure}{remedy}"))
                 .field("state", inbox_state_value(&guard, tin)?)
                 .into())
         }
@@ -2792,6 +2883,7 @@ mod tests {
         assert_eq!(state["auth_method"], "AppPassword");
         assert_eq!(state["inbox_email"], "receipts@example.com");
         assert_eq!(state["imap_host"], "imap.gmail.com");
+        assert_eq!(state["imap_port"], 993);
         assert_eq!(state["has_app_password"], true);
         let raw = serde_json::to_string(&state).unwrap();
         assert!(
@@ -2833,6 +2925,125 @@ mod tests {
             vec![json!(HEAD), json!({"imap_email": "   "})],
         );
         assert!(refused.unwrap_err().contains("inbox email"));
+    }
+
+    #[test]
+    fn set_inbox_app_password_clears_google_and_copies_the_credentials_to_every_sibling() {
+        setup();
+        ok(
+            create_taxpayer,
+            vec![json!({
+                "tin_root": "000-123-453", "name": "Sibling Corp", "taxpayer_type": "Corporation",
+                "head_office": {"rdo_code": "040", "registered_address": "a", "zip_code": "1600",
+                                "phone": "1", "email": "receipts@example.com"}
+            })],
+        );
+        with_database(|db| {
+            db.persist_google_oauth_for_inbox(
+                "receipts@example.com",
+                "access-old",
+                "refresh-old",
+                None,
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let state = ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "imap_host": "imap.example.test", "imap_port": 993, "app_password": "fixture-password"}),
+            ],
+        );
+        assert_eq!(state["oauth_connected"], false);
+        with_database(|db| {
+            assert!(
+                db.inbox_oauth_tokens("receipts@example.com")
+                    .unwrap()
+                    .is_none()
+            );
+            for tin in [HEAD, "00012345300000"] {
+                let profile = db.get_profile(tin).unwrap().unwrap();
+                assert_eq!(
+                    profile.email_auth_method,
+                    bir_core::profile::EmailAuthMethod::AppPassword
+                );
+                assert_eq!(profile.imap_host.as_deref(), Some("imap.example.test"));
+                assert_eq!(profile.imap_port, Some(993));
+                assert_eq!(
+                    profile.imap_app_password.as_deref(),
+                    Some("fixture-password")
+                );
+                assert!(!profile.has_usable_oauth_refresh());
+            }
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn set_inbox_app_password_requires_a_password_when_none_is_stored() {
+        setup();
+        let error = call(
+            set_inbox_app_password,
+            vec![json!(HEAD), json!({"imap_email": "receipts@example.com"})],
+        )
+        .unwrap_err();
+        assert!(error.contains("Type the app password"), "{error}");
+    }
+
+    #[test]
+    fn set_inbox_app_password_requires_the_password_again_when_the_server_or_port_changes() {
+        setup();
+        ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "imap_host": "imap.one.test", "imap_port": 993, "app_password": "fixture-password"}),
+            ],
+        );
+        for input in [
+            json!({"imap_email": "receipts@example.com", "imap_host": "imap.two.test", "imap_port": 993}),
+            json!({"imap_email": "receipts@example.com", "imap_host": "imap.one.test", "imap_port": 995}),
+        ] {
+            let error = call(set_inbox_app_password, vec![json!(HEAD), input]).unwrap_err();
+            assert!(error.contains("Type the app password again"), "{error}");
+        }
+    }
+
+    #[test]
+    fn set_inbox_app_password_persists_the_ssl_port_and_refuses_143() {
+        setup();
+        let refused = call(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "imap_host": "imap.example.test", "imap_port": 143}),
+            ],
+        )
+        .unwrap_err();
+        assert!(
+            refused.contains("use the provider's SSL/TLS port"),
+            "{refused}"
+        );
+
+        let state = ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "imap_host": "imap.example.test", "imap_port": 993, "app_password": "fixture-password"}),
+            ],
+        );
+        assert_eq!(state["imap_host"], "imap.example.test");
+        assert_eq!(state["imap_port"], 993);
+        with_database(|db| {
+            let profile = db.get_profile(HEAD).unwrap().unwrap();
+            assert_eq!(profile.imap_host.as_deref(), Some("imap.example.test"));
+            assert_eq!(profile.imap_port, Some(993));
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]
@@ -2939,13 +3150,53 @@ mod tests {
                 .unwrap(),
         );
         assert_eq!(failure["ok"], false);
+        assert_eq!(
+            failure["message"].as_str().unwrap(),
+            "Connection failed: server not reached"
+        );
         assert!(
-            failure["message"]
+            !failure["message"]
                 .as_str()
                 .unwrap()
                 .contains("IMAP login refused")
         );
         assert_eq!(failure["state"]["tracking_enabled"], false);
+    }
+
+    #[test]
+    fn a_tagged_probe_failure_is_the_one_person_facing_name() {
+        setup();
+        let db = database_handle().unwrap();
+        for (kind, name) in [
+            (
+                bir_core::email::MailProbeFailureKind::ServerNotReached,
+                "server not reached",
+            ),
+            (
+                bir_core::email::MailProbeFailureKind::SecureConnectionFailed,
+                "secure connection failed",
+            ),
+            (
+                bir_core::email::MailProbeFailureKind::LoginRefused,
+                "login refused",
+            ),
+            (
+                bir_core::email::MailProbeFailureKind::NotMailServer,
+                "not a mail server",
+            ),
+        ] {
+            let error = anyhow::Error::new(bir_core::email::MailProbeError::new(
+                kind,
+                "local mock detail",
+            ));
+            let failure = to_json(&apply_connection_result(&db, HEAD, Err(error)).unwrap());
+            let expected = if kind == bir_core::email::MailProbeFailureKind::LoginRefused {
+                format!("Connection failed: {name}. Type the app password.")
+            } else {
+                format!("Connection failed: {name}")
+            };
+            assert_eq!(failure["message"].as_str().unwrap(), expected);
+        }
     }
 
     #[test]
