@@ -281,24 +281,55 @@ pub(super) fn fill(
         *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
         return Ok(());
     }
+    // 2551Q Schedule 1 amounts of the repeated rows past the XML's six
+    // slots: rows 1..=6 have amount bindings and write through
+    // `agent::fill_as_user` below. A repeated row starts blank — never with
+    // PT010 assumed — so an amount typed before the ATC is chosen stays a
+    // plain amount on an ATC-less row.
     if kind == AgentFormKind::Form2551Q
         && let Some(row) = key
             .strip_prefix("txtATCAmt")
             .and_then(|n| n.parse::<usize>().ok())
-            .filter(|n| (1..=22).contains(n))
+            .filter(|n| (7..=22).contains(n))
             .map(|n| n - 1)
     {
         let mut typed: form_2551q::Form2551QDraft =
             serde_json::from_value(draft.clone()).map_err(|e| e.to_string())?;
+        if typed.item_13_election == form_2551q::Item13Election::EightPercent {
+            return Err("Schedule 1 is disabled while Item 13 is the 8% option.".to_string());
+        }
         while typed.schedule_1.len() <= row {
-            typed.schedule_1.push(form_2551q::Schedule1Row::default_pt010());
+            typed.schedule_1.push(form_2551q::Schedule1Row {
+                atc: String::new(),
+                atc_description: String::new(),
+                taxable_amount: 0.0,
+                tax_rate: 0.0,
+                tax_due: 0.0,
+            });
         }
         let amount = match value {
-            Value::Number(n) => n.as_f64().unwrap_or(0.0),
-            Value::String(s) => s.trim().replace(',', "").parse::<f64>().unwrap_or(0.0),
-            _ => 0.0,
+            Value::Number(n) => n
+                .as_f64()
+                .filter(|amount| amount.is_finite())
+                .ok_or_else(|| format!("`{n}` is not an amount."))?,
+            Value::String(s) => {
+                let text = s.trim();
+                if text.is_empty() {
+                    0.0
+                } else {
+                    text.replace(',', "")
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|amount| amount.is_finite())
+                        .ok_or_else(|| format!("`{text}` is not an amount."))?
+                }
+            }
+            _ => return Err("Taxable amount must be a number.".to_string()),
         };
-        typed.schedule_1[row].taxable_amount = amount;
+        if amount < 0.0 {
+            return Err("Taxable amount must be non-negative.".to_string());
+        }
+        typed.schedule_1[row].taxable_amount = (amount * 100.0).round() / 100.0;
         typed.schedule_1[row].recompute();
         typed.recompute(None);
         *draft = serde_json::to_value(typed).map_err(|e| e.to_string())?;
