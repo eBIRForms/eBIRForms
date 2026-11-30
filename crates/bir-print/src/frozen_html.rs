@@ -1213,9 +1213,7 @@ fn wrap_and_truncate_two_lines_mode(
             break;
         }
     }
-    let split_at = match last_fit_space
-        .filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty())
-    {
+    let split_at = match last_fit_space.filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty()) {
         Some(pos) => pos,
         None if whole_words => return None,
         None => last_fit_char,
@@ -14221,7 +14219,10 @@ no bundle
         assert_eq!(&text[..consumed], "ALPHA");
         let lines = super::wrap_lines_at(&sheet, letter, &[room, 500.0], text, 7.5)
             .expect("the wide second line holds the rest");
-        assert_eq!(lines, vec!["ALPHA".to_string(), "\u{a0}BETA TAIL".to_string()]);
+        assert_eq!(
+            lines,
+            vec!["ALPHA".to_string(), "\u{a0}BETA TAIL".to_string()]
+        );
     }
 
     /// A run of no-break spaces is not split either: when only part of the
