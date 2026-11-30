@@ -163,3 +163,10 @@ test("a narrow macOS window has no ☰: the menu stays in the menu bar at the to
   await app.waitFor("id:nb-avatar");
   expect(app.shows("id:nb-menu")).toBe(false);
 });
+
+test("phone: the header's New return button opens the Start a return dialog (#783)", async () => {
+  const app = await open("./FrameDemo.tsx", { width: 390, height: 844, platform: "ios", ...asking() });
+  await app.waitFor("id:nb-new");
+  await app.press("id:nb-new");
+  await app.waitFor("id:new-return-2551Q", { timeout: 5000 });
+});
