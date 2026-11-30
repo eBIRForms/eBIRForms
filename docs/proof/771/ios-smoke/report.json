@@ -1,0 +1,114 @@
+{
+ "suite": "smoke",
+ "target": "ios",
+ "started": "20261129-193008",
+ "out": "/tmp/proof771-run/ios-smoke-99d570c",
+ "cli_version": "0.5.0",
+ "app_commit": "99d570c2",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1593,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": null
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 24553,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": null
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 8374,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants",
+   "video": null
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 3716,
+   "note": null,
+   "file": "agent-recipes/e2e/navigate-phone.wants",
+   "video": null
+  },
+  {
+   "name": "open-2551q",
+   "status": "fail",
+   "ms": 8352,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants",
+   "video": null,
+   "step": "s2",
+   "error": "wait_until timed out: node `new-return-2551Q` not found",
+   "error_code": "timeout",
+   "line": "wait_until new-return-2551Q --timeout-ms 5000",
+   "screenshot": "/tmp/proof771-run/ios-smoke-99d570c/05-open-2551q/failure.png",
+   "tree": "/tmp/proof771-run/ios-smoke-99d570c/05-open-2551q/failure-tree.json"
+  },
+  {
+   "name": "money-boxes",
+   "status": "not run",
+   "ms": 0,
+   "note": "open-2551q failed and the suite needs it"
+  },
+  {
+   "name": "sheet-press",
+   "status": "not run",
+   "ms": 0,
+   "note": "open-2551q failed and the suite needs it"
+  },
+  {
+   "name": "delete-row",
+   "status": "not run",
+   "ms": 0,
+   "note": "open-2551q failed and the suite needs it"
+  },
+  {
+   "name": "queue",
+   "status": "not run",
+   "ms": 0,
+   "note": "open-2551q failed and the suite needs it"
+  },
+  {
+   "name": "birth-date",
+   "status": "not run",
+   "ms": 0,
+   "note": "open-2551q failed and the suite needs it"
+  },
+  {
+   "name": "sign-out",
+   "status": "not run",
+   "ms": 0,
+   "note": "open-2551q failed and the suite needs it"
+  }
+ ]
+}
