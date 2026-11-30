@@ -55,11 +55,15 @@ test("(3) appends 5 at the end of a filled box (app.type does not click), leaves
   await app.waitUntil(() => app.value(BOX) === "1,234.56", { timeout: 5000 });
   await app.type(BOX, "5");
   await app.keyboard.press("tab");
-  await app.waitUntil(() => probe(app) === "1,234.57", { timeout: 5000 });
-  const committedAt = probeSamples(app);
-  await app.waitUntil(() => probeSamples(app) >= committedAt + 2 && probe(app) === "1,234.57", { timeout: 5000 });
+  await app.waitUntil(() => probe(app) === "1,234.57" && !app.texts().includes("✓ Saved"), { timeout: 5000 });
+  await app.waitFor("text:✓ Saved", { timeout: 5000 });
+  const savedAt = probeSamples(app);
+  await app.waitUntil(() => probeSamples(app) >= savedAt + 1, { timeout: 5000 });
+  const firstAfterSave = probe(app);
+  await app.waitUntil(() => probeSamples(app) >= savedAt + 2, { timeout: 5000 });
+  const secondAfterSave = probe(app);
   // TODAY's result, pinned as the official program's until board step 27 decides (A or B). This test documents, not judges.
-  expect(probe(app)).toBe("1,234.57");
+  expect([firstAfterSave, secondAfterSave]).toEqual(["1,234.57", "1,234.57"]);
 }, 30_000);
 
 test("(4) Check and Queue pressed while the box still has the keys see the typed value", async () => {
