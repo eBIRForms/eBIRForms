@@ -4720,7 +4720,12 @@ mod tests {
         let saved = db.save_job(job).expect("save");
         let db = Arc::new(Mutex::new(db));
 
-        super::process_generic_jobs_until(db.clone(), &super::CronStop::new()).await;
+        super::process_generic_jobs_until(
+            db.clone(),
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+        )
+        .await;
 
         let mut finished = None;
         for _ in 0..40 {
