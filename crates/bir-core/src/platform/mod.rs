@@ -855,6 +855,8 @@ mod tests {
             std::fs::set_permissions(&held, std::fs::Permissions::from_mode(0o700)).unwrap();
             assert!(job_exists, "a failed cleanup leaves the job folder");
             assert!(marker_exists, "a failed cleanup keeps ownership proof");
+            sweep_print_previews_in(scratch.path().join("test-tmp"));
+            assert!(!job.exists(), "the next sweep retries and removes the job");
             crate::db::set_database_path_override(None);
         });
     }
