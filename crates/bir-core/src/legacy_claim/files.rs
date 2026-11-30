@@ -235,22 +235,24 @@ pub(super) fn raw_safety_copy(layout: &Layout, legacy: &Path) -> Result<SafetyCo
 
     let short = &raw_sha256[..16];
     for existing in pre_rooms_zips(layout) {
-        let name = existing
+        // A zip file name, not a taxpayer name: the log line masks the TIN a
+        // copied name may carry, and the scanner reads file_name as operational.
+        let file_name = existing
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or_default();
-        if name.ends_with(&format!("-{short}.zip"))
+        if file_name.ends_with(&format!("-{short}.zip"))
             && zip_entry_sha256(&existing).ok().as_deref() == Some(&*raw_sha256)
         {
             let zip_sha256 = sha256_file(&existing).map_err(io("zip hash"))?;
             tracing::info!(
-                zip = %crate::logging::redact_secrets(name),
+                zip = %crate::logging::redact_secrets(file_name),
                 "legacy claim: the safety copy of this file is already saved; reused"
             );
             return Ok(SafetyCopy {
                 user_version,
                 raw_sha256,
-                zip_name: name.to_owned(),
+                zip_name: file_name.to_owned(),
                 zip_sha256,
             });
         }

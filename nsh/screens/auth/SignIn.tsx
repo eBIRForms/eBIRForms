@@ -95,7 +95,7 @@ export function SignIn() {
             <PinCells testID="auth-admin-totp" label="Admin authenticator code" length={6} value={auth.adminTotp()} onChange={auth.setAdminTotp} onComplete={(v) => { auth.setAdminTotp(v); auth.submitOverride(); }} error={failed()} focusRef={(f) => (focusOf.adminTotp = f)} onFocus={into("adminTotp")} onBlur={outOf("adminTotp")} />
           </Labelled>
         </If>
-        <ErrorLine message={auth.error()} />
+        <ErrorLine message={auth.error() ?? app.clientSessionRefusal()} />
         <Actions
           left={
             <View class="gap-1">

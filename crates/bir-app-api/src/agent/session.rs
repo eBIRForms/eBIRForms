@@ -359,6 +359,8 @@ impl Session {
             }
             saved_name
         } else {
+            crate::client_session::ensure_profile_creation_allowed()
+                .map_err(|error| error.message().to_string())?;
             let name =
                 name.ok_or("profile.save requires args.name when the taxpayer does not exist")?;
             let created = db
@@ -2670,6 +2672,29 @@ mod tests {
                 );
                 assert!(!info.to_string().contains("invented-live-sentinel"));
             },
+        );
+    }
+
+    #[test]
+    fn profile_save_refuses_to_create_in_a_client_session() {
+        let mut session = session();
+        crate::client_session::set_client_session(true);
+        let error = call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040"}),
+        )
+        .unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
+        assert!(
+            session
+                .lock_db()
+                .unwrap()
+                .get_taxpayer(ROOT)
+                .unwrap()
+                .is_none(),
+            "a refused create added the taxpayer"
         );
     }
 
