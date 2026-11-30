@@ -6,11 +6,11 @@ import type { FormTarget } from "../form/FormPage";
 export const UNAVAILABLE = "Print preview is not available on this device.";
 
 /**
- * The window id of a preview: the form code and the return it was asked on (`formIdentity`: form, TIN, year, period). Another return of
- * the same form is another window, so it never lands in one that is closing for the last. A preview asked off a form page has the code only.
+ * The window id of a preview: the preview key only. Rust already makes that key a draft id or random id,
+ * so adding the return here would copy its TIN into the window id for no benefit.
  */
-export function windowId(key: string, identity?: string | null): string {
-  return identity ? `print:${key}:${identity.replace(/[^A-Za-z0-9]+/g, "-")}` : `print:${key}`;
+export function windowId(key: string, _identity?: string | null): string {
+  return `print:${key.replace(/[^A-Za-z0-9]+/g, "-")}`;
 }
 
 /**
