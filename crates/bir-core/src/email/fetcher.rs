@@ -16,6 +16,66 @@ use super::inbox::{plan_email_poll_for_address, resolve_inbox_fetch_profile};
 /// instead of holding the poll (and the database handle it was given) for ever.
 const IMAP_IO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// The one failure family a mailbox probe names. The details stay in logs; the person's answer
+/// is one of these four phrases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MailProbeFailureKind {
+    ServerNotReached,
+    SecureConnectionFailed,
+    LoginRefused,
+    NotMailServer,
+}
+
+impl MailProbeFailureKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::ServerNotReached => "server not reached",
+            Self::SecureConnectionFailed => "secure connection failed",
+            Self::LoginRefused => "login refused",
+            Self::NotMailServer => "not a mail server",
+        }
+    }
+}
+
+/// A probe failure tagged at the step that produced it.
+#[derive(Debug)]
+pub struct MailProbeError {
+    kind: MailProbeFailureKind,
+    detail: String,
+}
+
+impl MailProbeError {
+    pub fn new(kind: MailProbeFailureKind, detail: impl Into<String>) -> Self {
+        Self {
+            kind,
+            detail: detail.into(),
+        }
+    }
+
+    pub fn kind(&self) -> MailProbeFailureKind {
+        self.kind
+    }
+}
+
+impl std::fmt::Display for MailProbeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.kind.name(), self.detail)
+    }
+}
+
+impl std::error::Error for MailProbeError {}
+
+fn probe_error(kind: MailProbeFailureKind, detail: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(MailProbeError::new(kind, detail))
+}
+
+fn imap_port(profile: &TaxpayerProfile) -> u16 {
+    match profile.email_auth_method {
+        EmailAuthMethod::AppPassword => profile.imap_port.unwrap_or(993),
+        EmailAuthMethod::GoogleOAuth => 993,
+    }
+}
+
 /// The TCP connection to an IMAP server, with [`IMAP_IO_TIMEOUT`] on connect, reads and writes, before TLS.
 fn imap_tcp_stream(host: &str, port: u16) -> Result<std::net::TcpStream, anyhow::Error> {
     use std::net::ToSocketAddrs;
@@ -39,14 +99,28 @@ fn imap_tcp_stream(host: &str, port: u16) -> Result<std::net::TcpStream, anyhow:
 /// What `imap::connect` does (TCP, TLS, the greeting), on a stream with timeouts.
 fn imap_connect(
     host: &str,
+    port: u16,
     tls: &native_tls::TlsConnector,
 ) -> Result<imap::Client<native_tls::TlsStream<std::net::TcpStream>>, anyhow::Error> {
-    let stream = imap_tcp_stream(host, 993)?;
-    let tls_stream = tls
-        .connect(host, stream)
-        .map_err(|error| anyhow::anyhow!("TLS to {host}: {error}"))?;
+    let stream = imap_tcp_stream(host, port).map_err(|error| {
+        probe_error(
+            MailProbeFailureKind::ServerNotReached,
+            format!("{host}:{port} did not answer ({error})"),
+        )
+    })?;
+    let tls_stream = tls.connect(host, stream).map_err(|error| {
+        probe_error(
+            MailProbeFailureKind::SecureConnectionFailed,
+            format!("TLS to {host}:{port} did not complete ({error})"),
+        )
+    })?;
     let mut client = imap::Client::new(tls_stream);
-    client.read_greeting()?;
+    client.read_greeting().map_err(|error| {
+        probe_error(
+            MailProbeFailureKind::NotMailServer,
+            format!("{host}:{port} did not answer as IMAP ({error})"),
+        )
+    })?;
     Ok(client)
 }
 
@@ -154,30 +228,49 @@ fn fetch_with_resolved_profile(
     stop: &dyn Fn() -> bool,
     since: chrono::NaiveDate,
 ) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
+    super::masked_external_result(fetch_with_resolved_profile_inner(profile, db, stop, since))
+}
+
+fn fetch_with_resolved_profile_inner(
+    profile: &TaxpayerProfile,
+    db: std::sync::Arc<std::sync::Mutex<Database>>,
+    stop: &dyn Fn() -> bool,
+    since: chrono::NaiveDate,
+) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
     let email = profile.inbox_email();
 
     // Build the right authenticator
-    let (authenticator, host): (Box<dyn ImapAuthenticator>, String) = match profile
-        .email_auth_method
-    {
-        EmailAuthMethod::AppPassword => {
-            let host = profile
-                .imap_host
-                .as_deref()
-                .unwrap_or("imap.gmail.com")
-                .to_string();
-            let auth =
-                AppPasswordAuth::new(email, profile.imap_app_password.as_deref().unwrap_or(""))?;
-            (Box::new(auth), host)
-        }
-        EmailAuthMethod::GoogleOAuth => {
-            let access = profile.oauth_access_token.as_deref().unwrap_or("");
-            let refresh = profile.oauth_refresh_token.as_deref().unwrap_or("");
-            let auth = GoogleOAuthAuth::new(email, access, refresh)?;
-            let host = "imap.gmail.com".to_string();
-            (Box::new(auth), host)
-        }
-    };
+    let (authenticator, host): (Box<dyn ImapAuthenticator>, String) =
+        match profile.email_auth_method {
+            EmailAuthMethod::AppPassword => {
+                let host = profile
+                    .imap_host
+                    .as_deref()
+                    .unwrap_or("imap.gmail.com")
+                    .to_string();
+                let auth =
+                    AppPasswordAuth::new(email, profile.imap_app_password.as_deref().unwrap_or(""))
+                        .map_err(|error| {
+                            probe_error(
+                                MailProbeFailureKind::LoginRefused,
+                                format!("type an app password ({error})"),
+                            )
+                        })?;
+                (Box::new(auth), host)
+            }
+            EmailAuthMethod::GoogleOAuth => {
+                let access = profile.oauth_access_token.as_deref().unwrap_or("");
+                let refresh = profile.oauth_refresh_token.as_deref().unwrap_or("");
+                let auth = GoogleOAuthAuth::new(email, access, refresh).map_err(|error| {
+                    probe_error(
+                        MailProbeFailureKind::LoginRefused,
+                        format!("reconnect the Google account ({error})"),
+                    )
+                })?;
+                let host = "imap.gmail.com".to_string();
+                (Box::new(auth), host)
+            }
+        };
 
     fetch_with_auth(authenticator.as_ref(), &host, db, profile, stop, since)
 }
@@ -185,39 +278,84 @@ fn fetch_with_resolved_profile(
 /// Test that a connection can be established and authenticated.
 /// Returns `Ok(())` on success or an error describing the failure.
 pub fn test_connection(profile: &TaxpayerProfile) -> Result<Option<String>, anyhow::Error> {
-    let email = profile.inbox_email();
+    test_connection_inner(profile).map_err(masked_probe_error)
+}
 
-    let (authenticator, host): (Box<dyn ImapAuthenticator>, String) = match profile
-        .email_auth_method
-    {
-        EmailAuthMethod::AppPassword => {
-            let host = profile
-                .imap_host
-                .as_deref()
-                .unwrap_or("imap.gmail.com")
-                .to_string();
-            let auth =
-                AppPasswordAuth::new(email, profile.imap_app_password.as_deref().unwrap_or(""))?;
-            (Box::new(auth), host)
-        }
-        EmailAuthMethod::GoogleOAuth => {
-            let access = profile.oauth_access_token.as_deref().unwrap_or("");
-            let refresh = profile.oauth_refresh_token.as_deref().unwrap_or("");
-            let auth = GoogleOAuthAuth::new(email, access, refresh)?;
-            let host = "imap.gmail.com".to_string();
-            (Box::new(auth), host)
-        }
-    };
+fn masked_probe_error(error: anyhow::Error) -> anyhow::Error {
+    if let Some(probe) = error.downcast_ref::<MailProbeError>() {
+        return probe_error(
+            probe.kind(),
+            crate::logging::redact_external_text_for_note(&probe.detail),
+        );
+    }
+    super::masked_external_error(error)
+}
 
+fn test_connection_inner(profile: &TaxpayerProfile) -> Result<Option<String>, anyhow::Error> {
     let tls = native_tls::TlsConnector::builder().build()?;
-    let client = imap_connect(&host, &tls)?;
-    let (mut session, new_access_token) = authenticator.authenticate(client)?;
-    session.select("INBOX")?;
-    session.logout()?;
+    test_connection_with_connector(profile, &tls)
+}
+
+fn test_connection_with_connector(
+    profile: &TaxpayerProfile,
+    tls: &native_tls::TlsConnector,
+) -> Result<Option<String>, anyhow::Error> {
+    let email = profile.inbox_email();
+    let (authenticator, host): (Box<dyn ImapAuthenticator>, String) =
+        match profile.email_auth_method {
+            EmailAuthMethod::AppPassword => {
+                let host = profile
+                    .imap_host
+                    .as_deref()
+                    .unwrap_or("imap.gmail.com")
+                    .to_string();
+                let auth =
+                    AppPasswordAuth::new(email, profile.imap_app_password.as_deref().unwrap_or(""))
+                        .map_err(|error| {
+                            probe_error(
+                                MailProbeFailureKind::LoginRefused,
+                                format!("type an app password ({error})"),
+                            )
+                        })?;
+                (Box::new(auth), host)
+            }
+            EmailAuthMethod::GoogleOAuth => {
+                let access = profile.oauth_access_token.as_deref().unwrap_or("");
+                let refresh = profile.oauth_refresh_token.as_deref().unwrap_or("");
+                let auth = GoogleOAuthAuth::new(email, access, refresh).map_err(|error| {
+                    probe_error(
+                        MailProbeFailureKind::LoginRefused,
+                        format!("reconnect the Google account ({error})"),
+                    )
+                })?;
+                (Box::new(auth), "imap.gmail.com".to_string())
+            }
+        };
+    let client = imap_connect(&host, imap_port(profile), tls)?;
+    let (mut session, new_access_token) = authenticator.authenticate(client).map_err(|error| {
+        probe_error(
+            MailProbeFailureKind::LoginRefused,
+            format!("the mailbox refused the user name or app password ({error})"),
+        )
+    })?;
+    session.examine("INBOX").map_err(|error| {
+        probe_error(
+            MailProbeFailureKind::NotMailServer,
+            format!("the server did not open an IMAP inbox ({error})"),
+        )
+    })?;
+    session.logout().map_err(|error| {
+        probe_error(
+            MailProbeFailureKind::NotMailServer,
+            format!("the server did not finish the read-only check ({error})"),
+        )
+    })?;
     Ok(new_access_token)
 }
 
 // ── Private ──────────────────────────────────────────────────────────────────
+
+const UNSEEN_SAFE_FETCH_ITEM: &str = "BODY.PEEK[]";
 
 fn fetch_with_auth(
     auth: &dyn ImapAuthenticator,
@@ -228,7 +366,7 @@ fn fetch_with_auth(
     since: chrono::NaiveDate,
 ) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
     let tls = native_tls::TlsConnector::builder().build()?;
-    let client = imap_connect(host, &tls)?;
+    let client = imap_connect(host, imap_port(profile), &tls)?;
     let (mut session, new_access_token) = auth.authenticate(client)?;
 
     // Save the new access token if it was refreshed. Fan-out so siblings and
@@ -239,7 +377,7 @@ fn fetch_with_auth(
         let _ = db_guard.update_inbox_oauth_access_token(profile.inbox_email(), &token);
     }
 
-    session.select("INBOX")?;
+    session.examine("INBOX")?;
 
     // Search ALL BIR confirmation emails from the last 30 days.
     //
@@ -262,7 +400,7 @@ fn fetch_with_auth(
             tracing::info!("Email polling stopped early: the queue worker is ending");
             break;
         }
-        let messages = session.fetch(seq.to_string(), "RFC822")?;
+        let messages = session.fetch(seq.to_string(), UNSEEN_SAFE_FETCH_ITEM)?;
         for msg in messages.iter() {
             if let Some(body) = msg.body()
                 && let Some(parsed_mail) = mail_parser::MessageParser::default().parse(body)
@@ -396,8 +534,8 @@ fn fetch_with_auth(
                             tracing::error!(
                                 body_len,
                                 body_sha256 = %body_sha256,
-                                "Failed to parse BIR receipt email. Error: {:?}",
-                                e
+                                "Failed to parse BIR receipt email. Error: {}",
+                                receipt_parse_error_for_log(&format!("{e:?}"))
                             );
                         }
                     }
@@ -408,6 +546,14 @@ fn fetch_with_auth(
 
     session.logout()?;
     Ok(processed)
+}
+
+fn receipt_parse_error_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
+}
+
+fn poll_failure_error_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
 }
 
 /// Fetch emails for a specific email address, across all profiles.
@@ -493,16 +639,14 @@ fn poll_inbox(
                 (true, remaining_pending, None)
             }
             Err(e) => {
-                // The redaction is composed at the print site itself: the
-                // bound err_msg copy is for the failure record, and a binding
-                // through redact_secrets never reads as name-safe to the log
-                // scanner (it masks TINs and secrets, not names).
+                // The failure record uses the narrow person-facing copy; the
+                // log line applies the full external mask to it.
+                let err_msg = super::masked_external_error_text(&e);
                 tracing::warn!(
                     "Email polling failed for {}: {}",
                     crate::logging::mask_emails(email_address),
-                    crate::logging::redact_secrets(&format!("{}", e))
+                    poll_failure_error_for_log(&err_msg)
                 );
-                let err_msg = crate::logging::redact_secrets(&format!("{}", e));
 
                 // A missing refresh is "not connected", not a failed refresh.
                 // Reconnect nags belong to a grant Google actually rejected.
@@ -825,5 +969,394 @@ mod tests {
         assert_eq!(stream.read_timeout().unwrap(), Some(IMAP_IO_TIMEOUT));
         assert_eq!(stream.write_timeout().unwrap(), Some(IMAP_IO_TIMEOUT));
         assert_eq!(IMAP_IO_TIMEOUT, std::time::Duration::from_secs(30));
+    }
+    #[test]
+    fn receipt_bodies_are_fetched_with_body_peek() {
+        assert_eq!(UNSEEN_SAFE_FETCH_ITEM, "BODY.PEEK[]");
+    }
+
+    /// A probe error carries one of the four failure families the picker may say. These are the mock half
+    /// of the failure matrix; the local servers below exercise the real connection steps they tag.
+    #[test]
+    fn probe_failures_have_the_four_person_facing_names() {
+        for (kind, name) in [
+            (MailProbeFailureKind::ServerNotReached, "server not reached"),
+            (
+                MailProbeFailureKind::SecureConnectionFailed,
+                "secure connection failed",
+            ),
+            (MailProbeFailureKind::LoginRefused, "login refused"),
+            (MailProbeFailureKind::NotMailServer, "not a mail server"),
+        ] {
+            let error = probe_error(kind, "mock detail without credentials");
+            assert_eq!(error.downcast_ref::<MailProbeError>().unwrap().kind(), kind);
+            assert_eq!(
+                error
+                    .downcast_ref::<MailProbeError>()
+                    .unwrap()
+                    .kind()
+                    .name(),
+                name
+            );
+        }
+    }
+
+    fn probe_kind(error: &anyhow::Error) -> MailProbeFailureKind {
+        error.downcast_ref::<MailProbeError>().unwrap().kind()
+    }
+
+    #[test]
+    fn probe_errors_stay_tagged_while_external_detail_is_masked() {
+        let error = probe_error(
+            MailProbeFailureKind::LoginRefused,
+            "server said password=hunter2; TIN 1234567890000",
+        );
+        let error = masked_probe_error(error);
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::LoginRefused);
+        assert!(!error.to_string().contains("hunter2"), "{error}");
+        assert!(!error.to_string().contains("1234567890000"), "{error}");
+    }
+
+    fn probe_profile(port: u16) -> TaxpayerProfile {
+        let mut profile = juana();
+        profile.email_auth_method = EmailAuthMethod::AppPassword;
+        profile.imap_email = Some("inbox@example.test".to_string());
+        profile.imap_host = Some("localhost".to_string());
+        profile.imap_port = Some(port);
+        // Invented fixture material only; it is never a real mailbox password and is never printed.
+        profile.imap_app_password = Some("fixture-app-password".to_string());
+        profile
+    }
+
+    #[test]
+    fn an_empty_app_password_is_login_refused_with_what_to_type() {
+        let mut profile = probe_profile(993);
+        profile.imap_app_password = None;
+        let error = test_connection(&profile).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::LoginRefused);
+        assert!(
+            error.to_string().contains("type an app password"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn missing_google_tokens_are_login_refused_without_raw_constructor_text() {
+        let mut profile = probe_profile(993);
+        profile.email_auth_method = EmailAuthMethod::GoogleOAuth;
+        profile.oauth_access_token = None;
+        profile.oauth_refresh_token = None;
+        let error = test_connection(&profile).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::LoginRefused);
+        assert!(error.to_string().starts_with("login refused:"), "{error}");
+        assert!(
+            error.to_string().contains("reconnect the Google account"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_server_that_does_not_answer_is_server_not_reached() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let mut profile = probe_profile(port);
+        profile.imap_host = Some("127.0.0.1".to_string());
+        let error = test_connection(&profile).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::ServerNotReached);
+    }
+
+    #[test]
+    fn a_plain_server_is_secure_connection_failed() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((stream, _)) = listener.accept() {
+                drop(stream);
+            }
+        });
+        let mut profile = probe_profile(port);
+        profile.imap_host = Some("127.0.0.1".to_string());
+        let error = test_connection(&profile).unwrap_err();
+        assert_eq!(
+            probe_kind(&error),
+            MailProbeFailureKind::SecureConnectionFailed
+        );
+    }
+
+    /// A self-signed localhost certificate in memory. The client trusts this exact certificate; no certificate
+    /// or key is written anywhere.
+    fn local_tls() -> (native_tls::TlsConnector, native_tls::Identity) {
+        // Schannel imports a PKCS#12 identity. OpenSSL makes the localhost certificate and key in
+        // memory; nothing is written or added to a certificate store.
+        use openssl::asn1::Asn1Time;
+        use openssl::bn::BigNum;
+        use openssl::hash::MessageDigest;
+        use openssl::pkey::PKey;
+        use openssl::rsa::Rsa;
+        use openssl::x509::X509NameBuilder;
+        use openssl::x509::extension::{ExtendedKeyUsage, SubjectAlternativeName};
+
+        let key = PKey::from_rsa(Rsa::generate(2048).unwrap()).unwrap();
+        let mut name = X509NameBuilder::new().unwrap();
+        name.append_entry_by_text("CN", "localhost").unwrap();
+        let name = name.build();
+        let mut cert = openssl::x509::X509::builder().unwrap();
+        cert.set_version(2).unwrap();
+        let serial = BigNum::from_u32(1).unwrap().to_asn1_integer().unwrap();
+        cert.set_serial_number(&serial).unwrap();
+        cert.set_subject_name(&name).unwrap();
+        cert.set_issuer_name(&name).unwrap();
+        cert.set_not_before(Asn1Time::days_from_now(0).unwrap().as_ref())
+            .unwrap();
+        cert.set_not_after(Asn1Time::days_from_now(1).unwrap().as_ref())
+            .unwrap();
+        cert.set_pubkey(&key).unwrap();
+        let san = SubjectAlternativeName::new()
+            .dns("localhost")
+            .build(&cert.x509v3_context(None, None))
+            .unwrap();
+        cert.append_extension(san).unwrap();
+        let eku = ExtendedKeyUsage::new().server_auth().build().unwrap();
+        cert.append_extension(eku).unwrap();
+        cert.sign(&key, MessageDigest::sha256()).unwrap();
+        let cert = cert.build();
+        let pkcs12 = openssl::pkcs12::Pkcs12::builder()
+            .name("localhost")
+            .pkey(&key)
+            .cert(&cert)
+            .build2("local-test-certificate")
+            .unwrap()
+            .to_der()
+            .unwrap();
+        let identity =
+            native_tls::Identity::from_pkcs12(&pkcs12, "local-test-certificate").unwrap();
+        let root = native_tls::Certificate::from_der(&cert.to_der().unwrap()).unwrap();
+        let connector = native_tls::TlsConnector::builder()
+            .add_root_certificate(root)
+            .build()
+            .unwrap();
+        (connector, identity)
+    }
+
+    fn read_imap_line(stream: &mut impl std::io::Read) -> String {
+        let mut line = Vec::new();
+        let mut byte = [0_u8; 1];
+        loop {
+            match stream.read(&mut byte) {
+                Ok(0) => break,
+                Ok(_) => {
+                    line.push(byte[0]);
+                    if byte[0] == b'\n' || line.len() > 4096 {
+                        break;
+                    }
+                }
+                Err(_) => break,
+            }
+        }
+        String::from_utf8_lossy(&line).to_string()
+    }
+
+    fn answer_imap(tag: &str, command: &str) -> Option<String> {
+        let upper = command.to_ascii_uppercase();
+        if upper.contains(" LOGIN ") {
+            Some(format!("{tag} OK login completed\r\n"))
+        } else if upper.contains(" EXAMINE ") {
+            Some(format!(
+                "* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n* 0 EXISTS\r\n* 0 RECENT\r\n{tag} OK [READ-ONLY] examine completed\r\n"
+            ))
+        } else if upper.contains(" LOGOUT") {
+            Some(format!(
+                "* BYE logging out\r\n{tag} OK logout completed\r\n"
+            ))
+        } else {
+            Some(format!("{tag} OK completed\r\n"))
+        }
+    }
+
+    /// One local TLS IMAP-shaped server. `refuse_login` answers LOGIN with NO; otherwise it answers enough
+    /// for the probe and records the exact commands it was sent.
+    fn local_imap_server(
+        identity: native_tls::Identity,
+        refuse_login: bool,
+        greeting: Option<&'static str>,
+    ) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = commands.clone();
+        std::thread::spawn(move || {
+            let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            let Ok(mut tls) = acceptor.accept(stream) else {
+                return;
+            };
+            use std::io::Write;
+            if let Some(greeting) = greeting {
+                let _ = tls.write_all(greeting.as_bytes());
+                let _ = tls.flush();
+            } else {
+                return;
+            }
+            loop {
+                let line = read_imap_line(&mut tls);
+                if line.trim().is_empty() {
+                    break;
+                }
+                let tag = line.split_whitespace().next().unwrap_or("a").to_string();
+                let recorded = if line.to_ascii_uppercase().contains(" LOGIN ") {
+                    format!("{tag} LOGIN <redacted>\r\n")
+                } else {
+                    line.clone()
+                };
+                seen.lock().unwrap().push(recorded);
+                let answer = if refuse_login && line.to_ascii_uppercase().contains(" LOGIN ") {
+                    Some(format!("{tag} NO login refused\r\n"))
+                } else if refuse_login {
+                    Some(format!("{tag} OK completed\r\n"))
+                } else {
+                    answer_imap(&tag, &line)
+                };
+                if let Some(answer) = answer {
+                    let _ = tls.write_all(answer.as_bytes());
+                    let _ = tls.flush();
+                }
+                if line.to_ascii_uppercase().contains(" LOGOUT")
+                    || (refuse_login && line.to_ascii_uppercase().contains(" LOGIN "))
+                {
+                    break;
+                }
+            }
+        });
+        (port, commands)
+    }
+
+    #[test]
+    fn a_login_no_is_login_refused() {
+        let (connector, identity) = local_tls();
+        let (port, _) = local_imap_server(
+            identity,
+            true,
+            Some("* OK local IMAP test server ready\r\n"),
+        );
+        let profile = probe_profile(port);
+        let error = test_connection_with_connector(&profile, &connector).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::LoginRefused);
+    }
+
+    /// A server that accepts LOGIN and EXAMINE, then drops the connection before LOGOUT.
+    fn local_imap_server_closing_after_examine(identity: native_tls::Identity) -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            let Ok(mut tls) = acceptor.accept(stream) else {
+                return;
+            };
+            use std::io::Write;
+            let _ = tls.write_all(b"* OK local IMAP test server ready\r\n");
+            loop {
+                let line = read_imap_line(&mut tls);
+                if line.trim().is_empty() {
+                    break;
+                }
+                let tag = line.split_whitespace().next().unwrap_or("a").to_string();
+                if let Some(answer) = answer_imap(&tag, &line) {
+                    let _ = tls.write_all(answer.as_bytes());
+                    let _ = tls.flush();
+                }
+                if line.to_ascii_uppercase().contains(" EXAMINE ") {
+                    break;
+                }
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn a_logout_failure_is_tagged_instead_of_raw() {
+        let (connector, identity) = local_tls();
+        let port = local_imap_server_closing_after_examine(identity);
+        let profile = probe_profile(port);
+        let error = test_connection_with_connector(&profile, &connector).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::NotMailServer);
+    }
+
+    #[test]
+    fn a_tls_server_without_an_imap_greeting_is_not_a_mail_server() {
+        let (connector, identity) = local_tls();
+        let (port, _) = local_imap_server(identity, false, None);
+        let profile = probe_profile(port);
+        let error = test_connection_with_connector(&profile, &connector).unwrap_err();
+        assert_eq!(probe_kind(&error), MailProbeFailureKind::NotMailServer);
+    }
+
+    /// The probe examines the inbox read-only. SELECT would let the server mark mail seen; EXAMINE does not.
+    #[test]
+    fn the_connection_probe_examines_the_inbox_read_only() {
+        let (connector, identity) = local_tls();
+        let (port, commands) = local_imap_server(
+            identity,
+            false,
+            Some("* OK local IMAP test server ready\r\n"),
+        );
+        let profile = probe_profile(port);
+        test_connection_with_connector(&profile, &connector).unwrap();
+        for _ in 0..40 {
+            if commands
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.to_ascii_uppercase().contains("EXAMINE"))
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(25));
+        }
+        let transcript = commands.lock().unwrap().join("");
+        assert!(
+            transcript.to_ascii_uppercase().contains("EXAMINE"),
+            "{transcript}"
+        );
+        assert!(
+            !transcript.to_ascii_uppercase().contains("SELECT"),
+            "{transcript}"
+        );
+        assert!(
+            !transcript.contains("fixture-app-password"),
+            "the test never logs credentials"
+        );
+    }
+}
+
+#[cfg(test)]
+mod external_log_tests {
+    #[test]
+    fn receipt_parse_error_text_never_reaches_the_log_raw() {
+        let detail = super::receipt_parse_error_for_log(
+            "parse failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::error!("Failed to parse BIR receipt email. Error: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    #[test]
+    fn poll_failure_error_text_never_reaches_the_log_raw() {
+        let detail = super::poll_failure_error_for_log(
+            "poll failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("Email polling failed: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
     }
 }
