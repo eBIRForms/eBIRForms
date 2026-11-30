@@ -72,7 +72,7 @@ export const VALIDATE_DELAY = 300;
 export const AUTOSAVE_DELAY = 700;
 /** A sample's period is asked about this long after its last change (ms). */
 export const PERIOD_ASK_DELAY = 300;
-/** Live print-preview sync, sooner than the flush (ms). */
+/** Live print-preview sync's debounce: one sync this long after a burst's last edit (ms). */
 export const LIVE_PREVIEW_DELAY = 120;
 /** A removal's Undo is offered this long (the kit's toast with an action); autosave waits it out (ms). */
 export const UNDO_WINDOW = 5000;
@@ -534,6 +534,7 @@ export class FormSession {
   private reopening = false;
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private readyWaiters: (() => void)[] = [];
@@ -1739,10 +1740,7 @@ export class FormSession {
       if (token !== this.token) return;
       this.flush();
     });
-    this.later(LIVE_PREVIEW_DELAY, () => {
-      if (token !== this.token) return;
-      this.livePreview();
-    });
+    this.schedulePreview();
   }
 
   /** A choice (sel, chk, a radio pick, a cleared row): committed at once. */
@@ -1971,6 +1969,18 @@ export class FormSession {
     else delete this.st.dateErrors[id];
   }
 
+  /** Arm the one preview sync, LIVE_PREVIEW_DELAY out. Every edit resets it, so a burst of edits —
+   * keystrokes, picks, the flush's own apply — starts exactly one sync, after the burst's last edit. */
+  private schedulePreview() {
+    if (this.previewTimer) clearTimeout(this.previewTimer);
+    const token = this.token;
+    this.previewTimer = this.later(LIVE_PREVIEW_DELAY, () => {
+      this.previewTimer = null;
+      if (token !== this.token) return;
+      this.livePreview();
+    });
+  }
+
   /** Push the draft and staged edits to an open print preview (best effort). */
   private livePreview() {
     const s = this.st;
@@ -2167,7 +2177,7 @@ export class FormSession {
     }
     this.syncShown(before, edits, rej);
     this.checkRangeOrders();
-    this.livePreview();
+    this.schedulePreview();
     this.sayYearEndPutBack(edits);
     // A batch the host refused whole for shut/locked boxes changed nothing: give `dirty` back (R7).
     const heldDirty = s.dirtyBatch;
