@@ -171,6 +171,13 @@ export interface ImportResult {
     kept_newer?: number;
     unmatched?: number;
     skipped_mid_send?: number;
+    kept_tie?: number;
+    kept_further_along?: number;
+    kept_device_mid_send?: number;
+    undated?: number;
+    queued_as_draft?: number;
+    duplicates_merged?: number;
+    unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;
 export interface ExportResult {
