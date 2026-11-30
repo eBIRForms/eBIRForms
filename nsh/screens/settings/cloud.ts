@@ -86,18 +86,21 @@ export function returnsWaitingCount(): number {
   }
 }
 
-export async function signOut(): Promise<void> {
+export async function signOut(leaveFlushed = false): Promise<void> {
   if (busy()) return;
   busy.set(true);
   failure.set(null);
   // §A.5: the count is read before the room closes — afterwards it is the notice's, with no names.
   const waiting = returnsWaitingCount();
   try {
+    const keepToasts = leaveFlushed ? [] : await app.flushLeaveHooks();
     status.set(await store.call("cloud_account_sign_out"));
     failure.set(null);
     signInFlow.reset();
     app.lockCloud();
     if (waiting > 0) waitingNotice.set(waiting);
+    // lockCloud clears the session's toasts; only the flush's exact save refusals are said again, never another note that happened to be open.
+    for (const message of keepToasts) app.toast(message, "triangle-alert");
   } catch (error) {
     failure.set(errorText(error));
   }
