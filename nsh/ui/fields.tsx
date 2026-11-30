@@ -293,6 +293,8 @@ function MaskedField(props: MaskedProps) {
   // The text the box last reported while it has the keys. Keys that come faster than the answers (a burst, an agent's
   // typing) are typed on this text, not on the answer: NSH drops an answer the box has typed past.
   let boxText: string | undefined;
+  // The full value of an edit the mask shortened at its length limit: reported once on leaving so the host can refuse it whole.
+  let overLimitValue: string | undefined;
   // A value that arrives while the box has the keys: applied on blur only when the filer made no edit of their own.
   let outsideValue: string | undefined;
   // The sentence this box draws itself when no form session does it for it; null while focused or readable.
@@ -365,6 +367,7 @@ function MaskedField(props: MaskedProps) {
       // another focus event. The next edit is a new session measured from the text it actually starts from.
       focused.set(true);
       boxText = undefined;
+      overLimitValue = undefined;
       edited = false;
       focusValue = props.value ?? "";
       storedAtFocus = props.field.amountStored?.() ?? true;
@@ -401,6 +404,13 @@ function MaskedField(props: MaskedProps) {
     // The box puts the caret at the end of a text it takes, so a caret that belongs there is not sent: sent, it would
     // arrive after the keys typed since this edit and put the next ones inside the number.
     if (next.rejected || (next.text !== raw && next.caret !== next.text.length)) writeCaret(next.caret);
+    if (next.overLimit) {
+      let sig = "";
+      for (const ch of raw) if (props.mask.significant(ch)) sig += ch;
+      overLimitValue = props.valueOf(sig);
+    } else if (!next.rejected) {
+      overLimitValue = undefined;
+    }
     if (next.rejected) return;
     const value = props.valueOf(next.text);
     edited = !same(value, focusValue);
@@ -440,7 +450,9 @@ function MaskedField(props: MaskedProps) {
           if (write && shownText !== text()) writeText(shownText);
           const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
           const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
-          if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
+          if (overLimitValue !== undefined) {
+            if (!sameReported(overLimitValue, last)) report(overLimitValue);
+          } else if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
             report(parsed);
           }
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that
@@ -457,6 +469,7 @@ function MaskedField(props: MaskedProps) {
         outsideValue = undefined;
         focused.set(false);
         editFrom = undefined;
+        overLimitValue = undefined;
         editTyped = false;
         edited = false;
         typedThisFocus = false;
@@ -553,6 +566,7 @@ function MaskedField(props: MaskedProps) {
         focused.set(true);
         keySeen = false;
         boxText = undefined;
+        overLimitValue = undefined;
         edited = false;
         typedThisFocus = false;
         focusValue = props.value ?? "";
