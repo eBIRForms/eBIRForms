@@ -4302,6 +4302,35 @@ mod tests {
         (open.kind, draft, id)
     }
 
+    fn window_call(name: &str, values: Vec<gpui_shell::HostValue>) -> Value {
+        crate::bir_module::module()
+            .call(name, &gpui_shell::HostArguments::new(values))
+            .map(|value| crate::bir_module::to_json(&value))
+            .unwrap_or_else(|error| panic!("{name} answers: {error}"))
+    }
+
+    fn window_screen_fill(draft: &Value, edits: &Value) -> Value {
+        window_call(
+            "screen_form_fill",
+            vec![
+                "1701A".into(),
+                crate::bir_module::json(draft.clone()),
+                crate::bir_module::json(edits.clone()),
+            ],
+        )
+    }
+
+    fn window_forget_inline_clearances(draft: &Value, generation: u64, gates: &[String]) {
+        window_call(
+            "screen_form_forget_inline_clearances",
+            vec![
+                crate::bir_module::json(draft.clone()),
+                crate::bir_module::json(json!(generation)),
+                crate::bir_module::json(json!(gates)),
+            ],
+        );
+    }
+
     fn ask_foreign_tax_removal(session: &mut Session) {
         while session.commands.pop().is_some() {}
         let error = call(
@@ -4409,8 +4438,8 @@ mod tests {
         ask_foreign_tax_removal(&mut session);
 
         // Continue applies the same removal in the window before its autosave;
-        // the page's approved fill reports the clearance again. Reading the
-        // return within that delay must not mistake it for Cancel.
+        // the window's preview reports the clearance again. Reading the return
+        // within that delay must not mistake it for Cancel.
         crate::screen_form_module::remember_inline_clearances(
             Some(id),
             &BTreeSet::from(["1701a_foreign_tax_number".to_string()]),
@@ -4436,9 +4465,35 @@ mod tests {
     #[test]
     fn an_assistant_yes_to_no_cancel_then_dismiss_forgets_the_report() {
         let mut session = session();
-        let (_kind, _before, id) = open_1701a_with_foreign_tax(&mut session);
+        let (_kind, before, id) = open_1701a_with_foreign_tax(&mut session);
         ask_foreign_tax_removal(&mut session);
 
+        // The window previews the fill before the filer answers. That fill reports the same
+        // clearing inline. Cancel forgets exactly the preview's generation; the agent's
+        // earlier report still has to be forgotten when the held fill settles.
+        let choose = session.commands.pop().expect("the window is told");
+        assert_eq!(choose["op"], "choose", "{choose}");
+        let preview_fill = window_screen_fill(&before, &choose["edits"]);
+        let removal = preview_fill["removes"]
+            .as_object()
+            .unwrap_or_else(|| panic!("the window preview asks before clearing: {preview_fill}"));
+        let generation = removal["clearance_generation"]
+            .as_u64()
+            .expect("the preview carries its report generation");
+        let gates: Vec<String> = removal["inline_clearances"]
+            .as_array()
+            .expect("the preview carries the gates it reports")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        assert_eq!(gates, ["1701a_foreign_tax_number"]);
+        window_forget_inline_clearances(&before, generation, &gates);
+        let during = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            during.contains("1701a_foreign_tax_number"),
+            "Cancel forgets only the preview; the agent's report waits for settle: {during:?}"
+        );
         call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
 
         let reported = crate::screen_form_module::reported_inline_clearances(Some(id));
