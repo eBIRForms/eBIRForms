@@ -1740,7 +1740,7 @@ export class FormSession {
       if (token !== this.token) return;
       this.flush();
     });
-    this.schedulePreview();
+    // No preview arming here: the flush's applyFill arms the one sync, after the burst's last edit.
   }
 
   /** A choice (sel, chk, a radio pick, a cleared row): committed at once. */
@@ -1972,13 +1972,27 @@ export class FormSession {
   /** Arm the one preview sync, LIVE_PREVIEW_DELAY out. Every edit resets it, so a burst of edits —
    * keystrokes, picks, the flush's own apply — starts exactly one sync, after the burst's last edit. */
   private schedulePreview() {
-    if (this.previewTimer) clearTimeout(this.previewTimer);
+    if (this.previewTimer) {
+      this.timers.delete(this.previewTimer);
+      clearTimeout(this.previewTimer);
+    }
     const token = this.token;
     this.previewTimer = this.later(LIVE_PREVIEW_DELAY, () => {
       this.previewTimer = null;
       if (token !== this.token) return;
       this.livePreview();
     });
+  }
+
+  /** Sync an open preview now, cancelling the debounced sync: flushNow and dispose call it because a
+   * timer-armed sync would never fire once the page is gone — and the filer prints from that window. */
+  private syncPreviewNow() {
+    if (this.previewTimer) {
+      this.timers.delete(this.previewTimer);
+      clearTimeout(this.previewTimer);
+      this.previewTimer = null;
+    }
+    this.livePreview();
   }
 
   /** Push the draft and staged edits to an open print preview (best effort). */
@@ -5073,6 +5087,7 @@ export class FormSession {
     if (this.reopening) await this.idle();
     this.leaveFocusedNow(true);
     const failed = this.finish();
+    this.syncPreviewNow();
     this.publish();
     if (failed) this.toast(failed, "triangle-alert");
     this.leaveSaid = failed;
@@ -5085,6 +5100,7 @@ export class FormSession {
     this.retireRemovalUndo();
     this.leaveFocusedNow();
     const failed = this.finish();
+    this.syncPreviewNow();
     // The frame's flushNow just said the same on the way out: once is enough.
     if (failed && failed !== this.leaveSaid) this.toast(failed, "triangle-alert");
     live.delete(this);

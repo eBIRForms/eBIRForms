@@ -26,12 +26,21 @@ function revision(app: App): number {
   return m ? Number(m[1]) : 0;
 }
 
+/** The edit's whole cycle has settled: the flush validated and autosaved it (every preview timer of the
+ * burst fires well before the autosave), so the revision now shows every refresh the burst will ever start. */
+async function settled(app: App) {
+  await app.waitUntil(() => app.texts().some((t) => t.includes("Unsaved changes")), { timeout: 10_000 });
+  await app.waitUntil(() => app.texts().includes("✓ Saved"), { timeout: 15_000 });
+}
+
 test("desktop: a burst of quick keys in a text box starts exactly one preview refresh", async () => {
   const app = await open(DEMO, { ...DESKTOP, host: { params: START } });
   await ready(app);
   await app.clear(BOX);
   for (const ch of "abcde") await app.type(BOX, ch);
-  await app.wait(1600);
+  // The one refresh has happened once the revision moves; the settled save proves no more are coming.
+  await app.waitUntil(() => revision(app) >= 2, { timeout: 10_000 });
+  await settled(app);
   expect(revision(app)).toBe(2);
 }, 120_000);
 
@@ -39,10 +48,12 @@ test("desktop: two edits a pause apart still start two refreshes", async () => {
   const app = await open(DEMO, { ...DESKTOP, host: { params: START } });
   await ready(app);
   await app.type(BOX, "x");
-  await app.wait(1100);
-  const afterFirst = revision(app);
+  // The pause is the condition itself: revision 2 is the first edit's own refresh, which only lands
+  // after its debounce — typing the second key before it would be a burst, not a slow pair.
+  await app.waitUntil(() => revision(app) === 2, { timeout: 10_000 });
+  await settled(app);
   await app.type(BOX, "y");
-  await app.wait(1100);
-  expect(afterFirst).toBe(2);
+  await app.waitUntil(() => revision(app) === 3, { timeout: 10_000 });
+  await settled(app);
   expect(revision(app)).toBe(3);
 }, 120_000);
