@@ -103,6 +103,12 @@
    "id": "s9"
   },
   {
+   "op": "key",
+   "target": "fp-txtATCAmt2",
+   "key": "Tab",
+   "id": "s9b"
+  },
+  {
    "op": "click",
    "target": "$table-delete",
    "id": "s10"

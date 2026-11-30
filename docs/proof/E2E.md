@@ -203,7 +203,7 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;
 - no secret box is typed into;
-- `key_delay_ms` appears only on `type`, and only in entries with `needs_cli`;
+- `key_delay_ms` appears only on `type`, and only in entries with `needs_cli` or `send_needs_cli`;
 - a step whose op needs a `hello.features` entry is not in the variant a target would run when the pinned plug does
   not list that feature there (the desktop list and the iOS/Android lists differ), unless the entry's own
   `needs_feature` sends that host to a fallback or `needs` first. These static lists are only the no-app check: a run
@@ -290,7 +290,10 @@ In gpui-agent and the plug (nsh-gpui-agent):
 - **macOS focus** (hexuria/nsh-gpui-agent#14): bare `type` does not move focus out of the segmented TIN control;
   focus flags read false everywhere; every step reports `delivered_unverified`, landed or not.
 - **Money boxes under injected text** (hexuria/nsh-gpui-agent#15): paced `500.25` lands as `0.25` on macOS and as
-  scrambled digits on iOS; the same recipe passed on Windows. Re-run on main (#403) before acting.
+  scrambled digits on iOS; the same recipe passed on Windows. The iOS fallback `money-boxes-phone.json` is itself a
+  known gap on iPhone: the merged iOS run recorded `expected "500.25", got Some(".52005")`
+  ([proof/e2e-merged-apple/ios/report.json](../../proof/e2e-merged-apple/ios/report.json#L64-L73)). Re-run on main
+  (#403) before acting.
 - **The software keyboard in the tree** (hexuria/nsh-gpui-agent#11): Android lists `system.keyboard_hide`, so
   `money-boxes-paced-phone.json` hides the keyboard before scrolling back. iOS does not list that action, so the smoke
   entry falls back to `money-boxes-phone.json` there; neither phone recipe waits for a software-keyboard node.

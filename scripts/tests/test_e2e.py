@@ -647,11 +647,12 @@ class SuiteTests(unittest.TestCase):
                 {"name": "c", "file": "param.wants"},
                 {"name": "d", "file": "paced.json"},
                 {"name": "e", "file": "clicky.json", "needs_cli": "0.4.1", "fallback": "send.wants", "send": True},
+                {"name": "f", "file": "send.wants", "send": True, "send_variants": {"desktop": "paced.json"}},
                 {"name": "a", "file": "nowhere.wants"},
             ])
             problems = "\n".join(E2E.check_suite(suite))
-        for expected in ("a send step", "password", "$missing", "mark it \"needs_cli\"", "only type is paced",
-                         "unique name", "does not exist"):
+        for expected in ("a send step", "password", "$missing", "mark it \"needs_cli\"",
+                         "mark it \"send_needs_cli\"", "only type is paced", "unique name", "does not exist"):
             self.assertIn(expected, problems)
 
     def test_a_json_recipe_declares_every_placeholder_for_the_pinned_cli(self):

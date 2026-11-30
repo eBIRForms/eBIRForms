@@ -747,7 +747,11 @@ def check_suite(suite, feature_check="static", indexed_entries=None):
                                         f"{needed} -> {dependent}")
             problems += [f"{where}: {problem}" for problem in step_problems(steps, bound, file, entry)]
             if any(step.get("key_delay_ms") is not None for step in steps) and not file_needs_cli(entry, file):
-                problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"needs_cli\": \"0.4.1\" "
+                send_variants = entry.get("send_variants")
+                send_files = [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)] \
+                    if isinstance(send_variants, dict) else []
+                cli_key = "send_needs_cli" if file in send_files else "needs_cli"
+                problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"{cli_key}\": \"0.4.1\" "
                                 "with a fallback")
         may_scroll = entry.get("may_scroll")
         lists = may_scroll.values() if isinstance(may_scroll, dict) else [may_scroll] if may_scroll is not None else []
