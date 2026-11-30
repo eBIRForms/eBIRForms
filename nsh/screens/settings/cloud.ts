@@ -64,11 +64,12 @@ export function signIn(): void {
   app.lockCloud();
 }
 
-export async function signOut(): Promise<void> {
+export async function signOut(leaveFlushed = false): Promise<void> {
   if (busy()) return;
   busy.set(true);
   failure.set(null);
   try {
+    if (!leaveFlushed) await app.flushLeaveHooks();
     status.set(await store.call("cloud_account_sign_out"));
     failure.set(null);
     signInFlow.reset();

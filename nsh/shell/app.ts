@@ -1464,8 +1464,13 @@ function lockCloud(): void {
     cloudLocked.set(true);
   });
   store.cancelRereads();
-  dismissToast();
+  const dismissed = dismissToast();
   sessionChanged();
+  // The session's ordinary notes do not cross onto the gate. A warning does: without it a filer whose last save was refused
+  // (for example the flush before Sign Out) would never learn that what they typed was not stored.
+  for (const note of dismissed) {
+    if (note.icon === "triangle-alert") toast(note.message, note.icon);
+  }
 }
 
 // ---------------------------------------------------------------- the public handle

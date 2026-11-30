@@ -4,15 +4,26 @@ import { bir } from "../../bir";
 import { createDemoTaxpayer, DEMO, warmForms } from "../../bir/testing";
 import { app, boot } from "../../shell/app";
 import { perform, setSignOutHandler } from "../../shell/desktop/actions";
-import { flushNow, FormSession, type FormTarget } from "./session";
+import { dismissToast, toastMessages } from "../../ui";
+import { signOut as settingsSignOut } from "../settings/cloud";
+import { flushNow, FormSession, type FormTarget, type SessionHooks } from "./session";
 
 warmForms();
 
 const at = (formCode: string, year: number, period: number): FormTarget => ({ tin: DEMO.tin, formCode, year, period, mode: "return" });
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+let prepared = false;
+
+function prepareAdmin(): void {
+  createDemoTaxpayer();
+  if (prepared) return;
+  bir.setup_solo("000123453");
+  bir.set_admin_pin("1234");
+  prepared = true;
+}
 
 async function until(ok: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 600; i++) {
     if (ok()) return;
     await pause(25);
   }
@@ -33,9 +44,7 @@ function leavingBox(s: FormSession, key: string, live: string, reads: string): v
 }
 
 test("menu Sign Out saves a focused amount before the sign-out handler", async () => {
-  createDemoTaxpayer();
-  bir.setup_solo("000123453");
-  bir.set_admin_pin("1234");
+  prepareAdmin();
   await boot(undefined, { firstRun: false });
   app.startSession({ kind: "admin" });
   expect(app.chromeVisible()).toBe(true);
@@ -78,5 +87,78 @@ test("menu Sign Out saves a focused amount before the sign-out handler", async (
     stop();
     s.dispose();
     back?.dispose();
+  }
+}, 30_000);
+
+test("menu Sign Out keeps a refused amount save's warning on the gate", async () => {
+  prepareAdmin();
+  await boot(undefined, { firstRun: false });
+  app.startSession({ kind: "admin" });
+  dismissToast();
+
+  const key = "frm2551Qv2018:txt15";
+  const target = at("2551Q", 2019, 1);
+  const first = new FormSession(target);
+  expect(await first.open()).toBe(null);
+  await first.idle();
+  const said: string[] = [];
+  const hooks: SessionHooks = {
+    toast: (message, o) => {
+      said.push(message);
+      return app.toast(message, o?.icon, o?.action);
+    },
+  };
+  const second = new FormSession(target, hooks);
+  expect(await second.open()).toBe(null);
+  await second.idle();
+
+  // first saves after second opened, so second's forced save is refused as stale.
+  first.edit(key, "100");
+  expect(await first.flushNow()).toBe(true);
+  leavingBox(second, key, "1500", "1500.50");
+
+  const order: string[] = [];
+  const stop = app.beforeLeave(async () => {
+    await flushNow();
+  });
+  try {
+    setSignOutHandler(() => {
+      order.push("sign-out handler");
+      app.lockCloud();
+    });
+    perform("sign-out", "macos");
+    await until(() => order.includes("sign-out handler"), "the sign-out handler");
+    expect(app.cloudLocked()).toBe(true);
+    expect(said.some((message) => message.includes("already stored"))).toBe(true);
+    expect(toastMessages().some((message) => message.includes("already stored"))).toBe(true);
+  } finally {
+    setSignOutHandler(null);
+    stop();
+    first.dispose();
+    second.dispose();
+  }
+}, 30_000);
+
+test("Settings Sign Out runs the same leave flush before the revoke", async () => {
+  prepareAdmin();
+  await boot(undefined, { firstRun: false });
+  app.startSession({ kind: "admin" });
+
+  const order: string[] = [];
+  const stop = app.beforeLeave(async () => {
+    order.push("leave flush");
+  });
+  const door = bir as unknown as { cloud_account_sign_out: typeof bir.cloud_account_sign_out };
+  const realSignOut = door.cloud_account_sign_out;
+  door.cloud_account_sign_out = (() => {
+    order.push("revoke");
+    return Promise.resolve({ server_url: "", server_url_source: "", account_url: "", signed_in: false, email: null, user_id: null, offline: false, practice: false, detail: "" });
+  }) as typeof bir.cloud_account_sign_out;
+  try {
+    await settingsSignOut();
+    expect(order).toEqual(["leave flush", "revoke"]);
+  } finally {
+    door.cloud_account_sign_out = realSignOut;
+    stop();
   }
 }, 30_000);

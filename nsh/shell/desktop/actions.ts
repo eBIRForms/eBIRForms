@@ -203,10 +203,18 @@ async function signOutOfTheAccount(): Promise<void> {
   app.lockCloud();
 }
 
+let signOutRunning = false;
+
 /** Menu Sign Out, whether the account screen or the fallback carries it out: an open form's leave-and-save work finishes before access is revoked. */
 export async function signOutFromMenu(): Promise<void> {
-  await app.flushLeaveHooks();
-  await (signOutHandler ? signOutHandler() : signOutOfTheAccount());
+  if (signOutRunning) return;
+  signOutRunning = true;
+  try {
+    await app.flushLeaveHooks();
+    await (signOutHandler ? signOutHandler() : signOutOfTheAccount());
+  } finally {
+    signOutRunning = false;
+  }
 }
 
 // ---------------------------------------------------------------- the menu's actions
