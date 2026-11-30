@@ -17,6 +17,7 @@ async function page(year: number, period: number, extra: Record<string, unknown>
 }
 
 const probe = (app: Awaited<ReturnType<typeof page>>) => (app.texts().find((t) => t.startsWith("probe ")) ?? "").slice("probe ".length);
+const probeSamples = (app: Awaited<ReturnType<typeof page>>) => Number((app.texts().find((t) => t.startsWith("probe-samples ")) ?? "").slice("probe-samples ".length) || 0);
 
 /** Types `text` one key at a time, `ms` apart, as a filer does. */
 async function typeSlowly(app: Awaited<ReturnType<typeof page>>, target: string, text: string, ms: number) {
@@ -54,7 +55,9 @@ test("(3) appends 5 at the end of a filled box (app.type does not click), leaves
   await app.waitUntil(() => app.value(BOX) === "1,234.56", { timeout: 5000 });
   await app.type(BOX, "5");
   await app.keyboard.press("tab");
-  await app.wait(1200);
+  await app.waitUntil(() => probe(app) === "1,234.57", { timeout: 5000 });
+  const committedAt = probeSamples(app);
+  await app.waitUntil(() => probeSamples(app) >= committedAt + 2 && probe(app) === "1,234.57", { timeout: 5000 });
   // TODAY's result, pinned as the official program's until board step 27 decides (A or B). This test documents, not judges.
   expect(probe(app)).toBe("1,234.57");
 }, 30_000);
