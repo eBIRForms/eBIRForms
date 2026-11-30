@@ -1169,6 +1169,27 @@ elif op == "recipe":
 
 @unittest.skipUnless(os.name == "posix", "the stand-in CLI is a POSIX script")
 class RunEntryTests(unittest.TestCase):
+    def test_live_validation_reads_the_file_plan_entry_selected(self):
+        # The primary needs a feature this host lacks, so plan_entry takes the fallback: the live validation must
+        # read the fallback's steps, never the primary's. The fallback here presses a send control the entry does
+        # not mark, so the run is refused; validating the primary instead would let it run.
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            write(folder, "clean.json", json.dumps({"name": "c", "steps": [
+                {"id": "a", "op": "wait", "target": "fp-home"}]}))
+            write(folder, "plain.wants", "click fp-queue\n")
+            entry = {"name": "m", "phone": "clean.json", "needs_feature": {"phone": "software_keyboard"},
+                     "fallback": "plain.wants"}
+            suite = suite_of(folder, [entry])
+            out = folder / "out"
+            out.mkdir()
+            log = E2E.RunLog(out / "run.log", echo=False)
+            context = {"target": "android", "form_factor": "phone", "features": [], "cli_version": "0.4.1",
+                       "allow_send": False, "env": {}}
+            result = E2E.run_entry(1, entry, suite, context, None, log, out)
+            self.assertEqual(result["status"], "refused")
+            self.assertIn("plain.wants", result["error"])
+
     def test_a_failed_recipe_reports_its_step_screenshot_and_tree(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
