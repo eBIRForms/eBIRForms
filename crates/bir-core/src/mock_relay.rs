@@ -134,7 +134,11 @@ impl MockRelay {
                 let config = config.clone();
                 tokio::spawn(async move {
                     if let Err(error) = serve(stream, &config).await {
-                        println!("[mock-relay] {peer}: {error}");
+                        println!(
+                            "[mock-relay] {}: {}",
+                            peer,
+                            crate::logging::redact_secrets(&error.to_string())
+                        );
                     }
                 });
             }
