@@ -506,6 +506,11 @@ async function runLeaveHooks(): Promise<void> {
   if (capped) store.logScreen("warn", `A screen did not finish its work in ${LEAVE_HOOKS_CAP_MS / 1000} seconds; the app moved on.`);
 }
 
+/** Runs the screens' before-leave work without navigating away: session-ending actions such as Sign Out need it before they revoke access. */
+async function flushLeaveHooks(): Promise<void> {
+  await runLeaveHooks();
+}
+
 /** Does `move` now when no screen has a hook to wait for, else once the hooks are done (after any move that waits already). */
 function leave(move: () => void): void {
   if (!leaveHooks.size && leaving === null) return move();
@@ -1536,6 +1541,7 @@ export const app = {
   back,
   forward: forwardOne,
   settled,
+  flushLeaveHooks,
   beforeLeave,
   onSessionChange,
   quit,

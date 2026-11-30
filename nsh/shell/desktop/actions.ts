@@ -203,6 +203,12 @@ async function signOutOfTheAccount(): Promise<void> {
   app.lockCloud();
 }
 
+/** Menu Sign Out, whether the account screen or the fallback carries it out: an open form's leave-and-save work finishes before access is revoked. */
+export async function signOutFromMenu(): Promise<void> {
+  await app.flushLeaveHooks();
+  await (signOutHandler ? signOutHandler() : signOutOfTheAccount());
+}
+
 // ---------------------------------------------------------------- the menu's actions
 
 /** "Check for Updates…": the banner says what a check found; a toast says it when there is no banner (no update source configured). */
@@ -249,7 +255,7 @@ export function perform(action: MenuAction, os: Os, root?: string): void {
       if (filing) app.openPalette();
       return;
     case "sign-out":
-      if (filing) void Promise.resolve(signOutHandler ? signOutHandler() : signOutOfTheAccount());
+      if (filing) void signOutFromMenu();
       return;
     case "check-updates":
       if (filing) void checkForUpdates();
