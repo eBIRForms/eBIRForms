@@ -206,7 +206,11 @@ pub fn try_start_config(
 /// not panic where `eprintln!` would.
 pub fn say(line: &str) {
     use std::io::Write;
-    let _ = writeln!(std::io::stderr(), "{line}");
+    let _ = writeln!(
+        std::io::stderr(),
+        "{}",
+        bir_core::logging::redact_secrets(line)
+    );
 }
 
 /// While the account gate is locked, answer everything but the redacted launch-guard probe with

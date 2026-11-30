@@ -68,12 +68,22 @@ class SwitchTests(unittest.TestCase):
     def test_on_keeps_both_variables(self):
         env = {**os.environ, "GOOGLE_CLIENT_ID": "x", "GOOGLE_CLIENT_SECRET": "y", "STORE_GMAIL": "1"}
         command = " ".join((bash_path(sys.executable), bash_path(ROOT / "scripts/store_gmail.py"), "env"))
-        script = f'eval "$({command})"; echo "id=${{GOOGLE_CLIENT_ID-unset}} secret=${{GOOGLE_CLIENT_SECRET-unset}}"'
+        echo = 'echo "id=${GOOGLE_CLIENT_ID-unset} secret=${GOOGLE_CLIENT_SECRET-unset}"'
         bash = script_bash()
         if bash is None:
             self.skipTest("Git Bash is required to exercise the recipe shell lines on Windows")
-        out = subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True, check=True)
+
+        def run(switch):
+            script = f'set -euo pipefail\ndrop="$({switch})"\neval "$drop"\n{echo}'
+            return subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True)
+
+        out = run(command)
+        self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(out.stdout.strip(), "id=x secret=y")
+
+        failed = run("false")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(failed.stdout, "")
 
     def test_a_value_that_is_not_one_says_it_is_off(self):
         line, note = store_gmail.env_lines({"STORE_GMAIL": "true"})

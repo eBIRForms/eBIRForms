@@ -2884,6 +2884,44 @@ pub const SHELL_JOB_UNAVAILABLE_LOG: &str =
 /// App Store build, where `platform::run_shell_command` does not exist.
 pub const SHELL_JOBS_SUPPORTED: bool = !cfg!(feature = "mas_build");
 
+/// Another program's output is external text, masked as one whole text: a
+/// labeled secret can span a newline (`password:` on one line, its value on
+/// the next), which a per-line split would re-expose. The TIN normalization
+/// copies the text, so output without any ASCII or full-width digit — where no
+/// TIN shape can match — skips the TIN passes and keeps long captures cheap.
+#[cfg(not(feature = "mas_build"))]
+fn redact_shell_output_for_log(output: &[u8]) -> String {
+    let text = String::from_utf8_lossy(output);
+    if text
+        .chars()
+        .any(|ch| ch.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&ch))
+    {
+        crate::logging::redact_external_text_for_log(&text)
+    } else {
+        crate::logging::redact_secret_text_without_tins_for_log(&text)
+    }
+}
+
+/// A job whose output carries a labeled secret split across a newline: the
+/// label on one line, the value on the next. Invented value only.
+#[cfg(all(test, not(feature = "mas_build")))]
+pub(crate) fn split_secret_shell_command_for_tests() -> &'static str {
+    if cfg!(windows) {
+        "(echo password: & echo hunter2) 1>&2 & exit /b 1"
+    } else {
+        "printf 'password:\nhunter2\n' >&2; exit 1"
+    }
+}
+
+#[cfg(all(test, not(feature = "mas_build")))]
+pub(crate) fn tin_shell_command_for_tests() -> &'static str {
+    if cfg!(windows) {
+        "echo stdout carries tin 1234567890001 & echo stderr carries tin 1234567890002 1>&2 & exit /b 1"
+    } else {
+        "echo 'stdout carries tin 1234567890001'; echo 'stderr carries tin 1234567890002' >&2; exit 1"
+    }
+}
+
 /// A job whose command is run through the platform shell, as opposed to the
 /// built-in `bir_poll_email` command handled in-process.
 pub fn is_shell_command_job(command: Option<&str>) -> bool {
@@ -3064,8 +3102,11 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
                     #[cfg(not(feature = "mas_build"))]
                     match crate::platform::run_shell_command(cmd).await {
                         Ok(output) => {
-                            let stdout_str = String::from_utf8_lossy(&output.stdout);
-                            let stderr_str = String::from_utf8_lossy(&output.stderr);
+                            // Another program's output is external text: a TIN
+                            // written as 13 solid digits there must not ride the
+                            // timestamp exception of the general log masking.
+                            let stdout_str = redact_shell_output_for_log(&output.stdout);
+                            let stderr_str = redact_shell_output_for_log(&output.stderr);
                             let log = format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
                             job.output_log = Some(log);
                             if output.status.success() {
@@ -3193,6 +3234,19 @@ impl Drop for JobCleanup {
 
 #[cfg(test)]
 mod tests {
+
+    /// The TIN pass runs for full-width digits too: stdout whose only digits are a
+    /// full-width 13-digit TIN is still masked. Invented value only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn full_width_digit_tins_are_masked_in_shell_output() {
+        let output = "tin \u{FF11}\u{FF12}\u{FF13}-\u{FF14}\u{FF15}\u{FF16}-\u{FF17}\u{FF18}\u{FF19}-\u{FF10}\u{FF10}\u{FF10}\u{FF10}".as_bytes();
+        let masked = redact_shell_output_for_log(output);
+        assert!(
+            masked.contains("***-***-"),
+            "the full-width TIN is masked: {masked}"
+        );
+    }
     fn shell_job(command: &str) -> crate::db::Job {
         crate::db::Job {
             id: None,
@@ -3337,6 +3391,67 @@ mod tests {
     #[test]
     fn shell_jobs_are_supported_exactly_when_not_an_app_store_build() {
         assert_eq!(super::SHELL_JOBS_SUPPORTED, !cfg!(feature = "mas_build"));
+    }
+
+    /// Error output of an external job can carry a TIN written as 13 solid
+    /// digits. The general log masking keeps that shape as a timestamp, so the
+    /// job's captured output and the failure line must go through the
+    /// TIN-aware masking instead.
+    #[cfg(not(feature = "mas_build"))]
+    #[tokio::test]
+    async fn shell_job_output_is_masked_as_tin_bearing_text() {
+        use std::sync::{Arc, Mutex};
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let command = super::tin_shell_command_for_tests();
+        let mut job = shell_job(command);
+        job.cron_expr = None;
+        job.next_run_at = None;
+        let saved = db.save_job(job).expect("save");
+        let db = Arc::new(Mutex::new(db));
+
+        super::process_generic_jobs_until(db.clone(), &super::CronStop::new()).await;
+
+        let mut finished = None;
+        for _ in 0..40 {
+            let jobs = db.lock().unwrap().list_jobs().expect("list");
+            if let Some(job) = jobs.iter().find(|job| job.id == saved.id) {
+                if job.status == "Failed" && job.output_log.is_some() {
+                    finished = Some(job.clone());
+                    break;
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let job = finished.expect("the job fails and records its output log");
+        assert_eq!(job.status, "Failed");
+        let output_log = job.output_log.expect("output log");
+        let stdout = output_log
+            .split("STDOUT:\n")
+            .nth(1)
+            .and_then(|rest| rest.split("\n\nSTDERR:\n").next())
+            .expect("stdout section");
+        let stderr = output_log
+            .split("\n\nSTDERR:\n")
+            .nth(1)
+            .expect("stderr section");
+        assert!(!stdout.contains("1234567890001"), "{output_log}");
+        assert!(stdout.contains("***-***-789-0001"), "{output_log}");
+        assert!(!stderr.contains("1234567890002"), "{output_log}");
+        assert!(stderr.contains("***-***-789-0002"), "{output_log}");
+    }
+
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn long_shell_output_is_masked_in_full() {
+        let filler = "x".repeat(2048);
+        let input = (0..80)
+            .map(|line| format!("{filler} line {line} tin 1234567890001\n"))
+            .collect::<String>();
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert_eq!(redacted.lines().count(), 80);
+        assert!(!redacted.contains("1234567890001"));
+        assert_eq!(redacted.matches("***-***-789-0001").count(), 80);
+        assert!(redacted.contains(&filler));
     }
 
     /// The App Store build must neither run nor delete a due shell job: the

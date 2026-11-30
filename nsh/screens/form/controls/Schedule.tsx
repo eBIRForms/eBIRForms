@@ -81,8 +81,8 @@ export function ScheduleControl(props: ScheduleInput) {
   const open = () => props.openRow();
   const openRows = () => (open() === null ? [] : [open() as number]);
   // A row whose typed text the host refused (no ATC chosen, a value the box cannot hold) can never be
-  // saved: the drawer must not close over it and list the row as if it existed. Done stays shut with
-  // the reason until the row is fixed or cleared.
+  // saved: the drawer must not close over it and list the row as if it existed. The close stays blocked with
+  // the reason until the row is fixed or deleted.
   const unfinished = () => {
     const r = open();
     if (r === null) return "";
@@ -180,7 +180,6 @@ export function ScheduleControl(props: ScheduleInput) {
               testID={`${props.testID}-done`}
               variant="primary"
               label="Done"
-              disabled={unfinished() !== ""}
               onPress={() => props.onOpenRow(null)}
             />
           </>
