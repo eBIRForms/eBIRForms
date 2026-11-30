@@ -244,7 +244,7 @@ pub(super) fn raw_safety_copy(layout: &Layout, legacy: &Path) -> Result<SafetyCo
         {
             let zip_sha256 = sha256_file(&existing).map_err(io("zip hash"))?;
             tracing::info!(
-                zip = name,
+                zip = %crate::logging::redact_secrets(name),
                 "legacy claim: the safety copy of this file is already saved; reused"
             );
             return Ok(SafetyCopy {
@@ -580,7 +580,7 @@ fn move_safety_files(layout: &Layout, room_dir: &Path) {
         match result {
             Ok(()) => moved = true,
             Err(error) => {
-                tracing::warn!(file = name, "safety copy not moved into the room: {error}")
+                tracing::warn!(file = %crate::logging::redact_secrets(path.file_name().and_then(|part| part.to_str()).unwrap_or_default()), "safety copy not moved into the room: {error}")
             }
         }
     }

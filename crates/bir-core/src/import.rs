@@ -3431,6 +3431,58 @@ mod tests {
         assert_eq!(counts.kept_newer, 1);
     }
 
+    /// End to end through the archive merge: the device holds a stored dry
+    /// run — submitted_dry_run true, a rehearsal time stamped — and the
+    /// archive holds the real Confirmed filing without a send time. The SAVED
+    /// row, not just the helper's result, must carry neither the copied
+    /// rehearsal time nor the dry-run flag.
+    #[test]
+    fn import_archive_merge_never_saves_a_dry_run_send_time_on_the_real_filing() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Submitted', '{\"status\":\"Submitted\",\"submitted_dry_run\":true,\"submitted_at\":\"2026-05-10T01:02:03+00:00\",\"mine\":true}', '2024-01-01T00:00:00Z')",
+                rusqlite::params![TIN_X],
+            )
+            .unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Confirmed",
+                serde_json::json!({"status": "Confirmed", "mine": false}),
+                Some("2024-12-01T00:00:00Z"),
+                Some("Q1"),
+            )],
+        );
+        import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].3, "Confirmed", "the real filing wins by rank");
+        assert!(
+            rows[0].4.contains("\"mine\":false"),
+            "the archive row is the one saved: {}",
+            rows[0].4
+        );
+        assert!(
+            !rows[0].4.contains("submitted_at"),
+            "no copied rehearsal time in the saved row: {}",
+            rows[0].4
+        );
+        assert!(
+            !rows[0].4.contains("submitted_dry_run"),
+            "no dry-run flag in the saved row: {}",
+            rows[0].4
+        );
+    }
+
     /// And the reverse: the device's dry run is displaced by the file's
     /// real submission, by rank.
     #[test]

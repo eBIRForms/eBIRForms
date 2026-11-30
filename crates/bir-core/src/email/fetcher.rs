@@ -493,7 +493,7 @@ fn poll_inbox(
                 (true, remaining_pending, None)
             }
             Err(e) => {
-                let err_msg = format!("{}", e);
+                let err_msg = crate::logging::redact_secrets(&format!("{}", e));
                 tracing::warn!("Email polling failed for {}: {}", email_address, err_msg);
 
                 // A missing refresh is "not connected", not a failed refresh.

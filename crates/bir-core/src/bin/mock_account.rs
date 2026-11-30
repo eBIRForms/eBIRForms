@@ -92,7 +92,10 @@ async fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(error) => {
-            eprintln!("{error}\n{USAGE}");
+            eprintln!(
+                "{}\n{USAGE}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -112,7 +115,10 @@ async fn main() -> ExitCode {
     let server = match MockAccount::start_with(addr, options).await {
         Ok(server) => server,
         Err(error) => {
-            eprintln!("mock_account: {error}");
+            eprintln!(
+                "mock_account: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::FAILURE;
         }
     };
