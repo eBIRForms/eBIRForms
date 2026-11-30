@@ -293,6 +293,8 @@ function MaskedField(props: MaskedProps) {
   // The text the box last reported while it has the keys. Keys that come faster than the answers (a burst, an agent's
   // typing) are typed on this text, not on the answer: NSH drops an answer the box has typed past.
   let boxText: string | undefined;
+  // The full value of an edit the mask shortened at its length limit: reported once on leaving so the host can refuse it whole.
+  let overLimitValue: string | undefined;
   // A value that arrives while the box has the keys: applied on blur only when the filer made no edit of their own.
   let outsideValue: string | undefined;
   // The sentence this box draws itself when no form session does it for it; null while focused or readable.
@@ -365,6 +367,7 @@ function MaskedField(props: MaskedProps) {
       // another focus event. The next edit is a new session measured from the text it actually starts from.
       focused.set(true);
       boxText = undefined;
+      overLimitValue = undefined;
       edited = false;
       focusValue = props.value ?? "";
       storedAtFocus = props.field.amountStored?.() ?? true;
@@ -401,6 +404,13 @@ function MaskedField(props: MaskedProps) {
     // The box puts the caret at the end of a text it takes, so a caret that belongs there is not sent: sent, it would
     // arrive after the keys typed since this edit and put the next ones inside the number.
     if (next.rejected || (next.text !== raw && next.caret !== next.text.length)) writeCaret(next.caret);
+    if (next.overLimit) {
+      let sig = "";
+      for (const ch of raw) if (props.mask.significant(ch)) sig += ch;
+      overLimitValue = props.valueOf(sig);
+    } else if (!next.rejected) {
+      overLimitValue = undefined;
+    }
     if (next.rejected) return;
     const value = props.valueOf(next.text);
     edited = !same(value, focusValue);
@@ -440,7 +450,9 @@ function MaskedField(props: MaskedProps) {
           if (write && shownText !== text()) writeText(shownText);
           const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
           const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
-          if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
+          if (overLimitValue !== undefined) {
+            if (!sameReported(overLimitValue, last)) report(overLimitValue);
+          } else if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
             report(parsed);
           }
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that
@@ -457,6 +469,7 @@ function MaskedField(props: MaskedProps) {
         outsideValue = undefined;
         focused.set(false);
         editFrom = undefined;
+        overLimitValue = undefined;
         editTyped = false;
         edited = false;
         typedThisFocus = false;
@@ -553,6 +566,7 @@ function MaskedField(props: MaskedProps) {
         focused.set(true);
         keySeen = false;
         boxText = undefined;
+        overLimitValue = undefined;
         edited = false;
         typedThisFocus = false;
         focusValue = props.value ?? "";
@@ -1058,12 +1072,12 @@ function cellDiff(before: string, after: string): [number, string] {
   return [b.length - prefix, a.slice(prefix).join("")];
 }
 
-/** The kit's edit: digits append while the code is short; `length` digits at once replace the code. */
-function cellEdit(shown: string, deleted: number, inserted: string, length: number): string {
+/** The kit's edit: digits append while the code is short; `length` digits at once replace the code when they are a whole-code gesture — a paste or autofill (`pasted`, wherever the caret sits: its diff carries the digit after the caret as a deletion), a pure insertion with nothing deleted — or when nothing of the code is kept. Otherwise the edit keeps the prefix it started from and caps at the length: a digit typed inside a full code inserts where the caret sits and the tail gives way, it is not the paste's replace. */
+export function cellEdit(shown: string, deleted: number, inserted: string, length: number, pasted = false): string {
   const digits = [...inserted].map(cellDigit).filter((d): d is string => d !== null);
-  if (length > 0 && digits.length >= length) return digits.slice(0, length).join("");
   const chars = [...shown];
   chars.length = Math.max(0, chars.length - deleted);
+  if (length > 0 && digits.length >= length && (chars.length === 0 || deleted === 0 || pasted)) return digits.slice(0, length).join("");
   for (const d of digits) {
     if (chars.length >= length) break;
     chars.push(d);
@@ -1098,14 +1112,33 @@ function DigitCellInput(props: DigitCellEditProps) {
   let typed = initial;
   let echoes: string[] = [];
   let input: InputRef | undefined;
+  // A key or paste edit reports its caret before its text: that report is the edit's own, not a user-placed caret.
+  let editSelection = false;
+  // The change a paste announced is the paste's own: a whole-code one replaces wherever the caret sat.
+  // Cleared as editSelection is, and by a key press of one's own: the edit after it is no paste's.
+  let pasteEdit = false;
   let blink: ReturnType<typeof setInterval> | undefined;
   let hold: ReturnType<typeof setTimeout> | undefined;
   let correct: ReturnType<typeof setTimeout> | undefined;
+  let editArm: ReturnType<typeof setTimeout> | undefined;
   cleanup(() => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
     if (correct) clearTimeout(correct);
+    if (editArm) clearTimeout(editArm);
   });
+  // Arm the swallow for an edit's own selection report — and disarm it when the turn ends. A key that
+  // changes no text (a forward Delete at the end, a Backspace at caret 0, a Cmd/Ctrl+letter shortcut)
+  // must not leave it armed: the next user-placed caret — the focus report of the way back in — is not
+  // an edit's, and swallowing it leaves a selection typing replaces wholesale.
+  const armEditSelection = () => {
+    editSelection = true;
+    if (editArm) clearTimeout(editArm);
+    editArm = setTimeout(() => {
+      editArm = undefined;
+      editSelection = false;
+    }, 0);
+  };
   const startBlink = (holdMs: number) => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
@@ -1132,12 +1165,15 @@ function DigitCellInput(props: DigitCellEditProps) {
     if (untracked(field) !== value) field.set(value);
   });
   const change = (raw: string) => {
+    editSelection = false;
+    const pasted = pasteEdit;
+    pasteEdit = false;
     if (correct) clearTimeout(correct);
     correct = undefined;
     const before = untracked(field);
     const [deleted, inserted] = cellDiff(before, raw);
     const shown = typed;
-    const next = cellEdit(shown, deleted, inserted, len());
+    const next = cellEdit(shown, deleted, inserted, len(), pasted);
     // Correct the native field before the page hears the edit, so a page that clears a complete code cannot have it restored after that answer.
     if (next === raw) {
       if (untracked(field) !== next) field.set(next);
@@ -1198,17 +1234,38 @@ function DigitCellInput(props: DigitCellEditProps) {
         testID={props.testID}
         value={field()}
         onChange={(e) => change(e.value)}
+        onKeyPress={(e) => {
+          const erases = (e.key === "Backspace" || e.key === "Delete") && untracked(field).length > 0;
+          if ([...e.key].length === 1 || erases) {
+            pasteEdit = false;
+            armEditSelection();
+          }
+        }}
+        onPaste={(e) => {
+          if (e.text) {
+            pasteEdit = true;
+            armEditSelection();
+          }
+        }}
         onSelectionChange={(e) => {
+          if (editSelection) {
+            editSelection = false;
+            return;
+          }
           // The caret stays at the end: nothing is edited in the middle.
           const end = untracked(field).length;
           if (e.start !== end || e.end !== end) input?.setSelection(end, end);
         }}
         onFocus={() => {
+          editSelection = false;
+          pasteEdit = false;
           focused.set(true);
           startBlink(0);
           props.onFocus?.();
         }}
         onBlur={() => {
+          editSelection = false;
+          pasteEdit = false;
           focused.set(false);
           if (blink) clearInterval(blink);
           if (hold) clearTimeout(hold);

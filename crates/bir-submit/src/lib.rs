@@ -23,6 +23,8 @@
 pub mod client;
 pub mod device;
 pub mod ios_storage;
+#[cfg(any(target_os = "ios", test))]
+pub(crate) mod logging;
 pub mod pipe;
 pub mod receipt;
 pub mod seal;

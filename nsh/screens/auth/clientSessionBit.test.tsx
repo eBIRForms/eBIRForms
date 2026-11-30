@@ -68,6 +68,57 @@ test("phone: a client sign-in whose host write fails does not start", async () =
   await app.waitFor("id:auth-card");
   expect(app.shows("id:new-tp")).toBe(false);
   expect(app.shows("id:frame")).toBe(false);
+
+  // The typed TIN survives the refusal: "Try again" is one press, not retyping everything.
+  expect(app.value("id:auth-tin")).toBe("000123453");
+
+  // The settle write landed: the host bit is false, so the probe reaches validation again.
+  await probe(app);
+  await app.waitFor("text:probe: other");
+
+  // Signing in again starts the session: the one-shot write failure is spent.
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("id:frame");
+  await app.waitFor("text:session: taxpayer 000123453");
+});
+
+test("phone: a failed false write on the owner path settles before the owner acts", async () => {
+  const app = await open(ENTRY, { host: { params: { ...PARAMS, clientFalseWriteFails: true } } });
+  await signInAsClient(app);
+
+  // Signing out writes FALSE once and fails; the settle writes it again right away,
+  // so the owner never acts while the host still holds TRUE.
+  await app.press("id:nb-avatar");
+  await app.waitFor("id:nb-menu-logout");
+  await app.press("id:nb-menu-logout");
+  await app.waitFor("id:auth-card");
+  await app.waitFor("text:false writes: 2");
+  await probe(app);
+  await app.waitFor("text:probe: other");
+});
+
+test("phone: a refused start after a wrong PIN shows the refusal, not the stale error", async () => {
+  const app = await open(ENTRY, { host: { params: { ...PARAMS, clientWriteFails: true } } });
+  await app.waitFor("id:auth-card");
+  await app.type("id:auth-tin", "000123453");
+  await app.type("id:auth-tp-pin", "9999");
+  await app.waitFor("text:Wrong TIN or PIN. Try again.");
+  // The correct PIN follows, and the TRUE write fails: the refusal replaces the stale error.
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("text:The client sign-in could not be recorded, so the session did not start. Try again.");
+  expect(app.texts().some((t) => t.includes("Wrong TIN or PIN"))).toBe(false);
+});
+
+test("phone: a refused admin override shows no opened-by-the-admin toast", async () => {
+  const app = await open(ENTRY, { host: { params: { ...PARAMS, clientWriteFails: true } } });
+  await app.waitFor("id:auth-card");
+  await app.press("id:auth-forgot");
+  await app.type("id:auth-tin", "000123453");
+  await app.type("id:auth-admin-pin", "1234");
+  await app.waitFor("text:The client sign-in could not be recorded, so the session did not start. Try again.");
+  await app.waitFor("text:session: open");
+  // The toast belongs to a started session: a refused start never shows it.
+  expect(app.texts().some((t) => t.includes("Opened by the admin"))).toBe(false);
 });
 
 test("the general bir object does not carry set_client_session: the frame alone writes the bit", () => {
