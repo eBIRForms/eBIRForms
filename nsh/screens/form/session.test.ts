@@ -274,8 +274,9 @@ test("1701 foreign tax No with typing pending: Cancel forgets both previews", as
   expect(s.valueOf("frm1701:txtPg1I14ForeignTaxNumber")).toBe("FTN-42");
 
   const generations: number[] = [];
-  const original = bir.screen_form_forget_inline_clearances;
-  bir.screen_form_forget_inline_clearances = (draft, generation, gates) => {
+  const host = bir as { -readonly [K in keyof typeof bir]: (typeof bir)[K] };
+  const original = host.screen_form_forget_inline_clearances;
+  host.screen_form_forget_inline_clearances = (draft, generation, gates) => {
     generations.push(generation);
     return original(draft, generation, gates);
   };
@@ -293,7 +294,7 @@ test("1701 foreign tax No with typing pending: Cancel forgets both previews", as
     expect(s.valueOf("frm1701:txtPg1I14ForeignTaxNumber")).toBe("FTN-42");
     expect(s.valueOf("frm1701:txtPg1I33NumberOfAttachments")).toBe("02");
   } finally {
-    bir.screen_form_forget_inline_clearances = original;
+    host.screen_form_forget_inline_clearances = original;
     s.dispose();
   }
 });
