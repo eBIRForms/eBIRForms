@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use lopdf::content::Content;
 use lopdf::{Document, Object};
@@ -37,7 +37,18 @@ fn form_slugs() -> Vec<String> {
     slugs
 }
 
-fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
+struct ExpectedRow {
+    heading: String,
+    row_number: usize,
+    values: Vec<String>,
+}
+
+fn proof_text_marker(schedule_index: usize, row_num: usize, column_index: usize) -> String {
+    let prefix = (b'A' + schedule_index.min(25) as u8) as char;
+    format!("{prefix}{row_num:02X}{column_index:X}")
+}
+
+fn proof_fields(slug: &str) -> Option<(BTreeMap<String, String>, Vec<ExpectedRow>)> {
     let parsed: Value = serde_json::from_str(frozen_html::writer_cells_json(slug)?).ok()?;
     let specs = discover_schedules(&parsed);
     let popup_defs: Vec<_> = POPUP_SCHEDULES
@@ -49,6 +60,7 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
     }
 
     let mut fields = BTreeMap::new();
+    let mut expected_rows = Vec::new();
     fields.insert("derived:tin".to_string(), "00012345300000".to_string());
 
     // Fill the official rows as well as EXTRA_ROWS rows beyond each schedule's
@@ -75,6 +87,7 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
             .unwrap_or(1);
         for raw_idx in min_idx..=(max_idx + EXTRA_ROWS) {
             let row_num = if min_idx == 0 { raw_idx + 1 } else { raw_idx };
+            let mut expected_values = Vec::new();
             for (column_index, col) in spec.columns.iter().enumerate() {
                 if raw_idx <= max_idx && (raw_idx < col.start_idx || raw_idx > col.end_idx) {
                     continue;
@@ -85,12 +98,28 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
                         "{}.00",
                         10_000 + schedule_index * 1_000 + row_num * 17 + column_index
                     )
-                } else if heading.contains("date") || heading.contains("month") {
+                } else if heading.contains("date") {
                     format!("01/{:02}/2026", ((row_num + column_index) % 28) + 1)
+                } else if heading.contains("month") {
+                    format!("{:02}/2026", ((row_num + column_index) % 12) + 1)
+                } else if heading.contains("rate") || heading.contains("percent") {
+                    format!("{}", 10 + ((row_num * 7 + column_index) % 80))
+                } else if heading.contains("area") {
+                    format!("{}", 100 + ((row_num * 7 + column_index) % 900))
                 } else {
-                    format!("P{schedule_index}R{row_num}C{column_index}")
+                    proof_text_marker(schedule_index, row_num, column_index)
                 };
+                if raw_idx > max_idx && !value.trim().is_empty() {
+                    expected_values.push(value.clone());
+                }
                 fields.insert(format!("{}{raw_idx}", col.stem), value);
+            }
+            if raw_idx > max_idx && !expected_values.is_empty() {
+                expected_rows.push(ExpectedRow {
+                    heading: spec.heading.clone(),
+                    row_number: row_num,
+                    values: expected_values,
+                });
             }
         }
     }
@@ -98,6 +127,7 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
     for (popup_index, def) in popup_defs.iter().enumerate() {
         for n in 1..=EXTRA_ROWS {
             let row_num = def.row_num_base + n;
+            let mut expected_values = Vec::new();
             for (column_index, col) in def.columns.iter().enumerate() {
                 let heading = col.heading.to_ascii_lowercase();
                 let value = if col.is_amount {
@@ -105,17 +135,33 @@ fn proof_fields(slug: &str) -> Option<BTreeMap<String, String>> {
                         "{}.00",
                         50_000 + popup_index * 1_000 + row_num * 19 + column_index
                     )
-                } else if heading.contains("date") || heading.contains("month") {
-                    format!("02/{:02}/2026", (row_num % 28) + 1)
+                } else if heading.contains("date") {
+                    format!("02/{:02}/2026", ((row_num + column_index) % 28) + 1)
+                } else if heading.contains("month") {
+                    format!("{:02}/2026", ((row_num + column_index) % 12) + 1)
+                } else if heading.contains("rate") || heading.contains("percent") {
+                    format!("{}", 10 + ((row_num * 7 + column_index) % 80))
+                } else if heading.contains("area") {
+                    format!("{}", 100 + ((row_num * 7 + column_index) % 900))
                 } else {
-                    format!("P{popup_index}R{row_num}C{column_index}")
+                    proof_text_marker(16 + popup_index, row_num, column_index)
                 };
+                if !value.trim().is_empty() {
+                    expected_values.push(value.clone());
+                }
                 fields.insert(col.key_template.replace("{n}", &n.to_string()), value);
+            }
+            if !expected_values.is_empty() {
+                expected_rows.push(ExpectedRow {
+                    heading: def.heading.to_string(),
+                    row_number: row_num,
+                    values: expected_values,
+                });
             }
         }
     }
 
-    Some(fields)
+    Some((fields, expected_rows))
 }
 
 fn find_browser() -> Option<PathBuf> {
@@ -166,6 +212,8 @@ fn print_html_to_pdf(browser: &Path, html_path: &Path, pdf_path: &Path, profile_
         .arg(format!("--user-data-dir={}", profile_dir.display()))
         .arg(format!("--print-to-pdf={}", pdf_path.display()))
         .arg(file_url(html_path))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .unwrap_or_else(|err| panic!("failed to start {}: {err}", browser.display()));
 
@@ -176,19 +224,23 @@ fn print_html_to_pdf(browser: &Path, html_path: &Path, pdf_path: &Path, profile_
     // captured pipes and keep the test blocked after printing.
     let mut exited = None;
     let mut stable_size = None;
-    for _ in 0..120 {
+    let mut stable_for = 0usize;
+    for _ in 0..600 {
         if let Ok(Some(status)) = child.try_wait() {
             exited = Some(status);
             break;
         }
         let size = pdf_path.metadata().ok().map(|metadata| metadata.len());
-        if let (Some(previous), Some(current)) = (stable_size, size) {
-            if previous == current && current > 0 {
+        if stable_size == size && size.unwrap_or(0) > 0 {
+            stable_for += 1;
+            if stable_for >= 10 {
                 let _ = child.kill();
                 let _ = child.wait();
                 exited = None;
                 break;
             }
+        } else {
+            stable_for = 0;
         }
         stable_size = size;
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -310,6 +362,7 @@ impl FontWidths {
 struct FontMetrics {
     widths: FontWidths,
     two_byte: bool,
+    to_unicode: BTreeMap<u32, String>,
 }
 
 fn dereference<'a>(doc: &'a Document, object: &'a Object) -> Option<&'a Object> {
@@ -424,8 +477,156 @@ fn font_metrics(doc: &Document, font: &lopdf::Dictionary) -> FontMetrics {
         .and_then(Object::as_float)
         .map(f64::from)
         .unwrap_or(500.0);
+    let to_unicode = font
+        .get(b"ToUnicode")
+        .ok()
+        .and_then(|object| dereference(doc, object))
+        .and_then(|object| object.as_stream().ok())
+        .and_then(|stream| stream.get_plain_content().ok())
+        .map(|content| parse_to_unicode_cmap(&content))
+        .unwrap_or_default();
 
-    FontMetrics { widths, two_byte }
+    FontMetrics {
+        widths,
+        two_byte,
+        to_unicode,
+    }
+}
+
+fn hex_tokens(line: &str) -> Vec<Vec<u8>> {
+    let mut tokens = Vec::new();
+    let mut rest = line;
+    while let Some(start) = rest.find('<') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let hex: String = after[..end]
+            .chars()
+            .filter(|ch| ch.is_ascii_hexdigit())
+            .collect();
+        if hex.len() >= 2 {
+            let mut bytes = Vec::new();
+            let mut index = 0;
+            while index + 1 < hex.len() {
+                if let Ok(byte) = u8::from_str_radix(&hex[index..index + 2], 16) {
+                    bytes.push(byte);
+                }
+                index += 2;
+            }
+            tokens.push(bytes);
+        }
+        rest = &after[end + 1..];
+    }
+    tokens
+}
+
+fn utf16_hex(bytes: &[u8]) -> String {
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|chunk| u16::from_be_bytes([chunk[0], chunk[1]]))
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+fn cid(bytes: &[u8]) -> Option<u32> {
+    if bytes.is_empty() || bytes.len() > 4 {
+        return None;
+    }
+    let mut value = 0u32;
+    for byte in bytes {
+        value = (value << 8) | u32::from(*byte);
+    }
+    Some(value)
+}
+
+/// The Unicode map Chromium embeds beside subset fonts. Without it a Type0
+/// font's two-byte glyph ids decode as noise and the proof cannot know which
+/// continuation row reached the PDF.
+fn parse_to_unicode_cmap(content: &[u8]) -> BTreeMap<u32, String> {
+    let text = String::from_utf8_lossy(content);
+    let mut map = BTreeMap::new();
+    let mut in_char = false;
+    let mut in_range = false;
+    for line in text.lines() {
+        if line.contains("beginbfchar") {
+            in_char = true;
+            continue;
+        }
+        if line.contains("endbfchar") {
+            in_char = false;
+            continue;
+        }
+        if line.contains("beginbfrange") {
+            in_range = true;
+            continue;
+        }
+        if line.contains("endbfrange") {
+            in_range = false;
+            continue;
+        }
+        let tokens = hex_tokens(line);
+        if in_char && tokens.len() >= 2 {
+            if let Some(source) = cid(&tokens[0]) {
+                map.insert(source, utf16_hex(&tokens[1]));
+            }
+        } else if in_range && tokens.len() >= 3 {
+            let (Some(start), Some(end)) = (cid(&tokens[0]), cid(&tokens[1])) else {
+                continue;
+            };
+            if end < start || end - start > 4096 {
+                continue;
+            }
+            if line.contains('[') {
+                for (offset, destination) in tokens
+                    .iter()
+                    .skip(2)
+                    .enumerate()
+                    .take((end - start + 1) as usize)
+                {
+                    map.insert(start + offset as u32, utf16_hex(destination));
+                }
+            } else if let Some(destination) = cid(&tokens[2]) {
+                for source in start..=end {
+                    let width = tokens[2].len().max(2);
+                    let encoded = (destination + source - start).to_be_bytes();
+                    map.insert(
+                        source,
+                        utf16_hex(&encoded[encoded.len().saturating_sub(width)..]),
+                    );
+                }
+            }
+        }
+    }
+    map
+}
+
+fn decode_cid_text(bytes: &[u8], map: &BTreeMap<u32, String>) -> String {
+    let one_byte = map.keys().all(|code| *code <= 0xff)
+        && !(bytes.len() % 2 == 0
+            && !bytes.is_empty()
+            && bytes.iter().step_by(2).all(|byte| *byte == 0));
+    if one_byte {
+        return bytes
+            .iter()
+            .map(|byte| {
+                let code = u32::from(*byte);
+                map.get(&code)
+                    .cloned()
+                    .unwrap_or_else(|| char::from_u32(code).unwrap_or('\u{fffd}').to_string())
+            })
+            .collect();
+    }
+    let mut out = String::new();
+    for chunk in bytes.chunks_exact(2) {
+        let code = u32::from(u16::from_be_bytes([chunk[0], chunk[1]]));
+        if let Some(text) = map.get(&code) {
+            out.push_str(text);
+        } else if let Some(ch) = char::from_u32(code) {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 fn string_codes(bytes: &[u8], two_byte: bool) -> Vec<u32> {
@@ -550,7 +751,11 @@ fn show_text(
         y1,
         width: advance,
         height: high - low,
-        text: utf16_lossy_hex(bytes, metrics.two_byte),
+        text: if metrics.to_unicode.is_empty() {
+            utf16_lossy_hex(bytes, metrics.two_byte)
+        } else {
+            decode_cid_text(bytes, &metrics.to_unicode)
+        },
     });
     state.matrix = state.matrix.concat(Matrix::translation(advance, 0.0));
 }
@@ -657,6 +862,7 @@ fn process_content_stream(
     let fallback = FontMetrics {
         widths: FontWidths::default(),
         two_byte: true,
+        to_unicode: BTreeMap::new(),
     };
     let mut ctm = initial_ctm;
     let mut graphics_stack = Vec::new();
@@ -843,6 +1049,130 @@ fn extract_text_bounds_recursive(pdf_path: &Path) -> Vec<TextBounds> {
     out
 }
 
+fn compact_text(text: &str) -> String {
+    text.chars().filter(|ch| !ch.is_whitespace()).collect()
+}
+
+fn digits_only(text: &str) -> String {
+    text.chars().filter(|ch| ch.is_ascii_digit()).collect()
+}
+
+fn whole_token_present(haystack: &str, needle: &str) -> bool {
+    let chars: Vec<char> = needle.chars().collect();
+    let text: Vec<char> = haystack.chars().collect();
+    text.iter().enumerate().any(|(start, first)| {
+        if Some(first) != chars.first() {
+            return false;
+        }
+        if start > 0 && text[start - 1].is_ascii_alphanumeric() {
+            return false;
+        }
+        let mut at = start + 1;
+        for wanted in &chars[1..] {
+            while at < text.len() && text[at].is_whitespace() {
+                at += 1;
+            }
+            if at >= text.len() || text[at] != *wanted {
+                return false;
+            }
+            at += 1;
+        }
+        at >= text.len() || !text[at].is_ascii_alphanumeric()
+    })
+}
+
+fn significant_digits(text: &str) -> String {
+    let mut text = text.trim().to_string();
+    if let Some(dot) = text.find('.') {
+        while text.ends_with('0') {
+            text.pop();
+        }
+        if text.len() == dot + 1 {
+            text.pop();
+        }
+    }
+    digits_only(&text)
+}
+
+fn pdf_has_value(pdf_text: &str, expected: &str) -> bool {
+    let compact = compact_text(expected);
+    if compact.is_empty() {
+        return true;
+    }
+    if expected.chars().any(|ch| ch.is_ascii_alphabetic()) {
+        return whole_token_present(pdf_text, &compact);
+    }
+    let digits = significant_digits(expected);
+    !digits.is_empty() && digits_only(pdf_text).contains(&digits)
+}
+
+fn pdf_row_texts(lines: &[TextBounds]) -> Vec<String> {
+    let mut ordered: Vec<&TextBounds> = lines.iter().collect();
+    ordered.sort_by(|left, right| {
+        let left_center = (left.y0 + left.y1) / 2.0;
+        let right_center = (right.y0 + right.y1) / 2.0;
+        (left.page, left_center, left.x0)
+            .partial_cmp(&(right.page, right_center, right.x0))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut rows = Vec::new();
+    let mut row: Vec<&TextBounds> = Vec::new();
+    let mut row_page = 0;
+    let mut row_center = 0.0;
+    for line in ordered {
+        let center = (line.y0 + line.y1) / 2.0;
+        if !row.is_empty() && (line.page != row_page || (center - row_center).abs() > 2.0) {
+            row.sort_by(|left, right| {
+                left.x0
+                    .partial_cmp(&right.x0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            rows.push(
+                row.iter()
+                    .map(|part| part.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
+            row.clear();
+        }
+        if row.is_empty() {
+            row_page = line.page;
+            row_center = center;
+        }
+        row.push(line);
+    }
+    if !row.is_empty() {
+        row.sort_by(|left, right| {
+            left.x0
+                .partial_cmp(&right.x0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        rows.push(
+            row.iter()
+                .map(|part| part.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
+    }
+    rows
+}
+
+fn missing_in_own_pdf_row(row_texts: &[String], values: &[String]) -> Vec<String> {
+    values
+        .iter()
+        .filter(|expected| {
+            !row_texts.iter().any(|row_text| {
+                pdf_has_value(row_text, expected)
+                    && (values.len() == 1
+                        || values
+                            .iter()
+                            .any(|other| other != *expected && pdf_has_value(row_text, other)))
+            })
+        })
+        .cloned()
+        .collect()
+}
+
 fn static_print_html(slug: &str, html: &str) -> String {
     let mut prepared = print_html::prepare_html(html);
     let override_path = checkout_root()
@@ -851,26 +1181,24 @@ fn static_print_html(slug: &str, html: &str) -> String {
     if let Ok(css) = std::fs::read_to_string(override_path) {
         prepared = print_html::inject_override(slug, &prepared, &css);
     }
-    print_html::staticize(&prepared)
+    print_html::inject_print_css(&print_html::staticize(&prepared))
 }
 
 #[test]
-// Proof checker for #658: print 40 extra rows per sheet, render a PDF, and
-// check every PDF text line against its page box. The rendering uses the
-// print-preparation and static-markup implementation the app's print path
-// shares, but it does NOT add the desktop print stylesheet the app applies in
-// nsh/src/print.rs, so it is not the identical path the app prints with; that
-// gap is issue #721.
+// Proof checker for #658: print 40 extra rows per sheet, render a PDF with
+// the same browser-print stylesheet the app applies, and check every PDF text
+// line against its page box.
 #[ignore]
 fn print_pdf_text_lines_stay_within_page_bounds() {
     let browser = browser_executable();
     let directory = tempfile::tempdir().expect("proof tempdir");
     let mut failures = Vec::new();
+    let mut missing_rows = Vec::new();
     let mut checked_forms = 0usize;
     let mut checked_lines = 0usize;
 
     for slug in form_slugs() {
-        let Some(fields) = proof_fields(&slug) else {
+        let Some((fields, expected_rows)) = proof_fields(&slug) else {
             continue;
         };
         checked_forms += 1;
@@ -912,6 +1240,18 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
             !lines.is_empty(),
             "{slug}: the proof PDF has no extractable text lines"
         );
+        let row_texts = pdf_row_texts(&lines);
+        for row in &expected_rows {
+            let missing = missing_in_own_pdf_row(&row_texts, &row.values);
+            if !missing.is_empty() {
+                missing_rows.push(format!(
+                    "{slug}: {} row {} missing PDF text {}",
+                    row.heading,
+                    row.row_number,
+                    missing.join(", ")
+                ));
+            }
+        }
         checked_lines += lines.len();
         for line in lines {
             if line.x0 < -BOUNDS_TOLERANCE_PT
@@ -932,8 +1272,20 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
         "no forms with repeatable schedules were selected for the page-bounds proof"
     );
     println!(
-        "page-bounds proof: {checked_forms} forms, {checked_lines} PDF text lines checked, {} failures",
-        failures.len()
+        "page-bounds proof: {checked_forms} forms, {checked_lines} PDF text lines checked, {} bound failures, {} missing rows",
+        failures.len(),
+        missing_rows.len()
+    );
+    assert!(
+        missing_rows.is_empty(),
+        "filled continuation rows missing from the PDF ({} rows):\n  - {}",
+        missing_rows.len(),
+        missing_rows
+            .iter()
+            .take(80)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n  - ")
     );
     assert!(
         failures.is_empty(),
@@ -947,10 +1299,70 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
             .join("\n  - ")
     );
 }
+#[test]
+fn expected_text_matches_whole_tokens_and_significant_digits() {
+    assert!(whole_token_present("prefix P0R1C1 suffix", "P0R1C1"));
+    assert!(!whole_token_present("P0R1C10", "P0R1C1"));
+    assert!(whole_token_present("P 0 R 1 C 1", "P0R1C1"));
+    assert_eq!(significant_digits("50,799.00"), "50799");
+    assert_eq!(significant_digits("02/05/2026"), "02052026");
+}
+
+#[test]
+fn expected_cells_must_match_in_their_own_pdf_row() {
+    let line = |y0: f64, text: &str| TextBounds {
+        page: 1,
+        x0: 0.0,
+        y0,
+        x1: 10.0,
+        y1: y0 + 6.0,
+        width: 10.0,
+        height: 6.0,
+        text: text.to_string(),
+    };
+    let lines = vec![
+        line(10.0, "P0R1C1"),
+        line(10.0, "50,799.00"),
+        line(20.0, "02/05/2026"),
+    ];
+    let rows = pdf_row_texts(&lines);
+    assert_eq!(
+        missing_in_own_pdf_row(
+            &rows,
+            &[
+                "P0R1C1".to_string(),
+                "50,799.00".to_string(),
+                "02/05/2026".to_string(),
+            ],
+        ),
+        vec!["02/05/2026".to_string()]
+    );
+}
+
+#[test]
+fn to_unicode_cmap_decodes_chars_and_bounded_ranges() {
+    let cmap = br"3 beginbfchar
+<0001> <0041>
+endbfchar
+1 beginbfrange
+<0002> <0004> <0042>
+endbfrange
+1 beginbfrange
+<0005> <5005> <0043>
+endbfrange";
+    let map = parse_to_unicode_cmap(cmap);
+    assert_eq!(map.get(&1).map(String::as_str), Some("A"));
+    assert_eq!(map.get(&2).map(String::as_str), Some("B"));
+    assert_eq!(map.get(&4).map(String::as_str), Some("D"));
+    assert!(!map.contains_key(&5), "an enormous range is capped");
+    assert_eq!(decode_cid_text(&[0, 1, 0, 3], &map), "AC");
+}
+
 fn test_metrics() -> FontMetrics {
     FontMetrics {
         widths: FontWidths::default(),
         two_byte: false,
+        to_unicode: BTreeMap::new(),
     }
 }
 
@@ -1044,12 +1456,7 @@ fn adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table() {
     // two glyphs of the continuation print overlap horizontally beyond what
     // pair kerning explains: real kerning stays well under a fifth of the font
     // size, a column collision overlaps by whole digits.
-    let Some(browser) = find_browser() else {
-        eprintln!(
-            "adjacent-long-amounts overlap test skipped: no Chromium browser on this machine"
-        );
-        return;
-    };
+    let browser = browser_executable();
     let mut fields = BTreeMap::new();
     fields.insert("derived:tin".to_string(), "00012345300000".to_string());
     fields.insert(

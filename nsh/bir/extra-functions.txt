@@ -33,3 +33,6 @@ activate_tin
 
 # accounts-and-lock W3: the welcome line's "first time", the host's answer for the signed-in account (no account named).
 welcome_first_time
+
+# A client session never adds a tax profile: the frame tells the data host who signed in.
+# Deliberately not wrapped: only shell/app.ts may write the bit, through its own helper.
