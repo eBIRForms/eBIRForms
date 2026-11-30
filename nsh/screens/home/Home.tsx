@@ -71,7 +71,9 @@ function Welcome() {
             )}
           </Each>
           <ListRow testID="welcome-cta">
-            <AppButton testID="welcome-add-taxpayer" label="New tax profile" variant="primary" icon="plus" onPress={() => go("new_taxpayer")} />
+            <If when={app.canAddTaxpayer()}>
+              <AppButton testID="welcome-add-taxpayer" label="New tax profile" variant="primary" icon="plus" onPress={() => go("new_taxpayer")} />
+            </If>
           </ListRow>
         </ListGroup>
       </View>

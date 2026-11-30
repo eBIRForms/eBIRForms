@@ -144,10 +144,13 @@ impl ImapAuthenticator for GoogleOAuthAuth {
         ) {
             Ok(session) => Ok((session, None)),
             Err((err, client)) => {
-                let error_msg = crate::logging::redact_secrets(&format!("{:?}", err));
+                // The redaction is composed at the print site itself: a bound
+                // copy would read as name-safe to the log scanner, which
+                // redact_secrets never is (it masks TINs and secrets, not names).
                 warn!(
                     "XOAUTH2 authentication failed for {}: {}. Attempting to refresh access token...",
-                    self.email, error_msg
+                    crate::logging::mask_emails(&self.email),
+                    crate::logging::redact_secrets(&format!("{:?}", err))
                 );
                 match refresh_access_token(&self.refresh_token) {
                     Ok(new_token) => {

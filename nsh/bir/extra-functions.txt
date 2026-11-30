@@ -33,3 +33,6 @@ save_form_draft
 screen_form_remove_row
 screen_form_profile_asked
 welcome_first_time
+
+# A client session never adds a tax profile: the frame tells the data host who signed in.
+# Deliberately not wrapped: only shell/app.ts may write the bit, through its own helper.

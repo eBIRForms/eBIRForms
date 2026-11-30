@@ -1350,9 +1350,10 @@ fn apply_layout(form: &mut Value, layout: &Value) {
                 // silently missing table (its keys are claimed already).
                 let table = grid_table(entry, &grid_fields).unwrap_or_else(|error| {
                     panic!(
-                        "{}: schema-overrides.json layout grid {}: {error}",
+                        "{}: schema-overrides.json layout grid {}: {}",
                         form["c"].as_str().unwrap_or("?"),
-                        entry["l"]
+                        entry["l"],
+                        bir_core::logging::redact_secrets(&error.to_string())
                     )
                 });
                 items.push(table);
@@ -3461,25 +3462,29 @@ fn put_sample_mark(draft: &mut Value, mark: Option<&SampleMark>) {
 // keeping the map thread-local also keeps independent editing sessions and
 // test databases apart. A fresh open replaces the page's editing session
 // and clears any report its closed predecessor never saved.
+#[derive(Default)]
+struct InlineClearanceReport {
+    generation: u64,
+    gates: BTreeSet<String>,
+}
+
 thread_local! {
-    static INLINE_CLEARANCE_REPORTS: RefCell<BTreeMap<i64, BTreeSet<String>>> =
+    static INLINE_CLEARANCE_REPORTS: RefCell<BTreeMap<i64, InlineClearanceReport>> =
         const { RefCell::new(BTreeMap::new()) };
 }
 
-pub(crate) fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) {
+pub(crate) fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) -> Option<u64> {
     if gates.is_empty() {
-        return;
+        return None;
     }
-    let Some(id) = id else {
-        return;
-    };
+    let id = id?;
     INLINE_CLEARANCE_REPORTS.with(|reports| {
-        reports
-            .borrow_mut()
-            .entry(id)
-            .or_default()
-            .extend(gates.iter().cloned());
-    });
+        let mut reports = reports.borrow_mut();
+        let report = reports.entry(id).or_default();
+        report.generation += 1;
+        report.gates.extend(gates.iter().cloned());
+        Some(report.generation)
+    })
 }
 
 pub(crate) fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
@@ -3487,12 +3492,44 @@ pub(crate) fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
         return BTreeSet::new();
     };
     INLINE_CLEARANCE_REPORTS
-        .with(|reports| reports.borrow().get(&id).cloned())
+        .with(|reports| reports.borrow().get(&id).map(|report| report.gates.clone()))
         .unwrap_or_default()
 }
 
 fn clear_inline_clearances(draft_id: i64) {
     INLINE_CLEARANCE_REPORTS.with(|reports| reports.borrow_mut().remove(&draft_id));
+}
+
+/// The saved row a clearance report belongs to: the draft itself, or the
+/// filed original an unsaved amendment was copied from (the page keeps the
+/// amendment's mark outside the typed draft while it edits).
+pub(crate) fn clearance_report_id(draft: &Value) -> Option<i64> {
+    draft["id"].as_i64().or_else(|| {
+        draft
+            .get(AMENDMENT_MARK)
+            .and_then(|mark| mark["id"].as_i64())
+    })
+}
+
+pub(crate) fn forget_inline_clearances(id: Option<i64>, generation: u64, gates: &BTreeSet<String>) {
+    let Some(id) = id else {
+        return;
+    };
+    INLINE_CLEARANCE_REPORTS.with(|reports| {
+        let mut reports = reports.borrow_mut();
+        let Some(reported) = reports.get_mut(&id) else {
+            return;
+        };
+        if reported.generation != generation {
+            return;
+        }
+        for gate in gates {
+            reported.gates.remove(gate);
+        }
+        if reported.gates.is_empty() {
+            reports.remove(&id);
+        }
+    });
 }
 
 /// The pending-notice gates whose clearing `before -> after` shows inline.
@@ -5491,10 +5528,8 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
     let mut draft = draft_argument(arguments, 1)?;
     let sample = take_sample_mark(&mut draft);
+    let clearance_report_id = clearance_report_id(&draft);
     let amendment = take_amendment_mark(&mut draft);
-    let clearance_report_id = draft["id"]
-        .as_i64()
-        .or_else(|| amendment.as_ref().and_then(|mark| mark["id"].as_i64()));
     let edits = arguments
         .value(2)?
         .as_object()
@@ -7148,10 +7183,8 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
         Some(expected) if expected.is_object() => Some(expected),
         Some(_) => return Err(host_error("expected must be a draft or null")),
     };
+    let clearance_report_id = clearance_report_id(&draft);
     let amendment = take_amendment_mark(&mut draft);
-    let clearance_report_id = draft["id"]
-        .as_i64()
-        .or_else(|| amendment.as_ref().and_then(|mark| mark["id"].as_i64()));
     let inline_clearances = reported_inline_clearances(clearance_report_id);
     let id = with_database(|db| {
         if amendment.is_none()
@@ -9913,6 +9946,18 @@ mod tests {
         let moved = save("1600WP", &moved);
         assert!(moved["draft"].get("trigger_date_entered").is_none());
         assert_eq!(stored_trigger(stored_id(&moved)), None);
+    }
+
+    #[test]
+    fn a_clearance_report_uses_an_unsaved_amendments_original_id() {
+        assert_eq!(
+            clearance_report_id(&json!({AMENDMENT_MARK: {"id": 42}})),
+            Some(42)
+        );
+        assert_eq!(
+            clearance_report_id(&json!({"id": 7, AMENDMENT_MARK: {"id": 42}})),
+            Some(7)
+        );
     }
 
     #[test]

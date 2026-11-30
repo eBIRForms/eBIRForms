@@ -269,6 +269,9 @@ export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
 
+/** Tell the host whether the signed-in person is a taxpayer client. Internal frame state; screens never call it. */
+export function set_client_session(active: boolean): null;
+
 export type BranchFieldName = "rdo_code" | "registered_address" | "zip_code" | "phone" | "email";
 export interface BranchFacts {
     rdo_code: string;

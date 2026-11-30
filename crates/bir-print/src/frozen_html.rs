@@ -711,6 +711,12 @@ fn is_word_space(c: char) -> bool {
     c == ' ' || c == '\u{a0}'
 }
 
+/// Whether `c` ends a word for the print's own wrapping: a no-break space
+/// takes a space's width, but is not a line-break opportunity.
+fn is_breakable_whitespace(c: char) -> bool {
+    c.is_whitespace() && c != '\u{a0}'
+}
+
 /// The face a sheet sets its `.fi` inputs in (form.css `font-family`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Face {
@@ -1104,10 +1110,10 @@ fn truncate_with_ellipsis_mode(
     // fit reached. A single word longer than the room still cuts at the
     // character: there is no whole word to keep.
     if whole_words && best_end < text.len() {
-        let at_word_end = text[best_end..].starts_with(char::is_whitespace)
-            || text[..best_end].ends_with(char::is_whitespace);
+        let at_word_end = text[best_end..].starts_with(is_breakable_whitespace)
+            || text[..best_end].ends_with(is_breakable_whitespace);
         if !at_word_end {
-            if let Some(space) = prefix.rfind(char::is_whitespace) {
+            if let Some(space) = prefix.rfind(is_breakable_whitespace) {
                 let word_end = prefix[..space].trim_end();
                 if !word_end.is_empty() {
                     return Some(format!("{word_end}..."));
@@ -1154,7 +1160,7 @@ fn fit_two_lines(
 
     let mut had_space = false;
     for (idx, ch) in text.char_indices() {
-        if ch.is_whitespace() {
+        if is_breakable_whitespace(ch) {
             had_space = true;
             let l1 = text[..idx].trim_end();
             let l2 = text[idx + ch.len_utf8()..].trim_start();
@@ -1186,7 +1192,7 @@ fn wrap_and_truncate_two_lines_mode(
         let slice = text[..end].trim_end();
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
-            if ch.is_whitespace() {
+            if is_breakable_whitespace(ch) {
                 last_fit_space = Some(idx);
             }
         } else if !ch.is_whitespace() {
@@ -2732,11 +2738,14 @@ fn strip_page_rect_separators(page: &str) -> String {
                             // Extends into a neighbouring row above or below: split cleanly.
                             modified = true;
                             touched_this_box = true;
-                            if sy0 < bt + 0.5 {
-                                next.push((sy0, bt + 0.5));
+                            // Trim flush at the cell edges: any ink kept inside
+                            // the box prints as a small rule stub on the row
+                            // (#657), and adjacent rows leave no gap to bridge.
+                            if sy0 < bt {
+                                next.push((sy0, bt));
                             }
-                            if sy1 > bb - 0.5 {
-                                next.push((bb - 0.5, sy1));
+                            if sy1 > bb {
+                                next.push((bb, sy1));
                             }
                         }
                     }
@@ -5245,6 +5254,7 @@ fn writer_input_claim_conflicts<'a>(
     let grouped = grouped_input_indices(&tags);
     let mut claims: BTreeMap<usize, Vec<(&str, bool)>> = BTreeMap::new();
     for key in cells.joined_keys() {
+        claim_input_group(&grouped, &mut claims, key, true, key);
         claim_writer_key_inputs(&tags, &grouped, cells, key, true, &mut claims);
     }
     claims
@@ -5689,7 +5699,7 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
         let slice = text[..end].trim_end();
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
-            if ch.is_whitespace() {
+            if is_breakable_whitespace(ch) {
                 last_fit_space = Some(idx);
             }
         } else if !ch.is_whitespace() {
@@ -13970,6 +13980,74 @@ no bundle
         assert_eq!(cut_y, 112.0, "the band keeps its line");
     }
 
+    /// The narrowing floor is inclusive and applies to the band's measured
+    /// text width: 120.0 pt narrows in place, while 119.9 pt moves the band
+    /// below the obstructing cell. `rule6_band_width` reserves 3 pt, so those
+    /// text widths are cell-to-obstruction gaps of 123.0 and 122.9 pt.
+    #[test]
+    fn rule6_band_floor_boundary_is_119_9_against_120_0() {
+        for (gap, narrow_in_place) in [(122.9, false), (123.0, true)] {
+            let x0 = 14.0;
+            let left = x0 + gap;
+            let cells = vec![
+                ("c1".to_string(), x0, 100.0, 312.0, 12.0),
+                ("c2".to_string(), left, 99.0, 100.0, 30.0),
+            ];
+            let (x1, cut_y) = super::rule6_place_band(x0, 590.0, 112.0, "c1", &cells);
+            if narrow_in_place {
+                assert_eq!(x1, left, "gap {gap} pt must narrow in place");
+                assert_eq!(cut_y, 112.0, "gap {gap} pt must keep its line");
+            } else {
+                assert_eq!(x1, 590.0, "gap {gap} pt must not narrow in place");
+                assert!(
+                    cut_y >= 129.5,
+                    "gap {gap} pt must move below the obstructing cell, cut_y {cut_y}"
+                );
+            }
+        }
+    }
+
+    /// Every Rule 6 field declared by every sheet starts at or above the
+    /// band floor, even when no fill in the tests happens to trigger it.
+    #[test]
+    fn every_rule6_field_width_on_every_sheet_is_at_least_the_floor() {
+        const START_TAG: &str = "<script type=\"application/json\" id=\"formgen-page-layout\">";
+        let mut checked = 0usize;
+        let mut narrow = Vec::new();
+        for slug in sheet_slugs() {
+            let html = bundle(&slug).unwrap().html;
+            let Some(s_at) = html.find(START_TAG) else {
+                continue;
+            };
+            let json_start = s_at + START_TAG.len();
+            let Some(e_rel) = html[json_start..].find("</script>") else {
+                continue;
+            };
+            let layout: super::Rule6PageLayoutDoc =
+                serde_json::from_str(&html[json_start..json_start + e_rel])
+                    .unwrap_or_else(|err| panic!("{slug}: bad formgen-page-layout: {err}"));
+            for page in &layout.pages {
+                for field in &page.rule6_fields {
+                    checked += 1;
+                    let width = super::rule6_band_width(field.x0, field.x1);
+                    if width < super::RULE6_BAND_FLOOR_PT {
+                        narrow.push(format!(
+                            "{slug} page {} {}: {:.2} pt",
+                            page.page, field.cell_id, width
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(checked > 0, "no Rule 6 fields were scanned");
+        assert!(
+            narrow.is_empty(),
+            "Rule 6 fields under the {:.1} pt floor:\n{}",
+            super::RULE6_BAND_FLOOR_PT,
+            narrow.join("\n")
+        );
+    }
+
     /// A truncated Rule 6 band ends on a whole word, then the ellipsis: a
     /// fragment cut mid-word would print as if it were a word of its own.
     #[test]
@@ -14013,6 +14091,37 @@ no bundle
             });
             assert!(whole, "{word:?} is cut mid-word in {value:?}");
         }
+    }
+
+    /// The Rule 6 strip's own wrapper also refuses to break at a no-break
+    /// space: if the unbreakable word must be cut, it hard-splits at a
+    /// character rather than pretending the no-break space ended the word.
+    #[test]
+    fn rule6_wrap_does_not_break_at_a_no_break_space() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let target = "ALPHA\u{a0}BE";
+        let room = sheet.width(letter, target, 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], target);
+    }
+
+    /// A no-break space is not a line-break opportunity, so the whole-word
+    /// back-off must not treat it as the end of a word.
+    #[test]
+    fn whole_word_backoff_does_not_break_at_a_no_break_space() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let target = "ALPHA\u{a0}BE";
+        let next = "ALPHA\u{a0}BET";
+        let target_room = sheet.width(letter, &format!("{target}..."), 10.0);
+        let next_room = sheet.width(letter, &format!("{next}..."), 10.0);
+        let room = (target_room + next_room) / 2.0;
+        let got = super::truncate_with_ellipsis_mode(&sheet, letter, room, text, 10.0, true)
+            .expect("the target prefix plus ellipsis fits");
+        assert_eq!(got, format!("{target}..."));
     }
 
     /// Goldens: every sheet's long-text print pinned exactly
@@ -15194,11 +15303,11 @@ mod donor_estate_print_tests {
         for (slug, golden) in [
             (
                 "1706-2018",
-                "b1161301be938a1b947987814010acd9f096ad811c70e3f8d5ec2e4fe85be8b5",
+                "b7cd77217108a0843223d283dba2f41749ba3f6c801f46b21e8b3745f7f084dc",
             ),
             (
                 "2000-ot-2018",
-                "02ff6f2d8df0cac5bed665828020396013572f25e53b59e0b1a2ebdf185baaa6",
+                "8089a594f80df56773bd803a366352d1e6616bbaa0092193f1402f3c9917d37e",
             ),
             (
                 "1801-2018",
@@ -15206,7 +15315,7 @@ mod donor_estate_print_tests {
             ),
             (
                 "1800-2018",
-                "437c7fdb7235f990a065b286f60ac9e9a5681b3b0e76e4a3b080dd66236c102b",
+                "d8e27531ae46ab8e9198dee1d2298ae70d8d4fe38c39802afe5d4231ffaa99dd",
             ),
         ] {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
@@ -15234,6 +15343,41 @@ mod donor_estate_print_tests {
         assert!(out.contains("data-rule-id=\"v_outer_left\""));
         // Shared vertical rule spanning rows above & below is split into two pieces, not deleted
         assert_eq!(out.matches("data-rule-id=\"v_shared\"").count(), 2);
+        // … and the split is flush at the box edges: the upper piece ends
+        // exactly at the box top, the lower piece starts exactly at the box
+        // bottom — a 0.5pt overlap inside the box prints as a stub (#657).
+        let rb = out.split("data-rect-box=\"").nth(1).expect("rect box");
+        let edges: Vec<f64> = rb[..rb.find('"').unwrap()]
+            .split(',')
+            .map(|s| s.trim().parse().unwrap())
+            .collect();
+        let (bt, bb) = (edges[1], edges[3]);
+        let mut pieces: Vec<(f64, f64)> = Vec::new();
+        let mut cur = 0;
+        while let Some(rel) = out[cur..].find("data-rule-id=\"v_shared\"") {
+            let at = cur + rel;
+            let tag_start = out[..at].rfind("<rect ").unwrap();
+            let tag = &out[tag_start..at];
+            let get = |k: &str| -> f64 {
+                let n = format!(" {k}=\"");
+                let s = tag.find(&n).unwrap() + n.len();
+                tag[s..].split('"').next().unwrap().parse().unwrap()
+            };
+            pieces.push((get("y"), get("height")));
+            cur = at + 1;
+        }
+        pieces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        assert_eq!(pieces.len(), 2);
+        assert!(
+            (pieces[0].0 + pieces[0].1 - bt).abs() < 0.02,
+            "upper piece ends exactly at the box top {bt}, saw yend {}",
+            pieces[0].0 + pieces[0].1
+        );
+        assert!(
+            (pieces[1].0 - bb).abs() < 0.02,
+            "lower piece starts exactly at the box bottom {bb}, saw y {}",
+            pieces[1].0
+        );
         // Hidden SVG rule IDs recorded on owning cloned cell
         assert!(out.contains("data-hidden-svg-rules=\"v_inner,v_shared\""));
         assert!(out.contains("data-overflow-of=\"cont_sched1_r2_p1c10\""));
@@ -15812,6 +15956,23 @@ mod donor_estate_print_tests {
         let conflicts = writer_input_claim_conflicts(html, &cells);
         let (index, keys) = conflicts.first().expect("one conflicting input");
         assert_eq!(input_tags(html)[*index].name, "p1c1");
+        assert!(keys.contains("writer.one"));
+        assert!(keys.contains("writer.two"));
+    }
+
+    #[test]
+    fn writer_key_input_name_is_scanned_as_a_direct_claim() {
+        let html = r#"<input type="text" id="writer-one-i" name="writer.one"><input type="text" id="p1c1-i" name="p1c1">"#;
+        let mut cells = WriterCells::empty();
+        cells
+            .joins
+            .insert("writer.one".to_string(), vec!["p1c1".to_string()]);
+        cells
+            .joins
+            .insert("writer.two".to_string(), vec!["writer.one".to_string()]);
+        let conflicts = writer_input_claim_conflicts(html, &cells);
+        let (index, keys) = conflicts.first().expect("one conflicting input");
+        assert_eq!(input_tags(html)[*index].name, "writer.one");
         assert!(keys.contains("writer.one"));
         assert!(keys.contains("writer.two"));
     }

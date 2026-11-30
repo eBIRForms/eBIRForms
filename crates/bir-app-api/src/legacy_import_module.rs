@@ -267,6 +267,7 @@ pub(crate) fn scan_folder(path: &Path) -> HostResult {
 
 /// Import the held scan numbered `scan`, and let it go whatever happens.
 fn legacy_import(arguments: &HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     let id = match arguments.get(0) {
         Some(HostValue::Number(_)) if arguments.len() == 1 => arguments.integer(0)?,
         _ => {
@@ -470,6 +471,24 @@ mod tests {
 
     fn import(id: &serde_json::Value) -> HostResult {
         legacy_import(&args(vec![HostValue::Number(id.as_f64().unwrap())]))
+    }
+
+    #[test]
+    fn legacy_import_refuses_a_client_session() {
+        use_ephemeral_database();
+        let summary = scan(&fixture());
+        crate::client_session::set_client_session(true);
+        let error = import(&summary["scan"]).unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+        let exists = crate::bir_module::with_database(|db| {
+            Ok(db
+                .get_taxpayer("123456788")
+                .map_err(|error| HostError::new(error.to_string()))?
+                .is_some())
+        })
+        .unwrap();
+        assert!(!exists, "a refused import added the taxpayer");
     }
 
     /// A copy of the fixture the test may change.

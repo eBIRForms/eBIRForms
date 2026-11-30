@@ -85,6 +85,12 @@ struct OpenForm {
     /// return again, as the filer's answer left it, until a fill is stored
     /// (the filer may answer at any time).
     awaiting: bool,
+    /// The draft before the held fill, and the inline clearances this
+    /// session recorded for its approval. If the window keeps the return
+    /// (Cancel, or leaving the question), the next settle forgets exactly
+    /// those reports; they described a clearing that never happened.
+    awaiting_before: Option<Value>,
+    awaiting_clearances: Option<(i64, u64, BTreeSet<String>)>,
 }
 
 pub struct Session {
@@ -362,6 +368,8 @@ impl Session {
             }
             saved_name
         } else {
+            crate::client_session::ensure_profile_creation_allowed()
+                .map_err(|error| error.message().to_string())?;
             let name =
                 name.ok_or("profile.save requires args.name when the taxpayer does not exist")?;
             let created = db
@@ -580,6 +588,8 @@ impl Session {
             sources: BTreeMap::new(),
             dirty: false,
             awaiting: false,
+            awaiting_before: None,
+            awaiting_clearances: None,
         });
         self.commands
             .push(json!({"op": "refresh", "tin_root": root}));
@@ -664,6 +674,11 @@ impl Session {
             crate::screen_form_module::load_draft(&db, kind, &profile, year, period, false, None)?;
         drop(db);
         if let Some(open) = self.open.as_mut() {
+            if open.awaiting_before.as_ref() == Some(&draft)
+                && let Some((id, generation, gates)) = open.awaiting_clearances.take()
+            {
+                crate::screen_form_module::forget_inline_clearances(Some(id), generation, &gates);
+            }
             open.draft = draft;
         }
         Ok(())
@@ -794,6 +809,7 @@ impl Session {
         } else {
             None
         };
+        let mut awaiting_clearances = None;
         if asks.is_some() {
             // The window's removal question is already this clearing's one
             // showing. Nothing is stored until Continue, but the draft id
@@ -801,7 +817,12 @@ impl Session {
             // fill would have reported inline; otherwise the save after
             // Continue writes the pending notice and the event is said twice.
             let shown = crate::screen_form_module::inline_clearances_between(kind, &before, &draft);
-            crate::screen_form_module::remember_inline_clearances(draft["id"].as_i64(), &shown);
+            let report_id = crate::screen_form_module::clearance_report_id(&draft);
+            let generation =
+                crate::screen_form_module::remember_inline_clearances(report_id, &shown);
+            if let (Some(id), Some(generation), false) = (report_id, generation, shown.is_empty()) {
+                awaiting_clearances = Some((id, generation, shown));
+            }
         }
         let clearances =
             bir_core::forms::agent::draft_locks::pending_notices::clearance(kind, &before, &draft);
@@ -836,8 +857,12 @@ impl Session {
         if let Some(open) = self.open.as_mut() {
             if asks.is_some() {
                 open.awaiting = true;
+                open.awaiting_before = Some(before.clone());
+                open.awaiting_clearances = awaiting_clearances.clone();
             } else {
                 open.awaiting = false;
+                open.awaiting_before = None;
+                open.awaiting_clearances = None;
                 open.draft = draft;
                 open.dirty |= !filled.is_empty() || !forgot.is_empty();
                 for key in &filled {
@@ -1455,6 +1480,10 @@ impl Session {
         if !discard && self.open.as_ref().is_some_and(|open| open.dirty) {
             return Err("the form has unsaved edits; save the draft before dismissing it".into());
         }
+        // Dismiss is the last way out of a held return, so a return that can
+        // no longer be reloaded is still closed; when the readback does work,
+        // settling first forgets a Cancelled approval's inline report.
+        let _ = self.settle();
         let Some(open) = self.open.take() else {
             return Err("no form is open to dismiss".into());
         };
@@ -2593,6 +2622,29 @@ mod tests {
         let error = shot.error.expect("screenshot error");
         assert!(screenshot_unavailable("x").starts_with("screenshot_unavailable"));
         assert!(error.contains("screenshot_unavailable"), "{error}");
+    }
+
+    #[test]
+    fn profile_save_refuses_to_create_in_a_client_session() {
+        let mut session = session();
+        crate::client_session::set_client_session(true);
+        let error = call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040"}),
+        )
+        .unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
+        assert!(
+            session
+                .lock_db()
+                .unwrap()
+                .get_taxpayer(ROOT)
+                .unwrap()
+                .is_none(),
+            "a refused create added the taxpayer"
+        );
     }
 
     #[test]
@@ -4171,6 +4223,178 @@ mod tests {
         )
         .unwrap();
         session
+    }
+
+    fn open_1701a_with_foreign_tax(session: &mut Session) -> (AgentFormKind, Value, i64) {
+        save_complete(session);
+        call(
+            session,
+            "form.open",
+            json!({"code": "1701A", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        call(
+            session,
+            "form.fill",
+            json!({"fields": {"frm1701A:optForeignTaxCredits_1": "true"}}),
+        )
+        .unwrap();
+        call(
+            session,
+            "form.fill",
+            json!({"fields": {"frm1701A:txtForeignTaxNumber": "FTN-42"}}),
+        )
+        .unwrap();
+        let open = session.open.as_ref().unwrap();
+        let draft = open.draft.clone();
+        let id = draft["id"].as_i64().expect("the open saved the draft");
+        (open.kind, draft, id)
+    }
+
+    fn ask_foreign_tax_removal(session: &mut Session) {
+        while session.commands.pop().is_some() {}
+        let error = call(
+            session,
+            "form.fill",
+            json!({"fields": {"frm1701A:optForeignTaxCredits_2": "true"}}),
+        )
+        .unwrap_err();
+        assert!(error.starts_with("approval required:"), "{error}");
+    }
+
+    /// The draft Continue stores: the radio is No and the form's own compute
+    /// has already cleared the number, so only the host-side report tells the
+    /// save this clearing was already shown.
+    fn continued_without_foreign_tax(kind: AgentFormKind, before: &Value) -> Value {
+        let mut continued = before.clone();
+        continued["foreign_tax_credits"] = json!(false);
+        agent::compute(kind, &mut continued).unwrap();
+        continued
+    }
+
+    /// The notice part of `screen_form_save` (the session's test database is
+    /// not the host module's thread-global one): save with exactly the
+    /// clearances the host remembered, then acknowledge the events they name.
+    fn save_screen_draft(session: &mut Session, kind: AgentFormKind, draft: Value) {
+        let mut draft = draft;
+        let db = session.lock_db().unwrap();
+        let before_notices = crate::screen_form_module::pending_notices_before_save(&db, &draft);
+        let report_id = crate::screen_form_module::clearance_report_id(&draft);
+        let reported = crate::screen_form_module::reported_inline_clearances(report_id);
+        let incoming = draft.clone();
+        let id = agent::save_draft_with_clearance_context(
+            kind,
+            &db,
+            &mut draft,
+            incoming,
+            reported.clone(),
+        )
+        .unwrap();
+        crate::screen_form_module::mark_inline_clearances_seen(&db, id, before_notices, &reported);
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_shown_in_the_window_says_the_clearing_once() {
+        let mut session = session();
+        let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        save_screen_draft(
+            &mut session,
+            kind,
+            continued_without_foreign_tax(kind, &before),
+        );
+
+        let db = session.lock_db().unwrap();
+        let pending = db
+            .settings_with_prefix(&format!("notice_pending:1701a_foreign_tax_number:{id}"))
+            .unwrap();
+        assert_eq!(
+            pending.len(),
+            0,
+            "the approval already said it: {pending:?}"
+        );
+        let seen = db
+            .settings_with_prefix(&format!("notice_seen:1701a_foreign_tax_number:{id}:"))
+            .unwrap();
+        assert_eq!(seen.len(), 1, "the one showing is acknowledged: {seen:?}");
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_cancel_does_not_suppress_the_later_notice() {
+        let mut session = session();
+        let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        // Cancel (or leaving the question open) stores nothing. The next
+        // assistant call settles back to the stored return and must forget
+        // the report of a clearing that never happened.
+        call(&mut session, "form.fields", json!({})).unwrap();
+        save_screen_draft(
+            &mut session,
+            kind,
+            continued_without_foreign_tax(kind, &before),
+        );
+
+        let db = session.lock_db().unwrap();
+        let pending = db
+            .settings_with_prefix(&format!("notice_pending:1701a_foreign_tax_number:{id}"))
+            .unwrap();
+        assert_eq!(
+            pending.len(),
+            1,
+            "Cancel did not say the clearing: {pending:?}"
+        );
+        let seen = db
+            .settings_with_prefix(&format!("notice_seen:1701a_foreign_tax_number:{id}:"))
+            .unwrap();
+        assert_eq!(seen.len(), 0, "nothing was shown inline: {seen:?}");
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_continue_readback_keeps_the_clearing_report() {
+        let mut session = session();
+        let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        // Continue applies the same removal in the window before its autosave;
+        // the page's approved fill reports the clearance again. Reading the
+        // return within that delay must not mistake it for Cancel.
+        crate::screen_form_module::remember_inline_clearances(
+            Some(id),
+            &BTreeSet::from(["1701a_foreign_tax_number".to_string()]),
+        );
+        call(&mut session, "form.fields", json!({})).unwrap();
+        save_screen_draft(
+            &mut session,
+            kind,
+            continued_without_foreign_tax(kind, &before),
+        );
+
+        let db = session.lock_db().unwrap();
+        let pending = db
+            .settings_with_prefix(&format!("notice_pending:1701a_foreign_tax_number:{id}"))
+            .unwrap();
+        assert_eq!(
+            pending.len(),
+            0,
+            "Continue already showed the clearing: {pending:?}"
+        );
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_cancel_then_dismiss_forgets_the_report() {
+        let mut session = session();
+        let (_kind, _before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+
+        let reported = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            !reported.contains("1701a_foreign_tax_number"),
+            "Cancel stored no clearing, so dismiss forgets its report: {reported:?}"
+        );
     }
 
     #[test]

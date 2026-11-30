@@ -662,6 +662,7 @@ fn reject_wrong_check_digit(tin_root: &str) -> Result<(), HostError> {
 }
 
 fn create_taxpayer(arguments: &HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     let input = object_argument(arguments, 0)?;
     let head = input.get("head_office").cloned().unwrap_or(Value::Null);
     let fact = |key: &str| -> Result<String, HostError> {
@@ -743,6 +744,7 @@ fn move_taxpayer_tin(arguments: &HostArguments) -> HostResult {
 // ---------- branches ----------
 
 fn create_branch(arguments: &HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     let tin_root = arguments.string(0)?;
     let input = object_argument(arguments, 1)?;
     let new = NewBranch {
@@ -2124,6 +2126,44 @@ mod tests {
                 json!({"tin_root": tin_root, "name": "Juana Santos", "taxpayer_type": "Individual", "head_office": {}}),
             ],
         )
+    }
+
+    #[test]
+    fn create_taxpayer_refuses_a_client_session() {
+        use_ephemeral_database();
+        crate::client_session::set_client_session(true);
+        let error = create_with("000-123-453").unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
+        let exists =
+            with_database(|db| Ok(db.get_taxpayer("000123453").map_err(host_error)?.is_some()))
+                .unwrap();
+        assert!(!exists, "a refused create added the taxpayer");
+    }
+
+    #[test]
+    fn create_branch_refuses_a_client_session() {
+        setup();
+        crate::client_session::set_client_session(true);
+        let error = call(
+            create_branch,
+            vec![
+                json!(ROOT),
+                json!({"branch_code": "00002", "name": "Example Store", "fields": {"zip_code": "1700"}}),
+            ],
+        )
+        .unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
+        let branches = with_database(|db| {
+            Ok(db
+                .get_taxpayer(ROOT)
+                .map_err(host_error)?
+                .map(|taxpayer| taxpayer.branches.len())
+                .unwrap_or(0))
+        })
+        .unwrap();
+        assert_eq!(branches, 1, "a refused create added the branch profile");
     }
 
     #[test]
