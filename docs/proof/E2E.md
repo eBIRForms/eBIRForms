@@ -235,8 +235,8 @@ a Windows file is named.
 | 5 | `open-2551q` | New return > 2551Q | `open-2551q.wants`; Windows `open-2551q-windows.wants` (also the facts 2551Q validates) | `open-2551q-phone.wants` | `open-2551q-phone.wants` |
 | 6 | `money-boxes` | Amended Yes, Item 16 typed and read back; Item 15 typed, read back, formatted when left, unchanged when focused again; Amended No | `money-boxes-paced.json`, fallback `money-boxes.wants` | `money-boxes-phone.json` | Android `money-boxes-paced-phone.json`; iOS falls back to `money-boxes-phone.json` because the host does not list `system.keyboard_hide` |
 | 7 | `delete-row` | in its own fresh Q1 return, a schedule row added, filled and deleted | `delete-row-desktop.json` | `delete-row.json` | `delete-row.json` |
-| 8 | `queue` | a fresh Q2 return validated; Queue visible but not pressed | `queue-desktop.json`; Windows `queue-windows.wants` | `queue-linux.json` | `queue-phone.json`; on iOS it is `needs system.keyboard_hide` because the plug does not list that action there |
-| 9 | `queue-send` | a fresh Q3 return validated, then the explicit dry-run Queue/Continue rehearsal | `queue-send-desktop.json`; Windows `queue-send-windows.wants` | `queue-send-linux.json` | `queue-send-phone.json`; on iOS it is `needs system.keyboard_hide` because the plug does not list that action there |
+| 8 | `queue` | a fresh Q2 return validated; Queue visible but not pressed | `queue-desktop.json`; Windows `queue-windows.wants` | `queue-linux.json` | `queue-phone.json`; Android `queue-android.json` |
+| 9 | `queue-send` | a fresh Q3 return validated, then the explicit dry-run Queue/Continue rehearsal | `queue-send-desktop.json`; Windows `queue-send-windows.wants` | `queue-send-linux.json` | `queue-send-phone.json`; Android `queue-send-android.json` |
 | 10 | `birth-date` | the birth date, typed in the date box / the date sheet, read back, saved | `birth-date.wants` | `birth-date-phone.json` | `birth-date-phone.json` |
 | 11 | `sign-out` | Log out; the lock screen | `sign-out.wants` | `sign-out-phone.wants` | `sign-out-phone.wants` |
 
@@ -260,12 +260,12 @@ Why the recipes look as they do (each from a machine's run on the real app, `pro
   amount, deletes it and checks the row-2 line is gone (`$table-none` never shows).
 - Log out on a phone is `nb-menu-logout` in the header's account menu (`nsh/shell/Narrow.tsx`).
 - On Android every press inside a bottom sheet is refused (gap 1), so Android's sign-up leaves the ZIP and RDO empty
-  (valid) instead of failing the required recipe; iOS and every desktop keep the pickers. The phone-shaped JSON recipes
-  hide the software keyboard after `set_value`: the next low control is otherwise keyboard-occluded. Linux's window is
-  narrow enough to need the same layout, but its desktop host has no system keyboard actions, so the Linux queue recipes
-  are the phone recipes without the hide step.
-- The iPhone never runs queue or queue-send: their phone recipes hide the keyboard (`system.keyboard_hide`), which
-  the iOS host does not offer, so the suite marks them `needs_feature` for iOS and the run reports them as needs.
+  (valid) instead of failing the required recipe; iOS and every desktop keep the pickers. Linux's window is narrow
+  enough to need the phone layout, but its desktop host has no system keyboard actions, so the Linux queue recipes share
+  the phone layout without mobile system actions.
+- The phone queue recipes do not use `system.keyboard_hide` where the host does not offer it (iOS): their scroll
+  positions keep the next control visible, and the first press outside a text box ends the text edit the way a person
+  does. Android lists that action, so the Android variants keep the two hide steps.
 
 ## Results on the real apps (2026-11-27, gpui-agent-cli 0.4.1)
 
@@ -286,6 +286,62 @@ before #403. The merged suite has not been run as a whole. Evidence: `proof/e2e-
 | delete-row | setup: no `fp-table-*-add` (known gap marked for Windows) | setup | setup | setup | setup |
 | birth-date | pass | pass | known gap: s1 (cascade: not on the taxpayer page) | known gap: s14 sheet Done refused offscreen | fail: s14 the same (now marked gap 1 for Linux) |
 | sign-out | known gap: Log out needs an admin PIN | fail: s4 no `locked-screen` | known gap: s2 `nb-menu-profile` (id fixed since) | known gap: s1 occluded by the date sheet | fail: s1 the same (now marked gap 1 for Linux) |
+
+
+## Before and after a change: the tour
+
+The tour suite (`agent-recipes/e2e/tour.json`) walks every main screen once and takes a picture at
+each, so "did any screen move?" is one command on any platform:
+
+```sh
+just e2e check tour     # validates the recipes offline; nothing is built or started
+just e2e macos tour     # or ios / windows / linux / android: builds, runs, screenshots
+```
+
+Pictures land one folder per recipe under the run's evidence directory. Run it at the change's
+base and again at its head (same window size, same display scale). The runner reads the suite from
+the checkout it runs in, so a base older than the tour needs the tour copied into that baseline
+worktree (never committed there), together with the runner version that understands it:
+
+```sh
+git worktree add ../buwiz-base <base-commit>
+git worktree add ../buwiz-head <head-commit>
+cp -R ../buwiz-head/agent-recipes/e2e/. ../buwiz-base/agent-recipes/e2e/
+cp -R ../buwiz-head/scripts/e2e/. ../buwiz-base/scripts/e2e/
+(cd ../buwiz-base && just e2e macos tour --out ~/BuwizNsh/evidence/tour-before)
+(cd ../buwiz-head && just e2e macos tour --out ~/BuwizNsh/evidence/tour-after)
+```
+
+Then compare the two run folders:
+
+```sh
+uv run -q --no-project --with 'pillow>=11.1' python scripts/e2e/compare_shots.py <before-run> <after-run> --out compare-out
+```
+
+The table has one line per pair the two runs share: the screen, `identical` or `differs`, the
+number of differing pixels and the bounding box of the difference; `SIZE-DIFF` means the window or
+scale changed between the runs and the pair says nothing. Differing pairs get a side-by-side
+picture in the out folder (before left, after right, red divider) plus a `compare.json`.
+`--mask-top N` / `--mask-bottom N` drop the topmost or bottommost N pixel rows first (the status bar carries the clock, the bottom strip carries toasts). The tool exits 1 when any pair differs (`--allow-diff` for the old behaviour) and refuses an `--out` inside either input folder.
+
+**Noise, not layout**: toasts fading in or out, the text caret blinking, and paced typing caught
+mid-flight differ between two runs of the *same* state — before blaming the change, compare two
+runs of one state against each other; whatever moves there is noise. The noise actually measured on two same-state macOS runs: a toast in the bottom strip
+(~10k pixels while it fades), the text caret and a virtualised list's edge in a picker sheet
+(~0.5-5k), and the scrollbar's few-pixel strip at the right edge (~2k in an 8-pixel-wide band). What is never noise: a control's position,
+a grid's columns, pinned titles, the empty space after a scroller's last row.
+
+Two platform facts: on macOS the print preview is a **separate native window** the driver cannot
+capture — print shots show the main window with the preview-open toast, so the preview itself is
+compared by hand on that platform. On Linux the window opens 420 px wide, so the app shows the
+narrow layout: the Linux variants are the narrow (phone-shape) ones where the screen differs,
+as in the smoke suite.
+
+The recipes bake in the lessons of the machines that wrote them: scroll in increments (a big
+scroll times the host out); the schedule drawer stays mounted when closed, so wait on a field
+inside it going away, never on the drawer; the floating pager covers the table's add button after
+a row lands, so scroll before adding the next; a virtualised list unmounts its options after
+scrolling, so never click an option to close a sheet.
 
 ## Gaps to fix in gpui-agent, the plug and the app
 

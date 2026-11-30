@@ -76,6 +76,11 @@
    },
    "may_scroll": {
     "phone": [
+     "s1",
+     "s14",
+     "s2"
+    ],
+    "android": [
      "s14",
      "s2"
     ],
@@ -116,11 +121,9 @@
    "windows": "queue-send-windows.wants",
    "linux": "queue-send-linux.json",
    "phone": "queue-send-phone.json",
-   "needs_feature": {
-    "ios": "system.keyboard_hide"
-   },
    "send": true,
-   "precondition": "Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database."
+   "precondition": "Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
+   "android": "queue-send-android.json"
   },
   {
    "name": "queue",
@@ -134,11 +137,10 @@
     "windows": "queue-after-send-windows.wants",
     "desktop": "queue-after-send-desktop.json",
     "phone": "queue-after-send-phone.json",
-    "linux": "queue-after-send-linux.json"
+    "linux": "queue-after-send-linux.json",
+    "android": "queue-after-send-android.json"
    },
-   "needs_feature": {
-    "ios": "system.keyboard_hide"
-   }
+   "android": "queue-android.json"
   },
   {
    "name": "birth-date",
