@@ -38,14 +38,14 @@ import {
 import { refreshTins, tinKeyParts } from "../taxpayer/tins";
 import { errorText } from "../../lib/errors";
 import { cancelQueueMessage } from "../../lib/queue_message";
-import { statusWord } from "../../lib/statusWord";
+import { isDryRun, statusWord } from "../../lib/statusWord";
 import { effectiveStops, nextRow, stopCall, todoRows, type TodoPart, type TodoRow } from "../../lib/todo";
 import { formatMoney, wholePesosOf } from "../../lib/money";
 import { DATE_ERROR, formatIso, formatLongDate, formatMDY, isTwoDigitDate, oneDateText, parseTypedDate, shortIsoDate, shownDate } from "../../lib/dates";
 import { dateRange } from "./dateRules";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { choiceLabel, dateParts, dateRanges, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -102,6 +102,8 @@ export interface FormTarget {
   /** A new return started under this key (the typed date), offered for the sample newKeyFrom. */
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** Parts open when the page first mounts (default only the first); the shell start/test fixtures use this to open a deep box. */
+  openParts?: number[];
 }
 
 export interface ToastAction {
@@ -218,7 +220,7 @@ export interface HeaderInfo {
   loading: boolean;
   error: string;
   status: ScreenFormStatus;
-  /** The status as the chip says it (`statusWord`): "Dry run" for a send the worker only simulated, else `status`. */
+  /** The status as the chip says it (`statusWord`): "Test send: not filed" for a send the worker only simulated, else `status`. */
   statusWord: string;
   editable: boolean;
   sample: boolean;
@@ -457,14 +459,14 @@ function freshState(target: FormTarget): St {
     askDone: new Set(), askDoneRaw: new Map(), profileChanged: [], errors: [], messages: {},
     messageKeys: {}, messageCounts: {}, rejected: {}, amountNotes: {}, notesShown: {}, unfixable: new Set(), dirtyBatch: null, boxMessages: {}, boxNotes: {}, formErrors: [], checkable: {}, electionAt: null, electionPick: null, electionSavedAt: null,
     profileRefreshed: false, dateErrors: {}, datesEdited: new Set(), pending: {}, rangeHeld: {}, forget: [], chosenFrom: {}, dirty: false,
-    editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set([0]), current: 0,
+    editSeq: 0, queueDropNote: null, validateSeq: 0, checking: false, removal: null, queueWarn: null, openParts: new Set(target.openParts ?? [0]), current: target.openParts?.[0] ?? 0,
     touched: new Set(), showAll: false, previewOpen: false, overlay: null, saveState: { state: "idle" },
     electionReady: undefined, moreOpen: new Set(),
   };
 }
 
 /** The requests kept while a focused amount box settles (S1), run once it has let go; any other is dropped with WAIT_FOR_AMOUNT. */
-const KEPT_WHILE_SETTLING = new Set(["save", "print", "queue", "confirmQueue"]);
+const KEPT_WHILE_SETTLING = new Set(["save", "print", "queue", "confirmQueue", "check"]);
 const WAIT_FOR_AMOUNT = "Wait for the amount to finish, then try again.";
 
 /** What a removal's Undo says when typing came after the removal (an edit retires Undo). */
@@ -495,6 +497,11 @@ export async function flushNow(): Promise<boolean> {
   const done = await Promise.all([...live].map((s) => s.flushNow()));
   return done.every(Boolean);
 }
+/** Leaves the focused amount of every live form in this turn (the app lock/sign-out does it before the session state is put away). */
+export function leaveFocusedAmountsNow(): void {
+  for (const s of live) s.leaveFocusedNow(true);
+}
+
 const ticked = (v: unknown) => v === "true" || v === "1" || v === "Y";
 
 /** Lazily made signals by key. */
@@ -839,6 +846,11 @@ export class FormSession {
   boxMessageOf(k: string): string {
     return this.st.boxMessages[k] || "";
   }
+  /** Box k's live host refusal reason; "" none. An amount-specific refusal converted to the box's amount note no longer holds anything. */
+  refusalOf(k: string): string {
+    const s = this.st;
+    return s.unfixable.has(k) ? "" : s.rejected[k] || "";
+  }
   /** Box k's note (nothing to fix), or "". */
   boxNoteOf(k: string): string {
     return this.st.boxNotes[k] || "";
@@ -891,6 +903,16 @@ export class FormSession {
       await new Promise((r) => setTimeout(r, 25));
     }
   }
+
+  /** Resolves once the write a forced leave staged has been filled and validated; autosave is not part of that answer. A token ends the wait at once when the page it belongs to is reopened or gone. */
+  private async writesIdle(token?: number): Promise<void> {
+    for (let i = 0; i < 600; i++) {
+      if (token !== undefined && (token !== this.token || this.disposed)) return;
+      const s = this.st;
+      if (!s.loading && !s.checking && !this.flushTimer && !this.settling) return;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  }
   private periodWaiting = false;
   /** Money/num keys typed through their own boxes since their fill answer; row clears and host moves are not shown-amount mismatches. */
   private amountEdited = new Set<string>();
@@ -921,7 +943,7 @@ export class FormSession {
    * F1: the focused amount box leaves now. flushNow (before quit or navigation) and dispose save in the same turn, where a blur would
    * come too late: a decimal-comma text ("1500,50") reads only on leaving, so the save would store the older amount the box last reported.
    */
-  private leaveFocusedNow(blur = false) {
+  leaveFocusedNow(blur = false) {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
     if (!held || (kind !== "money" && kind !== "num")) return;
@@ -995,6 +1017,25 @@ export class FormSession {
       });
     };
     this.later(0, go);
+    return true;
+  }
+
+  /**
+   * A close that judges the return (the row drawer's gate): an amount box that still has the keys leaves now (#682: it
+   * has written nothing yet), and `then` runs once no flush, validation or save is pending, so the judge sees the
+   * refusal the write earns — the press's own blur may already have committed the write, but never its answer.
+   */
+  settleClose(then: (current: boolean) => void): boolean {
+    const held = this.st.focusKey;
+    const kind = held ? this.kindOf.get(held) : undefined;
+    if (held && (kind === "money" || kind === "num")) this.leaveFocusedNow(true);
+    // The press that asked for the close may already have blurred the box: its write is staged but the host's
+    // answer is not back, so the judge waits for the fill and validation — never for autosave, which does not
+    // change the refusal and whose debounce would otherwise hold the drawer open for seconds.
+    const token = this.token;
+    void this.writesIdle(token).then(() => {
+      then(token === this.token && !this.disposed);
+    });
     return true;
   }
 
@@ -1261,6 +1302,21 @@ export class FormSession {
 
   // ---------------------------------------------------------------- editing
 
+  /** Emptied amount boxes of a refused schedule row that has no stored visible content: the blank leave discards the row on blur. */
+  private blankRefusalDiscards = new Set<string>();
+
+  /** The row keys when k belongs to a refused schedule row that exists only as refused input; otherwise undefined. */
+  private refusedTentativeScheduleRow(k: string): string[] | undefined {
+    const s = this.st;
+    const id = this.keyIndex.get(k);
+    const it = id ? this.items.get(id) : undefined;
+    const rowKeys = it?.keys?.find((row) => row.includes(k));
+    if (!rowKeys || !rowKeys.some((key) => s.rejected[key] !== undefined)) return undefined;
+    const visibleKeys = rowKeys.filter((_key, index) => it?.cols?.[index]?.t !== "hidden");
+    const storedVisible = visibleKeys.some((key) => !emptyCell(String(s.values[key] ?? ""), this.kindOf.get(key) ?? ""));
+    return storedVisible ? undefined : rowKeys;
+  }
+
   /** Typing in box k (or "<month>#date"); a sel or chk commits at once. Text is staged and flushed VALIDATE_DELAY later. */
   edit(k: string, text: string) {
     const s = this.st;
@@ -1273,6 +1329,12 @@ export class FormSession {
     if (kind === "sel" || kind === "chk" || kind === "radio") return this.choose({ [k]: text });
     if (kind && NUMBER_KINDS.has(kind)) this.amountEdited.add(k);
     this.sValue.get(k).set(text);
+    // Clearing the visible text of a row the host never stored is not an edit to validate: the blank itself is the
+    // row's discard. The blur runs it, once this leave has finished reporting.
+    if ((kind === "money" || kind === "num") && !String(text).trim() && this.refusedTentativeScheduleRow(k)) {
+      this.blankRefusalDiscards.add(k);
+      return;
+    }
     if (s.periodParts.has(k)) return this.setPeriodPart({ [k]: text });
     let value = text;
     if (kind === "date" || this.rangeTextKeys.has(k)) {
@@ -1299,6 +1361,8 @@ export class FormSession {
       }
       s.rejected[date.month.k] = reason;
       s.boxMessages[date.month.k] = this.refusalText(date.month.k, reason);
+      // The write-once date gesture never reached the draft; its box goes back to what the draft still holds.
+      this.sValue.get(date.oneKey).set(this.shownText(date.oneKey));
       s.dirty = true;
       this.cancelAutosave();
       this.markUnsaved();
@@ -1831,6 +1895,10 @@ export class FormSession {
     const baseKey = one ? one.date.month.k : period ? period.period.month.k : k;
     const id = this.keyIndex.get(baseKey);
     if (s.focusKey === k) s.focusKey = null;
+    if (this.blankRefusalDiscards.delete(k)) {
+      const rowKeys = this.refusedTentativeScheduleRow(k);
+      if (rowKeys) this.deleteRow(rowKeys);
+    }
     const kind = one || period ? "date" : this.kindOf.get(k);
     const v = this.sValue.get(k);
     const raw = untracked(() => v());
@@ -1994,8 +2062,15 @@ export class FormSession {
     const corrective = Object.fromEntries(back.map((k) => [k, this.typeBase.get(k) ?? ""]));
     const z: Filled = this.fillOnce(r.draft, corrective);
     if (z.removes || Object.keys(z.rejected || {}).some((k) => k in corrective)) return r;
-    // The rollback undoes the typing: nothing of it is re-applied when a sample's period is set.
-    if (this.st.sample) for (const k of back) delete this.st.typedEdits[k];
+    // The rollback undoes the typing back to what focus began with: a blank base stays blank, while a non-empty base is
+    // re-applied when a sample's period is set.
+    if (this.st.sample) {
+      for (const k of back) {
+        const base = this.typeBase.get(k) ?? "";
+        if (base.trim() !== "") this.st.typedEdits[k] = base;
+        else delete this.st.typedEdits[k];
+      }
+    }
     // The first answer's refusals stay (the typing was refused), over the draft rolled back to the pre-typing amounts;
     // the rest is the corrective answer's own, its cleared list merged with the first fill's.
     const cleared = [...(r.cleared || []), ...(z.cleared || [])];
@@ -2010,19 +2085,28 @@ export class FormSession {
     // when the fill is held for a removal the filer must confirm.
     if (forget.length) this.st.forget = [];
     if (r.removes) return r;
-    const refused = Object.keys(r.rejected || {}).filter((k) => k in edits && String(edits[k]).trim() === "" && NUMBER_KINDS.has(this.kindOf.get(k) ?? ""));
-    if (!refused.length) return r;
+    const blanked = Object.keys(edits).filter((k) => String(edits[k]).trim() === "" && NUMBER_KINDS.has(this.kindOf.get(k) ?? ""));
+    const refused = blanked.filter((k) => k in (r.rejected || {}));
+    // A blank the host itself reads as zero (2551Q's Items 15, 16 and 17, as the official form does) is taken, not
+    // refused, so no refusal asks again: the box still holds the typed "" and is staged with the zero it stored.
+    const takenZero = blanked.filter((k) => !(k in (r.rejected || {})) && String((r.values ?? {})[k] ?? "").trim() !== "");
+    if (!refused.length) {
+      if (!takenZero.length) return r;
+      for (const k of takenZero) edits[k] = CLEARED;
+      return { ...r, cleared: takenZero };
+    }
     const zero = Object.fromEntries(refused.map((k) => [k, CLEARED]));
     const z: Filled = bir.screen_form_fill(code, r.draft, zero, this.unlockedFor(zero));
     const cleared = refused.filter((k) => !(k in (z.rejected || {})));
-    if (!cleared.length) return r;
+    if (!cleared.length && !takenZero.length) return r;
     // The first answer's refusals stay for the boxes that could not be cleared either.
     const rejected = { ...r.rejected };
     for (const k of cleared) {
       delete rejected[k];
       edits[k] = CLEARED;
     }
-    return { ...z, rejected, cleared };
+    for (const k of takenZero) edits[k] = CLEARED;
+    return { ...z, rejected, cleared: [...cleared, ...takenZero] };
   }
 
   /** Take what the host applied for edits. */
@@ -2107,7 +2191,9 @@ export class FormSession {
         s.unfixable.add(k);
         this.sValue.get(k).set(this.shownText(k));
       }
-      // B19: a fixable refusal keeps what was typed; the draft never took it.
+      // B19: a fixable refusal keeps what was typed in a text or amount box; a date box instead rolls back
+      // to the draft it never left, so the box, the return and the refusal note agree (#633).
+      if (this.kindOf.get(k) === "date") this.sValue.get(k).set(this.shownText(k));
     }
     if (allUnfixable && heldDirty !== null) {
       s.dirty = heldDirty;
@@ -2139,6 +2225,9 @@ export class FormSession {
     const s = this.st;
     const reason = s.rejected[k];
     if (reason === undefined || s.unfixable.has(k) || s.focusKey === k || this.isShut(k) || k in s.pending) return;
+    // Only a refusal of the amount itself becomes the amount note. A relational refusal (a schedule row's missing ATC,
+    // for one) is fixable with what was typed still in the box: converting it would blank the very text the filer must clear or repair.
+    if (!/amount|peso|centavo|digit/i.test(reason)) return;
     const whole = this.kindOf.get(k) === "money" && this.wholeKeys.has(k);
     const stored = String(s.values[k] ?? "");
     delete s.rejected[k];
@@ -3706,6 +3795,8 @@ export class FormSession {
 
   /** Check: every message shows; a toast says how many items need attention once validation is back. */
   check() {
+    // An amount box that still has the keys has written nothing yet: it is left first, so what Check judges is what was typed.
+    if (this.settleFocused(() => this.check(), "check")) return;
     this.looked((n) => this.toast(n ? attentionText(n) : "No problems found.", n ? "triangle-alert" : "circle-check"));
   }
 
@@ -3949,6 +4040,7 @@ export class FormSession {
     // Queue cannot be taken back: an amount box that still has the keys is left first, so the amount it puts back and the note it
     // raises exist before anything is judged (Q1, Q2: settleFocused).
     if (this.settleFocused(() => this.queue(accepted), "queue")) return;
+    const pressSeq = s.editSeq;
     if (s.sample) return this.saveSample(() => this.queue(accepted));
     // A note Queue has not shown yet stops it once, wherever it is: its part opens (the others fold, as the navigator does), its row
     // is brought into view, and the toast says the note itself, which names the item. Shown, it stops Queue no more.
@@ -3988,7 +4080,7 @@ export class FormSession {
       return this.refuse(check.blocks[0].message, this.refusalAction(check.blocks));
     }
     const warns = check?.warns ?? [];
-    if (!this.looksFirst()) return this.askQueue(warns, accepted);
+    if (!this.looksFirst()) return this.askQueue(warns, accepted, pressSeq);
     if (this.lookingAt === this.token) return;
     this.lookingAt = this.token;
     this.looked((n) => {
@@ -4002,7 +4094,7 @@ export class FormSession {
         return void this.refuse(attentionText(n), this.refusalAction(s.errors));
       }
       this.toldRefusal = "";
-      this.askQueue(warns, accepted);
+      this.askQueue(warns, accepted, pressSeq);
     });
   }
 
@@ -4053,7 +4145,7 @@ export class FormSession {
   }
 
   /** Nothing left to fix: the tier warning is asked once, else the return is queued. */
-  private askQueue(warns: string[], accepted: string[] | null = null) {
+  private askQueue(warns: string[], accepted: string[] | null = null, pressSeq: number = this.st.editSeq) {
     const s = this.st;
     this.retireRefusal();
     // B8-2: the filer accepted exactly these warnings with Continue before the box's leave made Queue run again: not asked twice.
@@ -4064,7 +4156,7 @@ export class FormSession {
       s.overlay = { kind: "queue-confirm", warns };
       return this.publish();
     }
-    this.queueNow();
+    this.queueNow(pressSeq);
   }
 
   confirmQueue() {
@@ -4086,7 +4178,7 @@ export class FormSession {
     s.queueWarn = null;
     s.overlay = null;
     this.publish();
-    this.queueNow();
+    this.queueNow(s.editSeq);
   }
 
   cancelQueueConfirm() {
@@ -4111,7 +4203,7 @@ export class FormSession {
   /** One account read on the way to Queue at a time: a second press inside the round trip is not a second queue. */
   private queueGateBusySig = signal(false);
 
-  private queueNow() {
+  private queueNow(pressSeq: number) {
     // D2: Queue asks the account first (max_age 0). A fresh, complete list naming this TIN and branch as not activated
     // stops Queue on a sheet and queues nothing; a stale, incomplete or unreadable list (the read threw included) goes
     // ahead as today. The read is this call's own answer, never a kept one.
@@ -4129,7 +4221,6 @@ export class FormSession {
     const pressedKey = targetKey(pressed);
     const [tinRoot, branch] = tinKeyParts(pressed.tin);
     // What the press checked is the draft as it then was; an edit during the account read is not in it.
-    const pressedSeq = this.st.editSeq;
     void (async () => {
       let blocked: { state: string; message: string | null; action_url: string | null; test_only: boolean; stale: boolean; fetched_at: number } | null = null;
       try {
@@ -4142,6 +4233,8 @@ export class FormSession {
         this.queueGateBusySig.set(false);
       }
       // After the wait the page may be gone, or the filer may have typed on or switched return: nothing stale decides.
+      // A box still holding keys is read before the generation is judged; its leave is what makes the typed text an edit.
+      this.leaveFocusedNow(true);
       // The queue itself reads the draft as it NOW is, but only for the SAME target the press checked — a switch to
       // another return during the wait means the TIN read answered for a target this page no longer shows.
       if (this.disposed) return;
@@ -4149,7 +4242,7 @@ export class FormSession {
       // An edit typed during the read is not what the read checked, and the stored row it never reached is what the
       // period-path forms would file for real: the press is dropped with its reason, never queued half-seen. (Rather
       // than locking the page for a network-length wait, which freezes typing with no visible cause.)
-      if (this.st.editSeq !== pressedSeq) {
+      if (this.st.editSeq !== pressSeq) {
         // The toast can be missed on a phone: the send line keeps the reason until the next press.
         this.st.queueDropNote = "Not queued: the return changed. Press Queue again.";
         this.toast("Queue was stopped: the return changed while the account answered. Press Queue again.", "info");
@@ -4680,8 +4773,7 @@ export class FormSession {
       // A refusal is the host having refused the edit (it was never stored), not any sentence the
       // box shows: a validation message (an over-long value that saved, reported by Check) must not
       // hold the row drawer shut. An unfixable one put the stored value back, so nothing stands.
-      const liveRefusal = k in s.rejected && !s.unfixable.has(k);
-      this.sRefusal.get(k).set(liveRefusal ? this.refusalText(k, s.rejected[k]) : "");
+      this.sRefusal.get(k).set(this.refusalOf(k));
       this.sPenaltyComputed.get(k).set(this.penaltyComputedOf(k));
     }
     for (const [k, { date, row }] of this.oneDates) {
@@ -4870,14 +4962,14 @@ export class FormSession {
       this.sAllOpen.set(this.schema.parts.every((_p, i) => s.openParts.has(i)));
     }
     const sent: string[] = [];
-    if (s.submittedAt) sent.push(sentWords(s.submittedAt, s.submittedDryRun, s.submittedViaRelay));
+    if (s.submittedAt) sent.push(sentWords(s.submittedAt, isDryRun({ status: s.status, submitted_dry_run: s.submittedDryRun, send: s.send }), s.submittedViaRelay));
     if (s.confirmedAt) sent.push(`confirmed ${shortIsoDate(s.confirmedAt)}`);
     // The host's words for the send, where it has them (send_state.rs): a refused Draft's notice, a Queued or sent return's line.
     const send = s.sample || s.filedOriginalView ? null : s.send;
-    // A sent return keeps the words it always had, with their date ("Sent to BIR <date>", "Dry run <date>, not sent to BIR": F21); the
+    // A sent return keeps the words it always had, with their date ("Sent to BIR <date>", "Test send: not filed. Nothing reached the BIR.": F21); the
     // host's send words are for a return still in the queue.
     const sendLine = send && s.status === "Queued" && !s.editable ? sendWords(send, new Date()) : "";
-    const sentLine = sent.length ? `${sent.join(", ")}. Nothing here can be changed.` : "";
+    const sentLine = sent.length ? `${sent.join(", ").replace(/\.$/, "")}. Nothing here can be changed.` : "";
     this.sHeader.set({
       loading: s.loading,
       error: s.error,

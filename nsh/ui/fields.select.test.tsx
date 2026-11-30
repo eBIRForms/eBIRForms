@@ -8,14 +8,18 @@ import { readout } from "./harness";
 const WIDE = { width: 800, height: 600, platform: "macos" as const };
 const read = (app: App, key: string) => readout(app, key);
 
-test("the clear gesture empties a nonzero box and reports empty; typing then starts from nothing", async () => {
+test("the clear gesture empties a nonzero box and reports empty on leave; typing then starts from nothing", async () => {
   const app = await open("./select.fixture.tsx", WIDE);
   await app.clear("id:s-some");
   expect(app.value("id:s-some")).toBe("");
+  expect(read(app, "Some:")).toBe("Some: 1250");
+  await app.type("id:s-free", "x");
   expect(read(app, "Some:")).toBe("Some: empty");
   await app.type("id:s-some", "250");
   expect(app.value("id:s-some")).toBe("250");
-  expect(read(app, "Some:")).toBe("Some: 250");
+  expect(read(app, "Some:")).toBe("Some: empty");
+  await app.type("id:s-free", "y");
+  expect(read(app, "Some:")).toBe("Some: 250.00");
 });
 
 test("an unfocused zero money, percent and count box is empty with the zero placeholder; blank and code boxes differ", async () => {
@@ -62,7 +66,8 @@ test("the first key is the number in money, percent and count on focus and Tab e
     expect(app.value(`id:${id}`)).toBe("4");
     await app.keyboard.press("2");
     expect(app.value(`id:${id}`)).toBe("42");
-    expect(read(app, key)).toBe(`${key} 42`);
+    // Money writes on the leave; percent and count still answer each key.
+    expect(read(app, key)).toBe(id === "s-zero" ? `${key} 0` : `${key} 42`);
   }
 });
 
@@ -76,8 +81,13 @@ test("the macOS same-turn order and the Windows 0 ms click burst read the first 
     ] as const) {
       await app.press(`id:${button}`);
       await app.clock?.runFor(30);
-      await app.waitUntil(() => readout(app, key) === `${key} 15`);
-      expect(app.value(`id:${id}`)).toBe("15");
+      if (id === "s-zero") {
+        expect(app.value(`id:${id}`)).toBe("15");
+        expect(readout(app, key)).toBe(`${key} 0`);
+      } else {
+        await app.waitUntil(() => readout(app, key) === `${key} 15`);
+        expect(app.value(`id:${id}`)).toBe("15");
+      }
     }
     await app.dispose();
   }
@@ -90,7 +100,9 @@ test("the iPad first digit at 120, 200 and 400 ms after focus is the number", as
     await app.clock?.runFor(ms);
     await app.keyboard.press("1");
     expect(app.value("id:s-zero")).toBe("1");
-    expect(read(app, "Zero:")).toBe("Zero: 1");
+    expect(read(app, "Zero:")).toBe("Zero: 0");
+    await app.type("id:s-free", "x");
+    expect(read(app, "Zero:")).toBe("Zero: 1.00");
     await app.dispose();
   }
 });
@@ -105,12 +117,13 @@ test("input delivered before the focus callback reads as the number in money, pe
     ] as const) {
       await app.press(`id:${button}`);
       await app.clock?.runFor(30);
-      await app.waitUntil(() => readout(app, key) === `${key} 15`);
+      if (key === "Zero:") expect(readout(app, key)).toBe(`${key} 0`);
+      else await app.waitUntil(() => readout(app, key) === `${key} 15`);
     }
     await app.type("id:s-free", "x");
     await app.clock?.runFor(30);
     expect(app.value("id:s-zero")).toBe("15.00");
-    expect(read(app, "Zero:")).toBe("Zero: 15");
+    expect(read(app, "Zero:")).toBe("Zero: 15.00");
     await app.dispose();
   }
 });

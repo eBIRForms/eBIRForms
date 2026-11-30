@@ -167,6 +167,10 @@ export interface TaxDeadline {
 export function list_deadlines(): TaxDeadline[];
 export interface ImportResult {
     kind: "database" | "profile" | "invalid" | "cancelled";
+    restored?: number;
+    kept_newer?: number;
+    unmatched?: number;
+    skipped_mid_send?: number;
 }
 export function import_archive(): Promise<ImportResult>;
 export interface ExportResult {
@@ -264,6 +268,9 @@ export function cloud_account_email_verify(code: string): Promise<CloudEmailChec
 export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
+
+/** Tell the host whether the signed-in person is a taxpayer client. Internal frame state; screens never call it. */
+export function set_client_session(active: boolean): null;
 
 export type BranchFieldName = "rdo_code" | "registered_address" | "zip_code" | "phone" | "email";
 export interface BranchFacts {

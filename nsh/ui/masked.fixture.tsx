@@ -21,6 +21,7 @@ function App() {
   const long = signal("1.255");
   const tin = signal("0001234530");
   const rate = signal("12.5");
+  const rateReports = signal(0);
   const code = signal("0123");
   const zcode = signal("000");
   const other = signal("");
@@ -59,6 +60,7 @@ function App() {
         <Text variant="cap">{`Long: ${long() || "empty"}`}</Text>
         <Text variant="cap">{`Tin: ${tin() || "empty"}`}</Text>
         <Text variant="cap">{`Rate: ${rate() || "empty"}`}</Text>
+        <Text variant="cap">{`Rate reports: ${rateReports()}`}</Text>
         <Text variant="cap">{`Code: ${code() || "empty"}`}</Text>
         <Text variant="cap">{`Zcode: ${zcode() || "empty"}`}</Text>
         <Text variant="cap">{`Host: ${host() || "empty"}`}</Text>
@@ -102,7 +104,7 @@ function App() {
       <MoneyInput width={100} label="Odd" value={odd()} onChange={(v) => odd.set(v)} testID="m-odd" />
       <MoneyInput width={100} label="Long" value={long()} onChange={(v) => long.set(v)} testID="m-long" />
       <TinInput width={100} label="TIN" value={tin()} onChange={(v) => tin.set(v)} testID="m-tin" />
-      <PercentInput width={100} label="Rate" value={rate()} onChange={(v) => rate.set(v)} testID="m-rate" />
+      <PercentInput width={100} label="Rate" value={rate()} onChange={(v) => { rate.set(v); rateReports.update((n) => n + 1); }} testID="m-rate" />
       <IntInput width={100} label="Code" maxDigits={4} value={code()} onChange={(v) => code.set(v)} testID="m-code" />
       <IntInput width={100} label="Zcode" maxDigits={4} zeroEmpty={false} value={zcode()} onChange={(v) => zcode.set(v)} testID="m-zcode" />
       <AppButton label="Set two outside" size="sm" testID="m-set-two" onPress={() => two.set("3000")} />

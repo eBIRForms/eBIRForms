@@ -62,7 +62,7 @@ impl<T> PostCommitWrite<T> {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ProfileCalendarLink {
     pub profile_tin: String,
     pub google_calendar_id: String,
@@ -71,8 +71,9 @@ pub struct ProfileCalendarLink {
     pub last_synced_at: Option<String>,
     pub last_error: Option<String>,
 }
+impl_pii_format!(ProfileCalendarLink, profile_tin, calendar_name, last_error);
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct CalendarEventLink {
     pub profile_tin: String,
     pub obligation_key: String,
@@ -82,6 +83,7 @@ pub struct CalendarEventLink {
     pub form_code: String,
     pub period_label: String,
 }
+impl_pii_format!(CalendarEventLink, profile_tin);
 
 impl Database {
     pub fn request_google_calendar_sync(&self) -> Result<(), DbError> {

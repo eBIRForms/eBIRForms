@@ -320,7 +320,7 @@ fn slot_from_i64(slot: Option<i64>) -> Option<u8> {
     slot.and_then(|value| u8::try_from(value).ok())
 }
 
-pub(super) fn period_from_legacy_slot(
+pub(crate) fn period_from_legacy_slot(
     form_code: &str,
     slot: Option<u8>,
     default_open_ended_key: u32,
@@ -415,7 +415,7 @@ fn draft_summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<FormDraft
 }
 
 impl Database {
-    fn next_open_ended_period_number(
+    pub(crate) fn next_open_ended_period_number(
         &self,
         tin: &str,
         form_code: &str,
@@ -3160,6 +3160,7 @@ impl Database {
         year: u16,
         quarter: Option<u8>,
         month: Option<u8>,
+        submitted_at: Option<&str>,
     ) -> Result<i64, DbError> {
         if form_code == "2551Q" {
             return Err(DbError::Other(
@@ -3204,42 +3205,26 @@ impl Database {
                 )
                 .optional()?;
 
-            let id = if let Some((id, status, raw_json)) = existing {
-                if status != "Draft" {
-                    return Err(DbError::Other(
-                        "An imported 1601C return cannot replace a queued or filed snapshot"
-                            .to_string(),
-                    ));
-                }
-                let stored: Form1601CDraft = serde_json::from_str(&raw_json)?;
-                if !matches!(stored.status, FilingStatus::Draft) {
-                    return Err(DbError::Other(
-                        "An imported 1601C return cannot replace a queued or filed snapshot"
-                            .to_string(),
-                    ));
-                }
-                let updated = tx.execute(
-                    "UPDATE form_drafts
-                     SET quarter = ?1, status = 'Submitted', data_json = '{}',
-                         updated_at = datetime('now')
-                     WHERE id = ?2 AND status = 'Draft' AND data_json = ?3",
-                    params![legacy_slot, id, raw_json],
-                )?;
-                if updated != 1 {
-                    return Err(DbError::Other(
-                        "1601C draft changed before the imported return was saved".to_string(),
-                    ));
-                }
-                id
-            } else {
-                tx.execute(
-                    "INSERT INTO form_drafts
-                        (tin, form_code, taxable_year, quarter, period_key, status, data_json)
-                     VALUES (?1, '1601C', ?2, ?3, ?4, 'Submitted', '{}')",
-                    params![tin, i64::from(year), legacy_slot, &period_key],
-                )?;
-                tx.last_insert_rowid()
-            };
+            if existing.is_some() {
+                return Err(DbError::Other(
+                    "An imported 1601C placeholder cannot replace a device draft or filing snapshot"
+                        .to_string(),
+                ));
+            }
+            let mut placeholder = serde_json::json!({
+                "imported_placeholder": true,
+            });
+            if let Some(sent_at) = submitted_at.filter(|value| !value.trim().is_empty()) {
+                placeholder["submitted_at"] = serde_json::json!(sent_at);
+            }
+            let placeholder = serde_json::to_string(&placeholder)?;
+            tx.execute(
+                "INSERT INTO form_drafts
+                    (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES (?1, '1601C', ?2, ?3, ?4, 'Submitted', ?5)",
+                params![tin, i64::from(year), legacy_slot, &period_key, placeholder],
+            )?;
+            let id = tx.last_insert_rowid();
             tx.commit()?;
             let _ = self.request_google_calendar_sync();
             return Ok(id);
@@ -4390,6 +4375,7 @@ mod tests {
                 stale_editable.taxable_year,
                 None,
                 Some(stale_editable.month),
+                None,
             )
             .is_err()
         );
@@ -5439,7 +5425,7 @@ mod tests {
         let profile = test_profile();
 
         assert!(
-            db.save_imported_form(&profile.tin.full(), "2551Q", 2035, Some(4), None)
+            db.save_imported_form(&profile.tin.full(), "2551Q", 2035, Some(4), None, None)
                 .is_err()
         );
         let create_count: i64 = db
@@ -5519,7 +5505,7 @@ mod tests {
                 .unwrap();
 
             assert!(
-                db.save_imported_form(&stored.tin, "2551Q", year, Some(1), None)
+                db.save_imported_form(&stored.tin, "2551Q", year, Some(1), None, None)
                     .is_err(),
                 "import must reject existing {status:?} state (claimed={claimed})"
             );
@@ -5541,6 +5527,64 @@ mod tests {
                 .unwrap();
             assert_eq!(after, before);
         }
+    }
+
+    #[test]
+    fn imported_1601c_refuses_to_overwrite_a_device_draft() {
+        let db = test_db();
+        let profile = test_profile();
+        insert_test_profile(&db, &profile);
+        let draft = Form1601CDraft::new_from_profile(&profile, 2026, 5);
+        let raw_json = serde_json::to_string(&draft).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts
+                    (tin, form_code, taxable_year, quarter, period_key, status, data_json)
+                 VALUES (?1, '1601C', 2026, 5, 'M05', 'Draft', ?2)",
+                params![&draft.tin, &raw_json],
+            )
+            .unwrap();
+
+        assert!(
+            db.save_imported_form(&draft.tin, "1601C", 2026, None, Some(5), None)
+                .is_err()
+        );
+        let after: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts
+                 WHERE tin = ?1 AND form_code = '1601C' AND taxable_year = 2026",
+                params![&draft.tin],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(after, raw_json);
+    }
+
+    #[test]
+    fn imported_1601c_carries_a_send_time_when_present() {
+        let db = test_db();
+        let sent_at = "2026-05-10T01:02:03+00:00";
+        let id = db
+            .save_imported_form("123456789000", "1601C", 2026, None, Some(5), Some(sent_at))
+            .unwrap();
+        let raw_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&raw_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some(sent_at)
+        );
+        assert_eq!(
+            value.get("imported_placeholder").and_then(|v| v.as_bool()),
+            Some(true)
+        );
     }
 
     #[test]

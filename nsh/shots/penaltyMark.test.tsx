@@ -26,6 +26,8 @@ test("penalty mark typed surcharge only", async () => {
   await app.press("id:fp-penalty-2:6");
   await app.clear(box);
   await app.type(box, "1000");
+  // #682: the amount writes once when the box is left; Enter is that leave here.
+  await app.submit(box);
   await app.waitFor("text:✓ Saved", { timeout: 15_000 }).catch(() => {});
   for (let i = 0; i < 40 && app.count("id:fp-mark-info-frm1701:txtPg1I28A") !== 0; i++) await app.wait(250);
   expect(app.count("id:fp-mark-info-frm1701:txtPg1I28A")).toBe(0);

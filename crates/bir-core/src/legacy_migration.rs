@@ -28,7 +28,7 @@ pub enum LegacyMigrationError {
     Serialization(#[from] serde_json::Error),
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LegacyProfile {
     pub source_path: PathBuf,
     pub tin: String,
@@ -42,8 +42,19 @@ pub struct LegacyProfile {
     pub email: String,
     pub default_form_type: String,
 }
+impl_pii_format!(
+    LegacyProfile,
+    tin,
+    branch,
+    full_name,
+    line_of_business,
+    registered_address,
+    zip_code,
+    phone,
+    email
+);
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LegacyReturn {
     pub source_path: PathBuf,
     pub raw_file: Vec<u8>,
@@ -58,6 +69,7 @@ pub struct LegacyReturn {
     pub encrypted: bool,
     pub fields: BTreeMap<String, String>,
 }
+impl_pii_format!(LegacyReturn, tin, branch, email_copy, fields);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LegacyScanIssue {
@@ -84,11 +96,12 @@ pub struct LegacyMigrationReport {
     pub issues: Vec<LegacyScanIssue>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct ProfileKey {
     tin: String,
     branch: u32,
 }
+impl_pii_format!(ProfileKey, tin, branch);
 
 struct ParsedReturnFilename {
     tin: String,
@@ -99,7 +112,7 @@ struct ParsedReturnFilename {
     email_copy: Option<String>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 struct ProfileValues {
     full_name: String,
     rdo_code: String,
@@ -110,6 +123,15 @@ struct ProfileValues {
     email: String,
     default_form_type: String,
 }
+impl_pii_format!(
+    ProfileValues,
+    full_name,
+    line_of_business,
+    registered_address,
+    zip_code,
+    phone,
+    email
+);
 
 pub fn discover_legacy_roots() -> Vec<PathBuf> {
     #[cfg(target_os = "windows")]

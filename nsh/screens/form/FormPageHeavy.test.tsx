@@ -14,6 +14,8 @@ test("desktop: 1702RT opens, Expand all mounts every part, typing an amount comp
   expect(app.count("id:fp-frm1702RT:txtPg2Pt4I27Sales")).toBe(1);
   await app.clear("id:fp-frm1702RT:txtPg2Pt4I27Sales");
   await app.type("id:fp-frm1702RT:txtPg2Pt4I27Sales", "1000");
+  // #682: the box writes once when it is left, so the computation and the save wait for the leave.
+  await app.submit("id:fp-frm1702RT:txtPg2Pt4I27Sales");
   await app.wait(400);
   await app.waitFor("text:✓ Saved", { timeout: 5000 });
   // Exactly the typed sales amount is what the return computes with: the part's

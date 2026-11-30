@@ -97,15 +97,15 @@ test("a day's row of a dry-run send stays due and says Dry run; of a real send, 
   const due = (app: Awaited<ReturnType<typeof open>>) => app.shows(`${id} >> text:/^(\\d+ days? overdue|Due today|In \\d+ days?)$/`);
   const late = new Date(`${day.iso}T00:00:00`).getTime() - now.getTime() < 15 * 86_400_000;
   // A dry run sent nothing: still due. Its one chip says how late or soon it is (the day is this month), and the line under the
-  // period says "Dry run"; a later day keeps the "Dry run" chip itself.
+  // period says "Test send: not filed"; a later day keeps the "Test send: not filed" chip itself.
   const dry = await open(ENTRY, asking({ branch: true, second: true, sent: "dry" }));
   await dry.waitFor("id:calendar-narrow");
   await dry.press(`id:calendar-day-${day.iso}`);
   await dry.waitFor(id);
   if (late) {
     expect(due(dry)).toBe(true);
-    expect(dry.shows(`${id} >> text:/ · Dry run$/`)).toBe(true);
-  } else expect(dry.shows(`${id} >> text:Dry run`)).toBe(true);
+    expect(dry.shows(`${id} >> text:/ · Test send: not filed$/`)).toBe(true);
+  } else expect(dry.shows(`${id} >> text:Test send: not filed`)).toBe(true);
   expect(dry.shows(`${id} >> text:Filed`)).toBe(false);
   const real = await open(ENTRY, asking({ branch: true, second: true, sent: "real" }));
   await real.waitFor("id:calendar-narrow");
@@ -113,7 +113,7 @@ test("a day's row of a dry-run send stays due and says Dry run; of a real send, 
   await real.waitFor(id);
   expect(real.shows(`${id} >> text:Filed`)).toBe(true);
   expect(due(real)).toBe(false);
-  expect(real.shows(`${id} >> text:/Dry run/`)).toBe(false);
+  expect(real.shows(`${id} >> text:/Test send: not filed/`)).toBe(false);
 }, 90_000);
 
 test("the month stepper moves the grid and clears the chosen day; Today comes back", async () => {
@@ -130,10 +130,14 @@ test("the month stepper moves the grid and clears the chosen day; Today comes ba
   await app.waitFor(`text:${MONTHS_LONG[next.getMonth()]} ${next.getFullYear()}`);
   await app.waitFor("text:Upcoming"); // the chosen day went with the month
   const [nf, nt] = gridRange(next.getFullYear(), next.getMonth());
+  const nextRows = bir.deadlines_between(nf, nt);
   expect(app.texts()).toContain(
-    `${inMonthCount(next.getFullYear(), next.getMonth(), byWhoAndHowOften(everyone, bir.deadlines_between(nf, nt)))} deadlines this month`.replace("1 deadlines", "1 deadline"),
+    `${inMonthCount(next.getFullYear(), next.getMonth(), byWhoAndHowOften(everyone, nextRows))} deadlines this month`.replace("1 deadlines", "1 deadline"),
   );
-  expect(app.shows("id:calendar-today-ring")).toBe(next.getMonth() === now.getMonth()); // only while today is on the grid
+  // The ring marks today's cell wherever the grid renders it: late in a month today can sit on next month's grid.
+  expect(app.shows("id:calendar-today-ring")).toBe(
+    gridCells(next.getFullYear(), next.getMonth(), nextRows, now).some((c) => c.isToday),
+  );
   await app.press("id:calendar-prev-month");
   await app.press("id:calendar-prev-month");
   const prev = new Date(y, m - 1, 1);
