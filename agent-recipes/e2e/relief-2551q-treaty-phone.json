@@ -1,6 +1,6 @@
 {
  "v": 1,
- "name": "e2e-relief-2551q-phone",
+ "name": "e2e-relief-2551q-treaty-phone",
  "app": "bir-shell",
  "params": [
   "draft_card"
@@ -69,21 +69,11 @@
    ]
   },
   {
-   "id": "special-before-treaty-proof",
-   "op": "wait_until",
-   "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
-   "value": "Special Rate",
-   "timeout_ms": 5000,
-   "needs": [
-    "change-scroll-choice"
-   ]
-  },
-  {
    "id": "open-list-before-no",
    "op": "click",
    "target": "fp-frm2551Qv2018:txtTaxReliefSpecify-trigger",
    "needs": [
-    "special-before-treaty-proof"
+    "change-scroll-choice"
    ]
   },
   {
