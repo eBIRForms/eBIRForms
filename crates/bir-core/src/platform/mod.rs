@@ -225,6 +225,9 @@ pub fn browser_url_allowed(url: &str) -> bool {
 /// - Else [`data_dir`]. On a normal install that is where those files always
 ///   were, so nothing moves.
 pub fn device_dir() -> std::path::PathBuf {
+    if let Some(named) = device_dir_override() {
+        return named;
+    }
     match crate::db::single_room_database() {
         Some(named) => named
             .parent()
@@ -233,6 +236,57 @@ pub fn device_dir() -> std::path::PathBuf {
             .unwrap_or_else(|| std::path::PathBuf::from(".")),
         None => data_dir(),
     }
+}
+
+thread_local! {
+    /// A test's device folder (A3a's host tests): rooms, `device.db` and the legacy file of a
+    /// scratch install, never the real one. Same thread discipline as the database-path override.
+    static DEVICE_DIR_OVERRIDE: std::cell::RefCell<Option<std::path::PathBuf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// A test's device folder, or None. Test environments only: outside them the override is ignored.
+pub fn set_device_dir_override(path: Option<std::path::PathBuf>) {
+    DEVICE_DIR_OVERRIDE.with(|slot| *slot.borrow_mut() = path);
+}
+
+/// The device-folder override of this thread, captured for a spawned thread to resume — the
+/// same discipline as the database-path override's: a worker thread that reads the account file
+/// or the device key must read the same install as the thread that asked.
+pub struct DeviceDirOverride {
+    path: Option<std::path::PathBuf>,
+}
+
+impl DeviceDirOverride {
+    /// Run `work` with the captured override set on this thread, restoring the thread's own
+    /// after. In production there is no override and this is a pass-through.
+    pub fn run<T>(&self, work: impl FnOnce() -> T) -> T {
+        let previous = DEVICE_DIR_OVERRIDE.with(|slot| slot.borrow().clone());
+        DEVICE_DIR_OVERRIDE.with(|slot| *slot.borrow_mut() = self.path.clone());
+        let answer = work();
+        DEVICE_DIR_OVERRIDE.with(|slot| *slot.borrow_mut() = previous);
+        answer
+    }
+}
+
+/// Capture this thread's device-folder override for a spawned thread.
+pub fn capture_device_dir_override() -> DeviceDirOverride {
+    DeviceDirOverride {
+        path: DEVICE_DIR_OVERRIDE.with(|slot| slot.borrow().clone()),
+    }
+}
+
+/// Whether a test device-folder override is set (A3a's host tests): then the legacy single-file
+/// slot never opens — outside single-room mode the room is the only slot.
+pub fn device_dir_override_active() -> bool {
+    device_dir_override().is_some()
+}
+
+fn device_dir_override() -> Option<std::path::PathBuf> {
+    if !crate::db::test_environment() {
+        return None;
+    }
+    DEVICE_DIR_OVERRIDE.with(|slot| slot.borrow().clone())
 }
 
 /// The folder [`prepare_app_storage`] excludes from backups on iOS and gives
@@ -1184,4 +1238,62 @@ mod tests {
             assert!(keychain_disabled());
         });
     }
+}
+
+/// Read a child stream to its end, keeping at most `cap` bytes. The pipe is
+/// always drained to the end, so the child never blocks on a full pipe; memory
+/// stays bounded by the cap plus one read buffer however much the job prints.
+#[cfg(any(
+    target_os = "linux",
+    windows,
+    all(target_os = "macos", not(feature = "mas_build"))
+))]
+pub(crate) async fn drain_capped<R: tokio::io::AsyncRead + Unpin>(
+    mut reader: R,
+    cap: usize,
+) -> Result<Vec<u8>, std::io::Error> {
+    use tokio::io::AsyncReadExt;
+    let mut kept = Vec::new();
+    let mut buf = [0u8; 8192];
+    loop {
+        match reader.read(&mut buf).await {
+            Ok(0) => break,
+            Ok(n) => {
+                let room = cap.saturating_sub(kept.len());
+                if room > 0 {
+                    kept.extend_from_slice(&buf[..n.min(room)]);
+                }
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(kept)
+}
+
+/// Spawn the command with both streams piped and read them incrementally,
+/// keeping at most `cap` bytes of each. A job that prints forever cannot fill
+/// memory: the pipes are drained but the bytes past the cap are never stored.
+#[cfg(any(
+    target_os = "linux",
+    windows,
+    all(target_os = "macos", not(feature = "mas_build"))
+))]
+pub(crate) async fn run_capped(
+    command: &mut tokio::process::Command,
+    cap: usize,
+) -> Result<std::process::Output, std::io::Error> {
+    let mut child = command
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()?;
+    let stdout = child.stdout.take().expect("stdout is piped");
+    let stderr = child.stderr.take().expect("stderr is piped");
+    let (stdout, stderr) = tokio::join!(drain_capped(stdout, cap), drain_capped(stderr, cap));
+    // The child is reaped even when a read failed, so no zombie is left.
+    let status = child.wait().await?;
+    Ok(std::process::Output {
+        status,
+        stdout: stdout?,
+        stderr: stderr?,
+    })
 }

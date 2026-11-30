@@ -3461,6 +3461,27 @@ impl Database {
     }
 
     /// Every form draft summary for a TIN, whatever its taxable year.
+    /// How many returns of this database wait to send (status Queued): the sign-out confirm's count
+    /// (§A.5) — a number only, never a name.
+    pub fn count_queued_drafts(&self) -> Result<i64, DbError> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM form_drafts WHERE status = 'Queued'",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// F1': returns this database must not be replaced under — queued (the worker can pick one up
+    /// mid-import) or sent with the receipt still pending (Submitted: a restore would not know the
+    /// return already went, and a later queue could file it twice).
+    pub fn count_drafts_in_flight(&self) -> Result<i64, DbError> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM form_drafts WHERE status IN ('Queued', 'Submitted')",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
     pub fn list_draft_summaries_all_years(
         &self,
         tin: &str,
