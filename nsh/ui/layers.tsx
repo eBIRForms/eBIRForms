@@ -440,6 +440,11 @@ export function dismissToast(id?: string) {
   ticking ??= setInterval(tick, TICK);
 }
 
+/** The messages of the toasts showing now (a test seam; the frame's own copy is the mounted Toaster). */
+export function toastMessages(): string[] {
+  return shown().filter((entry) => entry.status !== "ending").flatMap((entry) => contents()[entry.id]?.message ?? []);
+}
+
 function ToastCard(props: { entry: ToastEntry }) {
   const c = () => contents()[props.entry.id];
   const progress = () => {
