@@ -390,6 +390,35 @@ class SuiteTests(unittest.TestCase):
                 self.assertEqual(E2E.scroll_check(receipt, {}, context), ({}, None))
         self.assertEqual(E2E.scroll_check(None, {}, context), ({}, None))
 
+    def test_an_unapproved_scroll_failure_saves_evidence(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    out = Path(args[args.index("--out") + 1])
+                    out.write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+            def snapshot(self):
+                return {"tree": {"nodes": [{"id": "root", "role": "window"}]}}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = write(folder, "scroll.wants", "click save\n")
+            out = folder / "out"
+            out.mkdir()
+            recipe_out = out / "01-scroll"
+            recipe_out.mkdir()
+            log = E2E.RunLog(out / "run.log", echo=False)
+            receipt = {"ok": True, "steps": [{"id": "s1", "ok": True, "result": {"scrolled": 1}}]}
+            result = E2E.finish_recipe(
+                {"name": "scroll"}, {"name": "scroll"}, path, 0, "", "", receipt, None, 0,
+                {"target": "linux", "form_factor": "desktop"}, FakeDriver(), log, recipe_out)
+            self.assertEqual(result["status"], "fail")
+            self.assertEqual(result["error_code"], "scrolled")
+            self.assertTrue((recipe_out / "failure.png").exists())
+            self.assertTrue((recipe_out / "failure-tree.json").exists())
+
     def test_may_scroll_names_steps_its_recipes_have(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "press.json", json.dumps({"name": "p", "steps": [

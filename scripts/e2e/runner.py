@@ -864,6 +864,7 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
             step, error = unasked
             result.update(status="fail", step=step, error=error, error_code="scrolled",
                           line=wants_line_of(path, step))
+            capture_failure_evidence(result, folder, agent, log)
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
         result["status"] = "pass"
