@@ -20,7 +20,8 @@ const EXPIRY_MARGIN_SECONDS: i64 = 30;
 const RECENT_REFRESH_SECONDS: i64 = 10;
 
 static ACCOUNT_LOCK: Mutex<()> = Mutex::new(());
-static SESSION_ENDED: Mutex<Vec<fn(OwnerKey, u64, String)>> = Mutex::new(Vec::new());
+type SessionEndedHook = fn(OwnerKey, u64, String);
+static SESSION_ENDED: Mutex<Vec<SessionEndedHook>> = Mutex::new(Vec::new());
 
 /// The send's context (revision 5's BUG 3): who the send is for, the session epoch it was
 /// spawned in, and — recorded at the token fetch — the credential its access token came from.
