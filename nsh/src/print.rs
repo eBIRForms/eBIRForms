@@ -1645,7 +1645,8 @@ mod linux_print {
 /// thread and never the engine's.
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows_print {
-    use std::ffi::c_void;
+    use std::ffi::{OsString, c_void};
+    use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
     use std::sync::{Mutex, mpsc};
 
@@ -1847,14 +1848,17 @@ mod windows_print {
                 LPARAM(&mut all as *mut (u32, Vec<WindowRecord>) as isize),
             )
         };
-        pick_preview_owner(
+        let owner = pick_preview_owner(
             foreground.as_ref(),
             &all.1,
             our_pid,
             key,
             crate::os_login::APP_WINDOW_TITLE,
-        )
-        .unwrap_or(0)
+        );
+        if owner.is_none() {
+            tracing::warn!(%key, "print preview save panel: no unique preview owner; opening unowned");
+        }
+        owner.unwrap_or(0)
     }
 
     /// The shell item of a folder path, for the dialog's first folder.
@@ -1868,7 +1872,7 @@ mod windows_print {
         // SAFETY: the shell-owned name is copied, then freed.
         unsafe {
             let name = item.GetDisplayName(SIGDN_FILESYSPATH)?;
-            let path = name.to_string().ok().map(PathBuf::from);
+            let path = Some(PathBuf::from(OsString::from_wide(name.as_wide())));
             CoTaskMemFree(Some(name.0 as *const _));
             Ok(path)
         }
@@ -1887,8 +1891,8 @@ mod windows_print {
                 .map_err(|error| format!("The save panel could not open: {error}"))?;
             let answer = (|| {
                 let owned = foreground;
-                let owner = (owned != 0).then(|| HWND(owned as *mut c_void));
-                let answer = unsafe {
+                let owner = (owned != 0).then_some(HWND(owned as *mut c_void));
+                unsafe {
                     let dialog: IFileSaveDialog =
                         CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
                     dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM)?;
@@ -1947,8 +1951,7 @@ mod windows_print {
                         }
                         Err(error) => Err(error),
                     }
-                };
-                answer
+                }
             })();
             // SAFETY: balances the successful CoInitializeEx above on this thread.
             unsafe { CoUninitialize() };
