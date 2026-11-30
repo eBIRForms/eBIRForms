@@ -144,7 +144,10 @@ pub fn forget_device() {
     if let Ok(submitter) = submitter()
         && let Err(error) = submitter.forget_device()
     {
-        tracing::warn!("could not forget the relay device key: {error}");
+        tracing::warn!(
+            "could not forget the relay device key: {}",
+            crate::logging::redact_external_text_for_log(&error.to_string())
+        );
     }
 }
 
@@ -207,7 +210,9 @@ fn register_with(
     match runtime.block_on(submitter.register_device()) {
         Ok(bir_submit::Registered::New) => Registration::Registered,
         Ok(bir_submit::Registered::AlreadyDone) => Registration::AlreadyDone,
-        Err(error) => Registration::Failed(error.to_string()),
+        Err(error) => Registration::Failed(crate::logging::redact_external_text_for_log(
+            &error.to_string(),
+        )),
     }
 }
 
@@ -793,5 +798,21 @@ mod tests {
             assert_eq!(error.no_receipt(), NoReceipt::Unknown);
             assert!(!error.relay_did_not_accept());
         }
+    }
+
+    /// A refusal or transport detail handed on by the relay client is external text:
+    /// a compact 13-digit TIN and an address in it never reach the daily log raw.
+    #[test]
+    fn relay_server_error_text_is_masked_in_the_log_file() {
+        let error = send_failure(SendError::NotSent(
+            "refused for TIN 1234567890000; write payroll.team@example.com".into(),
+        ));
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("relay send failed: {error}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
     }
 }

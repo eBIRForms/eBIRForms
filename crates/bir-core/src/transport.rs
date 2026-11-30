@@ -44,7 +44,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(feature = "direct-bir")]
 use std::time::Duration;
-use thiserror::Error;
 use tokio::io::AsyncWriteExt;
 use tracing::{info, warn};
 use zeroize::Zeroizing;
@@ -76,47 +75,33 @@ type Aes256CbcEnc = cbc::Encryptor<Aes256>;
 #[cfg(any(test, feature = "direct-bir"))]
 type Aes256CbcDec = cbc::Decryptor<Aes256>;
 
-#[derive(Error, Debug)]
+#[derive(Debug)]
 pub enum TransportError {
-    #[error("SFTP error: {0}")]
     Sftp(String),
-    #[error("dispatcher error: {0}")]
     Dispatcher(String),
-    #[error("credential unwrap failed: {0}")]
     Crypto(String),
-    #[error("IO error: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("HTTP error: {0}")]
+    Io(std::io::Error),
     Http(String),
-    #[error("SSH error: {0}")]
     Ssh(String),
-    #[error("SFTP configuration error: {0}")]
     Config(String),
-    #[error("submission rejected by server")]
     Rejected,
     /// The relay answered 4xx: it refused the file and kept nothing (docs/relay.md). Retrying the same file will not help.
-    #[error("the relay refused the submission: {0}")]
     RelayRefused(String),
     /// The relay could not be reached, or answered 503: it did not take the file, so nothing went on. Safe to retry.
-    #[error("the relay is unavailable: {0}")]
     RelayUnavailable(String),
     /// The Buwiz relay refused the return itself (a TIN the account may not send for, a file that does not match its
     /// name). Nothing reached the BIR; the same file would be refused again. The text is the server's sentence with
     /// its code in brackets.
-    #[error("{0}")]
     Refused(String),
     /// The Buwiz relay tried and the BIR's way in did not take the return. Nothing reached the BIR. Safe to retry.
-    #[error("{0}")]
     RelayFailed(String),
     /// The Buwiz relay did not try: Buwiz held the send, the app is signed out, or Buwiz could not be reached.
     /// Nothing reached the BIR, and it does not count as a failed try. Not before `wait_until` when there is one.
-    #[error("{reason}")]
     RelayHeld {
         reason: String,
         wait_until: Option<chrono::DateTime<chrono::Utc>>,
     },
     /// The Buwiz relay cannot say whether the BIR has the return. Never sent again automatically.
-    #[error("{0}")]
     RelayUnknown(String),
 }
 
@@ -127,6 +112,45 @@ pub struct StoreReport {
     pub relay_receipt: Option<String>,
     /// The relay's receipt says nothing reached the BIR: the server ran in its `dry_run` or `lab` mode.
     pub simulated: bool,
+}
+
+impl std::fmt::Display for TransportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let text = match self {
+            Self::Sftp(detail) => format!("SFTP error: {detail}"),
+            Self::Dispatcher(detail) => format!("dispatcher error: {detail}"),
+            Self::Crypto(detail) => format!("credential unwrap failed: {detail}"),
+            Self::Io(error) => format!("IO error: {error}"),
+            Self::Http(detail) => format!("HTTP error: {detail}"),
+            Self::Ssh(detail) => format!("SSH error: {detail}"),
+            Self::Config(detail) => format!("SFTP configuration error: {detail}"),
+            Self::Rejected => "submission rejected by server".to_string(),
+            Self::RelayRefused(detail) => format!("the relay refused the submission: {detail}"),
+            Self::RelayUnavailable(detail) => format!("the relay is unavailable: {detail}"),
+            Self::Refused(detail) | Self::RelayFailed(detail) | Self::RelayUnknown(detail) => {
+                detail.clone()
+            }
+            Self::RelayHeld { reason, .. } => reason.clone(),
+        };
+        // Transport and relay detail is external text: compact thirteen-digit
+        // TINs in it must not ride the ordinary log masker's timestamp exception.
+        write!(f, "{}", crate::logging::redact_external_text_for_log(&text))
+    }
+}
+
+impl std::error::Error for TransportError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(error) => Some(error),
+            _ => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for TransportError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
 }
 
 impl TransportError {
@@ -2321,5 +2345,43 @@ mod tests {
                 );
             },
         );
+    }
+
+    /// HTTP/relay transport detail can echo a URL or server sentence. Its Display is
+    /// what cron logs and stores, so the compact-TIN external mask applies there.
+    #[test]
+    fn transport_http_and_relay_error_text_is_masked_in_the_log_file() {
+        for error in [
+            TransportError::Http(
+                "GET https://relay.test/?tin=1234567890000 failed for payroll.team@example.com"
+                    .into(),
+            ),
+            TransportError::RelayUnavailable(
+                "relay at payroll.team@example.com refused 1234567890000".into(),
+            ),
+        ] {
+            let text = crate::logging::log_text_after(|| {
+                tracing::warn!("transport failure: {error}");
+            });
+            assert!(!text.contains("1234567890000"), "{text}");
+            assert!(!text.contains("payroll.team@example.com"), "{text}");
+            assert!(text.contains("***-***-789-0000"), "{text}");
+            assert!(text.contains("pa•••@example.com"), "{text}");
+        }
+    }
+
+    /// Dispatcher errors are external HTTP text too, including the HTTPS fallback warning.
+    #[test]
+    fn dispatcher_error_text_is_masked_in_the_log_file() {
+        let error = TransportError::Dispatcher(
+            "dispatcher refused TIN 1234567890000; write payroll.team@example.com".into(),
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("dispatcher failure: {error}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
     }
 }

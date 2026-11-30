@@ -3147,6 +3147,7 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop) {
                     } else {
                         let log = err_msg
                             .unwrap_or_else(|| "Email polling failed (unknown error).".to_string());
+                        let log = crate::logging::redact_external_text_for_log(&log);
                         warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
                         success = false;
                         job.output_log = Some(log);
@@ -3299,6 +3300,37 @@ impl Drop for JobCleanup {
 
 #[cfg(test)]
 mod tests {
+
+    /// A relay answer stored as a return note is external text. The unknown-outcome
+    /// note and anything the worker writes to the daily file mask compact TINs and addresses.
+    #[test]
+    fn relay_answer_text_is_masked_in_the_note_and_log_file() {
+        let db = std::sync::Arc::new(std::sync::Mutex::new(
+            crate::db::Database::open_in_memory_for_tests().expect("db"),
+        ));
+        let error = crate::transport::TransportError::RelayUnknown(
+            "relay cannot say whether TIN 1234567890000 was accepted; write payroll.team@example.com".into(),
+        );
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+        let captured_in_test = captured.clone();
+        let text = crate::logging::log_text_after(move || {
+            release_unaccepted("2551Q", "Q1/26", &error, &db, move |_, note, _| {
+                *captured_in_test.lock().unwrap() = Some(note);
+                Ok(true)
+            });
+        });
+        let note = captured
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("the note is stored");
+        for text in [&note, &text] {
+            assert!(!text.contains("1234567890000"), "{text}");
+            assert!(!text.contains("payroll.team@example.com"), "{text}");
+        }
+        assert!(note.contains("***-***-789-0000"), "{note}");
+        assert!(note.contains("pa•••@example.com"), "{note}");
+    }
 
     /// The TIN pass runs for full-width digits too: stdout whose only digits are a
     /// full-width 13-digit TIN is still masked. Invented value only.
@@ -4635,10 +4667,13 @@ mod tests {
         assert!(!text.contains("pa•••@example.com"), "{text}");
         assert!(!text.contains("write payroll"), "{text}");
         let note = noted.lock().expect("noted lock").clone();
+        assert!(!note.contains("1234567890000"), "{note}");
+        assert!(!note.contains("payroll.team@example.com"), "{note}");
         assert!(
-            note.contains("TIN 1234567890000 refused"),
-            "the durable note keeps the detail: {note}"
+            note.contains("TIN ***-***-789-0000 refused"),
+            "the durable note keeps the masked detail: {note}"
         );
+        assert!(note.contains("pa•••@example.com"), "{note}");
     }
 
     #[tokio::test]

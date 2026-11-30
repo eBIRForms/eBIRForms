@@ -134,6 +134,31 @@ pub fn with_thread_subscriber<T>(options: InstallOptions, body: impl FnOnce() ->
     })
 }
 
+/// Run `body` against a temporary daily log file and answer that file's text.
+/// Tests for external error text use one helper so every assertion is against
+/// the real redacting writer, never only a string returned by the code.
+#[cfg(test)]
+pub(crate) fn log_text_after(body: impl FnOnce()) -> String {
+    let dir = tempfile::tempdir().expect("temporary log dir");
+    let options = InstallOptions {
+        stdout: true,
+        developer_mode: false,
+        default_filter: shell_filter(false),
+    };
+    temp_env::with_vars(
+        [
+            ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+            ("RUST_LOG", None),
+        ],
+        || {
+            with_thread_subscriber(options, body);
+            let path = log_files::today_log_path(dir.path());
+            std::fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+        },
+    )
+}
+
 fn subscriber(options: InstallOptions) -> impl tracing::Subscriber + Send + Sync {
     let _ = crate::env_file::load_dotenv();
     let env_filter = EnvFilter::try_from_default_env()
