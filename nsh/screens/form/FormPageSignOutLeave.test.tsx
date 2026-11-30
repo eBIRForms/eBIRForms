@@ -6,7 +6,7 @@ import { app, boot } from "../../shell/app";
 import { perform, setSignOutHandler } from "../../shell/desktop/actions";
 import { dismissToast, toastMessages } from "../../ui";
 import { signOut as settingsSignOut } from "../settings/cloud";
-import { flushNow, FormSession, type FormTarget, type SessionHooks } from "./session";
+import { flushNow, flushNowDetailed, FormSession, type FormTarget, type SessionHooks } from "./session";
 
 warmForms();
 
@@ -119,20 +119,26 @@ test("menu Sign Out keeps a refused amount save's warning on the gate", async ()
 
   const order: string[] = [];
   const stop = app.beforeLeave(async () => {
-    await flushNow();
+    const flushed = await flushNowDetailed();
+    return flushed.failures.length ? { keepToasts: flushed.failures } : undefined;
   });
+  const door = bir as unknown as { cloud_account_sign_out: typeof bir.cloud_account_sign_out };
+  const realSignOut = door.cloud_account_sign_out;
+  door.cloud_account_sign_out = (() => {
+    order.push("revoke");
+    return Promise.resolve({ server_url: "", server_url_source: "", account_url: "", signed_in: false, email: null, user_id: null, offline: false, practice: false, detail: "" });
+  }) as typeof bir.cloud_account_sign_out;
   try {
-    setSignOutHandler(() => {
-      order.push("sign-out handler");
-      app.lockCloud();
-    });
+    setSignOutHandler(() => settingsSignOut(true));
+    app.toast("Item 15: you typed 100.00; the return holds 99.00.", "triangle-alert");
     perform("sign-out", "macos");
-    await until(() => order.includes("sign-out handler"), "the sign-out handler");
-    expect(app.cloudLocked()).toBe(true);
+    await until(() => app.cloudLocked() && toastMessages().some((message) => message.includes("already stored")), "the kept refusal warning");
+    expect(order).toContain("revoke");
     expect(said.some((message) => message.includes("already stored"))).toBe(true);
-    expect(toastMessages().some((message) => message.includes("already stored"))).toBe(true);
+    expect(toastMessages().some((message) => message.includes("you typed 100.00"))).toBe(false);
   } finally {
     setSignOutHandler(null);
+    door.cloud_account_sign_out = realSignOut;
     stop();
     first.dispose();
     second.dispose();

@@ -210,8 +210,12 @@ export async function signOutFromMenu(): Promise<void> {
   if (signOutRunning) return;
   signOutRunning = true;
   try {
-    await app.flushLeaveHooks();
+    const keepToasts = await app.flushLeaveHooks();
     await (signOutHandler ? signOutHandler() : signOutOfTheAccount());
+    // The account screen's handler clears the session's toasts as it locks the gate; only the flush's exact save refusals cross onto it.
+    if (app.cloudLocked()) {
+      for (const message of keepToasts) app.toast(message, "triangle-alert");
+    }
   } finally {
     signOutRunning = false;
   }

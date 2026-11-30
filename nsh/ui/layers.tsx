@@ -432,25 +432,12 @@ export function undoToast(message: string, onUndo: () => void, timeout = 5000): 
   return toast(message, { icon: "trash", action: { label: "Undo", onPress: onUndo }, timeout });
 }
 
-/** What dismissToast closed, with its id. */
-export interface DismissedToast extends ToastContent {
-  id: string;
-}
-
-/** Closes a toast now (every toast without an id) and answers what was showing. */
-export function dismissToast(id?: string): DismissedToast[] {
-  const entries = manager
-    .visible(100)
-    .filter((entry) => id === undefined || entry.id === id)
-    .flatMap((entry) => {
-      const content = contents()[entry.id];
-      return content ? [{ id: entry.id, ...content }] : [];
-    });
+/** Closes a toast now (every toast without an id). */
+export function dismissToast(id?: string) {
   if (id === undefined) manager.dismissAll();
   else manager.dismiss(id);
   sync();
   ticking ??= setInterval(tick, TICK);
-  return entries;
 }
 
 /** The messages of the toasts showing now (a test seam; the frame's own copy is the mounted Toaster). */

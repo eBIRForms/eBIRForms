@@ -417,8 +417,14 @@ function closeTransient(): void {
 
 // ---- leaving a screen
 
+/** What a before-leave hook may report. */
+export interface LeaveHookResult {
+  /** Exact warnings the work already showed, which a session-ending caller may show again after the session state is put away. */
+  keepToasts?: string[];
+}
+
 /** What a screen registers with beforeLeave: it runs before the app leaves the screen, and may take a while. */
-export type LeaveHook = () => void | Promise<void>;
+export type LeaveHook = () => void | LeaveHookResult | Promise<void | LeaveHookResult>;
 /** The longest the app waits for the beforeLeave hooks (all of them together); then it leaves anyway. */
 export const LEAVE_HOOKS_CAP_MS = 3000;
 
@@ -481,34 +487,36 @@ onSessionChange(() => {
   });
 });
 
-/** Runs every registered hook and waits for them all, but not longer than LEAVE_HOOKS_CAP_MS. */
-async function runLeaveHooks(): Promise<void> {
-  if (!leaveHooks.size) return;
+/** Runs every registered hook and waits for them all, but not longer than LEAVE_HOOKS_CAP_MS; answers the warnings they ask a session-ending caller to keep. */
+async function runLeaveHooks(): Promise<string[]> {
+  if (!leaveHooks.size) return [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let capped = false;
-  const cap = new Promise<void>((done) => {
+  const cap = new Promise<"capped">((done) => {
     timer = setTimeout(() => {
       capped = true;
-      done();
+      done("capped");
     }, LEAVE_HOOKS_CAP_MS);
   });
+  const keepToasts: string[] = [];
   const finished = Promise.all(
     [...leaveHooks].map(async (hook) => {
       try {
-        await hook();
+        keepToasts.push(...((await hook())?.keepToasts ?? []));
       } catch (error) {
         store.logScreen("warn", `before leaving a screen: ${errorText(error)}`);
       }
     }),
-  ).then(() => undefined);
+  ).then(() => "finished" as const);
   await Promise.race([finished, cap]);
   clearTimeout(timer);
   if (capped) store.logScreen("warn", `A screen did not finish its work in ${LEAVE_HOOKS_CAP_MS / 1000} seconds; the app moved on.`);
+  return keepToasts;
 }
 
-/** Runs the screens' before-leave work without navigating away: session-ending actions such as Sign Out need it before they revoke access. */
-async function flushLeaveHooks(): Promise<void> {
-  await runLeaveHooks();
+/** Runs the screens' before-leave work without navigating away: session-ending actions such as Sign Out need it before they revoke access. Answers the exact warnings to show again after access is gone. */
+async function flushLeaveHooks(): Promise<string[]> {
+  return runLeaveHooks();
 }
 
 /** Does `move` now when no screen has a hook to wait for, else once the hooks are done (after any move that waits already). */
@@ -516,7 +524,7 @@ function leave(move: () => void): void {
   if (!leaveHooks.size && leaving === null) return move();
   const step: Promise<void> = (leaving ?? Promise.resolve())
     .then(runLeaveHooks)
-    .then(move)
+    .then(() => move())
     .catch((error) => store.logScreen("error", `moving: ${errorText(error)}`))
     .then(() => {
       if (leaving === step) leaving = null;
@@ -1464,13 +1472,8 @@ function lockCloud(): void {
     cloudLocked.set(true);
   });
   store.cancelRereads();
-  const dismissed = dismissToast();
+  dismissToast();
   sessionChanged();
-  // The session's ordinary notes do not cross onto the gate. A warning does: without it a filer whose last save was refused
-  // (for example the flush before Sign Out) would never learn that what they typed was not stored.
-  for (const note of dismissed) {
-    if (note.icon === "triangle-alert") toast(note.message, note.icon);
-  }
 }
 
 // ---------------------------------------------------------------- the public handle

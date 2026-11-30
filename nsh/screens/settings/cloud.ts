@@ -69,11 +69,13 @@ export async function signOut(leaveFlushed = false): Promise<void> {
   busy.set(true);
   failure.set(null);
   try {
-    if (!leaveFlushed) await app.flushLeaveHooks();
+    const keepToasts = leaveFlushed ? [] : await app.flushLeaveHooks();
     status.set(await store.call("cloud_account_sign_out"));
     failure.set(null);
     signInFlow.reset();
     app.lockCloud();
+    // lockCloud clears the session's toasts; only the flush's exact save refusals are said again, never another note that happened to be open.
+    for (const message of keepToasts) app.toast(message, "triangle-alert");
   } catch (error) {
     failure.set(errorText(error));
   }
