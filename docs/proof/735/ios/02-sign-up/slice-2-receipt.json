@@ -62,7 +62,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 1379,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/010-s11.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/010-s11.png",
         "ok": true
       }
     },
@@ -116,7 +116,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 1319,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/019-s18.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/019-s18.png",
         "ok": true
       }
     },
@@ -142,7 +142,7 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 835,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/023-s20.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/023-s20.png",
         "ok": true
       }
     },
@@ -151,7 +151,7 @@
       "ok": true,
       "elapsed_ms": 180,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/024-s21.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/024-s21.png",
         "ok": true
       }
     },
@@ -163,19 +163,19 @@
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/010-s11.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/010-s11.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/019-s18.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/019-s18.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/023-s20.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/023-s20.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/024-s21.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/slice-2-shots/024-s21.png",
       "ok": true
     }
   ],

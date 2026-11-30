@@ -21,7 +21,7 @@
       "ok": true,
       "elapsed_ms": 155,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/08-delete-row/slice-2-shots/003-s6.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/08-delete-row/slice-2-shots/003-s6.png",
         "ok": true
       }
     },
@@ -59,7 +59,7 @@
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/08-delete-row/slice-2-shots/003-s6.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/08-delete-row/slice-2-shots/003-s6.png",
       "ok": true
     }
   ],

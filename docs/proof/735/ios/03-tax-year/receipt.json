@@ -99,14 +99,14 @@
       "ok": true,
       "elapsed_ms": 142,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/03-tax-year/017-s17.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/03-tax-year/017-s17.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/03-tax-year/017-s17.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/03-tax-year/017-s17.png",
       "ok": true
     }
   ],

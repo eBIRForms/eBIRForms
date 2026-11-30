@@ -16,7 +16,7 @@
       "ok": true,
       "elapsed_ms": 158,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/002-s2.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/002-s2.png",
         "ok": true
       }
     },
@@ -37,18 +37,18 @@
       "ok": true,
       "elapsed_ms": 176,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/005-s5.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/005-s5.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/002-s2.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/002-s2.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/005-s5.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/005-s5.png",
       "ok": true
     }
   ],

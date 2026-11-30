@@ -14,7 +14,7 @@
         "scrolled": 1
       },
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/001-s1.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/001-s1.png",
         "ok": true
       }
     },
@@ -63,7 +63,7 @@
       "ok": true,
       "elapsed_ms": 170,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/009-s9.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/009-s9.png",
         "ok": true
       }
     },
@@ -84,7 +84,7 @@
       "ok": true,
       "elapsed_ms": 193,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/012-s12.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/012-s12.png",
         "ok": true
       }
     },
@@ -99,7 +99,7 @@
       "ok": true,
       "elapsed_ms": 165,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/014-s14.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/014-s14.png",
         "ok": true
       }
     },
@@ -114,7 +114,7 @@
       "ok": true,
       "elapsed_ms": 198,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/016-s16.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/016-s16.png",
         "ok": true
       }
     },
@@ -135,34 +135,34 @@
       "delivery_status": "delivered_unverified",
       "elapsed_ms": 1504,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/019-s19.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/019-s19.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/001-s1.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/001-s1.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/009-s9.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/009-s9.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/012-s12.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/012-s12.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/014-s14.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/014-s14.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/016-s16.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/016-s16.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/019-s19.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/019-s19.png",
       "ok": true
     }
   ],
