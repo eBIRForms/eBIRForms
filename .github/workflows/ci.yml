@@ -324,6 +324,22 @@ jobs:
         set -o pipefail
         cargo test --locked --workspace --no-fail-fast 2>&1 | tee tmp/ci-test-logs/rust-tests.txt
 
+    # The browser print proofs are ignored in the workspace run because they need Chromium. The Linux test lane has
+    # the browser on the hosted image; run both explicitly here so a green suite really measured page bounds and the
+    # adjacent-amount overlap. A missing browser is a failure inside the tests, never a silent skip.
+    - name: Print proofs (page bounds and adjacent amounts)
+      if: ${{ success() && matrix.tests && runner.os == 'Linux' }}
+      env:
+        EBIR_TEST_ENV: "1"
+        BIR_AUTH_BYPASS: "1"
+        BIR_SFTP_DRY_RUN: "1"
+        BUWIZ_NO_KEYCHAIN: "1"
+      shell: bash
+      run: |
+        set -euo pipefail
+        cargo test --locked -p bir-print print_pdf_text_lines_stay_within_page_bounds -- --ignored --nocapture
+        cargo test --locked -p bir-print adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table -- --ignored --nocapture
+
     - name: Summarize failing tests
       if: ${{ !cancelled() }}
       run: python scripts/ci/test_failure_summary.py tmp/ci-test-logs/python-tests.txt tmp/ci-test-logs/rust-tests.txt

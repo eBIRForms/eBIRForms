@@ -310,6 +310,7 @@ impl FontWidths {
 struct FontMetrics {
     widths: FontWidths,
     two_byte: bool,
+    to_unicode: BTreeMap<u32, String>,
 }
 
 fn dereference<'a>(doc: &'a Document, object: &'a Object) -> Option<&'a Object> {
@@ -424,8 +425,148 @@ fn font_metrics(doc: &Document, font: &lopdf::Dictionary) -> FontMetrics {
         .and_then(Object::as_float)
         .map(f64::from)
         .unwrap_or(500.0);
+    let to_unicode = font
+        .get(b"ToUnicode")
+        .ok()
+        .and_then(|object| dereference(doc, object))
+        .and_then(|object| object.as_stream().ok())
+        .and_then(|stream| stream.get_plain_content().ok())
+        .map(|content| parse_to_unicode_cmap(&content))
+        .unwrap_or_default();
 
-    FontMetrics { widths, two_byte }
+    FontMetrics {
+        widths,
+        two_byte,
+        to_unicode,
+    }
+}
+
+fn hex_tokens(line: &str) -> Vec<Vec<u8>> {
+    let mut tokens = Vec::new();
+    let mut rest = line;
+    while let Some(start) = rest.find('<') {
+        let after = &rest[start + 1..];
+        let Some(end) = after.find('>') else {
+            break;
+        };
+        let hex: String = after[..end]
+            .chars()
+            .filter(|ch| ch.is_ascii_hexdigit())
+            .collect();
+        if hex.len() >= 2 {
+            let mut bytes = Vec::new();
+            let mut index = 0;
+            while index + 1 < hex.len() {
+                if let Ok(byte) = u8::from_str_radix(&hex[index..index + 2], 16) {
+                    bytes.push(byte);
+                }
+                index += 2;
+            }
+            tokens.push(bytes);
+        }
+        rest = &after[end + 1..];
+    }
+    tokens
+}
+
+fn utf16_hex(bytes: &[u8]) -> String {
+    let units: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|chunk| u16::from_be_bytes([chunk[0], chunk[1]]))
+        .collect();
+    String::from_utf16_lossy(&units)
+}
+
+fn cid(bytes: &[u8]) -> Option<u32> {
+    if bytes.is_empty() || bytes.len() > 4 {
+        return None;
+    }
+    let mut value = 0u32;
+    for byte in bytes {
+        value = (value << 8) | u32::from(*byte);
+    }
+    Some(value)
+}
+
+/// The Unicode map Chromium embeds beside subset fonts. Without it a Type0
+/// font's two-byte glyph ids decode as noise and the proof cannot know which
+/// continuation row reached the PDF.
+fn parse_to_unicode_cmap(content: &[u8]) -> BTreeMap<u32, String> {
+    let text = String::from_utf8_lossy(content);
+    let mut map = BTreeMap::new();
+    let mut in_char = false;
+    let mut in_range = false;
+    for line in text.lines() {
+        if line.contains("beginbfchar") {
+            in_char = true;
+            continue;
+        }
+        if line.contains("endbfchar") {
+            in_char = false;
+            continue;
+        }
+        if line.contains("beginbfrange") {
+            in_range = true;
+            continue;
+        }
+        if line.contains("endbfrange") {
+            in_range = false;
+            continue;
+        }
+        let tokens = hex_tokens(line);
+        if in_char && tokens.len() >= 2 {
+            if let Some(source) = cid(&tokens[0]) {
+                map.insert(source, utf16_hex(&tokens[1]));
+            }
+        } else if in_range && tokens.len() >= 3 {
+            let (Some(start), Some(end)) = (cid(&tokens[0]), cid(&tokens[1])) else {
+                continue;
+            };
+            if line.contains('[') {
+                for (offset, destination) in tokens.iter().skip(2).enumerate() {
+                    map.insert(start + offset as u32, utf16_hex(destination));
+                }
+            } else if let Some(destination) = cid(&tokens[2]) {
+                for source in start..=end {
+                    let width = tokens[2].len().max(2);
+                    let encoded = (destination + source - start).to_be_bytes();
+                    map.insert(
+                        source,
+                        utf16_hex(&encoded[encoded.len().saturating_sub(width)..]),
+                    );
+                }
+            }
+        }
+    }
+    map
+}
+
+fn decode_cid_text(bytes: &[u8], map: &BTreeMap<u32, String>) -> String {
+    let one_byte = map.keys().all(|code| *code <= 0xff)
+        && !(bytes.len() % 2 == 0
+            && !bytes.is_empty()
+            && bytes.iter().step_by(2).all(|byte| *byte == 0));
+    if one_byte {
+        return bytes
+            .iter()
+            .map(|byte| {
+                let code = u32::from(*byte);
+                map.get(&code)
+                    .cloned()
+                    .unwrap_or_else(|| char::from_u32(code).unwrap_or('\u{fffd}').to_string())
+            })
+            .collect();
+    }
+    let mut out = String::new();
+    for chunk in bytes.chunks_exact(2) {
+        let code = u32::from(u16::from_be_bytes([chunk[0], chunk[1]]));
+        if let Some(text) = map.get(&code) {
+            out.push_str(text);
+        } else if let Some(ch) = char::from_u32(code) {
+            out.push(ch);
+        }
+    }
+    out
 }
 
 fn string_codes(bytes: &[u8], two_byte: bool) -> Vec<u32> {
@@ -550,7 +691,11 @@ fn show_text(
         y1,
         width: advance,
         height: high - low,
-        text: utf16_lossy_hex(bytes, metrics.two_byte),
+        text: if metrics.to_unicode.is_empty() {
+            utf16_lossy_hex(bytes, metrics.two_byte)
+        } else {
+            decode_cid_text(bytes, &metrics.to_unicode)
+        },
     });
     state.matrix = state.matrix.concat(Matrix::translation(advance, 0.0));
 }
@@ -657,6 +802,7 @@ fn process_content_stream(
     let fallback = FontMetrics {
         widths: FontWidths::default(),
         two_byte: true,
+        to_unicode: BTreeMap::new(),
     };
     let mut ctm = initial_ctm;
     let mut graphics_stack = Vec::new();
@@ -843,6 +989,10 @@ fn extract_text_bounds_recursive(pdf_path: &Path) -> Vec<TextBounds> {
     out
 }
 
+fn compact_text(text: &str) -> String {
+    text.chars().filter(|ch| !ch.is_whitespace()).collect()
+}
+
 fn static_print_html(slug: &str, html: &str) -> String {
     let mut prepared = print_html::prepare_html(html);
     let override_path = checkout_root()
@@ -851,21 +1001,19 @@ fn static_print_html(slug: &str, html: &str) -> String {
     if let Ok(css) = std::fs::read_to_string(override_path) {
         prepared = print_html::inject_override(slug, &prepared, &css);
     }
-    print_html::staticize(&prepared)
+    print_html::inject_print_css(&print_html::staticize(&prepared))
 }
 
 #[test]
-// Proof checker for #658: print 40 extra rows per sheet, render a PDF, and
-// check every PDF text line against its page box. The rendering uses the
-// print-preparation and static-markup implementation the app's print path
-// shares, but it does NOT add the desktop print stylesheet the app applies in
-// nsh/src/print.rs, so it is not the identical path the app prints with; that
-// gap is issue #721.
+// Proof checker for #658: print 40 extra rows per sheet, render a PDF with
+// the same browser-print stylesheet the app applies, and check every PDF text
+// line against its page box.
 #[ignore]
 fn print_pdf_text_lines_stay_within_page_bounds() {
     let browser = browser_executable();
     let directory = tempfile::tempdir().expect("proof tempdir");
     let mut failures = Vec::new();
+    let mut missing_rows = Vec::new();
     let mut checked_forms = 0usize;
     let mut checked_lines = 0usize;
 
@@ -912,6 +1060,38 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
             !lines.is_empty(),
             "{slug}: the proof PDF has no extractable text lines"
         );
+        let pdf_text = compact_text(
+            &lines
+                .iter()
+                .map(|line| line.text.as_str())
+                .collect::<String>(),
+        );
+        for schedule in &document.overflow.schedules {
+            for row in &schedule.rows {
+                let missing: Vec<String> = schedule
+                    .columns
+                    .iter()
+                    .zip(row.values.iter())
+                    .filter(|(column, value)| {
+                        let heading = column.heading.to_ascii_lowercase();
+                        !column.is_amount
+                            && !heading.contains("date")
+                            && !heading.contains("month")
+                            && !value.trim().is_empty()
+                    })
+                    .map(|(_, value)| value.to_string())
+                    .filter(|expected| !pdf_text.contains(&compact_text(expected)))
+                    .collect();
+                if !missing.is_empty() {
+                    missing_rows.push(format!(
+                        "{slug}: {} row {} missing PDF text {}",
+                        schedule.heading,
+                        row.row_number,
+                        missing.join(", ")
+                    ));
+                }
+            }
+        }
         checked_lines += lines.len();
         for line in lines {
             if line.x0 < -BOUNDS_TOLERANCE_PT
@@ -932,8 +1112,20 @@ fn print_pdf_text_lines_stay_within_page_bounds() {
         "no forms with repeatable schedules were selected for the page-bounds proof"
     );
     println!(
-        "page-bounds proof: {checked_forms} forms, {checked_lines} PDF text lines checked, {} failures",
-        failures.len()
+        "page-bounds proof: {checked_forms} forms, {checked_lines} PDF text lines checked, {} bound failures, {} missing rows",
+        failures.len(),
+        missing_rows.len()
+    );
+    assert!(
+        missing_rows.is_empty(),
+        "filled continuation rows missing from the PDF ({} rows):\n  - {}",
+        missing_rows.len(),
+        missing_rows
+            .iter()
+            .take(80)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n  - ")
     );
     assert!(
         failures.is_empty(),
@@ -951,6 +1143,7 @@ fn test_metrics() -> FontMetrics {
     FontMetrics {
         widths: FontWidths::default(),
         two_byte: false,
+        to_unicode: BTreeMap::new(),
     }
 }
 
@@ -1044,12 +1237,7 @@ fn adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table() {
     // two glyphs of the continuation print overlap horizontally beyond what
     // pair kerning explains: real kerning stays well under a fifth of the font
     // size, a column collision overlaps by whole digits.
-    let Some(browser) = find_browser() else {
-        eprintln!(
-            "adjacent-long-amounts overlap test skipped: no Chromium browser on this machine"
-        );
-        return;
-    };
+    let browser = browser_executable();
     let mut fields = BTreeMap::new();
     fields.insert("derived:tin".to_string(), "00012345300000".to_string());
     fields.insert(

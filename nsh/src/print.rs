@@ -1294,26 +1294,13 @@ mod engine_print {
 
     use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 
-    /// The sheets as printed pages: no margin, one A4 page per sheet and nothing else. The paper style gives a sheet
-    /// its safety padding on top of its height, which would make it taller than the page and spill each one onto a
-    /// second page: here the padding is inside the height, which stays just under the page's, and the only page
-    /// breaks are the ones between sheets.
-    pub(super) const PRINT_CSS: &str = "<style id=\"pdf-print\">@page{size:A4;margin:0}html,body{width:595.28pt !important;\
-    margin:0 !important;padding:0 !important;background:#fff !important}.sheet{margin:0 !important;box-shadow:none !important;\
-    box-sizing:border-box !important;width:595.28pt !important;height:841pt !important;overflow:hidden !important;\
-    break-inside:avoid;break-after:auto !important;page-break-after:auto !important}\
-    .sheet+.sheet{break-before:page;page-break-before:always}.sheet::after{content:none !important}</style>";
-
     /// The document with the print style and the form-only document title last
     /// in its head. Browser-based print pipelines use that title as the spooler
     /// job name, so it is the form number only.
     pub(super) fn for_print(form: &str, html: &str) -> String {
         let html = without_html_titles(html);
-        let injection = format!(
-            "{}<title>{}</title>",
-            PRINT_CSS,
-            super::print_job_name(form)
-        );
+        let injection = format!("<title>{}</title>", super::print_job_name(form));
+        let html = bir_print::print_html::inject_print_css(&html);
         match html.rfind("</head>") {
             Some(at) => format!("{}{injection}{}", &html[..at], &html[at..]),
             None => format!("{injection}{html}"),
@@ -3441,6 +3428,17 @@ mod tests {
         assert!(
             printed.contains("<title>2551Q</title>"),
             "browser print job names use the form only"
+        );
+        assert!(
+            printed.contains(bir_print::print_html::PRINT_CSS),
+            "the print document uses the shared browser-print stylesheet"
+        );
+        assert!(
+            printed
+                .find(bir_print::print_html::PRINT_CSS)
+                .unwrap()
+                < printed.find("<title>2551Q</title>").unwrap(),
+            "the print stylesheet stays ahead of the form-only job title"
         );
         assert!(
             !printed.contains("<title>BIR Form 2551Q"),
