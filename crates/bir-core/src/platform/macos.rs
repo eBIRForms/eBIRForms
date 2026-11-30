@@ -52,7 +52,10 @@ pub fn temp_dir() -> PathBuf {
 /// Absent from the Mac App Store build (`mas_build`): App Review rejects
 /// arbitrary code execution and the sandbox would block it anyway.
 #[cfg(not(feature = "mas_build"))]
-pub async fn run_shell_command(cmd: &str, capture_cap: usize) -> Result<std::process::Output, std::io::Error> {
+pub async fn run_shell_command(
+    cmd: &str,
+    capture_cap: usize,
+) -> Result<std::process::Output, std::io::Error> {
     let mut command = tokio::process::Command::new("sh");
     command.arg("-c").arg(cmd);
     super::run_capped(&mut command, capture_cap).await

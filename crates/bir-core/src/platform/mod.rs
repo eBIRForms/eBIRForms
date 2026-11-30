@@ -1190,7 +1190,10 @@ mod tests {
 /// always drained to the end, so the child never blocks on a full pipe; memory
 /// stays bounded by the cap plus one read buffer however much the job prints.
 #[cfg(any(not(feature = "mas_build"), windows))]
-pub(crate) async fn drain_capped<R: tokio::io::AsyncRead + Unpin>(mut reader: R, cap: usize) -> Vec<u8> {
+pub(crate) async fn drain_capped<R: tokio::io::AsyncRead + Unpin>(
+    mut reader: R,
+    cap: usize,
+) -> Vec<u8> {
     use tokio::io::AsyncReadExt;
     let mut kept = Vec::new();
     let mut buf = [0u8; 8192];
@@ -1212,7 +1215,10 @@ pub(crate) async fn drain_capped<R: tokio::io::AsyncRead + Unpin>(mut reader: R,
 /// keeping at most `cap` bytes of each. A job that prints forever cannot fill
 /// memory: the pipes are drained but the bytes past the cap are never stored.
 #[cfg(any(not(feature = "mas_build"), windows))]
-pub(crate) async fn run_capped(command: &mut tokio::process::Command, cap: usize) -> Result<std::process::Output, std::io::Error> {
+pub(crate) async fn run_capped(
+    command: &mut tokio::process::Command,
+    cap: usize,
+) -> Result<std::process::Output, std::io::Error> {
     let mut child = command
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -1221,5 +1227,9 @@ pub(crate) async fn run_capped(command: &mut tokio::process::Command, cap: usize
     let stderr = child.stderr.take().expect("stderr is piped");
     let (stdout, stderr) = tokio::join!(drain_capped(stdout, cap), drain_capped(stderr, cap));
     let status = child.wait().await?;
-    Ok(std::process::Output { status, stdout, stderr })
+    Ok(std::process::Output {
+        status,
+        stdout,
+        stderr,
+    })
 }

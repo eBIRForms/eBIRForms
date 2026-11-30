@@ -40,7 +40,10 @@ pub fn temp_dir() -> PathBuf {
 // ── Shell Execution ──────────────────────────────────────────────────────────
 
 /// Execute a shell command using the platform's native shell.
-pub async fn run_shell_command(cmd: &str, capture_cap: usize) -> Result<std::process::Output, std::io::Error> {
+pub async fn run_shell_command(
+    cmd: &str,
+    capture_cap: usize,
+) -> Result<std::process::Output, std::io::Error> {
     let mut command = tokio::process::Command::new("sh");
     command.arg("-c").arg(cmd);
     super::run_capped(&mut command, capture_cap).await

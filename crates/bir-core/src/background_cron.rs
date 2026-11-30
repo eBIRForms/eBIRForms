@@ -3356,7 +3356,10 @@ mod tests {
     /// capture never holds more than the cap plus one byte: memory stays
     /// bounded by the cap, not by however much the job prints. (Before the
     /// streaming read this test was red: both streams were buffered whole.)
-    #[cfg(all(not(feature = "mas_build"), any(target_os = "macos", target_os = "linux")))]
+    #[cfg(all(
+        not(feature = "mas_build"),
+        any(target_os = "macos", target_os = "linux")
+    ))]
     #[test]
     fn shell_capture_memory_stays_bounded_past_the_cap() {
         let runtime = tokio::runtime::Builder::new_current_thread()

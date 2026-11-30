@@ -40,7 +40,10 @@ pub fn temp_dir() -> PathBuf {
 }
 
 /// Android does not support user shell commands.
-pub async fn run_shell_command(_cmd: &str, _capture_cap: usize) -> Result<std::process::Output, std::io::Error> {
+pub async fn run_shell_command(
+    _cmd: &str,
+    _capture_cap: usize,
+) -> Result<std::process::Output, std::io::Error> {
     Err(std::io::Error::new(
         std::io::ErrorKind::Unsupported,
         "Shell commands are not available on Android.",
@@ -75,7 +78,10 @@ mod tests {
     #[tokio::test]
     async fn shell_commands_are_unsupported() {
         assert_eq!(
-            run_shell_command("echo hello", 64).await.unwrap_err().kind(),
+            run_shell_command("echo hello", 64)
+                .await
+                .unwrap_err()
+                .kind(),
             std::io::ErrorKind::Unsupported
         );
     }
