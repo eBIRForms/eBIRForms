@@ -2738,11 +2738,14 @@ fn strip_page_rect_separators(page: &str) -> String {
                             // Extends into a neighbouring row above or below: split cleanly.
                             modified = true;
                             touched_this_box = true;
-                            if sy0 < bt + 0.5 {
-                                next.push((sy0, bt + 0.5));
+                            // Trim flush at the cell edges: any ink kept inside
+                            // the box prints as a small rule stub on the row
+                            // (#657), and adjacent rows leave no gap to bridge.
+                            if sy0 < bt {
+                                next.push((sy0, bt));
                             }
-                            if sy1 > bb - 0.5 {
-                                next.push((bb - 0.5, sy1));
+                            if sy1 > bb {
+                                next.push((bb, sy1));
                             }
                         }
                     }
@@ -15300,11 +15303,11 @@ mod donor_estate_print_tests {
         for (slug, golden) in [
             (
                 "1706-2018",
-                "b1161301be938a1b947987814010acd9f096ad811c70e3f8d5ec2e4fe85be8b5",
+                "b7cd77217108a0843223d283dba2f41749ba3f6c801f46b21e8b3745f7f084dc",
             ),
             (
                 "2000-ot-2018",
-                "02ff6f2d8df0cac5bed665828020396013572f25e53b59e0b1a2ebdf185baaa6",
+                "8089a594f80df56773bd803a366352d1e6616bbaa0092193f1402f3c9917d37e",
             ),
             (
                 "1801-2018",
@@ -15312,7 +15315,7 @@ mod donor_estate_print_tests {
             ),
             (
                 "1800-2018",
-                "437c7fdb7235f990a065b286f60ac9e9a5681b3b0e76e4a3b080dd66236c102b",
+                "d8e27531ae46ab8e9198dee1d2298ae70d8d4fe38c39802afe5d4231ffaa99dd",
             ),
         ] {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
