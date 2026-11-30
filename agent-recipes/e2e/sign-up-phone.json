@@ -60,6 +60,17 @@
    "value": "$address"
   },
   {
+   "id": "s8e",
+   "op": "scroll",
+   "target": "auth-scroll",
+   "dy": 300
+  },
+  {
+   "id": "s8f",
+   "op": "wait",
+   "timeout_ms": 400
+  },
+  {
    "id": "s9",
    "op": "click",
    "target": "new-tp-zip_code-trigger"
@@ -124,6 +135,17 @@
    "target": "new-tp-rdo_code-search",
    "timeout_ms": 5000,
    "exists": false
+  },
+  {
+   "id": "s19x",
+   "op": "scroll",
+   "target": "auth-scroll",
+   "dy": 300
+  },
+  {
+   "id": "s19y",
+   "op": "wait",
+   "timeout_ms": 400
   },
   {
    "id": "s20",
