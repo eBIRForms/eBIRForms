@@ -538,37 +538,32 @@ type HeadlessRoomSlot = Arc<Mutex<Option<Arc<Mutex<Database>>>>>;
 /// The running serve loop's shared account-change flag. The session-ended hook is process-global,
 /// while the flag is per serve loop, so the loop deposits its flag here when it starts.
 static SERVE_ACCOUNT_CLOSE: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>> = Mutex::new(None);
+static SERVE_ACCOUNT_OWNER: Mutex<Option<bir_core::account_session::OwnerKey>> = Mutex::new(None);
 static SERVE_SESSION_HOOK_REGISTERED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
-/// The daemon's session-ended hook: the rejected refresh credential ends the saved sign-in only
-/// when it is still the saved credential, then asks the serve loop for the shared account-change
-/// close. A newer sign-in — even of the same owner — is neither cleared nor closed by an old token.
+/// The daemon's session-ended hook: the session machine clears the saved sign-in only when it is
+/// the failed credential, then the serve loop closes if its account is gone or changed. The
+/// account read after the machine run also covers another hook having cleared the credential first
+/// in the one test process that exercises the GUI and the daemon together.
 fn serve_session_ended(
     owner: bir_core::account_session::OwnerKey,
-    _epoch: u64,
+    epoch: u64,
     failed_refresh_token: String,
 ) {
-    let matches = {
-        let _account = bir_core::account_session::lock();
-        let matches = bir_core::cloud_account::load_stored_account()
-            .ok()
-            .flatten()
-            .map(|stored| {
-                bir_core::account_session::OwnerKey::of(&stored).as_ref() == Some(&owner)
-                    && stored.refresh_token == failed_refresh_token
-            })
-            .unwrap_or(false);
-        if matches && let Err(error) = bir_core::account_session::forget_stored() {
-            tracing::warn!("serve session-ended left the saved sign-in on this device: {error}");
-        }
-        matches
+    let ended = crate::session::server_ended(owner, epoch, failed_refresh_token);
+    let expected = SERVE_ACCOUNT_OWNER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let account_changed = match stored_owner_and_server() {
+        Ok(read) => read.map(|(current, _)| current) != expected,
+        Err(_) => false,
     };
-    if !matches {
+    if !ended && !account_changed {
         tracing::info!("serve session-ended ignored: the stored credential is not the failed one");
         return;
     }
-    bir_core::account_session::cache_owner(None);
     if let Some(flag) = SERVE_ACCOUNT_CLOSE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -851,6 +846,10 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         *SERVE_ACCOUNT_CLOSE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(account_close.clone());
+        *SERVE_ACCOUNT_OWNER
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+            expected_account.as_ref().map(|(owner, _)| owner.clone());
         if !SERVE_SESSION_HOOK_REGISTERED.swap(true, std::sync::atomic::Ordering::SeqCst) {
             bir_core::account_session::on_session_ended(serve_session_ended);
         }
