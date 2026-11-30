@@ -2083,9 +2083,13 @@ mod tests {
     fn crates_test_path(repo_root: &Path, path: &Path) -> bool {
         // Only the path relative to the repository root decides: the
         // checkout's own parent folders (a `tests` or `crates` folder above
-        // it, say) are not part of the match at all.
-        let relative = path.strip_prefix(repo_root).unwrap_or(path);
-        let text = relative.to_string_lossy().replace('\\', "/");
+        // it, say) are not part of the match at all. Both sides normalize
+        // separators as strings first, because a Windows-spelled root is a
+        // single component on platforms where `\` is not a separator.
+        let root = repo_root.to_string_lossy().replace('\\', "/");
+        let text = path.to_string_lossy().replace('\\', "/");
+        let root_prefix = format!("{}/", root.trim_end_matches('/'));
+        let text = text.strip_prefix(&root_prefix).unwrap_or(&text).to_string();
         if !text.starts_with("crates/") {
             return false;
         }
@@ -2151,53 +2155,56 @@ mod tests {
         ));
     }
 
-    /// Generated and built output under the scanned roots is never a policy
-    /// source: a planted rust file under nsh/.nsh (the build's generated rust)
-    /// or a target folder is not scanned. The probe writes into generated
-    /// folders only and removes itself.
+    /// Only the two direct children of nsh/ are skipped: a folder named
+    /// target at any other depth is scanned like any other source folder.
+    /// The check runs over a temporary tree, never the live checkout, so a
+    /// leftover probe can never flake a later run.
     #[test]
-    fn policy_sources_skip_generated_and_target_dirs() {
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("crates dir")
-            .to_path_buf();
-        let repo_dir = crates_dir.parent().expect("repo root").to_path_buf();
-        let probes = [
-            repo_dir.join("nsh/.nsh/rust/policy_probe_generated.rs"),
-            repo_dir.join("nsh/target/policy_probe_target.rs"),
-        ];
-        for probe in &probes {
-            std::fs::create_dir_all(probe.parent().expect("probe parent")).expect("probe dir");
-            std::fs::write(probe, "// probe").expect("probe write");
-        }
-        let scanned: Vec<String> = policy_sources()
+    fn policy_sources_scan_nested_target_dirs() {
+        let root = tempfile::tempdir().expect("temp tree");
+        let plant = |relative: &str| {
+            let path = root.path().join(relative);
+            std::fs::create_dir_all(path.parent().expect("probe parent")).expect("probe dir");
+            std::fs::write(&path, "// probe").expect("probe write");
+        };
+        plant("crates/bir-core/src/policy_probe_real.rs");
+        plant("nsh/shell/policy_probe_shell.rs");
+        plant("nsh/.nsh/rust/policy_probe_generated.rs");
+        plant("nsh/target/policy_probe_target.rs");
+        plant("nsh/screens/target/policy_probe_nested.rs");
+        let scanned: Vec<String> = policy_sources(root.path())
             .iter()
             .map(|(path, _)| path.to_string_lossy().replace('\\', "/"))
             .collect();
-        for probe in &probes {
-            let _ = std::fs::remove_file(probe);
-            assert!(
-                !scanned.iter().any(|path| path.contains("policy_probe")),
-                "the probe under {} is not scanned",
-                probe.display()
-            );
-        }
-
-        // Only the two direct children of nsh/ are skipped: a folder named
-        // target at any other depth is scanned like any other source folder.
-        let nested = repo_dir.join("nsh/screens/target/policy_probe_nested.rs");
-        std::fs::create_dir_all(nested.parent().expect("nested parent")).expect("nested dir");
-        std::fs::write(&nested, "// probe").expect("nested write");
-        let scanned: Vec<String> = policy_sources()
-            .iter()
-            .map(|(path, _)| path.to_string_lossy().replace('\\', "/"))
-            .collect();
-        let _ = std::fs::remove_file(&nested);
+        assert!(
+            scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_real")),
+            "a crate source is scanned"
+        );
+        assert!(
+            scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_shell")),
+            "an nsh source is scanned"
+        );
         assert!(
             scanned
                 .iter()
                 .any(|path| path.contains("policy_probe_nested")),
             "a nested target folder is still scanned"
+        );
+        assert!(
+            !scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_generated")),
+            "nsh/.nsh is skipped"
+        );
+        assert!(
+            !scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_target")),
+            "nsh/target is skipped"
         );
     }
 
@@ -2210,8 +2217,7 @@ mod tests {
             .to_path_buf()
     }
 
-    fn policy_sources() -> Vec<(std::path::PathBuf, String)> {
-        let repo_dir = policy_repo_root();
+    fn policy_sources(repo_dir: &Path) -> Vec<(std::path::PathBuf, String)> {
         let crates_dir = repo_dir.join("crates");
         let crates_dir = crates_dir.as_path();
         let mut files = Vec::new();
@@ -2322,7 +2328,7 @@ fn demo(
             "the planted raw call sites must be found: {positive:?}"
         );
 
-        let sources = policy_sources();
+        let sources = policy_sources(&policy_repo_root());
         let mut type_names = Vec::new();
         for (_, source) in &sources {
             for name in tin_bearing_struct_names(&production_code(source)) {
@@ -2419,7 +2425,7 @@ fn after_tests(tin: String) {
     fn output_macros_never_interpolate_a_taxpayer_name() {
         let repo_root = policy_repo_root();
         let mut failures = Vec::new();
-        for (path, source) in policy_sources() {
+        for (path, source) in policy_sources(&policy_repo_root()) {
             if crates_test_path(&repo_root, &path) {
                 continue;
             }

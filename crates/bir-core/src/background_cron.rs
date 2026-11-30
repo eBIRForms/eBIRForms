@@ -2744,9 +2744,6 @@ fn release_unaccepted(
 ) {
     let how = error.no_receipt();
     let error_text = error.to_string();
-    // The logged copy masks TINs, secrets and emails in one composition
-    // straight from the error; the durable note below keeps the detail.
-    let error_for_log = crate::logging::redact_external_text_for_log(&error.to_string());
     let note = match how {
         NoReceipt::Unknown => {
             warn!(
@@ -2756,9 +2753,12 @@ fn release_unaccepted(
             format!("{OUTCOME_UNKNOWN} ({error_text})")
         }
         _ => {
+            // The error text itself never reaches the log: it can echo server
+            // text, which redaction never strips a taxpayer name out of. The
+            // detail is persisted in the durable note below instead.
             warn!(
                 category = error.category(),
-                "Cron: {form_code} {period} was not sent: {error_for_log}"
+                "Cron: {form_code} {period} was not sent; the detail is on the durable record"
             );
             error_text
         }
@@ -2897,6 +2897,37 @@ pub const SHELL_JOBS_SUPPORTED: bool = !cfg!(feature = "mas_build");
 #[cfg(not(feature = "mas_build"))]
 const SHELL_CAPTURE_CAP: usize = 64 * 1024;
 
+/// The newline cut can fall inside a quoted secret, leaving the quote
+/// unterminated in the kept text: masking then covers only the first word
+/// and the rest of the secret would reach the log. The unterminated value is
+/// dropped before masking. The label list mirrors mask_labeled_secrets.
+#[cfg(not(feature = "mas_build"))]
+fn drop_unterminated_labeled_quote(text: &str) -> String {
+    use std::sync::OnceLock;
+    static LABELS: OnceLock<regex::Regex> = OnceLock::new();
+    let labels = LABELS.get_or_init(|| {
+        regex::Regex::new(
+            r#"(?i)\b(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)\b["']?\s*[=:]\s*"#,
+        )
+        .expect("capture label pattern")
+    });
+    let mut cut = None;
+    for found in labels.find_iter(text) {
+        let rest = &text[found.end()..];
+        let bytes = rest.as_bytes();
+        if !rest.is_empty() && (bytes[0] == b'"' || bytes[0] == b'\'') {
+            let quote = bytes[0] as char;
+            if !rest[1..].contains(quote) {
+                cut = Some(cut.map_or(found.end(), |prev: usize| prev.min(found.end())));
+            }
+        }
+    }
+    match cut {
+        Some(at) => text[..at].to_string(),
+        None => text.to_string(),
+    }
+}
+
 #[cfg(not(feature = "mas_build"))]
 fn redact_shell_output_for_log(output: &[u8]) -> String {
     let truncated = output.len() > SHELL_CAPTURE_CAP;
@@ -2914,7 +2945,7 @@ fn redact_shell_output_for_log(output: &[u8]) -> String {
     } else {
         output
     };
-    let text = String::from_utf8_lossy(output);
+    let text = drop_unterminated_labeled_quote(&String::from_utf8_lossy(output));
     let masked = if text
         .chars()
         .any(|ch| ch.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&ch))
@@ -3308,7 +3339,10 @@ mod tests {
         // cut it is stored in clear; the newline cut drops it instead.
         let secret_line = format!("password: {}\n", "a".repeat(40));
         let mut prefix = secret_line.repeat(3);
-        let target = super::SHELL_CAPTURE_CAP - 8;
+        // The TIN starts ten bytes before the cap, so a plain byte cut lands
+        // after its eighth digit (`123-456-78`), exactly the split the cap
+        // must never store.
+        let target = super::SHELL_CAPTURE_CAP - 10;
         prefix.push_str(&"x".repeat(target - prefix.len() - 1));
         prefix.push('\n');
         let input = format!("{prefix}123-456-789-0001");
@@ -3318,6 +3352,27 @@ mod tests {
             "no TIN fragment survives the cap"
         );
         assert!(!redacted.contains('1'), "no digit of the TIN survives");
+    }
+
+    /// A newline can fall inside a quoted secret, leaving the quote
+    /// unterminated in the kept text: the partial words after the first are
+    /// still secret, so the unterminated value is dropped before masking.
+    /// Invented values only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn the_cap_drops_an_unterminated_quoted_secret() {
+        let filler = format!("{}\n", "x".repeat(super::SHELL_CAPTURE_CAP - 56));
+        let input = format!(
+            "{filler}password: \"hunter2 horse\nbattery staple\" and more tail{}",
+            "x".repeat(100)
+        );
+        let redacted = super::redact_shell_output_for_log(input.as_bytes());
+        assert!(
+            !redacted.contains("horse"),
+            "no word of the unterminated secret survives: {}",
+            &redacted[redacted.len().saturating_sub(200)..]
+        );
+        assert!(!redacted.contains("hunter2"), "no first word either");
     }
 
     /// A quoted passphrase cut before its closing quote is dropped the same
@@ -4532,11 +4587,13 @@ mod tests {
     }
 
     #[test]
-    fn relay_server_text_is_masked_in_the_cron_log_file() {
+    fn relay_server_text_stays_out_of_the_cron_log_file() {
         let db = Arc::new(Mutex::new(
             Database::open_in_memory_for_tests()
                 .expect("the in-memory cron database should initialize"),
         ));
+        let noted = Arc::new(Mutex::new(String::new()));
+        let noted_clone = Arc::clone(&noted);
         let dir = tempfile::tempdir().unwrap();
         let options = crate::logging::InstallOptions {
             stdout: true,
@@ -4557,7 +4614,10 @@ mod tests {
                             "TIN 1234567890000 refused; write payroll.team@example.com".into(),
                         ),
                         &db,
-                        |_, _, _| Ok(true),
+                        move |_, note, _| {
+                            *noted_clone.lock().expect("noted lock") = note;
+                            Ok(true)
+                        },
                     );
                 });
             },
@@ -4566,10 +4626,19 @@ mod tests {
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
         assert!(text.contains("was not sent"), "{text}");
+        // Server text never reaches the log, raw or masked: it can echo a
+        // taxpayer name, which no redaction pattern can strip. The detail
+        // persists on the durable note instead.
         assert!(!text.contains("1234567890000"), "{text}");
-        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(!text.contains("***-***-789-0000"), "{text}");
         assert!(!text.contains("payroll.team@example.com"), "{text}");
-        assert!(text.contains("pa•••@example.com"), "{text}");
+        assert!(!text.contains("pa•••@example.com"), "{text}");
+        assert!(!text.contains("write payroll"), "{text}");
+        let note = noted.lock().expect("noted lock").clone();
+        assert!(
+            note.contains("TIN 1234567890000 refused"),
+            "the durable note keeps the detail: {note}"
+        );
     }
 
     #[tokio::test]
