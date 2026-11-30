@@ -1109,8 +1109,10 @@ fn profile_detail(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// Save the page's profile. Its credentials are settled from the stored row
 /// ([`keep_stored_credentials`]); the answer is the saved profile without
-/// them.
+/// them. A taxpayer client never calls it: this legacy upsert can create a
+/// profile as well as edit one.
 fn save_profile(arguments: &gpui_shell::HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     let mut profile: bir_core::profile::TaxpayerProfile =
         serde_json::from_value(to_json(arguments.value(0)?))
             .map_err(|error| HostError::new(format!("profile payload: {error}")))?;
@@ -3069,6 +3071,7 @@ pub(crate) fn after_path_prompt(
 fn import_archive(
     arguments: &gpui_shell::HostArguments,
 ) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
+    crate::client_session::ensure_profile_creation_allowed()?;
     if !arguments.is_empty() {
         return Err(HostError::new(
             "import_archive takes no path; the host opens the file dialog",
@@ -3086,6 +3089,7 @@ fn import_archive(
 /// `Profiles/<TIN>/` in a Settings all-profiles backup — is a profile
 /// export, anything else is invalid.
 fn import_archive_from(path: &std::path::Path) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     // What `import_profile_data` accepts: any `profile.json` — top-level
     // (one profile) or under `Profiles/<TIN>/` (the Settings all-profiles
     // backup). A database backup's marker is a top-level `bir_data.db`.
@@ -3582,6 +3586,7 @@ pub fn module() -> HostModule {
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
+    let module = crate::client_session::register(module);
     let module = crate::tax_profile_module::register(module);
     let module = crate::screen_form_module::register(module);
     let module = crate::dashboard_module::register(module);
@@ -3589,9 +3594,10 @@ pub fn module() -> HostModule {
     let module = crate::owner_lock_module::register(module);
     // bir-shell appends its scroll exports (GPUI elements) after these.
     module.declarations(format!(
-        "{BASE_DECLARATIONS}{}{}{}{}{}{}{}",
+        "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}",
         crate::cloud_account::DECLARATIONS,
         crate::cloud_email::DECLARATIONS,
+        crate::client_session::DECLARATIONS,
         crate::tax_profile_module::DECLARATIONS,
         crate::screen_form_module::DECLARATIONS,
         crate::dashboard_module::DECLARATIONS,
@@ -5214,12 +5220,8 @@ mod tests {
         assert_credentials_kept(TIN, "a save with null credentials");
     }
 
-    /// A save for a TIN with no stored row stores no credential, whatever
-    /// the payload carries.
-    #[test]
-    fn save_profile_for_a_new_tin_stores_no_credential() {
-        setup();
-        let mut page = serde_json::json!({
+    fn new_profile_payload() -> serde_json::Value {
+        serde_json::json!({
             "id": null,
             "full_name": "Sample Holdings Inc",
             "tin": {"segment1": "987", "segment2": "654", "segment3": "320", "branch": "00000"},
@@ -5231,7 +5233,36 @@ mod tests {
             "email": "books@example.com",
             "default_form_type": "1702Q",
             "taxpayer_type": "Corporation",
-        });
+        })
+    }
+
+    #[test]
+    fn save_profile_refuses_to_create_in_a_client_session() {
+        setup();
+        crate::client_session::set_client_session(true);
+        let error = save_profile(&args(vec![json(new_profile_payload())])).unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+        let profile_exists = with_database(|db| {
+            Ok(db
+                .get_profile("98765432000000")
+                .map_err(db_error)?
+                .is_some())
+        })
+        .unwrap();
+        assert!(!profile_exists, "a refused save added the profile");
+        let taxpayer_exists =
+            with_database(|db| Ok(db.get_taxpayer("987654320").map_err(db_error)?.is_some()))
+                .unwrap();
+        assert!(!taxpayer_exists, "a refused save added the taxpayer");
+    }
+
+    /// A save for a TIN with no stored row stores no credential, whatever
+    /// the payload carries.
+    #[test]
+    fn save_profile_for_a_new_tin_stores_no_credential() {
+        setup();
+        let mut page = new_profile_payload();
         for (key, value) in PROFILE_CREDENTIAL_KEYS.into_iter().zip(FORGED_CREDENTIALS) {
             page[key] = serde_json::json!(value);
         }
@@ -6192,6 +6223,30 @@ mod tests {
             }
             assert!(!archive_imported(), "a refused call imported the archive");
         }
+    }
+
+    #[test]
+    fn import_archive_refuses_a_client_session_before_the_dialog() {
+        setup();
+        crate::client_session::set_client_session(true);
+        let error = match module().begin("import_archive", &args(vec![])) {
+            Ok(_) => panic!("a client session opened the import dialog"),
+            Err(error) => error,
+        };
+        crate::client_session::set_client_session(false);
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+    }
+
+    #[test]
+    fn import_archive_from_refuses_a_client_session() {
+        setup();
+        let scratch = ScratchDir::new("client-refused");
+        let archive = profile_archive(&scratch);
+        crate::client_session::set_client_session(true);
+        let error = import_archive_from(&archive).unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+        assert!(!archive_imported(), "a refused import added the profile");
     }
 
     /// `import_archive_from` imports a profile archive into the open

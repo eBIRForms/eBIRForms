@@ -2,7 +2,7 @@
 // (an open form flushes its unsaved edits), and only then does the run end. A plain test: the end of the run is a stand-in.
 import { expect, test } from "nsh/test";
 import { app } from "../app";
-import { quitApp } from "./actions";
+import { quitApp, setSignOutHandler, signOutFromMenu } from "./actions";
 
 test("Quit waits for the screens' beforeLeave hooks, then ends the run", async () => {
   const order: string[] = [];
@@ -30,4 +30,31 @@ test("with nothing to flush, Quit ends the run at once", async () => {
   const order: string[] = [];
   await quitApp(() => order.push("run ends"));
   expect(order).toEqual(["run ends"]);
+});
+
+test("a second menu Sign Out during the leave flush runs the flush and handler once", async () => {
+  let hooks = 0;
+  let handlers = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((done) => {
+    release = done;
+  });
+  const stop = app.beforeLeave(async () => {
+    hooks++;
+    await gate;
+  });
+  setSignOutHandler(() => {
+    handlers++;
+  });
+  try {
+    const first = signOutFromMenu();
+    const second = signOutFromMenu();
+    release();
+    await Promise.all([first, second]);
+    expect([hooks, handlers]).toEqual([1, 1]);
+  } finally {
+    release();
+    setSignOutHandler(null);
+    stop();
+  }
 });

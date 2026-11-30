@@ -3,7 +3,7 @@
 import { cleanup, type JSX } from "nsh";
 import { CalendarPage } from "../screens/calendar/CalendarPage";
 import { Filings } from "../screens/filings/Filings";
-import { flushNow, FormPage, type FormTarget } from "../screens/form/FormPage";
+import { flushNowDetailed, FormPage, type FormTarget } from "../screens/form/FormPage";
 import { Home } from "../screens/home/Home";
 import { Library } from "../screens/library/Library";
 import { DebugLockPages } from "../screens/auth/DebugLockPages";
@@ -23,7 +23,8 @@ import type { Route } from "./routes";
 function FormView(props: { target: FormTarget }) {
   cleanup(
     app.beforeLeave(async () => {
-      await flushNow();
+      const flushed = await flushNowDetailed();
+      return flushed.failures.length ? { keepToasts: flushed.failures } : undefined;
     }),
   );
   return (

@@ -210,8 +210,8 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   });
   cleanup(() => Menu.setApplicationMenu(null));
 
-  // The menu's Sign Out is Settings › Account's: the host's session closes, the gate comes back, every screen's state is reset.
-  setSignOutHandler(signOutOfTheAccount);
+  // The menu's Sign Out is Settings › Account's: its own flush already ran in the menu action, the host's session closes, the gate comes back, every screen's state is reset.
+  setSignOutHandler(() => signOutOfTheAccount(true));
   cleanup(() => setSignOutHandler(null));
 
   // The tray: a click brings the window back, a secondary click opens Show / Hide / Quit (Show or Hide disabled to match the window).

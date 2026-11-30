@@ -29,6 +29,10 @@ interface Params {
   openParts?: number[] | "all";
   /** A form key whose host-held value the fixture republishes as `probe <value>`. */
   probeKey?: string;
+  /** Once the probe reads this, flush the page now without moving the keys (a quit/navigation flush). */
+  flushWhenProbe?: string;
+  /** Wait this long after the probe first matches before flushing (typing can finish first). */
+  flushDelayMs?: number;
   /** The TIN the page runs on (default the demo taxpayer's); tests pass a legacy 12-digit row through this. */
   tin?: string;
   /** Only the leave tests turn on the blur/probe-sample readouts; every other page stays exactly as it was. */
@@ -148,10 +152,16 @@ function Fixture() {
               }
               for (const [k, v] of Object.entries(p.edits || {})) s.edit(k, v);
               if (p.stepRow) s.jumpTo(Number(p.stepRow.split(":")[0]), p.stepRow);
+              let flushed = false;
               probeTimer = setInterval(() => {
               if (p.probeKey) {
                 if (p.observeLeave) probeSamples.set(probeSamples() + 1);
-                probeValue.set(s.valueOf(p.probeKey!) || "");
+                const value = s.valueOf(p.probeKey!) || "";
+                probeValue.set(value);
+                if (!flushed && value === p.flushWhenProbe) {
+                  flushed = true;
+                  setTimeout(() => void s.flushNow(), p.flushDelayMs ?? 0);
+                }
               }
               pollBoxFrames();
             }, 100);
