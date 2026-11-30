@@ -46,7 +46,7 @@ import { DATE_ERROR, formatIso, formatLongDate, formatMDY, isTwoDigitDate, oneDa
 import { dateRange } from "./dateRules";
 import { formatMoney as exactMoney, sameAmount } from "../../ui/mask";
 import type { BoxState, ChoiceOption, FormSchema, SchemaField, SchemaItem } from "./contract";
-import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
+import { choiceLabel, dateParts, dateRanges, emptyCell, isPageNotice, isTinItem, keysOf, listedFields, oneDates, onePeriods, optionOf, plainRefusal, radioGroups, RESOLVE_ASK, ACCOUNT_FIX_CODES, sendWords, sentWords, withoutHidden, type DateParts, type DateRange, type OneDate, type OnePeriod } from "./schema";
 import { parsePeriod, periodLong, periodText, PERIOD_ERROR, PERIOD_TWO_DIGIT, periodYear4 } from "./periodRules";
 import { hostSentence, refusalItem, refusalLabel, refusalSentence, unfixableRefusal, type RefusalContext } from "./refusals";
 
@@ -586,9 +586,11 @@ export class FormSession {
   private sDrawerAsk = signal<string | null>(null);
   readonly drawerAsk: Accessor<string | null> = () => this.sDrawerAsk();
   private sReveal = signal<{ row: string | null; part: number; seq: number; focusKey?: string; scheduleRow?: number; fromPreview?: boolean } | null>(null);
-  /** The preview-click highlight: a row's pulse sequence (0 none), so a second click restarts the fade. */
+  /** The preview-click highlight: a row's pulse sequence (0 none), so a second click restarts the fade, and the
+   *  control key the click named when it targeted one field of a multi-field row (rows.tsx then pulses that
+   *  control's own frame instead of the whole row; null pulses the row). */
   private highlightSeq = 0;
-  private sRowHighlight = new SignalMap<number>(0);
+  private sRowHighlight = new SignalMap<{ seq: number; key: string | null }>({ seq: 0, key: null });
   private sScheduleHighlight = signal<{ rowId: string; row: number; seq: number } | null>(null);
   private sAttention = signal(0);
   private revealSeq = 0;
@@ -824,8 +826,9 @@ export class FormSession {
   /** A step's row to reveal (scroll to, then focus); seq changes on every step. */
   /** What the page brings into view: a step's row (then its keyboard focus), or a part the navigator or a part step went to. */
   readonly reveal: Accessor<{ row: string | null; part: number; seq: number; focusKey?: string; scheduleRow?: number; fromPreview?: boolean } | null> = () => this.sReveal();
-  /** A row's preview-click highlight pulse sequence: the row fades its border in over 5 seconds when it changes. */
-  rowHighlight(rowId: string): Accessor<number> {
+  /** A row's preview-click highlight pulse: its sequence (the border fades in over 5 seconds when it changes)
+   *  and the control key the click named, when it targeted one field of a multi-field row. */
+  rowHighlight(rowId: string): Accessor<{ seq: number; key: string | null }> {
     return () => this.sRowHighlight.get(rowId)();
   }
   /** The schedule row a preview click lit up, or null. */
@@ -3652,10 +3655,15 @@ export class FormSession {
       return { groupId: `tin:${rowId}`, mode: "multi", rowId, focusKey: item.f?.[0]?.k };
     }
 
-    // Split-option charboxes (Calendar vs Fiscal): one box each, the same row on click.
+    // Split-option charboxes (Calendar vs Fiscal): one box each, the same row on click. The focus key names
+    // the radio's own one-answer group — the first keeps "radio:<rowId>", a further group of a multi-group
+    // item takes the "-g<i>" suffix rows.tsx registers it under.
     const field = this.fieldOf.get(resolvedKey);
     if (field && (field.t === "radio" || field.t === "chk") && (item.f || []).filter((f) => f.t === field.t).length > 1) {
-      return { groupId: `cell:${cellId}`, mode: "single", rowId, focusKey: `radio:${rowId}` };
+      const groups = radioGroups((item.f || []).filter((f) => f.t === "radio"));
+      const gi = groups.findIndex((g) => g.some((f) => f.k === resolvedKey));
+      const gid = groups.length > 1 && gi > 0 ? `${rowId}-g${gi}` : rowId;
+      return { groupId: `cell:${cellId}`, mode: "single", rowId, focusKey: `radio:${gid}` };
     }
 
     // Year Ended MM/YYYY and one-date triples light up as one field.
@@ -3684,34 +3692,43 @@ export class FormSession {
 
   /** The preview-click highlight pulse: 5 seconds of fading border on the row, or on the one
    *  schedule row when the click was a schedule cell (never both — the table's own frame does
-   *  not glow for a row click). The pulse clears itself just after the fade, so a row remounted
+   *  not glow for a row click). `fieldKey` is the control the click named (the target's focusKey):
+   *  rows.tsx pulses just that control's frame when the row draws several controls, and the whole
+   *  row when it effectively is one. The pulse clears itself just after the fade, so a row remounted
    *  later (the list virtualizes) never replays a stale highlight. `FormPage`'s reveal restarts
    *  it once the row is scrolled into view; called here too so a headless session still pulses. */
-  pulsePreviewHighlight(rowId: string, scheduleRow?: number) {
+  pulsePreviewHighlight(rowId: string, scheduleRow?: number, fieldKey?: string) {
     const seq = ++this.highlightSeq;
     if (scheduleRow !== undefined) {
       this.sScheduleHighlight.set({ rowId, row: scheduleRow, seq });
     } else {
-      this.sRowHighlight.get(rowId).set(seq);
+      this.sRowHighlight.get(rowId).set({ seq, key: fieldKey ?? null });
     }
     const id = setTimeout(() => {
       this.timers.delete(id);
       if (scheduleRow !== undefined) {
         if (this.sScheduleHighlight()?.seq === seq) this.sScheduleHighlight.set(null);
-      } else if (this.sRowHighlight.get(rowId)() === seq) {
-        this.sRowHighlight.get(rowId).set(0);
+      } else if (this.sRowHighlight.get(rowId)().seq === seq) {
+        this.sRowHighlight.get(rowId).set({ seq: 0, key: null });
       }
     }, 5200);
     this.timers.add(id);
   }
 
   /** A click on a mapped preview cell: scroll the row into view, pulse its highlight
-   *  border for 5 seconds and focus the target control. */
+   *  border for 5 seconds and focus the target control. A field of the "Additional details"
+   *  fold (2551Q's Schedule 1 ATC boxes) shows only with the fold open, so the click opens it —
+   *  before the reveal starts, so the control is there to focus and to pulse when the scroll lands. */
   focusPreviewTarget(target: PreviewTarget): boolean {
     const pi = Number(target.rowId.split(":")[0]);
     if (!this.schema?.parts[pi]) return false;
+    const it = this.items.get(target.rowId);
+    if (it?.l === "Additional details" && !this.st.moreOpen.has(target.rowId)) {
+      this.st.moreOpen.add(target.rowId);
+      this.publish();
+    }
     this.revealTarget(pi, target.rowId, target.focusKey, target.scheduleRow, true);
-    this.pulsePreviewHighlight(target.rowId, target.scheduleRow);
+    this.pulsePreviewHighlight(target.rowId, target.scheduleRow, target.focusKey);
     return true;
   }
 

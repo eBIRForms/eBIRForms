@@ -29,6 +29,9 @@ interface Params {
   openParts?: number[] | "all";
   /** A form key whose host-held value the fixture republishes as `probe <value>`. */
   probeKey?: string;
+  /** A print-preview click to play once the page is ready and set up: the cell id and writer key, resolved and
+   *  focused through the session exactly as a SheetCanvas press does it (screens/print tests cover the canvas side). */
+  previewClick?: { cell: string; key: string };
   /** The TIN the page runs on (default the demo taxpayer's); tests pass a legacy 12-digit row through this. */
   tin?: string;
   /** The account's TIN list faked for the queue gate (D2); the calls are published as `tinscalls ...` lines. */
@@ -136,6 +139,10 @@ function Fixture() {
               }
               for (const [k, v] of Object.entries(p.edits || {})) s.edit(k, v);
               if (p.stepRow) s.jumpTo(Number(p.stepRow.split(":")[0]), p.stepRow);
+              if (p.previewClick) {
+                const target = s.resolvePreviewCell(p.previewClick.cell, p.previewClick.key);
+                if (target) s.focusPreviewTarget(target);
+              }
               probeTimer = setInterval(() => {
               if (p.probeKey) probeValue.set(s.valueOf(p.probeKey!) || "");
               pollBoxFrames();

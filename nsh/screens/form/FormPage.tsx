@@ -248,8 +248,9 @@ export function FormPage(props: FormPageProps) {
       if (row) {
         scrollRef.scrollTo({ y: to(), animated: true });
         // A preview click's highlight starts its full 5 seconds here, once the row is in view
-        // (the session's own pulse covers a headless session with no page to scroll).
-        if (fromPreview) s.pulsePreviewHighlight(row, scheduleRow);
+        // (the session's own pulse covers a headless session with no page to scroll). The field
+        // key rides along: a click that named one control of a multi-field row pulses just it.
+        if (fromPreview) s.pulsePreviewHighlight(row, scheduleRow, focusKey);
         // A preview click names the exact control (Item 17's specify box rather than the row's first,
         // a radio group); anything else focuses the row as a step does.
         if (!(focusKey && s.focusFieldOnly(focusKey))) s.focusRow(row);
