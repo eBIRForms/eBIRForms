@@ -63,7 +63,7 @@ knowledge:
       pgrep xcompmgr || (DISPLAY=:0 xcompmgr &)   # GPUI keeps its own frame; without it the app uses the KWin frame
       GPUI app: DISPLAY=:0 VK_ICD_FILENAMES=/dev/null BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 just run   # VK_ICD_FILENAMES avoids stale llvmpipe frames
       # Cairo avoids stale pixels in the Linux NSH GTK window.
-      NSH app: ~/BuwizNsh/nsh2404.sh env GSK_RENDERER=cairo nsh run --target linux --port 8791   # separate from Android; sign-in bypassed, no account mock needed
+      NSH app: BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 ~/BuwizNsh/nsh2404.sh env GSK_RENDERER=cairo nsh run --target linux --port 8791   # separate from Android; the bypass is set here, never a wrapper default a removal could undo
   - name: android
     contents: |
       DISPLAY=:0 ~/Android/Sdk/emulator/emulator -avd buwiz -no-snapshot-save -no-audio -gpu swiftshader_indirect &

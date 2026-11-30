@@ -1,0 +1,57 @@
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "result": {
+    "env_guard": {
+      "present": [
+        "BIR_AUTH_BYPASS",
+        "BIR_DATABASE_PATH",
+        "BIR_DOTENV_SKIP",
+        "BIR_SFTP_DRY_RUN",
+        "BUWIZ_NO_KEYCHAIN",
+        "EBIR_TEST_ENV",
+        "GPUI_AGENT",
+        "GPUI_AGENT_ADDR",
+        "GPUI_AGENT_TOKEN"
+      ],
+      "skip": [
+        "BIR_AUTH_BYPASS",
+        "BIR_DATABASE_PATH",
+        "BIR_DOTENV_SKIP",
+        "BIR_RELAY_URL",
+        "BIR_SFTP_ACCEPT_ANY_HOST_KEY",
+        "BIR_SFTP_DRY_RUN",
+        "BIR_SFTP_HOST",
+        "BIR_SFTP_LIVE",
+        "BIR_SFTP_PASSWORD",
+        "BIR_SFTP_PORT",
+        "BIR_SFTP_USERNAME",
+        "BUWIZ_ACCOUNT_URL",
+        "BUWIZ_NO_KEYCHAIN",
+        "BUWIZ_RELAY_SEND",
+        "BUWIZ_SERVER_URL",
+        "EBIR_TEST_ENV",
+        "GPUI_AGENT",
+        "GPUI_AGENT_ADDR",
+        "GPUI_AGENT_TOKEN",
+        "SIMCTL_CHILD_BIR_AUTH_BYPASS",
+        "SIMCTL_CHILD_BIR_DATABASE_PATH",
+        "SIMCTL_CHILD_BIR_RELAY_URL",
+        "SIMCTL_CHILD_BIR_SFTP_ACCEPT_ANY_HOST_KEY",
+        "SIMCTL_CHILD_BIR_SFTP_DRY_RUN",
+        "SIMCTL_CHILD_BIR_SFTP_HOST",
+        "SIMCTL_CHILD_BIR_SFTP_LIVE",
+        "SIMCTL_CHILD_BIR_SFTP_PASSWORD",
+        "SIMCTL_CHILD_BIR_SFTP_PORT",
+        "SIMCTL_CHILD_BIR_SFTP_USERNAME",
+        "SIMCTL_CHILD_BUWIZ_ACCOUNT_URL",
+        "SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN",
+        "SIMCTL_CHILD_BUWIZ_RELAY_SEND",
+        "SIMCTL_CHILD_BUWIZ_SERVER_URL",
+        "SIMCTL_CHILD_EBIR_TEST_ENV"
+      ]
+    }
+  },
+  "delivery_status": "delivered_unverified"
+}
