@@ -17,8 +17,8 @@ async function typeSlowly(app: App, target: string, text: string, ms = 250) {
   }
 }
 
-async function sheetsPage() {
-  const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "2200AN", year: 2025, period: 1, probeKey: SHEETS_PROBE } } });
+async function sheetsPage(extra: Record<string, unknown> = {}) {
+  const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "2200AN", year: 2025, period: 1, probeKey: SHEETS_PROBE, ...extra } } });
   await app.waitFor("text:BIR Form 2200AN");
   await app.waitFor(SHEETS);
   return app;
@@ -39,4 +39,25 @@ for (const [speed, ms] of [
     expect(app.texts().some((t) => t.includes("Item 3: you typed 100; the return holds 0."))).toBe(true);
   }, 40_000);
 }
+
+test("#634: flushNow without a blur leaves the box and never saves the fitting prefix", async () => {
+  const app = await sheetsPage({ flushWhenProbe: "10", flushDelayMs: 1000 });
+  await app.clear(SHEETS);
+  await typeSlowly(app, SHEETS, "100", 400);
+  await app.waitUntil(() => probe(app) === "0", { timeout: 8000 });
+  expect(probe(app)).toBe("0");
+  expect(app.texts().some((t) => t.includes("Item 3: you typed 100; the return holds 0."))).toBe(true);
+}, 40_000);
+
+test("#634: an over-limit sheet count rolls back to the value the box held when typing began", async () => {
+  const app = await sheetsPage({ edits: { [SHEETS_PROBE]: "5" } });
+  await app.waitUntil(() => probe(app) === "5", { timeout: 8000 });
+  await app.clear(SHEETS);
+  await typeSlowly(app, SHEETS, "100", 400);
+  await app.keyboard.press("tab");
+  await app.waitUntil(() => probe(app) === "5", { timeout: 8000 });
+  expect(probe(app)).toBe("5");
+  expect(app.value(SHEETS)).toBe("5");
+  expect(app.texts().some((t) => t.includes("Item 3: you typed 100; the return holds 5."))).toBe(true);
+}, 40_000);
 

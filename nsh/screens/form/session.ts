@@ -946,7 +946,7 @@ export class FormSession {
   leaveFocusedNow(blur = false) {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
-    if (!held || (kind !== "money" && kind !== "num")) return;
+    if (!held || !NUMBER_KINDS.has(kind ?? "")) return;
     this.leavers.get(held)?.();
     // F1-1: a page that stays after the flush (a refused save, a navigation the frame did not take) must not leave the keys in a box
     // the session and the box both count as left: the box is blurred too. Its blur is the same leave, already run: it adds nothing.
@@ -980,7 +980,7 @@ export class FormSession {
     }
     const held = this.st.focusKey;
     const heldKind = held ? this.kindOf.get(held) : undefined;
-    if (!held || (heldKind !== "money" && heldKind !== "num")) return false;
+    if (!held || !NUMBER_KINDS.has(heldKind ?? "")) return false;
     const blurHeld = this.blurers.get(held);
     // A focused key whose box is gone (it unregistered its blur): the box ran its own leave logic as it went; it is treated as left.
     if (!blurHeld) {
@@ -1028,7 +1028,7 @@ export class FormSession {
   settleClose(then: (current: boolean) => void): boolean {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
-    if (held && (kind === "money" || kind === "num")) this.leaveFocusedNow(true);
+    if (held && NUMBER_KINDS.has(kind ?? "")) this.leaveFocusedNow(true);
     // The press that asked for the close may already have blurred the box: its write is staged but the host's
     // answer is not back, so the judge waits for the fill and validation — never for autosave, which does not
     // change the refusal and whose debounce would otherwise hold the drawer open for seconds.
