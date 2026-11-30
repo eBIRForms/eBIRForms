@@ -50,10 +50,15 @@ libc = "0.2"
 tracing-subscriber = { workspace = true }
 # Tests produce a current authenticator code for a generated secret.
 totp-rs = "5.7.1"
+# A3a's launch-resume test writes a cut claim's migration row into a scratch device.db.
+rusqlite = { workspace = true, features = ["bundled"] }
+# Its raw sha256, as the claim records it.
+sha2 = { workspace = true }
 temp-env = "0.3"
 # Host tests stage filed returns and failing writes with raw SQL.
 # The host's email sign-in is also tested against the in-repo mock account server.
-bir-core = { path = "../bir-core", default-features = false, features = ["test-support", "mock-account"] }
+# "mock-relay": the daemon proof test sends through the local mock relay.
+bir-core = { path = "../bir-core", default-features = false, features = ["test-support", "mock-account", "mock-relay"] }
 tempfile = "3"
 # Agent tests run a generated recipe with the runner's own parameter binding.
 gpui-agent-recipe = { workspace = true }

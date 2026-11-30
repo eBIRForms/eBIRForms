@@ -40,8 +40,8 @@ fn main() {
         return;
     }
     bir_core::platform::prepare_app_storage();
-    let signed_in =
-        bir_core::cloud_account::save_stored_account(&bir_core::cloud_account::StoredAccount {
+    let signed_in = bir_core::cloud_account::save_stored_account_for_test(
+        &bir_core::cloud_account::StoredAccount {
             server_url: "http://localhost".to_owned(),
             access_token: "probe-access".to_owned(),
             refresh_token: "probe-refresh".to_owned(),
@@ -51,7 +51,8 @@ fn main() {
             offline: false,
             practice: false,
             last_refresh_unix: 0,
-        });
+        },
+    );
     println!(
         "{}",
         json!({
