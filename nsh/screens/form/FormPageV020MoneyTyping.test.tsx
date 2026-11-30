@@ -22,6 +22,7 @@ async function typeSlowly(app: App, target: string, text: string, ms = 250) {
 async function amountPage(year: number, period: number) {
   const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "2551Q", year, period, probeKey: AMOUNT_PROBE } } });
   await app.waitFor("text:BIR Form 2551Q");
+  await app.waitFor("id:fp-parts-toggle", { timeout: 15_000 });
   await app.press("id:fp-nav-2");
   await app.waitFor(AMOUNT);
   return app;
@@ -39,6 +40,7 @@ for (const [period, typed, shown] of [
     expect(app.value(AMOUNT)).toBe(typed);
     await app.keyboard.press("tab");
     await app.waitUntil(() => probe(app) === shown && app.value(AMOUNT) === shown, { timeout: 8000 });
+    await app.waitFor("text:✓ Saved", { timeout: 10_000 });
   }, 40_000);
 }
 
@@ -50,6 +52,7 @@ test("#715 probe 4: the edited whole-peso outcome is saved complete", async () =
   await typeSlowly(app, AMOUNT, "1234567890");
   await app.keyboard.press("tab");
   await app.waitUntil(() => probe(app) === "1,234,567,890.00" && app.value(AMOUNT) === "1,234,567,890.00", { timeout: 8000 });
+  await app.waitFor("text:✓ Saved", { timeout: 10_000 });
 }, 40_000);
 
 test.skip("#634 probe: a slowly typed over-limit 2200AN sheet count never saves its fitting prefix", async () => {
@@ -58,10 +61,11 @@ test.skip("#634 probe: a slowly typed over-limit 2200AN sheet count never saves 
   const app = await open(ENTRY, { ...DESKTOP, host: { params: { formCode: "2200AN", year: 2025, period: 1, probeKey: SHEETS_PROBE } } });
   await app.waitFor("text:BIR Form 2200AN");
   await app.waitFor(SHEETS);
+  await app.waitUntil(() => probe(app) === "0", { timeout: 5000 });
   await app.clear(SHEETS);
   await typeSlowly(app, SHEETS, "100", 400);
   await app.keyboard.press("tab");
-  await app.wait(1000);
+  await app.waitFor("text:✓ Saved", { timeout: 10_000 });
   expect(probe(app)).not.toBe("10");
   expect(app.value(SHEETS)).not.toBe("10");
 }, 40_000);
