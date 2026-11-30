@@ -2782,11 +2782,14 @@ fn strip_page_rect_separators(page: &str) -> String {
                             // Extends into a neighbouring row above or below: split cleanly.
                             modified = true;
                             touched_this_box = true;
-                            if sy0 < bt + 0.5 {
-                                next.push((sy0, bt + 0.5));
+                            // Trim flush at the cell edges: any ink kept inside
+                            // the box prints as a small rule stub on the row
+                            // (#657), and adjacent rows leave no gap to bridge.
+                            if sy0 < bt {
+                                next.push((sy0, bt));
                             }
-                            if sy1 > bb - 0.5 {
-                                next.push((bb - 0.5, sy1));
+                            if sy1 > bb {
+                                next.push((bb, sy1));
                             }
                         }
                     }
@@ -15600,11 +15603,11 @@ mod donor_estate_print_tests {
         for (slug, golden) in [
             (
                 "1706-2018",
-                "b1161301be938a1b947987814010acd9f096ad811c70e3f8d5ec2e4fe85be8b5",
+                "b7cd77217108a0843223d283dba2f41749ba3f6c801f46b21e8b3745f7f084dc",
             ),
             (
                 "2000-ot-2018",
-                "02ff6f2d8df0cac5bed665828020396013572f25e53b59e0b1a2ebdf185baaa6",
+                "8089a594f80df56773bd803a366352d1e6616bbaa0092193f1402f3c9917d37e",
             ),
             (
                 "1801-2018",
@@ -15612,7 +15615,7 @@ mod donor_estate_print_tests {
             ),
             (
                 "1800-2018",
-                "437c7fdb7235f990a065b286f60ac9e9a5681b3b0e76e4a3b080dd66236c102b",
+                "d8e27531ae46ab8e9198dee1d2298ae70d8d4fe38c39802afe5d4231ffaa99dd",
             ),
         ] {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
@@ -15640,6 +15643,41 @@ mod donor_estate_print_tests {
         assert!(out.contains("data-rule-id=\"v_outer_left\""));
         // Shared vertical rule spanning rows above & below is split into two pieces, not deleted
         assert_eq!(out.matches("data-rule-id=\"v_shared\"").count(), 2);
+        // … and the split is flush at the box edges: the upper piece ends
+        // exactly at the box top, the lower piece starts exactly at the box
+        // bottom — a 0.5pt overlap inside the box prints as a stub (#657).
+        let rb = out.split("data-rect-box=\"").nth(1).expect("rect box");
+        let edges: Vec<f64> = rb[..rb.find('"').unwrap()]
+            .split(',')
+            .map(|s| s.trim().parse().unwrap())
+            .collect();
+        let (bt, bb) = (edges[1], edges[3]);
+        let mut pieces: Vec<(f64, f64)> = Vec::new();
+        let mut cur = 0;
+        while let Some(rel) = out[cur..].find("data-rule-id=\"v_shared\"") {
+            let at = cur + rel;
+            let tag_start = out[..at].rfind("<rect ").unwrap();
+            let tag = &out[tag_start..at];
+            let get = |k: &str| -> f64 {
+                let n = format!(" {k}=\"");
+                let s = tag.find(&n).unwrap() + n.len();
+                tag[s..].split('"').next().unwrap().parse().unwrap()
+            };
+            pieces.push((get("y"), get("height")));
+            cur = at + 1;
+        }
+        pieces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        assert_eq!(pieces.len(), 2);
+        assert!(
+            (pieces[0].0 + pieces[0].1 - bt).abs() < 0.02,
+            "upper piece ends exactly at the box top {bt}, saw yend {}",
+            pieces[0].0 + pieces[0].1
+        );
+        assert!(
+            (pieces[1].0 - bb).abs() < 0.02,
+            "lower piece starts exactly at the box bottom {bb}, saw y {}",
+            pieces[1].0
+        );
         // Hidden SVG rule IDs recorded on owning cloned cell
         assert!(out.contains("data-hidden-svg-rules=\"v_inner,v_shared\""));
         assert!(out.contains("data-overflow-of=\"cont_sched1_r2_p1c10\""));

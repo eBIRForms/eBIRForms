@@ -95,6 +95,8 @@ test("desktop: a help desk client has no add control in Settings or the panel; t
   await client.waitFor("id:panel-profile");
   expect(client.shows("id:panel-new-tp")).toBe(false);
   expect(client.shows("id:panel-new-taxpayer")).toBe(false);
+  // A branch row is a new tax profile row: no Add branch for a client either.
+  expect(client.shows("id:panel-add-branch")).toBe(false);
   // Settings > Account: no add control for a client either.
   await client.keyboard.press("mod+k");
   await client.waitFor("id:palette-input");
@@ -111,6 +113,7 @@ test("desktop: a help desk client has no add control in Settings or the panel; t
   await admin.press("id:context-pill");
   await admin.waitFor("id:panel-profile");
   expect(admin.shows("id:panel-new-tp")).toBe(true);
+  expect(admin.shows("id:panel-add-branch")).toBe(true);
   // Settings > Account: the add control, same label.
   await admin.keyboard.press("mod+k");
   await admin.waitFor("id:palette-input");
@@ -122,6 +125,14 @@ test("desktop: a help desk client has no add control in Settings or the panel; t
   expect(admin.shows("id:settings-add-account")).toBe(true);
   await admin.press("id:settings-add-account");
   await admin.waitFor("id:new-tp");
+});
+
+test("phone: a direct New tax profile route refuses in a client session", async () => {
+  const client = await open(AUTH, { host: { params: { ...HELPDESK, clientRoute: "new_taxpayer" } } });
+  await signIn(client, "000123453", "4321");
+  await client.press("id:demo-client-route");
+  await client.waitFor("text:A client cannot add a tax profile. Sign in as the owner or the help desk admin.", { timeout: 10_000 });
+  expect(client.shows("id:new-tp")).toBe(false);
 });
 
 test("desktop: the entry is never there while the app is locked", async () => {
@@ -150,4 +161,12 @@ test("desktop/windows: the menu's New tax profile… is disabled for a client, e
   await admin.waitUntil(() => admin.menu() !== null);
   expect((admin.menu() ?? []).find((e) => e.label === "New tax profile…")?.disabled).toBe(false);
   await admin.closeMenu();
+});
+
+test("phone: a direct New branch route refuses in a client session", async () => {
+  const client = await open(AUTH, { host: { params: { ...HELPDESK, clientRoute: "new_branch" } } });
+  await signIn(client, "000123453", "4321");
+  await client.press("id:demo-client-route");
+  await client.waitFor("text:A client cannot add a tax profile. Sign in as the owner or the help desk admin.", { timeout: 10_000 });
+  expect(client.shows("id:new-branch")).toBe(false);
 });
