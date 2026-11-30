@@ -47,6 +47,10 @@ fn configured(runtime: Option<String>, compiled: Option<&str>) -> bool {
         .is_some_and(|value| !value.trim().is_empty())
 }
 
+fn xoauth2_error_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
+}
+
 fn get_google_client_id() -> Result<String, anyhow::Error> {
     std::env::var("GOOGLE_CLIENT_ID")
         .ok()
@@ -144,13 +148,12 @@ impl ImapAuthenticator for GoogleOAuthAuth {
         ) {
             Ok(session) => Ok((session, None)),
             Err((err, client)) => {
-                // The redaction is composed at the print site itself: a bound
-                // copy would read as name-safe to the log scanner, which
-                // redact_secrets never is (it masks TINs and secrets, not names).
+                // The redaction is composed at the print site itself because the
+                // server detail is external text.
                 warn!(
                     "XOAUTH2 authentication failed for {}: {}. Attempting to refresh access token...",
                     crate::logging::mask_emails(&self.email),
-                    crate::logging::redact_secrets(&format!("{:?}", err))
+                    xoauth2_error_for_log(&format!("{:?}", err))
                 );
                 match refresh_access_token(&self.refresh_token) {
                     Ok(new_token) => {
@@ -725,5 +728,20 @@ mod availability_tests {
         assert!(!configured(None, None));
         assert!(!configured(Some("  ".into()), None));
         assert!(!configured(None, Some("")));
+    }
+}
+
+#[cfg(test)]
+mod external_log_tests {
+    #[test]
+    fn xoauth2_server_error_text_never_reaches_the_log_raw() {
+        let detail = super::xoauth2_error_for_log(
+            "Bad(\"refused TIN 1234567890000; write payroll.team@example.com\")",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("XOAUTH2 authentication failed: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
     }
 }
