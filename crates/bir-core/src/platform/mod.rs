@@ -1050,7 +1050,7 @@ mod tests {
         let result = sweep_preview_html_with(&previews, |path, _| {
             let mut attempted = attempted.borrow_mut();
             attempted.push(path.to_path_buf());
-            if attempted.len() == 1 {
+            if path.file_name() == Some(std::ffi::OsStr::new("first.html")) {
                 Err(std::io::Error::other("in use"))
             } else {
                 std::fs::remove_file(path)
@@ -1065,12 +1065,15 @@ mod tests {
             "the failure carries the object name, not its home-bearing path: {message}"
         );
         let attempted = attempted.borrow();
-        assert!(
-            attempted.len() > 1,
-            "a later object was never attempted: {attempted:?}"
+        assert_eq!(
+            attempted.len(),
+            2,
+            "both objects were attempted: {attempted:?}"
         );
-        assert!(attempted[0].exists());
-        assert!(!attempted[1].exists());
+        assert!(attempted.iter().any(|path| path == &first), "{attempted:?}");
+        assert!(attempted.iter().any(|path| path == &later), "{attempted:?}");
+        assert!(first.exists());
+        assert!(!later.exists());
     }
 
     /// The public launch sweep is process-once: repeated Door calls do not
