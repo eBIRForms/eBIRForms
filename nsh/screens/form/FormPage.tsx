@@ -57,7 +57,7 @@ import { FormSession, type FormTarget, type Overlay, type SessionHooks, type Toa
 
 export type { FormTarget } from "./session";
 /** Every open form page's typing flushed and saved now; the frame awaits it before quit or leaving the page. */
-export { flushNow } from "./session";
+export { flushNow, flushNowDetailed } from "./session";
 
 /** What the frame mounts. The frame's Toaster should sit above the pill while this page shows (bottom 96). */
 export interface FormPageProps {
