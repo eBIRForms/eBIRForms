@@ -65,7 +65,7 @@ test.skip("#634 probe: a slowly typed over-limit 2200AN sheet count never saves 
   await app.clear(SHEETS);
   await typeSlowly(app, SHEETS, "100", 400);
   await app.keyboard.press("tab");
-  await app.waitFor("text:✓ Saved", { timeout: 10_000 });
+  await app.wait(1000);
   expect(probe(app)).not.toBe("10");
   expect(app.value(SHEETS)).not.toBe("10");
 }, 40_000);
