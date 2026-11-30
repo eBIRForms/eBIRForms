@@ -2889,17 +2889,40 @@ pub const SHELL_JOBS_SUPPORTED: bool = !cfg!(feature = "mas_build");
 /// the next), which a per-line split would re-expose. The TIN normalization
 /// copies the text, so output without any ASCII or full-width digit — where no
 /// TIN shape can match — skips the TIN passes and keeps long captures cheap.
+/// The stored shell-job capture is bounded: a job can print forever, but the
+/// output log — and the TIN scan over it, whose offset map grows with the
+/// whole text — stays small. The cap is on the raw bytes, before masking.
+#[cfg(not(feature = "mas_build"))]
+const SHELL_CAPTURE_CAP: usize = 64 * 1024;
+
 #[cfg(not(feature = "mas_build"))]
 fn redact_shell_output_for_log(output: &[u8]) -> String {
+    let truncated = output.len() > SHELL_CAPTURE_CAP;
+    let output = if truncated {
+        &output[..SHELL_CAPTURE_CAP]
+    } else {
+        output
+    };
     let text = String::from_utf8_lossy(output);
-    if text
+    let masked = if text
         .chars()
         .any(|ch| ch.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&ch))
     {
         crate::logging::redact_external_text_for_log(&text)
     } else {
         crate::logging::redact_secret_text_without_tins_for_log(&text)
+    };
+    if !truncated && masked.len() <= SHELL_CAPTURE_CAP {
+        return masked;
     }
+    // Masking can be a little longer than the bytes it replaces, so the stored
+    // text is capped again after masking; the note fits inside the same cap.
+    const NOTE: &str = "\n[capture truncated]";
+    let mut end = SHELL_CAPTURE_CAP - NOTE.len();
+    while !masked.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{NOTE}", &masked[..end])
 }
 
 /// A job whose output carries a labeled secret split across a newline: the
@@ -3247,6 +3270,35 @@ mod tests {
             "the full-width TIN is masked: {masked}"
         );
     }
+    /// The stored capture is bounded: a shell job can print forever, but the
+    /// output log keeps only a capped tail's worth of text, so the stored log
+    /// and the TIN scan over it stay small. Invented filler only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn shell_output_capture_is_capped() {
+        let filler = "harmless output line without digits\n".repeat(20_000);
+        let masked = redact_shell_output_for_log(filler.as_bytes());
+        assert!(
+            masked.len() <= 65536 + 128,
+            "the capture is capped: {} bytes",
+            masked.len()
+        );
+    }
+
+    /// Masking itself is not lost at the cap: a secret near the start of an
+    /// over-long capture is still masked. Invented values only.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn the_cap_keeps_masking() {
+        let filler = format!("password: hunter6\n{}", "x".repeat(900_000));
+        let masked = redact_shell_output_for_log(filler.as_bytes());
+        assert!(
+            !masked.contains("hunter6"),
+            "the secret is masked: {} bytes",
+            masked.len()
+        );
+    }
+
     fn shell_job(command: &str) -> crate::db::Job {
         crate::db::Job {
             id: None,
@@ -3442,16 +3494,17 @@ mod tests {
 
     #[cfg(not(feature = "mas_build"))]
     #[test]
-    fn long_shell_output_is_masked_in_full() {
+    fn long_shell_output_is_masked_up_to_the_cap() {
         let filler = "x".repeat(2048);
         let input = (0..80)
             .map(|line| format!("{filler} line {line} tin 1234567890001\n"))
             .collect::<String>();
         let redacted = super::redact_shell_output_for_log(input.as_bytes());
-        assert_eq!(redacted.lines().count(), 80);
+        assert!(redacted.len() <= super::SHELL_CAPTURE_CAP + 128);
+        assert!(redacted.ends_with("[capture truncated]"));
         assert!(!redacted.contains("1234567890001"));
-        assert_eq!(redacted.matches("***-***-789-0001").count(), 80);
-        assert!(redacted.contains(&filler));
+        assert!(redacted.matches("***-***-789-0001").count() > 20);
+        assert!(!redacted.contains("line 79"));
     }
 
     /// The App Store build must neither run nor delete a due shell job: the
