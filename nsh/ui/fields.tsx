@@ -1058,12 +1058,12 @@ function cellDiff(before: string, after: string): [number, string] {
   return [b.length - prefix, a.slice(prefix).join("")];
 }
 
-/** The kit's edit: digits append while the code is short; `length` digits at once replace the code. */
-function cellEdit(shown: string, deleted: number, inserted: string, length: number): string {
+/** The kit's edit: digits append while the code is short; `length` digits at once replace the code when they are a whole-code gesture — a paste or autofill, a pure insertion with nothing deleted — or when nothing of the code is kept. Otherwise the edit keeps the prefix it started from and caps at the length: a digit typed inside a full code inserts where the caret sits and the tail gives way, it is not the paste's replace. */
+export function cellEdit(shown: string, deleted: number, inserted: string, length: number): string {
   const digits = [...inserted].map(cellDigit).filter((d): d is string => d !== null);
-  if (length > 0 && digits.length >= length) return digits.slice(0, length).join("");
   const chars = [...shown];
   chars.length = Math.max(0, chars.length - deleted);
+  if (length > 0 && digits.length >= length && (chars.length === 0 || deleted === 0)) return digits.slice(0, length).join("");
   for (const d of digits) {
     if (chars.length >= length) break;
     chars.push(d);
@@ -1103,11 +1103,25 @@ function DigitCellInput(props: DigitCellEditProps) {
   let blink: ReturnType<typeof setInterval> | undefined;
   let hold: ReturnType<typeof setTimeout> | undefined;
   let correct: ReturnType<typeof setTimeout> | undefined;
+  let editArm: ReturnType<typeof setTimeout> | undefined;
   cleanup(() => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
     if (correct) clearTimeout(correct);
+    if (editArm) clearTimeout(editArm);
   });
+  // Arm the swallow for an edit's own selection report — and disarm it when the turn ends. A key that
+  // changes no text (a forward Delete at the end, a Backspace at caret 0, a Cmd/Ctrl+letter shortcut)
+  // must not leave it armed: the next user-placed caret — the focus report of the way back in — is not
+  // an edit's, and swallowing it leaves a selection typing replaces wholesale.
+  const armEditSelection = () => {
+    editSelection = true;
+    if (editArm) clearTimeout(editArm);
+    editArm = setTimeout(() => {
+      editArm = undefined;
+      editSelection = false;
+    }, 0);
+  };
   const startBlink = (holdMs: number) => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
@@ -1134,6 +1148,7 @@ function DigitCellInput(props: DigitCellEditProps) {
     if (untracked(field) !== value) field.set(value);
   });
   const change = (raw: string) => {
+    editSelection = false;
     if (correct) clearTimeout(correct);
     correct = undefined;
     const before = untracked(field);
@@ -1202,10 +1217,10 @@ function DigitCellInput(props: DigitCellEditProps) {
         onChange={(e) => change(e.value)}
         onKeyPress={(e) => {
           const erases = (e.key === "Backspace" || e.key === "Delete") && untracked(field).length > 0;
-          if ([...e.key].length === 1 || erases) editSelection = true;
+          if ([...e.key].length === 1 || erases) armEditSelection();
         }}
         onPaste={(e) => {
-          if (e.text) editSelection = true;
+          if (e.text) armEditSelection();
         }}
         onSelectionChange={(e) => {
           if (editSelection) {
@@ -1217,11 +1232,13 @@ function DigitCellInput(props: DigitCellEditProps) {
           if (e.start !== end || e.end !== end) input?.setSelection(end, end);
         }}
         onFocus={() => {
+          editSelection = false;
           focused.set(true);
           startBlink(0);
           props.onFocus?.();
         }}
         onBlur={() => {
+          editSelection = false;
           focused.set(false);
           if (blink) clearInterval(blink);
           if (hold) clearTimeout(hold);
