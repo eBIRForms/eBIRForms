@@ -27,11 +27,11 @@ async function openClick(params: Record<string, unknown>, look: (typeof LOOKS)[n
   return app;
 }
 
-/** The pulse's border is strongest right after the reveal's scroll restarts it: the overlay's mount is the
- *  signal, a short settle lets the scroll land, and the shot still catches the fade in its first second. */
+/** The pulse's border is strongest the moment it mounts — the fixture's click fires inside ready(), so the
+ *  fade is already running when a poll first sees the overlay, and every added millisecond only dims it
+ *  (ease-out cubic over 5 s: half strength in the first second). The shot goes at once. */
 async function shootPulse(app: App, overlay: string, name: string) {
   await app.waitFor(overlay, { timeout: 20_000 });
-  await app.wait(700);
   await shoot(app, name);
 }
 
