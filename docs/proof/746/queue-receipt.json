@@ -1,0 +1,231 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-queue-after-send-phone",
+  "fingerprint": "fnv1a64:efb2f48889344625",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1215
+    },
+    {
+      "id": "s0b",
+      "ok": true,
+      "elapsed_ms": 18
+    },
+    {
+      "id": "s0c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 431
+    },
+    {
+      "id": "s0d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 729
+    },
+    {
+      "id": "s0e",
+      "ok": true,
+      "elapsed_ms": 23
+    },
+    {
+      "id": "s0f",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 848
+    },
+    {
+      "id": "s0g",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 932
+    },
+    {
+      "id": "s0h",
+      "ok": true,
+      "elapsed_ms": 309,
+      "screenshot": {
+        "path": "<home>/repos/e2e-746-ios-final/10-queue/008-s0h.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s0scroll",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 674
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 742
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1121,
+      "screenshot": {
+        "path": "<home>/repos/e2e-746-ios-final/10-queue/012-s16.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 758
+    },
+    {
+      "id": "s19",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 952
+    },
+    {
+      "id": "s20",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 6293
+    },
+    {
+      "id": "s21",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 550
+    },
+    {
+      "id": "s22",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 8673
+    },
+    {
+      "id": "s23",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 740,
+      "screenshot": {
+        "path": "<home>/repos/e2e-746-ios-final/10-queue/018-s23.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s24",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 695,
+      "screenshot": {
+        "path": "<home>/repos/e2e-746-ios-final/10-queue/019-s24.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "i15w",
+      "ok": true,
+      "elapsed_ms": 27
+    },
+    {
+      "id": "i15s",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 660
+    },
+    {
+      "id": "i15a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 468
+    },
+    {
+      "id": "i15t",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 823
+    },
+    {
+      "id": "i15b",
+      "ok": true,
+      "elapsed_ms": 27
+    },
+    {
+      "id": "i15c",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 953
+    },
+    {
+      "id": "i15d",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 509
+    },
+    {
+      "id": "s26",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2816,
+      "screenshot": {
+        "path": "<home>/repos/e2e-746-ios-final/10-queue/027-s26.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s27a",
+      "ok": true,
+      "elapsed_ms": 41
+    },
+    {
+      "id": "s28",
+      "ok": true,
+      "elapsed_ms": 202,
+      "screenshot": {
+        "path": "<home>/repos/e2e-746-ios-final/10-queue/029-s28.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s29",
+      "ok": true,
+      "elapsed_ms": 35
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>/repos/e2e-746-ios-final/10-queue/008-s0h.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/repos/e2e-746-ios-final/10-queue/012-s16.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/repos/e2e-746-ios-final/10-queue/018-s23.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/repos/e2e-746-ios-final/10-queue/019-s24.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/repos/e2e-746-ios-final/10-queue/027-s26.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/repos/e2e-746-ios-final/10-queue/029-s28.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 32296
+}
