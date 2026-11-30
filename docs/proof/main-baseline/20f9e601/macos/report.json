@@ -1,0 +1,121 @@
+{
+ "suite": "smoke",
+ "target": "macos",
+ "started": "20261129-180355",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355",
+ "cli_version": "0.5.0",
+ "app_commit": "20f9e601",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 767,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7955,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6633,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants"
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 9409,
+   "note": null,
+   "file": "agent-recipes/ui/ui-navigate-app.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 2009,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 17284,
+   "note": null,
+   "file": "agent-recipes/e2e/money-boxes-paced.json"
+  },
+  {
+   "name": "sheet-press",
+   "status": "skipped",
+   "ms": 0,
+   "note": "no desktop variant",
+   "file": null
+  },
+  {
+   "name": "delete-row",
+   "status": "setup",
+   "ms": 238,
+   "note": null,
+   "file": "agent-recipes/e2e/delete-row.wants",
+   "step": null,
+   "error": "$table: no node matches {\"id_regex\": \"^(fp-table-.+)-add$\", \"group\": 1}"
+  },
+  {
+   "name": "queue",
+   "status": "fail",
+   "ms": 37865,
+   "note": "precondition: Queue validates first. The recipe records the profile's business start date and income-tax election through the form's own banners, and the money-box recipe leaves Items 15 and 16 at zero, so the return validates; a return that does not stops at its to-do list instead of the confirm dialog",
+   "file": "agent-recipes/e2e/queue.wants",
+   "step": "s18",
+   "error": "wait_until timed out: node `fp-send-line` not found",
+   "error_code": "timeout",
+   "line": "wait_until fp-send-line --timeout-ms 20000 --screenshot",
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/failure-tree.json"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 3872,
+   "note": null,
+   "file": "agent-recipes/e2e/birth-date.wants"
+  },
+  {
+   "name": "sign-out",
+   "status": "known gap",
+   "ms": 11943,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out.wants",
+   "step": "s4",
+   "error": "wait_until timed out: node `locked-screen` not found",
+   "error_code": "timeout",
+   "line": "wait_until locked-screen --timeout-ms 10000 --screenshot",
+   "known_gap": "under the mandatory BIR_AUTH_BYPASS=1 there is no lock gate: Log out is pressed (nb-menu-logout) but no locked-screen ever appears, so the wait can never pass in this environment",
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/11-sign-out/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/11-sign-out/failure-tree.json"
+  }
+ ]
+}

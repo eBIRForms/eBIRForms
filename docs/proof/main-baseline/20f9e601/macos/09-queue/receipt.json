@@ -1,0 +1,154 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "queue",
+  "fingerprint": "fnv1a64:3eeddb2e328de57f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3746
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 301,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/002-s2.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3995
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 158
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 892
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 380
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 199
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 735
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 238,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/009-s9.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 479
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 151
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 412
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1904
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "elapsed_ms": 227,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/014-s14.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 930
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "elapsed_ms": 629,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/016-s16.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2301
+    },
+    {
+      "id": "s18",
+      "ok": false,
+      "error": "wait_until timed out: node `fp-send-line` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 20163,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/018-s18.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/002-s2.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/009-s9.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/014-s14.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/016-s16.png",
+      "ok": true
+    },
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261129-180355/09-queue/018-s18.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 37850
+}

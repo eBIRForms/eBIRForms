@@ -1,0 +1,9 @@
+{
+ "suite": "smoke",
+ "target": "ios",
+ "started": "20261129-180917",
+ "out": "$HOME/BuwizNsh/evidence/e2e/ios-20261129-180917",
+ "cli_version": "0.5.0",
+ "app_commit": "20f9e601",
+ "recipes": []
+}
