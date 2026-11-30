@@ -14,58 +14,58 @@
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 723
+      "elapsed_ms": 706
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 8
+      "elapsed_ms": 10
     },
     {
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 624
+      "elapsed_ms": 627
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 6
+      "elapsed_ms": 7
     },
     {
       "id": "s6",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 5794
+      "elapsed_ms": 5869
     },
     {
       "id": "s7",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 3289
+      "elapsed_ms": 3315
     },
     {
       "id": "s8",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2014
+      "elapsed_ms": 2009
     },
     {
       "id": "s8e",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 656
+      "elapsed_ms": 675
     },
     {
       "id": "s8f",
       "ok": true,
-      "elapsed_ms": 6
+      "elapsed_ms": 10
     },
     {
       "id": "s9",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1035
+      "elapsed_ms": 1042
     },
     {
       "id": "s10",
@@ -76,113 +76,113 @@
       "id": "s11",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1388,
+      "elapsed_ms": 1312,
       "screenshot": {
-        "path": "/tmp/proof771-run/ios-smoke-99d570c/02-sign-up/013-s11.png",
+        "path": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/013-s11.png",
         "ok": true
       }
     },
     {
       "id": "s12",
       "ok": true,
-      "elapsed_ms": 10
+      "elapsed_ms": 9
     },
     {
       "id": "s13",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 973
+      "elapsed_ms": 1002
     },
     {
       "id": "s14",
       "ok": true,
-      "elapsed_ms": 12
+      "elapsed_ms": 13
     },
     {
       "id": "s15",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1299
+      "elapsed_ms": 1301
     },
     {
       "id": "s16",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1275
+      "elapsed_ms": 1308
     },
     {
       "id": "s17",
       "ok": true,
-      "elapsed_ms": 11
+      "elapsed_ms": 14
     },
     {
       "id": "s18",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1968,
+      "elapsed_ms": 1883,
       "screenshot": {
-        "path": "/tmp/proof771-run/ios-smoke-99d570c/02-sign-up/020-s18.png",
+        "path": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/020-s18.png",
         "ok": true
       }
     },
     {
       "id": "s19",
       "ok": true,
-      "elapsed_ms": 7
+      "elapsed_ms": 12
     },
     {
       "id": "s19x",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 660
+      "elapsed_ms": 630
     },
     {
       "id": "s19y",
       "ok": true,
-      "elapsed_ms": 8
+      "elapsed_ms": 7
     },
     {
       "id": "s20",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1522,
+      "elapsed_ms": 837,
       "screenshot": {
-        "path": "/tmp/proof771-run/ios-smoke-99d570c/02-sign-up/024-s20.png",
+        "path": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/024-s20.png",
         "ok": true
       }
     },
     {
       "id": "s21",
       "ok": true,
-      "elapsed_ms": 186,
+      "elapsed_ms": 153,
       "screenshot": {
-        "path": "/tmp/proof771-run/ios-smoke-99d570c/02-sign-up/025-s21.png",
+        "path": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/025-s21.png",
         "ok": true
       }
     },
     {
       "id": "s22",
       "ok": true,
-      "elapsed_ms": 6
+      "elapsed_ms": 8
     }
   ],
   "screenshots": [
     {
-      "path": "/tmp/proof771-run/ios-smoke-99d570c/02-sign-up/013-s11.png",
+      "path": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/013-s11.png",
       "ok": true
     },
     {
-      "path": "/tmp/proof771-run/ios-smoke-99d570c/02-sign-up/020-s18.png",
+      "path": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/020-s18.png",
       "ok": true
     },
     {
-      "path": "/tmp/proof771-run/ios-smoke-99d570c/02-sign-up/024-s20.png",
+      "path": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/024-s20.png",
       "ok": true
     },
     {
-      "path": "/tmp/proof771-run/ios-smoke-99d570c/02-sign-up/025-s21.png",
+      "path": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/025-s21.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 23510
+  "elapsed_ms": 22786
 }

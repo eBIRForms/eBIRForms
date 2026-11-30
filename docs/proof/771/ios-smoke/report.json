@@ -1,10 +1,10 @@
 {
  "suite": "smoke",
  "target": "ios",
- "started": "20261129-193008",
- "out": "/tmp/proof771-run/ios-smoke-99d570c",
+ "started": "20261129-194011",
+ "out": "/tmp/proof771-run/ios-smoke-bf2cd",
  "cli_version": "0.5.0",
- "app_commit": "99d570c2",
+ "app_commit": "bf2cd186",
  "platform": "mobile",
  "os": "ios",
  "features": [
@@ -31,48 +31,48 @@
   {
    "name": "setup-start",
    "status": "pass",
-   "ms": 1593,
+   "ms": 1914,
    "note": null,
    "file": "agent-recipes/e2e/setup-start.wants",
-   "video": null
+   "video": "/tmp/proof771-run/ios-smoke-bf2cd/01-setup-start/recording.mp4"
   },
   {
    "name": "sign-up",
    "status": "pass",
-   "ms": 24553,
+   "ms": 23919,
    "note": null,
    "file": "agent-recipes/e2e/sign-up-phone.json",
-   "video": null
+   "video": "/tmp/proof771-run/ios-smoke-bf2cd/02-sign-up/recording.mp4"
   },
   {
    "name": "tax-year",
    "status": "pass",
-   "ms": 8374,
+   "ms": 8193,
    "note": null,
    "file": "agent-recipes/e2e/tax-year.wants",
-   "video": null
+   "video": "/tmp/proof771-run/ios-smoke-bf2cd/03-tax-year/recording.mp4"
   },
   {
    "name": "navigate",
    "status": "pass",
-   "ms": 3716,
+   "ms": 3773,
    "note": null,
    "file": "agent-recipes/e2e/navigate-phone.wants",
-   "video": null
+   "video": "/tmp/proof771-run/ios-smoke-bf2cd/04-navigate/recording.mp4"
   },
   {
    "name": "open-2551q",
    "status": "fail",
-   "ms": 8352,
+   "ms": 8402,
    "note": null,
    "file": "agent-recipes/e2e/open-2551q-phone.wants",
-   "video": null,
+   "video": "/tmp/proof771-run/ios-smoke-bf2cd/05-open-2551q/recording.mp4",
    "step": "s2",
    "error": "wait_until timed out: node `new-return-2551Q` not found",
    "error_code": "timeout",
    "line": "wait_until new-return-2551Q --timeout-ms 5000",
-   "screenshot": "/tmp/proof771-run/ios-smoke-99d570c/05-open-2551q/failure.png",
-   "tree": "/tmp/proof771-run/ios-smoke-99d570c/05-open-2551q/failure-tree.json"
+   "screenshot": "/tmp/proof771-run/ios-smoke-bf2cd/05-open-2551q/failure.png",
+   "tree": "/tmp/proof771-run/ios-smoke-bf2cd/05-open-2551q/failure-tree.json"
   },
   {
    "name": "money-boxes",

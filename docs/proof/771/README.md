@@ -1,7 +1,6 @@
 # Proof for #771
 
-Proof branch head when the app was built and driven: `99d570c294d24b9251e53ba2977beee042fc1500`.
-The pinned NSH checkout and tool were `8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf` (`nsh 0.6.1 (8c78cfd)`). The evidence commit after this head adds only this proof folder.
+Functional proof head: `99d570c294d24b9251e53ba2977beee042fc1500`. The first proof-evidence commit was `bf2cd186f`; it added only this proof folder, and the replacement iPhone recording run reports that evidence commit as its app commit. The pinned NSH checkout and tool were `8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf` (`nsh 0.6.1 (8c78cfd)`).
 
 Safety environment on app runs: `BUWIZ_NO_KEYCHAIN=1`, `EBIR_TEST_ENV=1`, `BIR_AUTH_BYPASS=1`, `BIR_SFTP_DRY_RUN=1`; scratch databases were removed by the runner. No live SFTP, production relay, or real BIR send was used.
 
@@ -13,15 +12,15 @@ Before the fix, `cargo check --locked -p bir-submit --target aarch64-apple-ios-s
 
 Command: `just e2e ios smoke --allow-send --record --out <out>`.
 
-App 99d570c2, gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll, drag, swipe, long_press, system.back, software_keyboard, paste, press_within, assert_states, snapshot_since, snapshot_compact, expect_fingerprint, secret_redaction, screenshot_inline.
+App bf2cd186, gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll, drag, swipe, long_press, system.back, software_keyboard, paste, press_within, assert_states, snapshot_since, snapshot_compact, expect_fingerprint, secret_redaction, screenshot_inline.
 
 | # | recipe | result | ms | failing step | error / note |
 |---|---|---|---|---|---|
-| 1 | setup-start | pass | 1593 |  |  |
-| 2 | sign-up | pass | 24553 |  |  |
-| 3 | tax-year | pass | 8374 |  |  |
-| 4 | navigate | pass | 3716 |  |  |
-| 5 | open-2551q | fail | 8352 | s2 `wait_until new-return-2551Q --timeout-ms 5000` | wait_until timed out: node `new-return-2551Q` not found [screenshot](05-open-2551q/failure.png) |
+| 1 | setup-start | pass | 1914 |  |  |
+| 2 | sign-up | pass | 23919 |  |  |
+| 3 | tax-year | pass | 8193 |  |  |
+| 4 | navigate | pass | 3773 |  |  |
+| 5 | open-2551q | fail | 8402 | s2 `wait_until new-return-2551Q --timeout-ms 5000` | wait_until timed out: node `new-return-2551Q` not found [screenshot](05-open-2551q/failure.png) |
 | 6 | money-boxes | not run | 0 |  | open-2551q failed and the suite needs it |
 | 7 | sheet-press | not run | 0 |  | open-2551q failed and the suite needs it |
 | 8 | delete-row | not run | 0 |  | open-2551q failed and the suite needs it |
@@ -29,7 +28,7 @@ App 99d570c2, gpui-agent-cli 0.5.0, host mobile (phone), features: press, scroll
 | 10 | birth-date | not run | 0 |  | open-2551q failed and the suite needs it |
 | 11 | sign-out | not run | 0 |  | open-2551q failed and the suite needs it |
 
-The required sign-up proof passes. Its receipt shows the corrected targeted settle steps: `s8f` waited for `new-tp-zip_code-trigger` in 6 ms and `s19y` waited for `new-tp-save` in 8 ms ([receipt](ios-smoke/02-sign-up/receipt.json), [recording](ios-smoke/02-sign-up/recording.mp4)).
+The required sign-up proof passes. Its receipt shows the corrected targeted settle steps: `s8f` waited for `new-tp-zip_code-trigger` in 10 ms and `s19y` waited for `new-tp-save` in 7 ms ([receipt](ios-smoke/02-sign-up/receipt.json), [recording](ios-smoke/02-sign-up/recording.mp4)).
 
 The suite then stops at `open-2551q`: the tap on `nb-new` is delivered, but the New return menu never appears on the phone ([failure screenshot](ios-smoke/05-open-2551q/failure.png), [failure tree](ios-smoke/05-open-2551q/failure-tree.json), [recording](ios-smoke/05-open-2551q/recording.mp4)). Because that recipe is required, money-boxes through sign-out are marked not run and queue s5/#746 is not reached. This failure is outside the two changes here: the compile fix only changes a warning path in `bir-submit`, and the recipe change is inside sign-up, which passes.
 
