@@ -10,13 +10,10 @@
 //! name with the taxpayer's box, so its probe also checks the row owner.
 
 use serde_json::{Map, Value, json};
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::Cell;
 
 thread_local! {
     static PROBE_COMPUTES: Cell<usize> = const { Cell::new(0) };
-    static PROBE_CACHE: RefCell<HashMap<(String, String, String), bool>> =
-        RefCell::new(HashMap::new());
 }
 
 use crate::forms::agent::{self, AgentFormKind, Binding};
@@ -519,18 +516,13 @@ fn probe_closed(kind: AgentFormKind, draft: &Value, key: &str) -> bool {
     let Some((path, probe_kind)) = binding_path(&bound.binding) else {
         return false;
     };
-    let draft_json = serde_json::to_string(draft).unwrap_or_default();
-    let cache_key = (kind.form_code().to_string(), draft_json, key.to_string());
-    if let Some(closed) = PROBE_CACHE.with(|cache| cache.borrow().get(&cache_key).copied()) {
-        return closed;
-    }
     let mut copy = draft.clone();
     let probe = match probe_kind {
         ProbeKind::Text => json!("PROBE"),
         ProbeKind::Amount => json!(42.0),
         ProbeKind::Whole => json!(42),
     };
-    let closed = if !set_path(&mut copy, path, probe) {
+    if !set_path(&mut copy, path, probe) {
         false
     } else {
         PROBE_COMPUTES.with(|count| count.set(count.get() + 1));
@@ -540,19 +532,10 @@ fn probe_closed(kind: AgentFormKind, draft: &Value, key: &str) -> bool {
             copy.pointer(path)
                 .is_none_or(|value| empty_for_kind(value, probe_kind))
         }
-    };
-    PROBE_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        if cache.len() >= 512 {
-            cache.clear();
-        }
-        cache.insert(cache_key, closed);
-    });
-    closed
+    }
 }
 
-/// The reviewed lock reason for a shut gated row box.
-pub fn lock_reason(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'static str> {
+fn lock_reason_cached(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'static str> {
     let gate = gate_of(kind.form_code(), key)?;
     if gate.gate == G1701_SPOUSE_NAME.gate {
         return employer_name_lock_reason(draft, key);
@@ -560,6 +543,11 @@ pub fn lock_reason(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'st
     let closed =
         explicit_closed(gate, draft, key).unwrap_or_else(|| probe_closed(kind, draft, key));
     closed.then_some(gate.lock)
+}
+
+/// The reviewed lock reason for a shut gated row box.
+pub fn lock_reason(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'static str> {
+    lock_reason_cached(kind, draft, key)
 }
 
 /// Every gated row key of `form`, for the page's locks.
@@ -585,7 +573,7 @@ pub fn relock(
         // Open is silence here, never removal: another layer may own a lock
         // on the same key (a computed total, for example). This layer only
         // adds the gate's reason while the gate is shut.
-        if let Some(reason) = lock_reason(kind, draft, key) {
+        if let Some(reason) = lock_reason_cached(kind, draft, key) {
             locks.insert(key.to_string(), json!(reason));
         }
     }
@@ -597,7 +585,7 @@ pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
     for key in keys(kind) {
         locks.insert(
             key.to_string(),
-            lock_reason(kind, draft, key).map_or(Value::Null, |reason| json!(reason)),
+            lock_reason_cached(kind, draft, key).map_or(Value::Null, |reason| json!(reason)),
         );
     }
     locks
@@ -799,7 +787,9 @@ pub fn clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<Cle
                     } else {
                         employer_row(after, index).is_none_or(|row| !employer_row_content(row))
                     };
-                    return held && gone && (switched || lock_reason(kind, after, key).is_some());
+                    return held
+                        && gone
+                        && (switched || lock_reason_cached(kind, after, key).is_some());
                 }
                 let Some(bound) = kind.definition().bindings.get(*key) else {
                     return false;
@@ -813,7 +803,7 @@ pub fn clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<Cle
                 let gone = after
                     .pointer(path)
                     .is_none_or(|value| empty_for_kind(value, probe_kind));
-                held && gone && lock_reason(kind, after, key).is_some()
+                held && gone && lock_reason_cached(kind, after, key).is_some()
             })
             .collect();
         if !cleared_keys.is_empty() {
@@ -850,19 +840,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn repeated_lock_probe_for_one_draft_recomputes_once() {
+    fn lock_probe_recomputes_for_each_lookup() {
         let draft = json!({});
         PROBE_COMPUTES.with(|count| count.set(0));
-        let _ = lock_reason(
-            AgentFormKind::Queueable(crate::forms::queueable::QueueableKind::Form1701A),
-            &draft,
-            "frm1701A:txtForeignTaxNumber",
-        );
-        let _ = lock_reason(
-            AgentFormKind::Queueable(crate::forms::queueable::QueueableKind::Form1701A),
-            &draft,
-            "frm1701A:txtForeignTaxNumber",
-        );
-        assert_eq!(PROBE_COMPUTES.with(Cell::get), 1);
+        for _ in 0..2 {
+            let _ = lock_reason(
+                AgentFormKind::Queueable(crate::forms::queueable::QueueableKind::Form1701A),
+                &draft,
+                "frm1701A:txtForeignTaxNumber",
+            );
+        }
+        assert_eq!(PROBE_COMPUTES.with(Cell::get), 2);
     }
 }

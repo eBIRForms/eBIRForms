@@ -224,7 +224,10 @@ pub fn spawn_retention() {
                 }
             });
         if let Err(error) = spawned {
-            eprintln!("log retention thread not started: {error}");
+            eprintln!(
+                "log retention thread not started: {}",
+                crate::logging::redact_secrets(&error.to_string())
+            );
         }
     });
 }

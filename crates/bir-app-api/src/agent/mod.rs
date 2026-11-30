@@ -205,7 +205,11 @@ pub fn try_start_config(
 /// not panic where `eprintln!` would.
 pub fn say(line: &str) {
     use std::io::Write;
-    let _ = writeln!(std::io::stderr(), "{line}");
+    let _ = writeln!(
+        std::io::stderr(),
+        "{}",
+        bir_core::logging::redact_secrets(line)
+    );
 }
 
 /// Answer the whole batch with the sign-in error when the account gate is

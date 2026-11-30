@@ -87,7 +87,10 @@ async fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Err(error) => {
-            eprintln!("mock_bir: {error}\n\n{USAGE}");
+            eprintln!(
+                "mock_bir: {}\n\n{USAGE}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     };
@@ -97,7 +100,10 @@ async fn main() -> ExitCode {
     let server = match MockServer::start(config).await {
         Ok(server) => server,
         Err(error) => {
-            eprintln!("mock_bir: could not start: {error}");
+            eprintln!(
+                "mock_bir: could not start: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(1);
         }
     };
@@ -120,7 +126,11 @@ async fn main() -> ExitCode {
     ];
     let env_file = root.join("app.env");
     if let Err(error) = std::fs::write(&env_file, env.join("\n") + "\n") {
-        eprintln!("mock_bir: could not write {}: {error}", env_file.display());
+        eprintln!(
+            "mock_bir: could not write {}: {}",
+            env_file.display(),
+            bir_core::logging::redact_secrets(&error.to_string())
+        );
     }
     println!("Point the app at it with (also in {}):", env_file.display());
     for line in &env {
@@ -136,7 +146,10 @@ async fn main() -> ExitCode {
             let _ = std::fs::remove_file(&env_file);
             println!("[mock-bir] stopped");
         }
-        Err(error) => eprintln!("[mock-bir] signal handler failed: {error}"),
+        Err(error) => eprintln!(
+            "[mock-bir] signal handler failed: {}",
+            bir_core::logging::redact_secrets(&error.to_string())
+        ),
     }
     ExitCode::SUCCESS
 }

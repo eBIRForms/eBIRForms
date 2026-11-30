@@ -74,24 +74,28 @@ for (const size of SIZES) {
     expect(edit(app, "email")).toBe("juana@example.test" + "x");
   });
 
-  test(`${size.name}: money stays plain while typing, reports the plain number, groups with two decimals on leaving`, async () => {
+  test(`${size.name}: money stays plain while typing and reports nothing, the leave reports the plain number once, grouped with two decimals`, async () => {
     const app = await gallery(size.options);
     expect(app.value("id:fp-money")).toBe("1,250,000.50");
     await app.clear("id:fp-money");
-    await app.type("id:fp-money", "1250000");
-    expect(app.value("id:fp-money")).toBe("1250000");
-    expect(edit(app, "money")).toBe("1250000");
+    await app.type("id:fp-money", "1250001");
+    expect(app.value("id:fp-money")).toBe("1250001");
+    // #682: while the box has the keys nothing is reported, as the official program does.
+    expect(edit(app, "money")).toBe("");
     await app.type("id:fp-money", ".5");
-    expect(app.value("id:fp-money")).toBe("1250000.5");
-    expect(edit(app, "money")).toBe("1250000.5");
+    expect(app.value("id:fp-money")).toBe("1250001.5");
+    expect(edit(app, "money")).toBe("");
     await app.type("id:fp-name", " ");
     expect(blurs(app, "money")).toBe(1);
-    expect(app.value("id:fp-money")).toBe("1,250,000.50");
+    expect(edit(app, "money")).toBe("1250001.50");
+    expect(app.value("id:fp-money")).toBe("1,250,001.50");
     // Whole pesos show no centavos.
     expect(app.value("id:fp-whole")).toBe("48,000");
-    // A pasted amount with the peso sign and separators is the plain number.
+    // A pasted amount with the peso sign and separators is the plain number, reported on the leave.
     await app.clear("id:fp-money");
     await app.paste("id:fp-money", { text: "₱ 2,500.75" });
+    expect(edit(app, "money")).toBe("1250001.50");
+    await app.type("id:fp-name", " ");
     expect(edit(app, "money")).toBe("2500.75");
   });
 
@@ -304,7 +308,9 @@ for (const size of SIZES) {
     await app.type("id:fp-sch1pay", "Santos Realty");
     await app.clear("id:fp-sch1amt");
     await app.type("id:fp-sch1amt", "5");
-    expect(app.texts()).toContain("Santos Realty · WI100 · 5 · 600.00");
+    // #682: the cell writes once when it is left, so the row's line waits for the leave.
+    await app.submit("id:fp-sch1amt");
+    expect(app.texts()).toContain("Santos Realty · WI100 · 5.00 · 600.00");
     expect(edit(app, "sch1pay")).toBeNull();
     // A tick box in the drawer.
     await app.press("id:fp-sch1res");
