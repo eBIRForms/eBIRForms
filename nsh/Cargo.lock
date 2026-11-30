@@ -678,6 +678,7 @@ dependencies = [
  "hpke",
  "keyring",
  "rand 0.10.3",
+ "regex",
  "reqwest",
  "security-framework-sys",
  "serde",

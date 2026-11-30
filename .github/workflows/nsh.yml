@@ -267,6 +267,9 @@ jobs:
           # The iOS arm of the agent code is compiled nowhere else (it once named a crate the app does not have).
           rustup target add aarch64-apple-ios-sim
           cargo check --manifest-path nsh/Cargo.toml --features agent --target aarch64-apple-ios-sim
+          # bir-submit's iOS-only storage code is outside the app crate's compile above (it once named a
+          # bir-core-only logging module). Check the leaf crate itself for the same simulator target.
+          cargo check --locked -p bir-submit --target aarch64-apple-ios-sim
 
       # The app as an iPhone and iPad run it: the device target, which the simulator check above does not compile.
       # The relay client (its HPKE, signing and WebSocket crates) and the Keychain code must build for it.
