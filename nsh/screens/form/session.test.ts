@@ -263,6 +263,41 @@ test("1601FQ item 4 No uses the official warning; Cancel restores Yes and nothin
   s.dispose();
 });
 
+test("1701 foreign tax No with typing pending: Cancel forgets both previews", async () => {
+  createDemoTaxpayer();
+  const t: FormTarget = { tin: DEMO.tin, formCode: "1701", year: 2025, period: 0, mode: "return" };
+  const s = await opened(t);
+  s.choose({ "frm1701:rdoPg1I13ForeignTaxCreditsYes": "true" });
+  s.edit("frm1701:txtPg1I14ForeignTaxNumber", "FTN-42");
+  await s.idle();
+  expect(s.valueOf("frm1701:rdoPg1I13ForeignTaxCreditsYes")).toBe("true");
+  expect(s.valueOf("frm1701:txtPg1I14ForeignTaxNumber")).toBe("FTN-42");
+
+  const generations: number[] = [];
+  const original = bir.screen_form_forget_inline_clearances;
+  bir.screen_form_forget_inline_clearances = (draft, generation, gates) => {
+    generations.push(generation);
+    return original(draft, generation, gates);
+  };
+  try {
+    // Typing is still pending when the choice is made. The choice first previews
+    // the combined batch, then the choice alone; both reports are cancelled.
+    s.edit("frm1701:txtPg1I33NumberOfAttachments", "2");
+    s.choose({ "frm1701:rdoPg1I13ForeignTaxCreditsNo": "true", "frm1701:rdoPg1I13ForeignTaxCreditsYes": "false" });
+    expect(s.overlay()?.kind).toBe("removal");
+    s.cancelRemoval();
+    expect(generations.length).toBe(2);
+    expect(new Set(generations).size).toBe(2);
+    await s.idle();
+    expect(s.valueOf("frm1701:rdoPg1I13ForeignTaxCreditsYes")).toBe("true");
+    expect(s.valueOf("frm1701:txtPg1I14ForeignTaxNumber")).toBe("FTN-42");
+    expect(s.valueOf("frm1701:txtPg1I33NumberOfAttachments")).toBe("02");
+  } finally {
+    bir.screen_form_forget_inline_clearances = original;
+    s.dispose();
+  }
+});
+
 test("a Form library sample is not autosaved until its period is set; Save as return asks for the period", async () => {
   const s = await opened({ tin: DEMO.tin, formCode: "2551Q", year: 0, period: 0, mode: "sample" });
   expect(s.header().sample).toBe(true);
