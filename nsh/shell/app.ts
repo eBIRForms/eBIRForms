@@ -314,6 +314,18 @@ function writeClientSession(taxpayerSession: boolean): boolean {
     clientSessionSent = taxpayerSession;
     return true;
   } catch (error) {
+    // A FALSE write is tried once more right away: until it lands the host still holds TRUE,
+    // and the owner would meet the client refusal at every add-profile route. TRUE is never
+    // retried here — a client sign-in must fail closed rather than start unguarded.
+    if (!taxpayerSession) {
+      try {
+        setClientSession(false);
+        clientSessionSent = false;
+        return true;
+      } catch {
+        // The timed retry below carries on.
+      }
+    }
     console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again`);
     clientSessionSent = null;
     if (clientSessionRetry === null) {
@@ -1296,7 +1308,7 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
 }
 
 /** Sign-in succeeded (wave 4's sign-in screens call it): a different person starts from Home, with nothing of the last session. */
-function startSession(next: Session): void {
+function startSession(next: Session): boolean {
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
   const taxpayer = next.kind === "taxpayer";
   if (!writeClientSession(taxpayer) && taxpayer) {
@@ -1304,7 +1316,7 @@ function startSession(next: Session): void {
     // session it cannot protect; settle the wanted bit FALSE so the retry cannot later write TRUE by itself.
     writeClientSession(false);
     clientSessionRefusal.set("The client sign-in could not be recorded, so the session did not start. Try again.");
-    return;
+    return false;
   }
   clientSessionRefusal.set(null);
   batch(() => {
@@ -1332,6 +1344,7 @@ function startSession(next: Session): void {
       overlay.set(null);
     });
   }
+  return true;
 }
 
 function lockApp(): void {
