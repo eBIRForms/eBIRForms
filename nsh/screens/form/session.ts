@@ -501,15 +501,13 @@ export interface FlushNowResult {
 
 /** Every open form page: typing flushed and saved now where autosave may (the frame awaits it before quit or navigation), with the refusals it toasted. */
 export async function flushNowDetailed(): Promise<FlushNowResult> {
-  const sessions = [...live];
-  const done = await Promise.all(sessions.map((s) => s.flushNow()));
-  return {
-    ok: done.every(Boolean),
-    failures: sessions.flatMap((s) => {
-      const failure = s.flushFailure();
-      return failure ? [failure] : [];
+  const done = await Promise.all(
+    [...live].map(async (s) => {
+      const ok = await s.flushNow();
+      return { ok, failure: s.flushFailure() };
     }),
-  };
+  );
+  return { ok: done.every((s) => s.ok), failures: done.flatMap((s) => (s.failure ? [s.failure] : [])) };
 }
 
 /** Every open form page: typing flushed and saved now where autosave may (the frame awaits it before quit or navigation). False when a save was refused (its message was toasted). */
