@@ -182,7 +182,7 @@ test("desktop: after the account owner changes a failing read clears the old lis
 test("desktop: an amount typed during the account read drops the press with its reason, nothing queued", async () => {
   // What the read checked was the draft as the press saw it. An edit during the read is not in it, and 2551Q queues
   // the STORED row: queueing anyway would file what the screen never showed. The press drops with a toast instead.
-  const app = await pageAndQueue("activated", { tinsDelayMs: 2500, openParts: "all" });
+  const app = await pageAndQueue("activated", { tinsDelayMs: 2500, openParts: "all", observeLeave: true });
   await pressToRead(app);
   await app.waitUntil(() => tinsCalls(app).some((c) => c === "account_tins(0)"), { timeout: 10000 });
   await app.type("id:fp-frm2551Qv2018:txt15", "100");

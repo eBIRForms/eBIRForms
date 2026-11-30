@@ -51,7 +51,7 @@ test("(2) a burst of 500.25 in one type reads 500.25 in the return after the lea
 }, 30_000);
 
 test("(3) appends 5 at the end of a filled box (app.type does not click), leaves, and keeps today's reading (board step 27 undecided)", async () => {
-  const app = await page(2025, 3, { edits: { "frm2551Qv2018:txt15": "1234.56" } });
+  const app = await page(2025, 3, { edits: { "frm2551Qv2018:txt15": "1234.56" }, observeLeave: true });
   await app.waitUntil(() => app.value(BOX) === "1,234.56", { timeout: 5000 });
   await app.type(BOX, "5");
   await app.keyboard.press("tab");

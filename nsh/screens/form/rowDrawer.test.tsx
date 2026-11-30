@@ -58,7 +58,7 @@ test("1600VT: typing a tax base with no ATC shuts Done with the reason; clearing
 });
 
 test("1600VT: tabbing through a new row's untouched blank tax base neither fills nor unsaves", async () => {
-  const app = await openAtTable();
+  const app = await openAtTable({ ...PARAMS, observeLeave: true });
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
   await app.type(BASE, "");
@@ -69,7 +69,7 @@ test("1600VT: tabbing through a new row's untouched blank tax base neither fills
 });
 
 test("1600VT: tabbing through a refused row's untouched blank base keeps the row and its refusal", async () => {
-  const app = await openAtTable();
+  const app = await openAtTable({ ...PARAMS, observeLeave: true });
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
   await app.press("id:fp-frm1600VT:txtAtcCd1-trigger");
