@@ -45,7 +45,6 @@ export function SecurityCard() {
           <AppButton testID="settings-client-handoff-cancel" label="Cancel" variant="ghost" size="sm" onPress={cancelClientHandoffOff} />
         </StackRow>
       </If>
-      <If when={t().admin || clientHandoffEnabled()}>
       <StackRow testID="settings-pin" title={pinLabel()} hint={pinHint()}>
         <PinCells testID="settings-pin-cells" length={4} masked label={pinLabel()} value={security.pin()} onChange={security.setPin} />
         <AppButton testID="settings-pin-save" label={t().has_pin ? "Change" : "Set PIN"} size="sm" onPress={setPin} />
@@ -53,7 +52,6 @@ export function SecurityCard() {
           <AppButton testID="settings-pin-clear" label="Remove" variant="ghost" size="sm" onPress={clearPin} />
         </If>
       </StackRow>
-      </If>
       <StackRow testID="settings-totp" title={totpLabel()} hint={totpHint()}>
         <If
           when={security.totpSecret()}

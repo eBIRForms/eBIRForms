@@ -6,7 +6,8 @@ test("phone: the switch is off by default; turning it on shows the tax profile's
   const app = await openSettings({}, { solo: true, pin: "1234", signin: "taxpayer" }, "account");
   await app.waitFor("id:settings-security");
   expect(app.texts()).toContain("I hand this device to clients");
-  expect(app.shows("id:settings-pin")).toBe(false);
+  expect(app.shows("id:settings-pin")).toBe(true);
+  expect(app.texts()).toContain("My PIN");
   expect(app.texts()).not.toContain("Client PIN");
 
   await app.press("id:settings-client-handoff-switch");
