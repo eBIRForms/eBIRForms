@@ -689,6 +689,7 @@ test("desktop: two account rooms keep selection, Recent and read notifications a
   expect(kept("redesign.recent", roomA)).toContain("00012345300000");
   expect(kept("redesign.read_notifications", roomA)).not.toBe(undefined);
   expect(kept("redesign.read_notifications", roomB)).not.toBe(undefined);
+  expect(app.texts()).toContain("rooms backing taxpayers: 000111225,000123453 | returns: 000111225,000123453");
 }, 60_000);
 
 test("desktop: a second sign-in in one run reloads the kept values of the new room", async () => {

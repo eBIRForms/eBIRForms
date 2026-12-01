@@ -140,6 +140,12 @@ function activeRoomRoot(): string {
 function roomVisible(root: string): boolean {
   return !roomFilterLive || root === activeRoomRoot();
 }
+/** What the backing store really holds while the host view shows only the open room (rooms). */
+const backingVersion = signal(0);
+let backingSummary = () => {
+  backingVersion();
+  return "taxpayers: none | returns: none";
+};
 
 function seedYearsFor(tin: string): void {
   const year = new Date().getFullYear();
@@ -153,6 +159,7 @@ async function seedSavedReturnFor(tin: string): Promise<void> {
   const year = new Date().getFullYear();
   const opened = await bir.screen_form_open(tin, "1601C", year, 1);
   bir.screen_form_save("1601C", opened.draft);
+  backingVersion.update((n) => n + 1);
 }
 
 function replaceWithSecondRoom(): void {
@@ -225,6 +232,12 @@ function fakeAccount(p: Params): void {
       h.list_tax_years = (tin: string) => (roomVisible(tin.slice(0, 9)) ? realListTaxYears(tin) : []);
       h.deadlines_between = (from: string, to: string) => realDeadlinesBetween(from, to).filter((row) => roomVisible(row.tin_root));
       h.as_needed_forms = (year: number) => realAsNeededForms(year).filter((row) => roomVisible(row.tin_root));
+      backingSummary = () => {
+        backingVersion();
+        const taxpayers = [...new Set(realListTaxpayers().map((row) => row.tin_root))].sort().join(",");
+        const returns = [...new Set(realListReturns("saved").map((row) => row.tin_root))].sort().join(",");
+        return `taxpayers: ${taxpayers || "none"} | returns: ${returns || "none"}`;
+      };
     }
     let migrationReadCount = 0;
     const commitAfter = () => p.commitAfter ?? 3;
@@ -306,6 +319,7 @@ function Readout() {
       <Text testID="demo-migration-reads">{`migration reads: ${migrationReads()}`}</Text>
       <Text testID="demo-fit">{fitLine()}</Text>
       <Text testID="demo-key">{`key: ${recoveryKey}`}</Text>
+      <Text testID="demo-rooms-backing">{`rooms backing ${backingSummary()}`}</Text>
       <Text testID="demo-false-writes">{`false writes: ${falseWrites()}`}</Text>
     </View>
   );
