@@ -6752,6 +6752,8 @@ mod tests {
             .env(SCRATCH, scratch.path())
             .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
             .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
             .unwrap();
@@ -6859,6 +6861,8 @@ mod tests {
                 scratch.path().join("data").join("bir_data.db"),
             )
             .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
             .unwrap();
@@ -7350,6 +7354,8 @@ mod tests {
             .env(SCRATCH, scratch.path())
             .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
             .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
             .unwrap();
