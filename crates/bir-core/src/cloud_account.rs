@@ -970,6 +970,13 @@ pub(crate) fn save_stored_account(stored: &StoredAccount) -> Result<(), CloudErr
     write_secret_file(&raw)
 }
 
+/// The seam probe's save: test-support binaries are separate crates, so they cannot call the
+/// crate-private production save directly. The production API stays crate-private.
+#[cfg(feature = "test-support")]
+pub fn save_stored_account_for_test(stored: &StoredAccount) -> Result<(), CloudError> {
+    save_stored_account(stored)
+}
+
 /// Remove the keychain entry and the private file.
 pub(crate) fn clear_stored_account() {
     keyring_delete();
