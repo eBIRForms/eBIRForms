@@ -1243,11 +1243,14 @@ fn lock_account_file() -> Option<std::fs::File> {
 /// a compare-and-save whose lock cannot be taken FAILS (nothing is written): a check outside
 /// the lock is exactly the race this section exists to close.
 /// #648 test hook: park inside the compare-and-save after the check and before the write,
-/// so the sign-out-in-the-gap race is not a matter of luck. Same barrier shape as the rename
-/// pause.
+/// so the sign-out-in-the-gap race is not a matter of luck. Keyed by the account path: the
+/// test binary runs every test in parallel threads of one process, so a process-wide pause
+/// would park any unrelated compare-and-save and deadlock the binary — the hook fires only
+/// for the file the arming test owns.
 #[cfg(test)]
 pub(crate) static CHECK_SAVE_PAUSE_FOR_TEST: std::sync::Mutex<
     Option<(
+        std::path::PathBuf,
         std::sync::Arc<std::sync::Barrier>,
         std::sync::Arc<std::sync::Barrier>,
     )>,
@@ -1267,9 +1270,11 @@ pub(crate) fn locked_compare_and_save(
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone();
-        if let Some((parked, release)) = pause {
-            parked.wait();
-            release.wait();
+        if let Some((path, parked, release)) = pause {
+            if path == account_file_path() {
+                parked.wait();
+                release.wait();
+            }
         }
     }
     let raw = next.encode()?;
@@ -1281,10 +1286,13 @@ pub(crate) fn locked_compare_and_save(
 }
 
 /// Test hook: park the atomic write just before its rename, so the save/sign-out race is not
-/// a matter of luck. The first barrier signals the park, the second releases it.
+/// a matter of luck. The first barrier signals the park, the second releases it. Keyed by the
+/// target path: the test binary runs every test in parallel threads of one process, so a
+/// process-wide pause would park an unrelated test's write on a barrier nobody releases.
 #[cfg(test)]
 pub(crate) static RENAME_PAUSE_FOR_TEST: std::sync::Mutex<
     Option<(
+        std::path::PathBuf,
         std::sync::Arc<std::sync::Barrier>,
         std::sync::Arc<std::sync::Barrier>,
     )>,
@@ -1351,13 +1359,15 @@ fn write_secret_file(raw: &str) -> Result<(), CloudError> {
         // file is simply gone (N4 — a daemon reading in that window saw nobody signed in and
         // exited on a same-owner refresh).
         #[cfg(test)]
-        if let Some((parked, release)) = RENAME_PAUSE_FOR_TEST
+        if let Some((pause_path, parked, release)) = RENAME_PAUSE_FOR_TEST
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
         {
-            parked.wait();
-            release.wait();
+            if pause_path == path {
+                parked.wait();
+                release.wait();
+            }
         }
         #[cfg(test)]
         if FAIL_ATOMIC_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) {
@@ -2898,7 +2908,7 @@ mod tests {
                 *RENAME_PAUSE_FOR_TEST
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    Some((parked.clone(), release.clone()));
+                    Some((path.clone(), parked.clone(), release.clone()));
                 let writer = std::thread::spawn(|| {
                     let brenda = stored_user("https://api.buwiz.com", "user-brenda");
                     save_stored_account(&brenda)

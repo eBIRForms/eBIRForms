@@ -2084,7 +2084,7 @@ mod tests {
                 *crate::cloud_account::CHECK_SAVE_PAUSE_FOR_TEST
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    Some((parked.clone(), release.clone()));
+                    Some((path.clone(), parked.clone(), release.clone()));
                 let writer = std::thread::spawn(writer);
                 parked.wait();
                 let sign_out_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
