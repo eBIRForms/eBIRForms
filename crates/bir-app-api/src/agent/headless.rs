@@ -685,6 +685,24 @@ pub(crate) enum BatchVerdict {
     Quit,
 }
 
+/// #648 box 6: the window between the account check and the serving of a request, written
+/// down per request kind. The serve loop is single-threaded — batches, checks and the close
+/// itself all run on this one loop — so no close can interleave between `check()` and
+/// `handle_request_logged` from inside the process. The only interleaving is the account
+/// changing ON DISK while a request runs. That window cannot be closed by any check timing:
+/// moving the check later never excludes a change after it. What matters is that the window
+/// is fail-closed for every request kind, and it is:
+/// - reads and writes of returns go to the room database the check just validated. The room
+///   handle is opened per-account, so a write in the window can only land in the room the
+///   check validated — never in another account's room — and the close then drops every
+///   handle before the process exits.
+/// - sends never run inside a request: queue/send transitions start a background job, and
+///   the close waits up to 30 s for the sending keys of this room to drain, then exits —
+///   an in-flight send is never left running past the process's own end, and no send is
+///   started after the close begins because every request path is refused by then.
+/// - every later request, including any already posted to the mailbox, is refused with the
+///   account-change error: the check runs before EACH request, and posts arriving during
+///   the close are refused rather than left hanging.
 pub(crate) fn process_batch(
     batch: Vec<gpui_agent::mailbox::MailboxRequest>,
     host: &Arc<Mutex<Session>>,

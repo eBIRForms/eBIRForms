@@ -35,6 +35,16 @@ advertises the actual bound address, including a dynamically assigned port.
 `bir-mcp` selects records by app and executable; it identifies the
 record executable `bir-headless` as headless mode.
 
+When the signed-in account changes on disk — a sign-in or a sign-out in the app, or another
+serve host — `bir serve` stops on its own: it waits up to 30 s for the old account's in-flight
+sends, refuses every request still waiting, prints `the signed-in account changed; bir serve has
+stopped` and exits with code 3. A wrapper or service manager must not restart it into the same
+data unattended: the serve was reading the OLD account's room, and a blind restart would open
+the NEW account's data without anyone choosing that. Restart only after the operator (or the
+app that owns the account change) decides. The repository ships no systemd/launchd service
+files for `bir serve` for exactly this reason; if you write your own, do not use an automatic
+`Restart=always`/`KeepAlive` without a check for exit code 3.
+
 Use `serve --wait` when another BIR host owns the database lock, or
 `serve --detach` to run in the background. `status`, `logs`, and `shutdown`
 operate on the headless daemon. A host may use `BIR_DATABASE_PATH` to select a
