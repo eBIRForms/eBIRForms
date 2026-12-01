@@ -134,6 +134,31 @@ pub fn with_thread_subscriber<T>(options: InstallOptions, body: impl FnOnce() ->
     })
 }
 
+/// Run `body` against a temporary daily log file and answer that file's text.
+/// Tests for external error text use one helper so every assertion is against
+/// the real redacting writer, never only a string returned by the code.
+#[cfg(test)]
+pub(crate) fn log_text_after(body: impl FnOnce()) -> String {
+    let dir = tempfile::tempdir().expect("temporary log dir");
+    let options = InstallOptions {
+        stdout: true,
+        developer_mode: false,
+        default_filter: shell_filter(false),
+    };
+    temp_env::with_vars(
+        [
+            ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+            ("RUST_LOG", None),
+        ],
+        || {
+            with_thread_subscriber(options, body);
+            let path = log_files::today_log_path(dir.path());
+            std::fs::read_to_string(&path)
+                .unwrap_or_else(|error| panic!("read {}: {error}", path.display()))
+        },
+    )
+}
+
 fn subscriber(options: InstallOptions) -> impl tracing::Subscriber + Send + Sync {
     let _ = crate::env_file::load_dotenv();
     let env_filter = EnvFilter::try_from_default_env()
@@ -261,6 +286,14 @@ pub fn redact_secrets(input: &str) -> String {
 /// external text without one cannot hold a TIN and does not need the
 /// normalizing copies.
 fn redact_secrets_except_tins(input: &str) -> String {
+    redact_secret_values_except_tins(input, true, false)
+}
+
+/// Secret-value masking without the TIN passes. `with_emails` is the full log
+/// mask; notes and alerts keep ordinary addresses readable. `strict_labels`
+/// keeps a single ordinary lowercase word after a colon readable as prose
+/// (`password: please reset it`) while credential-shaped values still mask.
+fn redact_secret_values_except_tins(input: &str, with_emails: bool, strict_labels: bool) -> String {
     let mut text = input.to_string();
     // Bearer and token shapes first. A labeled `Authorization: Bearer …`
     // would otherwise keep only the first word and leave the token behind.
@@ -273,7 +306,7 @@ fn redact_secrets_except_tins(input: &str) -> String {
     text = google_refresh_token()
         .replace_all(&text, "[redacted]")
         .into_owned();
-    text = mask_labeled_secrets(&text);
+    text = mask_labeled_secrets(&text, strict_labels);
     // Dev start routes print `recovery key XXXX-XXXX-XXXX-XXXX` with a space,
     // which the labeled form (it wants `=` or `:`) does not catch.
     text = recovery_key_phrase()
@@ -283,7 +316,11 @@ fn redact_secrets_except_tins(input: &str) -> String {
     text = labeled_hex_key()
         .replace_all(&text, "$1[redacted]")
         .into_owned();
-    mask_emails(&text)
+    if with_emails {
+        mask_emails(&text)
+    } else {
+        text
+    }
 }
 
 /// Mask a value the caller has already typed as a TIN. Unlike the generic
@@ -346,15 +383,35 @@ pub fn redacted_stderr(line: &str) {
 /// millisecond timestamp in such an error is acceptable collateral; a typed
 /// TIN in a server refusal is not.
 pub fn redact_external_text_for_log(input: &str) -> String {
-    let redacted = redact_secrets(input);
+    mask_compact_external_tins(&redact_secrets(input), true)
+}
+
+/// Redact external text for the durable note or alert a person reads in the
+/// app. This is deliberately narrower than the log mask: TINs and real secret
+/// values are hidden, while ordinary email addresses and alphanumeric
+/// reference numbers stay readable. The log file must use
+/// [`redact_external_text_for_log`] instead.
+pub fn redact_external_text_for_note(input: &str) -> String {
+    let secrets = redact_secret_values_except_tins(input, false, true);
+    mask_compact_external_tins(&mask_tins(&secrets), false)
+}
+
+fn mask_compact_external_tins(redacted: &str, letters_are_boundaries: bool) -> String {
     let compact = compact_external_tin_candidate();
     let bytes = redacted.as_bytes();
     let mut out = String::with_capacity(redacted.len());
     let mut copied = 0usize;
-    for found in compact.find_iter(&redacted) {
+    for found in compact.find_iter(redacted) {
         let (start, end) = (found.start(), found.end());
-        let word = |byte: u8| byte.is_ascii_alphanumeric();
-        if (start > 0 && word(bytes[start - 1])) || (end < bytes.len() && word(bytes[end])) {
+        let adjacent = |byte: u8| {
+            if letters_are_boundaries {
+                byte.is_ascii_digit()
+            } else {
+                byte.is_ascii_alphanumeric()
+            }
+        };
+        if (start > 0 && adjacent(bytes[start - 1])) || (end < bytes.len() && adjacent(bytes[end]))
+        {
             continue;
         }
         if (start >= 2 && bytes[start - 1] == b'.' && bytes[start - 2].is_ascii_digit())
@@ -648,7 +705,7 @@ fn quoted_key_label(input: &str, token: &str, token_end: usize) -> bool {
         && secret_label_token().is_match(&format!("{word}:"))
 }
 
-fn mask_labeled_secrets(input: &str) -> String {
+fn mask_labeled_secrets(input: &str, strict_labels: bool) -> String {
     let pattern = labeled_secret();
     let mut out = String::with_capacity(input.len());
     let mut pos = 0;
@@ -668,13 +725,39 @@ fn mask_labeled_secrets(input: &str) -> String {
             pos = value.start();
         } else {
             out.push_str(&input[pos..whole.start()]);
-            out.push_str(captures.get(1).unwrap().as_str());
-            out.push_str("[redacted]");
+            let label = captures.get(1).unwrap().as_str();
+            let prose_instruction = strict_labels
+                && label.trim_end().ends_with(':')
+                && input[whole.end()..].chars().any(|ch| !ch.is_whitespace())
+                && secret_value_looks_like_prose(value.as_str());
+            if prose_instruction {
+                out.push_str(label);
+                out.push_str(value.as_str());
+            } else {
+                out.push_str(label);
+                out.push_str("[redacted]");
+            }
             pos = whole.end();
         }
     }
     out.push_str(&input[pos..]);
     out
+}
+
+/// A note masker must not turn an instruction such as `password: please
+/// reset it` into a redaction. A single short lowercase word is prose-shaped;
+/// credential-shaped values carry length, case variation, digits or symbols.
+fn secret_value_looks_like_prose(value: &str) -> bool {
+    let unquoted = value
+        .strip_prefix('"')
+        .and_then(|text| text.strip_suffix('"'))
+        .or_else(|| {
+            value
+                .strip_prefix('\'')
+                .and_then(|text| text.strip_suffix('\''))
+        })
+        .unwrap_or(value);
+    unquoted.len() < 8 && !unquoted.is_empty() && unquoted.chars().all(|ch| ch.is_ascii_lowercase())
 }
 
 fn labeled_secret() -> &'static Regex {
@@ -2942,6 +3025,41 @@ fn fourth(tin: String) {
         assert!(!redacted.contains("1234567890000"), "{redacted}");
         assert!(redacted.contains("***-***-789-0000"), "{redacted}");
         assert!(redacted.contains("pa•••@example.com"), "{redacted}");
+    }
+
+    #[test]
+    fn external_compact_tins_after_letters_and_debug_escapes_are_masked() {
+        for plain in ["TIN1234567890000 refused", "server debug: \\n1234567890000"] {
+            let redacted = redact_external_text_for_log(plain);
+            assert!(!redacted.contains("1234567890000"), "{plain}: {redacted}");
+            assert!(redacted.contains("***-***-789-0000"), "{plain}: {redacted}");
+        }
+    }
+
+    #[test]
+    fn note_text_masks_tins_and_real_secrets_but_keeps_addresses_and_references() {
+        let redacted = redact_external_text_for_note(
+            "write payroll.team@example.com; Wrong password: please reset it; password=hunter2; TIN 1234567890000; reference ABC9876543210000",
+        );
+        assert!(
+            redacted.contains("write payroll.team@example.com"),
+            "{redacted}"
+        );
+        assert!(
+            redacted.contains("Wrong password: please reset it"),
+            "{redacted}"
+        );
+        assert!(!redacted.contains("hunter2"), "{redacted}");
+        assert!(!redacted.contains("1234567890000"), "{redacted}");
+        assert!(redacted.contains("ABC9876543210000"), "{redacted}");
+        assert!(
+            !redact_external_text_for_note("password=secret").contains("secret"),
+            "an equals-shaped password is a value even when it is short"
+        );
+        assert!(
+            !redact_external_text_for_note("password: secret").contains("secret"),
+            "a password alone is a value even when it is short"
+        );
     }
 
     #[test]
