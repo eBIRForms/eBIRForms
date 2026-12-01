@@ -640,7 +640,7 @@ pub fn biometrics_state_matches(
         && lock
             .apple_domain_state
             .as_deref()
-            .map_or(true, |stored| Some(stored) == current_apple_domain_state)
+            .is_none_or(|stored| Some(stored) == current_apple_domain_state)
 }
 
 /// Set `room`'s owner PIN: Argon2id with its own salt, hashed on the caller's thread (run it off the engine

@@ -558,6 +558,16 @@ mod tests {
     }
 
     #[test]
+    fn biometric_checks_run_off_the_calling_thread() {
+        let _room = Room::open("user-biometric-thread");
+        hold::HASHED_ON.lock().unwrap().clear();
+        call("owner_biometric_state", vec![]).unwrap();
+        let ran_on = hold::HASHED_ON.lock().unwrap().clone();
+        assert_eq!(ran_on.len(), 1);
+        assert_ne!(ran_on[0], std::thread::current().id());
+    }
+
+    #[test]
     fn biometric_verbs_fail_closed_without_a_platform_biometric() {
         let _room = Room::open("user-biometric-none");
         assert_eq!(
