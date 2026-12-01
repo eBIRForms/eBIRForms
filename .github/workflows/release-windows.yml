@@ -86,7 +86,7 @@ jobs:
           toolchain: 1.99.0
           targets: x86_64-pc-windows-msvc
 
-      - uses: ./.github/actions/cargo
+      - uses: ./buwiz-forms/.github/actions/cargo
         with:
           cache: buwiz-nsh-release-windows
           lockfiles: buwiz-forms/nsh/Cargo.lock
