@@ -1002,6 +1002,7 @@ pub(crate) fn save_stored_account(stored: &StoredAccount) -> Result<(), CloudErr
 /// #648: save only while the sign-in on disk is still this user on this server — a sign-out
 /// that already removed it is never overwritten back into existence. The check and the write
 /// are one locked section, so a sign-out cannot slip between them either.
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) fn save_stored_account_if(
     user_id: &str,
     server_url: &str,
