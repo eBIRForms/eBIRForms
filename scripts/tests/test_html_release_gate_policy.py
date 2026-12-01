@@ -51,9 +51,9 @@ class HtmlReleaseGatePolicyTests(unittest.TestCase):
             self.candidate.count("uses: actions/upload-artifact@v4"),
             3,
         )
-        self.assertIn("runs-on: macos-15", self.candidate)
-        self.assertIn("runs-on: windows-latest", self.candidate)
-        self.assertIn("runs-on: ubuntu-22.04", self.candidate)
+        self.assertIn("runs-on: blacksmith-12vcpu-macos-15", self.candidate)
+        self.assertIn("runs-on: blacksmith-8vcpu-windows-2025", self.candidate)
+        self.assertIn("runs-on: blacksmith-8vcpu-ubuntu-2204", self.candidate)
         self.assertIn("cargo fmt --all -- --check", self.candidate)
         self.assertIn("cargo check --locked --workspace", self.candidate)
         self.assertIn(
