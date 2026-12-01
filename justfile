@@ -1201,7 +1201,7 @@ nsh-test *args="":
     # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
     # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
     $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
-    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
+    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
         if (",$dotenvSkip," -notlike "*,$name,*") {
             $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
         }
@@ -1443,6 +1443,8 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         [ "${E2E_MOCK_ACCOUNT_URL:-}" = "http://127.0.0.1:3008" ] || { echo "nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock" >&2; exit 1; }
         export BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
     elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+        [ "${E2E_ACCOUNTS_TEST_RUNNER:-}" = 1 ] || { echo "nsh-run-agent: --accounts test must be launched by the e2e runner" >&2; exit 1; }
+        unset E2E_ACCOUNTS_TEST_RUNNER VERIFICATION_CODE
         export BIR_AUTH_BYPASS=0
         : "${BIR_DEVICE_DIR:?nsh-run-agent: test mode needs BIR_DEVICE_DIR}" "${BIR_DATABASE_PATH:?nsh-run-agent: test mode needs BIR_DATABASE_PATH}"
         export BUWIZ_SERVER_URL=https://api.buwiz.com BUWIZ_ACCOUNT_URL=https://account.buwiz.com
@@ -1452,8 +1454,8 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     fi
     export GPUI_AGENT=1 GPUI_AGENT_ADDR="${GPUI_AGENT_ADDR:-127.0.0.1:17421}"
     # .env (dotenv-load) may hold the live SFTP account and relay: none of it reaches an agent run, dry run or not.
-    unset BIR_SFTP_LIVE BIR_SFTP_HOST BIR_SFTP_PORT BIR_SFTP_USERNAME BIR_SFTP_PASSWORD BIR_SFTP_ACCEPT_ANY_HOST_KEY \
-        BIR_RELAY_URL BUWIZ_RELAY_SEND
+    unset BIR_SFTP_LIVE BIR_SFTP_HOST BIR_SFTP_PORT BIR_SFTP_USERNAME BIR_SFTP_PASSWORD BIR_SFTP_ACCEPT_ANY_HOST_KEY BIR_SFTP_USER \
+        BIR_SFTP_FOLDER BIR_SFTP_HOST_KEY_SHA256 BIR_RELAY_URL BUWIZ_RELAY_SEND VERIFICATION_CODE
     # An account server that is not on this machine neither: a debug build then talks to the local mock.
     if [ "${E2E_ACCOUNTS:-bypass}" != test ]; then
         for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL; do
@@ -1478,7 +1480,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     unset BIR_LAUNCH_REMOVE
     for name in $launch_remove; do
         case "$name" in
-            BIR_AUTH_BYPASS|BIR_SFTP_LIVE|BIR_SFTP_HOST|BIR_SFTP_PORT|BIR_SFTP_USERNAME|BIR_SFTP_PASSWORD|BIR_SFTP_ACCEPT_ANY_HOST_KEY|BIR_RELAY_URL|BUWIZ_RELAY_SEND|BUWIZ_SERVER_URL|BUWIZ_ACCOUNT_URL)
+            BIR_AUTH_BYPASS|BIR_SFTP_LIVE|BIR_SFTP_HOST|BIR_SFTP_PORT|BIR_SFTP_USERNAME|BIR_SFTP_PASSWORD|BIR_SFTP_ACCEPT_ANY_HOST_KEY|BIR_SFTP_USER|BIR_SFTP_FOLDER|BIR_SFTP_HOST_KEY_SHA256|BIR_RELAY_URL|BUWIZ_RELAY_SEND|BUWIZ_SERVER_URL|BUWIZ_ACCOUNT_URL)
                 unset "$name" "SIMCTL_CHILD_$name" ;;
             *) echo "nsh-run-agent: $name is not removable in a guarded agent launch" >&2; exit 1 ;;
         esac
@@ -1547,6 +1549,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         # the window's (src/agent.rs choose() adds one).
         unset SIMCTL_CHILD_BIR_SFTP_LIVE SIMCTL_CHILD_BIR_SFTP_HOST SIMCTL_CHILD_BIR_SFTP_PORT \
             SIMCTL_CHILD_BIR_SFTP_USERNAME SIMCTL_CHILD_BIR_SFTP_PASSWORD SIMCTL_CHILD_BIR_SFTP_ACCEPT_ANY_HOST_KEY \
+            SIMCTL_CHILD_BIR_SFTP_USER SIMCTL_CHILD_BIR_SFTP_FOLDER SIMCTL_CHILD_BIR_SFTP_HOST_KEY_SHA256 \
             SIMCTL_CHILD_BIR_RELAY_URL SIMCTL_CHILD_BUWIZ_RELAY_SEND SIMCTL_CHILD_BUWIZ_SERVER_URL \
             SIMCTL_CHILD_BUWIZ_ACCOUNT_URL SIMCTL_CHILD_BIR_DATABASE_PATH
         export SIMCTL_CHILD_BUWIZ_NO_KEYCHAIN=1 SIMCTL_CHILD_EBIR_TEST_ENV=1 SIMCTL_CHILD_BIR_SFTP_DRY_RUN=1
@@ -1615,18 +1618,29 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
         if (-not $env:BIR_DATABASE_PATH) { [Console]::Error.WriteLine('nsh-run-agent: mock mode needs BIR_DATABASE_PATH'); exit 1 }
         if ($env:E2E_MOCK_ACCOUNT_URL -ne 'http://127.0.0.1:3008') { [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock'); exit 1 }
         $env:BUWIZ_SERVER_URL = $env:E2E_MOCK_ACCOUNT_URL; $env:BUWIZ_ACCOUNT_URL = $env:E2E_MOCK_ACCOUNT_URL
+    } elseif ($env:E2E_ACCOUNTS -eq 'test') {
+        if ($env:E2E_ACCOUNTS_TEST_RUNNER -ne '1') { [Console]::Error.WriteLine('nsh-run-agent: --accounts test must be launched by the e2e runner'); exit 1 }
+        Remove-Item Env:E2E_ACCOUNTS_TEST_RUNNER -ErrorAction SilentlyContinue
+        Remove-Item Env:VERIFICATION_CODE -ErrorAction SilentlyContinue
+        $env:BIR_AUTH_BYPASS = '0'
+        if (-not $env:BIR_DEVICE_DIR) { [Console]::Error.WriteLine('nsh-run-agent: test mode needs BIR_DEVICE_DIR'); exit 1 }
+        if (-not $env:BIR_DATABASE_PATH) { [Console]::Error.WriteLine('nsh-run-agent: test mode needs BIR_DATABASE_PATH'); exit 1 }
+        $env:BUWIZ_SERVER_URL = 'https://api.buwiz.com'; $env:BUWIZ_ACCOUNT_URL = 'https://account.buwiz.com'
     } else {
         $env:BIR_AUTH_BYPASS = '1'
         Remove-Item Env:BIR_DEVICE_DIR -ErrorAction SilentlyContinue
     }
     # .env (dotenv-load) may hold the live SFTP account and relay: none of it reaches an agent run, dry run or not.
-    foreach ($name in 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND') {
+    Remove-Item Env:VERIFICATION_CODE -ErrorAction SilentlyContinue
+    foreach ($name in 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND') {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
     # An account server that is not on this machine neither: a debug build then talks to the local mock.
-    foreach ($name in 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL') {
-        $value = [Environment]::GetEnvironmentVariable($name)
-        if ($value -and $value -notmatch '^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+    if ($env:E2E_ACCOUNTS -ne 'test') {
+        foreach ($name in 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL') {
+            $value = [Environment]::GetEnvironmentVariable($name)
+            if ($value -and $value -notmatch '^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+        }
     }
     $env:GPUI_AGENT = '1'
     if (-not $env:GPUI_AGENT_ADDR) { $env:GPUI_AGENT_ADDR = '127.0.0.1:17421' }
@@ -1676,7 +1690,7 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     if ($env:BIR_LAUNCH_REMOVE) { $launchRemove = @($env:BIR_LAUNCH_REMOVE -split '[,\s]+' | Where-Object { $_ }) }
     Remove-Item Env:BIR_LAUNCH_REMOVE -ErrorAction SilentlyContinue
     foreach ($name in $launchRemove) {
-        if ($name -notin 'BIR_AUTH_BYPASS', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL') {
+        if ($name -notin 'BIR_AUTH_BYPASS', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL') {
             [Console]::Error.WriteLine("nsh-run-agent: $name is not removable in a guarded agent launch")
             exit 1
         }
@@ -1686,7 +1700,7 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # (names only, never values), so that read cannot put a removed key back or replace a pinned one. A launching
     # runner can add names of its own through the same variable.
     $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
-    foreach ($name in $launchRemove + @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'GPUI_AGENT', 'GPUI_AGENT_TOKEN', 'GPUI_AGENT_ADDR', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
+    foreach ($name in $launchRemove + @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'GPUI_AGENT', 'GPUI_AGENT_TOKEN', 'GPUI_AGENT_ADDR', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
         if (",$dotenvSkip," -notlike "*,$name,*") {
             $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
         }

@@ -112,7 +112,8 @@ VALUE_FIELDS = {"text", "value", "id", "needs", "screenshot", "key_delay_ms", "t
 # The variables that point the app at a real SFTP server or relay: never in a run's environment. The app stays in dry
 # run under the runner anyway (its own guard), but the live host and its password must not reach the process.
 LIVE_SEND_VARS = ("BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PORT", "BIR_SFTP_USERNAME", "BIR_SFTP_PASSWORD",
-                  "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_RELAY_URL", "BUWIZ_RELAY_SEND")
+                  "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_SFTP_USER", "BIR_SFTP_FOLDER",
+                  "BIR_SFTP_HOST_KEY_SHA256", "BIR_RELAY_URL", "BUWIZ_RELAY_SEND")
 # The account server a debug build signs in to: unset, it is the local mock (http://localhost:3008).
 ACCOUNT_VARS = ("BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL")
 # The two files that can carry a sign-in or a half-finished sign-in between runs. In mock mode they are pinned beside
@@ -957,6 +958,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         env.pop(MOCK_ACCOUNT_URL_ENV, None)
         env["BUWIZ_SERVER_URL"] = TEST_SERVER_URL
         env["BUWIZ_ACCOUNT_URL"] = TEST_ACCOUNT_URL
+        env["E2E_ACCOUNTS_TEST_RUNNER"] = "1"
         guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV, VERIFICATION_CODE_ENV))
     else:
         env.pop(MOCK_ACCOUNT_URL_ENV, None)
@@ -2196,18 +2198,20 @@ def evidence_file_with_secret(folder, secret):
     return None
 
 
-def sign_in_step(agent, label, *args, input_text=None):
+def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=False):
     """One direct gpui-agent sign-in step. The verification code never appears in `args`; failures name only the step,
     because gpui-agent error output can quote what a field contains."""
     code, out, err = agent.run(*args, timeout=90, input_text=input_text)
     if code:
         detail = (err or out).strip()
-        if input_text is not None:
+        if log is not None:
+            detail = log.redact(detail)
+        if input_text is not None or blank_detail:
             detail = ""
         raise SuiteError(f"--accounts test sign-in failed at {label}: {detail[-240:] or 'gpui-agent refused the step'}")
 
 
-def sign_in_test_account(agent, code, log):
+def sign_in_test_account(agent, code, log, before_code=None):
     """Sign the launched app in as the fixed production test account, through its real sign-in page. The fixed
     verification code reaches gpui-agent only on stdin and is never a recipe parameter, command argument or log line."""
     t0 = time.monotonic()
@@ -2221,8 +2225,11 @@ def sign_in_test_account(agent, code, log):
         ("signed in", ("wait_until", "frame", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
+        if label == "code" and before_code is not None:
+            before_code()
         step_t0 = time.monotonic()
-        sign_in_step(agent, label, *args, input_text=stdin)
+        sign_in_step(agent, label, *args, input_text=stdin, log=log,
+                     blank_detail=label in ("code", "signed in"))
         log.line("sign-in-test", args[1] if len(args) > 1 else args[0], label,
                  (time.monotonic() - step_t0) * 1000)
     return {"name": "sign-in-test", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
@@ -2291,6 +2298,7 @@ def run(args):
     mock_db_folder = None
     account_state = ()
     test_signin_done = False
+    evidence_secret_leak = None
     window = None
     try:
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
@@ -2372,14 +2380,19 @@ def run(args):
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
         if args.accounts == "test":
+            def arm_test_signout():
+                nonlocal test_signin_done
+                test_signin_done = True
+
             try:
-                sign_in = sign_in_test_account(window, os.environ.get(VERIFICATION_CODE_ENV) or "", log)
+                sign_in = sign_in_test_account(window, os.environ.get(VERIFICATION_CODE_ENV) or "", log,
+                                               before_code=arm_test_signout)
             except SuiteError as error:
+                redacted = log.redact(str(error))
                 results.append({"name": "sign-in-test", "status": "fail", "ms": 0, "steps": [],
-                                "error": str(error)})
-                raise
+                                "error": redacted})
+                raise SuiteError(redacted) from None
             results.append(sign_in)
-            test_signin_done = True
         # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
         # The probe is mandatory there: a launch whose guard cannot be checked at all never runs a window recipe.
         # Mock mode's data plane is still locked here; test mode is probed immediately after its sign-in opens it.
@@ -2412,6 +2425,8 @@ def run(args):
             results.append(result)
             if entry.get("required") and result["status"] not in SUCCESS_STATUSES:
                 stopped = entry["name"]
+    except SuiteError as error:
+        raise SuiteError(log.redact(str(error))) from None
     finally:
         if test_signin_done and window is not None:
             header["test_sign_out"] = sign_out_test_account(window, log)
@@ -2426,13 +2441,21 @@ def run(args):
         redact_file(out / "mock-account.log", log)
         if args.accounts == "test":
             header["test_device_registered"] = test_device_registered(out / "app.log")
+        for result in results:
+            for key in ("error", "note", "screenshot_error", "evidence_error"):
+                if result.get(key):
+                    result[key] = log.redact(result[key])
         write_report(out, header, results)
+        if args.accounts == "test":
+            evidence_secret_leak = evidence_file_with_secret(out, os.environ.get(VERIFICATION_CODE_ENV) or "")
         if mock_db_folder:
             remove_mock_scratch(mock_db_folder, log)
         elif made_db:
             remove_scratch(made_db, log)
         if account_state and not mock_db_folder and remove_files(account_state, log):
             log.line("clean", account_state[0], "mock sign-in state removed", 0)
+    if evidence_secret_leak:
+        raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
     print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")
     return 0 if all(r["status"] in SUCCESS_STATUSES for r in results) else 1
 
