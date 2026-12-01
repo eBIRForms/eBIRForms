@@ -84,16 +84,16 @@ Owner decision **D3**: deletion happens in **one clean-up PR after all nine grou
 
 | Path | Rough size | Disposition after all proofs |
 |---|---:|---|
-| `nsh/screens/print/PreviewWindow.tsx` | 182 lines now; larger after #718/#784 | Remove the WebView/image fallback render branches, keep toolbar, zoom, native sheet canvas and form guide. |
+| `nsh/screens/print/PreviewWindow.tsx` | 186 lines now; larger after #718/#784 | Remove the WebView/image fallback render branches, keep toolbar, zoom, native sheet canvas and form guide. |
 | `nsh/screens/print/host.tsx` | 100 lines | Remove preview WebView host wiring if present after the base lands; keep window lifecycle. |
-| `nsh/screens/print/native.ts` | 38 lines | Remove obsolete print-preview bridge entry points only if the shared base supersedes them. |
+| `nsh/screens/print/native.ts` | 44 lines | Remove obsolete print-preview bridge entry points only if the shared base supersedes them. |
 | `nsh/screens/print/store.ts` | 69 lines | Remove state used only by the HTML/image fallback. |
-| `nsh/src/print.rs` | 4,168 lines | Remove the preview HTML/image wire path and legacy preview-only endpoints; retain PDF/printing orchestration and `sheet_doc` native types. |
-| `crates/bir-app-api/src/print_sheet.rs` | 397 lines | Keep static-sheet preparation while PDF/printing consumes it; remove only preview-only HTML serving branches after replacement. |
+| `nsh/src/print.rs` | 4,447 lines | Remove the preview HTML/image wire path and legacy preview-only endpoints; retain PDF/printing orchestration and `sheet_doc` native types. |
+| `crates/bir-app-api/src/print_sheet.rs` | 475 lines | Keep static-sheet preparation while PDF/printing consumes it; remove only preview-only HTML serving branches after replacement. |
 | `crates/bir-app-api/src/static_html.rs` | 11 lines | Likely remains because static HTML is still the common sheet serialization unless PDF/printing is also rebuilt. |
 | `crates/bir-print/src/html_output.rs` | 1,692 lines | Do **not** assume deletion: PDF/printing may still depend on it. Decide in the cleanup PR after tracing real callers. |
-| `crates/bir-print/src/print_html.rs` | 403 lines | Same: delete only if no PDF/printing caller remains. |
-| `crates/bir-print/src/frozen_html.rs` | 18,788 lines | Mostly remains as the sheet generator/staticizer. Remove only preview-only branches and dead helpers after caller analysis. |
+| `crates/bir-print/src/print_html.rs` | 423 lines | Same: delete only if no PDF/printing caller remains. |
+| `crates/bir-print/src/frozen_html.rs` | 19,318 lines | Mostly remains as the sheet generator/staticizer. Remove only preview-only branches and dead helpers after caller analysis. |
 | `crates/bir-print/src/continuation.rs` and `band_continuation.rs` | 5,196 + 2,193 lines | Remain while continuation semantics are shared by print/PDF; not automatically removable. |
 
 The safe expectation is deletion of hundreds of lines of preview fallback/window plumbing, not deletion of `bir-print` wholesale. The exact cleanup PR must trace callers rather than use these counts as a deletion list.
@@ -127,7 +127,7 @@ From #784:
 - Form-guide headless tests for union, multi, single, dynamic-row targets and no-open-form/no-writer-key cases.
 - Canvas draw smoke/shot test proving paint order, font registration, comb slots, images, transform/letter spacing and white paper in dark theme.
 - Real-window proof for 2551Q on a supported fleet machine, because the repo's `nsh-shots` recipe is `[macos]` and does not run on this Linux VM.
-- Merge-ref gates on the exact base: `cargo test -p nsh-app-ebirforms sheetdoc`, `just nsh-check`, `just nsh-build`, `just nsh-test`, plus the repo's Rust workspace gates requested by the owner.
+- Merge-ref gates on the exact base: `cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc`, `just nsh-check`, `just nsh-build`, `just nsh-test`, plus the repo's Rust workspace gates requested by the owner.
 
 ### Expected conflicts with current main
 

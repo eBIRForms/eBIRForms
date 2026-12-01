@@ -17,7 +17,7 @@ One shared-base owner/maintainer should prepare the landing PRs. Do not let each
 4. Remove the hard-coded 2551Q dynamic writer-key special case or make it data-driven before other forms depend on it.
 5. Merge #784 on top, keeping `focusBridge.ts`, hit-box hover/click behavior, toolbar/zoom and form-page focus registration generic.
 6. Add base tests: parser fixtures beyond 2551Q, revision reactivity, union/multi/single guide targets, dynamic-row targets, no-writer/no-form behavior, font/paint-order proof and real-window 2551Q shots on a real-window-capable fleet machine.
-7. Required base gates: `cargo test -p nsh-app-ebirforms sheetdoc`, `just nsh-check`, `just nsh-build`, `just nsh-test`, plus owner-requested workspace gates.
+7. Required base gates: `cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc`, `just nsh-check`, `just nsh-build`, `just nsh-test`, plus owner-requested workspace gates.
 
 ## Collision rule
 

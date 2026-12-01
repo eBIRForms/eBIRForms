@@ -63,7 +63,7 @@ The 2551Q implementation in draft PR #718 is the model. Its proof material lives
 Use the pinned Ubuntu 24.04 container or the platform needed for real-window shots:
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test

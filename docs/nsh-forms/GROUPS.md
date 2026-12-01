@@ -68,7 +68,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
@@ -124,7 +124,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
@@ -180,7 +180,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
@@ -236,7 +236,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
@@ -292,7 +292,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
@@ -348,7 +348,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
@@ -404,7 +404,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
@@ -460,7 +460,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
@@ -516,7 +516,7 @@ The print preview must be native NSH on every platform: no HTML layout engine or
 Run in the pinned Ubuntu 24.04 container or the platform required by the shot being captured, with the standard safety environment (`BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`):
 
 ```sh
-cargo test -p nsh-app-ebirforms sheetdoc
+cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc
 just nsh-check
 just nsh-build
 just nsh-test
