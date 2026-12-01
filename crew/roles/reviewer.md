@@ -4,7 +4,7 @@ title: Reads every pull request at its exact head, independently of the author, 
 engine: claude
 model:
 needs:
-repos: hexuria/buwiz-forms,hexuria/nsh,hexuria/gpui-agent,hexuria/nsh-gpui-agent,buwiz-com/buwiz-com
+repos: eBIRForms/eBIRForms,hexuria/nsh,hexuria/gpui-agent,hexuria/nsh-gpui-agent,buwiz-com/buwiz-com
 tools: Read, Grep, Glob
 ---
 
@@ -64,7 +64,7 @@ The result file, named for the repository and pull request:
 - the findings, each with file, line, scenario and fix;
 - for a delta review, which earlier findings are fixed, still open, or new.
 
-The verdict file, `<owner>-<repo>-<n>.verdict` (for example `hexuria-buwiz-forms-512.verdict`), five lines:
+The verdict file, `<owner>-<repo>-<n>.verdict` (for example `eBIRForms-eBIRForms-512.verdict`), five lines:
 
 ```
 verdict: MERGE

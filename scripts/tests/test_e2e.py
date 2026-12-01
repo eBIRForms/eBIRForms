@@ -3452,19 +3452,20 @@ class TestAccountsTestMode(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             marker = Path(folder) / "marker"
             marker.write_text("runner-token\n", encoding="utf-8")
-            env = E2E.launch_env({"VERIFICATION_CODE": "123456", "BUWIZ_RELAY_SEND": "1",
-                                  "BIR_RELAY_URL": "http://127.0.0.1:8787", "BIR_SFTP_HOST": "relay.example",
-                                  "BIR_SFTP_LIVE": "0"}, "token", "addr", accounts="test", device_dir=folder,
+            base = {"VERIFICATION_CODE": "123456", "BUWIZ_RELAY_SEND": "1", "BIR_SFTP_PASSWORD": "secret",
+                    "BIR_SFTP_LIVE": "0"}
+            env = E2E.launch_env(base, "token", "addr", accounts="test", device_dir=folder,
                                  database_path=str(Path(folder) / "db"), test_marker=(marker, "runner-token"), test_run_dir=folder)
-        self.assertEqual(env["BUWIZ_SERVER_URL"], "https://api.buwiz.com")
-        self.assertTrue(E2E.send_env_ok(env))
-        self.assertEqual((env["EBIR_TEST_ENV"], env["BIR_SFTP_DRY_RUN"]), ("1", "1"))
-        for name in E2E.LIVE_SEND_VARS:
-            self.assertNotIn(name, env)
-        transport = (ROOT / "crates/bir-core/src/transport.rs").read_text(encoding="utf-8")
-        self.assertIn('RELAY_SEND_ENV: &str = "BUWIZ_RELAY_SEND"', transport)
-        self.assertIn('env_flag_enabled("BIR_SFTP_DRY_RUN")', transport)
-        self.assertIn('test_env: crate::db::test_environment()', transport)
+            self.assertEqual(env["BUWIZ_SERVER_URL"], "https://api.buwiz.com")
+            self.assertTrue(E2E.send_env_ok(env))
+            self.assertEqual((env["EBIR_TEST_ENV"], env["BIR_SFTP_DRY_RUN"]), ("1", "1"))
+            for name in E2E.LIVE_SEND_VARS:
+                self.assertNotIn(name, env)
+            for host in ("BIR_RELAY_URL", "BIR_SFTP_HOST"):
+                with self.assertRaisesRegex(E2E.SuiteError, host):
+                    E2E.launch_env({**base, host: "relay.example"}, "token", "addr", accounts="test", device_dir=folder,
+                                   database_path=str(Path(folder) / "db"), test_marker=(marker, "runner-token"),
+                                   test_run_dir=folder)
 
     def test_the_test_account_marker_is_random_in_the_run_folder_and_reaches_the_launcher(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -3557,7 +3558,8 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertIsNone(E2E.test_account_step_problem(ok, "test"))
         self.assertIn("jane@buwiz.com", E2E.test_account_step_problem(other, "test"))
 
-    def run_fake_test_mode(self, folder, agent_cls, code="135790", run_entry=None):
+    def run_fake_test_mode(self, folder, agent_cls, code="135790", run_entry=None, stop_side_effect=None,
+                         env_guard_hook=None, cli_stdin=True):
         """Run the test-account mode against a stand-in window/data plane, with stdout and stderr captured."""
         folder = Path(folder)
         write(folder, "x.wants", "click x\n")
@@ -3589,11 +3591,14 @@ class TestAccountsTestMode(unittest.TestCase):
             mock.patch.object(E2E, "wait_for_device_marker"),
             mock.patch.object(E2E, "assert_sign_in_gate"),
             mock.patch.object(E2E, "env_guard_probe", return_value=({"env_guard": {}}, "")),
-            mock.patch.object(E2E, "env_guard_problems", return_value=[]),
+            (mock.patch.object(E2E, "env_guard_problems", side_effect=env_guard_hook) if env_guard_hook is not None else
+             mock.patch.object(E2E, "env_guard_problems", return_value=[])),
             mock.patch.object(E2E, "mock_layout_is_proven", return_value=True),
             (mock.patch.object(E2E, "run_entry", side_effect=run_entry) if run_entry is not None else
              mock.patch.object(E2E, "run_entry", return_value={"name": "x", "status": "pass", "ms": 0})),
-            mock.patch.object(E2E, "stop"), mock.patch.object(E2E, "close_device"),
+            (mock.patch.object(E2E, "stop", side_effect=stop_side_effect) if stop_side_effect is not None else
+             mock.patch.object(E2E, "stop")), mock.patch.object(E2E, "close_device"),
+            mock.patch.object(E2E, "cli_supports_type_stdin", return_value=cli_stdin),
         ]
         with contextlib.ExitStack() as stack:
             for patch in patches:
@@ -3701,6 +3706,7 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertIn("evidence file contains the verification code", stderr)
             self.assertIn("deleted", stderr)
             self.assertFalse(leaking.exists())
+            self.assertFalse((out / ".e2e-accounts-test-runner").exists())
             self.assertNotIn("135790", stdout + stderr)
 
     def test_the_evidence_scan_still_runs_when_writing_the_report_fails(self):
@@ -3723,6 +3729,7 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertIn("evidence file contains the verification code", stderr)
             self.assertIn("deleted", stderr)
             self.assertFalse(leaking.exists())
+            self.assertFalse((out / ".e2e-accounts-test-runner").exists())
             self.assertNotIn("135790", stdout + stderr)
 
     def test_the_evidence_scan_fails_a_run_when_a_written_file_has_the_code(self):
@@ -3765,6 +3772,258 @@ class TestAccountsTestMode(unittest.TestCase):
         redacted = E2E.redact_evidence_value(header, log)
         self.assertNotIn("135790", json.dumps(redacted))
         self.assertIn("sign-out quoted", redacted["test_sign_out"]["error"])
+
+    def test_the_runner_environment_has_no_verification_code_for_child_processes(self):
+        seen = []
+
+        def run(args):
+            seen.append(E2E.VERIFICATION_CODE_ENV in os.environ)
+            return 0
+
+        with mock.patch.dict(os.environ, clean_env(VERIFICATION_CODE="135790"), clear=True), \
+                mock.patch.object(E2E, "run", side_effect=run):
+            status = E2E.main(["macos", "smoke", "--accounts", "test"])
+        self.assertEqual(status, 0)
+        self.assertEqual(seen, [False])
+        child = E2E.child_env({E2E.VERIFICATION_CODE_ENV: "135790", "PATH": os.environ.get("PATH", "")})
+        self.assertNotIn(E2E.VERIFICATION_CODE_ENV, child)
+        self.assertIn("PATH", child)
+
+        child_envs = []
+
+        def capture_child(*args, **kwargs):
+            child_envs.append(kwargs.get("env") or {})
+            command = args[0]
+            if command[:2] == ["xcrun", "simctl"]:
+                stdout = json.dumps({"devices": {"os": [{"state": "Booted", "udid": "device"}]}})
+            elif "--version" in command:
+                stdout = "gpui-agent-cli 0.5.0\n"
+            elif command[:2] == ["gpui-agent", "type"]:
+                stdout = "--stdin Read the text from stdin"
+            else:
+                stdout = "abc1234\n"
+            return SimpleNamespace(returncode=0, stdout=stdout, stderr="")
+
+        with mock.patch.object(E2E.subprocess, "run", side_effect=capture_child), \
+                mock.patch.dict(os.environ, {E2E.VERIFICATION_CODE_ENV: "135790"}, clear=False):
+            E2E.installed_cli_version()
+            E2E.cli_supports_type_stdin()
+            E2E.git_head()
+            E2E.close_device("ios", "127.0.0.1:1", {}, E2E.RunLog(echo=False))
+        self.assertGreaterEqual(len(child_envs), 4)
+        self.assertTrue(all(E2E.VERIFICATION_CODE_ENV not in env for env in child_envs))
+
+    def test_a_trailing_newline_secret_is_still_masked_and_scanned(self):
+        log = E2E.RunLog(secrets_=["135790\n"], echo=False)
+        self.assertNotIn("135790", log.redact("the code 135790 appeared"))
+        with tempfile.TemporaryDirectory() as folder:
+            leaked = Path(folder) / "leak.log"
+            leaked.write_text("135790", encoding="utf-8")
+            self.assertEqual(E2E.evidence_files_with_secret(folder, "135790\n"), [leaked])
+
+    def test_the_evidence_scan_finds_utf16_spellings_of_the_code(self):
+        with tempfile.TemporaryDirectory() as folder:
+            little = Path(folder) / "little.log"
+            big = Path(folder) / "big.log"
+            little.write_bytes("135790".encode("utf-16-le"))
+            big.write_bytes("135790".encode("utf-16-be"))
+            found = E2E.evidence_files_with_secret(folder, "135790\n")
+            self.assertEqual(found, [big, little])
+
+    def test_redaction_pending_report_and_scan_survive_a_raising_stop(self):
+        class FakeAgent:
+            def __init__(self, cli, addr, env, *args, **kwargs):
+                self.calls = 0
+                self.env = env
+
+            def run(self, *args, timeout=600, input_text=None):
+                self.calls += 1
+                if self.calls == 5:
+                    out = Path(self.env[E2E.TEST_RUN_DIR_ENV])
+                    (out / "app.log").write_text("the code is 135790", encoding="utf-8")
+                    pending = Path(self.env[E2E.PENDING_FILE_VAR])
+                    pending.parent.mkdir(parents=True, exist_ok=True)
+                    pending.write_text('{"request_id":"fake","secret":"fake"}', encoding="utf-8")
+                    return 1, "", "the code page never opened"
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "out"
+            out.mkdir()
+            leaking = out / "seeded.log"
+            leaking.write_text("135790", encoding="utf-8")
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent, stop_side_effect=E2E.SuiteError("stop boom"))
+            self.assertEqual(status, 2)
+            self.assertIn("stop boom", stderr)
+            self.assertTrue((out / "app.log").exists())
+            self.assertNotIn("135790", (out / "app.log").read_text(encoding="utf-8"))
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertIn("pending, not cancelled", str(report.get("test_sign_in_pending", "")).lower())
+            self.assertIn("evidence file contains the verification code", stderr)
+            self.assertFalse(leaking.exists())
+
+    def test_an_undeletable_leaking_file_is_truncated_and_fails_loudly(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "out"
+            out.mkdir()
+            leaking = out / "seeded.log"
+            leaking.write_text("135790", encoding="utf-8")
+            original_unlink = Path.unlink
+
+            def locked(path, *args, **kwargs):
+                if path.name == leaking.name:
+                    raise OSError("locked")
+                return original_unlink(path, *args, **kwargs)
+
+            with mock.patch.object(Path, "unlink", locked):
+                status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertTrue(leaking.exists())
+            self.assertEqual(leaking.read_bytes(), b"")
+            self.assertIn("could not be deleted", stderr)
+            self.assertIn("truncated", stderr)
+
+    def test_a_pending_sign_in_before_the_code_page_is_reported_as_pending_not_cancelled(self):
+        class FakeAgent:
+            def __init__(self, cli, addr, env, *args, **kwargs):
+                self.calls = 0
+                self.pending_file = Path(env[E2E.PENDING_FILE_VAR])
+
+            def run(self, *args, timeout=600, input_text=None):
+                self.calls += 1
+                if self.calls == 5:
+                    self.pending_file.parent.mkdir(parents=True, exist_ok=True)
+                    self.pending_file.write_text('{"request_id":"fake","secret":"fake"}', encoding="utf-8")
+                    return 1, "", "the code page never opened"
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertIn("pending, not cancelled", str(report.get("test_sign_in_pending", "")).lower())
+            self.assertNotIn("135790", json.dumps(report))
+            self.assertFalse(any((Path(folder) / "device").glob("*.buwiz-pending-sign-in.json")))
+
+    def test_env_guard_checks_the_verification_code_is_absent(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+
+        seen = []
+        def capture(info, removed):
+            seen.append(tuple(removed))
+            return []
+
+        with tempfile.TemporaryDirectory() as folder:
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent, env_guard_hook=capture)
+        self.assertEqual(status, 0, stderr)
+        self.assertTrue(seen)
+        self.assertIn(E2E.VERIFICATION_CODE_ENV, seen[0])
+
+    def test_the_marker_is_owner_only_when_written_and_deleted_after_the_run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, token = E2E.write_test_runner_marker(folder)
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+        with tempfile.TemporaryDirectory() as folder:
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 0, stderr)
+            self.assertFalse((out / ".e2e-accounts-test-runner").exists())
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertNotIn("test_device_registered", report)
+
+    def test_an_early_launch_failure_still_deletes_the_runner_marker(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(E2E, "launch_env", side_effect=E2E.SuiteError("launch boom")):
+                status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertIn("launch boom", stderr)
+            self.assertFalse((out / ".e2e-accounts-test-runner").exists())
+
+    def test_a_marker_write_failure_still_deletes_the_partial_token_file(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+
+        def broken_marker(folder):
+            path = Path(folder) / ".e2e-accounts-test-runner"
+            path.write_text("partial-token\n", encoding="utf-8")
+            raise E2E.SuiteError("write boom")
+
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(E2E, "write_test_runner_marker", side_effect=broken_marker):
+                status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertIn("write boom", stderr)
+            self.assertFalse((out / ".e2e-accounts-test-runner").exists())
+
+    def test_test_mode_refuses_a_cli_without_type_stdin_before_launching(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                raise AssertionError("the agent must never be opened")
+
+        with tempfile.TemporaryDirectory() as folder:
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent, cli_stdin=False)
+            self.assertEqual(status, 2)
+            self.assertIn("type command supports --stdin", stderr)
+
+    def test_the_bash_marker_script_accepts_the_file_the_runner_writes(self):
+        bash = script_bash()
+        self.assertIsNotNone(bash, "on Windows only Git Bash can run this check; WSL bash cannot see the checkout")
+        script = ROOT / "scripts" / "e2e-test-account-marker.sh"
+        with tempfile.TemporaryDirectory() as folder:
+            run = Path(folder) / "run"
+            run.mkdir()
+            marker, token = E2E.write_test_runner_marker(run)
+            self.assertEqual(marker.read_bytes(), token.encode() + b"\n")
+            env = clean_env(E2E_ACCOUNTS_TEST_RUN_DIR=str(run), E2E_ACCOUNTS_TEST_RUNNER_FILE=str(marker),
+                            E2E_ACCOUNTS_TEST_RUNNER_TOKEN=token)
+            done = subprocess.run([bash, str(script)], cwd=folder, env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_windows_marker_compare_is_case_sensitive(self):
+        recipe = Path("justfile").read_text(encoding="utf-8")
+        self.assertIn(" -cne $env:E2E_ACCOUNTS_TEST_RUNNER_TOKEN", recipe)
+
+    def test_the_test_account_docs_do_not_claim_a_devices_post(self):
+        docs = (ROOT / "docs" / "proof" / "E2E.md").read_text(encoding="utf-8")
+        section = docs.split("## `--accounts test`", 1)[1].split("## `--accounts mock`", 1)[0]
+        self.assertNotIn("/api/devices", section)
+
+    def test_test_mode_requires_a_gpui_agent_cli_with_type_stdin(self):
+        def no_stdin(*args, **kwargs):
+            return SimpleNamespace(returncode=0, stdout="Usage: gpui-agent type <TARGET> [TEXT]", stderr="")
+        self.assertFalse(E2E.cli_supports_type_stdin("gpui-agent", run=no_stdin))
+        def with_stdin(*args, **kwargs):
+            return SimpleNamespace(returncode=0, stdout="--stdin Read the text from stdin", stderr="")
+        self.assertTrue(E2E.cli_supports_type_stdin("gpui-agent", run=with_stdin))
 
     def test_runner_scans_evidence_after_writing_the_report(self):
         source = Path(E2E.__file__).read_text(encoding="utf-8")

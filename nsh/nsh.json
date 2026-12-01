@@ -43,7 +43,7 @@
     "allowBackup": false
   },
   "updater": {
-    "github": "hexuria/buwiz-forms",
+    "github": "eBIRForms/eBIRForms",
     "publicKey": "azPTfgyyZg7ggQ6w52Rx/Ma9BLfMVjnTvqOflxfMhsc="
   },
   "appearance": "system",

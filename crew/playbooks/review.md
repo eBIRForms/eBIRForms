@@ -30,7 +30,7 @@ The verdict is the first line of the result. Each finding follows with its file 
 
 ## The verdict file
 
-Every verdict is also written as a note: `<state>/roles/reviewer/outbox/<owner>-<repo>-<n>.verdict`, for example `hexuria-buwiz-forms-512.verdict`. The reviewer writes it, or the conductor writes it when it records the reviewer's answer.
+Every verdict is also written as a note: `<state>/roles/reviewer/outbox/<owner>-<repo>-<n>.verdict`, for example `eBIRForms-eBIRForms-512.verdict`. The reviewer writes it, or the conductor writes it when it records the reviewer's answer.
 
 ```
 verdict: MERGE
