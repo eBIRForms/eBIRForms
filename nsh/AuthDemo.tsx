@@ -69,6 +69,12 @@ interface Params extends EmailParams {
   gateProbe?: boolean;
   /** A synchronous throw inside loadKept before the admin-lock read (the migration note's storage read). */
   keptThrow?: boolean;
+  /** Account-room owner lock fake: the room exists, optionally with its PIN already set/locked. */
+  ownerRoom?: boolean;
+  ownerPin?: string;
+  ownerPinSet?: boolean;
+  ownerLocked?: boolean;
+  ownerWaiting?: number;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -338,7 +344,7 @@ function fakeAccount(p: Params): void {
       const unlocked = gateOpen;
       // lateCommit: the commit lands just after this read, so only the NEXT read answers unlocked.
       if (p.lateCommit) setFakeGateOpen(true);
-      return { unlocked, offline: false, server_url: "http://localhost:3008", email: null, detail: "" };
+      return { unlocked, offline: false, server_url: "http://localhost:3008", email: gateOpen ? "juana@example.com" : null, detail: "" };
     };
     h.migration_state = () => {
       migrationReadCount += 1;
@@ -371,6 +377,44 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
+  if (p.ownerRoom === true) {
+    const expected = p.ownerPin ?? "1234";
+    const owner = {
+      room_open: p.ownerRoom === true,
+      store_lost: false,
+      has_pin: p.ownerPinSet === true,
+      has_credential: p.ownerPinSet === true,
+      set_at: null,
+      unlocked: p.ownerLocked !== true,
+      failures: 0,
+      wait_secs: 0,
+    };
+    h.owner_lock_state = () => ({ ...owner });
+    h.set_owner_pin = async (pin: string) => {
+      called("set_owner_pin");
+      owner.has_pin = true;
+      owner.has_credential = true;
+      owner.unlocked = true;
+      return null;
+    };
+    h.verify_owner_pin = async (pin: string) => {
+      called("verify_owner_pin");
+      if (pin === expected) {
+        owner.unlocked = true;
+        return true;
+      }
+      owner.failures += 1;
+      return false;
+    };
+    h.lock_now = () => {
+      called("lock_now");
+      if (!owner.has_pin) return false;
+      owner.unlocked = false;
+      return true;
+    };
+    h.returns_waiting_count = () => p.ownerWaiting ?? 0;
+  }
+  if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   const accountForEmail = p.twoRooms
     ? (email: string) => {
         const normalized = email.trim().toLowerCase();

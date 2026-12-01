@@ -44,6 +44,8 @@ pub enum Subject {
     Owner,
     /// A client: one taxpayer (9-digit TIN root); its PIN and authenticator share the count.
     Client(String),
+    /// The room's administrator: the admin PIN and authenticator share the count.
+    Admin,
     /// The lock of the legacy file, before it has a room (A3a-2).
     Legacy,
 }
@@ -54,6 +56,7 @@ impl Subject {
         match self {
             Self::Owner => "owner".to_owned(),
             Self::Client(tin_root) => format!("client:{tin_root}"),
+            Self::Admin => "admin".to_owned(),
             Self::Legacy => "legacy".to_owned(),
         }
     }
@@ -82,6 +85,16 @@ impl AttemptKey {
                 .map(|room| room.as_str().to_owned())
                 .unwrap_or_default(),
             subject: Subject::Client(tin_root.to_owned()),
+        }
+    }
+
+    /// The administrator of `room`, or of the legacy file while no room is open.
+    pub fn admin(room: Option<&RoomId>) -> Self {
+        Self {
+            room_id: room
+                .map(|room| room.as_str().to_owned())
+                .unwrap_or_default(),
+            subject: Subject::Admin,
         }
     }
 

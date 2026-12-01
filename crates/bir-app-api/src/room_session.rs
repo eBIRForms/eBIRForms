@@ -6,20 +6,28 @@
 use bir_core::legacy_claim::LegacyClaim;
 use bir_core::rooms::Layout;
 
+use gpui_shell::host_modules::HostFuture;
 use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
 
 pub const DECLARATIONS: &str = r#"
 /** The migration state the sign-in flow shows a page for after session_opened. */
 export function migration_state(): {
-    kind: "none" | "opening" | "moving" | "transient" | "permanent" | "moved_not_opened" | "offered" | "device_store";
+    kind: "none" | "opening" | "moving" | "transient" | "permanent" | "moved_not_opened" | "offered" | "device_store" | "legacy_unlock";
     copy_saved: boolean;
     detail: string;
 };
 /** The transient page's Try again: the claim and the room open run again for the saved sign-in. */
 export function migration_try_again(): void;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
- *  next launch. `add` is refused in this version. */
+ *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
 export function migration_offer_answer(answer: string): void;
+
+/** The locked older-data page's offered credential kinds; computer_login says the once-per-claim OS fallback is unused. */
+export function legacy_unlock_state(): { offered: boolean; pin: boolean; authenticator: boolean; recovery_key: boolean; computer_login: boolean };
+/** Try one old credential (`pin`, `authenticator`, `recovery_key`, `computer_login`). A match imports the data into this room. */
+export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number }>;
+/** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
+export function legacy_unlock_not_mine(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
 export function returns_waiting_count(): number;
 /** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until
@@ -34,6 +42,9 @@ pub fn register(module: HostModule) -> HostModule {
         .function("migration_state", |_| migration_state_value())
         .function("migration_try_again", |_| migration_try_again())
         .function("migration_offer_answer", migration_offer_answer)
+        .function("legacy_unlock_state", |_| legacy_unlock_state())
+        .async_function("legacy_unlock_try", legacy_unlock_try)
+        .function("legacy_unlock_not_mine", |_| legacy_unlock_not_mine())
         .function("returns_waiting_count", |_| returns_waiting_count())
         .function("safety_copy_status", |_| safety_copy_status())
 }
@@ -57,6 +68,9 @@ fn migration_state_value() -> HostResult {
             ("device_store", false, detail)
         }
         Some(crate::session::MigrationState::Offered) => ("offered", false, String::new()),
+        Some(crate::session::MigrationState::LegacyUnlock) => {
+            ("legacy_unlock", false, String::new())
+        }
     };
     Ok(HostObject::new()
         .field("kind", kind)
@@ -93,6 +107,206 @@ fn offer_answer_error(error: bir_core::rooms::DeviceStoreError) -> HostError {
     HostError::new("the offer answer cannot be saved")
 }
 
+fn claimant_now() -> Result<bir_core::legacy_claim::Claimant, HostError> {
+    let stored = bir_core::cloud_account::load_stored_account()
+        .map_err(|error| HostError::new(error.to_string()))?
+        .ok_or_else(|| HostError::new("no one is signed in"))?;
+    Ok(bir_core::legacy_claim::Claimant {
+        server_url: stored.server_url.clone(),
+        user_id: stored.user_id.clone(),
+        email: stored.email.clone(),
+        practice: stored.practice,
+    })
+}
+
+fn legacy_claim_now() -> Result<LegacyClaim, HostError> {
+    LegacyClaim::here().map_err(claim_read_error)
+}
+
+/// The locked offer on disk now. Reconstructed at every answer: nothing stale is ever unlocked or moved.
+fn locked_offer_now(
+    claim: &LegacyClaim,
+    claimant: &bir_core::legacy_claim::Claimant,
+) -> Result<bir_core::legacy_claim::LockedOffer, HostError> {
+    match claim.start(claimant) {
+        bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(offer)) => {
+            Ok(offer)
+        }
+        _ => Err(HostError::new(
+            "the locked older data offer is not open now",
+        )),
+    }
+}
+
+fn legacy_unlock_state() -> HostResult {
+    let claimant = claimant_now()?;
+    let claim = legacy_claim_now()?;
+    let (pin, authenticator, recovery_key) = match claim.start(&claimant) {
+        bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(offer)) => {
+            let kinds = offer.kinds();
+            (kinds.pin, kinds.authenticator, kinds.recovery_key)
+        }
+        _ => (false, false, false),
+    };
+    let offered = pin || authenticator || recovery_key;
+    let os_can_check = cfg!(windows) || cfg!(target_os = "macos") || cfg!(target_os = "ios");
+    let computer_login = offered && os_can_check && !claim.os_login_used().unwrap_or(true);
+    Ok(HostObject::new()
+        .field("offered", offered)
+        .field("pin", pin)
+        .field("authenticator", authenticator)
+        .field("recovery_key", recovery_key)
+        .field("computer_login", computer_login)
+        .into())
+}
+
+fn refusal_fields(reason: bir_core::legacy_claim::RefusedReason) -> HostObject {
+    match reason {
+        bir_core::legacy_claim::RefusedReason::Wrong { wait_started } => HostObject::new()
+            .field("kind", "wrong")
+            .field(
+                "wait_secs",
+                wait_started.map(|wait| wait.as_secs()).unwrap_or(0),
+            )
+            .field("profiles", 0),
+        bir_core::legacy_claim::RefusedReason::Waiting(wait) => HostObject::new()
+            .field("kind", "wait")
+            .field("wait_secs", wait.as_secs())
+            .field("profiles", 0),
+        bir_core::legacy_claim::RefusedReason::Unanswered(_) => HostObject::new()
+            .field("kind", "unavailable")
+            .field("wait_secs", 0)
+            .field("profiles", 0),
+    }
+}
+
+fn legacy_unlock_try(arguments: &HostArguments) -> Result<HostFuture, HostError> {
+    let kind = arguments.string(0)?.to_owned();
+    let secret = arguments.string(1)?.to_owned();
+    let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
+    std::thread::Builder::new()
+        .name("legacy-os-proof".into())
+        .spawn(move || {
+            let _ = sender.send(legacy_unlock_try_work(&kind, &secret));
+        })
+        .map_err(|error| HostError::new(error.to_string()))?;
+    Ok(Box::pin(async move {
+        receiver
+            .await
+            .unwrap_or_else(|_| Err(HostError::new("the legacy unlock ended without an answer")))
+    }))
+}
+
+fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
+    let credential = match kind {
+        "pin" => bir_core::legacy_claim::LegacyCredential::Pin(secret),
+        "authenticator" => bir_core::legacy_claim::LegacyCredential::AuthenticatorCode(secret),
+        "recovery_key" => bir_core::legacy_claim::LegacyCredential::RecoveryKey(secret),
+        "computer_login" => bir_core::legacy_claim::LegacyCredential::ComputerLogin {
+            proven: crate::hooks::hooks().os_authenticate("open the older eBIRForms data"),
+        },
+        _ => {
+            return Err(HostError::new(
+                "the legacy credential kind is pin, authenticator, recovery_key or computer_login",
+            ));
+        }
+    };
+    let claimant = claimant_now()?;
+    let claim = legacy_claim_now()?;
+    let locked = locked_offer_now(&claim, &claimant)?;
+    let offer = match locked.unlock(&claim, credential) {
+        Ok(offer) => offer,
+        Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
+    };
+    let handle = crate::bir_module::database_handle()?;
+    let room = handle
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match offer.add(&claim, &room) {
+        Ok(added) => {
+            drop(room);
+            crate::session::clear_offer_note();
+            crate::session::post_menu_notice();
+            Ok(HostObject::new()
+                .field("kind", "ok")
+                .field("wait_secs", 0)
+                .field("profiles", added.profiles)
+                .into())
+        }
+        Err(failure) => {
+            let detail = match failure {
+                bir_core::legacy_claim::Failure::Transient(transient) => transient.detail,
+                bir_core::legacy_claim::Failure::Permanent(permanent) => permanent.detail,
+            };
+            Err(HostError::new(detail))
+        }
+    }
+}
+
+fn legacy_unlock_not_mine() -> HostResult {
+    let claimant = claimant_now()?;
+    let claim = legacy_claim_now()?;
+    match claim.start(&claimant) {
+        bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(offer)) => {
+            offer.not_mine(&claim).map_err(offer_answer_error)?;
+        }
+        bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Open(offer)) => {
+            offer.not_mine(&claim).map_err(offer_answer_error)?;
+        }
+        _ => return Err(HostError::new("the older data offer is not open now")),
+    }
+    crate::session::clear_offer_note();
+    crate::session::post_menu_notice();
+    Ok(HostValue::Null)
+}
+
+/// §A.3.6 Add: reconstruct the offer from the files, import it into the account room open now and
+/// set the legacy file aside. The offer object is never kept across calls: a stale answer cannot
+/// act on a file that changed underneath it.
+fn migration_offer_add() -> HostResult {
+    let stored = bir_core::cloud_account::load_stored_account()
+        .map_err(|error| HostError::new(error.to_string()))?
+        .ok_or_else(|| HostError::new("no one is signed in"))?;
+    let claimant = bir_core::legacy_claim::Claimant {
+        server_url: stored.server_url.clone(),
+        user_id: stored.user_id.clone(),
+        email: stored.email.clone(),
+        practice: stored.practice,
+    };
+    let claim = LegacyClaim::here().map_err(claim_read_error)?;
+    let offer = match claim.start(&claimant) {
+        bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Open(offer)) => {
+            offer
+        }
+        bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(_)) => {
+            return Err(HostError::new("unlock the older data first"));
+        }
+        bir_core::legacy_claim::Start::Nothing => {
+            crate::session::clear_offer_note();
+            return Ok(HostValue::Null);
+        }
+        _ => return Err(HostError::new("the older data offer is not open now")),
+    };
+    let handle = crate::bir_module::database_handle()?;
+    let room = handle
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let added = offer.add(&claim, &room).map_err(|failure| {
+        let detail = match failure {
+            bir_core::legacy_claim::Failure::Transient(transient) => transient.detail,
+            bir_core::legacy_claim::Failure::Permanent(permanent) => permanent.detail,
+        };
+        HostError::new(detail)
+    })?;
+    drop(room);
+    crate::session::clear_offer_note();
+    tracing::info!(
+        profiles = added.profiles,
+        "older tax profiles added to the account room"
+    );
+    Ok(HostValue::Null)
+}
+
 fn migration_offer_answer(arguments: &HostArguments) -> HostResult {
     let answer = arguments.string(0)?;
     match answer {
@@ -100,7 +314,7 @@ fn migration_offer_answer(arguments: &HostArguments) -> HostResult {
             crate::session::clear_offer_note();
             return Ok(HostValue::Null);
         }
-        "add" => return Err(HostError::new("not available in this version")),
+        "add" => return migration_offer_add(),
         "no" => {}
         _ => return Err(HostError::new("the offer answer is not_now, no, or add")),
     }
@@ -268,7 +482,50 @@ mod tests {
     use bir_core::tax_profile::{BranchFacts, NewTaxpayer};
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
-    use super::{claim_read_error, offer_answer_error, register};
+    use super::{claim_read_error, legacy_unlock_try, offer_answer_error, register};
+
+    /// The OS proof is held open inside the verb. The synchronous host call must already have returned a
+    /// future; the prompt itself runs on the named worker thread, never on the engine thread.
+    #[test]
+    fn legacy_computer_login_prompt_leaves_the_verbs_own_thread() {
+        struct BlockingOs {
+            entered: std::sync::mpsc::Sender<(String, std::thread::ThreadId)>,
+            release: Mutex<std::sync::mpsc::Receiver<()>>,
+        }
+        impl crate::hooks::Hooks for BlockingOs {
+            fn os_authenticate(&self, _reason: &str) -> bool {
+                let thread = std::thread::current();
+                self.entered
+                    .send((thread.name().unwrap_or_default().to_owned(), thread.id()))
+                    .unwrap();
+                self.release.lock().unwrap().recv().unwrap();
+                false
+            }
+        }
+
+        let (entered_send, entered) = std::sync::mpsc::channel();
+        let (release_send, release) = std::sync::mpsc::channel();
+        assert!(crate::hooks::install_hooks(BlockingOs {
+            entered: entered_send,
+            release: Mutex::new(release),
+        }));
+        let caller = std::thread::current().id();
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("computer_login".into()),
+            HostValue::Str(String::new()),
+        ]))
+        .expect("the async verb answers a future before the proof finishes");
+        let (thread_name, worker) = entered
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("the OS proof starts");
+        assert_eq!(thread_name, "legacy-os-proof");
+        assert_ne!(worker, caller);
+        release_send.send(()).unwrap();
+        assert!(
+            futures::executor::block_on(future).is_err(),
+            "with no offered legacy claim the released proof reaches the ordinary refusal path"
+        );
+    }
 
     fn add_taxpayer(db: &Database, root: &str, name: &str) {
         db.create_taxpayer(NewTaxpayer {
@@ -309,7 +566,6 @@ mod tests {
         layout: Layout,
         room: Arc<Mutex<Database>>,
         room_id: bir_core::rooms::RoomId,
-        room_path: std::path::PathBuf,
         _folder: tempfile::TempDir,
     }
 
@@ -397,7 +653,6 @@ mod tests {
             layout,
             room,
             room_id,
-            room_path,
             _folder: folder,
         }
     }
@@ -469,18 +724,21 @@ mod tests {
         crate::session::join_claim_threads();
     }
 
-    /// Add is out of reach through the real migration verb. The file stays in place and nothing
-    /// enters the open room.
+    /// Add imports the offered file into the account's own room through the real migration verb,
+    /// then takes the legacy file out of its old place.
     #[test]
-    fn b2removal_add_is_refused_through_the_real_offer_verb() {
+    fn offer_add_imports_the_profile_and_sets_the_file_aside() {
         let scratch = offer_scratch();
-        let error = offer_answer("add").expect_err("Add must be refused");
-        assert_eq!(error.message(), "not available in this version");
-        assert!(scratch.layout.legacy_database().is_file());
+        offer_answer("add").expect("Add answers the offer");
+        assert!(
+            !scratch.layout.legacy_database().is_file(),
+            "the consumed legacy file stayed in place"
+        );
+        assert!(crate::session::migration_state().is_none());
         let room = scratch.room.lock().unwrap();
         assert!(
-            room.get_profile_by_tin("72345678800000").unwrap().is_none(),
-            "the refused Add imported the offered profile"
+            room.get_profile_by_tin("72345678800000").unwrap().is_some(),
+            "Add did not import the offered profile"
         );
     }
 

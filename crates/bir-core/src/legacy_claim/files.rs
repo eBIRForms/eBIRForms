@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};
 
-#[cfg(test)]
 use super::{
     Added, ClaimRoom, Failure, OfferConsumptionMatch, OfferConsumptionState, Step, UnlockedBy,
 };
@@ -14,7 +13,6 @@ use super::{
     Cut, Permanent, PermanentReason, SCRATCH_DIR, Transient, TransientCause, ZIP_PREFIX, cut,
 };
 use crate::rooms::{Layout, ROOM_DB_FILE, RoomId};
-#[cfg(test)]
 use crate::safe_fs::FileId;
 use crate::safe_fs::Placed;
 
@@ -637,9 +635,8 @@ pub fn cut_next_offer_after_importing_mark_for_test() {
     CUT_AFTER_IMPORTING_MARK.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Test-only remnant of the removed Add path (§A.3.6): the whole-profile export imported into `room`,
-/// then the legacy file renamed aside. Production callers never reach it.
-#[cfg(test)]
+/// §A.3.6 Add: the whole-profile export imported into `room`, then the legacy file renamed aside.
+/// The consumption record is content-keyed, so the same file is never imported twice.
 pub(super) fn add_offered(
     claim: &super::LegacyClaim,
     room: &crate::db::Database,

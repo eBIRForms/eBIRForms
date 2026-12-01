@@ -18,6 +18,7 @@ import { Application, isAvailable } from "nsh/desktop";
 import { Door } from "ebirforms/native";
 import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
+import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
@@ -29,6 +30,7 @@ import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
 import { lockPagesDebugCompiled } from "./lockDebug";
 import { isViewName, ROUTES, type Route, type ViewName, type ViewParams } from "./routes";
 import { allowedStart, parseStart, parseStartForm } from "./start";
@@ -143,6 +145,19 @@ const themePref = signal<ThemePreference>("system");
 const session = signal<Session>({ kind: "open" });
 const appLocked = signal(false);
 const cloudLocked = signal(false);
+/** The account room's own gate: checking (fail closed), open, the PIN lock, or the first PIN still to set. */
+type OwnerGate = "checking" | "open" | "locked" | "set";
+const ownerGate = signal<OwnerGate>("checking");
+/** The open database is an account room (never a legacy/test single-room database). */
+const ownerLockApplies = signal(false);
+/** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
+const ownerUnlockOffered = signal(0);
+const ownerUnlockSucceeded = signal(0);
+/** Whether the open room has an owner PIN, beside the two counted signals packages B/C subscribe to. */
+const pinIsSet = signal(0);
+const pinIsSetSeen = signal(false);
+/** The biometric unlock the OS currently offers. Package B replaces this one owner; the lock pages never hard-code it. */
+const biometricKind = signal<import("../screens/auth/lockInterface").BiometricKind>("none");
 const setup = signal<{ pending: string | null; step: string }>({ pending: null, step: "choose" });
 const updateStatus = signal<UpdateStatus | null>(null);
 /** Why the access state (does the admin have a PIN or an authenticator?) could not be read; set, the app stays locked and the lock screen shows it. */
@@ -221,23 +236,151 @@ const isAdmin = () => session().kind === "admin" || (session().kind === "open" &
 // Never while the app is locked, so no surface can leak it there.
 const canAddTaxpayer = () => !appLocked() && session().kind !== "taxpayer";
 
+/** The owner-lock host state, or null when even it cannot be read. Reading nothing is never "open". */
+function readOwnerLockState() {
+  try {
+    return bir.owner_lock_state();
+  } catch (error) {
+    accessError.set(errorText(error));
+    return null;
+  }
+}
+
+/** The room gate as the host answers it now. A legacy/test single-room database has no account-room PIN gate. */
+function readOwnerGate(): OwnerGate {
+  const state = readOwnerLockState();
+  if (!state) {
+    ownerLockApplies.set(true);
+    return "locked";
+  }
+  ownerLockApplies.set(state.room_open);
+  const decision = ownerGateForLockState(state);
+  if (decision.pinIsSet && !pinIsSetSeen()) pinIsSet.update((n) => n + 1);
+  pinIsSetSeen.set(decision.pinIsSet);
+  return decision.gate;
+}
+
+/** The signed-in account's address, only for the lock page's masked rendering. */
+function ownerAccountMasked(): string {
+  try {
+    return maskAccount(bir.cloud_account_gate().email ?? "");
+  } catch {
+    return "•••";
+  }
+}
+
+/** The page-facing lock state: host facts plus presentation facts the host does not know. */
+function ownerLockPageState() {
+  const state = readOwnerLockState() ?? {
+    room_open: true,
+    store_lost: true,
+    has_pin: true,
+    has_credential: true,
+    needs_totp: false,
+    totp_proven: false,
+    set_at: null,
+    unlocked: false,
+    failures: 0,
+    wait_secs: 0,
+  };
+  let waiting = 0;
+  try {
+    waiting = bir.returns_waiting_count();
+  } catch {
+    waiting = 0;
+  }
+  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting };
+}
+
+/** The account room is open now: reload/enter the app through the ordinary account-open path. */
+async function ownerPinAccepted(): Promise<void> {
+  ownerUnlockSucceeded.update((n) => n + 1);
+  await accountOpened(bootStart);
+}
+
+/** The real adapter behind the owner lock and Set PIN components. Packages B/C build on these host verbs and signals. */
+const ownerLockFace: LockInterface = {
+  lockState: ownerLockPageState,
+  verify: async (pin) => {
+    try {
+      const matched = await bir.verify_owner_pin(pin);
+      if (matched) await ownerPinAccepted();
+      return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
+    } catch (error) {
+      const state = readOwnerLockState();
+      if (!state || state.store_lost) return { kind: "lost" as const };
+      if (state.wait_secs > 0) return { kind: "wait" as const, secs: state.wait_secs };
+      throw error;
+    }
+  },
+  verifyTotp: async (token) => {
+    try {
+      const matched = bir.verify_owner_totp(token);
+      if (matched) ownerGate.set(readOwnerGate());
+      return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
+    } catch (error) {
+      const state = readOwnerLockState();
+      if (!state || state.store_lost) return { kind: "lost" as const };
+      if (state.wait_secs > 0) return { kind: "wait" as const, secs: state.wait_secs };
+      throw error;
+    }
+  },
+  set: async (pin) => {
+    await bir.set_owner_pin(pin);
+    await ownerPinAccepted();
+  },
+  biometric: () => {},
+  forgot: () => {},
+  signOut: async () => {
+    await flushLeaveHooks();
+    await bir.cloud_account_sign_out();
+    lockCloud();
+  },
+  clientSignIn: () => {},
+};
+
+/** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
+function lockOwnerNow(): boolean {
+  let locked = false;
+  try {
+    locked = bir.lock_now();
+  } catch {
+    locked = true;
+  }
+  if (!locked) return false;
+  return lockWithSessionReset(() => {
+    if (!locked) return false;
+    formUi.leaveFocused();
+    store.cancelRereads();
+    dismissToast();
+    batch(() => {
+      panel.set(null);
+      overlay.set(null);
+      ownerGate.set("locked");
+      ownerUnlockOffered.update((n) => n + 1);
+    });
+    return true;
+  }, sessionChanged);
+}
+
 /** Toolbar, sidebar, taxpayer picker and filing menus: false on the account gate, first launch and the sign-in screen. */
 const chromeVisible = computed(
   () =>
     booted() &&
     migrationPage() === null &&
+    (ownerGate() === "open" || !ownerLockApplies()) &&
     shellChromeVisible({
       booted: true,
       cloudLocked: cloudLocked(),
       appLocked: appLocked(),
-      mode: authState().mode ?? (FIRST_RUN_GATE() ? null : "solo"),
+      mode: authState().mode ?? (FIRST_RUN_GATE() && !ownerLockApplies() ? null : "solo"),
       setupPending: setup().pending,
       setupStep: setup().step,
     }),
 );
 
 /** First launch has not picked "Just me" or "I help other taxpayers" yet (only where first-run setup is on). */
-const needsSetup = () => FIRST_RUN_GATE() && !authState().mode;
+const needsSetup = () => FIRST_RUN_GATE() && !ownerLockApplies() && !authState().mode;
 
 function applyScope(): void {
   const s = session();
@@ -271,7 +414,7 @@ function retryAccess(): void {
 }
 
 /** The agent host must refuse while the app is locked: the Buwiz gate, the sign-in lock, or not booted yet (first-run setup is not a lock). */
-const agentLocked = () => !booted() || cloudLocked() || appLocked();
+const agentLocked = () => agentLockActive({ booted: booted(), cloudLocked: cloudLocked(), appLocked: appLocked(), ownerGate: ownerGate() });
 
 let agentAccessSent: string | null = null;
 
@@ -1307,9 +1450,15 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
-  // A sign-out ends the session: the bit clears. A lock does not: the same client is still signed in
-  // behind it, and the host keeps refusing the add-profile routes until a non-client session starts.
-  if (!keepClientBit) writeClientSession(false);
+  // Locking and signing out both end the host's credential scope. The next sign-in, even the same
+  // client's, proves its PIN or authenticator again and writes the scope afresh. A lock still keeps
+  // the client-session bit: the same client is behind the lock, so the add-profile routes stay closed.
+  if (keepClientBit && clientSessionWanted) {
+    writeClientSession(false);
+    writeClientSession(true);
+  } else {
+    writeClientSession(false);
+  }
   batch(() => {
     session.set({ kind: "open" });
     panel.set(null);
@@ -1366,6 +1515,10 @@ function startSession(next: Session): boolean {
 
 function lockApp(): void {
   if (!chromeVisible()) return;
+  if (ownerLockApplies()) {
+    lockOwnerNow();
+    return;
+  }
   endSession(undefined, true);
 }
 
@@ -1500,6 +1653,13 @@ async function accountOpened(start?: string): Promise<void> {
   stopAccountOpenPoll();
   gateError.set(null);
   const wasLocked = cloudLocked();
+  const owner = readOwnerGate();
+  ownerGate.set(owner);
+  if (owner !== "open") {
+    cloudLocked.set(false);
+    if (owner === "locked") ownerUnlockOffered.update((n) => n + 1);
+    return;
+  }
   try {
     if (!keptLoaded) {
       await loadKept(start);
@@ -1641,6 +1801,9 @@ function lockCloud(): void {
   // I4: the room is closed, so the kept values have no database path — storageKey answers null while
   // it is empty, and nothing is read or written between rooms.
   databasePath = "";
+  ownerLockApplies.set(false);
+  ownerGate.set("checking");
+  pinIsSetSeen.set(false);
   sessionChanged();
 }
 
@@ -1689,6 +1852,13 @@ export const app = {
   session: readOnly(session),
   appLocked: readOnly(appLocked),
   cloudLocked: readOnly(cloudLocked),
+  ownerGate: readOnly(ownerGate),
+  ownerLockApplies: readOnly(ownerLockApplies),
+  ownerUnlockOffered: readOnly(ownerUnlockOffered),
+  ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
+  pinIsSet: readOnly(pinIsSet),
+  ownerLockFace,
+  lockOwnerNow,
   /** Why the access state could not be read (the lock screen shows it with Retry), or null. */
   accessError: readOnly(accessError),
   clientSessionRefusal: readOnly(clientSessionRefusal),

@@ -212,3 +212,7 @@ forward), F11, Alt+F4, Ctrl+W.
 
 - Wayland behavior of the hotkey, window raise and window position memory.
 - The exact `instance.port` path.
+
+## Screen-lock locking
+
+The account room locks on close, hide, quit and wake on Linux. Linux has no one screen-lock signal across X11, Wayland compositors and desktop shells: where the platform reports the lock through the window lifecycle the lock follows it, and where it does not the screen lock itself is not a guaranteed lock event. Closing or hiding the app still locks it.

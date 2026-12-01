@@ -572,7 +572,7 @@ fn computer_login_is_accepted_once_per_claim() {
     };
     assert!(locked.offers_computer_login(&claim));
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     assert_eq!(ready.unlocked_by(), UnlockedBy::ComputerLogin);
     // Cut mid-move (after the copy's record): the resume needs a new unlock, and L1's ruling offers the button
@@ -590,10 +590,31 @@ fn computer_login_is_accepted_once_per_claim() {
     );
     assert!(
         locked
-            .unlock(&claim, LegacyCredential::ComputerLogin)
+            .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
             .is_ok(),
         "the computer login opens the resume"
     );
+}
+
+#[test]
+fn computer_login_without_os_proof_is_wrong_and_counted() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&account("a")) else {
+        panic!("not locked")
+    };
+    assert!(
+        locked
+            .unlock(&claim, LegacyCredential::ComputerLogin { proven: false })
+            .is_err(),
+        "no OS proof never opens the file"
+    );
+    let row = crate::rooms::DeviceStore::open(&install.layout)
+        .unwrap()
+        .attempts(&crate::owner_lock::AttemptKey::legacy())
+        .unwrap();
+    assert_eq!(row.failures, 1, "the unproven try was counted");
 }
 
 /// Ruling 1, the clearances: the computer login is spent once per claim, never once forever. Usable once, refused
@@ -611,7 +632,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
     };
     assert!(locked.offers_computer_login(&claim), "offered first");
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     // Cut mid-move (after the copy's record): the resume needs a new unlock, and L1's ruling offers the button
     // again — a kill before the move never strands the fallback. The refusal that remains is within one live
@@ -628,7 +649,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
         "offered again for the resume (L1)"
     );
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("the computer login opens the resume");
     done_room(&ready.claim(&claim));
     assert!(
@@ -643,7 +664,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
         panic!("not a locked offer for the new round")
     };
     locked_offer
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("usable again in a new round after Done");
 
     // A failure before the move ends the claim: the computer login is not left spent.
@@ -654,7 +675,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
         panic!("not locked")
     };
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     INJECT_AT.with(|at| at.set(Some(Inject::Zip)));
     match ready.claim(&claim) {
@@ -669,7 +690,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
         "offered again after a pre-move failure"
     );
     locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("usable again after a pre-move failure");
 }
 
@@ -1927,7 +1948,7 @@ fn computer_login_offered_again_when_the_unlock_died_before_the_record() {
     };
     assert!(locked.offers_computer_login(&claim), "offered first");
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     // The kill window: the mark is written, the Unlocked record never is.
     drop(ready);
@@ -2059,7 +2080,7 @@ fn a_cut_at_unlocked_offers_the_computer_login_again() {
         "the button stayed hidden after a kill during the copy"
     );
     locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("the computer login opens the resume");
 }
 
@@ -2082,7 +2103,7 @@ fn a_cut_at_copied_with_the_legacy_file_present_offers_the_computer_login_again(
         "the button stayed hidden after a kill before the move"
     );
     locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("the computer login opens the resume");
 }
 
@@ -2099,7 +2120,7 @@ fn a_second_use_within_one_live_claim_is_refused() {
     };
     assert!(locked.offers_computer_login(&claim), "offered first");
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     // The claim is live: no start() since the use. The mark stands, so the page does not offer the
     // button again and the credential is refused while this claim lives.

@@ -25,12 +25,16 @@ const state = signal<DebugLockState>({
   room_open: true,
   store_lost: false,
   has_pin: true,
+  has_credential: true,
+  needs_totp: false,
+  totp_proven: false,
   set_at: null,
   unlocked: false,
   failures: 0,
   wait_secs: 0,
   account_masked: maskAccount("an@example.com"),
   biometric: "face_id",
+  returns_waiting: 0,
 });
 
 export function resetDebugLock(params: DebugLockParams): void {
@@ -41,18 +45,23 @@ export function resetDebugLock(params: DebugLockParams): void {
     room_open: true,
     store_lost: params.lost === true,
     has_pin: true,
+    has_credential: true,
+    needs_totp: false,
+    totp_proven: false,
     set_at: null,
     unlocked: false,
     failures: 0,
     wait_secs: params.wait ?? 0,
     account_masked: maskAccount(params.account ?? "an@example.com"),
     biometric: params.biometric ?? "face_id",
+    returns_waiting: 0,
   });
   version.set(version() + 1);
 }
 
 const stub: LockInterface = {
   lockState: () => state(),
+  verifyTotp: async (_token) => ({ kind: "wrong" }),
   verify: async (_pin) => {
     calls.set([...calls(), "verify"]);
     const result: VerifyResult = current.wrong ? { kind: "wrong" } : { kind: "ok" };

@@ -17,6 +17,9 @@ cloud_account_email_start
 cloud_account_email_verify
 get_form_draft
 legacy_import
+legacy_unlock_not_mine
+legacy_unlock_try
+legacy_unlock_state
 legacy_scan_cancel
 legacy_scan_folder
 legacy_scan_standard
@@ -27,7 +30,12 @@ migration_state
 migration_try_again
 queue_form_draft
 resolve_unknown_send
+lock_now
+owner_lock_state
 returns_waiting_count
+set_owner_pin
+verify_owner_pin
+verify_owner_totp
 safety_copy_status
 save_form_draft
 screen_form_remove_row

@@ -4,6 +4,8 @@
 import { View } from "nsh";
 import { app } from "../../shell";
 import { AccessError } from "./AccessError";
+import { LockPage } from "./LockPage";
+import { SetPinPage } from "./SetPinPage";
 import { migrationPage, MigrationPages } from "./migration";
 import { AccountGate } from "./Gate";
 import { Setup, SoloTaxpayer } from "./Setup";
@@ -31,6 +33,12 @@ export function LockedScreen() {
       </If>
       <If when={migrationPage() === null && app.cloudLocked()}>
         <AccountGate />
+      </If>
+      <If when={migrationPage() === null && !app.cloudLocked() && app.ownerGate() === "set"}>
+        <SetPinPage face={app.ownerLockFace} />
+      </If>
+      <If when={migrationPage() === null && !app.cloudLocked() && app.ownerGate() === "locked"}>
+        <LockPage face={app.ownerLockFace} />
       </If>
       <If when={migrationPage() === null && !app.cloudLocked() && app.accessError() !== null}>
         <AccessError />

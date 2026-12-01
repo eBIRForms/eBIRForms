@@ -250,8 +250,9 @@ pub enum LegacyCredential<'a> {
     /// The OS confirmed the computer's owner (LocalAuthentication / Windows Hello, A3a-2). Accepted once per
     /// unlock offer: every use is a fresh OS check, and the used mark is cleared when the claim ends (at Done,
     /// at Closed, in `clear_permanent`, on any failure before the move) and whenever `start()` will offer an
-    /// unlock again, so the fallback is never spent forever.
-    ComputerLogin,
+    /// unlock again, so the fallback is never spent forever. `proven` is the host's fresh OS-owner answer; a false
+    /// try is counted like any other wrong credential.
+    ComputerLogin { proven: bool },
 }
 
 // ------------------------------------------------------------------------------------------------ the record
@@ -709,7 +710,6 @@ impl LegacyClaim {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn write_offer_consumption(
         &self,
         room_id: &RoomId,
@@ -1678,19 +1678,14 @@ impl Gate {
     /// recovery key each count in `pin_attempts('', 'legacy')`, in B1's order (refuse during a wait, check, commit,
     /// then answer), so no caller can try without limit. The check reads only the probe's values in memory; nothing
     /// inside it takes a store or another lock (B1's lock-order rule). "Use this computer's login" is the operating
-    /// system's own check, with its own limit, and once per unlock offer: every use is a fresh OS check, and it is
-    /// not counted here. The once is cleared when the claim ends (at Done, at Closed, in `clear_permanent`, on any
+    /// system's own check, with its own limit, and once per unlock offer: every use is a fresh OS check, and a
+    /// missing proof counts here too. The once is cleared when the claim ends (at Done, at Closed, in `clear_permanent`, on any
     /// failure before the move) and whenever `start()` will offer an unlock again, never spent forever.
     fn try_credential(
         &self,
         claim: &LegacyClaim,
         credential: &LegacyCredential<'_>,
     ) -> Result<UnlockedBy, RefusedReason> {
-        if matches!(credential, LegacyCredential::ComputerLogin) {
-            return self
-                .check(claim, credential)
-                .ok_or(RefusedReason::Wrong { wait_started: None });
-        }
         let store = crate::rooms::DeviceStoreRef::File(claim.layout.clone());
         let mut unlocked_by = None;
         let attempt = crate::owner_lock::guarded(
@@ -1728,9 +1723,10 @@ impl Gate {
                 .probe
                 .recovery_key_matches(key)
                 .then_some(UnlockedBy::RecoveryKey),
-            LegacyCredential::ComputerLogin => {
+            LegacyCredential::ComputerLogin { proven } => {
                 let unused = !claim.os_login_used().unwrap_or(true);
-                if unused
+                if *proven
+                    && unused
                     && claim
                         .set_migration_value(OS_LOGIN_USED_KEY, &now_text())
                         .is_ok()
@@ -2090,9 +2086,9 @@ impl Offer {
     pub const MESSAGE: &'static str =
         "Tax profiles from an older version of eBIRForms were found on this device.";
 
-    /// Test-only remnant of the removed Add path: the whole-profile export of the file imported into
-    /// `room`, then the file renamed aside. Production answers Add with refusal instead.
-    #[cfg(test)]
+    /// The whole-profile export of the file imported into `room`, then the file renamed aside.
+    /// The content-keyed consumption record makes a repeated add, a crash mid-add and another
+    /// account's claim explicit instead of duplicating profiles.
     pub fn add(self, claim: &LegacyClaim, room: &Database) -> Result<Added, Failure> {
         let added = files::add_offered(claim, room, &self.gate.room, self.gate.probe.identity());
         drop(self.gate.lock);

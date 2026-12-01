@@ -162,6 +162,60 @@ pub fn database_handle() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, H
     open_database_slot()
 }
 
+/// Whether a room — the machine's open room, or legacy mode's single-room slot — is open.
+pub(crate) fn room_is_open() -> bool {
+    crate::session::snapshot().room.is_some()
+        || bir_core::db::open_room_id().is_some()
+        || bir_core::db::single_room_database().is_some()
+        || DATABASE.with(|slot| slot.borrow().is_some())
+}
+
+/// Whether the filing file itself holds a credential a lock page can check: the admin's, or any client's.
+fn database_has_lock_configured(db: &Database, legacy: bool) -> Result<bool, HostError> {
+    let mode = access_mode(db)?;
+    if legacy && mode.is_none() {
+        return Ok(false);
+    }
+    if let Some(mode) = &mode {
+        let credentials = admin_credentials(db, mode)?;
+        if credentials.pin_hash.is_some() || credentials.totp_secret.is_some() {
+            return Ok(true);
+        }
+    }
+    for taxpayer in db.list_taxpayers().map_err(db_error)? {
+        let credentials = taxpayer_credentials(db, &taxpayer.taxpayer.tin_root)?;
+        if credentials.pin_hash.is_some() || credentials.totp_secret.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the open room has no lock the host could ever check. Rooms mode reads the room's owner lock in
+/// `device.db` and the client credentials in its filing file; legacy mode reads the filing file's access mode.
+/// A lost lock store is a lock, never "no lock".
+pub(crate) fn open_room_has_no_lock_configured() -> Result<bool, HostError> {
+    if let Some(room) = crate::session::snapshot()
+        .room
+        .and_then(|(_, _, room, _)| room)
+        .or_else(bir_core::db::open_room_id)
+    {
+        let store = bir_core::rooms::device_store_here();
+        let lost = bir_core::owner_lock::store_lost(&store, &room).unwrap_or(true);
+        if lost {
+            return Ok(false);
+        }
+        let owner_lock_configured = bir_core::owner_lock::owner_lock(&store, &room)
+            .map_err(|error| HostError::new(error.to_string()))?
+            .is_some_and(|lock| lock.pin_phc.is_some() || lock.biometrics_on);
+        if owner_lock_configured {
+            return Ok(false);
+        }
+        return with_account_database(|db| Ok(!database_has_lock_configured(db, false)?));
+    }
+    with_account_database(|db| Ok(!database_has_lock_configured(db, true)?))
+}
+
 /// The calling thread's own slot when one is filled — a test's ephemeral
 /// database, or single-room mode's handle — re-opened through
 /// [`open_database_slot`] when the worker's end released it. Rooms mode never
@@ -731,6 +785,7 @@ pub fn device_setting(key: &str) -> Option<String> {
 /// the open database, which every reader falls back to (O1).
 fn set_device_setting(key: &str, value: &str) -> Result<(), HostError> {
     crate::account_gate::ensure_unlocked()?;
+    ensure_not_client_scoped()?;
     match bir_core::rooms::set_device_setting(key, value) {
         Ok(()) => Ok(()),
         Err(error) if error.is_unusable() => with_database(|db| {
@@ -852,6 +907,89 @@ pub(crate) fn with_account_database<R>(
     f(&guard)
 }
 
+const CLIENT_SETTINGS_REFUSED: &str = "A taxpayer session cannot change this computer's settings.";
+
+pub(crate) fn database_scope_key() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, HostError>
+{
+    open_database_slot()
+}
+
+/// Refuse a computer-wide settings change while a taxpayer, not the owner or help desk, is signed in.
+fn ensure_not_client_scoped() -> Result<(), HostError> {
+    if crate::account_gate::client_scope()?.is_some() {
+        Err(HostError::new(CLIENT_SETTINGS_REFUSED))
+    } else {
+        Ok(())
+    }
+}
+
+/// An owner proof may be offered while the room is locked, even behind a client session. While that client
+/// session is unlocked the same verb would be a scope-clearing escalation and stays refused.
+fn ensure_owner_proof_allowed() -> Result<(), HostError> {
+    if crate::account_gate::client_scope()?.is_some() && crate::account_gate::room_unlocked() {
+        Err(HostError::new(CLIENT_SETTINGS_REFUSED))
+    } else {
+        Ok(())
+    }
+}
+
+/// The 9-digit taxpayer root of `tin`, by characters rather than bytes. Anything but ASCII digits is no root.
+fn tin_root_chars(tin: &str) -> Option<String> {
+    let root: String = tin.chars().filter(|ch| *ch != '-').take(9).collect();
+    (root.len() == 9 && root.bytes().all(|byte| byte.is_ascii_digit())).then_some(root)
+}
+
+/// Whether `tin` belongs to the signed-in taxpayer scope. No scope means the owner/help desk is in.
+fn client_scope_allows_tin(tin: &str) -> Result<bool, HostError> {
+    Ok(crate::account_gate::client_scope()?
+        .is_none_or(|scope| tin_root_chars(tin).as_deref() == Some(scope.as_str())))
+}
+
+/// Refuse a credential change outside the signed-in taxpayer scope.
+fn ensure_client_scope_allows_tin(tin: &str) -> Result<(), HostError> {
+    if client_scope_allows_tin(tin)? {
+        Ok(())
+    } else {
+        Err(HostError::new(
+            "A taxpayer session cannot change another taxpayer's sign-in.",
+        ))
+    }
+}
+
+/// The filing file's administrator PIN hash, readable by the lock page while the room is locked.
+pub(crate) fn filing_admin_pin_hash() -> Result<Option<String>, HostError> {
+    Ok(filing_admin_lock_kinds()?.0)
+}
+
+/// Whether the filing file's administrator has a PIN or an authenticator, without exposing either secret.
+pub(crate) fn filing_admin_lock_kinds() -> Result<(Option<String>, bool), HostError> {
+    with_lock_database(|db| match access_mode(db)? {
+        Some(mode) => {
+            let credentials = admin_credentials(db, &mode)?;
+            Ok((credentials.pin_hash, credentials.totp_secret.is_some()))
+        }
+        None => Ok((None, false)),
+    })
+}
+
+/// Whether the filing file administrator's authenticator accepts `token`, without exposing the secret.
+pub(crate) fn filing_admin_totp_matches(token: &str) -> Result<bool, HostError> {
+    with_lock_database(|db| {
+        Ok(match access_mode(db)? {
+            Some(mode) => totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token),
+            None => false,
+        })
+    })
+}
+
+/// The lock page's database access: signed in, but deliberately not the room unlock it is itself opening.
+fn with_lock_database<R>(
+    f: impl FnOnce(&Database) -> Result<R, HostError>,
+) -> Result<R, HostError> {
+    crate::account_gate::ensure_signed_in()?;
+    with_account_database(f)
+}
+
 /// A read on the read-only connection, so it does not wait for the
 /// submission worker: WAL lets it read the last committed state while the
 /// worker holds the writer. `f` runs in one read transaction, so it sees
@@ -893,8 +1031,10 @@ pub(crate) fn thread_database_slot_for_tests() -> Option<std::sync::Arc<std::syn
 /// the live database through `BIR_DATABASE_PATH`.
 #[cfg(test)]
 pub(crate) fn use_ephemeral_database() {
-    // Its device settings in memory too: never a device.db in a real folder.
+    // Its device settings in memory too: never a device.db in a real folder. A scratch
+    // database is a new room, never a continuation of a taxpayer session of the last one.
     bir_core::rooms::use_ephemeral_device_store();
+    crate::account_gate::clear_client_scope();
     drop_reader();
     DATABASE.with(|slot| {
         *slot.borrow_mut() = Some(std::sync::Arc::new(std::sync::Mutex::new(
@@ -1102,6 +1242,9 @@ fn list_profiles() -> HostResult {
         let mut rows = Vec::with_capacity(profiles.len());
         for profile in &profiles {
             let tin = profile.tin.full();
+            if !client_scope_allows_tin(&tin)? {
+                continue;
+            }
             rows.push(
                 HostObject::new()
                     .field("id", profile.id.unwrap_or_default())
@@ -1187,6 +1330,7 @@ fn get_setting(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// Written to `device_settings` (accounts-and-lock A1).
 fn set_setting(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let key = page_setting_key(arguments)?;
     let value = arguments.string(1)?.to_owned();
     set_device_setting(&key, &value)?;
@@ -1493,15 +1637,6 @@ fn join_last_rehash() {
 }
 
 impl Rehash {
-    /// A PIN just written in the old form by one of the page's synchronous verbs (N3): rehashed to Argon2id at once.
-    fn written(store: PinStore, old_form: &str, pin: &str) -> Self {
-        Self {
-            store,
-            matched: old_form.to_owned(),
-            pin: bir_core::pin::Zeroizing::new(pin.to_owned()),
-        }
-    }
-
     /// The rehash (PLAN §B.1), on a thread of its own: hash the PIN with Argon2id, then store it in place of
     /// `matched` (for a client, clearing the branch copies), unless the PIN changed meanwhile. A failure is logged;
     /// the old value keeps working and its next match tries again.
@@ -1581,6 +1716,7 @@ fn generate_totp_secret(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// fallback cannot bring an old value back.
 fn delete_setting(arguments: &gpui_shell::HostArguments) -> HostResult {
     let key = page_setting_key(arguments)?;
+    ensure_not_client_scoped()?;
     with_database(|db| {
         bir_core::rooms::delete_device_setting(&key)
             .map_err(|error| HostError::new(error.to_string()))?;
@@ -1592,7 +1728,7 @@ fn delete_setting(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// What the lock screen and first-launch setup read once per render.
 fn auth_state() -> HostResult {
-    with_database(|db| {
+    with_lock_database(|db| {
         let mode = access_mode(db)?;
         let credentials = match &mode {
             Some(mode) => admin_credentials(db, mode)?,
@@ -1624,7 +1760,7 @@ fn auth_state() -> HostResult {
 
 fn taxpayer_auth(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
-    with_database(|db| {
+    with_lock_database(|db| {
         let credentials = taxpayer_credentials(db, &tin_root)?;
         Ok(HostObject::new()
             .field("has_pin", credentials.pin_hash.is_some())
@@ -1636,34 +1772,33 @@ fn taxpayer_auth(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// Set (`pin`) or clear (`null`) a taxpayer's PIN.
 fn set_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    ensure_client_scope_allows_tin(&tin_root)?;
     let pin = pin_argument(arguments.value(1)?)?;
     with_database(|db| write_taxpayer_pin(db, &tin_root, pin.as_deref()))
 }
 
-/// The PIN is stored in the old form so the verb answers at once, then rehashed to Argon2id on its own thread
-/// straight after (N3): the page calls this synchronously, and the engine never waits on the slow hash.
+/// A PIN written from B1 on is Argon2id before it is stored: the old fixed-salt form is only ever read.
 fn write_taxpayer_pin(db: &Database, tin_root: &str, pin: Option<&str>) -> HostResult {
-    let hash = pin.map(bir_core::crypto::hash_pin);
+    let hash = pin
+        .map(bir_core::pin::hash)
+        .transpose()
+        .map_err(|error| HostError::new(error.to_string()))?;
     db.set_taxpayer_pin_hash(tin_root, hash.as_deref())
         .map_err(db_error)?;
-    if let (Some(pin), Some(hash)) = (pin, &hash) {
-        Rehash::written(PinStore::Taxpayer(tin_root.to_owned()), hash, pin).start();
-    }
     Ok(HostValue::Null)
 }
 
-/// The help-desk admin PIN in its setting: the old form at once, then Argon2id on its own thread (N3), as
-/// [`write_taxpayer_pin`].
+/// The help-desk admin PIN in its setting, Argon2id before it is stored like [`write_taxpayer_pin`].
 fn write_admin_setting_pin(db: &Database, pin: &str) -> Result<(), HostError> {
-    let hash = bir_core::crypto::hash_pin(pin);
+    let hash = bir_core::pin::hash(pin).map_err(|error| HostError::new(error.to_string()))?;
     db.set_setting(ADMIN_PIN_HASH, &hash).map_err(db_error)?;
-    Rehash::written(PinStore::Setting(ADMIN_PIN_HASH), &hash, pin).start();
     Ok(())
 }
 
 /// Set (with a current code) or clear (`null`) a taxpayer's authenticator.
 fn set_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    ensure_client_scope_allows_tin(&tin_root)?;
     let secret = totp_argument(arguments, 1)?;
     with_database(|db| {
         db.set_taxpayer_totp_secret(&tin_root, secret.as_deref())
@@ -1674,10 +1809,13 @@ fn set_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    ensure_client_scope_allows_tin(&tin_root)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
     let pin = arguments.string(1)?;
     let mut rehash = None;
     let ok = auth_limiter::guarded_client(&tin_root, || {
-        with_database(|db| {
+        with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
             let (matched, upgrade) =
                 client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
@@ -1686,27 +1824,44 @@ fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
         })
     })?;
     start_rehash_after(ok, rehash);
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
+    }
     Ok(HostValue::Bool(ok))
 }
 
 fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    ensure_client_scope_allows_tin(&tin_root)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
     let token = arguments.string(1)?;
     let ok = auth_limiter::guarded_client(&tin_root, || {
-        with_database(|db| {
+        with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
             Ok(totp_matches(credentials.totp_secret.as_deref(), token))
         })
     })?;
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
+    }
     Ok(HostValue::Bool(ok))
 }
 
 /// Legacy per-branch entry point: a branch TIN's PIN is its taxpayer's.
 fn set_profile_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
+    ensure_client_scope_allows_tin(&tin)?;
     let pin = pin_argument(arguments.value(1)?)?;
     with_database(|db| {
-        let root = get_profile_by_tin(db, &tin)?.tin.full()[..9].to_string();
+        let root = tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
+            .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
         write_taxpayer_pin(db, &root, pin.as_deref())
     })
 }
@@ -1715,9 +1870,11 @@ fn set_profile_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// taxpayer's. Setting needs a current code; `null` clears.
 fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
+    ensure_client_scope_allows_tin(&tin)?;
     let secret = totp_argument(arguments, 1)?;
     with_database(|db| {
-        let root = get_profile_by_tin(db, &tin)?.tin.full()[..9].to_string();
+        let root = tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
+            .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
         db.set_taxpayer_totp_secret(&root, secret.as_deref())
             .map(|_| HostValue::Null)
             .map_err(db_error)
@@ -1725,10 +1882,12 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 }
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let pin = arguments.string(0)?;
     let mut rehash = None;
-    let ok = auth_limiter::guarded(auth_limiter::ADMIN, || {
-        with_database(|db| {
+    let ok = auth_limiter::guarded_admin(|| {
+        with_lock_database(|db| {
             Ok(match access_mode(db)? {
                 Some(mode) => {
                     let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
@@ -1740,21 +1899,26 @@ fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
         })
     })?;
     start_rehash_after(ok, rehash);
+    if ok {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Owner,
+        )?;
+    }
     Ok(HostValue::Bool(ok))
 }
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let token = arguments.string(0)?;
-    let ok = auth_limiter::guarded(auth_limiter::ADMIN, || {
-        with_database(|db| {
-            Ok(match access_mode(db)? {
-                Some(mode) => {
-                    totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token)
-                }
-                None => false,
-            })
-        })
-    })?;
+    let ok = auth_limiter::guarded_admin(|| filing_admin_totp_matches(token))?;
+    if ok {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Owner,
+        )?;
+    }
     Ok(HostValue::Bool(ok))
 }
 
@@ -1764,6 +1928,7 @@ const KEEP_ONE_WAY_IN: &str = "The admin must keep at least one way to sign in. 
 /// allowed). Help desk: the settings PIN, refused to clear without an
 /// authenticator. Only the hash is stored; the script never sees it.
 fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let pin = pin_argument(arguments.value(0)?)?;
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => write_taxpayer_pin(db, &root, pin.as_deref()),
@@ -1784,6 +1949,7 @@ fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// Set (with a current code) or clear the admin authenticator, mode-aware
 /// like [`set_admin_pin`].
 fn set_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let secret = totp_argument(arguments, 0)?;
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => db
@@ -1809,6 +1975,7 @@ const ALREADY_SET_UP: &str = "This app is already set up.";
 /// First launch, "Just me or my business": the taxpayer the script just
 /// created is the owner and the admin.
 fn setup_solo(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let root = tin_root_argument(arguments.string(0)?)?;
     with_database(|db| {
         if setting(db, ACCESS_MODE)?.is_some() {
@@ -1826,6 +1993,7 @@ fn setup_solo(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// First launch, "I help other taxpayers": admin PIN plus a recovery key.
 fn setup_helpdesk(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let pin =
         pin_argument(arguments.value(0)?)?.ok_or_else(|| HostError::new("A PIN is 4 digits."))?;
     with_database(|db| {
@@ -1859,7 +2027,7 @@ fn confirm_admin(
     code: Option<&str>,
 ) -> Result<(), HostError> {
     let mut rehash = None;
-    let matched = auth_limiter::guarded(auth_limiter::ADMIN, || {
+    let matched = auth_limiter::guarded_admin(|| {
         let credentials = admin_credentials(db, mode)?;
         let by_pin = match pin {
             Some(pin) => {
@@ -1927,6 +2095,7 @@ fn check_new_owner(db: &Database, root: &str) -> Result<(), HostError> {
 /// may be `null`). Help desk's admin PIN and authenticator are removed.
 /// Answers a new recovery key.
 fn change_owner(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let root = tin_root_argument(arguments.string(0)?)?;
     let pin = optional_text(arguments, 1);
     let code = optional_text(arguments, 2);
@@ -1952,6 +2121,7 @@ fn change_owner(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// stays an ordinary taxpayer with their own PIN. Answers a new recovery
 /// key.
 fn change_to_helpdesk(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let pin = optional_text(arguments, 0);
     let code = optional_text(arguments, 1);
     let new_pin =
@@ -1986,6 +2156,7 @@ fn store_new_recovery_key(db: &Database) -> HostResult {
 }
 
 fn create_recovery_key() -> HostResult {
+    ensure_not_client_scoped()?;
     with_database(|db| {
         require_access_mode(db)?;
         store_new_recovery_key(db)
@@ -1995,9 +2166,11 @@ fn create_recovery_key() -> HostResult {
 /// Single use: a match answers true and forgets the key. Case, dashes and
 /// spaces do not matter.
 fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let typed = bir_core::crypto::hash_recovery_key(arguments.string(0)?);
     let matches = auth_limiter::guarded(auth_limiter::RECOVERY_KEY, || {
-        with_database(|db| {
+        with_lock_database(|db| {
             let matches = setting(db, RECOVERY_KEY_HASH)?.is_some_and(|stored| stored == typed);
             if matches {
                 db.delete_setting(RECOVERY_KEY_HASH).map_err(db_error)?;
@@ -2005,6 +2178,12 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
             Ok(matches)
         })
     })?;
+    if matches {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Owner,
+        )?;
+    }
     Ok(HostValue::Bool(matches))
 }
 
@@ -2019,6 +2198,9 @@ fn mac_login_available() -> bool {
 fn mac_login(
     arguments: &gpui_shell::HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    ensure_owner_proof_allowed()?;
+    crate::account_gate::ensure_signed_in()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let reason = arguments
         .get(0)
         .and_then(HostValue::as_str)
@@ -2038,7 +2220,16 @@ fn mac_login(
         let _ = reason;
         let _ = sender.send(false);
     }
-    Ok(async move { Ok(HostValue::Bool(receiver.await.unwrap_or(false))) })
+    Ok(async move {
+        let matched = receiver.await.unwrap_or(false);
+        if matched {
+            crate::account_gate::unlock_room(
+                locks_then,
+                crate::account_gate::UnlockSubject::Owner,
+            )?;
+        }
+        Ok(HostValue::Bool(matched))
+    })
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -2072,7 +2263,7 @@ fn guard_last_admin_branch(
     let Some(root) = solo_admin_root(db)? else {
         return Ok(());
     };
-    if tin.len() < 9 || tin[..9] != root {
+    if tin_root_chars(tin).as_deref() != Some(root.as_str()) {
         return Ok(());
     }
     let Some(taxpayer) = db.get_taxpayer(&root).map_err(db_error)? else {
@@ -2787,6 +2978,7 @@ fn record_screen_log(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// Today's rotated log (`ebirforms.YYYY-MM-DD.log`), tailed like the painted
 /// Logs tab — it keeps at most the newest 5,000 lines.
 pub(crate) fn job_log_tail() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let logs_path = bir_core::log_files::today_log_path(&bir_core::log_files::log_dir());
     let file_name = logs_path
         .file_name()
@@ -4234,6 +4426,11 @@ fn export_profile(
         ));
     }
     let tin = arguments.string(0)?.to_string();
+    if !client_scope_allows_tin(&tin)? {
+        return Err(HostError::new(
+            "A taxpayer session cannot export another taxpayer.",
+        ));
+    }
     let pin = match arguments.get(1) {
         None | Some(HostValue::Null) => None,
         Some(HostValue::Str(pin)) => Some(pin.clone()),
@@ -4245,8 +4442,10 @@ fn export_profile(
     };
     // The profile names its taxpayer's root, the way `set_profile_pin`
     // resolves a branch TIN; an unknown TIN is refused before the dialog.
-    let tin_root =
-        with_database(|db| Ok(get_profile_by_tin(db, &tin)?.tin.full()[..9].to_string()))?;
+    let tin_root = with_database(|db| {
+        tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
+            .ok_or_else(|| HostError::new("The profile's TIN is not valid."))
+    })?;
     let mut rehash = None;
     let authorized = auth_limiter::guarded_client(&tin_root, || {
         with_database(|db| {
@@ -4327,6 +4526,7 @@ fn list_deadlines() -> HostResult {
 /// which runs the page's Validate before queueing. The server never contacts BIR.
 #[cfg(not(feature = "agent"))]
 fn pull_device_filings() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     Ok(HostValue::Null)
 }
 
@@ -4337,6 +4537,7 @@ fn pull_device_filings() -> HostResult {
 
 #[cfg(feature = "agent")]
 fn pull_device_filings_agent() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let Some((origin, token)) = crate::cloud_account::device_poll_auth() else {
         return Ok(HostValue::Null);
     };
@@ -5733,7 +5934,9 @@ mod tests {
     }
 
     fn truthy(result: HostResult) -> bool {
-        result.unwrap() == HostValue::Bool(true)
+        let answer = result.unwrap() == HostValue::Bool(true);
+        crate::account_gate::clear_client_scope();
+        answer
     }
 
     fn state() -> serde_json::Value {
@@ -5897,6 +6100,7 @@ mod tests {
         assert!(!truthy(verify_admin_pin(&args(vec![s("0817")]))));
         // The old owner keeps their own PIN and is now an ordinary taxpayer.
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
+        crate::account_gate::clear_client_scope();
         set_taxpayer_archived(&args(vec![s(ROOT), HostValue::Bool(true)])).unwrap();
         assert!(set_taxpayer_archived(&args(vec![s(OTHER_ROOT), HostValue::Bool(true)])).is_err());
         // The previous admin's recovery key is dead; the new one works once.
@@ -5961,6 +6165,11 @@ mod tests {
         assert!(truthy(verify_admin_pin(&args(vec![s("4321")]))));
         assert!(!truthy(verify_admin_pin(&args(vec![s("0817")]))));
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
+        crate::account_gate::clear_client_scope();
+        assert!(
+            truthy(verify_admin_pin(&args(vec![s("4321")]))),
+            "back in as admin"
+        );
         // The former owner is no longer protected from archiving.
         set_taxpayer_archived(&args(vec![s(ROOT), HostValue::Bool(true)])).unwrap();
         set_taxpayer_archived(&args(vec![s(ROOT), HostValue::Bool(false)])).unwrap();
@@ -6007,6 +6216,11 @@ mod tests {
         assert!(truthy(verify_admin_pin(&args(vec![s("0817")]))));
         set_admin_pin(&args(vec![s("4321")])).unwrap();
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("4321")]))));
+        crate::account_gate::clear_client_scope();
+        assert!(
+            truthy(verify_admin_pin(&args(vec![s("4321")]))),
+            "back in as admin"
+        );
         set_admin_totp(&args(vec![s(SECRET), s(&current_code(SECRET))])).unwrap();
         assert!(has_totp());
         assert!(truthy(verify_admin_totp(&args(vec![s(&current_code(
@@ -6488,7 +6702,11 @@ mod tests {
                 save_profile(&args(vec![page])).unwrap();
             }
         };
-        let taxpayer_pin = |pin: &str| truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s(pin)])));
+        let taxpayer_pin = |pin: &str| {
+            let matched = truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s(pin)])));
+            crate::account_gate::clear_client_scope();
+            matched
+        };
         let admin_pin = |pin: &str| truthy(verify_admin_pin(&args(vec![s(pin)])));
 
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
@@ -6501,11 +6719,13 @@ mod tests {
         assert!(!taxpayer_pin("0817"), "the PIN set_profile_pin replaced");
 
         setup_solo(&args(vec![s(ROOT)])).unwrap();
+        assert!(admin_pin("2468"), "back in as the solo admin");
         set_admin_pin(&args(vec![s("4321")])).unwrap();
         round_trip("4321");
         assert!(admin_pin("4321"), "set_admin_pin's solo PIN");
         assert!(taxpayer_pin("4321"), "the solo admin PIN is the owner's");
         assert!(!taxpayer_pin("2468"), "the PIN set_admin_pin replaced");
+        assert!(admin_pin("4321"), "back in as admin");
 
         change_to_helpdesk(&args(vec![s("4321"), null(), s("5555")])).unwrap();
         round_trip("5555");
@@ -6515,6 +6735,7 @@ mod tests {
             "the admin PIN change_to_helpdesk replaced"
         );
         assert!(taxpayer_pin("4321"), "the former owner keeps their PIN");
+        assert!(admin_pin("5555"), "back in as admin");
 
         set_admin_pin(&args(vec![s("6666")])).unwrap();
         round_trip("6666");
@@ -6619,18 +6840,19 @@ mod tests {
                 .unwrap_or_default()
         };
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
-        join_last_rehash();
-        assert!(stored_pin().starts_with("$argon2id$"));
+        assert!(
+            stored_pin().starts_with("$argon2id$"),
+            "a new PIN is never written in the old unsalted form, even before the old rehash pass"
+        );
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
+        crate::account_gate::clear_client_scope();
 
         setup_helpdesk(&args(vec![s("2468")])).unwrap();
-        join_last_rehash();
         let admin = stored_setting(ADMIN_PIN_HASH).unwrap_or_default();
         assert!(admin.starts_with("$argon2id$"), "setup_helpdesk");
         assert!(truthy(verify_admin_pin(&args(vec![s("2468")]))));
 
         set_admin_pin(&args(vec![s("1357")])).unwrap();
-        join_last_rehash();
         assert!(
             stored_setting(ADMIN_PIN_HASH)
                 .unwrap_or_default()
@@ -11390,7 +11612,17 @@ mod tests {
             "a strictly newer file no longer imports: {rows:?}"
         );
     }
+    #[test]
+    fn client_scope_tin_roots_are_read_by_characters_and_digits() {
+        assert_eq!(tin_root_chars("123456788").as_deref(), Some("123456788"));
+        assert_eq!(tin_root_chars("123-456-788").as_deref(), Some("123456788"));
+        assert_eq!(tin_root_chars("12345678é"), None);
+        assert_eq!(tin_root_chars("12345678a"), None);
+    }
 }
+
+#[cfg(test)]
+mod lock_tests;
 
 #[cfg(test)]
 mod reader_tests;

@@ -8,9 +8,8 @@
 //!
 //! Which PINs are Argon2id from B1 on:
 //! - the owner PIN: hashed before it is stored, and only a PHC string is ever accepted for it ([`check_phc`]);
-//! - a client or help-desk admin PIN set through the page's old synchronous verbs: stored in the old form for a
-//!   moment (the verb answers at once and the engine never waits on the hash), then rehashed to Argon2id on its
-//!   own thread straight after; if that is cut short, on its first match.
+//! - a client or help-desk admin PIN set through the page's verbs: Argon2id before it is stored. A PIN stored
+//!   in the old form by an earlier version is rehashed on its first match.
 //!
 //! The old form is SHA-256 of the PIN plus one fixed salt for everyone ([`crate::crypto::hash_pin`], 64 hex
 //! characters). It is still read, so a client PIN set by an earlier version opens; a match against it says
