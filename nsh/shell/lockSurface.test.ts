@@ -50,6 +50,112 @@ const DATALESS = new Set([
   "verify_taxpayer_totp",
 ]);
 
+const ROOM = new Set([
+  "account_tins",
+  "activate_tin",
+  "add_tax_year",
+  "annual_return_conflicts",
+  "apply_setup",
+  "archive_background_job",
+  "as_needed_forms",
+  "cancel_queued",
+  "change_owner",
+  "change_to_helpdesk",
+  "check_inbox_now",
+  "connect_inbox_oauth",
+  "copy_setup_from",
+  "create_branch",
+  "create_recovery_key",
+  "create_taxpayer",
+  "create_template_from_latest",
+  "create_template_from_return",
+  "deadlines_between",
+  "delete_background_job",
+  "delete_form_template",
+  "delete_setup",
+  "delete_taxpayer",
+  "disconnect_inbox_oauth",
+  "export_profile",
+  "generate_totp_secret",
+  "get_form_draft",
+  "get_setting",
+  "grant_send",
+  "import_archive",
+  "inbox_state",
+  "income_tax_election_readiness",
+  "job_log_tail",
+  "legacy_import",
+  "legacy_scan_cancel",
+  "legacy_scan_folder",
+  "legacy_scan_standard",
+  "legacy_standard_folders",
+  "list_background_jobs",
+  "list_form_templates",
+  "list_legacy_filed_returns",
+  "list_returns",
+  "list_send_grants",
+  "list_setups",
+  "list_tax_years",
+  "list_taxpayers",
+  "move_branch_code",
+  "move_taxpayer_tin",
+  "pull_device_filings",
+  "purge_archived_jobs",
+  "queue_form_draft",
+  "record_income_tax_election",
+  "record_screen_log",
+  "resolve_unknown_send",
+  "revoke_send",
+  "save_form_draft",
+  "save_setup",
+  "screen_form_amend",
+  "screen_form_cancel_queue",
+  "screen_form_check_notice",
+  "screen_form_filed_original",
+  "screen_form_fill",
+  "screen_form_forget_inline_clearances",
+  "screen_form_notes_seen",
+  "screen_form_open",
+  "screen_form_preview_sync",
+  "screen_form_print",
+  "screen_form_print_sample",
+  "screen_form_profile_asked",
+  "screen_form_queue",
+  "screen_form_queue_check",
+  "screen_form_remove_row",
+  "screen_form_sample",
+  "screen_form_sample_period",
+  "screen_form_save",
+  "screen_form_save_to_profile",
+  "screen_form_schema",
+  "screen_form_use_profile",
+  "screen_form_validate",
+  "set_admin_pin",
+  "set_admin_totp",
+  "set_auto_update_download",
+  "set_global_hotkey",
+  "set_inbox_app_password",
+  "set_inbox_tracking",
+  "set_log_retention",
+  "set_setting",
+  "set_taxpayer_archived",
+  "set_taxpayer_pin",
+  "set_taxpayer_totp",
+  "set_template_stop",
+  "set_year_facts",
+  "set_yearly_forms",
+  "setup_helpdesk",
+  "setup_solo",
+  "suggest_next_branch_code",
+  "tax_types_for_year",
+  "test_inbox_connection",
+  "update_branch",
+  "update_taxpayer",
+  "welcome_first_time",
+  "year_facts",
+  "yearly_forms",
+]);
+
 async function answered(name: string): Promise<boolean> {
   try {
     const value = (bir as unknown as Record<string, (...args: unknown[]) => unknown>)[name]();
@@ -80,9 +186,13 @@ test("every exported room verb refuses while the room is locked", async () => {
   bir.set_taxpayer_pin(DEMO.tinRoot.replaceAll("-", ""), "1234");
   expect(bir.lock_now()).toBe(true);
 
+  const names = WRAPPED.map(({ name }) => name);
+  const unclassified = names.filter((name) => !DATALESS.has(name) && !ROOM.has(name));
+  expect(unclassified).toEqual([]);
+
   const opened: string[] = [];
-  for (const { name } of WRAPPED) {
-    if (!DATALESS.has(name) && (await answered(name))) opened.push(name);
+  for (const name of names) {
+    if (ROOM.has(name) && (await answered(name))) opened.push(name);
   }
   expect(opened).toEqual([]);
 }, 60_000);
