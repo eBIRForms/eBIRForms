@@ -1716,7 +1716,7 @@ impl Form2551QDraft {
             let code =
                 crate::validation::official_tax_relief_code(&self.tax_relief_specification, false);
             match code.as_deref() {
-                Some(c) => super::print_map::tax_relief_label(c).to_string(),
+                Some(c) => super::print_map::tax_relief_print_label(c).to_string(),
                 None => self.tax_relief_specification.trim().to_string(),
             }
         } else {

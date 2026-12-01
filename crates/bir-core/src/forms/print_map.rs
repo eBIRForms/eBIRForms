@@ -200,6 +200,17 @@ pub fn place_names(region: &str, province: &str, city: &str) -> [String; 3] {
 /// position (`1` special rate, `2` treaty, `3` both); blank otherwise.
 pub fn tax_relief_label(code: &str) -> &'static str {
     match code.trim() {
+        "1" => "SPECIAL RATE",
+        "2" => "INTERNATIONAL TAX TREATY",
+        "3" => "SPECIAL RATE AND TAX TREATY",
+        _ => "",
+    }
+}
+
+/// The same relief as the print line's mixed-case source text. The frozen
+/// sheet uppercases it when it joins a writer cell.
+pub fn tax_relief_print_label(code: &str) -> &'static str {
+    match code.trim() {
         "1" => "Special Rate",
         "2" => "International Tax Treaty",
         "3" => "Special Rate and Tax Treaty",
