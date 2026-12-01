@@ -56,10 +56,13 @@ function Demo() {
   const p = host.params as Params;
   seed(p.pin === true);
   testing.savePath = p.savePath;
-  const key = "2551Q";
+  const current = () => {
+    const key = previews.keys()[0];
+    return key ? previews.get(key) : undefined;
+  };
   const line = () => {
-    const now = previews.get(key);
-    return now ? `preview ${key}: revision ${now.revision}` : `no preview of ${key}`;
+    const now = current();
+    return now ? `preview 2551Q: revision ${now.revision}` : "no preview of 2551Q";
   };
   return (
     <View class="flex-1">
@@ -67,8 +70,9 @@ function Demo() {
       <View class="absolute bottom-0 left-0 gap-1 bg-card p-1">
         <Text testID="px-line">{line()}</Text>
         <Text testID="px-size">{`window ${Math.round(windowSize().width)}x${Math.round(windowSize().height)}`}</Text>
-        <Text testID="px-title">{`title: ${previews.get(key)?.title ?? "none"}`}</Text>
-        <Text testID="px-loads">{`page loads: ${previews.get(key)?.loads ?? 0}`}</Text>
+        <Text testID="px-title">{`title: ${current()?.title ?? "none"}`}</Text>
+        <Text testID="px-loads">{`page loads: ${current()?.loads ?? 0}`}</Text>
+        <Text testID="px-key">{`key: ${current()?.key ?? "none"}`}</Text>
         <Text testID="px-saved">{saved()}</Text>
         <Text testID="px-read">{read()}</Text>
         <View class="flex-row gap-2">
@@ -95,7 +99,7 @@ function Demo() {
           <Button
             testID="px-save"
             onPress={() => {
-              REAL_ACTIONS.savePdf(key).then(
+              REAL_ACTIONS.savePdf(current()?.key ?? "2551Q").then(
                 (path) => saved.set(`pdf saved: ${path}`),
                 (error) => saved.set(`pdf failed: ${String((error as Error).message ?? error)}`),
               );

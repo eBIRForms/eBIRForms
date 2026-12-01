@@ -22,7 +22,7 @@ export function LogsSection() {
         <AppButton testID="logs-refresh" label="Refresh" size="sm" onPress={refreshLog} />
       </View>
       <Text testID="logs-privacy-note" variant="meta" tone="fg2">
-        {"A whole number of exactly 9, 12 or 14 digits is masked in logs even when it's a reference number."}
+        {"Logs mask TINs as ***-***-789 plus any branch, including dashed, dotted, slashed, underscored or spaced groups and a compact 13-digit TIN beside the word TIN; email local parts as pa•••@example.com; bearer tokens, passwords, keys and recovery codes as [redacted]. Whole numbers of exactly 9, 12 or 14 digits are masked even when they are reference numbers."}
       </Text>
       <If when={log().error}>
         <Text testID="logs-error" variant="meta" tone="danger">{log().error ?? ""}</Text>
