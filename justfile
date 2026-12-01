@@ -1443,8 +1443,8 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         [ "${E2E_MOCK_ACCOUNT_URL:-}" = "http://127.0.0.1:3008" ] || { echo "nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock" >&2; exit 1; }
         export BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL" BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"
     elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
-        [ "${E2E_ACCOUNTS_TEST_RUNNER:-}" = 1 ] || { echo "nsh-run-agent: --accounts test must be launched by the e2e runner" >&2; exit 1; }
-        unset E2E_ACCOUNTS_TEST_RUNNER VERIFICATION_CODE
+        bash scripts/e2e-test-account-marker.sh
+        unset E2E_ACCOUNTS_TEST_RUN_DIR E2E_ACCOUNTS_TEST_RUNNER_FILE E2E_ACCOUNTS_TEST_RUNNER_TOKEN VERIFICATION_CODE
         export BIR_AUTH_BYPASS=0
         : "${BIR_DEVICE_DIR:?nsh-run-agent: test mode needs BIR_DEVICE_DIR}" "${BIR_DATABASE_PATH:?nsh-run-agent: test mode needs BIR_DATABASE_PATH}"
         export BUWIZ_SERVER_URL=https://api.buwiz.com BUWIZ_ACCOUNT_URL=https://account.buwiz.com
@@ -1619,9 +1619,21 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
         if ($env:E2E_MOCK_ACCOUNT_URL -ne 'http://127.0.0.1:3008') { [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_ACCOUNT_URL must be http://127.0.0.1:3008 for --accounts mock'); exit 1 }
         $env:BUWIZ_SERVER_URL = $env:E2E_MOCK_ACCOUNT_URL; $env:BUWIZ_ACCOUNT_URL = $env:E2E_MOCK_ACCOUNT_URL
     } elseif ($env:E2E_ACCOUNTS -eq 'test') {
-        if ($env:E2E_ACCOUNTS_TEST_RUNNER -ne '1') { [Console]::Error.WriteLine('nsh-run-agent: --accounts test must be launched by the e2e runner'); exit 1 }
-        Remove-Item Env:E2E_ACCOUNTS_TEST_RUNNER -ErrorAction SilentlyContinue
-        Remove-Item Env:VERIFICATION_CODE -ErrorAction SilentlyContinue
+        foreach ($markerName in 'E2E_ACCOUNTS_TEST_RUN_DIR', 'E2E_ACCOUNTS_TEST_RUNNER_FILE', 'E2E_ACCOUNTS_TEST_RUNNER_TOKEN') {
+            if ((Test-Path .env) -and (Select-String -Path .env -Pattern ("^\s*(export\s+)?" + [regex]::Escape($markerName) + "\s*=") -Quiet)) {
+                [Console]::Error.WriteLine("nsh-run-agent: $markerName is in .env; only the e2e runner's per-run marker may enable --accounts test")
+                exit 1
+            }
+        }
+        if (-not $env:E2E_ACCOUNTS_TEST_RUN_DIR -or -not $env:E2E_ACCOUNTS_TEST_RUNNER_FILE -or -not $env:E2E_ACCOUNTS_TEST_RUNNER_TOKEN) {
+            [Console]::Error.WriteLine('nsh-run-agent: --accounts test must be launched by the e2e runner'); exit 1
+        }
+        if (-not (Test-Path -LiteralPath $env:E2E_ACCOUNTS_TEST_RUNNER_FILE -PathType Leaf)) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker file does not exist'); exit 1 }
+        try { $testRunDir = (Resolve-Path -LiteralPath $env:E2E_ACCOUNTS_TEST_RUN_DIR).ProviderPath } catch { [Console]::Error.WriteLine('nsh-run-agent: the test-account run folder does not exist'); exit 1 }
+        try { $markerFile = (Resolve-Path -LiteralPath $env:E2E_ACCOUNTS_TEST_RUNNER_FILE).ProviderPath } catch { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker file does not exist'); exit 1 }
+        if (-not $markerFile.StartsWith($testRunDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker is outside its run folder'); exit 1 }
+        if ((Get-Content -LiteralPath $markerFile -Raw).TrimEnd() -ne $env:E2E_ACCOUNTS_TEST_RUNNER_TOKEN) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker does not match'); exit 1 }
+        foreach ($markerName in 'E2E_ACCOUNTS_TEST_RUN_DIR', 'E2E_ACCOUNTS_TEST_RUNNER_FILE', 'E2E_ACCOUNTS_TEST_RUNNER_TOKEN', 'VERIFICATION_CODE') { Remove-Item "Env:$markerName" -ErrorAction SilentlyContinue }
         $env:BIR_AUTH_BYPASS = '0'
         if (-not $env:BIR_DEVICE_DIR) { [Console]::Error.WriteLine('nsh-run-agent: test mode needs BIR_DEVICE_DIR'); exit 1 }
         if (-not $env:BIR_DATABASE_PATH) { [Console]::Error.WriteLine('nsh-run-agent: test mode needs BIR_DATABASE_PATH'); exit 1 }

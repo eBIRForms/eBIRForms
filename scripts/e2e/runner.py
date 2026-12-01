@@ -137,6 +137,10 @@ TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
 TEST_SERVER_URL = "https://api.buwiz.com"
 TEST_ACCOUNT_URL = "https://account.buwiz.com"
 VERIFICATION_CODE_ENV = "VERIFICATION_CODE"
+TEST_RUN_DIR_ENV = "E2E_ACCOUNTS_TEST_RUN_DIR"
+TEST_RUNNER_FILE_ENV = "E2E_ACCOUNTS_TEST_RUNNER_FILE"
+TEST_RUNNER_TOKEN_ENV = "E2E_ACCOUNTS_TEST_RUNNER_TOKEN"
+TEST_RUNNER_ENVS = (TEST_RUN_DIR_ENV, TEST_RUNNER_FILE_ENV, TEST_RUNNER_TOKEN_ENV)
 # The launcher's dotenv contract: a comma- or whitespace-separated list of NAMES (never values) the app may not read
 # back from a repository .env. The safety variables the launch pins or removes are listed here so a mode that removes
 # one of them (the mock-account sign-in mode, for example) only has to remove it from the child environment.
@@ -900,7 +904,22 @@ def remove_launch_key(env, name):
     env[LAUNCH_REMOVE] = ",".join(removed)
 
 
-def launch_env(environ, token, addr, accounts="bypass", device_dir=None, database_path=None):
+def write_test_runner_marker(out):
+    """The per-run proof that the production test-account launch came from this runner: a random token in a file
+    inside this run's evidence folder. The recipe must read back the same token before it opens the account gate."""
+    out = Path(out).expanduser().resolve()
+    token = secrets.token_urlsafe(32)
+    path = out / ".e2e-accounts-test-runner"
+    path.write_text(token + "\n", encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return path, token
+
+
+def launch_env(environ, token, addr, accounts="bypass", device_dir=None, database_path=None, test_marker=None,
+              test_run_dir=None):
     """The environment the app is launched with: the dry-run test settings, the agent's address and token, none of
     the live SFTP or relay variables, and no account server that is not on this machine. `mock` leaves the account
     gate on, pins both account URLs to this run's loopback mock, names its device folder, and names the run's
@@ -954,12 +973,20 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
             env[name] = MOCK_ACCOUNT_URL
         guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV))
     elif accounts == "test":
+        if test_marker is None or test_run_dir is None:
+            raise SuiteError("--accounts test needs the runner's per-run launch marker")
+        marker_file, marker_token = test_marker
+        marker_file = Path(marker_file).expanduser().resolve()
+        test_run_dir = Path(test_run_dir).expanduser().resolve()
         env.pop(VERIFICATION_CODE_ENV, None)
         env.pop(MOCK_ACCOUNT_URL_ENV, None)
         env["BUWIZ_SERVER_URL"] = TEST_SERVER_URL
         env["BUWIZ_ACCOUNT_URL"] = TEST_ACCOUNT_URL
-        env["E2E_ACCOUNTS_TEST_RUNNER"] = "1"
-        guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV, VERIFICATION_CODE_ENV))
+        env[TEST_RUN_DIR_ENV] = str(test_run_dir)
+        env[TEST_RUNNER_FILE_ENV] = str(marker_file)
+        env[TEST_RUNNER_TOKEN_ENV] = marker_token
+        guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV, VERIFICATION_CODE_ENV) +
+                          TEST_RUNNER_ENVS)
     else:
         env.pop(MOCK_ACCOUNT_URL_ENV, None)
         env.pop("BIR_DEVICE_DIR", None)
@@ -2028,6 +2055,18 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
 
 # --- Reports ------------------------------------------------------------------------------------------------------
 
+def redact_evidence_value(value, log):
+    """`value` with every string redacted, preserving the report's JSON shape and non-string values."""
+    if isinstance(value, str):
+        return log.redact(value)
+    if isinstance(value, dict):
+        return {(log.redact(key) if isinstance(key, str) else key): redact_evidence_value(item, log)
+                for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_evidence_value(item, log) for item in value]
+    return value
+
+
 def write_report(out, header, results):
     (out / "report.json").write_text(json.dumps({**header, "recipes": results}, indent=1), encoding="utf-8")
     lines = [f"# e2e {header['suite']} on {header['target']}", "",
@@ -2183,19 +2222,26 @@ def main(argv=None):
         return 130
 
 
-def evidence_file_with_secret(folder, secret):
-    """The first evidence file under `folder` whose bytes contain `secret`, or None."""
+def evidence_files_with_secret(folder, secret):
+    """Every evidence file under `folder` whose bytes contain `secret`."""
     if not secret:
-        return None
+        return []
     needle = secret.encode()
+    found = []
     for path in sorted(Path(folder).rglob("*")):
         if path.is_file():
             try:
                 if needle in path.read_bytes():
-                    return path
+                    found.append(path)
             except OSError:
                 pass
-    return None
+    return found
+
+
+def evidence_file_with_secret(folder, secret):
+    """The first evidence file under `folder` whose bytes contain `secret`, or None."""
+    found = evidence_files_with_secret(folder, secret)
+    return found[0] if found else None
 
 
 def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=False):
@@ -2272,7 +2318,9 @@ def run(args):
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
+    out = out.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
+    test_marker = write_test_runner_marker(out) if args.accounts == "test" else None
     token = os.environ.get("GPUI_AGENT_TOKEN") or secrets.token_hex(16)
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
     mock_db = mock_device_dir = None
@@ -2283,7 +2331,7 @@ def run(args):
     # the app's own later .env read from undoing those guards. Mock mode is rooms mode: BIR_DEVICE_DIR names this
     # run's device folder and BIR_DATABASE_PATH the contained pre-seam fallback database.
     env = launch_env(os.environ, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
-                     database_path=mock_db)
+                     database_path=mock_db, test_marker=test_marker, test_run_dir=out)
     secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME", VERIFICATION_CODE_ENV)
                                if os.environ.get(name)]
     log = RunLog(out / "run.log", secrets_=secret_values)
@@ -2441,19 +2489,33 @@ def run(args):
         redact_file(out / "mock-account.log", log)
         if args.accounts == "test":
             header["test_device_registered"] = test_device_registered(out / "app.log")
-        for result in results:
-            for key in ("error", "note", "screenshot_error", "evidence_error"):
-                if result.get(key):
-                    result[key] = log.redact(result[key])
-        write_report(out, header, results)
-        if args.accounts == "test":
-            evidence_secret_leak = evidence_file_with_secret(out, os.environ.get(VERIFICATION_CODE_ENV) or "")
-        if mock_db_folder:
-            remove_mock_scratch(mock_db_folder, log)
-        elif made_db:
-            remove_scratch(made_db, log)
-        if account_state and not mock_db_folder and remove_files(account_state, log):
-            log.line("clean", account_state[0], "mock sign-in state removed", 0)
+        try:
+            header = redact_evidence_value(header, log)
+            results = redact_evidence_value(results, log)
+            write_report(out, header, results)
+            if mock_db_folder:
+                remove_mock_scratch(mock_db_folder, log)
+            elif made_db:
+                remove_scratch(made_db, log)
+            if account_state and not mock_db_folder and remove_files(account_state, log):
+                log.line("clean", account_state[0], "mock sign-in state removed", 0)
+        finally:
+            if args.accounts == "test":
+                leaking_files = evidence_files_with_secret(out, os.environ.get(VERIFICATION_CODE_ENV) or "")
+                if leaking_files:
+                    removals = []
+                    for leaking in leaking_files:
+                        display = log.redact(str(leaking))
+                        try:
+                            leaking.unlink()
+                            removal = "deleted"
+                        except OSError as error:
+                            removal = f"could not be deleted: {log.redact(error)}"
+                        removals.append(f"{display} ({removal})")
+                    evidence_secret_leak = ", ".join(removals)
+                    if sys.exc_info()[1] is not None:
+                        print(f"e2e: --accounts test evidence file contains the verification code: "
+                              f"{evidence_secret_leak}", file=sys.stderr)
     if evidence_secret_leak:
         raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
     print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")
