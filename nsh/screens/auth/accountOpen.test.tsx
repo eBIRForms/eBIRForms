@@ -78,13 +78,20 @@ for (const [kind, page, control] of [
   ["transient", "migration-transient", "migration-transient-sign-out"],
   ["offered", "migration-offer", "migration-offer-not-now"],
 ] as const) {
-  test(`desktop: moving becomes ${kind}: the progress page is replaced`, async () => {
-    const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "moving", flip: kind, commitAfter: 99 } } });
+  test(`desktop: moving becomes ${kind} only after commit${kind === "offered" ? "; dismissing it shows the committed room" : ""}`, async () => {
+    const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "moving", flip: kind, commitAfter: 3, gateProbe: true } } });
     await app.waitFor("id:migration-moving", { timeout: 5000 });
-    await run(app, 1200);
+    await run(app, 3200);
     await app.waitFor(`id:${page}`, { timeout: 5000 });
     expect(app.shows("id:migration-moving")).toBe(false);
     expect(app.shows(`id:${control}`)).toBe(true);
+    expect(app.texts()).toContain(kind === "transient" ? "gate: locked" : "gate: unlocked");
+    if (kind === "offered") {
+      await app.press("id:migration-offer-not-now");
+      await app.waitFor("id:frame", { timeout: 5000 });
+      expect(app.shows("id:migration-offer")).toBe(false);
+      expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
+    }
   }, 30_000);
 }
 
@@ -123,4 +130,48 @@ test("desktop: a refused migration Sign out shows the host sentence and keeps th
   const calls = app.texts().find((t) => t.startsWith("calls:")) ?? "";
   expect(calls).toContain("cloud_account_sign_out");
   expect(calls).not.toContain("cloud_account_session_closed");
+}, 30_000);
+
+// #798 A: a throw inside loadKept before the admin-lock read must leave the frame locked: the finally
+// used to clear the lock anyway, skipping the admin PIN or authenticator screen for the session.
+test("desktop: a throw inside loadKept leaves the frame locked and the gate up", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "moving", commitAfter: 3, keptThrow: true } } });
+  await run(app, 100);
+  expect(app.shows("id:frame")).toBe(false);
+  await run(app, 4200);
+  // The commit came, loadKept threw: the frame never opens and the gate is still up.
+  expect(app.shows("id:frame")).toBe(false);
+  expect(app.shows("id:home-migration-note")).toBe(false);
+}, 30_000);
+
+// #798 E: a start route after a delayed sign-in runs only once the frame is unlocked: before the fix
+// the route ran first, and openPalette refused while the frame was hidden.
+test("desktop: a start route after a delayed sign-in opens the palette", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, signInClaim: "moving", commitAfter: 3, start: "palette=calendar" } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:migration-moving", { timeout: 5000 });
+  await run(app, 3200);
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.waitFor("id:palette-input", { timeout: 5000 });
+  expect(app.value("id:palette-input")).toBe("calendar");
+}, 30_000);
+
+// #798 B: the commit lands between the locked gate read and the migration read. The migration read
+// answers permanent or offered; the gate must be re-read before polling stops, or it stays over the open account.
+test("desktop: a commit between the reads with a permanent note still opens the frame", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: "permanent", lateCommit: true } } });
+  await run(app, 200);
+  await app.waitFor("id:frame", { timeout: 5000 });
+  expect(app.shows("id:gate-start")).toBe(false);
+}, 30_000);
+
+test("desktop: a commit between the reads with the offer: Not now shows the room, not the gate", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: "offered", lateCommit: true } } });
+  await run(app, 200);
+  await app.waitFor("id:migration-offer", { timeout: 5000 });
+  await app.press("id:migration-offer-not-now");
+  await run(app, 300);
+  expect(app.shows("id:frame")).toBe(true);
+  expect(app.shows("id:gate-start")).toBe(false);
 }, 30_000);
