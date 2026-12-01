@@ -1,0 +1,156 @@
+{
+ "v": 1,
+ "name": "e2e-tour-schedule-rows-unpaced",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1500
+  },
+  {
+   "id": "s2",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1500
+  },
+  {
+   "id": "s3",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1500
+  },
+  {
+   "id": "s4",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1500
+  },
+  {
+   "id": "s5",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1500
+  },
+  {
+   "id": "s6",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1500
+  },
+  {
+   "id": "s7",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1500
+  },
+  {
+   "id": "s8",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": -1500
+  },
+  {
+   "id": "s9",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 600
+  },
+  {
+   "id": "s10",
+   "op": "click",
+   "target": "fp-part-4-toggle"
+  },
+  {
+   "id": "s11",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 600
+  },
+  {
+   "id": "s12",
+   "op": "wait_until",
+   "target": "fp-row-drpATC1-0",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s13",
+   "op": "click",
+   "target": "fp-table-drpATC1-add"
+  },
+  {
+   "id": "s14",
+   "op": "wait_until",
+   "target": "fp-txtATCAmt2",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s15",
+   "op": "click",
+   "target": "fp-txtATCAmt2"
+  },
+  {
+   "id": "s16",
+   "op": "type",
+   "target": "fp-txtATCAmt2",
+   "text": "1000"
+  },
+  {
+   "id": "s17",
+   "op": "click",
+   "target": "fp-table-drpATC1-done"
+  },
+  {
+   "id": "s18",
+   "op": "wait_until",
+   "target": "fp-row-drpATC1-1",
+   "timeout_ms": 5000
+  },
+  {
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 500.0,
+   "id": "s19"
+  },
+  {
+   "op": "wait",
+   "timeout_ms": 600,
+   "id": "s20"
+  },
+  {
+   "id": "s21",
+   "op": "click",
+   "target": "fp-table-drpATC1-add"
+  },
+  {
+   "id": "s22",
+   "op": "wait_until",
+   "target": "fp-txtATCAmt3",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s23",
+   "op": "click",
+   "target": "fp-txtATCAmt3"
+  },
+  {
+   "id": "s24",
+   "op": "type",
+   "target": "fp-txtATCAmt3",
+   "text": "2000"
+  },
+  {
+   "id": "s25",
+   "op": "click",
+   "target": "fp-table-drpATC1-done"
+  },
+  {
+   "id": "s26",
+   "op": "wait_until",
+   "target": "fp-row-drpATC1-2",
+   "screenshot": true,
+   "timeout_ms": 5000
+  }
+ ]
+}
