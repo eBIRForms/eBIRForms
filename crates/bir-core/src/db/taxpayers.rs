@@ -1060,9 +1060,13 @@ pub(crate) fn far_future_stored_timestamp(ts: &str) -> bool {
 /// the file cannot date (a legacy archive): no — an older file must never
 /// overwrite what is here. Otherwise the timestamps decide as timestamps.
 pub(crate) fn import_timestamp_allows(existing: Option<&str>, incoming: Option<&str>) -> bool {
+    let had_existing = existing.is_some();
     let existing = existing.filter(|stamp| !far_future_stored_timestamp(stamp));
     match (existing, incoming) {
-        (None, None) => true,
+        // `None`/`None` is an empty slot only when there was no existing row.
+        // A far-future existing stamp becomes an undated row instead, and two
+        // undated copies never replace one another.
+        (None, None) => !had_existing,
         // A far-future incoming stamp is not trusted evidence and never beats
         // an undated device row.
         (None, Some(incoming)) => parse_stored_timestamp(incoming).is_some(),
