@@ -946,8 +946,8 @@ def write_test_runner_marker(out):
     except FileNotFoundError:
         pass
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as marker:
-        marker.write(token + "\n")
+    with os.fdopen(fd, "wb") as marker:
+        marker.write(token.encode("ascii") + b"\n")
     return path, token
 
 
@@ -969,6 +969,9 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
             raise SuiteError(f"--accounts test refuses to run without {VERIFICATION_CODE_ENV} in the environment")
         if environ.get("BIR_SFTP_LIVE") == "1":
             raise SuiteError("--accounts test refuses BIR_SFTP_LIVE=1: sends stay dry-run")
+        for host in ("BIR_RELAY_URL", "BIR_SFTP_HOST"):
+            if environ.get(host):
+                raise SuiteError(f"--accounts test refuses {host} in the environment: no relay or filing host may be selected")
     if accounts == "mock":
         for name in ACCOUNT_VARS:
             value = environ.get(name)
@@ -2266,12 +2269,13 @@ def evidence_files_with_secret(folder, secret):
     stripped = secret.strip()
     if not stripped:
         return []
-    needle = stripped.encode()
+    needles = [stripped.encode("utf-8"), stripped.encode("utf-16-le"), stripped.encode("utf-16-be")]
     found = []
     for path in sorted(Path(folder).rglob("*")):
         if path.is_file():
             try:
-                if needle in path.read_bytes():
+                content = path.read_bytes()
+                if any(needle in content for needle in needles):
                     found.append(path)
             except OSError:
                 pass
@@ -2325,16 +2329,16 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
     return {"name": "sign-in-test", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
 
 
-def cancel_pending_test_sign_in(env, log):
-    """Cancel a client-side pending email sign-in by removing this run's pinned pending state, and say exactly what happened."""
+def report_pending_test_sign_in(env, log):
+    """Report a pre-code pending sign-in honestly: this client-side state is removed, but no server cancel has happened."""
     path = env.get(PENDING_FILE_VAR)
     if not path:
-        return "cancelled: no pending sign-in state path remained"
+        return "pending, not cancelled: no local pending sign-in state remained"
     try:
         Path(path).unlink(missing_ok=True)
     except OSError as error:
-        return f"not cancelled: {log.redact(error)}"
-    return "cancelled: pending sign-in state removed"
+        return f"pending, not cancelled: local state could not be removed: {log.redact(error)}"
+    return "pending, not cancelled: local pending sign-in state removed"
 
 
 def sign_out_test_account(agent, log):
@@ -2351,19 +2355,6 @@ def sign_out_test_account(agent, log):
         return False
 
 
-def test_device_registered(log_path):
-    """Whether the app logged the account server's post-sign-in device registration."""
-    try:
-        text = Path(log_path).read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    if "device registration: this device was added" in text:
-        return True
-    if "device registration" in text:
-        return False
-    return None
-
-
 def run(args):
     suite = load_suite(args.suite)
     if not hasattr(args, "accounts"):
@@ -2378,7 +2369,7 @@ def run(args):
     out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
     out = out.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
-    test_marker = write_test_runner_marker(out) if args.accounts == "test" else None
+    test_marker = None
     token = os.environ.get("GPUI_AGENT_TOKEN") or secrets.token_hex(16)
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
     mock_db = mock_device_dir = None
@@ -2394,8 +2385,7 @@ def run(args):
     launch_input = dict(os.environ)
     if verification_code is not None:
         launch_input[VERIFICATION_CODE_ENV] = verification_code
-    env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
-                     database_path=mock_db, test_marker=test_marker, test_run_dir=out)
+    env = {}
     secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME")
                                if os.environ.get(name)]
     if verification_code:
@@ -2416,6 +2406,10 @@ def run(args):
     evidence_secret_leak = None
     window = None
     try:
+        if args.accounts == "test":
+            test_marker = write_test_runner_marker(out)
+        env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
+                         database_path=mock_db, test_marker=test_marker, test_run_dir=out)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
@@ -2566,30 +2560,32 @@ def run(args):
         raise SuiteError(log.redact(str(error))) from None
     finally:
         try:
-            if test_signin_done and window is not None:
-                header["test_sign_out"] = sign_out_test_account(window, log)
-            stop(proc, log)
-            if proc is not None:
-                close_device(args.target, addr, env, log)
-            restore_android_dev_env(android_dev_env_state, log)
-            if mock_reverse:
-                remove_android_mock_reverse(mock_reverse, log)
-            stop_mock_account(mock_proc, log)
-            redact_file(out / "app.log", log)
-            redact_file(out / "mock-account.log", log)
-            if args.accounts == "test":
-                header["test_device_registered"] = test_device_registered(out / "app.log")
-                if test_signin_pending:
-                    header["test_sign_in_pending"] = cancel_pending_test_sign_in(env, log)
-            header = redact_evidence_value(header, log)
-            results = redact_evidence_value(results, log)
-            write_report(out, header, results)
-            if mock_db_folder:
-                remove_mock_scratch(mock_db_folder, log)
-            elif made_db:
-                remove_scratch(made_db, log)
-            if account_state and not mock_db_folder and remove_files(account_state, log):
-                log.line("clean", account_state[0], "mock sign-in state removed", 0)
+            try:
+                if test_signin_done and window is not None:
+                    header["test_sign_out"] = sign_out_test_account(window, log)
+                stop(proc, log)
+                if proc is not None:
+                    close_device(args.target, addr, env, log)
+                restore_android_dev_env(android_dev_env_state, log)
+                if mock_reverse:
+                    remove_android_mock_reverse(mock_reverse, log)
+                stop_mock_account(mock_proc, log)
+                redact_file(out / "app.log", log)
+                redact_file(out / "mock-account.log", log)
+                if args.accounts == "test" and test_signin_pending:
+                    header["test_sign_in_pending"] = report_pending_test_sign_in(env, log)
+            finally:
+                try:
+                    header = redact_evidence_value(header, log)
+                    results = redact_evidence_value(results, log)
+                    write_report(out, header, results)
+                finally:
+                    if mock_db_folder:
+                        remove_mock_scratch(mock_db_folder, log)
+                    elif made_db:
+                        remove_scratch(made_db, log)
+                    if account_state and not mock_db_folder and remove_files(account_state, log):
+                        log.line("clean", account_state[0], "mock sign-in state removed", 0)
         finally:
             if test_marker is not None:
                 try:
