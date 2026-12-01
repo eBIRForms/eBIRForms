@@ -25,11 +25,11 @@
             <div>frm1600WP:SpecialLawSelect=0frm1600WP:SpecialLawSelect=</div>	
             <div>frm1600WP:txtAtcCode1=WB191frm1600WP:txtAtcCode1=</div>	
             <div>frm1600WP:txtTaxBase1=123,456.79frm1600WP:txtTaxBase1=</div>	
-            <div>frm1600WP:txtTaxRate1= 4.0frm1600WP:txtTaxRate1=</div>	
+            <div>frm1600WP:txtTaxRate1=4.0frm1600WP:txtTaxRate1=</div>	
             <div>frm1600WP:txtTaxbeWithHeld1=4,938.27frm1600WP:txtTaxbeWithHeld1=</div>	
             <div>frm1600WP:txtAtcCode2=WB192frm1600WP:txtAtcCode2=</div>	
             <div>frm1600WP:txtTaxBase2=50,000.02frm1600WP:txtTaxBase2=</div>	
-            <div>frm1600WP:txtTaxRate2= 10.0frm1600WP:txtTaxRate2=</div>	
+            <div>frm1600WP:txtTaxRate2=10.0frm1600WP:txtTaxRate2=</div>	
             <div>frm1600WP:txtTaxbeWithHeld2=5,000.00frm1600WP:txtTaxbeWithHeld2=</div>	
             <div>frm1600WP:txtTax12=9,938.27frm1600WP:txtTax12=</div>	
             <div>frm1600WP:txtTax13=1,000.00frm1600WP:txtTax13=</div>	
@@ -44,14 +44,14 @@
             <div>frm1600WP:dtSched:drpAtcCode1=WB191frm1600WP:dtSched:drpAtcCode1=</div>	
             <div>frm1600WP:dtSched:naturePayment1=TAX ON WINNINGS FROM DOUBLE, FORECAST/QUINELLA AND TRIFECTA BETS ON HORSE RACES PAID BY GOVERNMENT WITHHOLDING TAX AGENT frm1600WP:dtSched:naturePayment1=</div>	
             <div>frm1600WP:dtSched:amount1=100,000.00frm1600WP:dtSched:amount1=</div>	
-            <div>frm1600WP:dtSched:txtRatePercent1= 4.0frm1600WP:dtSched:txtRatePercent1=</div>	
+            <div>frm1600WP:dtSched:txtRatePercent1=4.0frm1600WP:dtSched:txtRatePercent1=</div>	
             <div>frm1600WP:dtSched:taxWithheld1=4,000.00frm1600WP:dtSched:taxWithheld1=</div>	
             <div>frm1600WP:dtSched:txtTin2=111222339000frm1600WP:dtSched:txtTin2=</div>	
             <div>frm1600WP:dtSched:txtFullname2=SAMPLE STABLES INCfrm1600WP:dtSched:txtFullname2=</div>	
             <div>frm1600WP:dtSched:drpAtcCode2=WB192frm1600WP:dtSched:drpAtcCode2=</div>	
             <div>frm1600WP:dtSched:naturePayment2=TAX ON WINNINGS OR PRIZES PAID TO WINNERS OF WINNING HORSE RACE TICKETS OTHER THAN DOUBLE, FORECAST/QUINELLA AND TRIFECTA BETS; AND OWNERS OF WINNING RACE HORSES PAID BY GOVERNMENT WITHHOLDING TAX AGENT frm1600WP:dtSched:naturePayment2=</div>	
             <div>frm1600WP:dtSched:amount2=20,100.11frm1600WP:dtSched:amount2=</div>	
-            <div>frm1600WP:dtSched:txtRatePercent2= 10.0frm1600WP:dtSched:txtRatePercent2=</div>	
+            <div>frm1600WP:dtSched:txtRatePercent2=10.0frm1600WP:dtSched:txtRatePercent2=</div>	
             <div>frm1600WP:dtSched:taxWithheld2=2,010.01frm1600WP:dtSched:taxWithheld2=</div>	
             <div>frm1600WP:dtSched:txtTin3=frm1600WP:dtSched:txtTin3=</div>	
             <div>frm1600WP:dtSched:txtFullname3=frm1600WP:dtSched:txtFullname3=</div>	

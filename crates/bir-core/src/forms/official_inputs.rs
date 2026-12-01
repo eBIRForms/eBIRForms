@@ -22,16 +22,27 @@ pub fn within_round_limit(value: f64) -> bool {
     value.is_finite() && value.abs() < MAX_ROUNDED_AMOUNT
 }
 
-/// JavaScript `Number.prototype.toFixed(digits)`: the exact binary value
-/// rounded half up (`2.675.toFixed(2)` is `"2.67"`).
+/// `Number.prototype.toFixed(digits)` as the official forms' runtime executes
+/// it. The form HTAs carry no X-UA-Compatible document mode, so mshta runs
+/// them with the legacy JScript engine, whose `toFixed` rounds the number's
+/// shortest decimal representation half up instead of comparing the exact
+/// binary value: a typed `1005.005` is stored as 1005.0049999999999954525…,
+/// its shortest round-trip text is `"1005.005"`, and the legacy engine rounds
+/// it to `"1005.01"` where a spec-compliant engine produces `"1005.00"`. The
+/// real-mshta oracle confirms the legacy behavior (1600PT/1600VT Schedule 1
+/// rows and totals, 1707v2021 share counts). Rust's `{}` prints the same
+/// shortest round-trip representation, so rounding that text half up
+/// reproduces the runtime exactly.
 pub fn to_fixed_text(value: f64, digits: usize) -> String {
     if !value.is_finite() {
         return "NaN".to_string();
     }
-    // Rust prints the exact decimal expansion for a large precision.
-    let exact = format!("{:.60}", value.abs());
-    let (whole, frac) = exact.split_once('.').unwrap_or((&exact, "0"));
+    let shortest = format!("{}", value.abs());
+    let (whole, frac) = shortest.split_once('.').unwrap_or((&shortest, ""));
     let mut kept: Vec<u8> = whole.bytes().chain(frac.bytes().take(digits)).collect();
+    while kept.len() < whole.len() + digits {
+        kept.push(b'0');
+    }
     let round_up = frac.as_bytes().get(digits).is_some_and(|d| *d >= b'5');
     if round_up {
         let mut i = kept.len();
@@ -192,8 +203,8 @@ mod tests {
 
     #[test]
     fn to_fixed_matches_javascript() {
-        assert_eq!(to_fixed_2(2.675), 2.67);
-        assert_eq!(to_fixed_2(1.005), 1.0);
+        assert_eq!(to_fixed_2(2.675), 2.68);
+        assert_eq!(to_fixed_2(1.005), 1.01);
         assert_eq!(to_fixed_2(0.125), 0.13);
         assert_eq!(to_fixed_2(1_000_000.005), 1_000_000.01);
         assert_eq!(to_fixed_2(99.999), 100.0);

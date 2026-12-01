@@ -97,7 +97,7 @@ fn form_1801_sample_payload_is_current() {
         "1801-06052025",
         "1801-v2018",
         &payload,
-        "4e9ee1da726331f2be70c9e5734821fe0ef622f0b2369ff3c84c5adbddb780aa",
+        "595142fb0dc67c5675b06e9005d7cb855d8fd8f12801563690b05fa650a22105",
     );
 }
 
@@ -247,7 +247,7 @@ fn form_1801_sample_with_many_rows_is_current() {
         "1801-09162025",
         &layout,
         &payload,
-        "88a21bbbba7be3539d3adda4bb49d632bcf3700dd22124d853b17e4ef1085ded",
+        "05b2612ad04454d513a57595cc11141854931dcfd18d9870a9cef970cfc04ad5",
     );
 }
 

@@ -60,7 +60,7 @@ fn form_1600pt_sample_payload_is_current() {
         "1600PT-062025",
         "1600pt-v2018-government",
         &payload,
-        "ed181b39116b9cc2bda3bc54185e7a4d982f6ee8fe9a9fe3df80090c96c05eeb",
+        "23ced124c4347539ac4adce1f964b7d734186ff129bec9bdcbf7359796c45a77",
     );
 }
 
@@ -93,7 +93,7 @@ fn form_1600pt_private_sample_payload_is_current() {
         "1600PT-072025",
         "1600pt-v2018-private",
         &payload,
-        "05a5d8404320cf7bcbdd1021e8dcb16173486a2a19cd1353130024cf2fac43d2",
+        "07271e2f7db7141ce1686f6e11fa2caf410980c5c38984e0d2ab66016511f596",
     );
 }
 
@@ -147,7 +147,7 @@ fn form_1600pt_other_atcs_sample_payload_is_current() {
         "1600PT-082025",
         &draft.official_layout().unwrap(),
         &payload,
-        "ae8b3603f776bca76e74d4a911c2d975e2bbd681529c36759065043d35a543c8",
+        "e344596b5b79258dd4e919636b7e228d31e51a9b0e10da342a5ed5332f2d8e4f",
     );
 }
 

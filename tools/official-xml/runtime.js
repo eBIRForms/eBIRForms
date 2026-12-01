@@ -134,6 +134,54 @@ const dom = new JSDOM(html, {
         get() { return this.textContent; },
       });
     }
+    // Legacy JScript (IE compatibility mode, no X-UA-Compatible meta) rounds
+    // toFixed on the shortest round-trip decimal representation, half up -
+    // unlike modern spec JS, which rounds the exact binary double. The official
+    // forms run in mshta legacy mode, so goldens must be generated with these
+    // semantics. Evidence: oracle-parity sweep, forms without X-UA-Compatible.
+    window.Number.prototype.toFixed = function legacyToFixed(digits) {
+      const v = this.valueOf();
+      if (!isFinite(v)) return 'NaN';
+      const neg = v < 0 || Object.is(v, -0);
+      let s = String(Math.abs(v));
+      // normalize exponent notation into plain decimal digits
+      if (/e/i.test(s)) {
+        const [mant, expStr] = s.split(/e/i);
+        const exp = parseInt(expStr, 10);
+        const [w, f = ''] = mant.split('.');
+        const digitsAll = (w + f).replace(/^0+/, '') || '0';
+        const point = w.length + exp;
+        if (point <= 0) s = '0.' + '0'.repeat(-point) + digitsAll;
+        else if (point >= digitsAll.length) s = digitsAll + '0'.repeat(point - digitsAll.length);
+        else s = digitsAll.slice(0, point) + '.' + digitsAll.slice(point);
+      }
+      const [whole, frac = ''] = s.split('.');
+      // round half-up at the digit boundary on the shortest representation
+      const all = whole + frac;
+      const cut = whole.length + digits;
+      let carry = 0;
+      let res;
+      if (cut >= all.length) {
+        res = all + '0'.repeat(cut - all.length);
+      } else {
+        const kept = all.slice(0, cut).split('').map(Number);
+        const dropped = all.slice(cut);
+        if (dropped[0] >= '5') {
+          carry = 1;
+          for (let i = kept.length - 1; i >= 0 && carry; i--) {
+            kept[i] += carry; carry = kept[i] >= 10 ? 1 : 0; if (carry) kept[i] -= 10;
+          }
+        }
+        res = (carry ? '1' : '') + kept.join('');
+        if (carry) { // shift the decimal point one left
+          res = res.slice(0, 1) + res.slice(1);
+        }
+      }
+      const wl = whole.length + (res.length - (whole.length + digits));
+      const w = res.slice(0, wl) || '0';
+      const fr = (res.slice(wl) + '0'.repeat(digits)).slice(0, digits);
+      return (neg ? '-' : '') + w + (digits > 0 ? '.' + fr : '');
+    };
     window.alert = (msg) => alerts.push(String(msg));
     window.confirm = () => true;
     window.prompt = () => '';
