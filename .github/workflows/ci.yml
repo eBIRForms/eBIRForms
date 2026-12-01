@@ -492,7 +492,7 @@ jobs:
     # waits on it.
     - name: Install huacnlee/cargo
       if: github.ref != 'refs/heads/main'
-      uses: ./nsh/.github/actions/cargo
+      uses: ./.github/actions/cargo
       with:
         cache: buwiz-nsh-app
         lockfiles: buwiz-forms/nsh/Cargo.lock
@@ -611,7 +611,7 @@ jobs:
         toolchain: 1.99.0
 
     - name: Install huacnlee/cargo
-      uses: ./nsh/.github/actions/cargo
+      uses: ./.github/actions/cargo
       with:
         cache: buwiz-nsh-app
         lockfiles: buwiz-forms/nsh/Cargo.lock
