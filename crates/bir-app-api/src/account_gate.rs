@@ -190,7 +190,7 @@ pub fn clear_room_unlocked() {
 /// The one client-scope read: the persisted taxpayer sign-in record in the open room's database.
 /// A read failure is returned so every caller fails closed; there is no process-memory copy.
 pub fn client_scope() -> Result<Option<String>, HostError> {
-    crate::bir_module::with_account_database(|db| crate::client_session::client_scope(db))
+    crate::bir_module::with_account_database(crate::client_session::client_scope)
 }
 
 /// The account gate as it was before the room lock: signed in, with no filing-data or room check.

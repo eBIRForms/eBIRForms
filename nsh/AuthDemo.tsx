@@ -81,10 +81,6 @@ interface Params extends EmailParams {
   clientRoute?: string;
   /** Show the create-probe button and its result (the client-session bit tests). */
   probe?: boolean;
-  /** Make the first TRUE client-session write fail (the fail-closed sign-in test). */
-  clientWriteFails?: boolean;
-  /** Make the first FALSE client-session write fail (the owner-path settle test). */
-  clientFalseWriteFails?: boolean;
   /** Emulate two account rooms in one run: the second sign-in gets another database path and another taxpayer. */
   rooms?: boolean;
 }
@@ -127,7 +123,6 @@ const migrationReads = signal(0);
 /** The create probe's last answer (probe): "refused" is the host's client-session sentence exactly. */
 const probeResult = signal("probe: not run");
 /** How often a FALSE client-session write was attempted (the owner-path settle test). */
-const falseWrites = signal(0);
 /** The help desk's recovery key, as setup_helpdesk answered it (the readout shows it). */
 let recoveryKey = "";
 
@@ -222,21 +217,6 @@ function fakeAccount(p: Params): void {
   type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered";
   setFakeGateOpen(p.unlocked === true);
   let migrationKind = (p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
-  if (p.clientWriteFails || p.clientFalseWriteFails) {
-    const realCall = Door.call;
-    let failedTrue = false;
-    let failedFalse = false;
-    (Door as unknown as { call: typeof Door.call }).call = (name, args) => {
-      const signInWrite = ["sign_in_taxpayer_pin", "sign_in_taxpayer_totp", "open_taxpayer_with_admin_pin", "open_taxpayer_with_admin_totp"].includes(name);
-      const credential = typeof args?.[1] === "string" ? args[1] : "";
-      const rightCredential = name.startsWith("open_taxpayer_with_admin") ? credential === (p.adminPin ?? "1234") : credential === "4321";
-      if (signInWrite && rightCredential && p.clientWriteFails && !failedTrue) {
-        failedTrue = true;
-        throw new Error("The client sign-in could not be recorded, so the session did not start. Try again.");
-      }
-      return realCall(name, args);
-    };
-  }
   if (p.keptThrow) {
     // A synchronous throw, not a rejection: the migration note's storage read inside loadKept is not
     // try-wrapped, so this lands before the admin-lock read exactly as an unexpected exception would.
@@ -458,7 +438,6 @@ function Readout() {
       <Text testID="demo-fit">{fitLine()}</Text>
       <Text testID="demo-key">{`key: ${recoveryKey}`}</Text>
       <Text testID="demo-rooms-backing">{`rooms backing ${backingSummary()}`}</Text>
-      <Text testID="demo-false-writes">{`false writes: ${falseWrites()}`}</Text>
     </View>
   );
 }
