@@ -99,6 +99,14 @@ test("Android system preview refuses requests behind the lock", () => {
   expect(w.closedKeys).toEqual(["2551Q"]);
 });
 
+test("Android system preview ends when its return is left", async () => {
+  const w = world(async () => {});
+  w.host.hear(w.event("open", "2551Q", 1));
+  await Promise.resolve();
+  w.host.leftReturn(null);
+  expect(w.closedKeys).toEqual(["2551Q"]);
+});
+
 test("closing all previews cancels an Android job after native opening has settled", async () => {
   const w = world(async () => {});
   w.host.closeAll();
@@ -182,52 +190,54 @@ test("the window belongs to the return it was asked on, and asking again for tha
 
 test("F8-10: a quick switch to another return of the same form opens its own window; the old window's late close event deletes nothing of the new one", () => {
   const w = world();
-  w.host.hear(w.event("open", "2551Q", 1));
+  w.host.hear(w.event("open", "draft-q3", 1));
   const first = w.opened[0];
   // The person moves to another return of the form: the frame leaves the first one, so its preview ends (Rust forgets it now)...
   w.state.route = returnOf(2);
   w.host.leftReturn(identityOf(2));
   expect(first.closeAsked).toBe(true);
-  expect(w.closedKeys).toEqual(["2551Q"]);
+  expect(w.closedKeys).toEqual(["draft-q3"]);
   expect(w.windows.has(first.id)).toBe(true); // ...but the platform has not closed the window yet
-  // The new return's preview is asked for at once: it gets a window of its own, not the closing one.
-  w.host.hear(w.event("open", "2551Q", 1));
+  // The new return's preview is asked for at once: it gets a window of its own draft key, not the closing one.
+  w.host.hear(w.event("open", "draft-q2", 1));
   expect(w.opened.length).toBe(2);
   const second = w.opened[1];
   expect(second.id).not.toBe(first.id);
-  expect(second.id).toBe(windowId("2551Q", identityOf(2)));
-  expect(w.host.windowOf("2551Q")).toBe(second.id);
+  expect(second.id).toBe(windowId("draft-q2"));
+  expect(second.id.includes(TIN)).toBe(false);
+  expect(w.host.windowOf("draft-q2")).toBe(second.id);
   // The old window's close event arrives late: it speaks for nobody.
   first.finish();
-  expect(w.closedKeys).toEqual(["2551Q"]);
-  expect(w.previews.has("2551Q")).toBe(true);
-  expect(w.host.windowOf("2551Q")).toBe(second.id);
+  expect(w.closedKeys).toEqual(["draft-q3"]);
+  expect(w.previews.has("draft-q2")).toBe(true);
+  expect(w.host.windowOf("draft-q2")).toBe(second.id);
   expect(second.closeAsked).toBe(false);
   // The new preview still follows edits, and ends when its own window closes.
-  w.host.hear(w.event("update", "2551Q", 2));
-  expect(w.previews.get("2551Q")?.revision).toBe(2);
+  w.host.hear(w.event("update", "draft-q2", 2));
+  expect(w.previews.get("draft-q2")?.revision).toBe(2);
   second.finish();
-  expect(w.closedKeys).toEqual(["2551Q", "2551Q"]);
-  expect(w.previews.has("2551Q")).toBe(false);
-  expect(w.host.windowOf("2551Q")).toBeNull();
+  expect(w.closedKeys).toEqual(["draft-q3", "draft-q2"]);
+  expect(w.previews.has("draft-q2")).toBe(false);
+  expect(w.host.windowOf("draft-q2")).toBeNull();
 });
 
 test("F8-10: a request for another return while the old window is still up closes the old one and keeps the new preview on the Rust side", () => {
   const w = world();
-  w.host.hear(w.event("open", "2551Q", 1));
+  w.host.hear(w.event("open", "draft-q3", 1));
   const first = w.opened[0];
   // No move was seen (the page changed under the same screen): the request itself says it is another return.
   w.state.route = returnOf(2);
-  w.host.hear(w.event("open", "2551Q", 1));
+  w.host.hear(w.event("open", "draft-q2", 1));
   expect(first.closeAsked).toBe(true);
   expect(w.opened.length).toBe(2);
-  expect(w.opened[1].id).toBe(windowId("2551Q", identityOf(2)));
-  // Rust already holds the new document: it is never told the old window closed.
-  expect(w.closedKeys).toEqual([]);
+  expect(w.opened[1].id).toBe(windowId("draft-q2"));
+  // The old draft key is distinct from the new one: forgetting it cannot delete the new preview's files.
+  expect(w.closedKeys).toEqual(["draft-q3"]);
   first.finish();
-  expect(w.closedKeys).toEqual([]);
-  expect(w.previews.has("2551Q")).toBe(true);
-  expect(w.host.windowOf("2551Q")).toBe(w.opened[1].id);
+  expect(w.closedKeys).toEqual(["draft-q3"]);
+  expect(w.previews.has("draft-q3")).toBe(false);
+  expect(w.previews.has("draft-q2")).toBe(true);
+  expect(w.host.windowOf("draft-q2")).toBe(w.opened[1].id);
 });
 
 test("F8-1: a lock ends every preview at once, and nothing opens while the frame is not up", () => {
@@ -344,6 +354,17 @@ test("phone: a finished or dismissed sheet is forgotten and later locks leave it
   expect(p.closedKeys).toEqual(["1601C"]);
   p.host.closeAll();
   expect(p.state.dismissed).toBe(0);
+  expect(p.closedKeys).toEqual(["1601C"]);
+});
+
+test("phone: leaving the return takes down the system sheet and forgets its preview", async () => {
+  const p = phone();
+  p.open("1601C");
+  p.host.leftReturn(null);
+  expect(p.closedKeys).toEqual(["1601C"]);
+  expect(p.state.dismissed).toBe(1);
+  p.settle().resolve();
+  await p.tick();
   expect(p.closedKeys).toEqual(["1601C"]);
 });
 

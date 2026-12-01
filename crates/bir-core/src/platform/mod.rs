@@ -546,6 +546,14 @@ fn real_print_job_root(folder: &std::path::Path) -> bool {
     true
 }
 
+/// The privacy-safe name of a sweep object: enough to correlate one failure,
+/// never the home-bearing folders above it.
+fn sweep_object_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "<root>".to_owned())
+}
+
 /// Delete one positively marked print-job folder. Its marker is the last
 /// object removed, so a failure leaves ownership proof in place for the next
 /// launch's retry.
@@ -582,7 +590,10 @@ fn sweep_marked_print_jobs_in(folder: impl AsRef<std::path::Path>) -> std::io::R
         let entry = match entry {
             Ok(entry) => entry,
             Err(error) => {
-                failures.push(format!("{} cannot be listed: {error}", folder.display()));
+                failures.push(format!(
+                    "{} cannot be listed: {error}",
+                    sweep_object_name(folder)
+                ));
                 continue;
             }
         };
@@ -595,7 +606,7 @@ fn sweep_marked_print_jobs_in(folder: impl AsRef<std::path::Path>) -> std::io::R
             let _ = mark_print_job_folder(&entry.path());
             failures.push(format!(
                 "{} cannot be removed: {error}",
-                entry.path().display()
+                sweep_object_name(&entry.path())
             ));
         }
     }
@@ -655,6 +666,13 @@ fn sweep_print_previews_in(temp_folder: impl AsRef<std::path::Path>) {
 /// that object, never traversed. Real folders inside it are removed
 /// recursively after their own contents have been checked.
 fn sweep_preview_html_in(folder: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+    sweep_preview_html_with(folder, remove_preview_object)
+}
+
+fn sweep_preview_html_with(
+    folder: impl AsRef<std::path::Path>,
+    mut remove: impl FnMut(&std::path::Path, &std::fs::Metadata) -> std::io::Result<()>,
+) -> std::io::Result<()> {
     let folder = folder.as_ref();
     let Ok(meta) = std::fs::symlink_metadata(folder) else {
         return Ok(());
@@ -662,12 +680,32 @@ fn sweep_preview_html_in(folder: impl AsRef<std::path::Path>) -> std::io::Result
     if meta.file_type().is_symlink() || is_reparse_point(&meta) || !meta.is_dir() {
         return remove_preview_object(folder, &meta);
     }
+    let mut failures: Vec<String> = Vec::new();
     for entry in std::fs::read_dir(folder)? {
-        let entry = entry?;
-        let child_meta = std::fs::symlink_metadata(entry.path())?;
-        remove_preview_object(&entry.path(), &child_meta)?;
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                failures.push(format!(
+                    "{} cannot be listed: {error}",
+                    sweep_object_name(folder)
+                ));
+                continue;
+            }
+        };
+        let result = std::fs::symlink_metadata(entry.path())
+            .and_then(|child_meta| remove(&entry.path(), &child_meta));
+        if let Err(error) = result {
+            failures.push(format!(
+                "{} cannot be removed: {error}",
+                sweep_object_name(&entry.path())
+            ));
+        }
     }
-    Ok(())
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(failures.join("; ")))
+    }
 }
 
 /// Remove exact `bir-*-preview.html` matches in the retired OS temp folder
@@ -690,7 +728,10 @@ fn sweep_retired_preview_files_in(
             let entry = match entry {
                 Ok(entry) => entry,
                 Err(error) => {
-                    failures.push(format!("{} cannot be listed: {error}", folder.display()));
+                    failures.push(format!(
+                        "{} cannot be listed: {error}",
+                        sweep_object_name(&folder)
+                    ));
                     continue;
                 }
             };
@@ -706,7 +747,7 @@ fn sweep_retired_preview_files_in(
                 Err(error) => {
                     failures.push(format!(
                         "{} cannot be inspected: {error}",
-                        entry.path().display()
+                        sweep_object_name(&entry.path())
                     ));
                     continue;
                 }
@@ -719,7 +760,7 @@ fn sweep_retired_preview_files_in(
             {
                 failures.push(format!(
                     "{} cannot be removed: {error}",
-                    entry.path().display()
+                    sweep_object_name(&entry.path())
                 ));
             }
         }
@@ -1143,6 +1184,46 @@ mod tests {
         assert!(stuck.exists());
         assert!(!later.exists());
         std::fs::set_permissions(&old_temp, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// One stuck preview object does not stop the sweep before a later object.
+    #[test]
+    fn the_preview_sweep_continues_after_a_file_it_cannot_remove() {
+        let scratch = tempfile::tempdir().unwrap();
+        let previews = scratch.path().join("previews");
+        std::fs::create_dir_all(&previews).unwrap();
+        let first = previews.join("first.html");
+        let later = previews.join("later.html");
+        std::fs::write(&first, "first").unwrap();
+        std::fs::write(&later, "later").unwrap();
+        let attempted = std::cell::RefCell::new(Vec::new());
+        let result = sweep_preview_html_with(&previews, |path, _| {
+            let mut attempted = attempted.borrow_mut();
+            attempted.push(path.to_path_buf());
+            if path.file_name() == Some(std::ffi::OsStr::new("first.html")) {
+                Err(std::io::Error::other("in use"))
+            } else {
+                std::fs::remove_file(path)
+            }
+        });
+        let message = result
+            .expect_err("the stuck object is reported")
+            .to_string();
+        assert!(message.contains("first.html"), "{message}");
+        assert!(
+            !message.contains(&previews.display().to_string()),
+            "the failure carries the object name, not its home-bearing path: {message}"
+        );
+        let attempted = attempted.borrow();
+        assert_eq!(
+            attempted.len(),
+            2,
+            "both objects were attempted: {attempted:?}"
+        );
+        assert!(attempted.iter().any(|path| path == &first), "{attempted:?}");
+        assert!(attempted.iter().any(|path| path == &later), "{attempted:?}");
+        assert!(first.exists());
+        assert!(!later.exists());
     }
 
     /// The public launch sweep is process-once: repeated Door calls do not
