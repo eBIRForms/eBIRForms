@@ -849,6 +849,7 @@ pub(crate) fn with_account_database<R>(
     let handle = open_database_slot()?;
     let guard = bir_core::lock_timing::lock(&handle)
         .map_err(|_| HostError::new("database lock poisoned"))?;
+    crate::client_handoff_module::migrate_client_handoff(&guard)?;
     f(&guard)
 }
 
@@ -868,6 +869,15 @@ pub(crate) fn with_reader<R>(
     f: impl FnOnce(&Database) -> Result<R, HostError>,
 ) -> Result<R, HostError> {
     crate::account_gate::ensure_unlocked()?;
+    with_reader_ungated(f)
+}
+
+/// [`with_reader`] without the account gate: the client-scope guard reads the
+/// sign-in record even while the account gate is closed, so a locked account
+/// still fails closed instead of reading as owner.
+pub(crate) fn with_reader_ungated<R>(
+    f: impl FnOnce(&Database) -> Result<R, HostError>,
+) -> Result<R, HostError> {
     // Opens the database, or reopens it after an import, with its reader.
     let handle = open_database_slot()?;
     match READER.with(|slot| slot.borrow().clone()) {
@@ -1493,15 +1503,6 @@ fn join_last_rehash() {
 }
 
 impl Rehash {
-    /// A PIN just written in the old form by one of the page's synchronous verbs (N3): rehashed to Argon2id at once.
-    fn written(store: PinStore, old_form: &str, pin: &str) -> Self {
-        Self {
-            store,
-            matched: old_form.to_owned(),
-            pin: bir_core::pin::Zeroizing::new(pin.to_owned()),
-        }
-    }
-
     /// The rehash (PLAN §B.1), on a thread of its own: hash the PIN with Argon2id, then store it in place of
     /// `matched` (for a client, clearing the branch copies), unless the PIN changed meanwhile. A failure is logged;
     /// the old value keeps working and its next match tries again.
@@ -1640,24 +1641,22 @@ fn set_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     with_database(|db| write_taxpayer_pin(db, &tin_root, pin.as_deref()))
 }
 
-/// The PIN is stored in the old form so the verb answers at once, then rehashed to Argon2id on its own thread
-/// straight after (N3): the page calls this synchronously, and the engine never waits on the slow hash.
+/// The PIN is hashed with Argon2id before it is stored: no new value ever
+/// exists in the old bare SHA-256 form.
 fn write_taxpayer_pin(db: &Database, tin_root: &str, pin: Option<&str>) -> HostResult {
-    let hash = pin.map(bir_core::crypto::hash_pin);
+    let hash = pin
+        .map(|pin| bir_core::pin::hash(pin).map_err(|error| HostError::new(error.to_string())))
+        .transpose()?;
     db.set_taxpayer_pin_hash(tin_root, hash.as_deref())
         .map_err(db_error)?;
-    if let (Some(pin), Some(hash)) = (pin, &hash) {
-        Rehash::written(PinStore::Taxpayer(tin_root.to_owned()), hash, pin).start();
-    }
     Ok(HostValue::Null)
 }
 
-/// The help-desk admin PIN in its setting: the old form at once, then Argon2id on its own thread (N3), as
-/// [`write_taxpayer_pin`].
+/// The help-desk admin PIN in its setting, hashed before storage as
+/// [`write_taxpayer_pin`] does.
 fn write_admin_setting_pin(db: &Database, pin: &str) -> Result<(), HostError> {
-    let hash = bir_core::crypto::hash_pin(pin);
+    let hash = bir_core::pin::hash(pin).map_err(|error| HostError::new(error.to_string()))?;
     db.set_setting(ADMIN_PIN_HASH, &hash).map_err(db_error)?;
-    Rehash::written(PinStore::Setting(ADMIN_PIN_HASH), &hash, pin).start();
     Ok(())
 }
 
@@ -1920,6 +1919,7 @@ fn setup_solo(arguments: &gpui_shell::HostArguments) -> HostResult {
         }
         db.set_setting(ADMIN_TIN_ROOT, &root).map_err(db_error)?;
         db.set_setting(ACCESS_MODE, "solo").map_err(db_error)?;
+        crate::client_handoff_module::write_client_handoff_at_setup(db, false)?;
         Ok(HostValue::Null)
     })
 }
@@ -1934,6 +1934,7 @@ fn setup_helpdesk(arguments: &gpui_shell::HostArguments) -> HostResult {
         }
         write_admin_setting_pin(db, &pin)?;
         db.set_setting(ACCESS_MODE, "helpdesk").map_err(db_error)?;
+        crate::client_handoff_module::write_client_handoff_at_setup(db, true)?;
         db.delete_setting(ADMIN_TIN_ROOT).map_err(db_error)?;
         store_new_recovery_key(db)
     })
@@ -3392,7 +3393,14 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
         .any(|name| name.ends_with("profile.json"));
 
     if is_db {
-        with_database(crate::client_session::ensure_profile_creation_allowed)?;
+        with_database(|db| {
+            if crate::client_session::client_scope(db)?.is_some() {
+                return Err(HostError::new(
+                    crate::client_session::RESTORE_DATABASE_REFUSED,
+                ));
+            }
+            Ok(())
+        })?;
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_secs())
@@ -3402,10 +3410,9 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
 
     if is_profile {
         return with_database(|db| {
-            let imported = if crate::client_session::client_session_active(db) {
-                bir_core::import::import_profile_data_without_creating(db, path)
-            } else {
-                bir_core::import::import_profile_data(db, path)
+            let imported = match crate::client_session::client_scope(db)? {
+                Some(client) => bir_core::import::import_profile_data_scoped(db, path, &client),
+                None => bir_core::import::import_profile_data(db, path),
             };
             match imported {
                 Ok(counts) if counts.profiles_refused > 0 && counts.profiles_merged == 0 => {
@@ -4095,19 +4102,21 @@ pub fn module() -> HostModule {
     let module = crate::owner_lock_module::register(module);
     let module = crate::room_session::register(module);
     // bir-shell appends its scroll exports (GPUI elements) after these.
-    module.declarations(format!(
-        "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}",
-        crate::cloud_account::DECLARATIONS,
-        crate::cloud_email::DECLARATIONS,
-        crate::client_handoff_module::DECLARATIONS,
-        crate::client_session::DECLARATIONS,
-        crate::tax_profile_module::DECLARATIONS,
-        crate::screen_form_module::DECLARATIONS,
-        crate::dashboard_module::DECLARATIONS,
-        crate::legacy_import_module::DECLARATIONS,
-        crate::owner_lock_module::DECLARATIONS,
-        crate::room_session::DECLARATIONS,
-    ))
+    module
+        .hook_functions(crate::client_scope::before, crate::client_scope::after)
+        .declarations(format!(
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}",
+            crate::cloud_account::DECLARATIONS,
+            crate::cloud_email::DECLARATIONS,
+            crate::client_handoff_module::DECLARATIONS,
+            crate::client_session::DECLARATIONS,
+            crate::tax_profile_module::DECLARATIONS,
+            crate::screen_form_module::DECLARATIONS,
+            crate::dashboard_module::DECLARATIONS,
+            crate::legacy_import_module::DECLARATIONS,
+            crate::owner_lock_module::DECLARATIONS,
+            crate::room_session::DECLARATIONS,
+        ))
 }
 
 /// TypeScript for the functions registered in this file. The tax-profile and
@@ -5239,6 +5248,184 @@ mod tests {
         .unwrap();
     }
 
+    fn add_second_taxpayer() {
+        with_database(|db| {
+            db.create_taxpayer(NewTaxpayer {
+                tin_root: "987654321".into(),
+                name: "Other Client Corp".into(),
+                taxpayer_type: TaxpayerType::Corporation,
+                birth_date: None,
+                head_office: BranchFacts {
+                    rdo_code: "040".into(),
+                    registered_address: "2 Example Street, Pasig".into(),
+                    zip_code: "1600".into(),
+                    phone: "0280000001".into(),
+                    email: "other@example.com".into(),
+                },
+            })
+            .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn client_sign_in() {
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+    }
+
+    /// The central host table refuses owner, PIN, delete, merge and Settings
+    /// writes through the real exported verbs before any of their bodies run.
+    #[test]
+    fn client_host_verbs_refuse_owner_writes_and_allow_only_the_clients_own_tin() {
+        setup();
+        add_second_taxpayer();
+        client_sign_in();
+        let host = module();
+        let refused = crate::client_scope::CLIENT_WRITE_REFUSED;
+        for (name, arguments) in [
+            ("set_admin_pin", args(vec![s("1111")])),
+            ("create_recovery_key", args(vec![])),
+            (
+                "sign_in_taxpayer_pin",
+                args(vec![s("987654321"), s("1111")]),
+            ),
+            (
+                "sign_in_taxpayer_totp",
+                args(vec![s("987654321"), s("000000")]),
+            ),
+            ("set_taxpayer_pin", args(vec![s("987654321"), s("1111")])),
+            (
+                "set_taxpayer_totp",
+                args(vec![s("987654321"), HostValue::Null]),
+            ),
+            ("delete_taxpayer", args(vec![s("987654321")])),
+            (
+                "set_taxpayer_archived",
+                args(vec![s("987654321"), HostValue::Bool(true)]),
+            ),
+            (
+                "update_taxpayer",
+                args(vec![s("987654321"), HostValue::Object(vec![])]),
+            ),
+            (
+                "move_taxpayer_tin",
+                args(vec![s("987654321"), s("987654322")]),
+            ),
+            ("grant_send", args(vec![s("98765432100000"), s("2551Q")])),
+            (
+                "queue_form_draft",
+                args(vec![
+                    s("98765432100000"),
+                    s("2551Q"),
+                    HostValue::Number(2026.0),
+                    HostValue::Number(1.0),
+                ]),
+            ),
+            ("set_client_handoff", args(vec![HostValue::Bool(false)])),
+            ("set_setting", args(vec![s("theme_preference"), s("dark")])),
+            ("set_global_hotkey", args(vec![s("control+alt+E")])),
+        ] {
+            let error = host.call(name, &arguments).unwrap_err();
+            assert_eq!(error.message(), refused, "{name}");
+        }
+        let error = match host.begin("set_owner_pin", &args(vec![s("1111")])) {
+            Err(error) => error,
+            Ok(_) => panic!("set_owner_pin started inside a client session"),
+        };
+        assert_eq!(error.message(), refused, "set_owner_pin");
+        host.call("set_taxpayer_pin", &args(vec![s(ROOT), s("0817")]))
+            .unwrap();
+        host.call("profile_detail", &args(vec![s(TIN)])).unwrap();
+    }
+
+    /// A real sign-in verb, not a hand-written record, puts the exported host
+    /// into the client scope its next verb sees.
+    #[test]
+    fn a_real_client_sign_in_verb_scopes_the_next_host_write() {
+        setup();
+        setup_helpdesk(&args(vec![s("1234")])).unwrap();
+        set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
+        let host = module();
+        let signed_in = host.call("sign_in_taxpayer_pin", &args(vec![s(ROOT), s("4321")]));
+        assert_eq!(signed_in.unwrap(), HostValue::Bool(true));
+        let error = host
+            .call(
+                "create_taxpayer",
+                &args(vec![json(serde_json::json!({"tin_root": "000-123-453", "name": "Juana Santos", "taxpayer_type": "Individual", "head_office": {}}))]),
+            )
+            .unwrap_err();
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+    }
+
+    /// Reads are scoped on the host: rows naming another TIN never leave the
+    /// exported verb inside the client session.
+    #[test]
+    fn client_host_reads_answer_only_the_clients_own_profile() {
+        setup();
+        add_second_taxpayer();
+        client_sign_in();
+        let host = module();
+        for verb in ["list_taxpayers"] {
+            let answer = to_json(&host.call(verb, &args(vec![])).unwrap());
+            let rows = answer.as_array().unwrap();
+            assert_eq!(rows.len(), 1, "{verb}: {answer}");
+            assert!(
+                rows[0].to_string().contains(ROOT),
+                "{verb} kept the client: {answer}"
+            );
+            assert!(
+                !rows[0].to_string().contains("987654321"),
+                "{verb} leaked the other profile: {answer}"
+            );
+        }
+    }
+
+    /// Neither the end verb nor an owner-less transition clears the client
+    /// record; a verified owner/help-desk credential does.
+    #[test]
+    fn client_exit_needs_verified_owner_proof() {
+        setup();
+        client_sign_in();
+        let host = module();
+        host.call("end_taxpayer_session", &args(vec![])).unwrap();
+        with_database(|db| {
+            assert_eq!(
+                crate::client_session::client_scope(db)?.as_deref(),
+                Some(ROOT)
+            );
+            db.set_setting("access_mode", "helpdesk")
+                .map_err(db_error)?;
+            db.set_setting("app_lock_pin_hash", &bir_core::pin::hash("2468").unwrap())
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(truthy(
+            host.call("verify_admin_pin", &args(vec![s("2468")]))
+        ));
+        with_database(|db| {
+            assert_eq!(crate::client_session::client_scope(db)?, None);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// A PIN written now is a salted Argon2id string immediately, never even
+    /// transiently the old bare SHA-256 form.
+    #[test]
+    fn client_host_pin_writes_store_salted_slow_hashes_immediately() {
+        setup();
+        client_sign_in();
+        let host = module();
+        host.call("set_taxpayer_pin", &args(vec![s(ROOT), s("0817")]))
+            .unwrap();
+        let stored = with_database(|db| Ok(taxpayer_credentials(db, ROOT)?.pin_hash))
+            .unwrap()
+            .unwrap();
+        assert!(stored.starts_with("$argon2id$"), "{stored}");
+        assert_ne!(stored, bir_core::crypto::hash_pin("0817"));
+    }
+
     fn profile_credentials(tin: &str) -> (Option<String>, Option<String>) {
         with_database(|db| {
             let profile = get_profile_by_tin(db, tin)?;
@@ -6156,8 +6343,8 @@ mod tests {
         assert_eq!(stored_pin(), changed);
     }
 
-    /// N3: a client or help-desk admin PIN set through the page's synchronous verbs is stored in the old form for a
-    /// moment and rehashed to Argon2id on its own thread straight after; it opens either way.
+    /// A client or help-desk admin PIN written now is Argon2id immediately; one an earlier
+    /// version stored in the old SHA-256 form still opens and is upgraded on its first match.
     #[test]
     fn pins_written_from_b1_on_become_argon2id() {
         setup();
@@ -6862,7 +7049,10 @@ mod tests {
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = import_archive_from(&archive).unwrap_err();
         with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
-        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+        assert_eq!(
+            error.message(),
+            crate::client_session::RESTORE_DATABASE_REFUSED
+        );
     }
 
     /// `import_archive_from` imports a profile archive into the open

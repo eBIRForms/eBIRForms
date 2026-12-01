@@ -518,7 +518,7 @@ pub const CREATE_PROFILE_REFUSED: &str =
     "A client cannot add a tax profile. Sign in as the owner or the help desk admin.";
 
 pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCounts, DbError> {
-    import_profile_data_with_creation_policy(db, import_file, true)
+    import_profile_data_with_creation_policy(db, import_file, true, None)
 }
 
 /// Import an archive without adding a taxpayer that is not already in `db`.
@@ -527,13 +527,24 @@ pub fn import_profile_data_without_creating(
     db: &Database,
     import_file: &Path,
 ) -> Result<ImportCounts, DbError> {
-    import_profile_data_with_creation_policy(db, import_file, false)
+    import_profile_data_with_creation_policy(db, import_file, false, None)
+}
+
+/// Import only profiles under `allowed_tin_root`. Any other TIN — new or
+/// already present — is refused before its rows can merge.
+pub fn import_profile_data_scoped(
+    db: &Database,
+    import_file: &Path,
+    allowed_tin_root: &str,
+) -> Result<ImportCounts, DbError> {
+    import_profile_data_with_creation_policy(db, import_file, false, Some(allowed_tin_root))
 }
 
 fn import_profile_data_with_creation_policy(
     db: &Database,
     import_file: &Path,
     allow_create: bool,
+    allowed_tin_root: Option<&str>,
 ) -> Result<ImportCounts, DbError> {
     let file = fs::File::open(import_file)?;
     let mut archive = ZipArchive::new(file).map_err(|e| DbError::Other(e.to_string()))?;
@@ -616,6 +627,10 @@ fn import_profile_data_with_creation_policy(
                 Some(mut stored) => (stored.id, stored.take_credentials()),
                 None => (None, ProfileCredentials::default()),
             };
+            if allowed_tin_root.is_some_and(|allowed| tin.get(..9) != Some(allowed)) {
+                counts.profiles_refused += 1;
+                continue;
+            }
             let new_taxpayer = id.is_none();
             if new_taxpayer && !allow_create {
                 counts.profiles_refused += 1;
@@ -2769,6 +2784,44 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["Already Here"]);
+    }
+
+    /// A client-scoped import touches only the client's TIN: an already
+    /// present profile of another TIN is refused before newest-wins merging.
+    #[test]
+    fn scoped_import_refuses_an_existing_profile_of_another_tin() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Client Before", TIN_X))
+            .unwrap();
+        db.save_profile(branch_profile("Other Before", TIN_Y))
+            .unwrap();
+        let archive = dir.path().join("all-profiles.zip");
+        write_archive(
+            &archive,
+            &[
+                (
+                    &format!("Profiles/{TIN_Y}/profile.json"),
+                    serde_json::to_string(&branch_profile("Other Changed", TIN_Y)).unwrap(),
+                ),
+                (
+                    &format!("Profiles/{TIN_X}/profile.json"),
+                    serde_json::to_string(&branch_profile("Client Changed", TIN_X)).unwrap(),
+                ),
+            ],
+        );
+
+        let counts = import_profile_data_scoped(&db, &archive, &TIN_X[..9]).unwrap();
+        assert_eq!(counts.profiles_refused, 1);
+        assert_eq!(counts.profiles_merged, 1);
+        let mut names: Vec<String> = db
+            .list_profiles()
+            .unwrap()
+            .iter()
+            .map(|profile| profile.full_name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Client Changed", "Other Before"]);
     }
 
     /// The whole archive writes under one transaction: a later profile's

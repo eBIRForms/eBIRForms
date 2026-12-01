@@ -1288,8 +1288,8 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
-  // A sign-out ends the session: the bit clears. A lock does not: the same client is still signed in
-  // behind it, and the host keeps refusing the add-profile routes until a non-client session starts.
+  // A sign-out asks the host to end the record, but the host clears it only after owner proof.
+  // A lock does not even ask: the same client is still signed in behind it.
   if (!keepClientBit) clearClientSession();
   batch(() => {
     session.set({ kind: "open" });
@@ -1316,7 +1316,6 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
     clientSessionRefusal.set("The client sign-in could not be recorded, so the session did not start. Try again.");
     return false;
   }
-  if (!taxpayer) clearClientSession();
   clientSessionRefusal.set(null);
   batch(() => {
     session.set(next);

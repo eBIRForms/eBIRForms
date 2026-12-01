@@ -1,0 +1,402 @@
+//! The one client-scope decision every host export shares. A taxpayer
+//! sign-in record scopes the host to that TIN; a read error is not "no
+//! client", it is a client whose scope cannot be proven, so guarded calls refuse.
+
+use bir_core::db::Database;
+use gpui_shell::{HostArguments, HostError, HostResult, HostValue};
+
+pub const CLIENT_WRITE_REFUSED: &str =
+    "A client cannot use this part. Sign in as the owner or the help desk admin.";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rule {
+    Always,
+    Owner,
+    CreateProfile,
+    OwnTin(usize),
+    OwnTwoTins(usize, usize),
+    OwnDraft(usize),
+    ScopedRead,
+    Import,
+}
+
+/// One explicit rule for every export the typed `bir` object carries. The test
+/// at the bottom walks `nsh/bir/functions.ts`: an export missing here fails.
+pub(crate) const RULES: &[(&str, Rule)] = &[
+    ("system_info", Rule::Always),
+    ("set_global_hotkey", Rule::Owner),
+    ("set_log_retention", Rule::Owner),
+    ("update_status", Rule::Always),
+    ("install_update", Rule::Owner),
+    ("dismiss_update", Rule::Owner),
+    ("check_for_updates", Rule::Always),
+    ("set_auto_update_download", Rule::Owner),
+    ("list_profiles", Rule::ScopedRead),
+    ("forms_catalog", Rule::Always),
+    ("get_setting", Rule::Owner),
+    ("set_setting", Rule::Owner),
+    ("profile_detail", Rule::OwnTin(0)),
+    ("save_profile", Rule::OwnDraft(0)),
+    ("set_profile_archived", Rule::Owner),
+    ("delete_profile", Rule::Owner),
+    ("set_profile_pin", Rule::OwnTin(0)),
+    ("set_profile_totp", Rule::OwnTin(0)),
+    ("auth_state", Rule::Always),
+    ("taxpayer_auth", Rule::OwnTin(0)),
+    ("set_taxpayer_pin", Rule::OwnTin(0)),
+    ("set_taxpayer_totp", Rule::OwnTin(0)),
+    ("verify_taxpayer_pin", Rule::OwnTin(0)),
+    ("verify_taxpayer_totp", Rule::OwnTin(0)),
+    ("sign_in_taxpayer_pin", Rule::OwnTin(0)),
+    ("sign_in_taxpayer_totp", Rule::OwnTin(0)),
+    ("open_taxpayer_with_admin_pin", Rule::Always),
+    ("open_taxpayer_with_admin_totp", Rule::Always),
+    ("verify_admin_pin", Rule::Always),
+    ("verify_admin_totp", Rule::Always),
+    ("set_admin_pin", Rule::Owner),
+    ("set_admin_totp", Rule::Owner),
+    ("setup_solo", Rule::Owner),
+    ("setup_helpdesk", Rule::Owner),
+    ("change_owner", Rule::Owner),
+    ("change_to_helpdesk", Rule::Owner),
+    ("create_recovery_key", Rule::Owner),
+    ("use_recovery_key", Rule::Always),
+    ("mac_login", Rule::Always),
+    ("set_taxpayer_archived", Rule::Owner),
+    ("delete_taxpayer", Rule::Owner),
+    ("generate_totp_secret", Rule::Always),
+    ("delete_setting", Rule::Owner),
+    ("list_drafts", Rule::OwnTin(0)),
+    ("get_form_draft", Rule::OwnTin(0)),
+    ("save_form_draft", Rule::OwnTin(0)),
+    ("list_queued", Rule::ScopedRead),
+    ("queue_form_draft", Rule::OwnTin(0)),
+    ("cancel_queued", Rule::OwnTin(0)),
+    ("resolve_unknown_send", Rule::OwnTin(0)),
+    ("list_deadlines", Rule::ScopedRead),
+    ("import_archive", Rule::Import),
+    ("export_profile", Rule::OwnTin(0)),
+    ("form_print_html", Rule::OwnTin(0)),
+    ("list_background_jobs", Rule::ScopedRead),
+    ("delete_background_job", Rule::Owner),
+    ("archive_background_job", Rule::Owner),
+    ("purge_archived_jobs", Rule::Owner),
+    ("job_log_tail", Rule::Owner),
+    ("record_screen_log", Rule::Always),
+    ("agent_take", Rule::Owner),
+    ("pull_device_filings", Rule::ScopedRead),
+    ("shell_set_chrome", Rule::Owner),
+    ("cloud_account_status", Rule::Always),
+    ("cloud_account_gate", Rule::Always),
+    ("cloud_account_refresh", Rule::Always),
+    ("cloud_account_sign_out", Rule::Owner),
+    ("cloud_account_session_opened", Rule::Owner),
+    ("cloud_account_session_closed", Rule::Owner),
+    ("welcome_first_time", Rule::Always),
+    ("cloud_account_email_start", Rule::Owner),
+    ("cloud_account_email_verify", Rule::Owner),
+    ("cloud_account_email_resend", Rule::Owner),
+    ("cloud_account_email_cancel", Rule::Owner),
+    ("cloud_account_email_pending", Rule::Owner),
+    ("client_handoff_state", Rule::Always),
+    ("set_client_handoff", Rule::Owner),
+    ("begin_taxpayer_session", Rule::Always),
+    ("end_taxpayer_session", Rule::Always),
+    ("list_taxpayers", Rule::ScopedRead),
+    ("get_taxpayer", Rule::OwnTin(0)),
+    ("create_taxpayer", Rule::CreateProfile),
+    ("update_taxpayer", Rule::Owner),
+    ("move_taxpayer_tin", Rule::Owner),
+    ("create_branch", Rule::Owner),
+    ("update_branch", Rule::OwnTin(0)),
+    ("move_branch_code", Rule::Owner),
+    ("suggest_next_branch_code", Rule::OwnTin(0)),
+    ("tax_year_bounds", Rule::Always),
+    ("list_tax_years", Rule::OwnTin(0)),
+    ("add_tax_year", Rule::OwnTin(0)),
+    ("yearly_forms", Rule::OwnTin(0)),
+    ("set_yearly_forms", Rule::OwnTin(0)),
+    ("list_setups", Rule::Always),
+    ("apply_setup", Rule::OwnTin(0)),
+    ("save_setup", Rule::OwnTin(0)),
+    ("delete_setup", Rule::Owner),
+    ("copy_setup_from", Rule::OwnTwoTins(0, 1)),
+    ("list_form_templates", Rule::OwnTin(0)),
+    ("create_template_from_latest", Rule::OwnTin(0)),
+    ("create_template_from_return", Rule::Owner),
+    ("delete_form_template", Rule::OwnTin(0)),
+    ("template_stops", Rule::OwnTin(0)),
+    ("set_template_stop", Rule::OwnTin(0)),
+    ("record_income_tax_election", Rule::OwnTin(0)),
+    ("income_tax_election_readiness", Rule::OwnTin(0)),
+    ("confirm_income_registration", Rule::OwnTin(0)),
+    ("year_facts", Rule::OwnTin(0)),
+    ("set_year_facts", Rule::OwnTin(0)),
+    ("tax_types_for_year", Rule::OwnTin(0)),
+    ("annual_return_conflicts", Rule::Always),
+    ("list_rdos", Rule::Always),
+    ("list_zip_codes", Rule::Always),
+    ("inbox_state", Rule::OwnTin(0)),
+    ("set_inbox_app_password", Rule::OwnTin(0)),
+    ("set_inbox_tracking", Rule::OwnTin(0)),
+    ("disconnect_inbox_oauth", Rule::OwnTin(0)),
+    ("connect_inbox_oauth", Rule::OwnTin(0)),
+    ("test_inbox_connection", Rule::OwnTin(0)),
+    ("check_inbox_now", Rule::OwnTin(0)),
+    ("list_send_grants", Rule::OwnTin(0)),
+    ("grant_send", Rule::Owner),
+    ("revoke_send", Rule::OwnTin(0)),
+    ("account_tins", Rule::Owner),
+    ("activate_tin", Rule::Owner),
+    ("screen_form_schema", Rule::Always),
+    ("screen_forms_index", Rule::Always),
+    ("screen_form_open", Rule::OwnTin(0)),
+    ("screen_form_sample", Rule::OwnTin(0)),
+    ("screen_form_amend", Rule::OwnTin(0)),
+    ("screen_form_filed_original", Rule::Owner),
+    ("screen_form_sample_period", Rule::OwnTin(0)),
+    ("screen_form_fill", Rule::OwnDraft(1)),
+    ("screen_form_remove_row", Rule::OwnDraft(1)),
+    ("screen_form_use_profile", Rule::OwnDraft(3)),
+    ("screen_form_validate", Rule::OwnDraft(1)),
+    ("screen_form_save", Rule::OwnDraft(1)),
+    ("screen_form_print", Rule::OwnDraft(1)),
+    ("screen_form_print_sample", Rule::OwnDraft(1)),
+    ("screen_form_preview_sync", Rule::OwnDraft(1)),
+    ("screen_form_queue_check", Rule::OwnDraft(1)),
+    ("screen_form_save_to_profile", Rule::OwnDraft(3)),
+    ("screen_form_profile_asked", Rule::OwnTin(0)),
+    ("screen_form_queue", Rule::OwnDraft(1)),
+    ("screen_form_cancel_queue", Rule::OwnDraft(1)),
+    ("screen_form_notes_seen", Rule::Owner),
+    ("screen_form_check_notice", Rule::OwnDraft(1)),
+    ("screen_form_forget_inline_clearances", Rule::OwnDraft(0)),
+    ("deadlines_between", Rule::ScopedRead),
+    ("as_needed_forms", Rule::Owner),
+    ("list_returns", Rule::ScopedRead),
+    ("legacy_standard_folders", Rule::Owner),
+    ("legacy_scan_folder", Rule::Owner),
+    ("legacy_scan_standard", Rule::Owner),
+    ("legacy_import", Rule::Import),
+    ("legacy_scan_cancel", Rule::Owner),
+    ("list_legacy_filed_returns", Rule::OwnTin(0)),
+    ("owner_lock_state", Rule::Always),
+    ("set_owner_pin", Rule::Owner),
+    ("verify_owner_pin", Rule::Always),
+    ("lock_now", Rule::Always),
+    ("migration_state", Rule::Always),
+    ("migration_try_again", Rule::Owner),
+    ("migration_offer_answer", Rule::Owner),
+    ("returns_waiting_count", Rule::Owner),
+    ("safety_copy_status", Rule::Owner),
+];
+
+fn tin_root(raw: &str) -> Option<String> {
+    let digits: String = raw.chars().filter(|ch| !matches!(ch, '-' | ' ')).collect();
+    bir_core::tax_profile::parse_tin_root(digits.get(..9)?).ok()
+}
+
+fn argument_root(arguments: &HostArguments, index: usize) -> Option<String> {
+    tin_root(arguments.string(index).ok()?)
+}
+
+fn value_tin_root(value: &HostValue) -> Option<String> {
+    match value {
+        HostValue::Object(fields) => {
+            for key in ["tin_root", "tin", "tin_full"] {
+                if let Some((_, HostValue::Str(raw))) = fields.iter().find(|(name, _)| name == key)
+                    && let Some(root) = tin_root(raw)
+                {
+                    return Some(root);
+                }
+                if key == "tin"
+                    && let Some((_, HostValue::Object(parts))) =
+                        fields.iter().find(|(name, _)| name == key)
+                {
+                    let text = ["segment1", "segment2", "segment3"]
+                        .iter()
+                        .map(|part| {
+                            parts.iter().find_map(|(name, value)| {
+                                (name == part).then_some(value.as_str()).flatten()
+                            })
+                        })
+                        .collect::<Option<Vec<_>>>()
+                        .map(|parts| parts.concat());
+                    if let Some(text) = text
+                        && let Some(root) = tin_root(&text)
+                    {
+                        return Some(root);
+                    }
+                }
+            }
+            fields
+                .iter()
+                .map(|(_, value)| value)
+                .find_map(value_tin_root)
+        }
+        HostValue::Array(values) => values.iter().find_map(value_tin_root),
+        _ => None,
+    }
+}
+
+fn same_or_unknown_client(db: &Database) -> Result<Option<String>, HostError> {
+    crate::client_session::client_scope(db)
+}
+
+fn scope_here() -> Result<Option<String>, HostError> {
+    crate::bir_module::with_reader_ungated(same_or_unknown_client)
+}
+
+fn live_database_in_use(error: &HostError) -> bool {
+    const MARK: &str = "\u{1}";
+    let sample =
+        bir_core::db::DbError::LiveDatabaseInUse(std::path::PathBuf::from(MARK)).to_string();
+    let Some((head, tail)) = sample.split_once(MARK) else {
+        return false;
+    };
+    let message = error.message();
+    message.len() >= head.len() + tail.len() && message.starts_with(head) && message.ends_with(tail)
+}
+
+fn scope_for_guard() -> Result<Option<String>, HostError> {
+    match scope_here() {
+        Err(error) if live_database_in_use(&error) => Err(error),
+        Err(_) => Err(HostError::new(CLIENT_WRITE_REFUSED)),
+        ok => ok,
+    }
+}
+
+fn allow(root: &str, found: Option<String>) -> Result<(), HostError> {
+    if found.as_deref() == Some(root) {
+        Ok(())
+    } else {
+        Err(HostError::new(CLIENT_WRITE_REFUSED))
+    }
+}
+
+pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostError> {
+    let rule = RULES
+        .iter()
+        .find_map(|(n, rule)| (*n == name).then_some(*rule))
+        .unwrap_or(Rule::Owner);
+    if matches!(rule, Rule::Always | Rule::ScopedRead | Rule::Import) {
+        return Ok(());
+    }
+    let Some(client) = scope_for_guard()? else {
+        return Ok(());
+    };
+    match rule {
+        Rule::Always => Ok(()),
+        Rule::Owner | Rule::ScopedRead | Rule::Import => Err(HostError::new(CLIENT_WRITE_REFUSED)),
+        Rule::CreateProfile => Err(HostError::new(crate::client_session::ADD_PROFILE_REFUSED)),
+        Rule::OwnTin(index) => allow(&client, argument_root(arguments, index)),
+        Rule::OwnTwoTins(first, second) => {
+            allow(&client, argument_root(arguments, first))?;
+            allow(&client, argument_root(arguments, second))
+        }
+        Rule::OwnDraft(index) => allow(&client, arguments.get(index).and_then(value_tin_root)),
+    }
+}
+
+fn object_scoped_root(value: &HostValue) -> Option<String> {
+    value_tin_root(value)
+}
+
+fn scoped_value(value: HostValue, client: &str) -> HostValue {
+    match value {
+        HostValue::Array(values) => {
+            let carries_scope = values
+                .iter()
+                .any(|value| object_scoped_root(value).is_some());
+            HostValue::Array(
+                values
+                    .into_iter()
+                    .filter(|value| {
+                        !carries_scope || object_scoped_root(value).as_deref() == Some(client)
+                    })
+                    .map(|value| scoped_value(value, client))
+                    .collect(),
+            )
+        }
+        HostValue::Object(fields) => HostValue::Object(
+            fields
+                .into_iter()
+                .map(|(name, value)| (name, scoped_value(value, client)))
+                .collect(),
+        ),
+        scalar => scalar,
+    }
+}
+
+pub(crate) fn after(name: &str, _arguments: &HostArguments, result: HostResult) -> HostResult {
+    if matches!(name, "verify_owner_pin" | "use_recovery_key" | "mac_login")
+        && matches!(&result, Ok(HostValue::Bool(true)))
+    {
+        crate::bir_module::with_database(|db| {
+            crate::client_session::clear_taxpayer_sign_in(db)?;
+            Ok(())
+        })?;
+    }
+    if !matches!(
+        RULES
+            .iter()
+            .find_map(|(n, rule)| (*n == name).then_some(*rule)),
+        Some(Rule::ScopedRead)
+    ) {
+        return result;
+    }
+    match scope_here() {
+        Ok(Some(client)) => result.map(|value| scoped_value(value, &client)),
+        Ok(None) => result,
+        Err(error) if live_database_in_use(&error) => Err(error),
+        Err(_) => Err(HostError::new(CLIENT_WRITE_REFUSED)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn tin_scope_reads_roots_full_tins_and_legacy_profile_objects() {
+        assert_eq!(tin_root("123456788").as_deref(), Some("123456788"));
+        assert_eq!(tin_root("123-456-788-00000").as_deref(), Some("123456788"));
+        let draft = HostValue::Object(vec![(
+            "tin".into(),
+            HostValue::Str("12345678800000".into()),
+        )]);
+        assert_eq!(value_tin_root(&draft).as_deref(), Some("123456788"));
+        let profile = HostValue::Object(vec![(
+            "tin".into(),
+            HostValue::Object(vec![
+                ("segment1".into(), HostValue::Str("123".into())),
+                ("segment2".into(), HostValue::Str("456".into())),
+                ("segment3".into(), HostValue::Str("788".into())),
+                ("branch".into(), HostValue::Str("00000".into())),
+            ]),
+        )]);
+        assert_eq!(value_tin_root(&profile).as_deref(), Some("123456788"));
+    }
+
+    #[test]
+    fn every_exported_bir_verb_has_one_client_scope_rule() {
+        let wrappers = include_str!("../../../nsh/bir/functions.ts");
+        let exported = wrappers
+            .lines()
+            .filter(|line| line.starts_with("export const ") && line.contains("= (...args"))
+            .filter_map(|line| line.strip_prefix("export const "))
+            .filter_map(|line| line.split_whitespace().next())
+            .collect::<BTreeSet<_>>();
+        let types = include_str!("../../../nsh/bir/types.d.ts");
+        let declared = types
+            .lines()
+            .filter_map(|line| line.strip_prefix("export function "))
+            .filter_map(|line| line.split('(').next())
+            .collect::<BTreeSet<_>>();
+        let ruled = RULES.iter().map(|(name, _)| *name).collect::<BTreeSet<_>>();
+        assert_eq!(ruled, declared);
+        assert!(exported.is_subset(&ruled));
+        assert_eq!(RULES.len(), declared.len());
+    }
+}

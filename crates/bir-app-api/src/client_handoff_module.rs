@@ -6,8 +6,9 @@ use bir_core::db::Database;
 use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
 
 const CLIENT_HANDOFF: &str = "client_handoff";
+const CLIENT_HANDOFF_MIGRATED: &str = "client_handoff_migrated";
 const ACCESS_MODE: &str = "access_mode";
-const OWNER_PIN_REQUIRED: &str = "Turning this off needs the owner's PIN.";
+const OWNER_PIN_REQUIRED: &str = "Changing this needs the owner's PIN.";
 
 fn db_error(error: impl std::fmt::Display) -> HostError {
     HostError::new(error.to_string())
@@ -19,12 +20,35 @@ fn setting(db: &Database, key: &str) -> Result<Option<String>, HostError> {
 
 /// The switch's effective value: the explicit room setting when present, the
 /// legacy help-desk migration default otherwise.
+/// Write the switch's initial value once from the legacy access mode. Every
+/// database access runs this before its own work, so a later `change_owner`
+/// or `change_to_helpdesk` can never be what silently moves the switch.
+pub(crate) fn migrate_client_handoff(db: &Database) -> Result<(), HostError> {
+    if setting(db, CLIENT_HANDOFF)?.is_some()
+        || setting(db, CLIENT_HANDOFF_MIGRATED)?.as_deref() == Some("1")
+    {
+        return Ok(());
+    }
+    let enabled = setting(db, ACCESS_MODE)?.as_deref() == Some("helpdesk");
+    db.set_setting(CLIENT_HANDOFF, if enabled { "1" } else { "0" })
+        .map_err(db_error)?;
+    db.set_setting(CLIENT_HANDOFF_MIGRATED, "1")
+        .map_err(db_error)?;
+    Ok(())
+}
+
+/// First launch's mode choice writes the switch explicitly: a help-desk
+/// install begins with client sign-in on, a solo install with it off. Later
+/// mode changes never touch it.
+pub(crate) fn write_client_handoff_at_setup(db: &Database, enabled: bool) -> Result<(), HostError> {
+    db.set_setting(CLIENT_HANDOFF, if enabled { "1" } else { "0" })
+        .map_err(db_error)?;
+    Ok(())
+}
+
 pub(crate) fn client_handoff_enabled(db: &Database) -> Result<bool, HostError> {
-    Ok(match setting(db, CLIENT_HANDOFF)?.as_deref() {
-        Some("1") => true,
-        Some("0") => false,
-        _ => setting(db, ACCESS_MODE)?.as_deref() == Some("helpdesk"),
-    })
+    migrate_client_handoff(db)?;
+    Ok(setting(db, CLIENT_HANDOFF)?.as_deref() == Some("1"))
 }
 
 fn client_handoff_state() -> HostResult {
@@ -41,7 +65,7 @@ fn client_handoff_state() -> HostResult {
 fn set_client_handoff(arguments: &HostArguments) -> HostResult {
     let enabled = arguments.boolean(0)?;
     crate::bir_module::with_database(|db| {
-        if !enabled && !crate::owner_lock_module::owner_pin_unlocked_for_settings()? {
+        if !crate::owner_lock_module::owner_pin_unlocked_for_settings()? {
             return Err(HostError::new(OWNER_PIN_REQUIRED));
         }
         db.set_setting(CLIENT_HANDOFF, if enabled { "1" } else { "0" })
@@ -73,24 +97,39 @@ mod tests {
     use crate::bir_module::{to_json, use_ephemeral_database, with_database};
 
     #[test]
-    fn the_switch_defaults_off_and_a_helpdesk_room_defaults_on() {
+    fn the_switch_migrates_the_legacy_helpdesk_value_once() {
         use_ephemeral_database();
         assert!(
             !to_json(&client_handoff_state().unwrap())["enabled"]
                 .as_bool()
-                .unwrap()
+                .unwrap(),
+            "an ordinary room migrates off"
         );
         with_database(|db| db.set_setting(ACCESS_MODE, "helpdesk").map_err(db_error)).unwrap();
         assert!(
-            to_json(&client_handoff_state().unwrap())["enabled"]
-                .as_bool()
-                .unwrap()
-        );
-        with_database(|db| db.set_setting(CLIENT_HANDOFF, "0").map_err(db_error)).unwrap();
-        assert!(
             !to_json(&client_handoff_state().unwrap())["enabled"]
                 .as_bool()
-                .unwrap()
+                .unwrap(),
+            "the migration does not run twice"
+        );
+
+        let legacy = Database::open_ephemeral().unwrap();
+        legacy.set_setting(ACCESS_MODE, "helpdesk").unwrap();
+        migrate_client_handoff(&legacy).unwrap();
+        assert!(
+            client_handoff_enabled(&legacy).unwrap(),
+            "a legacy help-desk room migrates on"
+        );
+        legacy.set_setting(ACCESS_MODE, "solo").unwrap();
+        migrate_client_handoff(&legacy).unwrap();
+        assert!(
+            client_handoff_enabled(&legacy).unwrap(),
+            "changing away from helpdesk does not flip it back"
+        );
+        legacy.set_setting(CLIENT_HANDOFF, "0").unwrap();
+        assert!(
+            !client_handoff_enabled(&legacy).unwrap(),
+            "the explicit setting wins"
         );
     }
 
@@ -142,16 +181,22 @@ mod tests {
     fn package_a_owner_pin_unlock_turns_the_switch_off() {
         let _room = OwnerRoom::open("client-handoff-owner");
         with_database(|db| db.set_setting(CLIENT_HANDOFF, "1").map_err(db_error)).unwrap();
-        let owner = crate::owner_lock_module::register(HostModule::new("bir"));
+        let host = crate::bir_module::module();
         let pin = |value: &str| HostArguments::new(vec![HostValue::Str(value.into())]);
-        futures::executor::block_on(owner.begin("set_owner_pin", &pin("0817")).unwrap()).unwrap();
-        owner.call("lock_now", &HostArguments::new(vec![])).unwrap();
+        futures::executor::block_on(host.begin("set_owner_pin", &pin("0817")).unwrap()).unwrap();
+        host.call("lock_now", &HostArguments::new(vec![])).unwrap();
         assert!(
             set_client_handoff(&HostArguments::new(vec![HostValue::Bool(false)])).is_err(),
             "a locked owner PIN does not turn it off"
         );
-        futures::executor::block_on(owner.begin("verify_owner_pin", &pin("0817")).unwrap())
+        futures::executor::block_on(host.begin("verify_owner_pin", &pin("0817")).unwrap()).unwrap();
+        host.call("end_taxpayer_session", &HostArguments::new(vec![]))
             .unwrap();
+        assert!(
+            set_client_handoff(&HostArguments::new(vec![HostValue::Bool(false)])).is_err(),
+            "ending the local session forgets the owner unlock"
+        );
+        futures::executor::block_on(host.begin("verify_owner_pin", &pin("0817")).unwrap()).unwrap();
         set_client_handoff(&HostArguments::new(vec![HostValue::Bool(false)])).unwrap();
         assert!(
             !to_json(&client_handoff_state().unwrap())["enabled"]
@@ -161,16 +206,18 @@ mod tests {
     }
 
     #[test]
-    fn turning_the_switch_off_is_refused_until_package_a_unlocks_the_owner_pin() {
+    fn changing_the_switch_is_refused_until_package_a_unlocks_the_owner_pin() {
         use_ephemeral_database();
-        let error =
-            set_client_handoff(&HostArguments::new(vec![HostValue::Bool(false)])).unwrap_err();
-        assert_eq!(error.message(), OWNER_PIN_REQUIRED);
+        for enabled in [false, true] {
+            let error = set_client_handoff(&HostArguments::new(vec![HostValue::Bool(enabled)]))
+                .unwrap_err();
+            assert_eq!(error.message(), OWNER_PIN_REQUIRED);
+        }
         assert!(
             !to_json(&client_handoff_state().unwrap())["enabled"]
                 .as_bool()
                 .unwrap(),
-            "the refusal still leaves the default off"
+            "the refusals still leave the default off"
         );
         with_database(|db| db.set_setting(CLIENT_HANDOFF, "1").map_err(db_error)).unwrap();
         let error =

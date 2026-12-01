@@ -2331,6 +2331,7 @@ mod tests {
     const SPOUSE_TIN: &str = "12345678800000";
 
     fn session() -> Session {
+        crate::bir_module::use_ephemeral_database();
         let db = Arc::new(Mutex::new(
             Database::open_ephemeral().expect("ephemeral database"),
         ));

@@ -53,6 +53,12 @@ fn is_unlocked(room: &RoomId) -> bool {
 /// Package C's narrow seam to package A's owner PIN: true only when the open
 /// room has an owner PIN and this process unlocked it. The client-handoff
 /// switch depends on this interface and never sees a PIN or hash.
+/// Forget this process's owner unlock when a local session finishes. Locking
+/// already forgets it through `lock_now`; sign-out must not leave it behind.
+pub(crate) fn owner_session_finished() {
+    unlock_state().room = None;
+}
+
 pub(crate) fn owner_pin_unlocked_for_settings() -> Result<bool, HostError> {
     let Some(room) = bir_core::db::open_room_id() else {
         return Ok(false);

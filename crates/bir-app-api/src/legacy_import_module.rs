@@ -299,10 +299,11 @@ fn legacy_import(arguments: &HostArguments) -> HostResult {
         ));
     }
     let report = with_database(|db| {
-        let applied = if crate::client_session::client_session_active(db) {
-            legacy_migration::apply_legacy_migration_without_creating(db, &held.scan)
-        } else {
-            legacy_migration::apply_legacy_migration(db, &held.scan)
+        let applied = match crate::client_session::client_scope(db)? {
+            Some(client) => {
+                legacy_migration::apply_legacy_migration_scoped(db, &held.scan, &client)
+            }
+            None => legacy_migration::apply_legacy_migration(db, &held.scan),
         };
         applied.map_err(|error| {
             if error

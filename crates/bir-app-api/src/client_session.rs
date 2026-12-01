@@ -9,6 +9,10 @@ use gpui_shell::{HostArguments, HostError, HostResult, HostValue};
 pub const ADD_PROFILE_REFUSED: &str =
     "A client cannot add a tax profile. Sign in as the owner or the help desk admin.";
 
+/// A whole-database restore is never a client operation.
+pub const RESTORE_DATABASE_REFUSED: &str =
+    "A client cannot restore the whole database. Sign in as the owner or the help desk admin.";
+
 const TAXPAYER_SIGN_IN_ROOT: &str = "taxpayer_sign_in_tin_root";
 const ACCESS_MODE: &str = "access_mode";
 const ADMIN_TIN_ROOT: &str = "admin_tin_root";
@@ -33,23 +37,33 @@ pub(crate) fn clear_taxpayer_sign_in(db: &Database) -> Result<(), HostError> {
     db.delete_setting(TAXPAYER_SIGN_IN_ROOT).map_err(db_error)
 }
 
+/// The one client-scope decision: `Some(root)` while the sign-in record is a
+/// taxpayer client, `None` for the owner or no taxpayer sign-in. Read errors
+/// are returned to the caller, whose guard must fail closed.
+pub(crate) fn client_scope(db: &Database) -> Result<Option<String>, HostError> {
+    let Some(root) = setting(db, TAXPAYER_SIGN_IN_ROOT)? else {
+        return Ok(None);
+    };
+    let mode = setting(db, ACCESS_MODE)?;
+    let owner = setting(db, ADMIN_TIN_ROOT)?;
+    if mode.as_deref() == Some("solo") && owner.as_deref() == Some(root.as_str()) {
+        Ok(None)
+    } else {
+        Ok(Some(root))
+    }
+}
+
 /// True while the host's sign-in record is a taxpayer client under this
 /// room's access mode. A record it cannot explain stays closed as a client.
 pub(crate) fn client_session_active(db: &Database) -> bool {
-    let Ok(Some(root)) = setting(db, TAXPAYER_SIGN_IN_ROOT) else {
-        return false;
-    };
-    !matches!(
-        (setting(db, ACCESS_MODE), setting(db, ADMIN_TIN_ROOT)),
-        (Ok(Some(mode)), Ok(Some(owner))) if mode == "solo" && owner == root
-    )
+    matches!(client_scope(db), Ok(Some(_)) | Err(_))
 }
 
 /// The same fact for a host on the open database. A read failure fails
 /// closed as a client: the agent must never widen its reach when the host
 /// cannot explain the sign-in record.
 pub fn client_session_active_here() -> bool {
-    crate::bir_module::with_database(|db| Ok(client_session_active(db))).unwrap_or(true)
+    crate::bir_module::with_account_database(|db| Ok(client_session_active(db))).unwrap_or(true)
 }
 
 /// Refuse a write that would add a tax profile in a client session.
@@ -71,6 +85,12 @@ fn begin_taxpayer_session(arguments: &HostArguments) -> HostResult {
         if db.get_taxpayer(&tin_root).map_err(db_error)?.is_none() {
             return Err(HostError::new("No taxpayer with that TIN."));
         }
+        if let Some(active) = client_scope(db)?
+            && active != tin_root
+            && !crate::owner_lock_module::owner_pin_unlocked_for_settings()?
+        {
+            return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+        }
         record_taxpayer_sign_in(db, &tin_root)?;
         Ok(HostValue::Null)
     })
@@ -79,7 +99,10 @@ fn begin_taxpayer_session(arguments: &HostArguments) -> HostResult {
 /// End the taxpayer sign-in record. Locking never calls this; signing out does.
 fn end_taxpayer_session(_arguments: &HostArguments) -> HostResult {
     crate::bir_module::with_database(|db| {
-        clear_taxpayer_sign_in(db)?;
+        if crate::owner_lock_module::owner_pin_unlocked_for_settings()? {
+            clear_taxpayer_sign_in(db)?;
+        }
+        crate::owner_lock_module::owner_session_finished();
         Ok(HostValue::Null)
     })
 }

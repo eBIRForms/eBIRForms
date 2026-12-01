@@ -551,7 +551,7 @@ pub fn apply_legacy_migration(
     db: &Database,
     scan: &LegacyScan,
 ) -> Result<LegacyMigrationReport, LegacyMigrationError> {
-    apply_legacy_migration_with_creation_policy(db, scan, true)
+    apply_legacy_migration_with_creation_policy(db, scan, true, None)
 }
 
 /// Apply the migration without adding a taxpayer that is not already in `db`;
@@ -560,13 +560,24 @@ pub fn apply_legacy_migration_without_creating(
     db: &Database,
     scan: &LegacyScan,
 ) -> Result<LegacyMigrationReport, LegacyMigrationError> {
-    apply_legacy_migration_with_creation_policy(db, scan, false)
+    apply_legacy_migration_with_creation_policy(db, scan, false, None)
+}
+
+/// Apply only the client's own TIN. Rows for any other TIN — new or already
+/// present — are refused before they can merge.
+pub fn apply_legacy_migration_scoped(
+    db: &Database,
+    scan: &LegacyScan,
+    allowed_tin_root: &str,
+) -> Result<LegacyMigrationReport, LegacyMigrationError> {
+    apply_legacy_migration_with_creation_policy(db, scan, false, Some(allowed_tin_root))
 }
 
 fn apply_legacy_migration_with_creation_policy(
     db: &Database,
     scan: &LegacyScan,
     allow_create: bool,
+    allowed_tin_root: Option<&str>,
 ) -> Result<LegacyMigrationReport, LegacyMigrationError> {
     let mut report = LegacyMigrationReport {
         issues: scan.issues.clone(),
@@ -583,6 +594,15 @@ fn apply_legacy_migration_with_creation_policy(
 
     for imported in &scan.profiles {
         let key = profile_key(&imported.tin, &imported.branch)?;
+        if allowed_tin_root.is_some_and(|allowed| key.tin != allowed) {
+            if blocked_profile_keys.insert(key) {
+                report.issues.push(LegacyScanIssue {
+                    path: imported.source_path.clone(),
+                    reason: crate::import::CREATE_PROFILE_REFUSED.to_string(),
+                });
+            }
+            continue;
+        }
         profile_file_keys.insert(key.clone());
         known_profile_keys.insert(key.clone());
         let values = ProfileValues::from(imported);
@@ -629,6 +649,15 @@ fn apply_legacy_migration_with_creation_policy(
             continue;
         }
         let key = profile_key(&legacy_return.tin, &legacy_return.branch)?;
+        if allowed_tin_root.is_some_and(|allowed| key.tin != allowed) {
+            if blocked_profile_keys.insert(key) {
+                report.issues.push(LegacyScanIssue {
+                    path: legacy_return.source_path.clone(),
+                    reason: crate::import::CREATE_PROFILE_REFUSED.to_string(),
+                });
+            }
+            continue;
+        }
         if profile_file_keys.contains(&key) {
             continue;
         }
@@ -1242,6 +1271,27 @@ mod tests {
                 .issues
                 .iter()
                 .any(|issue| issue.reason == crate::import::CREATE_PROFILE_REFUSED)
+        );
+    }
+
+    #[test]
+    fn scoped_legacy_migration_refuses_every_other_tin_before_merging() {
+        let scan = scan_legacy_folder(&fixture_root()).unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(test_profile("00000")).unwrap();
+        let report = apply_legacy_migration_scoped(&db, &scan, "987654321").unwrap();
+        assert_eq!(report.profiles_updated, 0);
+        assert_eq!(report.returns_imported, 0);
+        assert!(
+            report
+                .issues
+                .iter()
+                .any(|issue| issue.reason == crate::import::CREATE_PROFILE_REFUSED)
+        );
+        assert_eq!(
+            db.list_profiles().unwrap()[0].full_name,
+            "User-entered name",
+            "the existing other-TIN profile was not merged"
         );
     }
 
