@@ -1,0 +1,228 @@
+/* mshta capture driver harness. Runs inside a copied official HTA. */
+(function () {
+    var fso = new ActiveXObject("Scripting.FileSystemObject");
+    var outDir = fso.GetAbsolutePathName("driver-output");
+    if (!fso.FolderExists(outDir)) { fso.CreateFolder(outDir); }
+    var dialogCount = 0;
+    var validationSucceeded = false;
+    var stepErrors = 0;
+    var captures = [];
+
+    function appendText(path, text) {
+        var f = fso.OpenTextFile(path, 8, true);
+        f.Write(text);
+        f.Close();
+    }
+    function writeText(path, text) {
+        var f = fso.OpenTextFile(path, 2, true);
+        f.Write(text);
+        f.Close();
+    }
+    function log(line) {
+        appendText(outDir + "\\driver.log", line + "\r\n");
+    }
+    function oneLine(value) {
+        return String(value).replace(/\r/g, "\\r").replace(/\n/g, "\\n");
+    }
+    function jsQuote(value) {
+        var s = String(value);
+        s = s.replace(/\\/g, "\\\\").replace(/"/g, "\\\"");
+        s = s.replace(/\r/g, "\\r").replace(/\n/g, "\\n");
+        return '"' + s + '"';
+    }
+    function recordDialog(kind, text) {
+        dialogCount++;
+        if (String(text).indexOf("Validation successful") >= 0) { validationSucceeded = true; }
+        log("dialog " + dialogCount + " kind " + kind + " text=" + oneLine(text));
+        writeText(outDir + "\\dialog-" + dialogCount + "-" + kind + ".txt", String(text));
+    }
+
+    if (window.__driverCapturedDialogs) {
+        for (var queuedDialog = 0; queuedDialog < window.__driverCapturedDialogs.length; queuedDialog++) {
+            recordDialog(window.__driverCapturedDialogs[queuedDialog].kind, window.__driverCapturedDialogs[queuedDialog].text);
+        }
+        window.__driverCapturedDialogs = [];
+    }
+
+    window.__driverDialog = function (kind, message) { recordDialog(kind, message); };
+    window.__driverConfirm = function (message) { recordDialog("confirm", message); return false; };
+    window.alert = function (message) { recordDialog("alert", message); };
+    window.confirm = function (message) { recordDialog("confirm", message); return false; };
+    window.prompt = function (message, defaultValue) { recordDialog("prompt", message); return defaultValue || ""; };
+    window.showModalDialog = function (url, args, options) {
+        recordDialog("modal", url);
+        return null;
+    };
+    window.open = function (url) {
+        log("blocked window.open url=" + oneLine(url));
+        return { closed: true, close: function () {}, document: {} };
+    };
+
+    function captureText(kind, text) {
+        if (typeof text === "undefined" || text === null || text === "") { return; }
+        var name = kind + ".xml";
+        writeText(outDir + "\\" + name, String(text));
+        captures.push(kind);
+        log("capture " + kind + " bytes=" + String(text).length);
+    }
+
+    if (typeof window.saveXML === "function") {
+        var driverOriginalSaveXML = window.saveXML;
+        window.saveXML = function (isFinalCopy) {
+            var result = driverOriginalSaveXML(isFinalCopy);
+            captureText(isFinalCopy ? "final-savefile" : "savefile", window.savedReturn);
+            return result;
+        };
+    }
+    if (typeof window.saveXMLsubmit === "function") {
+        var driverOriginalSaveXMLSubmit = window.saveXMLsubmit;
+        window.saveXMLsubmit = function (submit) {
+            var result = driverOriginalSaveXMLSubmit(submit);
+            captureText(submit ? "submit-plaintext" : "submit-savefile", window.savedReturn);
+            return result;
+        };
+    }
+
+    function elementType(el) {
+        if (!el) { return "missing"; }
+        if (el.type) { return String(el.type); }
+        return String(el.tagName).toLowerCase();
+    }
+    function foundLog(el, id) {
+        log("found " + id + " type " + elementType(el) + " disabled " + (!!el.disabled) + " readonly " + (!!el.readOnly));
+    }
+    function fireAndLog(el, id, eventName) {
+        try {
+            if (el.fireEvent) {
+                el.fireEvent("on" + eventName);
+            } else if (document.createEventObject) {
+                var ev = document.createEventObject();
+                ev.type = eventName;
+                el.fireEvent("on" + eventName, ev);
+            }
+        } catch (err) {
+            stepErrors++;
+            log("event-error " + id + " " + eventName + "=" + oneLine(err.message || err.description || err));
+        }
+        log("set " + id + " " + eventName + "=" + el.value);
+    }
+    function resultText(value) {
+        if (typeof value === "undefined") { return "undefined"; }
+        if (value === null) { return "null"; }
+        if (typeof value === "object") { return "[object]"; }
+        return oneLine(value);
+    }
+
+    var steps = window.__MSHTA_STEPS__ || [];
+    var currentStep = 0;
+
+    function finish() {
+        log("capture finish");
+        var json = "{";
+        json += "\"validation_succeeded\":" + (validationSucceeded ? "true" : "false") + ",";
+        json += "\"dialog_count\":" + dialogCount + ",";
+        json += "\"steps_completed\":" + currentStep + ",";
+        json += "\"step_errors\":" + stepErrors + ",";
+        json += "\"captures\":[";
+        for (var i = 0; i < captures.length; i++) {
+            if (i) { json += ","; }
+            json += jsQuote(captures[i]);
+        }
+        json += "]}";
+        writeText(outDir + "\\result.json", json);
+        writeText(outDir + "\\done.flag", "done\r\n");
+        log("driver done");
+        window.setTimeout(function () {
+            try { window.close(); } catch (err) {}
+        }, 100);
+    }
+
+    function runStep() {
+        if (currentStep >= steps.length) { finish(); return; }
+        var step = steps[currentStep];
+        var n = currentStep + 1;
+        currentStep++;
+        try {
+            if (typeof step.wait !== "undefined") {
+                log("step " + n + " kind wait");
+                log("wait ms=" + step.wait);
+                window.setTimeout(runStep, parseInt(step.wait, 10));
+                return;
+            }
+            if (typeof step.set !== "undefined") {
+                var setId = String(step.set);
+                log("step " + n + " kind set");
+                var setEl = document.getElementById(setId);
+                if (!setEl) {
+                    stepErrors++;
+                    log("missing " + setId);
+                } else {
+                    foundLog(setEl, setId);
+                    setEl.value = String(step.value);
+                    log("set " + setId + " direct=" + setEl.value);
+                    fireAndLog(setEl, setId, "keyup");
+                    fireAndLog(setEl, setId, "change");
+                    fireAndLog(setEl, setId, "blur");
+                }
+                runStep();
+                return;
+            }
+            if (typeof step.click !== "undefined") {
+                var clickId = String(step.click);
+                log("step " + n + " kind click");
+                var clickEl = document.getElementById(clickId);
+                if (!clickEl) {
+                    stepErrors++;
+                    log("missing " + clickId);
+                } else {
+                    foundLog(clickEl, clickId);
+                    clickEl.click();
+                    log("click " + clickId + " checked=" + (!!clickEl.checked) + " value=" + clickEl.value);
+                }
+                runStep();
+                return;
+            }
+            if (typeof step.call !== "undefined") {
+                var expression = String(step.call);
+                log("step " + n + " kind call");
+                var result;
+                try {
+                    result = eval(expression);
+                    log("call " + expression + " result=" + resultText(result));
+                } catch (callErr) {
+                    stepErrors++;
+                    log("call-error " + expression + "=" + oneLine(callErr.message || callErr.description || callErr));
+                }
+                runStep();
+                return;
+            }
+            stepErrors++;
+            log("step " + n + " kind unknown");
+            runStep();
+        } catch (err) {
+            stepErrors++;
+            log("step-error " + n + "=" + oneLine(err.message || err.description || err));
+            runStep();
+        }
+    }
+
+    function readyNow() {
+        if (!document.getElementById("frmMain")) { return false; }
+        if (!document.getElementById("TaxTypeCode1")) { return false; }
+        return true;
+    }
+
+    var readyTries = 0;
+    function waitReady() {
+        readyTries++;
+        if (readyNow() || readyTries > 100) {
+            log("driver ready tries=" + readyTries + " ready=" + readyNow());
+            runStep();
+        } else {
+            window.setTimeout(waitReady, 100);
+        }
+    }
+
+    log("driver harness start");
+    window.setTimeout(waitReady, 100);
+})();
