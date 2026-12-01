@@ -903,11 +903,13 @@ pub fn load_stored_account() -> Result<Option<StoredAccount>, CloudError> {
 
 /// The stored sign-in for a process that re-reads it per unit of work (the headless daemon's
 /// per-batch check, #4): the read holds the account-session lock the save writes under, so a
-/// same-owner refresh is never read back in its write window; and a file whose modification
-/// time has not changed answers from memory — no keychain call per batch.
+/// same-owner refresh is never read back in its write window; and a file whose CONTENT has not
+/// changed answers from memory — no keychain call per batch.
 ///
-/// The cache key is the file's modification time. A sign-in that lives only in the keychain
-/// (no file) is never cache-shaped, so those reads always go through.
+/// The cache key is the file's content hash with a bounded life, never its modification time:
+/// content comparison is exact on every filesystem, FAT timestamps and network shares
+/// included. A sign-in that lives only in the keychain (no file) is never cache-shaped, so
+/// those reads always go through.
 pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError> {
     use std::sync::Mutex;
     struct Entry {
@@ -980,19 +982,13 @@ pub(crate) fn save_stored_account_if(
     server_url: &str,
     stored: &StoredAccount,
 ) -> Result<bool, CloudError> {
-    let raw = stored.encode()?;
-    let _lock = lock_account_file();
-    let current = load_stored_account()?;
-    let matches = current.as_ref().is_some_and(|current| {
-        current.user_id == user_id
-            && current.server_url.trim_end_matches('/') == server_url.trim_end_matches('/')
-    });
-    if !matches {
-        return Ok(false);
-    }
-    let _ = keyring_save(&raw);
-    write_secret_file(&raw)?;
-    Ok(true)
+    locked_compare_and_save(|current| {
+        let matches = current.is_some_and(|current| {
+            current.user_id == user_id
+                && current.server_url.trim_end_matches('/') == server_url.trim_end_matches('/')
+        });
+        matches.then(|| stored.clone())
+    })
 }
 
 /// The seam probe's save: test-support binaries are separate crates, so they cannot call the
@@ -1137,7 +1133,7 @@ fn account_lock_path() -> PathBuf {
 }
 
 #[cfg(unix)]
-fn lock_account_file() -> Option<std::fs::File> {
+fn try_lock_account_file() -> Result<Option<std::fs::File>, CloudError> {
     use std::os::unix::io::AsRawFd;
     let path = account_lock_path();
     if let Some(parent) = path.parent() {
@@ -1148,13 +1144,20 @@ fn lock_account_file() -> Option<std::fs::File> {
         .write(true)
         .truncate(false)
         .open(&path)
-        .ok()?;
+        .map_err(|error| {
+            CloudError::Unexpected(format!("the account lock file does not open: {error}"))
+        })?;
     let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0;
-    locked.then_some(file)
+    if !locked {
+        return Err(CloudError::Unexpected(
+            "the account lock file does not lock".to_owned(),
+        ));
+    }
+    Ok(Some(file))
 }
 
 #[cfg(windows)]
-fn lock_account_file() -> Option<std::fs::File> {
+fn try_lock_account_file() -> Result<Option<std::fs::File>, CloudError> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{LOCKFILE_EXCLUSIVE_LOCK, LockFileEx};
     let path = account_lock_path();
@@ -1166,7 +1169,9 @@ fn lock_account_file() -> Option<std::fs::File> {
         .write(true)
         .truncate(false)
         .open(&path)
-        .ok()?;
+        .map_err(|error| {
+            CloudError::Unexpected(format!("the account lock file does not open: {error}"))
+        })?;
     let mut overlapped = unsafe { std::mem::zeroed() };
     let locked = unsafe {
         LockFileEx(
@@ -1178,23 +1183,71 @@ fn lock_account_file() -> Option<std::fs::File> {
             &mut overlapped,
         )
     } != 0;
-    locked.then_some(file)
+    if !locked {
+        return Err(CloudError::Unexpected(
+            "the account lock file does not lock".to_owned(),
+        ));
+    }
+    Ok(Some(file))
 }
 
+/// The platforms without a cross-process lock are the single-process app sandboxes, where
+/// the in-process account-session lock is the whole story: Ok(None) is "unsupported", never
+/// a failure — unlike a lock that exists but cannot be taken, which is the error above.
 #[cfg(not(any(unix, windows)))]
+fn try_lock_account_file() -> Result<Option<std::fs::File>, CloudError> {
+    Ok(None)
+}
+
+/// Best-effort lock for the unconditional writers (save, sign-out): a filesystem that cannot
+/// lock answers None and the write proceeds as before, never a new failure mode for a save.
 fn lock_account_file() -> Option<std::fs::File> {
-    None
+    try_lock_account_file().ok().flatten()
+}
+
+/// #648: the compare-and-save the rotation and profile merges route through. The decision
+/// closure reads the CURRENT on-disk sign-in inside the locked section and answers what to
+/// write, if anything — a sign-out in another process can neither slip between the check and
+/// the write nor be overwritten back into existence by one. Unlike the unconditional writers,
+/// a compare-and-save whose lock cannot be taken FAILS (nothing is written): a check outside
+/// the lock is exactly the race this section exists to close.
+pub(crate) fn locked_compare_and_save(
+    decide: impl FnOnce(Option<&StoredAccount>) -> Option<StoredAccount>,
+) -> Result<bool, CloudError> {
+    let _lock = try_lock_account_file()?;
+    let current = load_stored_account()?;
+    let Some(next) = decide(current.as_ref()) else {
+        return Ok(false);
+    };
+    let raw = next.encode()?;
+    let _ = keyring_save(&raw);
+    write_secret_file(&raw)?;
+    Ok(true)
 }
 
 /// Test hook: park the atomic write just before its rename, so the save/sign-out race is not
 /// a matter of luck. The first barrier signals the park, the second releases it.
 #[cfg(test)]
-static RENAME_PAUSE_FOR_TEST: std::sync::Mutex<
+pub(crate) static RENAME_PAUSE_FOR_TEST: std::sync::Mutex<
     Option<(
         std::sync::Arc<std::sync::Barrier>,
         std::sync::Arc<std::sync::Barrier>,
     )>,
 > = std::sync::Mutex::new(None);
+
+/// #648 box 5: the pause hook is process-wide; every test that arms it disarms it at the end,
+/// even when the test fails — a parked hook left armed would park every later save of the
+/// process on a barrier nobody releases, hanging the rest of the suite.
+#[cfg(test)]
+pub(crate) struct RenamePauseReset;
+#[cfg(test)]
+impl Drop for RenamePauseReset {
+    fn drop(&mut self) {
+        *RENAME_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+}
 
 fn write_secret_file(raw: &str) -> Result<(), CloudError> {
     let path = account_file_path();
@@ -2618,16 +2671,70 @@ mod tests {
                 save_stored_account(&amy).unwrap();
                 let first = load_stored_account_shared().unwrap().expect("signed in");
                 assert_eq!(first.user_id, "user-aa");
-                // Same length, different content: user-aa -> user-bb in place.
+                // Same length, different content: user-aa -> user-bb in place (the write
+                // truncates the same file, so the inode does not change either), and the
+                // mtime pinned back to the original — every stamp a filesystem-weak cache
+                // key could consult is held fixed. Main's Windows key (mtime + length +
+                // created) is blind to exactly this rewrite, so the test is red on main
+                // there; unix main keyed on inode + ctime, which a write always moves, so
+                // it was already exact on unix and the test passes both ways here. Either
+                // way it pins the mechanism the fix added: the content itself is the key.
+                let before = std::fs::metadata(&path).unwrap().modified().unwrap();
                 let raw = std::fs::read_to_string(&path).unwrap();
                 let rewritten = raw.replace("user-aa", "user-bb");
                 assert_eq!(raw.len(), rewritten.len(), "the rewrite keeps the length");
                 std::fs::write(&path, &rewritten).unwrap();
+                std::fs::File::options()
+                    .write(true)
+                    .open(&path)
+                    .unwrap()
+                    .set_modified(before)
+                    .unwrap();
                 let view = load_stored_account_shared().unwrap().expect("signed in");
                 assert_eq!(
                     view.user_id, "user-bb",
-                    "a same-length rewrite is a change the shared read must see"
+                    "a same-length rewrite with every controllable stamp held fixed is                      still a change the shared read must see"
                 );
+            },
+        );
+    }
+
+    /// #648: a compare-and-save whose lock cannot be taken FAILS — error returned, nothing
+    /// written — because a check outside the lock is exactly the race the lock closes.
+    #[test]
+    fn a_compare_and_save_without_its_lock_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                save_stored_account(&amy).unwrap();
+                let before = std::fs::read_to_string(&path).unwrap();
+                // A directory where the lock file must open: the open fails, so the lock
+                // cannot be taken.
+                let lock_path = dir.path().join("account.json.lock");
+                std::fs::remove_file(&lock_path).ok();
+                std::fs::create_dir(&lock_path).unwrap();
+                let rotated = stored_user("https://api.buwiz.com", "user-amy");
+                let result = save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated);
+                assert!(
+                    result.is_err(),
+                    "the compare-and-save without its lock fails: {result:?}"
+                );
+                assert_eq!(
+                    std::fs::read_to_string(&path).unwrap(),
+                    before,
+                    "nothing is written without the lock"
+                );
+                std::fs::remove_dir(&lock_path).unwrap();
+                // Positive control: lockable again, the same save writes.
+                let written =
+                    save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated).unwrap();
+                assert!(written, "the save writes once the lock can be taken");
             },
         );
     }
@@ -2650,6 +2757,7 @@ mod tests {
                 save_stored_account(&amy).unwrap();
                 let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
                 let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let _pause_reset = RenamePauseReset;
                 *RENAME_PAUSE_FOR_TEST
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner()) =
@@ -2676,9 +2784,6 @@ mod tests {
                 release.wait();
                 let saved = writer.join().unwrap();
                 let forgotten = sign_out.join().unwrap();
-                *RENAME_PAUSE_FOR_TEST
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
                 assert!(saved.is_ok(), "the parked save completes: {saved:?}");
                 assert!(forgotten.is_ok(), "the sign-out completes: {forgotten:?}");
                 assert!(

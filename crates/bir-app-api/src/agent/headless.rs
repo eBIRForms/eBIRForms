@@ -180,9 +180,17 @@ fn serve_database_path_and_account() -> Result<
     if let Some(why) = ignored_override_refusal(db::ignored_database_path().as_deref()) {
         return Err(why);
     }
-    let stored = bir_core::cloud_account::load_stored_account_shared()
-        .ok()
-        .flatten();
+    // #648: a read ERROR is not a sign-in state. Riding out as nobody here would open the
+    // legacy file or the nobody refusal as if signed out — hiding a corrupt or unreadable
+    // sign-in. Fail closed with a plain line instead.
+    let stored = match bir_core::cloud_account::load_stored_account_shared() {
+        Ok(stored) => stored,
+        Err(error) => {
+            return Err(format!(
+                "refusing to start: the stored sign-in does not read ({error}); fix or remove it — serve does not ride out as nobody"
+            ));
+        }
+    };
     if let Some(named) = db::single_room_database() {
         return Ok((named, stored));
     }
@@ -216,8 +224,14 @@ pub(crate) fn serve_database_for(
         return room;
     }
     let legacy = layout.legacy_database();
-    if legacy.is_file() {
+    // #648: the legacy file is the account-less single database from before rooms. Opening it
+    // with NO account signed in would serve whoever's data it holds with no account check
+    // ever passing — fail closed. Signed in, it is the migration path the rooms layout
+    // documents.
+    if legacy.is_file() && stored.is_some() {
         Ok(legacy)
+    } else if legacy.is_file() {
+        Err("refusing to start: the legacy single database exists but nobody is signed in; serve does not open account-less data".to_owned())
     } else {
         Err(NOT_SIGNED_IN.to_owned())
     }
@@ -576,8 +590,8 @@ fn serve_session_ended(
 fn stored_owner_and_server() -> Result<Option<(bir_core::account_session::OwnerKey, String)>, String>
 {
     // #4: the shared read holds the account-session lock the save writes under — a same-owner
-    // refresh is never read back in its write window — and an unchanged file (by modification
-    // time) answers from memory, so a batch costs no keychain call.
+    // refresh is never read back in its write window — and an unchanged file (by content,
+    // within the cache's bounded life) answers from memory, so a batch costs no keychain call.
     // N7: a read ERROR is not a sign-in state: it rides out as Err, never as nobody.
     let stored =
         bir_core::cloud_account::load_stored_account_shared().map_err(|error| error.to_string())?;
@@ -703,6 +717,11 @@ pub(crate) enum BatchVerdict {
 /// - every later request, including any already posted to the mailbox, is refused with the
 ///   account-change error: the check runs before EACH request, and posts arriving during
 ///   the close are refused rather than left hanging.
+/// - the cron thread is the one other thread touching the account. It never serves requests:
+///   its account reads go through the same shared read the check uses, its token-rotation
+///   writes go through the compare-and-save under the account-file lock (so a sign-out
+///   mid-rotation is never overwritten back), and the close calls background_cron's shutdown
+///   before dropping the room, so the thread ends with the process rather than after it.
 pub(crate) fn process_batch(
     batch: Vec<gpui_agent::mailbox::MailboxRequest>,
     host: &Arc<Mutex<Session>>,
@@ -963,7 +982,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         redacted_eprintln!(
             "BIR: no GPU · screenshot_unavailable · form.print errors · in-process SFTP cron. \
              Single bind + single live-DB owner. `serve --wait` resumes after GUI quit. \
-             No Op::Yield. launchd KeepAlive is optional."
+             No Op::Yield. Never restart automatically: exit 3 means the account changed."
         );
 
         // Poll fast while a client is sending steps back to back (a recipe
@@ -1146,6 +1165,51 @@ mod tests {
         }
     }
 
+    /// #648: the legacy single database never opens with nobody signed in — account-less
+    /// data is nobody's to serve.
+    #[test]
+    fn headless_fails_closed_on_the_legacy_file_with_no_account() {
+        use super::serve_database_for;
+        use bir_core::rooms::Layout;
+        let folder = tempfile::tempdir().unwrap();
+        let layout = Layout::at(folder.path());
+        std::fs::create_dir_all(layout.legacy_database().parent().unwrap()).ok();
+        std::fs::write(layout.legacy_database(), b"data").unwrap();
+        let err = serve_database_for(&layout, None).unwrap_err();
+        assert!(
+            err.contains("refusing to start") && err.contains("nobody is signed in"),
+            "the refusal is a plain line, got: {err}"
+        );
+        // Positive control: signed in, the legacy file is the migration path and opens.
+        let jane = signed_in("https://api.buwiz.com/", "user-1");
+        assert_eq!(
+            serve_database_for(&layout, Some(&jane)).unwrap(),
+            layout.legacy_database()
+        );
+    }
+
+    /// #648: a read ERROR of the stored sign-in at start-up is not a sign-in state — serve
+    /// fails closed with a plain line rather than riding out as nobody.
+    #[test]
+    fn a_start_up_read_error_fails_closed_never_reads_as_nobody() {
+        let folder = tempfile::tempdir().unwrap();
+        let not_a_file = folder.path().join("account.json");
+        std::fs::create_dir(&not_a_file).unwrap();
+        temp_env::with_vars(
+            [(
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(not_a_file.to_str().unwrap()),
+            )],
+            || {
+                let err = super::serve_database_path_and_account().unwrap_err();
+                assert!(
+                    err.contains("refusing to start") && err.contains("does not read"),
+                    "the refusal names the read error, got: {err}"
+                );
+            },
+        );
+    }
+
     /// Accounts-and-lock A1 (I3): with no explicit path and no legacy file, `serve` opens only the saved sign-in's
     /// room, found through `rooms`. No sign-in, no device store, no row, or no file: refused with the sentence, and
     /// nothing is made (no `bir_data.db`, no room, no `device.db`).
@@ -1201,7 +1265,7 @@ mod tests {
             serve_database_for(&layout, Some(&jane)).unwrap(),
             layout.room_database(&room)
         );
-        // Another account, or the same id on another server, has no room here.
+        /// Accounts-and-lock A1 (I3): with no explicit path
         let other = signed_in("https://api.buwiz.com", "user-2");
         assert_eq!(
             serve_database_for(&layout, Some(&other)).unwrap_err(),
@@ -1441,9 +1505,13 @@ mod tests {
         std::fs::write(layout.legacy_database(), b"").unwrap();
         let jane = signed_in("https://api.buwiz.com", "user-1");
 
-        assert_eq!(
-            serve_database_for(&layout, None).unwrap(),
-            layout.legacy_database()
+        // #648: with nobody signed in the legacy file no longer opens — account-less data is
+        // nobody's to serve. Signed in, it is the migration path before rooms exist.
+        assert!(
+            serve_database_for(&layout, None)
+                .unwrap_err()
+                .contains("nobody is signed in"),
+            "the legacy file refuses with no account"
         );
         assert_eq!(
             serve_database_for(&layout, Some(&jane)).unwrap(),
@@ -2309,6 +2377,21 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(150));
             }
             // Jam the drain: a sending key of this room never finishes, so the close waits.
+            // #648 box 5: the jam key is process-wide; the guard removes it even when the test
+            // fails, or every later close of the process would jam on it.
+            struct JamKeyReset;
+            impl Drop for JamKeyReset {
+                fn drop(&mut self) {
+                    bir_core::background_cron::get_active_jobs()
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .remove(&bir_core::background_cron::room_job_key(
+                            &bir_core::background_cron::fixed_room_key(),
+                            "test-jam",
+                        ));
+                }
+            }
+            let _jam_reset = JamKeyReset;
             bir_core::background_cron::get_active_jobs()
                 .lock()
                 .unwrap()
