@@ -48,6 +48,7 @@ pub enum OwnerCheck {
 /// Which biometric unlock this device can offer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
+#[allow(dead_code)] // variants are constructed only on their OS targets
 pub enum BiometricKind {
     FaceId,
     TouchId,
