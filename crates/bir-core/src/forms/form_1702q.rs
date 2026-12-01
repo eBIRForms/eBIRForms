@@ -26,7 +26,7 @@ use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use super::form_2551q::TaxPeriodBasis;
-use super::official_inputs::{to_fixed_2, to_fixed_number};
+use super::official_inputs::{cents, to_fixed_2, to_fixed_number};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::official_amount;
@@ -945,10 +945,13 @@ impl Form1702qDraft {
         self.regular_tax_due = if self.total_taxable_income < 0.0 {
             0.0
         } else {
-            js_round(to_fixed_2(to_fixed_number(
-                self.total_taxable_income * rate / 100.0,
-                5,
-            )))
+            // BIR-Form1702Qv2018C.hta Sched2_Computation:
+            // formatCurrency(product.toFixed(5)), then
+            // Math.round(NumWithComma(that).toFixed(2).toString()).
+            js_round(to_fixed_number(
+                cents(to_fixed_number(self.total_taxable_income * rate / 100.0, 5)),
+                2,
+            ))
         };
         self.income_tax_due = js_round(self.regular_tax_due.max(self.mcit));
         if !self.prior_mcit_open() {
@@ -1713,6 +1716,28 @@ mod tests {
         assert_eq!(d.net_tax_payable, 738_265.0);
         assert_eq!(d.total_amount_payable, 739_265.0);
         assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+    }
+
+    #[test]
+    fn schedule2_item11_follows_the_exact_official_fixed_five_chain() {
+        let mut d = sample();
+        d.atc = "IC030_10%".to_string();
+        d.regular_rate_text = "0.5".to_string();
+        d.sales = 99.0;
+        d.cost_of_sales = 0.0;
+        d.other_income = 0.0;
+        d.deductions = 0.0;
+        d.previous_quarters_taxable_income = 0.0;
+        d.mcit_gross_income_q1 = 0.0;
+        d.mcit_gross_income_q2 = 0.0;
+        d.mcit_gross_income_q3 = 0.0;
+        d.recompute();
+        assert_eq!(d.total_taxable_income, 99.0);
+        assert_eq!(d.regular_rate_display(), "0.5");
+        // The HTA first writes formatCurrency((99 * 0.5 / 100).toFixed(5)).
+        // That is 0.50 through the official formatCurrency epsilon rule, so
+        // the final Math.round is of 0.50, not of the raw 0.495 product.
+        assert_eq!(d.regular_tax_due, 1.0);
     }
 
     #[test]

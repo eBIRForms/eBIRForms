@@ -7,9 +7,9 @@ Inventory of `rg -n '\{[^}]*:\.2\}|\.round\(\)|\* 100\.0' crates/bir-core/src/fo
 | `crates/bir-core/src/forms/form_2550q.rs:1395` | diagnostic text only; no rounding decision |
 | `crates/bir-core/src/forms/form_2550q.rs:2010` | legacy-import identifier formatting only; not an official money computation |
 | `crates/bir-core/src/forms/form_2550q.rs:2077` | documented official 2550Q formatCurrency formula; independent of legacy toFixed |
-| `crates/bir-core/src/forms/form_2550q.rs:2231` | private exact-binary cent rounder used for nonnegative VAT totals; not a toFixed call site; negative half-cent semantics remain unproven |
+| `crates/bir-core/src/forms/form_2550q.rs:2231` | private cent rounder implementing the official round(number,2) epsilon/half-away rule; not a toFixed call site; negative half-cent semantics are proven by the mshta oracle (-0.125/-1.005) and the new negative-half-cent unit test |
 | `crates/bir-core/src/forms/form_2552.rs:248` | whole-peso conversion of a computed penalty input; the cent formatting goes through official_amount, not a money-toFixed copy |
-| `crates/bir-core/src/forms/form_1702ex.rs:368` | private exact-binary toFixed(0) copy in a legacy form; candidate for the shared helper after the mshta rule is fixed |
+| `crates/bir-core/src/forms/form_1702ex.rs:368` | delegated to the mshta-proven shared to_fixed_text/to_fixed_number helper |
 | `crates/bir-core/src/forms/form_2553.rs:411` | editable-rate display formatter; rates are constrained to cent precision, so no money-rounding decision |
 | `crates/bir-core/src/forms/form_2550q_xml.rs:2159` | test expectation or test diagnostic only; no production behavior |
 | `crates/bir-core/src/forms/form_2550q_xml.rs:2166` | test expectation or test diagnostic only; no production behavior |
@@ -36,19 +36,19 @@ Inventory of `rg -n '\{[^}]*:\.2\}|\.round\(\)|\* 100\.0' crates/bir-core/src/fo
 | `crates/bir-core/src/forms/form_1707a.rs:189` | explicit port of official preciseCompute = Math.round(x*100)/100; uses the JS-toward-plus-infinity js_round helper, so not a legacy-toFixed copy |
 | `crates/bir-core/src/forms/form_0619e.rs:517` | test expectation or test diagnostic only; no production behavior |
 | `crates/bir-core/src/forms/form_2551q_xml.rs:671` | test expectation or test diagnostic only; no production behavior |
-| `crates/bir-core/src/forms/form_1601c.rs:87` | private exact-binary cent rounder for a nonnegative adjustment; not a toFixed call site; negative half-cent semantics remain unproven |
+| `crates/bir-core/src/forms/form_1601c.rs:87` | shared mshta-proven cent rounder for typed and computed penalty amounts; negative half-cent semantics are proven by the mshta oracle (-0.125/-1.005) |
 | `crates/bir-core/src/forms/form_1800.rs:1042` | test expectation or test diagnostic only; no production behavior |
 | `crates/bir-core/src/forms/form_1702rt.rs:117` | whole-peso penalty conversion; not a two-decimal money formatter |
-| `crates/bir-core/src/forms/form_1700.rs:250` | private exact-binary toFixed(0) copy in a legacy form; candidate for the shared helper after the mshta rule is fixed |
+| `crates/bir-core/src/forms/form_1700.rs:250` | delegated to the mshta-proven shared to_fixed_text/to_fixed_number helper |
 | `crates/bir-core/src/forms/form_0605_xml.rs:747` | diagnostic text only; no rounding decision |
 | `crates/bir-core/src/forms/form_1702q.rs:610` | print comb digit extraction for rates; not money rounding |
 | `crates/bir-core/src/forms/form_1701q_xml.rs:1304` | diagnostic text only; no rounding decision |
 | `crates/bir-core/src/forms/form_1701q_xml.rs:1417` | XML truncation serializer, deliberately floor-with-epsilon rather than toFixed; separate official behavior |
 | `crates/bir-core/src/forms/form_2551q.rs:39` | input-comb width test formatting, not a stored money rounding decision |
 | `crates/bir-core/src/forms/form_2551q.rs:54` | typed-input width formatting, not a stored money rounding decision |
-| `crates/bir-core/src/forms/form_2551q.rs:102` | private exact-binary cent rounder for nonnegative percentage-tax amounts; not a toFixed call site; negative half-cent semantics remain unproven |
+| `crates/bir-core/src/forms/form_2551q.rs:102` | private cent rounder implementing the official round(number,2) epsilon/half-away rule; negative half-cent semantics are proven by the mshta oracle (-0.125/-1.005) and the new negative-half-cent unit test |
 | `crates/bir-core/src/forms/form_2551q.rs:954` | sum of nonnegative tax-due amounts through the form-specific cent rounder |
-| `crates/bir-core/src/forms/form_2551q.rs:983` | nonnegative tax payable/credit difference through the form-specific cent rounder; negative overpayment half-cent semantics remain unproven |
+| `crates/bir-core/src/forms/form_2551q.rs:983` | tax payable/credit difference through the form-specific cent rounder; negative half-cent behavior is proven by the mshta oracle and unit test |
 | `crates/bir-core/src/forms/form_2551q.rs:1084` | sum of nonnegative penalty amounts through the form-specific cent rounder |
 | `crates/bir-core/src/forms/form_2551q.rs:1087` | nonnegative total amount through the form-specific cent rounder |
 | `crates/bir-core/src/forms/form_2551q.rs:1595` | integer-cent snapshot conversion, not output rounding |
@@ -70,7 +70,7 @@ Inventory of `rg -n '\{[^}]*:\.2\}|\.round\(\)|\* 100\.0' crates/bir-core/src/fo
 | `crates/bir-core/src/forms/form_0619e_xml.rs:598` | diagnostic text only; no rounding decision |
 | `crates/bir-core/src/forms/form_0619e_xml.rs:730` | serializer formats an already cent-valued payment amount; no independent computation rounding |
 | `crates/bir-core/src/forms/form_0619e_xml.rs:738` | serializer formats an already cent-valued optional amount; no independent computation rounding |
-| `crates/bir-core/src/forms/form_1701a.rs:318` | private exact-binary toFixed(0) copy in a legacy form; candidate for the shared helper after the mshta rule is fixed |
+| `crates/bir-core/src/forms/form_1701a.rs:318` | delegated to the mshta-proven shared to_fixed_text/to_fixed_number helper |
 | `crates/bir-core/src/forms/form_1801.rs:1544` | test expectation or test diagnostic only; no production behavior |
 | `crates/bir-core/src/forms/form_1701q_official.rs:581` | cent-precision validation probe after shared rounding, not output rounding |
 | `crates/bir-core/src/forms/penalty_items.rs:164` | shared penalty storage rounding used across forms; official provenance is form-specific, not one of the missed legacy-toFixed copies |
@@ -82,4 +82,4 @@ Inventory of `rg -n '\{[^}]*:\.2\}|\.round\(\)|\* 100\.0' crates/bir-core/src/fo
 
 ## Result
 
-The two exact-binary legacy money-formatting copies named in review (1701Q and 0605) now delegate to `official_inputs::to_fixed_text`/`to_fixed_2`. The remaining production matches are diagnostics, validation probes, serializer rendering of already computed cent values, explicit official `Math.round`/`formatCurrency` formulas, whole-peso conversions, print-comb digit extraction, or form-specific cent rounders whose inputs are nonnegative in normal operation. Three legacy whole-peso `toFixed(0)` copies (`1700`, `1701A`, `1702EX`) are still private exact-binary implementations; they were not among the golden changes and are marked above as candidates for the shared helper once the Windows-mshta rounding rule is fixed. No verdict in this table is itself proof of the final legacy `toFixed` rule.
+The two exact-binary legacy money-formatting copies named in review (1701Q and 0605) now delegate to `official_inputs::to_fixed_text`/`to_fixed_2`. The remaining production matches are diagnostics, validation probes, serializer rendering of already computed cent values, explicit official `Math.round`/`formatCurrency` formulas, whole-peso conversions, print-comb digit extraction, or form-specific cent rounders whose inputs are nonnegative in normal operation. The legacy whole-peso `toFixed(0)` copies (`1700`, `1701A`, `1702EX`) now use the mshta-proven shared helper. The final rule is proven in `mshta-rounding.md` in both document modes; this table is an inventory, not the authority for that rule.

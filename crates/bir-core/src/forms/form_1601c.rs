@@ -1567,6 +1567,17 @@ fn valid_submission_tin(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_typed_half_cent_penalty_rounds_like_the_official_input_handler() {
+        // BIR-Form1601Cv2018.hta line 921 sends Item 32 through
+        // `round(this,2);computePenalties()`; js/string-util.js round(number, 2)
+        // uses `Math.floor(num * 100 + 0.50000000001)`.
+        assert_eq!(round_currency(0.005), 0.01);
+        // The totals are then the HTA's `.toFixed(2)` chains at lines 3543
+        // (Item 35 = Items 32+33+34) and 3568 (Item 36 = Items 31+35).
+        assert_eq!(round_currency(0.005 + 0.005 + 0.005), 0.02);
+    }
+
     use super::*;
     use crate::profile::{EoptTier, TaxpayerProfile};
 

@@ -2625,6 +2625,15 @@ impl FormValidator for Form2551QDraft {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_negative_half_cent_uses_the_official_round_half_up_rule() {
+        // js/string-util.js lines 286-313, round(number, 2):
+        // `num = Math.floor(num * 100 + 0.50000000001);` with the sign
+        // restored at `number.value = (((sign) ? '' : '-') + num + '.' + cents);`.
+        // The typed half-cent magnitude therefore becomes one cent away from zero.
+        assert_eq!(round_to_cents(-0.005), -0.01);
+    }
+
     use super::*;
     use crate::naming::Tin;
     use crate::profile::{

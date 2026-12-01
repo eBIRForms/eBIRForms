@@ -45,7 +45,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "allowed input tax = input tax / recognized life * 3; balance = input tax - allowed input tax.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "computeSched1",
                              "depends_on":  [
 
@@ -67,7 +67,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "Sum purchase amount, input tax, allowed input tax, and balance columns.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "computeSched1",
                              "depends_on":  [
 
@@ -92,7 +92,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "Sum Schedule 3 columns and transfer total tax withheld to creditable VAT.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "computeSched3",
                              "depends_on":  [
 
@@ -115,7 +115,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "Sum Schedule 4 amounts and transfer to advance VAT payment.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "computeSched4",
                              "depends_on":  [
 
@@ -137,7 +137,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "15 = net VAT payable.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute15",
                              "depends_on":  [
 
@@ -159,7 +159,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "16 = Schedule 3 tax withheld total.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute16",
                              "depends_on":  [
 
@@ -181,7 +181,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "17 = Schedule 4 amount paid total.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute17",
                              "depends_on":  [
 
@@ -206,7 +206,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "20 = 16 + 17 + 18 + 19.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute20",
                              "depends_on":  [
 
@@ -229,7 +229,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "21 = 15 - 20.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute21",
                              "depends_on":  [
 
@@ -253,7 +253,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "25 = surcharge + interest + compromise.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute25",
                              "depends_on":  [
 
@@ -276,7 +276,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "If Item 21 is negative and penalties are positive, 26 = penalties; otherwise 26 = 21 + 25.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute26",
                              "depends_on":  [
 
@@ -299,7 +299,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "31A = vatable sales * 12%; 31B copies 31A.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute31AB",
                              "depends_on":  [
 
@@ -323,7 +323,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "34 = vatable + zero-rated + exempt sales.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute34AB",
                              "depends_on":  [
 
@@ -347,7 +347,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "37 = output tax due - less output VAT + additional output VAT.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute37AB",
                              "depends_on":  [
 
@@ -369,7 +369,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "39 = Schedule 1 carried input-tax balance.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute39AB",
                              "depends_on":  [
 
@@ -395,7 +395,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "43 = 38 + 39 + 40 + 41 + 42 plus materialized additional Item 42 rows.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute43AB",
                              "depends_on":  [
 
@@ -417,7 +417,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "Each input-tax amount = corresponding purchase amount * 12%.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute44AB/compute45AB/compute46AB",
                              "depends_on":  [
 
@@ -439,7 +439,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "47B = 47A * 12%.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute47AB",
                              "depends_on":  [
 
@@ -462,7 +462,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "50 totals current purchases and their input taxes, including additional Item 47 rows.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute50AB",
                              "depends_on":  [
 
@@ -485,7 +485,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "51 = 43 + 50B.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute51AB",
                              "depends_on":  [
 
@@ -507,7 +507,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "52 = Schedule 1 carried balance.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute52AB",
                              "depends_on":  [
 
@@ -529,7 +529,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "53 = Schedule 2 total attributable input tax.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute53AB",
                              "depends_on":  [
 
@@ -555,7 +555,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "ratable = exempt sales / total sales * non-direct input tax; attributable = direct + ratable.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "Schedule 2 change handlers",
                              "depends_on":  [
 
@@ -577,7 +577,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "57 = 52 + 53 + 54 + 55 + 56 plus additional Item 56 rows.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute57AB",
                              "depends_on":  [
 
@@ -600,7 +600,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "59 = 57 + 58.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute59AB",
                              "depends_on":  [
 
@@ -623,7 +623,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "60 = 51 - 59.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute60AB",
                              "depends_on":  [
 
@@ -647,7 +647,7 @@
                                         ],
                              "condition":  null,
                              "official_formula":  "61 = 37 - 60, then the result is copied back to Item 15/excess input tax.",
-                             "rounding":  "parseFloat/NumWithComma arithmetic followed by toFixed(2) and formatCurrency where called.",
+                             "rounding":  "parseFloat/NumWithComma arithmetic followed by formatCurrency; the HTA's direct toFixed(2) calls normalize popup row inputs, not these computed totals.",
                              "trigger":  "compute61AB",
                              "depends_on":  [
 

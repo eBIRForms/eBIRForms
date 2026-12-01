@@ -46,6 +46,16 @@ Every numeric move is a half-boundary case of the proven shortest-round-trip msh
 | `1801-09162025.plain.xml` | `frm1801v2018:txtTaxableEstate` | `19,541,617.42` | `19,541,617.41` | estate rounding chain contains a cent half/representation boundary; the proven shortest-text rule decides the last cent |
 | `1801-09162025.plain.xml` | `frm1801v2018:txtTotPayable` | `1,172,522.55` | `1,172,522.54` | estate rounding chain contains a cent half/representation boundary; the proven shortest-text rule decides the last cent |
 
+## filed-amount changes shown only by unit tests
+
+These amounts changed in unit expectations without changing a pre-existing golden payload:
+
+| form/test | before | after | why |
+|---|---:|---:|---|
+| 2000OT DO125, issue-price DST base `1000.01` at `50%` | `500.00` | `500.01` | `BIR-Form2000OTv2018.hta` line 5135 computes `TaxBase14 * 0.50`; line 5136 files `formatCurrency(NumWithComma(RoundTaxBase.toFixed(2).toString()))`. The product's shortest decimal is `500.005`, so proven legacy mshta `toFixed(2)` rounds it half up. |
+
+A diff scan found no other changed filed amount in unit-test expectations; the other changed numeric assertions are direct rounding-helper cases (`1.005`, `2.675`) rather than filed form amounts.
+
 ## New small-loss payload
 
 `1702RT-122025-small-loss.plain.xml` is new in the cherry-picked commit. It is byte-identical to the shim-derived official output, so byte equality alone would prove nothing; the sample test now asserts the loss behavior and nonzero input/control values described in the test. It is not part of the 63 changed pre-existing values.

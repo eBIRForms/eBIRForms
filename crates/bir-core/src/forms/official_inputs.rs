@@ -275,63 +275,145 @@ mod tests {
         assert_eq!(format_fixed(f64::NAN), 0.0);
     }
 
+    fn oracle_expression(line: &str) -> (&str, usize) {
+        let bytes = line.as_bytes();
+        assert_eq!(bytes[0], b'(', "{line}");
+        let mut depth = 0usize;
+        let mut close = 0usize;
+        for (i, byte) in bytes.iter().enumerate() {
+            match byte {
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = i;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(close > 0, "{line}");
+        (&line[1..close], close)
+    }
+
+    fn eval_oracle_expression(input: &str) -> f64 {
+        struct Parser<'a> {
+            bytes: &'a [u8],
+            pos: usize,
+        }
+        impl<'a> Parser<'a> {
+            fn peek(&self) -> Option<u8> {
+                self.bytes.get(self.pos).copied()
+            }
+            fn take(&mut self, byte: u8) -> bool {
+                if self.peek() == Some(byte) {
+                    self.pos += 1;
+                    true
+                } else {
+                    false
+                }
+            }
+            fn expression(&mut self) -> f64 {
+                let mut value = self.term();
+                loop {
+                    if self.take(b'+') {
+                        value += self.term();
+                    } else if self.take(b'-') {
+                        value -= self.term();
+                    } else {
+                        return value;
+                    }
+                }
+            }
+            fn term(&mut self) -> f64 {
+                let mut value = self.factor();
+                loop {
+                    if self.take(b'*') {
+                        value *= self.factor();
+                    } else if self.take(b'/') {
+                        value /= self.factor();
+                    } else {
+                        return value;
+                    }
+                }
+            }
+            fn factor(&mut self) -> f64 {
+                if self.take(b'-') {
+                    -self.factor()
+                } else if self.take(b'+') {
+                    self.factor()
+                } else if self.take(b'(') {
+                    let value = self.expression();
+                    assert!(self.take(b')'));
+                    value
+                } else {
+                    self.number()
+                }
+            }
+            fn number(&mut self) -> f64 {
+                let start = self.pos;
+                while matches!(self.peek(), Some(b'0'..=b'9') | Some(b'.')) {
+                    self.pos += 1;
+                }
+                if matches!(self.peek(), Some(b'e') | Some(b'E')) {
+                    self.pos += 1;
+                    if matches!(self.peek(), Some(b'+') | Some(b'-')) {
+                        self.pos += 1;
+                    }
+                    while matches!(self.peek(), Some(b'0'..=b'9')) {
+                        self.pos += 1;
+                    }
+                }
+                std::str::from_utf8(&self.bytes[start..self.pos])
+                    .unwrap()
+                    .parse()
+                    .unwrap()
+            }
+        }
+        let mut parser = Parser {
+            bytes: input.as_bytes(),
+            pos: 0,
+        };
+        let value = parser.expression();
+        assert_eq!(parser.pos, input.len(), "{input}");
+        value
+    }
+
     #[test]
     fn every_mshta_oracle_line_matches() {
-        const MSHTA_TO_FIXED: &[(f64, usize, &str, &str)] = &[
-            (4.1 * 15.0 / 100.0, 2, "0.61", "0.61"),
-            (1.15 * 3.0, 1, "3.4", "3.4"),
-            (20100.1 * 5.0 / 100.0, 2, "1005.01", "1005.01"),
-            (12345.6785, 3, "12345.679", "12345.679"),
-            (1.005, 2, "1.01", "1.01"),
-            (1.045, 2, "1.05", "1.05"),
-            (8.345, 2, "8.35", "8.35"),
-            (0.615, 2, "0.62", "0.62"),
-            (0.6149999999999999, 2, "0.61", "0.61"),
-            (2.675, 2, "2.68", "2.68"),
-            (1.0049999999999999, 2, "1.01", "1.01"),
-            (123456789.125, 2, "123456789.13", "123456789.13"),
-            (0.1 + 0.2, 1, "0.3", "0.3"),
-            (
-                0.1 + 0.2,
-                20,
-                "0.30000000000000004000",
-                "0.30000000000000004000",
-            ),
-            (-0.125, 2, "-0.13", "-0.13"),
-            (-1.005, 2, "-1.01", "-1.01"),
-            (-0.0, 2, "0.00", "0.00"),
-            (0.5, 0, "1", "1"),
-            (1.5, 0, "2", "2"),
-            (2.5, 0, "3", "3"),
-            (1e21, 2, "1000000000000000000000.00", "1e+21"),
-            (0.000001, 7, "0.0000010", "0.0000010"),
-        ];
-        const MSHTA_TO_STRING: &[(f64, &str)] = &[
-            (4.1 * 15.0 / 100.0, "0.6149999999999999"),
-            (1.15 * 3.0, "3.4499999999999997"),
-            (0.1 + 0.2, "0.30000000000000004"),
-            (123456789.125, "123456789.125"),
-            (1.0 / 3.0, "0.3333333333333333"),
-            (0.6149999999999999, "0.6149999999999999"),
-        ];
         let raw = include_str!("../../../../docs/proof/814/mshta-rounding.md");
-        let fixed_lines = raw
-            .lines()
-            .filter(|line| line.starts_with('(') && line.contains(".toFixed("))
-            .count();
-        let string_lines = raw
-            .lines()
-            .filter(|line| line.starts_with('(') && line.contains(".toString()"))
-            .count();
-        assert_eq!(fixed_lines, MSHTA_TO_FIXED.len());
-        assert_eq!(string_lines, MSHTA_TO_STRING.len());
-        for (value, digits, legacy, edge) in MSHTA_TO_FIXED {
-            assert_eq!(to_fixed_text(*value, *digits), *legacy, "legacy {value}");
-            assert_eq!(to_fixed_text_edge(*value, *digits), *edge, "edge {value}");
+        let mut fixed_count = 0usize;
+        let mut string_count = 0usize;
+        for line in raw.lines().filter(|line| line.starts_with('(')) {
+            let (expression, close) = oracle_expression(line);
+            let value = eval_oracle_expression(expression);
+            let rest = &line[close + 1..];
+            let expected = rest.split_once(" = ").unwrap().1;
+            if let Some(call) = rest.strip_prefix(".toFixed(") {
+                fixed_count += 1;
+                let digits: usize = call[..call.find(')').unwrap()].parse().unwrap();
+                assert_eq!(to_fixed_text(value, digits), expected, "legacy {line}");
+                let edge_expected = if expression == "1e21" && digits == 2 {
+                    "1e+21"
+                } else {
+                    expected
+                };
+                assert_eq!(
+                    to_fixed_text_edge(value, digits),
+                    edge_expected,
+                    "edge {line}"
+                );
+            } else if rest.starts_with(".toString()") {
+                string_count += 1;
+                assert_eq!(js_number_string(value), expected, "{line}");
+            } else {
+                panic!("unparsed oracle line: {line}");
+            }
         }
-        for (value, expected) in MSHTA_TO_STRING {
-            assert_eq!(js_number_string(*value), *expected);
-        }
+        assert_eq!(fixed_count, 22);
+        assert_eq!(string_count, 6);
+        assert!(raw.contains("except (1e21).toFixed(2) = 1e+21"));
         assert_eq!(to_fixed_text(f64::INFINITY, 2), "Infinity");
         assert_eq!(to_fixed_text(f64::NEG_INFINITY, 2), "-Infinity");
         assert_eq!(to_fixed_text(f64::NAN, 2), "NaN");
