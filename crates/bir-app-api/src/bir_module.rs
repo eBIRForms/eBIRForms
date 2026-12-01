@@ -6209,14 +6209,6 @@ mod tests {
         for (name, arguments) in [
             ("set_admin_pin", args(vec![s("1111")])),
             ("create_recovery_key", args(vec![])),
-            (
-                "sign_in_taxpayer_pin",
-                args(vec![s("987654321"), s("1111")]),
-            ),
-            (
-                "sign_in_taxpayer_totp",
-                args(vec![s("987654321"), s("000000")]),
-            ),
             ("set_taxpayer_pin", args(vec![s("987654321"), s("1111")])),
             (
                 "set_taxpayer_totp",
@@ -6260,6 +6252,57 @@ mod tests {
         host.call("set_taxpayer_pin", &args(vec![s(ROOT), s("0817")]))
             .unwrap();
         host.call("profile_detail", &args(vec![s(TIN)])).unwrap();
+    }
+
+    /// The sign-in verbs are the controlled exception to the client table: a wrong
+    /// credential changes nothing, and only a verified credential replaces the persisted
+    /// scope in the same host call.
+    #[test]
+    fn only_a_verified_client_sign_in_replaces_the_scope() {
+        setup();
+        add_second_taxpayer();
+        set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
+        set_taxpayer_pin(&args(vec![s("987654321"), s("1111")])).unwrap();
+        let host = module();
+        assert_eq!(
+            host.call("sign_in_taxpayer_pin", &args(vec![s(ROOT), s("4321")]))
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+        assert_eq!(
+            host.call(
+                "sign_in_taxpayer_pin",
+                &args(vec![s("987654321"), s("0000")])
+            )
+            .unwrap(),
+            HostValue::Bool(false)
+        );
+        with_database(|db| {
+            assert_eq!(
+                crate::client_session::client_scope(db)?.as_deref(),
+                Some(ROOT),
+                "a wrong PIN must not replace the scope"
+            );
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            host.call(
+                "sign_in_taxpayer_pin",
+                &args(vec![s("987654321"), s("1111")])
+            )
+            .unwrap(),
+            HostValue::Bool(true)
+        );
+        with_database(|db| {
+            assert_eq!(
+                crate::client_session::client_scope(db)?.as_deref(),
+                Some("987654321"),
+                "the verified PIN replaces the scope"
+            );
+            Ok(())
+        })
+        .unwrap();
     }
 
     /// A real sign-in verb, not a hand-written record, puts the exported host
