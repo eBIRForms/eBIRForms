@@ -22,9 +22,9 @@ pub fn within_round_limit(value: f64) -> bool {
     value.is_finite() && value.abs() < MAX_ROUNDED_AMOUNT
 }
 
-/// `Number.prototype.toFixed(digits)` as the official forms' runtime executes
-/// it. The form HTAs carry no X-UA-Compatible document mode, so mshta runs
-/// them with the legacy JScript engine, whose `toFixed` rounds the number's
+/// `Number.prototype.toFixed(digits)` as the legacy official forms' runtime
+/// executes it. Those forms' HTAs carry no X-UA-Compatible document mode, so
+/// mshta runs them with the legacy JScript engine, whose `toFixed` rounds the number's
 /// shortest decimal representation half up instead of comparing the exact
 /// binary value: a typed `1005.005` is stored as 1005.0049999999999954525…,
 /// its shortest round-trip text is `"1005.005"`, and the legacy engine rounds
@@ -33,9 +33,41 @@ pub fn within_round_limit(value: f64) -> bool {
 /// rows and totals, 1707v2021 share counts). Rust's `{}` prints the same
 /// shortest round-trip representation, so rounding that text half up
 /// reproduces the runtime exactly.
+/// The document mode mshta declares for an official HTA. Rounding is the
+/// same in both modes; only the ECMAScript `1e21` passthrough differs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MshtaDocumentMode {
+    Legacy,
+    Edge,
+}
+
+/// [`to_fixed_text`] in the mode an `IE=edge` HTA declares.
+pub fn to_fixed_text_edge(value: f64, digits: usize) -> String {
+    to_fixed_text_mode(value, digits, MshtaDocumentMode::Edge)
+}
+
+/// [`to_fixed_text`] in the mode an HTA with no X-UA-Compatible meta declares.
+pub fn to_fixed_text_legacy(value: f64, digits: usize) -> String {
+    to_fixed_text_mode(value, digits, MshtaDocumentMode::Legacy)
+}
+
 pub fn to_fixed_text(value: f64, digits: usize) -> String {
-    if !value.is_finite() {
+    to_fixed_text_legacy(value, digits)
+}
+
+fn to_fixed_text_mode(value: f64, digits: usize, mode: MshtaDocumentMode) -> String {
+    if value.is_nan() {
         return "NaN".to_string();
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() {
+            "-Infinity".to_string()
+        } else {
+            "Infinity".to_string()
+        };
+    }
+    if mode == MshtaDocumentMode::Edge && value.abs() >= 1e21 {
+        return js_number_string(value);
     }
     let shortest = format!("{}", value.abs());
     let (whole, frac) = shortest.split_once('.').unwrap_or((&shortest, ""));
@@ -70,12 +102,41 @@ pub fn to_fixed_text(value: f64, digits: usize) -> String {
     }
 }
 
-/// [`to_fixed_text`] with two digits, as a number.
-pub fn to_fixed_2(value: f64) -> f64 {
+/// JavaScript's `Number::toString` for the values `toFixed` passes through
+/// unchanged. Rust's debug representation uses the same shortest digits; its
+/// positive exponent only lacks JavaScript's explicit `+`.
+fn js_number_string(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let negative = value.is_sign_negative();
+    let absolute = value.abs();
+    let mut text = if !(1e-6..1e21).contains(&absolute) {
+        format!("{:?}", absolute)
+    } else {
+        format!("{}", absolute)
+    };
+    if let Some(exponent) = text.find('e') {
+        if !text[exponent + 1..].starts_with('-') {
+            text.insert(exponent + 1, '+');
+        }
+    } else if let Some(integer) = text.strip_suffix(".0") {
+        text = integer.to_string();
+    }
+    if negative { format!("-{text}") } else { text }
+}
+
+/// [`to_fixed_text`] as a number.
+pub fn to_fixed_number(value: f64, digits: usize) -> f64 {
     if !value.is_finite() {
         return 0.0;
     }
-    to_fixed_text(value, 2).parse().unwrap_or(0.0)
+    to_fixed_text(value, digits).parse().unwrap_or(0.0)
+}
+
+/// [`to_fixed_text`] with two digits, as a number.
+pub fn to_fixed_2(value: f64) -> f64 {
+    to_fixed_number(value, 2)
 }
 
 /// `formatCurrency(x.toFixed(2))`, the pattern most handlers use.
@@ -212,6 +273,68 @@ mod tests {
         assert_eq!(to_fixed_text(1234.5, 3), "1234.500");
         assert_eq!(group_thousands("1234567.125"), "1,234,567.125");
         assert_eq!(format_fixed(f64::NAN), 0.0);
+    }
+
+    #[test]
+    fn every_mshta_oracle_line_matches() {
+        const MSHTA_TO_FIXED: &[(f64, usize, &str, &str)] = &[
+            (4.1 * 15.0 / 100.0, 2, "0.61", "0.61"),
+            (1.15 * 3.0, 1, "3.4", "3.4"),
+            (20100.1 * 5.0 / 100.0, 2, "1005.01", "1005.01"),
+            (12345.6785, 3, "12345.679", "12345.679"),
+            (1.005, 2, "1.01", "1.01"),
+            (1.045, 2, "1.05", "1.05"),
+            (8.345, 2, "8.35", "8.35"),
+            (0.615, 2, "0.62", "0.62"),
+            (0.6149999999999999, 2, "0.61", "0.61"),
+            (2.675, 2, "2.68", "2.68"),
+            (1.0049999999999999, 2, "1.01", "1.01"),
+            (123456789.125, 2, "123456789.13", "123456789.13"),
+            (0.1 + 0.2, 1, "0.3", "0.3"),
+            (
+                0.1 + 0.2,
+                20,
+                "0.30000000000000004000",
+                "0.30000000000000004000",
+            ),
+            (-0.125, 2, "-0.13", "-0.13"),
+            (-1.005, 2, "-1.01", "-1.01"),
+            (-0.0, 2, "0.00", "0.00"),
+            (0.5, 0, "1", "1"),
+            (1.5, 0, "2", "2"),
+            (2.5, 0, "3", "3"),
+            (1e21, 2, "1000000000000000000000.00", "1e+21"),
+            (0.000001, 7, "0.0000010", "0.0000010"),
+        ];
+        const MSHTA_TO_STRING: &[(f64, &str)] = &[
+            (4.1 * 15.0 / 100.0, "0.6149999999999999"),
+            (1.15 * 3.0, "3.4499999999999997"),
+            (0.1 + 0.2, "0.30000000000000004"),
+            (123456789.125, "123456789.125"),
+            (1.0 / 3.0, "0.3333333333333333"),
+            (0.6149999999999999, "0.6149999999999999"),
+        ];
+        let raw = include_str!("../../../../docs/proof/814/mshta-rounding.md");
+        let fixed_lines = raw
+            .lines()
+            .filter(|line| line.starts_with('(') && line.contains(".toFixed("))
+            .count();
+        let string_lines = raw
+            .lines()
+            .filter(|line| line.starts_with('(') && line.contains(".toString()"))
+            .count();
+        assert_eq!(fixed_lines, MSHTA_TO_FIXED.len());
+        assert_eq!(string_lines, MSHTA_TO_STRING.len());
+        for (value, digits, legacy, edge) in MSHTA_TO_FIXED {
+            assert_eq!(to_fixed_text(*value, *digits), *legacy, "legacy {value}");
+            assert_eq!(to_fixed_text_edge(*value, *digits), *edge, "edge {value}");
+        }
+        for (value, expected) in MSHTA_TO_STRING {
+            assert_eq!(js_number_string(*value), *expected);
+        }
+        assert_eq!(to_fixed_text(f64::INFINITY, 2), "Infinity");
+        assert_eq!(to_fixed_text(f64::NEG_INFINITY, 2), "-Infinity");
+        assert_eq!(to_fixed_text(f64::NAN, 2), "NaN");
     }
 
     #[test]

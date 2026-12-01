@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use super::excise_places::{ExcisePlace, is_official_place};
 use super::form_2000::{cents, digits_only, split_tin, tin_error};
+use super::official_inputs::to_fixed_number;
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::official_amount;
@@ -39,19 +40,9 @@ pub const FORM_2200C_EXCISE_RATE: f64 = 0.05;
 /// `xml/taxRate.xml` `vatColumnI`.
 pub const FORM_2200C_VAT_RATE: f64 = 0.12;
 
-/// JavaScript `toFixed(0)` read back as a number (exact binary value, ties
-/// away from zero).
+/// JavaScript `toFixed(0)` read back as a number in the proven mshta runtime.
 fn js_to_fixed0(value: f64) -> f64 {
-    if !value.is_finite() {
-        return 0.0;
-    }
-    let exact = format!("{:.80}", value.abs());
-    let (whole, frac) = exact.split_once('.').unwrap_or((&exact, "0"));
-    let mut magnitude: f64 = whole.parse().unwrap_or(0.0);
-    if frac.as_bytes().first().is_some_and(|d| *d >= b'5') {
-        magnitude += 1.0;
-    }
-    if value < 0.0 { -magnitude } else { magnitude }
+    to_fixed_number(value, 0)
 }
 
 /// `formatCurrency(x.toFixed(0))` as the value the field then holds.

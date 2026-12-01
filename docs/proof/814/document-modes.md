@@ -19,12 +19,12 @@ Source: `hexuria/buwiz-validation` `package/forms/*.hta`, matched by `tools/offi
 | `1604e-v2018` | `BIR-Form1604Ev2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `1604f-v2018` | `BIR-Form1604F.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `1606-v2018` | `BIR-Form1606.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
-| `1700-v2013` | `BIR-Form1700v2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
-| `1701-v2018` | `BIR-Form1701v2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
-| `1701a-v2018` | `BIR-Form1701A.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
+| `1700-v2013` | `BIR-Form1700v2018.hta` | no | legacy (no meta) | delegated to the shared proven mshta `to_fixed_number(..., 0)` helper |
+| `1701-v2018` | `BIR-Form1701v2018.hta` | no | legacy (no meta) | `Math.round` sums stay as `js_round`; `calcTaxAmt` + `toFixed(0)` delegates to the shared proven helper |
+| `1701a-v2018` | `BIR-Form1701A.hta` | no | legacy (no meta) | delegated to the shared proven mshta `to_fixed_number(..., 0)` helper |
 | `1701ms-v2024` | `BIR-Form1701MS.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `1701q-v2018` | `BIR-Form1701Qv2018.hta` | no | legacy (no meta) | shared legacy `to_fixed_text`/`to_fixed_2` |
-| `1702ex-v2018c` | `BIR-Form1702EXv2018C.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
+| `1702ex-v2018c` | `BIR-Form1702EXv2018C.hta` | no | legacy (no meta) | delegated to the shared proven mshta `to_fixed_number(..., 0)` helper |
 | `1702mx-v2018c` | `BIR-Form1702MXv2018C.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `1702q-v2018c` | `BIR-Form1702Qv2018C.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `1702rt-v2018c` | `BIR-Form1702RTv2018C.hta` | yes | IE=edge | whole-peso/`Math.round` port; not the legacy `toFixed` helper |
@@ -37,7 +37,7 @@ Source: `hexuria/buwiz-validation` `package/forms/*.hta`, matched by `tools/offi
 | `2000ot-v2018` | `BIR-Form2000OTv2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `2200a-v2020` | `BIR-Form2200Av2020.hta` | no | legacy (no meta) | shared legacy `to_fixed_text`/`to_fixed_2` |
 | `2200an-v2018` | `BIR-Form2200ANv2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
-| `2200c-v2018` | `BIR-Form2200Cv2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
+| `2200c-v2018` | `BIR-Form2200Cv2018.hta` | no | legacy (no meta) | delegated to the shared proven mshta `to_fixed_number(..., 0)` helper |
 | `2200m-v2018` | `BIR-Form2200Mv2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `2200p-v2020` | `BIR-Form2200Pv2020.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `2200s-v2018` | `BIR-Form2200S.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
@@ -45,5 +45,5 @@ Source: `hexuria/buwiz-validation` `package/forms/*.hta`, matched by `tools/offi
 | `2550m-v2007` | `BIR-Form2550M.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `2550q-v2024` | `BIR-Form2550Qv2024.hta` | yes | IE=EmulateIE8 | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
 | `2551q-v2018` | `BIR-Form2551Qv2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
-| `2552-v2018` | `BIR-Form2552v2018.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
+| `2552-v2018` | `BIR-Form2552v2018.hta` | no | legacy (no meta) | delegated to the shared proven mshta `to_fixed_number(..., 0)` helper |
 | `2553-v1999` | `BIR-Form2553.hta` | no | legacy (no meta) | official `round()`/format helper chain; no private exact-binary `toFixed` copy found |
