@@ -36,10 +36,14 @@ fn parse_records(xml: &str) -> Vec<(String, String)> {
     let mut rest = xml;
     while let Some(open) = rest.find("<div>") {
         rest = &rest[open + 5..];
-        let Some(close) = rest.find("</div>") else { break };
+        let Some(close) = rest.find("</div>") else {
+            break;
+        };
         let body = &rest[..close];
         rest = &rest[close + 6..];
-        let Some(eq) = body.find('=') else { continue };
+        let Some(eq) = body.find('=') else {
+            continue;
+        };
         let key = &body[..eq];
         let after = &body[eq + 1..];
         let suffix = format!("{key}=");
@@ -66,11 +70,23 @@ fn plaintext_matches_mshta_oracle_beyond_the_allowlist() {
 
     for entry in oracle_files {
         let fname = entry.file_name().to_string_lossy().to_string();
-        let stem: &'static str = Box::leak(fname.strip_suffix(".mshta.xml").unwrap().to_string().into_boxed_str());
+        let stem: &'static str = Box::leak(
+            fname
+                .strip_suffix(".mshta.xml")
+                .unwrap()
+                .to_string()
+                .into_boxed_str(),
+        );
         let plain_path = format!("{base}/sample-payloads/{stem}.plain.xml");
-        let Ok(plain_raw) = std::fs::read_to_string(&plain_path) else { continue };
+        let Ok(plain_raw) = std::fs::read_to_string(&plain_path) else {
+            continue;
+        };
         let corrected = entry.path().with_file_name(format!("{stem}.oracle.xml"));
-        let oracle_path = if corrected.exists() { corrected } else { entry.path() };
+        let oracle_path = if corrected.exists() {
+            corrected
+        } else {
+            entry.path()
+        };
         let oracle_raw = std::fs::read_to_string(oracle_path).unwrap();
         let oracle = parse_records(&oracle_raw);
         let plain = parse_records(&plain_raw);
@@ -85,7 +101,9 @@ fn plaintext_matches_mshta_oracle_beyond_the_allowlist() {
                 if allowed.contains(&(stem, k.as_str())) {
                     hit.insert((stem.to_string(), k.clone()));
                 } else {
-                    failures.push_str(&format!("{stem}: {k} oracle={ov:?} buwiz={pv:?} (not allowlisted)\n"));
+                    failures.push_str(&format!(
+                        "{stem}: {k} oracle={ov:?} buwiz={pv:?} (not allowlisted)\n"
+                    ));
                 }
             }
         }
@@ -93,7 +111,10 @@ fn plaintext_matches_mshta_oracle_beyond_the_allowlist() {
     for entry in ALLOWLIST {
         if !hit.contains(&(entry.0.to_string(), entry.1.to_string())) {
             // Only count shrink-hits for fixtures that exist; report stale entries.
-            failures.push_str(&format!("{}: {} no longer diverges - remove it from ALLOWLIST\n", entry.0, entry.1));
+            failures.push_str(&format!(
+                "{}: {} no longer diverges - remove it from ALLOWLIST\n",
+                entry.0, entry.1
+            ));
         }
     }
     assert!(failures.is_empty(), "{failures}");
