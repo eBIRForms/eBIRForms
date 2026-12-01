@@ -910,55 +910,56 @@ pub fn load_stored_account() -> Result<Option<StoredAccount>, CloudError> {
 /// (no file) is never cache-shaped, so those reads always go through.
 pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError> {
     use std::sync::Mutex;
-    type Stamp = (Option<std::time::SystemTime>, u64, String);
-    static CACHE: Mutex<Option<(std::path::PathBuf, Stamp, Option<StoredAccount>)>> =
-        Mutex::new(None);
+    struct Entry {
+        key: Option<u64>,
+        at: std::time::Instant,
+        cached: Option<StoredAccount>,
+    }
+    static CACHE: Mutex<Option<(std::path::PathBuf, Entry)>> = Mutex::new(None);
+    /// #648: no cached answer is ever older than this. A keychain update whose file write
+    /// failed leaves no mark the cache key can see — so the key alone cannot be trusted
+    /// forever; within the TTL the read goes through and the keychain answer wins.
+    const TTL: std::time::Duration = std::time::Duration::from_secs(1);
     let _account = crate::account_session::lock();
     let path = account_file_path();
-    // N6: not the modification time alone — the length too, and the inode where the platform
-    // has one: a rewrite that lands inside one mtime tick still changes one of them.
-    let stamp = std::fs::metadata(&path).ok().map(|meta| {
-        let mtime = meta.modified().ok();
-        #[cfg(unix)]
-        let extra = {
-            use std::os::unix::fs::MetadataExt;
-            // the inode alone does not turn over on a same-length rewrite in place; the ctime
-            // does — every write moves it — so inode + ctime is the cache key here (Windows uses mtime + length + created)
-            format!("{}:{}:{}", meta.ino(), meta.ctime(), meta.ctime_nsec())
-        };
-        #[cfg(not(unix))]
-        let extra = meta
-            .created()
-            .ok()
-            .map(|at| format!("{at:?}"))
-            .unwrap_or_default();
-        (mtime, meta.len(), extra)
-    });
-    // A file exists but its mtime cannot be read: never cache-shaped. No file at all: the
-    // keychain alone decides, again never cache-shaped — either way read through.
-    if path.exists() && stamp.as_ref().and_then(|(mtime, _, _)| *mtime).is_some() {
-        let stamp = stamp.expect("checked above");
+    // #648: the cache key is the file's CONTENT, never its metadata. A same-length rewrite
+    // inside one mtime tick — or a filesystem that keeps no inode or a weak creation time
+    // (FAT, network shares) — is still a change. The file is small, and reading it costs no
+    // keychain call, which is what the cache exists to save.
+    let key = match std::fs::read(&path) {
+        Ok(bytes) => Some({
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            bytes.hash(&mut hasher);
+            hasher.finish()
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        // A stat or read ERROR is no cache shape: read through, where the real error is
+        // reported — never cached as "no file".
+        Err(_) => return load_stored_account(),
+    };
+    {
         let mut cache = CACHE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((seen_path, seen_stamp, cached)) = cache.as_ref()
+        if let Some((seen_path, entry)) = cache.as_ref()
             && *seen_path == path
-            && *seen_stamp == stamp
+            && entry.key == key
+            && entry.at.elapsed() < TTL
         {
-            return Ok(cached.clone());
+            return Ok(entry.cached.clone());
         }
         let fresh = load_stored_account()?;
-        *cache = Some((path.clone(), stamp, fresh.clone()));
+        *cache = Some((
+            path.clone(),
+            Entry {
+                key,
+                at: std::time::Instant::now(),
+                cached: fresh.clone(),
+            },
+        ));
         return Ok(fresh);
     }
-    let fresh = load_stored_account()?;
-    // The file having gone away invalidates any cached answer keyed by its old mtime only when
-    // the file comes back with the same stamp — a vanishingly wide window nobody can hit on
-    // purpose, and the next real write moves the stamp. Still, drop it: cheap and exact.
-    if let Ok(mut cache) = CACHE.lock() {
-        *cache = None;
-    }
-    Ok(fresh)
 }
 
 /// Write the desktop account to the keychain and the private file.
@@ -1020,9 +1021,12 @@ fn sweep_write_temps_scoped(path: &std::path::Path, all: bool) {
             let Some(pid) = file.strip_prefix(&prefix) else {
                 continue;
             };
-            let take = all
+            // #648: never on pid evidence. A dead pid and a live one across a sandbox boundary
+        // read exactly alike (ESRCH on unix, an open refusal on Windows), so the liveness
+        // probe cannot tell a dead save from a live one — only this process's own temps and
+        // temps an hour old are taken. A crashed writer's temp lingers at most the hour.
+        let take = all
                 || pid == own
-                || pid.parse::<u32>().is_ok_and(|pid| !pid_alive(pid))
                 || entry
                     .metadata()
                     .and_then(|meta| meta.modified())
@@ -1034,43 +1038,6 @@ fn sweep_write_temps_scoped(path: &std::path::Path, all: bool) {
             }
         }
     }
-}
-
-#[cfg(unix)]
-fn pid_alive(pid: u32) -> bool {
-    // kill(pid, 0): the process exists — EPERM means alive but not ours
-    unsafe {
-        libc::kill(pid as i32, 0) == 0
-            || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
-    }
-}
-
-#[cfg(windows)]
-fn pid_alive(pid: u32) -> bool {
-    use windows_sys::Win32::Foundation::{
-        CloseHandle, ERROR_ACCESS_DENIED, GetLastError, STILL_ACTIVE,
-    };
-    use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-    };
-
-    unsafe {
-        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-        if process.is_null() {
-            // A process this process may not open counts as running.
-            return GetLastError() == ERROR_ACCESS_DENIED;
-        }
-        let mut code = 0u32;
-        let running = GetExitCodeProcess(process, &mut code) != 0 && code == STILL_ACTIVE as u32;
-        CloseHandle(process);
-        running
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-fn pid_alive(_pid: u32) -> bool {
-    // no portable liveness probe here: a foreign temp is kept unless it is old — safe side
-    true
 }
 
 /// Remove the saved sign-in for a sign-out, and make sure it is gone: read back, removed once more, then
@@ -1243,8 +1210,56 @@ fn keyring_entry() -> Result<keyring::Entry, keyring::Error> {
 // nothing (the private file, if any, still answers), a write reports failure
 // (the private file is still written), a delete has nothing to delete.
 
+/// #648 test seam: an in-memory keychain, so tests can exercise the keychain-wins paths
+/// without ever touching the OS keychain. `None` is disarmed (the real backend answers);
+/// `Some(content)` is armed with the entry's content (`None` inside: no entry).
+#[cfg(any(test, feature = "test-support"))]
+static MEMORY_KEYRING: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+
+#[cfg(any(test, feature = "test-support"))]
+fn memory_keyring() -> Option<Option<String>> {
+    MEMORY_KEYRING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn memory_keyring_write(content: Option<String>) -> bool {
+    let armed = MEMORY_KEYRING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_some();
+    if armed {
+        *MEMORY_KEYRING
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(content);
+    }
+    armed
+}
+
+/// Arm the in-memory keychain (empty) for a test. The test disarms it with
+/// [`disarm_memory_keyring`], or the next arm starts empty again.
+#[cfg(any(test, feature = "test-support"))]
+pub fn arm_memory_keyring() {
+    *MEMORY_KEYRING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(None);
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn disarm_memory_keyring() {
+    *MEMORY_KEYRING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_load() -> Option<String> {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(content) = memory_keyring() {
+        return content.filter(|raw| !raw.trim().is_empty());
+    }
     if crate::platform::keychain_disabled() {
         return None;
     }
@@ -1257,6 +1272,10 @@ fn keyring_load() -> Option<String> {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_save(raw: &str) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    if memory_keyring_write(Some(raw.to_owned())) {
+        return true;
+    }
     if crate::platform::keychain_disabled() {
         return false;
     }
@@ -1267,6 +1286,10 @@ fn keyring_save(raw: &str) -> bool {
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn keyring_delete() {
+    #[cfg(any(test, feature = "test-support"))]
+    if memory_keyring_write(None) {
+        return;
+    }
     if crate::platform::keychain_disabled() {
         return;
     }
@@ -2391,6 +2414,138 @@ mod tests {
 
     /// The ruling: a sign-out whose remove fails leaves the explicit sentinel — a definite
     /// nobody that decodes as nobody — never zero bytes.
+    /// #648 seam safety: the in-memory keychain is always disarmed at the end, even when
+    /// the test fails — a process-wide setting is restored on every path.
+    struct MemoryKeyringReset;
+    impl Drop for MemoryKeyringReset {
+        fn drop(&mut self) {
+            disarm_memory_keyring();
+        }
+    }
+
+    fn stored_user(server: &str, user: &str) -> StoredAccount {
+        StoredAccount {
+            server_url: server.to_owned(),
+            access_token: format!("access-{user}"),
+            refresh_token: format!("refresh-{user}"),
+            access_expires_at_unix: 0,
+            user_id: user.to_owned(),
+            email: None,
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        }
+    }
+
+    /// #648 box 1: the sign-in file save failed after the keychain was already updated —
+    /// the divergence end-state is the keychain holding the new sign-in and the file,
+    /// unchanged, still holding the old one. The server's shared view must follow the
+    /// keychain within a bounded time, never stay pinned to the file's old stamp forever.
+    #[test]
+    fn the_shared_view_follows_the_keychain_when_the_file_fell_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        let _keyring_reset = MemoryKeyringReset;
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                arm_memory_keyring();
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                save_stored_account(&amy).unwrap();
+                let first = load_stored_account_shared().unwrap().expect("signed in");
+                assert_eq!(first.user_id, "user-amy", "positive control: the save is read");
+                // The divergence: the keychain was updated, the file write failed — the file
+                // keeps the old sign-in byte for byte, stamp included.
+                let brenda = stored_user("https://api.buwiz.com", "user-brenda");
+                assert!(keyring_save(&brenda.encode().unwrap()));
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4);
+                loop {
+                    let view = load_stored_account_shared().unwrap().expect("signed in");
+                    if view.user_id == "user-brenda" {
+                        return;
+                    }
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the shared view stayed pinned to the file's old sign-in user-amy"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                }
+            },
+        );
+    }
+
+    /// #648 box 2: a rewrite of the sign-in file with the same length is a change the shared
+    /// read must see — the cache key is the content, never a weak mtime or a creation time a
+    /// network share does not keep. (On unix the metadata key already caught this through the
+    /// ctime; the discriminating platforms are FAT and network shares. The pin runs everywhere.)
+    #[test]
+    fn a_same_length_rewrite_is_seen_by_the_shared_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-aa");
+                save_stored_account(&amy).unwrap();
+                let first = load_stored_account_shared().unwrap().expect("signed in");
+                assert_eq!(first.user_id, "user-aa");
+                // Same length, different content: user-aa -> user-bb in place.
+                let raw = std::fs::read_to_string(&path).unwrap();
+                let rewritten = raw.replace("user-aa", "user-bb");
+                assert_eq!(raw.len(), rewritten.len(), "the rewrite keeps the length");
+                std::fs::write(&path, &rewritten).unwrap();
+                let view = load_stored_account_shared().unwrap().expect("signed in");
+                assert_eq!(
+                    view.user_id, "user-bb",
+                    "a same-length rewrite is a change the shared read must see"
+                );
+            },
+        );
+    }
+
+    /// #648 box 7: a fresh `.write-` temp another process may still be writing is never swept
+    /// on pid evidence alone — across a sandbox boundary a live pid reads exactly like a dead
+    /// one. Only the process's own temps and temps an hour old are taken.
+    #[test]
+    fn a_fresh_temp_of_a_pid_that_looks_dead_is_never_swept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                // A leftover temp of a process this one cannot see — fresh, so it may be
+                // in-flight right now. pid 999999 reads dead on any host, which is exactly
+                // what a live cross-sandbox pid looks like too.
+                let temp = dir.path().join("account.json.write-999999");
+                std::fs::write(&temp, b"in-flight").unwrap();
+                save_stored_account(&amy).unwrap();
+                assert!(
+                    temp.exists(),
+                    "a fresh temp of a possibly-live process was swept as if dead"
+                );
+                // Positive control: an hour old, the same temp is swept.
+                let file = std::fs::OpenOptions::new().write(true).open(&temp).unwrap();
+                file.set_modified(
+                    std::time::SystemTime::now() - std::time::Duration::from_secs(7200),
+                )
+                .unwrap();
+                drop(file);
+                save_stored_account(&amy).unwrap();
+                assert!(!temp.exists(), "an hour-old temp is swept");
+            },
+        );
+    }
+
     #[test]
     fn a_sign_out_whose_remove_fails_leaves_the_sentinel() {
         use std::sync::atomic::Ordering;
@@ -2524,10 +2679,18 @@ mod tests {
                 clear_stored_account();
                 assert!(!leftover.exists(), "sign-out removes the write temp");
                 assert!(!path.exists(), "positive control: the sign-in is gone");
-                // and the next save sweeps whatever appears again
+                // and the next save sweeps a stale leftover again — an hour old, since a
+                // fresh one may still be in flight in a process this one cannot see (#648)
                 std::fs::write(&leftover, b"refresh-secret").unwrap();
+                let aged = std::fs::OpenOptions::new().write(true).open(&leftover).unwrap();
+                aged
+                    .set_modified(
+                        std::time::SystemTime::now() - std::time::Duration::from_secs(7200),
+                    )
+                    .unwrap();
+                drop(aged);
                 save_stored_account(&stored).unwrap();
-                assert!(!leftover.exists(), "a save sweeps the write temp first");
+                assert!(!leftover.exists(), "a save sweeps the stale write temp first");
                 assert!(path.is_file(), "positive control: the save itself landed");
                 // #6: a live foreign process's in-flight temp survives a save — the sweep is
                 // pid-scoped. On Unix the parent pid is alive and never the pid the save stamps;
