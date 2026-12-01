@@ -18,7 +18,7 @@
 //   need attention" and the pill's red count take every message, shown or not (the old page's todo() and partErrors).
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
-import { hasNativePreview, Print } from "../print/native";
+import { hasNativePreview, Print, printFlush } from "../print/native";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -72,7 +72,7 @@ export const VALIDATE_DELAY = 300;
 export const AUTOSAVE_DELAY = 700;
 /** A sample's period is asked about this long after its last change (ms). */
 export const PERIOD_ASK_DELAY = 300;
-/** Live print-preview sync, sooner than the flush (ms). */
+/** Live print-preview sync's debounce: one sync this long after a burst's last edit (ms). */
 export const LIVE_PREVIEW_DELAY = 120;
 /** A removal's Undo is offered this long (the kit's toast with an action); autosave waits it out (ms). */
 export const UNDO_WINDOW = 5000;
@@ -290,6 +290,7 @@ interface RemovalHeld {
   edits: Record<string, string>;
   typed: Record<string, string>;
   draft: object;
+  discardedPreview?: ScreenFormFilled["removes"];
 }
 
 interface St {
@@ -492,10 +493,27 @@ function sameNumber(a: string, b: string): boolean {
 /** The pages open now (flushNow saves them all). */
 const live = new Set<FormSession>();
 
+/** What flushing every live form did. */
+export interface FlushNowResult {
+  ok: boolean;
+  /** The exact save refusals the flush toasted. */
+  failures: string[];
+}
+
+/** Every open form page: typing flushed and saved now where autosave may (the frame awaits it before quit or navigation), with the refusals it toasted. */
+export async function flushNowDetailed(): Promise<FlushNowResult> {
+  const done = await Promise.all(
+    [...live].map(async (s) => {
+      const ok = await s.flushNow();
+      return { ok, failure: s.flushFailure() };
+    }),
+  );
+  return { ok: done.every((s) => s.ok), failures: done.flatMap((s) => (s.failure ? [s.failure] : [])) };
+}
+
 /** Every open form page: typing flushed and saved now where autosave may (the frame awaits it before quit or navigation). False when a save was refused (its message was toasted). */
 export async function flushNow(): Promise<boolean> {
-  const done = await Promise.all([...live].map((s) => s.flushNow()));
-  return done.every(Boolean);
+  return (await flushNowDetailed()).ok;
 }
 /** Leaves the focused amount of every live form in this turn (the app lock/sign-out does it before the session state is put away). */
 export function leaveFocusedAmountsNow(): void {
@@ -534,6 +552,8 @@ export class FormSession {
   private reopening = false;
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private previewTimer: ReturnType<typeof setTimeout> | null = null;
+  private previewDirty = false;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
   private readyWaiters: (() => void)[] = [];
@@ -946,7 +966,7 @@ export class FormSession {
   leaveFocusedNow(blur = false) {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
-    if (!held || (kind !== "money" && kind !== "num")) return;
+    if (!held || !NUMBER_KINDS.has(kind ?? "")) return;
     this.leavers.get(held)?.();
     // F1-1: a page that stays after the flush (a refused save, a navigation the frame did not take) must not leave the keys in a box
     // the session and the box both count as left: the box is blurred too. Its blur is the same leave, already run: it adds nothing.
@@ -980,7 +1000,7 @@ export class FormSession {
     }
     const held = this.st.focusKey;
     const heldKind = held ? this.kindOf.get(held) : undefined;
-    if (!held || (heldKind !== "money" && heldKind !== "num")) return false;
+    if (!held || !NUMBER_KINDS.has(heldKind ?? "")) return false;
     const blurHeld = this.blurers.get(held);
     // A focused key whose box is gone (it unregistered its blur): the box ran its own leave logic as it went; it is treated as left.
     if (!blurHeld) {
@@ -1028,7 +1048,7 @@ export class FormSession {
   settleClose(then: (current: boolean) => void): boolean {
     const held = this.st.focusKey;
     const kind = held ? this.kindOf.get(held) : undefined;
-    if (held && (kind === "money" || kind === "num")) this.leaveFocusedNow(true);
+    if (held && NUMBER_KINDS.has(kind ?? "")) this.leaveFocusedNow(true);
     // The press that asked for the close may already have blurred the box: its write is staged but the host's
     // answer is not back, so the judge waits for the fill and validation — never for autosave, which does not
     // change the refusal and whose debounce would otherwise hold the drawer open for seconds.
@@ -1739,10 +1759,7 @@ export class FormSession {
       if (token !== this.token) return;
       this.flush();
     });
-    this.later(LIVE_PREVIEW_DELAY, () => {
-      if (token !== this.token) return;
-      this.livePreview();
-    });
+    // No preview arming here: the flush's applyFill arms the one sync, after the burst's last edit.
   }
 
   /** A choice (sel, chk, a radio pick, a cleared row): committed at once. */
@@ -1923,7 +1940,7 @@ export class FormSession {
     }
     if (Object.keys(s.pending).length) this.flush();
     else this.publish();
-    if (kind === "money" || kind === "num") this.noteRefusedAmount(k, raw);
+    if (NUMBER_KINDS.has(kind ?? "")) this.noteRefusedAmount(k, raw);
     this.typeBase.delete(k);
     this.syncHostCase(k);
     // Q1 P1b: leaving a profile-backed box with a new complete value asks "Save to profile?" once.
@@ -1971,12 +1988,48 @@ export class FormSession {
     else delete this.st.dateErrors[id];
   }
 
+  /** Arm the one preview sync, LIVE_PREVIEW_DELAY out. Every edit resets it, so a burst of edits —
+   * keystrokes, picks, the flush's own apply — starts exactly one sync, after the burst's last edit. */
+  private schedulePreview() {
+    if (this.previewTimer) {
+      this.timers.delete(this.previewTimer);
+      clearTimeout(this.previewTimer);
+    }
+    const token = this.token;
+    this.previewTimer = this.later(LIVE_PREVIEW_DELAY, () => {
+      this.previewTimer = null;
+      if (token !== this.token) return;
+      this.livePreview();
+    });
+  }
+
+  /** Sync an open preview now, cancelling the debounced sync: flushNow and dispose call it because a
+   * timer-armed sync would never fire once the page is gone — and the filer prints from that window. */
+  private syncPreviewNow() {
+    if (this.previewTimer) {
+      this.timers.delete(this.previewTimer);
+      clearTimeout(this.previewTimer);
+      this.previewTimer = null;
+    }
+    if (!this.previewDirty) return;
+    this.livePreview();
+  }
+
+  /** Print or Save as PDF is happening in any window: what is still staged is applied and the preview
+   * synced now, so neither can print the old values however soon after typing it runs. */
+  syncForPrint() {
+    if (this.disposed) return;
+    this.flush();
+    this.syncPreviewNow();
+  }
+
   /** Push the draft and staged edits to an open print preview (best effort). */
   private livePreview() {
     const s = this.st;
     if (!s.previewOpen || !s.draft) return;
     try {
       bir.screen_form_preview_sync(s.target.formCode, s.draft, s.pending, this.unlockedFor(s.pending));
+      this.previewDirty = false;
     } catch (_) {
       /* best effort */
     }
@@ -2013,13 +2066,13 @@ export class FormSession {
               s.values[k] = chosen[k] ?? "";
               this.sValue.get(k).set(this.shownText(k));
             }
-            if (t.removes) return this.holdRemoval(t, typed);
+            if (t.removes) return this.holdRemoval(t, typed, r.removes);
             this.applyFill(t, typed);
           } else {
             this.applyFill(t, typed);
             s.forget = forget;
             const c = this.fill(s.draft, picked);
-            if (c.removes) return this.holdRemoval(c, picked);
+            if (c.removes) return this.holdRemoval(c, picked, r.removes);
             this.applyFill(c, picked);
           }
           filled = true;
@@ -2167,7 +2220,8 @@ export class FormSession {
     }
     this.syncShown(before, edits, rej);
     this.checkRangeOrders();
-    this.livePreview();
+    this.previewDirty = true;
+    this.schedulePreview();
     this.sayYearEndPutBack(edits);
     // A batch the host refused whole for shut/locked boxes changed nothing: give `dirty` back (R7).
     const heldDirty = s.dirtyBatch;
@@ -2218,20 +2272,24 @@ export class FormSession {
   }
 
   /**
-   * A money box left with an amount the host refused (more than the field's 12 digits, a negative where none may be): it shows what
+   * A number box left with a value the host refused (more than the field's digits, a negative where none may be): it shows what
    * the return holds, and a note says what was typed and why it was not taken. The refusal goes with it: the box and the return agree.
    */
   private noteRefusedAmount(k: string, typed: string) {
     const s = this.st;
     const reason = s.rejected[k];
     if (reason === undefined || s.unfixable.has(k) || s.focusKey === k || this.isShut(k) || k in s.pending) return;
-    // Only a refusal of the amount itself becomes the amount note. A relational refusal (a schedule row's missing ATC,
+    // Only a refusal of the number itself becomes the number note. A relational refusal (a schedule row's missing ATC,
     // for one) is fixable with what was typed still in the box: converting it would blank the very text the filer must clear or repair.
     if (!/amount|peso|centavo|digit/i.test(reason)) return;
-    const whole = this.kindOf.get(k) === "money" && this.wholeKeys.has(k);
+    const kind = this.kindOf.get(k);
+    const amount = kind === "money" || kind === "num";
+    const whole = kind === "money" && this.wholeKeys.has(k);
     const stored = String(s.values[k] ?? "");
+    const shownStored = stored === "" ? "no amount" : amount ? exactMoney(stored, whole) : stored.trim();
+    const shownTyped = amount ? exactMoney(typed, whole) : typed.trim();
     delete s.rejected[k];
-    s.amountNotes[k] = `amount refused|${stored === "" ? "no amount" : exactMoney(stored, whole)}|${exactMoney(typed, whole)}|${reason}`;
+    s.amountNotes[k] = `amount refused|${shownStored}|${shownTyped}|${reason}`;
     this.sValue.get(k).set(this.shownText(k));
     this.setErrors(s.errors);
     this.publish();
@@ -2406,12 +2464,12 @@ export class FormSession {
   }
 
   /** An answer that removes typed rows asks first: the old answer shows until Continue. */
-  private holdRemoval(r: ScreenFormFilled, edits: Record<string, string>) {
+  private holdRemoval(r: ScreenFormFilled, edits: Record<string, string>, discardedPreview?: ScreenFormFilled["removes"]) {
     const s = this.st;
     const chosen = s.chosenFrom || {};
     for (const k of Object.keys(edits)) if (k in chosen) s.values[k] = chosen[k] ?? "";
     const typed = Object.fromEntries(Object.entries(edits).filter(([k]) => !(k in chosen)));
-    s.removal = { r, edits, typed, draft: s.draft! };
+    s.removal = { r, edits, typed, draft: s.draft!, discardedPreview };
     for (const k of Object.keys(chosen)) this.sValue.get(k).set(this.shownText(k));
     s.overlay = { kind: "removal", message: r.removes!.message };
     this.markUnsaved();
@@ -2448,6 +2506,15 @@ export class FormSession {
     const held = s.removal;
     s.removal = null;
     s.overlay = null;
+    const previews = [held?.discardedPreview, held?.r.removes];
+    for (const preview of previews) {
+      if (held && preview?.clearance_generation && preview.inline_clearances?.length) {
+        // Cancel means these previews' clearing never happened. Forget exactly their
+        // report generations: an agent's earlier report of the same fill is a
+        // separate generation and is forgotten when the held fill settles.
+        bir.screen_form_forget_inline_clearances(held.draft, preview.clearance_generation, preview.inline_clearances);
+      }
+    }
     if (held && Object.keys(held.typed).length) {
       const typed = held.typed;
       try {
@@ -4436,6 +4503,10 @@ export class FormSession {
   print() {
     const s = this.st;
     if (!s.draft) return;
+    // Nothing prints the old values, however soon after typing the press lands: what is staged is applied
+    // and an open preview is synced before any document is made. flush() is a no-op with nothing pending.
+    this.flush();
+    this.syncPreviewNow();
     if (!hasSecondWindow && !hasNativePreview && !Print.previewsNatively()) return void this.toast(NO_PREVIEW, "printer");
     // B2: an amount box that still has the keys is left first, so the paper shows the amount the box holds, not an older one.
     if (this.settleFocused(() => this.print(), "print")) return;
@@ -5056,6 +5127,11 @@ export class FormSession {
   /** What the last flushNow toasted on the way out, so the page's going does not say it again. */
   private leaveSaid: string | null = null;
 
+  /** The refusal the latest flushNow toasted, or null. */
+  flushFailure(): string | null {
+    return this.leaveSaid;
+  }
+
   /** Typing flushed and saved now where autosave may (the frame awaits it before quit or navigation). False when a save was refused (toasted). */
   async flushNow(): Promise<boolean> {
     if (this.disposed) return true;
@@ -5063,6 +5139,7 @@ export class FormSession {
     if (this.reopening) await this.idle();
     this.leaveFocusedNow(true);
     const failed = this.finish();
+    this.syncPreviewNow();
     this.publish();
     if (failed) this.toast(failed, "triangle-alert");
     this.leaveSaid = failed;
@@ -5075,6 +5152,7 @@ export class FormSession {
     this.retireRemovalUndo();
     this.leaveFocusedNow();
     const failed = this.finish();
+    this.syncPreviewNow();
     // The frame's flushNow just said the same on the way out: once is enough.
     if (failed && failed !== this.leaveSaid) this.toast(failed, "triangle-alert");
     live.delete(this);
@@ -5084,6 +5162,12 @@ export class FormSession {
     this.token++;
   }
 }
+
+// Print and Save as PDF in a preview window first flush and sync every live form session: they print the document
+// the Rust side holds, which is only as fresh as the last sync — a keystroke still inside the debounce would print old values.
+printFlush.run = () => {
+  for (const session of live) session.syncForPrint();
+};
 
 /** Where a validation message goes: by key, then item number, then a TIN item, then label words, else the first item. */
 export function bindError(e: ScreenFormError, items: { id: string; it: SchemaItem }[], idForKey: (k: string) => string | undefined, fallback = true): string | null {

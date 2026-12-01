@@ -58,18 +58,18 @@ test("1600VT: typing a tax base with no ATC shuts Done with the reason; clearing
 });
 
 test("1600VT: tabbing through a new row's untouched blank tax base neither fills nor unsaves", async () => {
-  const app = await openAtTable();
+  const app = await openAtTable({ ...PARAMS, observeLeave: true });
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
   await app.type(BASE, "");
   await app.keyboard.press("tab");
-  await app.wait(200);
+  await app.waitUntil(() => app.texts().some((t) => /blurs .*frm1600VT:txtPg1P2TaxBase1/.test(t)), { timeout: 5000 });
   expect(app.value(BASE)).toBe("");
   expect(app.texts().some((t) => /Unsaved changes/.test(t))).toBe(false);
 });
 
 test("1600VT: tabbing through a refused row's untouched blank base keeps the row and its refusal", async () => {
-  const app = await openAtTable();
+  const app = await openAtTable({ ...PARAMS, observeLeave: true });
   await app.press(`id:${TABLE}-add`);
   await app.waitFor("text:Row 13");
   await app.press("id:fp-frm1600VT:txtAtcCd1-trigger");
@@ -78,7 +78,7 @@ test("1600VT: tabbing through a refused row's untouched blank base keeps the row
   await app.waitFor("text:/not necessary when item no. 3|select an option for Item 10/", { timeout: 15_000 });
   await app.type(BASE, "");
   await app.keyboard.press("tab");
-  await app.wait(200);
+  await app.waitUntil(() => app.texts().some((t) => /blurs .*frm1600VT:txtPg1P2TaxBase1/.test(t)), { timeout: 5000 });
   expect(app.texts()).toContain("Row 13");
   expect(app.texts().some((t) => /not necessary when item no. 3|select an option for Item 10/.test(t))).toBe(true);
 });

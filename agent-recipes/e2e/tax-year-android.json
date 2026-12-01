@@ -66,42 +66,42 @@
   {
    "id": "s12",
    "op": "wait_until",
-   "target": "tp-forms-search",
+   "target": "tp-forms-freq-Quarterly",
    "timeout_ms": 5000
   },
   {
    "id": "s13",
-   "op": "set_value",
-   "target": "tp-forms-search",
-   "value": "2551"
+   "op": "click",
+   "target": "tp-forms-freq-Quarterly"
   },
   {
    "id": "s14",
-   "op": "system",
-   "action": "keyboard_hide"
-  },
-  {
-   "id": "s15",
    "op": "wait_until",
    "target": "tp-form-2551Q",
    "timeout_ms": 5000
   },
   {
-   "id": "s16",
+   "id": "s15",
    "op": "click",
    "target": "tp-form-2551Q"
   },
   {
-   "id": "s17",
+   "id": "s16",
    "op": "click",
    "target": "tp-forms-save"
   },
   {
-   "id": "s18",
+   "id": "s17",
    "op": "wait_until",
    "target": "tp-forms-save",
    "timeout_ms": 5000,
-   "exists": false,
+   "exists": false
+  },
+  {
+   "id": "s18",
+   "op": "wait_until",
+   "target": "tp-form-2551Q",
+   "timeout_ms": 5000,
    "screenshot": true
   }
  ]

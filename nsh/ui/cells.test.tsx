@@ -65,9 +65,12 @@ for (const size of SIZES) {
     expect(app.count("id:c-dynamic-cell-6")).toBe(0);
     await app.press("id:c-length-7");
     await app.waitFor("id:c-dynamic-cell-6");
-    for (const digit of "1234567") {
-      await app.type("id:c-dynamic", digit);
-      await app.wait(90);
+    await app.type("id:c-dynamic", "1");
+    await app.waitUntil(() => app.value("id:c-dynamic") === "1", { timeout: 5000 });
+    for (const [index, digit] of [...`1234567`].slice(1).entries()) {
+      await app.keyboard.press(digit);
+      const typed = `1234567`.slice(0, index + 2);
+      await app.waitUntil(() => app.value("id:c-dynamic") === typed, { timeout: 5000 });
     }
     expect(readout(app, "Dynamic:")).toBe("Dynamic: 1234567");
     expect(app.value("id:c-dynamic")).toBe("1234567");
