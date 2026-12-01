@@ -165,6 +165,7 @@ export const closeAsk = signal(false);
  * ask, or do what "Don't ask again" remembered. A close the system asks for (another program, the session ending) quits without a word.
  */
 export function closePressed(os: Os, reason: CloseReason = "closeButton"): void {
+  if (desktopActionLocks("close")) app.lockOwnerNow();
   if (reason === "system") {
     void quitApp();
     return;
