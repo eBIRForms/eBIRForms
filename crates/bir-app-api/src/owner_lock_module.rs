@@ -295,6 +295,18 @@ fn proof_name(result: OwnerProofResult) -> &'static str {
     }
 }
 
+fn effective_biometrics_enabled(
+    lock: Option<&owner_lock::OwnerLock>,
+    check: &crate::hooks::BiometricCheck,
+) -> bool {
+    let apple_without_state = matches!(check.kind, BiometricKind::FaceId | BiometricKind::TouchId)
+        && check.apple_domain_state.is_none();
+    !apple_without_state
+        && lock.is_some_and(|lock| {
+            owner_lock::biometrics_state_matches(lock, check.apple_domain_state.as_deref())
+        })
+}
+
 fn biometric_state_object(check: &crate::hooks::BiometricCheck, enabled: bool) -> HostValue {
     HostObject::new()
         .field("kind", biometric_kind_name(check.kind))
@@ -311,9 +323,7 @@ fn owner_biometric_state() -> Result<HostFuture, HostError> {
     off_the_engine(move || {
         let check = crate::hooks::hooks().biometric_check();
         let lock = owner_lock::owner_lock(&store, &room).map_err(host_error)?;
-        let enabled = lock.as_ref().is_some_and(|lock| {
-            owner_lock::biometrics_state_matches(lock, check.apple_domain_state.as_deref())
-        });
+        let enabled = effective_biometrics_enabled(lock.as_ref(), &check);
         Ok(biometric_state_object(&check, enabled))
     })
 }
@@ -377,10 +387,8 @@ fn unlock_owner_biometric() -> Result<HostFuture, HostError> {
     off_the_engine(move || {
         let check = crate::hooks::hooks().biometric_check();
         let lock = owner_lock::owner_lock(&store, &room).map_err(host_error)?;
-        let enabled = lock.as_ref().is_some_and(|lock| {
-            lock.pin_phc.is_some()
-                && owner_lock::biometrics_state_matches(lock, check.apple_domain_state.as_deref())
-        });
+        let enabled = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some())
+            && effective_biometrics_enabled(lock.as_ref(), &check);
         if matches!(check.kind, BiometricKind::None) || !enabled {
             return Ok(HostObject::new()
                 .field("kind", biometric_kind_name(check.kind))
@@ -501,6 +509,9 @@ mod tests {
     impl Room {
         fn open(user: &str) -> Self {
             let turn = crate::open_room::room_test_turn();
+            // These verbs sit behind the signed-in account gate as production does. The process-wide test
+            // bypass is deliberately not assumed here: parallel suites may hide it with a config override.
+            crate::account_gate::set_unlocked(true);
             let folder = tempfile::tempdir().unwrap();
             bir_core::rooms::forget_ephemeral_device_store();
             // Single-room mode names the device folder; the room is open beside it.

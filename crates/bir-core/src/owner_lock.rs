@@ -636,11 +636,7 @@ pub fn biometrics_state_matches(
     lock: &OwnerLock,
     current_apple_domain_state: Option<&[u8]>,
 ) -> bool {
-    lock.biometrics_on
-        && lock
-            .apple_domain_state
-            .as_deref()
-            .is_none_or(|stored| Some(stored) == current_apple_domain_state)
+    lock.biometrics_on && lock.apple_domain_state.as_deref() == current_apple_domain_state
 }
 
 /// Set `room`'s owner PIN: Argon2id with its own salt, hashed on the caller's thread (run it off the engine
@@ -841,6 +837,13 @@ mod tests {
         assert!(biometrics_state_matches(&lock, Some(b"face-state")));
         assert!(!biometrics_state_matches(&lock, Some(b"other-face")));
         assert!(!biometrics_state_matches(&lock, None));
+        let mut without_state = lock.clone();
+        without_state.apple_domain_state = None;
+        assert!(!biometrics_state_matches(
+            &without_state,
+            Some(b"face-state")
+        ));
+        assert!(biometrics_state_matches(&without_state, None));
         set_owner_biometrics(&store, &room, false, None).unwrap();
         let off = owner_lock(&store, &room).unwrap().unwrap();
         assert!(!off.biometrics_on);
