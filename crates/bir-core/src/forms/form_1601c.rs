@@ -16,6 +16,7 @@
 //! return is a Draft and at queue revalidation, where a change fails closed;
 //! a Submitted, Confirmed or Paid return keeps the penalties it was filed with.
 
+use super::official_inputs::to_fixed_2;
 use super::penalty_items::{PenaltyItems, PenaltyRounding, PenaltyState};
 use super::{FilingStatus, FormValidator};
 use crate::calendar_rules::{DeadlineOverride, DeadlinePeriod};
@@ -84,7 +85,7 @@ impl Form1601CSchedule1Row {
 }
 
 fn round_currency(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
+    to_fixed_2(value)
 }
 
 pub use super::penalty_items::{PENALTY_MODEL_VERSION, taxpayer_class_of};

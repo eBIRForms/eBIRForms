@@ -6,6 +6,7 @@ use super::FilingStatus;
 use super::official_inputs::has_cent_precision;
 use crate::filing_queue::{QueueAuthSource, QueueAuthorization};
 use crate::forms::atc::{AtcRateResolution, find_atc, resolve_2551q_atc_rate};
+use crate::official_xml::{official_amount, parse_official_amount};
 use crate::penalties::{
     PenaltyComponent, PenaltyConfig, PenaltyContext, PenaltyEngine, PenaltyOverrides,
     PenaltyProfile, TaxpayerClass,
@@ -99,7 +100,7 @@ pub const FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY: usize = 6;
 pub const FORM_2551Q_SCHEDULE_CONTINUATION_ROW_CAPACITY: usize = 12;
 
 fn round_to_cents(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
+    parse_official_amount(&official_amount(value)).unwrap_or(0.0)
 }
 
 fn matches_cent_rounded(actual: f64, expected: f64) -> bool {
@@ -950,8 +951,7 @@ impl Form2551QDraft {
             row.recompute();
         }
         // Line 14: Total Tax Due = sum of Schedule 1 rows
-        self.total_tax_due =
-            (self.schedule_1.iter().map(|r| r.tax_due).sum::<f64>() * 100.0).round() / 100.0;
+        self.total_tax_due = round_to_cents(self.schedule_1.iter().map(|r| r.tax_due).sum::<f64>());
 
         // `2551q-amended-toggle` and `2551q-tax-rate-eight-percent`: the
         // official page disables and zeros Item 16 unless Amended Return is
@@ -980,7 +980,7 @@ impl Form2551QDraft {
 
         // Line 19: Tax Still Payable/(Overpayment) = Line 14 - Line 18
         // NOTE: Can be negative (overpayment). Do NOT clamp to zero.
-        self.tax_payable = ((self.total_tax_due - self.total_tax_credits) * 100.0).round() / 100.0;
+        self.tax_payable = round_to_cents(self.total_tax_due - self.total_tax_credits);
 
         // Compute deadline and penalties.
         // The penalty engine handles all three cases:
@@ -1080,11 +1080,9 @@ impl Form2551QDraft {
         }
 
         // Line 23: Total Penalties
-        self.total_penalties =
-            ((self.surcharge + self.interest + self.compromise) * 100.0).round() / 100.0;
+        self.total_penalties = round_to_cents(self.surcharge + self.interest + self.compromise);
         // Line 24: Total Amount Payable/(Overpayment) = Line 19 + Line 23
-        self.total_amount_payable =
-            ((self.tax_payable + self.total_penalties) * 100.0).round() / 100.0;
+        self.total_amount_payable = round_to_cents(self.tax_payable + self.total_penalties);
 
         self.updated_at = chrono::Utc::now().to_rfc3339();
     }

@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
-use super::official_inputs::has_cent_precision;
+use super::official_inputs::{has_cent_precision, to_fixed_2};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -527,26 +527,26 @@ impl Form2200PDraft {
             }
             total += row.basic_excise_tax_due.unwrap_or(0.0);
         }
-        self.schedule_total = cents(total);
+        self.schedule_total = to_fixed_2(total);
         self.excise_tax_due = self.schedule_total;
 
         self.balance_carried_over = cents(self.balance_carried_over);
         self.creditable_excise_tax = cents(self.creditable_excise_tax);
-        self.total_credits = cents(self.balance_carried_over + self.creditable_excise_tax);
-        self.net_tax_due = cents(self.excise_tax_due - self.total_credits);
+        self.total_credits = to_fixed_2(self.balance_carried_over + self.creditable_excise_tax);
+        self.net_tax_due = to_fixed_2(self.excise_tax_due - self.total_credits);
         self.previous_payment = cents(self.previous_payment);
-        self.tax_still_due = cents(self.net_tax_due - self.previous_payment);
+        self.tax_still_due = to_fixed_2(self.net_tax_due - self.previous_payment);
         // The penalty items file their override, else the computed value.
         Self::penalty_declaration().apply(self);
         self.surcharge = cents(self.surcharge);
         self.interest = cents(self.interest);
         self.compromise = cents(self.compromise);
-        self.total_penalties = cents(self.surcharge + self.interest + self.compromise);
-        self.amount_payable = cents(self.tax_still_due + self.total_penalties);
+        self.total_penalties = to_fixed_2(self.surcharge + self.interest + self.compromise);
+        self.amount_payable = to_fixed_2(self.tax_still_due + self.total_penalties);
         self.tax_deposit = cents(self.tax_deposit);
         self.penalties_paid = self.total_penalties;
-        self.total_payment = cents(self.tax_deposit + self.penalties_paid);
-        self.balance_to_carry_over = cents(self.amount_payable - self.total_payment);
+        self.total_payment = to_fixed_2(self.tax_deposit + self.penalties_paid);
+        self.balance_to_carry_over = to_fixed_2(self.amount_payable - self.total_payment);
     }
 
     /// The print preview's map: the submit map plus `derived:` keys for the

@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::official_inputs::has_cent_precision;
+use super::official_inputs::{has_cent_precision, to_fixed_2};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -896,7 +896,7 @@ impl Form2550MDraft {
             row.amount = cents(row.amount);
             row.input_tax = cents(row.input_tax);
             row.allowable_input_tax = cents(row.input_tax / f64::from(row.recognized_life));
-            row.balance = cents(row.input_tax - row.allowable_input_tax);
+            row.balance = to_fixed_2(row.input_tax - row.allowable_input_tax);
             balance += row.balance;
         }
         t.schedule_3b_balance = cents(balance);
