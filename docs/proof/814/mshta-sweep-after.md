@@ -2,6 +2,19 @@
 
 Post-fix evidence for PR #817 (head `361f5fab49e506463fa4d153df23e44844b38136`). Pre-fix baseline: `mshta-sweep-summary.md` and the unlisted evidence gist (`hexuria/bf24e73ee1918cfa8c1fb3d1b4658d3b`). This file covers three things: (A) the comparison of the PR #819 real-mshta capture store against buwiz plaintext at the #817 head, (B) the four disputed rounding questions settled in the real official forms under real mshta, and (C) proper re-captures of the two known bad captures (1601FQ page 2, 1706 comma-valued FMV inputs).
 
+> **Dated correction (2026-12-01, PR #819 second review):** the `.oracle.xml`
+> substitutes this document measured against were **removed** - they were
+> byte-identical to buwiz's own output and therefore not independent
+> evidence. The "after" counts below were measured against the store *with*
+> those substitutes in place; they are not the counts of the merged store,
+> which contains only real captures (77/79) plus two UNPROVEN fixtures.
+> The same correction applies to the network-block description below: the
+> Windows Firewall outbound rule it names was later proven **ineffective**
+> because all firewall profiles on the machine were disabled - per-program
+> rules do not apply then. The captures were re-validated under a proven
+> block (hosts null-routes + dead WinINET proxy + in-page stubs) before the
+> store shipped; see `crates/bir-core/tests/mshta-oracle/PROVENANCE.md`.
+
 ## Method
 
 Windows Server 2022 build 20348.5622, SysWOW64 mshta 11.00.20348.1. The official eBIRForms 7.9.6.2 offline package (zip sha256 `28fab6775ef8b8d37f2ba09e178b7badc84572c9436378f729d3f31ecffdfe1b`, BIRForms.exe sha256 `b02be415704875d890e9d8b197ab46cf2d1554de5d0ed1b9a4887c312297346e`) ran strictly offline: a Windows Firewall outbound-block rule (`EBIRAllFormsBlockOut-mshta`, program `C:\Windows\SysWOW64\mshta.exe`, direction Outbound, action Block) prevents every mshta process from reaching any host, so nothing could validate online, submit, or reach any BIR or relay host. Dummy committed fixtures only; no real taxpayer data; no submit path driven.
