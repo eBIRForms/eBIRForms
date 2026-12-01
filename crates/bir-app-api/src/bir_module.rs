@@ -4697,12 +4697,10 @@ mod tests {
                 format!("form:{code}:{TIN}:{RESOLVE_YEAR}:{period}"),
                 "the worker's key"
             );
-            // Production keys carry the room (F6); with no room open the slot's prefix is the
-            // fixed key, the same one send_of reads through job_key_prefix.
-            let key = bir_core::background_cron::room_job_key(
-                &bir_core::background_cron::fixed_room_key(),
-                &key,
-            );
+            // Production keys carry the room (F6): the same prefix send_of reads through
+            // job_key_prefix, whether this test process currently has a room open or not.
+            let key =
+                bir_core::background_cron::room_job_key(&crate::open_room::job_key_prefix(), &key);
             bir_core::background_cron::get_active_jobs()
                 .lock()
                 .unwrap()
@@ -7216,39 +7214,40 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle() {
-        let _turn = crate::session::test_turn();
-        crate::open_room::reset_for_tests();
-        crate::session::reset_for_tests();
-        bir_core::db::set_open_room_database(None);
-        let folder = tempfile::tempdir().unwrap();
-        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
-        let layout = bir_core::rooms::Layout::at(folder.path());
-        std::fs::create_dir_all(layout.device_dir()).unwrap();
-        std::fs::create_dir_all(folder.path().join("inputs")).unwrap();
-        crate::account_gate::set_unlocked(true);
-        crate::session::open_legacy_in_place_for_test(
-            &layout,
-            "user-a".into(),
-            "example.test".into(),
-        )
-        .unwrap();
-        with_database(|db| {
-            db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
-                .map_err(db_error)?;
-            Ok(())
-        })
-        .unwrap();
-        let archive = good_database_archive(folder.path());
-        FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = std::path::PathBuf::from(scratch);
+            std::fs::create_dir_all(scratch.join("data")).unwrap();
+            std::fs::create_dir_all(scratch.join("inputs")).unwrap();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.join("data")));
+            let layout = bir_core::rooms::Layout::at(scratch.join("data"));
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
 
-        restore_database_archive(&archive, 92).expect("the install itself succeeded");
-        assert_eq!(profile_names(), ["Restored Holdings Inc"]);
-
-        crate::session::reset_for_tests();
-        crate::open_room::reset_for_tests();
-        bir_core::db::set_open_room_database(None);
-        bir_core::platform::set_device_dir_override(None);
-        crate::account_gate::set_unlocked(false);
+            restore_database_archive(&archive, 92).expect("the install itself succeeded");
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle",
+            &ScratchDir::new("failed-reopen"),
+        );
     }
 
     /// A3a/D2: in rooms mode the session's room handle is the slot. A failed install must put
@@ -7257,41 +7256,42 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_failed_install_reopens_the_rooms_live_file() {
-        let _turn = crate::session::test_turn();
-        crate::open_room::reset_for_tests();
-        crate::session::reset_for_tests();
-        bir_core::db::set_open_room_database(None);
-        let folder = tempfile::tempdir().unwrap();
-        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
-        let layout = bir_core::rooms::Layout::at(folder.path());
-        std::fs::create_dir_all(layout.device_dir()).unwrap();
-        std::fs::create_dir_all(folder.path().join("inputs")).unwrap();
-        crate::account_gate::set_unlocked(true);
-        crate::session::open_legacy_in_place_for_test(
-            &layout,
-            "user-a".into(),
-            "example.test".into(),
-        )
-        .unwrap();
-        with_database(|db| {
-            db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
-                .map_err(db_error)?;
-            Ok(())
-        })
-        .unwrap();
-        let archive = good_database_archive(folder.path());
-        let db_path = layout.legacy_database();
-        let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
-        std::fs::remove_file(staged.path()).unwrap();
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = std::path::PathBuf::from(scratch);
+            std::fs::create_dir_all(scratch.join("data")).unwrap();
+            std::fs::create_dir_all(scratch.join("inputs")).unwrap();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.join("data")));
+            let layout = bir_core::rooms::Layout::at(scratch.join("data"));
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            let db_path = layout.legacy_database();
+            let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+            std::fs::remove_file(staged.path()).unwrap();
 
-        assert!(restore_staged_database(staged, &db_path, 91).is_err());
-        assert_eq!(profile_names(), ["Kept Trading Corp"]);
-
-        crate::session::reset_for_tests();
-        crate::open_room::reset_for_tests();
-        bir_core::db::set_open_room_database(None);
-        bir_core::platform::set_device_dir_override(None);
-        crate::account_gate::set_unlocked(false);
+            assert!(restore_staged_database(staged, &db_path, 91).is_err());
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_failed_install_reopens_the_rooms_live_file",
+            &ScratchDir::new("failed-install-room"),
+        );
     }
 
     /// Plain build: the replace fails after the connection was let go (the
