@@ -3426,6 +3426,9 @@ thread_local! {
 #[cfg(test)]
 static FAIL_NEXT_RESTORE_REOPEN: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// §A.3.8: the newest 3 import safety copies per room are kept; the older ones go. The copies are
 /// `bir_data.safety-<stamp>.db` of the one folder — the room's own in rooms mode — so pruning the
@@ -3550,6 +3553,48 @@ fn restore_safety_copy_record(folder: &std::path::Path, previous: Option<String>
         }
         None => {
             let _ = std::fs::remove_file(record);
+        }
+    }
+}
+
+/// Rolls back the safety copy and last-import record of a database restore on every
+/// early return. Only a successful install disarms it: from then on the copy is the
+/// legitimate way back out of the database now in place.
+struct SafetyCopyRecordGuard {
+    folder: std::path::PathBuf,
+    copy: std::path::PathBuf,
+    previous_record: Option<String>,
+    armed: bool,
+}
+
+impl SafetyCopyRecordGuard {
+    fn new(
+        folder: std::path::PathBuf,
+        copy: std::path::PathBuf,
+        previous_record: Option<String>,
+    ) -> Self {
+        Self {
+            folder,
+            copy,
+            previous_record,
+            armed: true,
+        }
+    }
+
+    fn copy(&self) -> &std::path::Path {
+        &self.copy
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for SafetyCopyRecordGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_file(&self.copy);
+            restore_safety_copy_record(&self.folder, self.previous_record.clone());
         }
     }
 }
@@ -3696,6 +3741,9 @@ static FAIL_COMPLETED_COPY_AFTER_WRITE: std::sync::atomic::AtomicBool =
 #[cfg(test)]
 static FAIL_NEXT_RESTORE_MARK_WRITE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_UNDO_PLACEHOLDER_SWAP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// #523: Undo this import. The newest safety copy of the open room's folder is the
 /// database as it was before the last import that touched it; undoing is putting that
@@ -3809,7 +3857,24 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         undo_copy = Some(copy);
         crate::legacy_import_module::forget_scan();
         drop_reader();
-        *db = Database::open_ephemeral().map_err(db_error)?;
+        #[cfg(test)]
+        let placeholder_swap =
+            if FAIL_NEXT_UNDO_PLACEHOLDER_SWAP.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                Err(bir_core::db::DbError::Other(
+                    "the test's injected undo placeholder failure".to_string(),
+                ))
+            } else {
+                Database::open_ephemeral()
+            };
+        #[cfg(not(test))]
+        let placeholder_swap = Database::open_ephemeral();
+        *db = match placeholder_swap {
+            Ok(database) => database,
+            Err(error) => {
+                let _ = bir_core::restore_guard::clear_restored_rows_pending(&db_path);
+                return Err(db_error(error));
+            }
+        };
         RELEASED.set(true);
     }
     let undo_copy = undo_copy.expect("the copy was recorded before the lock closed");
@@ -3955,8 +4020,7 @@ fn restore_staged_database(
     }
     #[cfg(test)]
     AFTER_ACTIVE_JOBS_CHECK.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
-    let mut restore_safety_copy: Option<(std::path::PathBuf, std::path::PathBuf, Option<String>)> =
-        None;
+    let mut restore_copy_guard: Option<SafetyCopyRecordGuard> = None;
     if db_path.exists()
         && let Some(parent) = db_path.parent()
     {
@@ -4011,13 +4075,25 @@ fn restore_staged_database(
                 "Could not record the safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
             )));
         }
-        restore_safety_copy = Some((parent.to_path_buf(), copy, previous_copy_record));
+        restore_copy_guard = Some(SafetyCopyRecordGuard::new(
+            parent.to_path_buf(),
+            copy,
+            previous_copy_record,
+        ));
         // What `reset_database` does, under the lock already held: the
         // database a folder was scanned against for the eBIRForms import
         // goes away here, so that scan is let go and never imported into the
         // restored one.
         crate::legacy_import_module::forget_scan();
         drop_reader();
+        #[cfg(test)]
+        if FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(HostError::new(
+                "the test's injected database-restore placeholder failure",
+            ));
+        }
         *db = Database::open_ephemeral().map_err(db_error)?;
         RELEASED.set(true);
     } else {
@@ -4025,8 +4101,9 @@ fn restore_staged_database(
     }
     match staged.install() {
         Ok(()) => {
-            if let Some((parent, copy, _)) = &restore_safety_copy {
-                prune_safety_copies(parent, Some(copy));
+            if let Some(mut guard) = restore_copy_guard.take() {
+                prune_safety_copies(&guard.folder, Some(guard.copy()));
+                guard.disarm();
             }
             // F1: in rooms mode nothing may serve the ephemeral placeholder past the install —
             // the room reopens on the restored file at once, a new Arc and a new generation,
@@ -4065,10 +4142,7 @@ fn restore_staged_database(
             Ok(HostObject::new().field("kind", "database").into())
         }
         Err(error) => {
-            if let Some((parent, copy, previous_copy_record)) = restore_safety_copy {
-                let _ = std::fs::remove_file(copy);
-                restore_safety_copy_record(&parent, previous_copy_record);
-            }
+            drop(restore_copy_guard.take());
             // Back on the file that is still there, now rather than at the next call. In rooms
             // mode the session's handle itself is reopened: open_database_slot would only answer
             // the same Arc, still holding the ephemeral placeholder.
@@ -7770,6 +7844,165 @@ mod tests {
         );
     }
 
+    /// Final follow-up A: a failure after the database import's copy record is written
+    /// rolls back both halves of that record before the call returns.
+    #[test]
+    fn final_cut2_restore_placeholder_failure_rolls_back_copy_record() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let inputs = ScratchDir::new("cut2a-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let data = scratch.join("data");
+            let record_path = data.join(".bir_data.last-safety-copy");
+            let record_before = std::fs::read_to_string(&record_path).unwrap();
+            let archive = good_database_archive(&scratch);
+            let db_path = db::app_database_path();
+            let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+            FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+
+            assert!(restore_staged_database(staged, &db_path, 9).is_err());
+            assert!(
+                !data.join("bir_data.safety-9.db").exists(),
+                "the copy this failed restore created is gone"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&record_path).unwrap(),
+                record_before,
+                "the previous last-import record is back"
+            );
+            assert!(profile_names().contains(&"Archived Holdings Inc".to_string()));
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut2_restore_placeholder_failure_rolls_back_copy_record",
+            &ScratchDir::new("cut2a-restore-record"),
+        );
+    }
+
+    /// Final follow-up A control: pruning can thin old copies, but never the copy the
+    /// last-import record names, even when it has the oldest stamp.
+    #[test]
+    fn final_cut2_pruning_never_deletes_the_recorded_copy() {
+        let scratch = ScratchDir::new("cut2a-prune-recorded");
+        for stamp in 1..=4 {
+            std::fs::write(
+                scratch.path().join(format!("bir_data.safety-{stamp}.db")),
+                format!("copy {stamp}"),
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            scratch.path().join(".bir_data.last-safety-copy"),
+            "bir_data.safety-1.db\n",
+        )
+        .unwrap();
+        prune_safety_copies(
+            scratch.path(),
+            Some(&scratch.path().join("bir_data.safety-4.db")),
+        );
+        assert!(scratch.path().join("bir_data.safety-1.db").is_file());
+        assert!(scratch.path().join("bir_data.safety-4.db").is_file());
+    }
+
+    /// Final follow-up B: if the undo placeholder swap fails, the live database is still
+    /// the live database — no restore mark and no worker demotion of its queued row.
+    #[test]
+    fn final_cut2_undo_placeholder_failure_clears_mark_and_keeps_live_queue() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let mut profile = demo_profile();
+            profile
+                .tax_elections
+                .push(bir_core::profile::TaxElectionHistory {
+                    taxable_year: 2024,
+                    election: bir_core::profile::IncomeTaxElection::GraduatedUnspecified,
+                    elected_at: chrono::NaiveDateTime::default(),
+                    source_form: "2551Qv2018".to_string(),
+                });
+            profile.ensure_profile_version_ledger();
+            with_database(|db| {
+                db.save_profile(profile.clone()).map_err(db_error)?;
+                let mut draft =
+                    bir_core::forms::form_2551q::Form2551QDraft::new_from_effective_profile(
+                        &profile, 2024, 1,
+                    );
+                draft.item_13_election = bir_core::forms::form_2551q::Item13Election::Graduated;
+                draft
+                    .transition_to_queued()
+                    .map_err(|errors| HostError::new(format!("{errors:?}")))?;
+                db.save_queued_2551q_draft_and_election(&draft)
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("cut2b-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let before = with_database(|db| {
+                db.get_2551q_draft(&profile.tin.full(), 2024, 1)
+                    .map_err(db_error)
+            })
+            .unwrap()
+            .expect("the live queued 2551Q");
+            assert_eq!(before.status, bir_core::forms::FilingStatus::Queued);
+            FAIL_NEXT_UNDO_PLACEHOLDER_SWAP.store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(undo_last_import(&args(vec![])).is_err());
+            let db_path = db::app_database_path();
+            assert!(
+                !bir_core::restore_guard::restored_rows_pending(&db_path),
+                "no restored-rows mark survives the failed placeholder swap"
+            );
+
+            let job_key = bir_core::background_cron::room_job_key(
+                &bir_core::background_cron::fixed_room_key(),
+                &bir_core::background_cron::submission_job_key(
+                    "2551Q",
+                    &profile.tin.full(),
+                    2024,
+                    None,
+                    Some(1),
+                ),
+            );
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .insert(job_key.clone());
+            let handle = open_database_slot().unwrap();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(bir_core::background_cron::run_queue_tick(handle));
+            runtime.shutdown_timeout(std::time::Duration::from_millis(0));
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .remove(&job_key);
+            let after = with_database(|db| {
+                db.get_2551q_draft(&profile.tin.full(), 2024, 1)
+                    .map_err(db_error)
+            })
+            .unwrap()
+            .expect("the live queued 2551Q after the tick");
+            assert_eq!(after.status, bir_core::forms::FilingStatus::Queued);
+            assert_eq!(after.submission_claim_token, before.submission_claim_token);
+            assert_eq!(after.submission_claimed_at, before.submission_claimed_at);
+            assert_eq!(
+                after.submission_put_started_at,
+                before.submission_put_started_at
+            );
+            assert_eq!(after.relay_pending, before.relay_pending);
+            assert_eq!(after.last_error, before.last_error);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut2_undo_placeholder_failure_clears_mark_and_keeps_live_queue",
+            &ScratchDir::new("cut2b-undo-mark"),
+        );
+    }
+
     /// Final review cut 1: a database import's own safety copy is the copy Undo uses,
     /// even when an earlier profile import wrote the record first.
     #[test]
@@ -7812,7 +8045,6 @@ mod tests {
 
     /// Final review cut 2: a failed database restore does not leave its own copy behind,
     /// and pruning can never delete the copy the record still names.
-    #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn final_cut_failed_database_restore_removes_its_copy_and_protects_the_record() {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
@@ -7885,6 +8117,10 @@ mod tests {
             .unwrap();
             let inputs = ScratchDir::new("cut3-profile-inputs");
             import_archive_from(&profile_archive(&inputs)).unwrap();
+            let db_path = db::app_database_path();
+            let record_before =
+                std::fs::read_to_string(safety_copy_record_path(db_path.parent().unwrap()))
+                    .unwrap();
             FAIL_NEXT_RESTORE_MARK_WRITE.store(true, std::sync::atomic::Ordering::SeqCst);
             let error = undo_last_import(&args(vec![])).unwrap_err();
             assert!(
@@ -7900,6 +8136,16 @@ mod tests {
             assert!(
                 names.contains(&"Kept Trading Corp".to_string()),
                 "the original profile is still open too: {names:?}"
+            );
+            assert!(
+                !bir_core::restore_guard::restored_rows_pending(&db_path),
+                "a failed undo leaves no demotion mark on the live database"
+            );
+            assert_eq!(
+                std::fs::read_to_string(safety_copy_record_path(db_path.parent().unwrap()))
+                    .unwrap(),
+                record_before,
+                "the failed undo restores the previous copy record rather than leaving its own"
             );
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;
