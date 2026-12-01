@@ -1435,9 +1435,9 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
-  // A sign-out ends the session: the bit clears. A lock does not: the same client is still signed in
-  // behind it, and the host keeps refusing the add-profile routes until a non-client session starts.
-  if (!keepClientBit) writeClientSession(false);
+  // Locking and signing out both end the host's credential scope. The next sign-in, even the same
+  // client's, proves its PIN or authenticator again and writes the scope afresh.
+  writeClientSession(false);
   batch(() => {
     session.set({ kind: "open" });
     panel.set(null);
