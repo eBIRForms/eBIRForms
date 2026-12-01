@@ -5982,8 +5982,7 @@ fn expand_2551q_schedule_rows(html: &str, fields: &BTreeMap<String, String>) -> 
         let formatted_rate;
         if !atc.trim().is_empty() {
             if let Ok(rate_num) = rate.parse::<f64>() {
-                if rate_num >= 0.0
-                    && rate_num < 10.0
+                if (0.0..10.0).contains(&rate_num)
                     && rate_num.fract() == 0.0
                     && !(rate.len() == 2 && rate.bytes().all(|b| b.is_ascii_digit()))
                 {
