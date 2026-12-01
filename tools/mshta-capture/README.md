@@ -72,13 +72,33 @@ official package itself). Update goldens only through the evidence
 standard in `tools/official-xml/ORACLE.md`: independent evidence, never
 buwiz's own output.
 
-## Status
+## The driver
 
-The original 2026-11-30 driver was authored ad-hoc inside the sweep's
-Windows session. A recovery attempt on 2026-12-01 found the sweep machine's
-workspace (`C:\Users\Administrator\repos\allforms-oracle-job\`) wiped -
-the original is unrecoverable. Its protocol is fully documented by the
-`oracle-*.log` files in the sweep evidence (unlisted gist
-bf24e73ee1918cfa8c1fb3d1b4658d3b). A re-authored driver built to this
-protocol is expected on branch `try/mshta-capture-driver`; when it lands,
-it moves into `tools/mshta-capture/driver/` here and this note goes away.
+`driver/` holds the re-authored capture driver (the original 2026-11-30
+sweep driver was lost when the sweep machine's workspace was wiped; it was
+re-authored on 2026-12-01 to the protocol the sweep logs document, then
+validated end-to-end against real mshta on form 0605 with fictitious data -
+see `driver/evidence-0605/` and `driver/README.md`). The runner copies the
+official runtime into a sandbox, injects `driver.js`, instruments the copied
+`eBIRTools.vbs` so the plaintext handed to `EncryptFile` is copied out
+before encryption, captures dialogs verbatim, and never presses
+Submit/Send/Upload. The official package, Windows `mshta.exe` and
+`Encrypt.exe` are runtime inputs, never repository files.
+
+## One corpus, two engines
+
+The driver's step format (`{"set": id, "value": ...}`, `{"click": id}`,
+`{"call": "fn()"}`) is exactly the format of the fixture corpus in
+`crates/bir-core/tests/sample-payloads/*.steps.json`. Every one of the 79
+fixtures is therefore drivable through BOTH engines unchanged:
+
+- `tools/official-xml/runtime.js` (cross-platform jsdom, legacy `toFixed`
+  corrected): the every-commit regression harness, proven byte-identical
+  to real mshta for clean captures.
+- `driver/run-capture.ps1` under real mshta on Windows: the periodic
+  gold-standard re-validation, per the protocol above.
+
+A full re-validation sweep is: for each fixture, run the driver with the
+fixture's steps file, collect `pre-encryption-*.xml`, LF-normalize, and
+compare against `crates/bir-core/tests/mshta-oracle/` with the comparator
+in `crates/bir-core/tests/mshta_oracle_test.rs`.
