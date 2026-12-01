@@ -1172,6 +1172,12 @@ impl LegacyClaim {
     /// hash check runs only before step 6 has changed the file.
     fn finish_after_move(&self, room: &ClaimRoom, mut record: Record) -> Outcome {
         let room_file = self.layout.room_database(&room.room_id);
+        // #521: a move resumed after a cut-off also moves the safety files beside the old
+        // database. The first run already moved them inside move_into_room, so this is a
+        // no-op then; a resume after a cut in the link window or before the safety-files
+        // step never reaches that call, and whatever remains moves here. Never replacing,
+        // one that cannot move stays where it is, logged.
+        files::move_safety_files(&self.layout, &self.layout.room_dir(&room.room_id));
         if let Some(RecordedFailure::MovedNotOpened {
             reason,
             detail,
@@ -1984,7 +1990,24 @@ impl ReadyClaim {
             Ok(aside) => aside,
             Err(transient) => return claim.failed(transient, Step::Copied),
         };
-        record.empty_room_file = aside;
+        // #521 (2): the record names every file the move set aside, however the run reached
+        // here. A resume after a cut between the aside and the move's end re-runs the move,
+        // which answers no aside — the file is already set aside — so the name is read back
+        // from the room folder when the move did not answer one.
+        record.empty_room_file = aside.or_else(|| {
+            let room_dir = claim.layout.room_dir(&room.room_id);
+            let mut asides: Vec<String> = std::fs::read_dir(&room_dir)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                        .filter(|name| name.starts_with("bir_data.empty-") && name.ends_with(".db"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            asides.sort();
+            asides.pop()
+        });
         record.step = Step::Moved;
         if let Err(error) = claim.write_record(&record) {
             // The files say "moved"; the next start finishes from them.

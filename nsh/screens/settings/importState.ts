@@ -1,6 +1,7 @@
 // Settings > Import / Export: the import (old runImport). The host asks for the file itself (a dialog), so the page passes no path.
 import { signal } from "nsh";
 import { errorText } from "../../lib/errors";
+import { bir } from "../../bir";
 import { store, toast } from "../../shell";
 import { legacyDatabaseReplaced } from "./legacyState";
 
@@ -74,15 +75,19 @@ export async function runImport(): Promise<void> {
       // 9c: no confirm step, so the person reads it here — what an import means for returns already
       // sent, and the way back. There is no in-app row that imports a safety copy back, so the line
       // names the truthful route.
+      // #523: the way back is in the app now — the result line and the Undo control
+      // under it say so; the support route is no longer the only one.
       resultLine.set(
         "Database imported. Returns sent after this backup was made will not be in it. " +
-          "A copy of what was here before is kept on this device; write to support@buwiz.com to get it back."
+          "A copy of what was here before is kept on this device — Undo this import puts it back."
       );
+      undoable.set(true);
       toast("Database imported.", "upload");
     }
     else if (result.kind === "profile") {
       const skipped = Number(result.unmatched ?? 0) + Number(result.skipped_mid_send ?? 0);
       const icon = Number(result.restored ?? 0) === 0 && skipped > 0 ? "triangle-alert" : "upload";
+      undoable.set(true);
       toast(importSentence(result), icon);
     }
     else if (result.kind === "invalid") toast("That zip has no taxpayer or database export in it.", "triangle-alert");
@@ -90,5 +95,33 @@ export async function runImport(): Promise<void> {
     toast(`Import failed: ${errorText(error)}`, "triangle-alert");
   } finally {
     busy.set(false);
+  }
+}
+
+/** Whether an import's safety copy is on this device: the Undo control's visibility. null = not yet asked this session. */
+const undoable = signal<boolean | null>(null);
+
+/** #523: whether the Undo this import control shows — the session's answer when an import or an undo ran here, the host's count otherwise. */
+export function importUndoAvailable(): boolean {
+  const local = undoable();
+  if (local !== null) return local;
+  try {
+    const answer = bir.import_safety_copy_status() as { copies?: number };
+    return Number(answer.copies ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** #523: Undo this import — the newest safety copy goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. */
+export function undoImport(): void {
+  try {
+    store.write("undo_last_import");
+    const answer = bir.import_safety_copy_status() as { copies?: number };
+    undoable.set(Number(answer.copies ?? 0) > 0);
+    resultLine.set("The import is undone: the data from before it is back. What was here after the import is kept as a safety copy.");
+    toast("Import undone.", "upload");
+  } catch (error) {
+    toast(`Undo failed: ${errorText(error)}`, "triangle-alert");
   }
 }

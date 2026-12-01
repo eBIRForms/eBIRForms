@@ -3302,31 +3302,89 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
     }
 
     if is_profile {
-        return with_database(|db| match bir_core::import::import_profile_data(db, path) {
-            Ok(counts) => Ok(HostObject::new()
-                .field("kind", "profile")
-                .field("restored", counts.restored as i64)
-                .field("kept_newer", counts.kept_newer as i64)
-                .field("unmatched", counts.unmatched as i64)
-                .field("skipped_mid_send", counts.skipped_mid_send as i64)
-                .field("kept_tie", counts.kept_tie as i64)
-                .field("kept_further_along", counts.kept_further_along as i64)
-                .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
-                .field("undated", counts.undated as i64)
-                .field("queued_as_draft", counts.queued_as_draft as i64)
-                .field("duplicates_merged", counts.duplicates_merged as i64)
-                .field(
-                    "unreadable_parts",
-                    HostValue::Array(
-                        counts
-                            .unreadable_parts
-                            .iter()
-                            .map(|part| HostValue::Str(part.clone()))
-                            .collect(),
-                    ),
-                )
-                .into()),
-            Err(error) => Err(HostError::new(error.to_string())),
+        return with_database(|db| {
+            // #523: the way back. Before the merge writes anything, the database as it
+            // is now is checkpointed and copied beside itself, exactly as the database
+            // archive path does — undoing the import is putting that copy back. A
+            // database with no file yet (an in-memory one) has nothing to copy.
+            let db_path = db::app_database_path();
+            let mut safety_copy = None;
+            let mut safety_parent = None;
+            let mut previous_copy_record = None;
+            if !db.is_in_memory()
+                && db_path.is_file()
+                && let Some(parent) = db_path.parent()
+            {
+                db.checkpoint().map_err(|error| {
+                    HostError::new(format!(
+                        "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+                    ))
+                })?;
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|elapsed| elapsed.as_secs())
+                    .unwrap_or(0);
+                let copy = fresh_safety_copy_path(parent, stamp);
+                previous_copy_record =
+                    std::fs::read_to_string(safety_copy_record_path(parent)).ok();
+                if let Err(error) = copy_completed(&db_path, &copy) {
+                    return Err(HostError::new(format!(
+                        "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+                    )));
+                }
+                if let Err(error) = write_safety_copy_record(parent, &copy) {
+                    let _ = std::fs::remove_file(&copy);
+                    return Err(HostError::new(format!(
+                        "Could not record the safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+                    )));
+                }
+                safety_parent = Some(parent.to_path_buf());
+                safety_copy = Some(copy);
+            }
+            let imported = bir_core::import::import_profile_data(db, path);
+            if imported.is_err()
+                && let Some(copy) = &safety_copy
+            {
+                // Only the copy this call created is removed; a pre-existing copy is never
+                // mistaken for it, and a failed merge must not hide the real pre-import copy.
+                let _ = std::fs::remove_file(copy);
+                if let Some(parent) = &safety_parent {
+                    restore_safety_copy_record(parent, previous_copy_record);
+                }
+            }
+            if imported.is_ok()
+                && let (Some(parent), Some(copy)) = (safety_parent, safety_copy)
+            {
+                // Prune only once the import is the reason the copy exists. A failed merge
+                // leaves the pre-import copies exactly as they were.
+                prune_safety_copies(&parent, Some(&copy));
+            }
+            match imported {
+                Ok(counts) => Ok(HostObject::new()
+                    .field("kind", "profile")
+                    .field("restored", counts.restored as i64)
+                    .field("kept_newer", counts.kept_newer as i64)
+                    .field("unmatched", counts.unmatched as i64)
+                    .field("skipped_mid_send", counts.skipped_mid_send as i64)
+                    .field("kept_tie", counts.kept_tie as i64)
+                    .field("kept_further_along", counts.kept_further_along as i64)
+                    .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
+                    .field("undated", counts.undated as i64)
+                    .field("queued_as_draft", counts.queued_as_draft as i64)
+                    .field("duplicates_merged", counts.duplicates_merged as i64)
+                    .field(
+                        "unreadable_parts",
+                        HostValue::Array(
+                            counts
+                                .unreadable_parts
+                                .iter()
+                                .map(|part| HostValue::Str(part.clone()))
+                                .collect(),
+                        ),
+                    )
+                    .into()),
+                Err(error) => Err(HostError::new(error.to_string())),
+            }
         });
     }
 
@@ -3387,11 +3445,14 @@ static FAIL_NEXT_RESTORE_IN_PLACE: std::sync::atomic::AtomicBool =
 #[cfg(test)]
 static FAIL_NEXT_RESTORE_INSTALL: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// §A.3.8: the newest 3 import safety copies per room are kept; the older ones go. The copies are
 /// `bir_data.safety-<stamp>.db` of the one folder — the room's own in rooms mode — so pruning the
 /// folder is pruning the room.
-fn prune_safety_copies(folder: &std::path::Path) {
+fn prune_safety_copies(folder: &std::path::Path, protect: Option<&std::path::Path>) {
     let mut copies: Vec<std::path::PathBuf> = std::fs::read_dir(folder)
         .map(|entries| {
             entries
@@ -3415,8 +3476,18 @@ fn prune_safety_copies(folder: &std::path::Path) {
             })
             .unwrap_or(0)
     });
+    let recorded = read_safety_copy_record(folder);
     while copies.len() > 3 {
-        let eldest = copies.remove(0);
+        // A backward clock can give the copy just taken the oldest stamp. That copy is the
+        // one proof of what this call replaced, so pruning skips it and takes the next eldest.
+        // The recorded copy is still the way back for the newest import or undo; it is never
+        // pruned either, whatever its stamp.
+        let Some(index) = copies.iter().position(|path| {
+            Some(path.as_path()) != protect && Some(path.as_path()) != recorded.as_deref()
+        }) else {
+            break;
+        };
+        let eldest = copies.remove(index);
         // F13: a failed remove is warned, never recorded as deleted — the copy is still there.
         if let Err(error) = std::fs::remove_file(&eldest) {
             tracing::warn!(?eldest, "old import safety copy not pruned: {error}");
@@ -3424,20 +3495,201 @@ fn prune_safety_copies(folder: &std::path::Path) {
     }
 }
 
+/// The collision-safe safety-copy name: a same-second stamp never overwrites the copy that
+/// stamp already names.
+fn fresh_safety_copy_path(folder: &std::path::Path, stamp: u64) -> std::path::PathBuf {
+    let mut stamp = stamp;
+    let mut copy = folder.join(format!("bir_data.safety-{stamp}.db"));
+    while copy.exists() {
+        stamp += 1;
+        copy = folder.join(format!("bir_data.safety-{stamp}.db"));
+    }
+    copy
+}
+
+/// The room-local record of which safety copy belongs to the newest import or undo.
+/// Numeric stamps alone cannot answer that after a backward clock step.
+fn safety_copy_record_path(folder: &std::path::Path) -> std::path::PathBuf {
+    folder.join(".bir_data.last-safety-copy")
+}
+
+fn read_safety_copy_record(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    let recorded = std::fs::read_to_string(safety_copy_record_path(folder)).ok()?;
+    let name = recorded.lines().next()?.trim();
+    if name.is_empty() || name.contains('/') || name.contains('\\') {
+        return None;
+    }
+    let path = folder.join(name);
+    path.is_file().then_some(path)
+}
+
+fn write_safety_copy_record(
+    folder: &std::path::Path,
+    copy: &std::path::Path,
+) -> std::io::Result<()> {
+    let Some(name) = copy.file_name() else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "safety copy has no file name",
+        ));
+    };
+    let record = safety_copy_record_path(folder);
+    let temp = folder.join(format!(
+        ".bir_data.last-safety-copy.tmp-{}",
+        std::process::id()
+    ));
+    let write = (|| {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(format!("{}\n", name.to_string_lossy()).as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temp, &record)?;
+        if let Some(parent) = record.parent()
+            && let Ok(folder) = std::fs::File::open(parent)
+        {
+            let _ = folder.sync_all();
+        }
+        Ok(())
+    })();
+    if write.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    write
+}
+
+fn restore_safety_copy_record(folder: &std::path::Path, previous: Option<String>) {
+    let record = safety_copy_record_path(folder);
+    match previous {
+        Some(contents) => {
+            let temp = folder.join(format!(
+                ".bir_data.last-safety-copy.restore-{}",
+                std::process::id()
+            ));
+            if std::fs::write(&temp, contents).is_ok() {
+                let _ = std::fs::rename(&temp, &record);
+            }
+        }
+        None => {
+            let _ = std::fs::remove_file(record);
+        }
+    }
+}
+
+/// Rolls back the safety copy and last-import record of a database restore on every
+/// early return. Only a successful install disarms it: from then on the copy is the
+/// legitimate way back out of the database now in place.
+struct SafetyCopyRecordGuard {
+    folder: std::path::PathBuf,
+    copy: std::path::PathBuf,
+    previous_record: Option<String>,
+    armed: bool,
+}
+
+impl SafetyCopyRecordGuard {
+    fn new(
+        folder: std::path::PathBuf,
+        copy: std::path::PathBuf,
+        previous_record: Option<String>,
+    ) -> Self {
+        Self {
+            folder,
+            copy,
+            previous_record,
+            armed: true,
+        }
+    }
+
+    fn copy(&self) -> &std::path::Path {
+        &self.copy
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for SafetyCopyRecordGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_file(&self.copy);
+            restore_safety_copy_record(&self.folder, self.previous_record.clone());
+        }
+    }
+}
+
+/// Copy `source` to `target` through a complete, fsynced temporary file beside it; only the
+/// rename publishes the copy, so a crash or failure can never leave a truncated safety copy.
+fn copy_completed(source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    let file_name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "copy".to_string());
+    let mut temp = target.with_file_name(format!(".{file_name}.tmp-{}", std::process::id()));
+    for suffix in 0..100u32 {
+        if !temp.exists() {
+            break;
+        }
+        temp = target.with_file_name(format!(".{file_name}.tmp-{}-{suffix}", std::process::id()));
+    }
+    let result = (|| {
+        let mut input = std::fs::File::open(source)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut output = options.open(&temp)?;
+        std::io::copy(&mut input, &mut output)?;
+        output.set_permissions(input.metadata()?.permissions())?;
+        #[cfg(test)]
+        if FAIL_COMPLETED_COPY_AFTER_WRITE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "the test's injected copy failure",
+            ));
+        }
+        output.sync_all()?;
+        drop(output);
+        std::fs::rename(&temp, target)?;
+        #[cfg(unix)]
+        if let Some(folder) = target.parent()
+            && let Ok(folder) = std::fs::File::open(folder)
+        {
+            let _ = folder.sync_all();
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result
+}
+
 /// R1: sending pauses for the import's check-to-swap span and unpauses on every exit — success,
-/// refusal or failure — re-derived from the session, so a sign-out meanwhile stays paused.
-struct UnpauseOnDrop;
+/// refusal or failure — re-derived from the session unless the restore cannot be proved safe
+/// to unpause; a sign-out meanwhile stays paused either way.
+struct UnpauseOnDrop {
+    lift: bool,
+}
 
 impl UnpauseOnDrop {
     fn new() -> Self {
         bir_core::background_cron::set_submission_paused(true);
-        Self
+        Self { lift: true }
+    }
+
+    /// Safety beats convenience: when a restored database cannot be proved free of
+    /// auto-sendable rows, the pause stays on rather than lifting into that risk.
+    fn keep_paused(&mut self) {
+        self.lift = false;
     }
 }
 
 impl Drop for UnpauseOnDrop {
     fn drop(&mut self) {
-        crate::session::sync_pause();
+        if self.lift {
+            crate::session::sync_pause();
+        }
     }
 }
 
@@ -3491,6 +3743,294 @@ fn reopen_restore_in_place(
     crate::open_room::reopen_in_place(path, room_handle)
 }
 
+/// #523: whether the open room's folder holds a safety copy an undo can put back —
+/// the Settings row's visibility, nothing more. Answers `copies` (their count).
+fn import_safety_copy_status(_arguments: &gpui_shell::HostArguments) -> HostResult {
+    let db_path = db::app_database_path();
+    let copies = db_path
+        .parent()
+        .and_then(|parent| std::fs::read_dir(parent).ok())
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("bir_data.safety-")
+                })
+                .count()
+        })
+        .unwrap_or(0);
+    Ok(HostObject::new().field("copies", copies as i64).into())
+}
+
+#[cfg(test)]
+static FAIL_NEXT_UNDO_INSTALL_COPY: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_COMPLETED_COPY_AFTER_WRITE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_RESTORE_MARK_WRITE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_UNDO_PLACEHOLDER_SWAP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// #523: Undo this import. The newest safety copy of the open room's folder is the
+/// database as it was before the last import that touched it; undoing is putting that
+/// copy back. The undo first keeps the current data as a safety copy itself, so the
+/// undo can be undone. Refused while one of the account's returns is being sent, and
+/// never causes a send: sending is paused for the swap exactly as at an import, and
+/// every Queued row the restored copy holds is given back as a Draft with its reason
+/// before that pause lifts.
+fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
+    if !arguments.is_empty() {
+        return Err(HostError::new("undo_last_import takes no arguments"));
+    }
+    let db_path = db::app_database_path();
+    let Some(parent) = db_path.parent().map(|path| path.to_path_buf()) else {
+        return Err(HostError::new(
+            "Nothing to undo: there is no copy of the data from before an import on this device.",
+        ));
+    };
+    let mut copies: Vec<(u64, std::path::PathBuf)> = std::fs::read_dir(&parent)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter_map(|path| {
+                    let name = path.file_name()?.to_string_lossy().into_owned();
+                    let stamp = name
+                        .strip_prefix("bir_data.safety-")
+                        .and_then(|rest| rest.strip_suffix(".db"))
+                        .and_then(|stamp| stamp.parse::<u64>().ok())?;
+                    Some((stamp, path))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    copies.sort_by_key(|(stamp, _)| *stamp);
+    let recorded = read_safety_copy_record(&parent);
+    let way_back = recorded
+        .filter(|recorded| copies.iter().any(|(_, copy)| copy == recorded))
+        .or_else(|| copies.pop().map(|(_, copy)| copy));
+    let Some(way_back) = way_back else {
+        return Err(HostError::new(
+            "Nothing to undo: there is no copy of the data from before an import on this device.",
+        ));
+    };
+    // The same pause-and-refuse rule as the import's own swap: no send may write into
+    // the file while it is replaced, and the pause lifts on every safe exit.
+    let mut unpause = UnpauseOnDrop::new();
+    let open_prefix = crate::open_room::job_key_prefix();
+    if open_room_busy(&open_prefix) {
+        return Err(HostError::new(
+            "A return is being sent. Try the undo again when it has finished.",
+        ));
+    }
+    crate::account_gate::ensure_unlocked()?;
+    let handle = open_database_slot()?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    let undo_copy: Option<std::path::PathBuf>;
+    let previous_copy_record = std::fs::read_to_string(safety_copy_record_path(&parent)).ok();
+    {
+        let mut db = bir_core::lock_timing::lock(&handle)
+            .map_err(|_| HostError::new("database lock poisoned"))?;
+        if open_room_busy(&open_prefix) {
+            return Err(HostError::new(
+                "A return is being sent. Try the undo again when it has finished.",
+            ));
+        }
+        db.checkpoint().map_err(|error| {
+            HostError::new(format!(
+                "Could not save a safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
+            ))
+        })?;
+        // Undoing the undo: what is here now is kept first, under the undo's own stamp.
+        // A same-second stamp would overwrite the copy the undo is about to install, so
+        // the copy's stamp never equals an existing one.
+        let copy = fresh_safety_copy_path(&parent, stamp);
+        if db_path.exists()
+            && let Err(error) = copy_completed(&db_path, &copy)
+        {
+            return Err(HostError::new(format!(
+                "Could not save a safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
+            )));
+        }
+        if let Err(error) = write_safety_copy_record(&parent, &copy) {
+            let _ = std::fs::remove_file(&copy);
+            return Err(HostError::new(format!(
+                "Could not record the safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
+            )));
+        }
+        #[cfg(test)]
+        let mark_write =
+            if FAIL_NEXT_RESTORE_MARK_WRITE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                Err(std::io::Error::other(
+                    "the test's injected mark-write failure",
+                ))
+            } else {
+                bir_core::restore_guard::mark_restored_rows_pending(&db_path)
+            };
+        #[cfg(not(test))]
+        let mark_write = bir_core::restore_guard::mark_restored_rows_pending(&db_path);
+        if let Err(error) = mark_write {
+            let _ = std::fs::remove_file(&copy);
+            restore_safety_copy_record(&parent, previous_copy_record.clone());
+            return Err(HostError::new(format!(
+                "Could not mark the restored database as unchecked ({error}), so nothing was undone. The current database was left as it is."
+            )));
+        }
+        undo_copy = Some(copy);
+        crate::legacy_import_module::forget_scan();
+        drop_reader();
+        #[cfg(test)]
+        let placeholder_swap =
+            if FAIL_NEXT_UNDO_PLACEHOLDER_SWAP.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                Err(bir_core::db::DbError::Other(
+                    "the test's injected undo placeholder failure".to_string(),
+                ))
+            } else {
+                Database::open_ephemeral()
+            };
+        #[cfg(not(test))]
+        let placeholder_swap = Database::open_ephemeral();
+        *db = match placeholder_swap {
+            Ok(database) => database,
+            Err(error) => {
+                let _ = bir_core::restore_guard::clear_restored_rows_pending(&db_path);
+                return Err(db_error(error));
+            }
+        };
+        RELEASED.set(true);
+    }
+    let undo_copy = undo_copy.expect("the copy was recorded before the lock closed");
+    let remove_failed_copy = || {
+        // A failed undo is not a new way-back point. Remove only the copy this call made
+        // and put the prior newest-copy record back, so a retry cannot restore identical data.
+        let _ = std::fs::remove_file(&undo_copy);
+        restore_safety_copy_record(&parent, previous_copy_record.clone());
+    };
+
+    // The swap itself: the way-back copy goes where the live file was, its -wal and
+    // -shm retired first — they belong to the file being replaced, never to the copy.
+    // The main file is never removed first: the way-back copy is copied complete to a
+    // temporary sibling, fsynced, and only then renamed over the checkpointed live file.
+    // A failed copy or rename therefore leaves the live database file in place.
+    let install = (|| -> Result<(), String> {
+        for suffix in ["-wal", "-shm"] {
+            let file = std::path::PathBuf::from(format!("{}{suffix}", db_path.display()));
+            if file.exists() {
+                std::fs::remove_file(&file).map_err(|error| error.to_string())?;
+            }
+        }
+        #[cfg(test)]
+        if FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err("the test's injected copy failure".to_string());
+        }
+        copy_completed(&way_back, &db_path).map_err(|error| error.to_string())
+    })();
+
+    #[cfg(test)]
+    let fail_undo_reopen =
+        FAIL_NEXT_RESTORE_REOPEN.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let fail_undo_reopen = false;
+    let recovery = match restore_room_target() {
+        Some((epoch, room_handle, path)) => {
+            if install.is_ok() {
+                let fresh = if fail_undo_reopen {
+                    Err("the test's injected reopen failure".to_string())
+                } else {
+                    crate::open_room::reopen_fresh(&path)
+                };
+                match fresh {
+                    Ok(handle) => {
+                        if !crate::session::reinstall_room(epoch, handle, path.clone()) {
+                            tracing::warn!(
+                                "the room did not reinstall on the undone file: the session moved on"
+                            );
+                        }
+                        Ok(())
+                    }
+                    Err(error) => {
+                        if fail_undo_reopen {
+                            Err(format!(
+                                "{error}; the test's injected in-place reopen failure"
+                            ))
+                        } else {
+                            crate::open_room::reopen_in_place(&path, &room_handle)
+                                .map_err(|recovery| format!("{error}; {recovery}"))
+                        }
+                    }
+                }
+            } else if fail_undo_reopen {
+                Err("the test's injected in-place reopen failure".to_string())
+            } else {
+                crate::open_room::reopen_in_place(&path, &room_handle)
+            }
+        }
+        None => open_database_slot()
+            .map(|_| ())
+            .map_err(|slot_error| slot_error.to_string()),
+    };
+
+    if let Err(error) = install {
+        let _ = bir_core::restore_guard::clear_restored_rows_pending(&db_path);
+        remove_failed_copy();
+        return if let Err(recovery) = recovery {
+            Err(HostError::new(format!(
+                "Could not put the copy back ({error}); the database was left as it is, but the open room could not be reopened ({recovery})."
+            )))
+        } else {
+            Err(HostError::new(format!(
+                "Could not put the copy back ({error}); the database was left as it is."
+            )))
+        };
+    }
+
+    // Demote the bytes that will actually be open, before any room reinstall or pause
+    // decision. This never depends on whichever database a session slot happens to hold.
+    let demoted = (|| -> Result<u32, HostError> {
+        let restored = Database::open(&db_path).map_err(db_error)?;
+        bir_core::import::demote_restored_queued_returns(&restored).map_err(db_error)
+    })();
+    let demotion_error = match demoted {
+        Ok(_) => bir_core::restore_guard::clear_restored_rows_pending(&db_path)
+            .err()
+            .map(|error| error.to_string()),
+        Err(error) => Some(error.to_string()),
+    };
+    if let Some(error) = demotion_error {
+        remove_failed_copy();
+        unpause.keep_paused();
+        let recovery_note = recovery
+            .as_ref()
+            .err()
+            .map(|recovery| format!(" The open room could not be reopened ({recovery})."))
+            .unwrap_or_default();
+        return Err(HostError::new(format!(
+            "The database was put back, but its restored queued returns could not be made safe ({error}). Sending for this room stays blocked until they can be checked; contact support before queueing or sending them again.{recovery_note}"
+        )));
+    }
+
+    if let Err(recovery) = recovery {
+        remove_failed_copy();
+        return Err(HostError::new(format!(
+            "The database was put back, but the open room could not be reopened ({recovery})."
+        )));
+    }
+
+    prune_safety_copies(&parent, Some(&undo_copy));
+    Ok(HostObject::new().field("kind", "undone").into())
+}
+
 /// Steps 2 and 3 of [`restore_database_archive`] for a database already
 /// staged and checked. The staged file is removed on every path out.
 fn restore_staged_database(
@@ -3513,6 +4053,7 @@ fn restore_staged_database(
     }
     #[cfg(test)]
     AFTER_ACTIVE_JOBS_CHECK.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
+    let mut restore_copy_guard: Option<SafetyCopyRecordGuard> = None;
     if db_path.exists()
         && let Some(parent) = db_path.parent()
     {
@@ -3554,20 +4095,38 @@ fn restore_staged_database(
         })?;
         #[cfg(test)]
         AFTER_RESTORE_CHECKPOINT.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
-        let copy = parent.join(format!("bir_data.safety-{stamp}.db"));
-        if let Err(error) = std::fs::copy(db_path, &copy) {
-            let _ = std::fs::remove_file(&copy);
+        let copy = fresh_safety_copy_path(parent, stamp);
+        if let Err(error) = copy_completed(db_path, &copy) {
             return Err(HostError::new(format!(
                 "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
             )));
         }
-        prune_safety_copies(parent);
+        let previous_copy_record = std::fs::read_to_string(safety_copy_record_path(parent)).ok();
+        if let Err(error) = write_safety_copy_record(parent, &copy) {
+            let _ = std::fs::remove_file(&copy);
+            return Err(HostError::new(format!(
+                "Could not record the safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+            )));
+        }
+        restore_copy_guard = Some(SafetyCopyRecordGuard::new(
+            parent.to_path_buf(),
+            copy,
+            previous_copy_record,
+        ));
         // What `reset_database` does, under the lock already held: the
         // database a folder was scanned against for the eBIRForms import
         // goes away here, so that scan is let go and never imported into the
         // restored one.
         crate::legacy_import_module::forget_scan();
         drop_reader();
+        #[cfg(test)]
+        if FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(HostError::new(
+                "the test's injected database-restore placeholder failure",
+            ));
+        }
         *db = Database::open_ephemeral().map_err(db_error)?;
         RELEASED.set(true);
     } else {
@@ -3586,6 +4145,10 @@ fn restore_staged_database(
     let install = staged.install();
     match install {
         Ok(()) => {
+            if let Some(mut guard) = restore_copy_guard.take() {
+                prune_safety_copies(&guard.folder, Some(guard.copy()));
+                guard.disarm();
+            }
             // F1: in rooms mode nothing may serve the ephemeral placeholder past the install —
             // the room reopens on the restored file at once, a new Arc and a new generation,
             // reinstalled into the machine. §5.8's wider boundary — the importing flag, the
@@ -3623,6 +4186,7 @@ fn restore_staged_database(
             Ok(HostObject::new().field("kind", "database").into())
         }
         Err(error) => {
+            drop(restore_copy_guard.take());
             // Back on the file that is still there, now rather than at the next call. In rooms
             // mode the session's handle itself is reopened: open_database_slot would only answer
             // the same Arc, still holding the ephemeral placeholder.
@@ -3997,6 +4561,8 @@ pub fn module() -> HostModule {
         .function("resolve_unknown_send", resolve_unknown_send)
         .function("list_deadlines", |_| list_deadlines())
         .async_function("import_archive", import_archive)
+        .function("undo_last_import", undo_last_import)
+        .function("import_safety_copy_status", import_safety_copy_status)
         .async_function("export_profile", export_profile)
         .function("form_print_html", form_print_html)
         .function("list_background_jobs", |_| list_background_jobs())
@@ -4215,6 +4781,10 @@ export interface ImportResult {
     unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;
+/** #523: Undo this import — the newest safety copy of the open room goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. Refused while one of the account's returns is being sent. */
+export function undo_last_import(): { kind: "undone" };
+/** #523: how many import safety copies the open room's folder holds — the Undo control's visibility. */
+export function import_safety_copy_status(): { copies: number };
 export interface ExportResult {
     kind: "exported" | "cancelled";
     path?: string;
@@ -6727,6 +7297,1320 @@ mod tests {
         assert!(!archive_imported(), "a refused import added the profile");
     }
 
+    /// #523: every import — a profile archive's included — first leaves a
+    /// safety copy of the database as it was, so the import can be undone.
+    /// RED until the profile branch saves one.
+    #[test]
+    fn a_profile_import_leaves_a_safety_copy() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_PROFILE_COPY_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let file = scratch.join("bir_data.db");
+            assert_eq!(db::app_database_path(), file, "the scratch database");
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-copy-inputs");
+            let archive = profile_archive(&inputs);
+            assert_eq!(
+                to_json(&import_archive_from(&archive).unwrap())["kind"],
+                serde_json::json!("profile")
+            );
+            let copies: Vec<String> = std::fs::read_dir(&scratch)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            assert_eq!(copies.len(), 1, "one safety copy: {copies:?}");
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-profile-copy");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_profile_import_leaves_a_safety_copy",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the profile-copy child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// #523: only the newest three safety copies per account are kept; the
+    /// older ones go, by the stamp's number — never the string, which orders
+    /// 9 before 10.
+    #[test]
+    fn only_the_newest_three_safety_copies_are_kept() {
+        let scratch = ScratchDir::new("prune-copies");
+        for stamp in [9u64, 10, 11, 12, 13] {
+            std::fs::write(
+                scratch.path().join(format!("bir_data.safety-{stamp}.db")),
+                b"x",
+            )
+            .unwrap();
+        }
+        std::fs::write(scratch.path().join("bir_data.db"), b"x").unwrap();
+        prune_safety_copies(scratch.path(), None);
+        let mut left: Vec<String> = std::fs::read_dir(scratch.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("bir_data.safety-"))
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "bir_data.safety-11.db".to_string(),
+                "bir_data.safety-12.db".to_string(),
+                "bir_data.safety-13.db".to_string()
+            ],
+            "the newest three stay"
+        );
+    }
+
+    /// #523: Undo this import puts back the data from before the import
+    /// exactly, and first keeps the current data as a safety copy itself, so
+    /// the undo can be undone.
+    #[test]
+    fn undo_last_import_puts_back_the_pre_import_data() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_ROUNDTRIP_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(
+                db::app_database_path(),
+                scratch.join("bir_data.db"),
+                "the scratch database"
+            );
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported(), "the import ran");
+            undo_last_import(&args(vec![])).unwrap();
+            assert!(
+                !archive_imported(),
+                "the archived profile is gone after the undo"
+            );
+            assert!(
+                profile_names().contains(&"Example Trading Corp".to_string()),
+                "what was there before is back: {:?}",
+                profile_names()
+            );
+            // The undo itself can be undone: the copy it made first is there.
+            let copies: Vec<String> = std::fs::read_dir(&scratch)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            assert!(copies.len() >= 2, "the undo kept a copy first: {copies:?}");
+            undo_last_import(&args(vec![])).unwrap();
+            assert!(
+                archive_imported(),
+                "the undo of the undo brings the import back"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-roundtrip");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_puts_back_the_pre_import_data",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// #523: the undo is refused while one of the account's returns is being
+    /// sent, with a plain sentence — and with the send finished the same undo
+    /// runs, the positive control that the refusal really is the send.
+    #[test]
+    fn undo_last_import_during_a_send_is_refused() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_BUSY_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(
+                db::app_database_path(),
+                scratch.join("bir_data.db"),
+                "the scratch database"
+            );
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-busy-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported(), "the import ran");
+            let key = bir_core::background_cron::room_job_key(
+                &crate::open_room::job_key_prefix(),
+                "job:undo-race",
+            );
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .insert(key.clone());
+            match undo_last_import(&args(vec![])) {
+                Ok(_) => panic!("the undo swapped under a send"),
+                Err(error) => assert!(
+                    error.message().contains("A return is being sent"),
+                    "{}",
+                    error.message()
+                ),
+            }
+            assert!(archive_imported(), "the refused undo changed nothing");
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .remove(&key);
+            undo_last_import(&args(vec![])).expect("the positive control undoes");
+            assert!(!archive_imported(), "the undo puts the data back");
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-busy");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_during_a_send_is_refused",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo-busy child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// #523: a restored database is never a queue the worker may send. The way-back copy here
+    /// holds a queued 2551Q; after Undo the row is a Draft with the person-facing reason before
+    /// the worker is started, so its first tick makes no transport call.
+    #[test]
+    fn undo_gives_back_restored_queued_returns_before_sending_resumes() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_QUEUED_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let _end = EngineEnd;
+                    let mut profile = demo_profile();
+                    profile.tax_elections.push(bir_core::profile::TaxElectionHistory {
+                        taxable_year: 2024,
+                        election: bir_core::profile::IncomeTaxElection::GraduatedUnspecified,
+                        elected_at: chrono::NaiveDateTime::default(),
+                        source_form: "2551Qv2018".to_string(),
+                    });
+                    profile.ensure_profile_version_ledger();
+                    with_database(|db| {
+                        db.save_profile(profile.clone()).map_err(db_error)?;
+                        let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_effective_profile(&profile, 2024, 1);
+                        draft.item_13_election = bir_core::forms::form_2551q::Item13Election::Graduated;
+                        draft.transition_to_queued().map_err(|errors| HostError::new(format!("{errors:?}")))?;
+                        db.save_queued_2551q_draft_and_election(&draft).map_err(db_error)?;
+                        Ok(())
+                    }).unwrap();
+                    let inputs = ScratchDir::new("undo-queued-inputs");
+                    let archive = profile_archive(&inputs);
+                    import_archive_from(&archive).unwrap();
+                    undo_last_import(&args(vec![])).unwrap();
+                    let stored = with_database(|db| {
+                        db.get_2551q_draft(&profile.tin.full(), 2024, 1).map_err(db_error)
+                    }).unwrap().expect("the restored 2551Q");
+                    assert_eq!(stored.status, bir_core::forms::FilingStatus::Draft);
+                    assert_eq!(stored.last_error.as_deref(), Some(bir_core::import::RESTORED_QUEUED_RETURN_NOTE));
+                    let send = crate::send_state::send_state(&crate::send_state::facts_of_2551q(&stored, false)).expect("the visible send line");
+                    assert_eq!(send.stage, "refused");
+                    assert!(send.line.contains("was not sent"), "{}", send.line);
+                    assert!(send.line.contains("queue it again"), "{}", send.line);
+
+                    bir_core::background_cron::reset_token_transport_counts();
+                    bir_core::background_cron::use_token_fetching_transport(true);
+                    let handle = open_database_slot().unwrap();
+                    start_submission_worker(handle);
+                    wake_submission_worker();
+                    std::thread::sleep(std::time::Duration::from_millis(1200));
+                    assert_eq!(bir_core::background_cron::token_transport_counts(), (0, 0));
+                    bir_core::background_cron::use_token_fetching_transport(false);
+                }).join().expect("the undo engine");
+            });
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-queued");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_gives_back_restored_queued_returns_before_sending_resumes",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo-queued child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a failed way-back copy never deletes the live database first. The injected failure
+    /// is at the install copy itself; the post-import file still opens with both profiles, and
+    /// the same undo succeeds once the injection is gone.
+    #[test]
+    fn undo_install_copy_failure_leaves_the_live_database_as_it_is() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_COPY_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-copy-fail-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported());
+            FAIL_NEXT_UNDO_INSTALL_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("Could not put the copy back"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                error.message().contains("left as it is"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                archive_imported(),
+                "the live post-import database is still there"
+            );
+            assert!(profile_names().contains(&"Example Trading Corp".to_string()));
+            assert!(
+                scratch.join("bir_data.db").is_file(),
+                "the live file was not deleted"
+            );
+            undo_last_import(&args(vec![])).expect("the positive control undoes");
+            assert!(!archive_imported());
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-copy-fail");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_install_copy_failure_leaves_the_live_database_as_it_is",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the copy-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a failed profile merge removes only the safety copy that call made; a copy already
+    /// there is never mistaken for it or deleted.
+    #[test]
+    fn a_failed_profile_import_removes_only_its_own_safety_copy() {
+        const SCRATCH: &str = "BIR_SHELL_PROFILE_COPY_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            for stamp in 1..=3 {
+                std::fs::copy(
+                    scratch.join("bir_data.db"),
+                    scratch.join(format!("bir_data.safety-{stamp}.db")),
+                )
+                .unwrap();
+            }
+            let broken = scratch.join("broken.zip");
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&broken).unwrap());
+            zip.start_file("profile.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut zip, b"not json").unwrap();
+            zip.finish().unwrap();
+            assert!(import_archive_from(&broken).is_err());
+            let mut copies: Vec<String> = std::fs::read_dir(&scratch)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            copies.sort();
+            assert_eq!(
+                copies,
+                vec![
+                    "bir_data.safety-1.db".to_string(),
+                    "bir_data.safety-2.db".to_string(),
+                    "bir_data.safety-3.db".to_string()
+                ],
+                "the pre-existing copies stay and the failed call's copy is gone: {copies:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("profile-copy-fail");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_failed_profile_import_removes_only_its_own_safety_copy",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the profile-copy-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: an interrupted safety copy never becomes a truncated newest copy: the failure is
+    /// injected after bytes are written, and neither the target nor its temporary sibling stays.
+    #[test]
+    fn a_failed_safety_copy_is_never_published() {
+        const SCRATCH: &str = "BIR_SHELL_COPY_NOT_PUBLISHED_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let source = scratch.join("source.db");
+            let target = scratch.join("bir_data.safety-9.db");
+            std::fs::write(&source, b"more than zero bytes").unwrap();
+            FAIL_COMPLETED_COPY_AFTER_WRITE.store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(copy_completed(&source, &target).is_err());
+            assert!(!target.exists(), "no partial target");
+            let left: Vec<String> = std::fs::read_dir(&scratch)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.contains(".tmp-"))
+                .collect();
+            assert!(left.is_empty(), "no temporary copy published: {left:?}");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o640)).unwrap();
+                copy_completed(&source, &target).unwrap();
+                assert_eq!(
+                    std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+                    0o640,
+                    "the complete copy keeps the database file's permissions"
+                );
+            }
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("copy-not-published");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_failed_safety_copy_is_never_published",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the copy-not-published child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a same-second stamp never overwrites a safety copy already there; the next free
+    /// stamp names the new copy, exactly as undo's collision loop does.
+    #[test]
+    fn a_safety_copy_name_skips_stamps_already_in_use() {
+        let scratch = ScratchDir::new("copy-name-collision");
+        std::fs::write(scratch.path().join("bir_data.safety-10.db"), b"old").unwrap();
+        std::fs::write(scratch.path().join("bir_data.safety-11.db"), b"old").unwrap();
+        assert_eq!(
+            fresh_safety_copy_path(scratch.path(), 10),
+            scratch.path().join("bir_data.safety-12.db")
+        );
+    }
+
+    /// #523: a backward clock can make the copy just taken look oldest by stamp. Pruning keeps
+    /// that copy and deletes the next eldest instead.
+    #[test]
+    fn pruning_never_deletes_the_copy_just_taken_after_a_backward_clock_step() {
+        let scratch = ScratchDir::new("prune-backward-clock");
+        for stamp in [20u64, 21, 22, 23] {
+            std::fs::write(
+                scratch.path().join(format!("bir_data.safety-{stamp}.db")),
+                b"x",
+            )
+            .unwrap();
+        }
+        let just_taken = scratch.path().join("bir_data.safety-10.db");
+        std::fs::write(&just_taken, b"new").unwrap();
+        prune_safety_copies(scratch.path(), Some(&just_taken));
+        assert!(just_taken.exists(), "the copy just taken stays");
+        assert!(
+            !scratch.path().join("bir_data.safety-20.db").exists(),
+            "the eldest unprotected copy goes"
+        );
+    }
+
+    /// #523: with no copy on the device the undo is refused in plain words,
+    /// and nothing changes.
+    #[test]
+    fn undo_last_import_without_a_copy_is_refused() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_NO_COPY_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
+            setup();
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("no copy") || error.message().contains("Nothing to undo"),
+                "{}",
+                error.message()
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-no-copy");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_without_a_copy_is_refused",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the no-copy child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// Final follow-up A: a failure after the database import's copy record is written
+    /// rolls back both halves of that record before the call returns.
+    #[test]
+    fn final_cut2_restore_placeholder_failure_rolls_back_copy_record() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let inputs = ScratchDir::new("cut2a-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let data = scratch.join("data");
+            let record_path = data.join(".bir_data.last-safety-copy");
+            let record_before = std::fs::read_to_string(&record_path).unwrap();
+            let archive = good_database_archive(&scratch);
+            let db_path = db::app_database_path();
+            let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+            FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+
+            assert!(restore_staged_database(staged, &db_path, 9).is_err());
+            assert!(
+                !data.join("bir_data.safety-9.db").exists(),
+                "the copy this failed restore created is gone"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&record_path).unwrap(),
+                record_before,
+                "the previous last-import record is back"
+            );
+            assert!(profile_names().contains(&"Archived Holdings Inc".to_string()));
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut2_restore_placeholder_failure_rolls_back_copy_record",
+            &ScratchDir::new("cut2a-restore-record"),
+        );
+    }
+
+    /// Final follow-up A control: pruning can thin old copies, but never the copy the
+    /// last-import record names, even when it has the oldest stamp.
+    #[test]
+    fn final_cut2_pruning_never_deletes_the_recorded_copy() {
+        let scratch = ScratchDir::new("cut2a-prune-recorded");
+        for stamp in 1..=4 {
+            std::fs::write(
+                scratch.path().join(format!("bir_data.safety-{stamp}.db")),
+                format!("copy {stamp}"),
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            scratch.path().join(".bir_data.last-safety-copy"),
+            "bir_data.safety-1.db\n",
+        )
+        .unwrap();
+        prune_safety_copies(
+            scratch.path(),
+            Some(&scratch.path().join("bir_data.safety-4.db")),
+        );
+        assert!(scratch.path().join("bir_data.safety-1.db").is_file());
+        assert!(scratch.path().join("bir_data.safety-4.db").is_file());
+    }
+
+    /// Final follow-up B: if the undo placeholder swap fails, the live database is still
+    /// the live database — no restore mark and no worker demotion of its queued row.
+    #[test]
+    fn final_cut2_undo_placeholder_failure_clears_mark_and_keeps_live_queue() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let mut profile = demo_profile();
+            profile
+                .tax_elections
+                .push(bir_core::profile::TaxElectionHistory {
+                    taxable_year: 2024,
+                    election: bir_core::profile::IncomeTaxElection::GraduatedUnspecified,
+                    elected_at: chrono::NaiveDateTime::default(),
+                    source_form: "2551Qv2018".to_string(),
+                });
+            profile.ensure_profile_version_ledger();
+            with_database(|db| {
+                db.save_profile(profile.clone()).map_err(db_error)?;
+                let mut draft =
+                    bir_core::forms::form_2551q::Form2551QDraft::new_from_effective_profile(
+                        &profile, 2024, 1,
+                    );
+                draft.item_13_election = bir_core::forms::form_2551q::Item13Election::Graduated;
+                draft
+                    .transition_to_queued()
+                    .map_err(|errors| HostError::new(format!("{errors:?}")))?;
+                db.save_queued_2551q_draft_and_election(&draft)
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("cut2b-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let before = with_database(|db| {
+                db.get_2551q_draft(&profile.tin.full(), 2024, 1)
+                    .map_err(db_error)
+            })
+            .unwrap()
+            .expect("the live queued 2551Q");
+            assert_eq!(before.status, bir_core::forms::FilingStatus::Queued);
+            FAIL_NEXT_UNDO_PLACEHOLDER_SWAP.store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(undo_last_import(&args(vec![])).is_err());
+            let db_path = db::app_database_path();
+            assert!(
+                !bir_core::restore_guard::restored_rows_pending(&db_path),
+                "no restored-rows mark survives the failed placeholder swap"
+            );
+
+            let job_key = bir_core::background_cron::room_job_key(
+                &bir_core::background_cron::fixed_room_key(),
+                &bir_core::background_cron::submission_job_key(
+                    "2551Q",
+                    &profile.tin.full(),
+                    2024,
+                    None,
+                    Some(1),
+                ),
+            );
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .insert(job_key.clone());
+            let handle = open_database_slot().unwrap();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(bir_core::background_cron::run_queue_tick(handle));
+            runtime.shutdown_timeout(std::time::Duration::from_millis(0));
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .remove(&job_key);
+            let after = with_database(|db| {
+                db.get_2551q_draft(&profile.tin.full(), 2024, 1)
+                    .map_err(db_error)
+            })
+            .unwrap()
+            .expect("the live queued 2551Q after the tick");
+            assert_eq!(after.status, bir_core::forms::FilingStatus::Queued);
+            assert_eq!(after.submission_claim_token, before.submission_claim_token);
+            assert_eq!(after.submission_claimed_at, before.submission_claimed_at);
+            assert_eq!(
+                after.submission_put_started_at,
+                before.submission_put_started_at
+            );
+            assert_eq!(after.relay_pending, before.relay_pending);
+            assert_eq!(after.last_error, before.last_error);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut2_undo_placeholder_failure_clears_mark_and_keeps_live_queue",
+            &ScratchDir::new("cut2b-undo-mark"),
+        );
+    }
+
+    /// Final review cut 1: a database import's own safety copy is the copy Undo uses,
+    /// even when an earlier profile import wrote the record first.
+    #[test]
+    fn final_cut_database_import_records_the_copy_undo_uses() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let inputs = ScratchDir::new("cut1-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("111222333", "Edited Before Database Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            import_archive_from(&archive).unwrap();
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            undo_last_import(&args(vec![])).unwrap();
+            let names = profile_names();
+            assert!(
+                names.contains(&"Edited Before Database Corp".to_string()),
+                "the edit just before the database import is back: {names:?}"
+            );
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "the earlier profile import is part of that state: {names:?}"
+            );
+            assert!(
+                !names.contains(&"Restored Holdings Inc".to_string()),
+                "the database archive itself is undone: {names:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut_database_import_records_the_copy_undo_uses",
+            &ScratchDir::new("cut1-record"),
+        );
+    }
+
+    /// Final review cut 2: a failed database restore does not leave its own copy behind,
+    /// and pruning can never delete the copy the record still names.
+    #[test]
+    fn final_cut_failed_database_restore_removes_its_copy_and_protects_the_record() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let data = scratch.join("data");
+            let db_path = db::app_database_path();
+            with_database(|db| db.checkpoint().map_err(db_error)).unwrap();
+            for stamp in 1..=3 {
+                std::fs::copy(&db_path, data.join(format!("bir_data.safety-{stamp}.db"))).unwrap();
+            }
+            std::fs::write(
+                data.join(".bir_data.last-safety-copy"),
+                "bir_data.safety-1.db\n",
+            )
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+            std::fs::remove_file(staged.path()).unwrap();
+
+            assert!(restore_staged_database(staged, &db_path, 9).is_err());
+            assert!(
+                data.join("bir_data.safety-1.db").is_file(),
+                "the recorded copy survives pruning"
+            );
+            assert!(
+                !data.join("bir_data.safety-9.db").exists(),
+                "the failed restore's own copy is removed"
+            );
+            assert_eq!(
+                std::fs::read_to_string(data.join(".bir_data.last-safety-copy")).unwrap(),
+                "bir_data.safety-1.db\n",
+                "the earlier record is restored"
+            );
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut_failed_database_restore_removes_its_copy_and_protects_the_record",
+            &ScratchDir::new("cut2-failed-restore"),
+        );
+    }
+
+    /// Final review cut 3: the durable mark is written before the live connection is
+    /// swapped away; when that write fails, rooms mode is still open on the data it had.
+    #[test]
+    fn final_cut_mark_write_failure_leaves_the_room_open_on_live_data() {
+        const SCRATCH: &str = "BIR_SHELL_MARK_WRITE_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("cut3-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let db_path = db::app_database_path();
+            let record_before =
+                std::fs::read_to_string(safety_copy_record_path(db_path.parent().unwrap()))
+                    .unwrap();
+            FAIL_NEXT_RESTORE_MARK_WRITE.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("Could not mark"),
+                "{}",
+                error.message()
+            );
+            let names = profile_names();
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "the live post-import data is still open: {names:?}"
+            );
+            assert!(
+                names.contains(&"Kept Trading Corp".to_string()),
+                "the original profile is still open too: {names:?}"
+            );
+            assert!(
+                !bir_core::restore_guard::restored_rows_pending(&db_path),
+                "a failed undo leaves no demotion mark on the live database"
+            );
+            assert_eq!(
+                std::fs::read_to_string(safety_copy_record_path(db_path.parent().unwrap()))
+                    .unwrap(),
+                record_before,
+                "the failed undo restores the previous copy record rather than leaving its own"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("cut3-mark-write");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::final_cut_mark_write_failure_leaves_the_room_open_on_live_data",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the mark-write-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: only a send that started its PUT survives a restore byte for byte. A claim that
+    /// never started is not evidence at the BIR, so it is demoted with every unclaimed row.
+    #[test]
+    fn undo_preserves_started_rows_and_demotes_unstarted_rows_before_sending_resumes() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let started = serde_json::json!({
+                "status":"Queued",
+                "submission_claim_token":"started-token",
+                "submission_claimed_at":"2026-06-01T00:00:00Z",
+                "submission_claim_lease_until":"2999-06-01T00:05:00Z",
+                "submission_put_started_at":"2026-06-01T00:01:00Z",
+                "relay_pending":true,
+                "last_error":"outcome pending sentinel"
+            })
+            .to_string();
+            let expired = serde_json::json!({
+                "status":"Queued",
+                "submission_claim_token":"expired-token",
+                "submission_claimed_at":"2020-06-01T00:00:00Z",
+                "submission_claim_lease_until":"2020-06-01T00:05:00Z",
+                "relay_pending":false,
+                "last_error":"expired claim sentinel"
+            })
+            .to_string();
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                &started,
+                "2026-06-01 00:00:00",
+            );
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(2),
+                "Queued",
+                &expired,
+                "2026-06-01 00:00:00",
+            );
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(3),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-send-started-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            let rows = draft_rows("2551Q", 2026);
+            assert_eq!(rows.len(), 3, "{rows:?}");
+            let started_row: serde_json::Value = serde_json::from_str(&rows[0].2).unwrap();
+            assert_eq!(rows[0].1, "Queued");
+            assert_eq!(started_row["submission_claim_token"], "started-token");
+            assert_eq!(
+                started_row["submission_put_started_at"],
+                "2026-06-01T00:01:00Z"
+            );
+            assert_eq!(started_row["relay_pending"], true);
+            assert_eq!(started_row["last_error"], "outcome pending sentinel");
+            for row in &rows[1..] {
+                let value: serde_json::Value = serde_json::from_str(&row.2).unwrap();
+                assert_eq!(row.1, "Draft", "{value:?}");
+                assert_eq!(
+                    value["submission_error"],
+                    bir_core::import::RESTORED_QUEUED_RETURN_NOTE
+                );
+                assert!(value["submission_claim_token"].is_null(), "{value:?}");
+                assert!(value["submission_claimed_at"].is_null(), "{value:?}");
+                assert!(value["submission_claim_lease_until"].is_null(), "{value:?}");
+            }
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let handle = open_database_slot().unwrap();
+            start_submission_worker(handle);
+            wake_submission_worker();
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            assert_eq!(bir_core::background_cron::token_transport_counts(), (0, 0));
+            bir_core::background_cron::use_token_fetching_transport(false);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "undo_preserves_started_rows_and_demotes_unstarted_rows_before_sending_resumes",
+            &ScratchDir::new("undo-send-started"),
+        );
+    }
+
+    /// #523: a room reopen failure cannot skip demotion or make the pause decision on the
+    /// wrong slot: the restored file itself is made safe before the recovery error returns.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn undo_demotes_the_restored_file_before_a_reopen_failure_returns() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_REOPEN_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-reopen-fail-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("could not be reopened"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                !error.message().contains("could not be made safe"),
+                "{}",
+                error.message()
+            );
+            let conn = rusqlite::Connection::open(layout.legacy_database()).unwrap();
+            let (status, data_json): (String, String) = conn
+                .query_row(
+                    "SELECT status, data_json FROM form_drafts WHERE form_code = '2551Q' AND taxable_year = 2026",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(status, "Draft");
+            let value: serde_json::Value = serde_json::from_str(&data_json).unwrap();
+            assert_eq!(
+                value["submission_error"],
+                bir_core::import::RESTORED_QUEUED_RETURN_NOTE
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-reopen-fail");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_demotes_the_restored_file_before_a_reopen_failure_returns",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo-reopen-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: when the copy never went in, no recovery failure may make the error claim that
+    /// it did. The live database remains what it was.
+    #[test]
+    fn a_failed_undo_install_never_says_the_database_was_put_back() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_FAILED_INSTALL_REOPEN_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-failed-install-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            FAIL_NEXT_UNDO_INSTALL_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
+            FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("Could not put the copy back"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                !error.message().contains("was put back"),
+                "{}",
+                error.message()
+            );
+            let verify = Database::open(layout.legacy_database()).unwrap();
+            let names: Vec<String> = verify
+                .list_profiles()
+                .unwrap()
+                .into_iter()
+                .map(|profile| profile.full_name.clone())
+                .collect();
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "{names:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-failed-install-reopen");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_failed_undo_install_never_says_the_database_was_put_back",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the failed-install/reopen child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a demotion that cannot finish leaves a durable room marker, so restarting the
+    /// process cannot unblock the restored queue; the failed undo's own copy is removed.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_failed_undo_demotion_blocks_sending_after_restart_and_removes_its_copy() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-demote-fail-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let data = scratch.join("data");
+            let copy = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|path| {
+                    path.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with("bir_data.safety-")
+                })
+                .expect("the import safety copy");
+            let conn = rusqlite::Connection::open(&copy).unwrap();
+            conn.execute_batch(
+                "CREATE TRIGGER fail_undo_demotion BEFORE UPDATE ON form_drafts BEGIN SELECT RAISE(ABORT, 'demote blocked'); END;",
+            ).unwrap();
+            drop(conn);
+            let before: Vec<_> = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("could not be made safe"),
+                "{}",
+                error.message()
+            );
+            let marker = data.join("bir_data.db.restored-rows-pending");
+            assert!(marker.is_file(), "the durable room marker exists");
+            let after: Vec<_> = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            assert_eq!(
+                after.len(),
+                before.len(),
+                "the failed undo added no way-back copy: {after:?}"
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute_batch("DROP TRIGGER fail_undo_demotion;")
+                    .map_err(db_error)
+            })
+            .unwrap();
+            crate::account_gate::set_unlocked(true);
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let handle = open_database_slot().unwrap();
+            start_submission_worker(handle);
+            wake_submission_worker();
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            assert_eq!(bir_core::background_cron::token_transport_counts(), (0, 0));
+            assert!(!marker.exists(), "a successful retry cleared the marker");
+            bir_core::background_cron::use_token_fetching_transport(false);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_failed_undo_demotion_blocks_sending_after_restart_and_removes_its_copy",
+            &ScratchDir::new("undo-demote-fail"),
+        );
+    }
+
+    /// #523: undo follows the copy recorded for the newest import/undo, not the highest
+    /// numeric stamp, so a backward clock cannot make an older copy win.
+    #[test]
+    fn undo_restores_the_recorded_copy_after_a_backward_clock_step() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let data = scratch.join("data");
+            for (stamp, tin, name) in [
+                (20u32, "111111110", "Wrong High Stamp Corp"),
+                (10u32, "222222220", "Recorded Pre Import Corp"),
+            ] {
+                let seed = data.join(format!("seed-{stamp}.db"));
+                let db = Database::open(&seed).unwrap();
+                db.create_taxpayer(new_taxpayer(tin, name)).unwrap();
+                db.checkpoint().unwrap();
+                drop(db);
+                std::fs::copy(&seed, data.join(format!("bir_data.safety-{stamp}.db"))).unwrap();
+            }
+            std::fs::write(
+                data.join(".bir_data.last-safety-copy"),
+                "bir_data.safety-10.db\n",
+            )
+            .unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            assert!(
+                profile_names().contains(&"Recorded Pre Import Corp".to_string()),
+                "{:?}",
+                profile_names()
+            );
+            assert!(
+                !profile_names().contains(&"Wrong High Stamp Corp".to_string()),
+                "{:?}",
+                profile_names()
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "undo_restores_the_recorded_copy_after_a_backward_clock_step",
+            &ScratchDir::new("undo-recorded-copy"),
+        );
+    }
+
     /// `import_archive_from` imports a profile archive into the open
     /// database, and answers `invalid` for a zip that is neither export.
     #[test]
@@ -6948,6 +8832,7 @@ mod tests {
             .env("BIR_AUTH_BYPASS", "1")
             .env("BUWIZ_NO_KEYCHAIN", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
             .status()
             .unwrap();
         assert!(status.success(), "{name}: the child failed");
@@ -7223,9 +9108,6 @@ mod tests {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
-            // The copy's name is taken by a folder, so copying onto it fails.
-            std::fs::create_dir(open_room_folder().join("bir_data.safety-7.db")).unwrap();
-
             match restore_database_archive(&archive, 7) {
                 Ok(_) => panic!("the import went on without a safety copy"),
                 Err(error) => {
@@ -7809,7 +9691,10 @@ mod tests {
 
             assert!(restore_staged_database(staged, &db_path, 9).is_err());
             assert_eq!(profile_names(), ["Kept Trading Corp"]);
-            assert_eq!(import_leftovers(&scratch), ["bir_data.safety-9.db"]);
+            assert!(
+                import_leftovers(&scratch).is_empty(),
+                "a failed restore does not leave the copy it created"
+            );
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;
         }

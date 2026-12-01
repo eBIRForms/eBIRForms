@@ -2505,6 +2505,22 @@ async fn process_submission_queue(
     if crate::transport::sending_unavailable() {
         return;
     }
+    // A restore whose queued rows have not yet been demoted survives process
+    // restarts. The in-memory pause can be rewritten by sign-in state; the
+    // room's marker cannot. The worker first tries the demotion again and
+    // clears the marker only when that commit succeeds.
+    let database_path = crate::db::app_database_path();
+    if crate::restore_guard::restored_rows_pending(&database_path) {
+        let demoted = lock_timing::lock(&db)
+            .ok()
+            .and_then(|db| crate::import::demote_restored_queued_returns(&db).ok())
+            .is_some_and(|_| {
+                crate::restore_guard::clear_restored_rows_pending(&database_path).is_ok()
+            });
+        if !demoted {
+            return;
+        }
+    }
     // The first time this database meets a version that files through Buwiz, what was queued before is given back.
     if crate::transport::sends_through_buwiz() {
         give_back_returns_queued_before_the_relay(&db);
