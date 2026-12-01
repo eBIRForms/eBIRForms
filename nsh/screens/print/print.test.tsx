@@ -39,6 +39,8 @@ test("desktop: Print preview opens one window, again focuses it, edits follow, l
   await app.waitFor("id:print-window");
   expect(app.shows("id:print-print")).toBe(true);
   expect(app.shows("id:print-save-pdf")).toBe(true);
+  await app.press("id:print-info");
+  await app.waitFor("id:print-info-summary");
   expect(app.texts().some((t) => /^A4 · \d+ pages? · Folio sheet at \d+%$/.test(t))).toBe(true);
 
   // Pressing it again refreshes the same window (a newer revision), never a second one.

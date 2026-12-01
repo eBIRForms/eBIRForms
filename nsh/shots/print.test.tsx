@@ -43,8 +43,12 @@ for (const look of LOOKS.filter((l) => l.width >= 1000)) {
     // The main window next to it keeps its own layout (the frame reads its own window's width, not the preview's).
     await shoot(app, `print-${look.name}-form-with-preview`);
 
-    // An edit in the form (Item 4, Amended Return? Yes) follows into the open preview, without a reload.
-    await app.press("text:Yes");
+    // An edit in the form (Item 17's specify text, away from the fixture's test buttons)
+    // follows into the open preview, without a reload.
+    await app.press("id:fp-nav-2");
+    await app.waitFor("id:fp-frm2551Qv2018:txt17Specify", { timeout: 15_000 });
+    await app.clear("id:fp-frm2551Qv2018:txt17Specify");
+    await app.type("id:fp-frm2551Qv2018:txt17Specify", "x");
     await app.waitFor("text:/^preview 2551Q: revision [2-9]/", { timeout: 8000 });
     await app.wait(800);
     await preview.screenshot(`print-${look.name}-edited.png`).catch((error) => console.log("preview screenshot:", String(error)));
@@ -73,6 +77,8 @@ for (const look of LOOKS.filter((l) => l.width >= 1000)) {
     expect(read).toMatch(/size 595x842/);
     expect(Number(/(\d+) drawing/.exec(read)![1])).toBeGreaterThan(2000);
     expect(read).toMatch(/name found/);
+    await app.press("id:print-info");
+    await app.waitFor("id:print-info-summary");
     expect(app.texts().some((t) => /^A4 · 2 pages/.test(t))).toBe(true);
   }, 240_000);
 }
