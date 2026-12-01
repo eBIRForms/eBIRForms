@@ -5,6 +5,7 @@ return, from try/money-box-agent-input at ed434e02, docs/proof/money-box-agent-i
 fixtures/e2e/snapshot-phone-2551q.json is written by hand in the strict adapter's shape (no phone snapshot was
 recorded on a proof branch): it has the `system-keyboard` node a host with feature software_keyboard reports.
 """
+import contextlib
 import importlib.util
 import io
 import json
@@ -21,6 +22,11 @@ import unittest
 from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
+
+try:
+    from shell_util import script_bash
+except ModuleNotFoundError:
+    from scripts.tests.shell_util import script_bash
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("e2e_runner", ROOT / "scripts" / "e2e" / "runner.py")
@@ -1422,13 +1428,16 @@ class AccountsMockTests(unittest.TestCase):
 
     @mock.patch.dict(os.environ, clean_env(), clear=True)
     def test_the_post_sign_in_proof_refuses_a_bad_rooms_layout_or_outside_the_run_folder(self):
-        cases = (
-            ({}, "device_dir"),
-            ({"device_dir": "/tmp"}, "rooms_mode"),
-            ({"device_dir": "/tmp", "rooms_mode": True, "database_path": "/tmp/bir_data.db"}, "outside"),
-        )
-        for info, expected in cases:
+        for shape, expected in (("missing", "device_dir"), ("partial", "rooms_mode"), ("outside", "outside")):
             with self.subTest(expected=expected), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder) / "device"
+                root.mkdir()
+                info = {"device_dir": str(root)}
+                if shape == "missing":
+                    info = {}
+                elif shape == "outside":
+                    info["rooms_mode"] = True
+                    info["database_path"] = str(root / "bir_data.db")
                 events = []
                 args = self.run_fake_mock_suite(folder, [{"name": "write", "file": "a.wants"}], events,
                                                 info_override=info)
@@ -3410,6 +3419,370 @@ class RunEntryTests(unittest.TestCase):
             self.assertIn("step s3", result["error"])
             self.assertNotIn("slice-2.wants", result["error"])
             self.assertNotIn("line 2", result["error"])
+
+
+class TestAccountsTestMode(unittest.TestCase):
+    def test_launch_env_refuses_missing_code_bypass_and_live_send(self):
+        base = {"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}
+        with self.assertRaisesRegex(E2E.SuiteError, "VERIFICATION_CODE"):
+            E2E.launch_env(base, "token", "addr", accounts="test")
+        with self.assertRaisesRegex(E2E.SuiteError, "BIR_AUTH_BYPASS"):
+            E2E.launch_env({**base, "VERIFICATION_CODE": "123456", "BIR_AUTH_BYPASS": "1"}, "token", "addr",
+                           accounts="test")
+        with self.assertRaisesRegex(E2E.SuiteError, "BIR_SFTP_LIVE"):
+            E2E.launch_env({**base, "VERIFICATION_CODE": "123456", "BIR_SFTP_LIVE": "1"}, "token", "addr",
+                           accounts="test")
+
+    def test_launch_env_uses_production_account_urls_without_passing_the_code_to_the_app(self):
+        with tempfile.TemporaryDirectory() as device:
+            marker = Path(device) / "marker"
+            marker.write_text("runner-token\n", encoding="utf-8")
+            env = E2E.launch_env({"VERIFICATION_CODE": "123456", "BUWIZ_SERVER_URL": "http://127.0.0.1:3008"},
+                                 "token", "addr", accounts="test", device_dir=device,
+                                 database_path=str(Path(device) / "db"), test_marker=(marker, "runner-token"), test_run_dir=device)
+        self.assertEqual(env["BIR_AUTH_BYPASS"], "0")
+        self.assertEqual(env["BUWIZ_SERVER_URL"], "https://api.buwiz.com")
+        self.assertEqual(env["BUWIZ_ACCOUNT_URL"], "https://account.buwiz.com")
+        self.assertNotIn("VERIFICATION_CODE", env)
+        self.assertNotIn("E2E_MOCK_ACCOUNT_URL", env)
+        self.assertEqual(env["BIR_SFTP_DRY_RUN"], "1")
+        self.assertNotIn("BIR_SFTP_LIVE", env)
+
+    def test_the_test_mode_api_host_cannot_select_a_relay_or_filing_route(self):
+        with tempfile.TemporaryDirectory() as folder:
+            marker = Path(folder) / "marker"
+            marker.write_text("runner-token\n", encoding="utf-8")
+            env = E2E.launch_env({"VERIFICATION_CODE": "123456", "BUWIZ_RELAY_SEND": "1",
+                                  "BIR_RELAY_URL": "http://127.0.0.1:8787", "BIR_SFTP_HOST": "relay.example",
+                                  "BIR_SFTP_LIVE": "0"}, "token", "addr", accounts="test", device_dir=folder,
+                                 database_path=str(Path(folder) / "db"), test_marker=(marker, "runner-token"), test_run_dir=folder)
+        self.assertEqual(env["BUWIZ_SERVER_URL"], "https://api.buwiz.com")
+        self.assertTrue(E2E.send_env_ok(env))
+        self.assertEqual((env["EBIR_TEST_ENV"], env["BIR_SFTP_DRY_RUN"]), ("1", "1"))
+        for name in E2E.LIVE_SEND_VARS:
+            self.assertNotIn(name, env)
+        transport = (ROOT / "crates/bir-core/src/transport.rs").read_text(encoding="utf-8")
+        self.assertIn('RELAY_SEND_ENV: &str = "BUWIZ_RELAY_SEND"', transport)
+        self.assertIn('env_flag_enabled("BIR_SFTP_DRY_RUN")', transport)
+        self.assertIn('test_env: crate::db::test_environment()', transport)
+
+    def test_the_test_account_marker_is_random_in_the_run_folder_and_reaches_the_launcher(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first = E2E.write_test_runner_marker(folder)
+            self.assertEqual(first[0].read_text(encoding="utf-8").strip(), first[1])
+            second = E2E.write_test_runner_marker(folder)
+            self.assertNotEqual(first[1], second[1])
+            self.assertEqual(first[0].parent, Path(folder).resolve())
+            self.assertEqual(first[0].read_text(encoding="utf-8").strip(), second[1])
+            env = E2E.launch_env({"VERIFICATION_CODE": "123456"}, "token", "addr", accounts="test",
+                                 device_dir=folder, database_path=str(Path(folder) / "db"), test_marker=first, test_run_dir=folder)
+            self.assertEqual(env[E2E.TEST_RUN_DIR_ENV], str(Path(folder).resolve()))
+            self.assertEqual(env[E2E.TEST_RUNNER_FILE_ENV], str(first[0]))
+            self.assertEqual(env[E2E.TEST_RUNNER_TOKEN_ENV], first[1])
+            self.assertNotIn("E2E_ACCOUNTS_TEST_RUNNER", env)
+
+    def test_a_dotenv_cannot_supply_the_test_account_marker(self):
+        script = ROOT / "scripts" / "e2e-test-account-marker.sh"
+        bash = script_bash()
+        self.assertIsNotNone(bash, "on Windows only Git Bash can run this check; WSL bash cannot see the checkout")
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            run = folder / "run"
+            run.mkdir()
+            marker = run / "marker"
+            marker.write_bytes(b"token\r\n")
+            env = clean_env(E2E_ACCOUNTS_TEST_RUN_DIR=str(run), E2E_ACCOUNTS_TEST_RUNNER_FILE=str(marker),
+                            E2E_ACCOUNTS_TEST_RUNNER_TOKEN="token")
+            good = subprocess.run([bash, str(script)], cwd=folder, env=env, capture_output=True, text=True)
+            self.assertEqual(good.returncode, 0, good.stderr)
+            (folder / ".env").write_text("E2E_ACCOUNTS_TEST_RUN_DIR=run\n"
+                                         "E2E_ACCOUNTS_TEST_RUNNER_FILE=marker\n"
+                                         "E2E_ACCOUNTS_TEST_RUNNER_TOKEN=token\n", encoding="utf-8")
+            bad = subprocess.run([bash, str(script)], cwd=folder, env=env, capture_output=True, text=True)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("only the e2e runner's per-run marker", bad.stderr)
+            (folder / ".env").unlink()
+
+            wrong = subprocess.run([bash, str(script)], cwd=folder,
+                                   env={**env, E2E.TEST_RUNNER_TOKEN_ENV: "wrong"}, capture_output=True, text=True)
+            self.assertNotEqual(wrong.returncode, 0)
+            self.assertIn("does not match", wrong.stderr)
+            missing = subprocess.run([bash, str(script)], cwd=folder,
+                                     env={**env, E2E.TEST_RUNNER_FILE_ENV: str(run / "missing")},
+                                     capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("does not exist", missing.stderr)
+            outside = folder / "outside-marker"
+            outside.write_bytes(b"token\r\n")
+            outside_run = subprocess.run([bash, str(script)], cwd=folder,
+                                         env={**env, E2E.TEST_RUNNER_FILE_ENV: str(outside)},
+                                         capture_output=True, text=True)
+            self.assertNotEqual(outside_run.returncode, 0)
+            self.assertIn("outside its run folder", outside_run.stderr)
+
+    def test_test_account_sign_in_uses_stdin_and_no_screenshot_or_command_line_secret(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append((args, input_text))
+                return 0, "{}", ""
+
+        result = E2E.sign_in_test_account(FakeAgent(), "135790", E2E.RunLog(echo=False))
+        self.assertEqual(result["status"], "pass")
+        self.assertEqual(calls[5][1], "135790")
+        self.assertEqual(sum(call[1] == "135790" for call in calls), 1)
+        flattened = "\n".join(" ".join(map(str, call[0])) for call in calls)
+        self.assertNotIn("135790", flattened)
+        self.assertNotIn("--screenshot", flattened)
+        self.assertIn("jane@buwiz.com", flattened)
+        self.assertIn("--stdin", flattened)
+
+    def test_evidence_scanner_covers_report_log_receipt_and_screenshot_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("report.md", "report.json", "run.log", "receipt.json", "shot.png"):
+                (root / name).write_bytes(("safe" + name).encode())
+            self.assertIsNone(E2E.evidence_file_with_secret(root, "135790"))
+            (root / "shot.png").write_bytes(b"png-bytes-135790")
+            self.assertEqual(E2E.evidence_file_with_secret(root, "135790"), root / "shot.png")
+            (root / "run.log").write_bytes(b"log-bytes-135790")
+            self.assertEqual(E2E.evidence_files_with_secret(root, "135790"), [root / "run.log", root / "shot.png"])
+
+    def test_test_mode_refuses_sign_in_recipes_and_another_email(self):
+        context = {"launched": True, "env": {}, "accounts": "test", "target": "macos", "form_factor": "desktop", "features": []}
+        self.assertEqual(E2E.plan_entry({"name": "sign-in", "sign_in": True, "file": "sign-in-mock.wants"}, {}, context)[2], "refused")
+        ok = {"op": "type", "target": "gate-email", "text": "jane@buwiz.com"}
+        other = {**ok, "text": "mallory@example.com"}
+        self.assertIsNone(E2E.test_account_step_problem(ok, "test"))
+        self.assertIn("jane@buwiz.com", E2E.test_account_step_problem(other, "test"))
+
+    def run_fake_test_mode(self, folder, agent_cls, code="135790", run_entry=None):
+        """Run the test-account mode against a stand-in window/data plane, with stdout and stderr captured."""
+        folder = Path(folder)
+        write(folder, "x.wants", "click x\n")
+        suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "x", "file": "x.wants"}]}))
+        out = folder / "out"
+
+        class AliveProcess:
+            def poll(self):
+                return None
+
+        def default_database(target, stamp, accounts="bypass", **kwargs):
+            device = (folder / "device").resolve()
+            return device / "bir_data.db", device
+
+        def launch(target, db, env, launch_out, log, just):
+            Path(env["BIR_DEVICE_DIR"]).mkdir(parents=True, exist_ok=True)
+            return AliveProcess()
+
+        patches = [
+            mock.patch.dict(os.environ, clean_env(VERIFICATION_CODE=code), clear=True),
+            mock.patch.object(E2E, "check_suite", return_value=[]),
+            mock.patch.object(E2E, "port_answers", return_value=False),
+            mock.patch.object(E2E, "default_database", side_effect=default_database),
+            mock.patch.object(E2E, "launch", side_effect=launch),
+            mock.patch.object(E2E, "Agent", agent_cls),
+            mock.patch.object(E2E, "installed_cli_version", return_value="test"),
+            mock.patch.object(E2E, "git_head", return_value="test"),
+            mock.patch.object(E2E, "wait_for", return_value={"ready": True, "platform": "desktop", "features": []}),
+            mock.patch.object(E2E, "wait_for_device_marker"),
+            mock.patch.object(E2E, "assert_sign_in_gate"),
+            mock.patch.object(E2E, "env_guard_probe", return_value=({"env_guard": {}}, "")),
+            mock.patch.object(E2E, "env_guard_problems", return_value=[]),
+            mock.patch.object(E2E, "mock_layout_is_proven", return_value=True),
+            (mock.patch.object(E2E, "run_entry", side_effect=run_entry) if run_entry is not None else
+             mock.patch.object(E2E, "run_entry", return_value={"name": "x", "status": "pass", "ms": 0})),
+            mock.patch.object(E2E, "stop"), mock.patch.object(E2E, "close_device"),
+        ]
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                status = E2E.main(["macos", str(suite), "--accounts", "test", "--out", str(out)])
+        return status, out, stdout.getvalue(), stderr.getvalue()
+
+    def test_a_signed_in_timeout_leaves_no_code_in_report_files_or_output(self):
+        calls = []
+
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append(args)
+                if len(calls) == 7:
+                    return 1, "", "gate-code-boxes contain 135790"
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertNotIn("135790", stdout)
+            self.assertNotIn("135790", stderr)
+            self.assertIn("signed in", stderr)
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertNotIn("135790", json.dumps(report))
+            for path in out.rglob("*"):
+                if path.is_file():
+                    self.assertNotIn(b"135790", path.read_bytes(), str(path))
+            self.assertIn(("click", "account-row"), calls, "a half-finished sign-in is signed out")
+
+    def test_a_code_step_failure_leaves_no_code_in_report_files_or_output(self):
+        calls = []
+
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append(args)
+                if len(calls) == 6:
+                    return 1, "", "the typed code was 135790"
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertNotIn("135790", stdout + stderr)
+            self.assertIn("sign-in failed at code", stderr)
+            for path in out.rglob("*"):
+                if path.is_file():
+                    self.assertNotIn(b"135790", path.read_bytes(), str(path))
+            self.assertIn(("click", "account-row"), calls, "the armed half-finished sign-in is signed out")
+
+    def test_a_later_recipe_failure_and_step_file_leave_no_code_anywhere(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+
+        def run_entry(index, entry, suite, context, agent, log, out):
+            steps = Path(out) / "x-steps.json"
+            steps.write_text("step s1 quoted 135790", encoding="utf-8")
+            return {"name": entry["name"], "status": "fail", "ms": 0, "step": "s1",
+                    "error": "step s1 quoted 135790"}
+
+        with tempfile.TemporaryDirectory() as folder:
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent, run_entry=run_entry)
+            self.assertEqual(status, 2)
+            self.assertNotIn("135790", stdout + stderr)
+            self.assertIn("evidence file contains the verification code", stderr)
+            self.assertIn("deleted", stderr)
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertNotIn("135790", json.dumps(report))
+            self.assertFalse((out / "x-steps.json").exists(), "the leaking step file is deleted")
+            for path in out.rglob("*"):
+                if path.is_file():
+                    self.assertNotIn(b"135790", path.read_bytes(), str(path))
+
+    def test_the_evidence_scan_reports_while_the_sign_in_failure_is_propagating(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                if getattr(self, "calls", 0) == 6:
+                    return 1, "", "signed-in timeout"
+                self.calls = getattr(self, "calls", 0) + 1
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "out"
+            out.mkdir()
+            leaking = out / "seeded.log"
+            leaking.write_text("135790", encoding="utf-8")
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertIn("sign-in failed", stderr)
+            self.assertIn("evidence file contains the verification code", stderr)
+            self.assertIn("deleted", stderr)
+            self.assertFalse(leaking.exists())
+            self.assertNotIn("135790", stdout + stderr)
+
+    def test_the_evidence_scan_still_runs_when_writing_the_report_fails(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "out"
+            out.mkdir()
+            leaking = out / "seeded.log"
+            leaking.write_text("135790", encoding="utf-8")
+            with mock.patch.object(E2E, "write_report", side_effect=E2E.SuiteError("report boom")):
+                status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertIn("report boom", stderr)
+            self.assertIn("evidence file contains the verification code", stderr)
+            self.assertIn("deleted", stderr)
+            self.assertFalse(leaking.exists())
+            self.assertNotIn("135790", stdout + stderr)
+
+    def test_the_evidence_scan_fails_a_run_when_a_written_file_has_the_code(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder) / "out"
+            out.mkdir()
+            (out / "seeded.log").write_text("135790", encoding="utf-8")
+            status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertTrue((out / "report.json").exists())
+            self.assertIn("evidence file contains the verification code", stderr)
+            self.assertNotIn("135790", stdout + stderr)
+
+    def test_sign_in_failure_is_redacted_after_the_code_step(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append((args, input_text))
+                if len(calls) == 7:
+                    return 1, "", "gate-code-boxes contain 135790"
+                return 0, "{}", ""
+
+        log = E2E.RunLog(secrets_=["135790"], echo=False)
+        with self.assertRaises(E2E.SuiteError) as raised:
+            E2E.sign_in_test_account(FakeAgent(), "135790", log)
+        self.assertNotIn("135790", str(raised.exception))
+        self.assertIn("signed in", str(raised.exception))
+
+    def test_the_test_sign_out_details_are_redacted_before_the_report(self):
+        log = E2E.RunLog(secrets_=["135790"], echo=False)
+        header = {"test_sign_out": {"status": "fail", "error": "sign-out quoted 135790"}}
+        redacted = E2E.redact_evidence_value(header, log)
+        self.assertNotIn("135790", json.dumps(redacted))
+        self.assertIn("sign-out quoted", redacted["test_sign_out"]["error"])
+
+    def test_runner_scans_evidence_after_writing_the_report(self):
+        source = Path(E2E.__file__).read_text(encoding="utf-8")
+        report_at = source.index("write_report(out, header, results)")
+        scan_at = source.index("evidence_files_with_secret(out,", report_at)
+        self.assertLess(report_at, scan_at)
+        self.assertIn("evidence file contains the verification code", source)
+
+    def test_test_mode_signout_is_armed_before_the_code_step(self):
+        source = Path(E2E.__file__).read_text(encoding="utf-8")
+        self.assertLess(source.index("test_signin_done = True"), source.index("sign_in_test_account(window"))
+
+    def test_launcher_requires_the_runner_marker_and_drops_the_code(self):
+        recipe = Path("justfile").read_text(encoding="utf-8")
+        self.assertIn("e2e-test-account-marker.sh", recipe)
+        self.assertIn("E2E_ACCOUNTS_TEST_RUN_DIR E2E_ACCOUNTS_TEST_RUNNER_FILE E2E_ACCOUNTS_TEST_RUNNER_TOKEN", recipe)
+        self.assertIn("must be launched by the e2e runner", recipe)
+        self.assertIn("BIR_RELAY_URL BUWIZ_RELAY_SEND VERIFICATION_CODE", recipe)
 
 
 if __name__ == "__main__":
