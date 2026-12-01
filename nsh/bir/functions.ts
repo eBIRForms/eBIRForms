@@ -140,6 +140,9 @@ export const grant_send = (...args: Parameters<typeof Host.grant_send>): ReturnT
 export const import_archive = (...args: Parameters<typeof Host.import_archive>): ReturnType<typeof Host.import_archive> =>
   Door.callAsync("import_archive", args) as ReturnType<typeof Host.import_archive>;
 
+export const import_safety_copy_status = (...args: Parameters<typeof Host.import_safety_copy_status>): ReturnType<typeof Host.import_safety_copy_status> =>
+  Door.call("import_safety_copy_status", args) as ReturnType<typeof Host.import_safety_copy_status>;
+
 export const inbox_state = (...args: Parameters<typeof Host.inbox_state>): ReturnType<typeof Host.inbox_state> =>
   Door.call("inbox_state", args) as ReturnType<typeof Host.inbox_state>;
 
@@ -386,6 +389,9 @@ export const taxpayer_auth = (...args: Parameters<typeof Host.taxpayer_auth>): R
 export const test_inbox_connection = (...args: Parameters<typeof Host.test_inbox_connection>): ReturnType<typeof Host.test_inbox_connection> =>
   Door.callAsync("test_inbox_connection", args) as ReturnType<typeof Host.test_inbox_connection>;
 
+export const undo_last_import = (...args: Parameters<typeof Host.undo_last_import>): ReturnType<typeof Host.undo_last_import> =>
+  Door.call("undo_last_import", args) as ReturnType<typeof Host.undo_last_import>;
+
 export const update_branch = (...args: Parameters<typeof Host.update_branch>): ReturnType<typeof Host.update_branch> =>
   Door.call("update_branch", args) as ReturnType<typeof Host.update_branch>;
 
@@ -547,6 +553,7 @@ export const bir = {
   get_setting,
   grant_send,
   import_archive,
+  import_safety_copy_status,
   inbox_state,
   income_tax_election_readiness,
   install_update,
@@ -629,6 +636,7 @@ export const bir = {
   tax_year_bounds,
   taxpayer_auth,
   test_inbox_connection,
+  undo_last_import,
   update_branch,
   update_status,
   update_taxpayer,
@@ -689,6 +697,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "get_setting", kind: "sync" },
   { name: "grant_send", kind: "sync" },
   { name: "import_archive", kind: "async" },
+  { name: "import_safety_copy_status", kind: "sync" },
   { name: "inbox_state", kind: "sync" },
   { name: "income_tax_election_readiness", kind: "sync" },
   { name: "install_update", kind: "sync" },
@@ -771,6 +780,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "tax_year_bounds", kind: "sync" },
   { name: "taxpayer_auth", kind: "sync" },
   { name: "test_inbox_connection", kind: "async" },
+  { name: "undo_last_import", kind: "sync" },
   { name: "update_branch", kind: "sync" },
   { name: "update_status", kind: "sync" },
   { name: "update_taxpayer", kind: "sync" },

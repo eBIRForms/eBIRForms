@@ -3330,30 +3330,30 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                 prune_safety_copies(parent);
             }
             match bir_core::import::import_profile_data(db, path) {
-            Ok(counts) => Ok(HostObject::new()
-                .field("kind", "profile")
-                .field("restored", counts.restored as i64)
-                .field("kept_newer", counts.kept_newer as i64)
-                .field("unmatched", counts.unmatched as i64)
-                .field("skipped_mid_send", counts.skipped_mid_send as i64)
-                .field("kept_tie", counts.kept_tie as i64)
-                .field("kept_further_along", counts.kept_further_along as i64)
-                .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
-                .field("undated", counts.undated as i64)
-                .field("queued_as_draft", counts.queued_as_draft as i64)
-                .field("duplicates_merged", counts.duplicates_merged as i64)
-                .field(
-                    "unreadable_parts",
-                    HostValue::Array(
-                        counts
-                            .unreadable_parts
-                            .iter()
-                            .map(|part| HostValue::Str(part.clone()))
-                            .collect(),
-                    ),
-                )
-                .into()),
-            Err(error) => Err(HostError::new(error.to_string())),
+                Ok(counts) => Ok(HostObject::new()
+                    .field("kind", "profile")
+                    .field("restored", counts.restored as i64)
+                    .field("kept_newer", counts.kept_newer as i64)
+                    .field("unmatched", counts.unmatched as i64)
+                    .field("skipped_mid_send", counts.skipped_mid_send as i64)
+                    .field("kept_tie", counts.kept_tie as i64)
+                    .field("kept_further_along", counts.kept_further_along as i64)
+                    .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
+                    .field("undated", counts.undated as i64)
+                    .field("queued_as_draft", counts.queued_as_draft as i64)
+                    .field("duplicates_merged", counts.duplicates_merged as i64)
+                    .field(
+                        "unreadable_parts",
+                        HostValue::Array(
+                            counts
+                                .unreadable_parts
+                                .iter()
+                                .map(|part| HostValue::Str(part.clone()))
+                                .collect(),
+                        ),
+                    )
+                    .into()),
+                Err(error) => Err(HostError::new(error.to_string())),
             }
         });
     }
@@ -3483,6 +3483,28 @@ fn restore_room_target() -> Option<RestoreRoomTarget> {
         room_path
     };
     Some((snap.epoch, handle, path))
+}
+
+/// #523: whether the open room's folder holds a safety copy an undo can put back —
+/// the Settings row's visibility, nothing more. Answers `copies` (their count).
+fn import_safety_copy_status(_arguments: &gpui_shell::HostArguments) -> HostResult {
+    let db_path = db::app_database_path();
+    let copies = db_path
+        .parent()
+        .and_then(|parent| std::fs::read_dir(parent).ok())
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("bir_data.safety-")
+                })
+                .count()
+        })
+        .unwrap_or(0);
+    Ok(HostObject::new().field("copies", copies as i64).into())
 }
 
 /// #523: Undo this import. The newest safety copy of the open room's folder is the
@@ -4116,6 +4138,7 @@ pub fn module() -> HostModule {
         .function("list_deadlines", |_| list_deadlines())
         .async_function("import_archive", import_archive)
         .function("undo_last_import", undo_last_import)
+        .function("import_safety_copy_status", import_safety_copy_status)
         .async_function("export_profile", export_profile)
         .function("form_print_html", form_print_html)
         .function("list_background_jobs", |_| list_background_jobs())
@@ -4334,6 +4357,10 @@ export interface ImportResult {
     unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;
+/** #523: Undo this import — the newest safety copy of the open room goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. Refused while one of the account's returns is being sent. */
+export function undo_last_import(): { kind: "undone" };
+/** #523: how many import safety copies the open room's folder holds — the Undo control's visibility. */
+export function import_safety_copy_status(): { copies: number };
 export interface ExportResult {
     kind: "exported" | "cancelled";
     path?: string;
@@ -6893,7 +6920,9 @@ mod tests {
             .unwrap();
         assert!(status.success(), "the profile-copy child failed");
         assert_eq!(
-            std::fs::read_to_string(scratch.path().join("child-done")).ok().as_deref(),
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
             Some("ok"),
             "the child ran"
         );
@@ -6995,7 +7024,9 @@ mod tests {
             .unwrap();
         assert!(status.success(), "the undo child failed");
         assert_eq!(
-            std::fs::read_to_string(scratch.path().join("child-done")).ok().as_deref(),
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
             Some("ok"),
             "the child ran"
         );
@@ -7040,10 +7071,7 @@ mod tests {
                     error.message()
                 ),
             }
-            assert!(
-                archive_imported(),
-                "the refused undo changed nothing"
-            );
+            assert!(archive_imported(), "the refused undo changed nothing");
             bir_core::background_cron::get_active_jobs()
                 .lock()
                 .unwrap()
@@ -7069,7 +7097,9 @@ mod tests {
             .unwrap();
         assert!(status.success(), "the undo-busy child failed");
         assert_eq!(
-            std::fs::read_to_string(scratch.path().join("child-done")).ok().as_deref(),
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
             Some("ok"),
             "the child ran"
         );
