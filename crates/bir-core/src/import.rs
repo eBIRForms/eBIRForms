@@ -481,6 +481,67 @@ fn revert_json_to_draft(data_json: &str) -> String {
     serde_json::to_string(&value).unwrap_or_else(|_| data_json.to_string())
 }
 
+/// The person-facing note on a queued return a restore gives back: restoring a copy is
+/// never the person's permission to send what happened to be queued inside it.
+pub const RESTORED_QUEUED_RETURN_NOTE: &str = "This return was restored from a copy and was not sent. Check it and queue it again to send it.";
+
+/// Make every Queued row in a restored database safe before sending may resume.
+/// The table status and the form JSON both go back to Draft through the same
+/// form-generic lifecycle rewrite an import uses, with the reason left where the
+/// form's UI reads it (`submission_error`, and `last_error` for the older shapes).
+pub fn demote_restored_queued_returns(db: &Database) -> Result<u32, DbError> {
+    let rows = {
+        let mut statement = db.conn.prepare(
+            "SELECT id, data_json FROM form_drafts WHERE lower(status) = 'queued' ORDER BY id",
+        )?;
+        statement
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    db.conn.execute_batch("BEGIN IMMEDIATE")?;
+    let result = (|| -> Result<u32, DbError> {
+        let mut demoted = 0;
+        for (id, data_json) in rows {
+            let reverted = revert_json_to_draft(&data_json);
+            let mut value: serde_json::Value = serde_json::from_str(&reverted)
+                .map_err(|error| DbError::Other(error.to_string()))?;
+            if let Some(object) = value.as_object_mut() {
+                object.insert(
+                    "submission_error".to_string(),
+                    serde_json::json!(RESTORED_QUEUED_RETURN_NOTE),
+                );
+                object.insert(
+                    "last_error".to_string(),
+                    serde_json::json!(RESTORED_QUEUED_RETURN_NOTE),
+                );
+            }
+            let data_json =
+                serde_json::to_string(&value).map_err(|error| DbError::Other(error.to_string()))?;
+            db.conn.execute(
+                "UPDATE form_drafts SET status = 'Draft', data_json = ?1 WHERE id = ?2",
+                rusqlite::params![data_json, id],
+            )?;
+            demoted += 1;
+        }
+        Ok(demoted)
+    })();
+    match result {
+        Ok(demoted) => {
+            db.conn.execute_batch("COMMIT")?;
+            if demoted > 0 {
+                crate::ipc::post_db_changed();
+            }
+            Ok(demoted)
+        }
+        Err(error) => {
+            let _ = db.conn.execute_batch("ROLLBACK");
+            Err(error)
+        }
+    }
+}
+
 /// The same-rank comparison on its own, for a pairing where status rank
 /// must not decide (an amendment begun here against the file's original).
 fn import_timestamp_allows_draft(

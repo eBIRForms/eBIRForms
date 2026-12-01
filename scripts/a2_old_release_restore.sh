@@ -91,31 +91,8 @@ A2_ZIPS="$zips" A2_UNDO_PAIRS="$pairs" cargo test --locked -p bir-core --test a2
 # whole file — a byte hash fails on SQLite's own header writes even when every row is
 # exactly what was there before. a2_table_digests.py reads an ordered digest per table;
 # the restored file's tables must equal the zip original's, table for table.
-python3 - "$pairs" "$repo" <<'PY'
-import json
-import subprocess
-import sys
-
-pairs, repo = sys.argv[1], sys.argv[2]
-failed = []
-for pair in sorted(__import__("os").listdir(pairs)):
-    digests = {}
-    for side in ("original", "restored"):
-        out = subprocess.run(
-            ["python3", f"{repo}/scripts/a2_table_digests.py", f"{pairs}/{pair}/{side}.db"],
-            capture_output=True, text=True,
-        )
-        if out.returncode != 0:
-            print(f"{pair}/{side}: digest tool failed: {out.stderr.strip()}", file=sys.stderr)
-            sys.exit(1)
-        digests[side] = json.loads(out.stdout)["tables"]
-    if digests["original"] != digests["restored"]:
-        missing = sorted(set(digests["original"]) ^ set(digests["restored"]))
-        different = sorted(t for t in digests["original"] if t in digests["restored"] and digests["original"][t] != digests["restored"][t])
-        print(f"{pair}: tables differ — only on one side: {missing}; different content: {different}", file=sys.stderr)
-        failed.append(pair)
-    else:
-        print(f"{pair}: every table equal ({len(digests['original'])} tables)")
-if failed:
-    sys.exit(1)
-PY
+failed=0
+for pair in "$pairs"/*; do
+  python3 "$repo/scripts/a2_table_compare.py" "$pair" || failed=1
+done
+exit "$failed"
