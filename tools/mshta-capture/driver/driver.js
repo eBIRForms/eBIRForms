@@ -49,6 +49,7 @@
     window.alert = function (message) { recordDialog("alert", message); };
     window.confirm = function (message) { recordDialog("confirm", message); return false; };
     window.prompt = function (message, defaultValue) { recordDialog("prompt", message); return defaultValue || ""; };
+    var __nativeActiveX = window.ActiveXObject;
     window.showModalDialog = function (url, args, options) {
         recordDialog("modal", url);
         return null;
@@ -56,6 +57,39 @@
     window.open = function (url) {
         log("blocked window.open url=" + oneLine(url));
         return { closed: true, close: function () {}, document: {} };
+    // The official package is offline-only: the driver never submits, never
+    // validates online, and every network-capable helper is a logged no-op.
+    window.RenameAndSendFile = function () {
+        log("blocked RenameAndSendFile " + oneLine(Array.prototype.slice.call(arguments).join(',')));
+        return false;
+    };
+    window.XMLHttpRequest = function () {
+        var self = { readyState: 0, status: 0, responseText: "" };
+        self.open = function (m, u) { log("blocked XMLHttpRequest.open " + oneLine(m + ' ' + u)); };
+        self.send = function () { log("blocked XMLHttpRequest.send"); };
+        self.setRequestHeader = function () { log("blocked XMLHttpRequest.setRequestHeader"); };
+        self.abort = function () {};
+        self.addEventListener = function () {};
+        return self;
+    };
+    var __blockedActiveX = function () {
+        var o = {};
+        o.open = function (m, u) { log("blocked ActiveX http open " + oneLine(m + ' ' + u)); };
+        o.send = function () { log("blocked ActiveX http send"); };
+        o.setRequestHeader = function () { log("blocked ActiveX http setRequestHeader"); };
+        return o;
+    };
+    window.ActiveXObject = function (name) {
+        if (/XMLHTTP|ServerXMLHTTP|WinHttp|MSXML2/i.test(String(name))) {
+            log("blocked ActiveXObject " + oneLine(name));
+            return __blockedActiveX();
+        }
+        log("ActiveXObject " + oneLine(name));
+        if (!ActiveXObject.__native) { throw new Error('ActiveXObject unavailable'); }
+        var ctor = ActiveXObject.__native;
+        return new ctor(name);
+    };
+    window.ActiveXObject.__native = __nativeActiveX;
     };
 
     function captureText(kind, text) {
@@ -158,11 +192,21 @@
                     log("missing " + setId);
                 } else {
                     foundLog(setEl, setId);
-                    setEl.value = String(step.value);
-                    log("set " + setId + " direct=" + setEl.value);
-                    fireAndLog(setEl, setId, "keyup");
-                    fireAndLog(setEl, setId, "change");
-                    fireAndLog(setEl, setId, "blur");
+                    if (setEl.type === 'radio' || setEl.type === 'checkbox') {
+                        // Legacy IE does not check radios by .value; check by
+                        // checked and drive the events a real user produces.
+                        setEl.checked = (String(step.value).toLowerCase() === 'true');
+                        log("set " + setId + " checked=" + setEl.checked);
+                        fireAndLog(setEl, setId, "click");
+                        fireAndLog(setEl, setId, "change");
+                        fireAndLog(setEl, setId, "blur");
+                    } else {
+                        setEl.value = String(step.value);
+                        log("set " + setId + " direct=" + setEl.value);
+                        fireAndLog(setEl, setId, "keyup");
+                        fireAndLog(setEl, setId, "change");
+                        fireAndLog(setEl, setId, "blur");
+                    }
                 }
                 runStep();
                 return;
@@ -176,6 +220,9 @@
                     log("missing " + clickId);
                 } else {
                     foundLog(clickEl, clickId);
+                    if (clickEl.type === 'radio' || clickEl.type === 'checkbox') {
+                        clickEl.checked = true;
+                    }
                     clickEl.click();
                     log("click " + clickId + " checked=" + (!!clickEl.checked) + " value=" + clickEl.value);
                 }

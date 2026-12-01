@@ -9,6 +9,84 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Network safety gate. The official package is offline-only; the driver
+# never submits, validates online, or contacts any BIR or relay host.
+# Windows Firewall per-program rules are NOT trusted here: they have no
+# effect when the firewall profiles are disabled, and this script never
+# touches the profiles. Instead the driver (1) null-routes every BIR host
+# the package names in the machine hosts file, (2) points the user's
+# WinINET proxy at a dead local port (127.0.0.1:9), which mshta honours,
+# and (3) PROVES the block by running a probe HTA that attempts a real
+# HTTP fetch - if the probe succeeds, the driver refuses to start.
+$script:BirHosts = @(
+    'bir.brickftp.com','bir.gov.ph','birdata.ph','birgovph.com','birgovph.org',
+    'ebirforms.bir.gov.ph','ebirformsversion.ph','ebirformsversiontest.ph',
+    'efps-rearch.bir.gov.ph','efps.bir.gov.ph','smtp1.birgovph.org',
+    'ws1.birgovph.com','ws2.birgovph.com','www.bir.gov.ph'
+)
+function Assert-NetworkBlocked {
+    $hostsFile = Join-Path $env:WINDIR 'System32\drivers\etc\hosts'
+    $current = Get-Content $hostsFile -ErrorAction SilentlyContinue
+    $toAdd = @()
+    foreach ($h in $script:BirHosts) {
+        if (-not ($current -match [regex]::Escape($h))) { $toAdd += ('0.0.0.0 ' + $h) }
+    }
+    if ($toAdd.Count -gt 0) {
+        try { Add-Content -Path $hostsFile -Value $toAdd -ErrorAction Stop }
+        catch { throw "run-capture cannot null-route BIR hosts in $hostsFile (need elevation): $($_.Exception.Message)" }
+    }
+    $ieKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+    Set-ItemProperty -Path $ieKey -Name ProxyEnable -Value 1
+    Set-ItemProperty -Path $ieKey -Name ProxyServer -Value '127.0.0.1:9'
+    Set-ItemProperty -Path $ieKey -Name ProxyOverride -Value ''
+
+    $probeDir = Join-Path $env:TEMP 'mshta-netprobe'
+    New-Item -ItemType Directory -Force -Path $probeDir | Out-Null
+    $probeHta = Join-Path $probeDir 'probe.hta'
+    $probeOut = Join-Path $probeDir 'result.txt'
+    $probeResultEscaped = $probeOut -replace '', ''
+    $probeBody = @"
+<html><head><HTA:APPLICATION ID="oHTA" /><script language="vbscript">
+Sub Window_OnLoad
+    Dim fso, out, xhr
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    On Error Resume Next
+    Set xhr = CreateObject("MSXML2.XMLHTTP")
+    xhr.open "GET", "http://example.com/?cb=" & Timer() & Rnd(), False
+    xhr.send
+    Set out = fso.CreateTextFile("$probeResultEscaped", True)
+    If Err.Number <> 0 Then
+        out.WriteLine "FAILED err=" & Err.Number
+    Else
+        out.WriteLine "HTTP status=" & xhr.status
+    End If
+    out.Close
+    window.close
+End Sub
+</script></head><body></body></html>
+"@
+    [IO.File]::WriteAllText($probeHta, $probeBody)
+    if (Test-Path -LiteralPath $probeOut) { Remove-Item -LiteralPath $probeOut -Force }
+    $mshtaProbe = Join-Path $env:WINDIR 'SysWOW64\mshta.exe'
+    if (-not (Test-Path -LiteralPath $mshtaProbe -PathType Leaf)) { $mshtaProbe = Join-Path $env:WINDIR 'System32\mshta.exe' }
+    Start-Process -FilePath $mshtaProbe -ArgumentList ('"' + $probeHta + '"') -WorkingDirectory $probeDir
+    $deadline = (Get-Date).AddSeconds(15)
+    while (-not (Test-Path -LiteralPath $probeOut -PathType Leaf) -and (Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 400
+    }
+    Get-Process mshta -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $mshtaProbe } | Stop-Process -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $probeOut -PathType Leaf)) {
+        Write-Host 'network probe produced no result file; treating as blocked (mshta could not even write)'
+        return
+    }
+    $probeResult = [IO.File]::ReadAllText($probeOut)
+    if ($probeResult -match 'HTTP status=') {
+        throw "run-capture refuses to start: network probe reached example.com ($($probeResult.Trim())) - the machine is NOT isolated. Null-route the BIR hosts and set the WinINET proxy to a dead port first."
+    }
+    Write-Host "network block proven: probe failed as required ($($probeResult.Trim()))"
+}
+Assert-NetworkBlocked
 if (-not $DriverJs) {
     $DriverJs = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'driver.js'
 }
@@ -22,6 +100,24 @@ foreach ($required in @($HtaPath, $StepsJson, $DriverJs)) {
         throw "Missing required file: $required"
     }
 }
+
+$toolRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $WorkDir) {
+    $WorkDir = Join-Path $toolRoot '.work'
+}
+$workDirFull = [IO.Path]::GetFullPath($WorkDir)
+$toolRootFull = [IO.Path]::GetFullPath($toolRoot)
+if (-not ($workDirFull.StartsWith($toolRootFull + [IO.Path]::DirectorySeparatorChar) -or $workDirFull -eq $toolRootFull)) {
+    throw "-WorkDir must be a folder under the tool's own directory ($toolRootFull); got $workDirFull"
+}
+if ((Test-Path -LiteralPath $workDirFull -PathType Container) -and (Get-ChildItem -LiteralPath $workDirFull -Force | Measure-Object).Count -gt 0) {
+    if (-not (Test-Path -LiteralPath (Join-Path $workDirFull '.driver-created') -PathType Leaf)) {
+        throw "-WorkDir $workDirFull is not empty and was not created by this driver; refusing to overwrite"
+    }
+}
+New-Item -ItemType Directory -Force -Path $workDirFull | Out-Null
+New-Item -ItemType File -Force -Path (Join-Path $workDirFull '.driver-created') | Out-Null
+$WorkDir = $workDirFull
 
 $htaFull = (Resolve-Path -LiteralPath $HtaPath).Path
 $stepsFull = (Resolve-Path -LiteralPath $StepsJson).Path

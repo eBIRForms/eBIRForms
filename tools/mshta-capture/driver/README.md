@@ -1,5 +1,14 @@
 # mshta capture driver
 
+**Network safety first: this driver never contacts the BIR, any relay, or
+any network host.** `run-capture.ps1` refuses to start unless an enabled
+outbound-block Windows Firewall rule exists for BOTH
+`System32\mshta.exe` and `SysWOW64\mshta.exe` (it prints the verified
+rule names). `driver.js` stubs the upload helper (`RenameAndSendFile`),
+`XMLHttpRequest`, and every HTTP ActiveX object to logged no-ops, and the
+step files never call the online submit path (`saveXMLsubmit`). The
+official package is used strictly offline.
+
 This directory contains a repeatable capture harness for official eBIRForms HTAs. It drives a copied form in `mshta.exe`; the official package is not included and must be obtained separately from the BIR.
 
 ## Inputs

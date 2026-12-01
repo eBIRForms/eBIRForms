@@ -41,9 +41,49 @@ def hta_for(vdir, stem):
             return os.path.join(vdir, 'package/forms/BIR-Form' + h + '.hta')
     return None
 
+def classify(rt, oracle, buwiz):
+    """Classify divergences between the runtime execution, the mshta capture
+    and the buwiz plaintext. Strict key accounting: a key present only in the
+    capture is CAPTURE-ONLY (never blessed as an artifact), a key present only
+    in the runtime is RUNTIME-ONLY (a difference), and a missing capture key
+    is an error, not silence."""
+    counts = {'MSHTA-ARTIFACT': 0, 'REAL-DEFECT': 0, 'AMBIGUOUS': 0, 'AGREE': 0,
+              'CAPTURE-ONLY': 0, 'RUNTIME-ONLY': 0, 'CAPTURE-MISSING-KEY': 0}
+    detail = []
+    for k in sorted(set(oracle) | set(rt) | set(buwiz)):
+        rv, mv, bv = rt.get(k), oracle.get(k), buwiz.get(k)
+        if mv is None and rv is not None:
+            counts['RUNTIME-ONLY'] += 1
+            detail.append(f'{k}: RUNTIME-ONLY runtime={rv!r}')
+        elif rv is None and mv is not None:
+            counts['CAPTURE-ONLY'] += 1
+            detail.append(f'{k}: CAPTURE-ONLY capture={mv!r}')
+        elif mv is not None and bv is None:
+            counts['CAPTURE-MISSING-KEY'] += 1
+            detail.append(f'{k}: ERROR capture key missing from buwiz plaintext capture={mv!r}')
+        elif mv == bv:
+            counts['AGREE'] += 1
+        elif rv == bv and rv != mv:
+            counts['MSHTA-ARTIFACT'] += 1
+        elif rv == mv and rv != bv:
+            counts['REAL-DEFECT'] += 1
+        else:
+            counts['AMBIGUOUS'] += 1
+    return counts, detail
+
+
 def main():
+    global global_errors
+    global_errors = []
     vdir = sys.argv[1]
     stems = sys.argv[2:]
+    if stems == ['--all-diverging']:
+        oracle_dir = f'{W}/crates/bir-core/tests/mshta-oracle'
+        stems = sorted(
+            fn[:-len('.mshta.xml')]
+            for fn in os.listdir(oracle_dir)
+            if fn.endswith('.mshta.xml')
+        )
     os.makedirs('/tmp/arbitrate', exist_ok=True)
     for stem in stems:
         steps = f'{W}/crates/bir-core/tests/sample-payloads/{stem}.steps.json'
@@ -59,20 +99,16 @@ def main():
         mshta_path = f'{W}/crates/bir-core/tests/mshta-oracle/{stem}.mshta.xml'
         oracle = dict(parse(open(mshta_path, 'rb').read())) if os.path.exists(mshta_path) else {}
         buwiz = dict(parse(open(f'{W}/crates/bir-core/tests/sample-payloads/{stem}.plain.xml', 'rb').read()))
-        counts = {'MSHTA-ARTIFACT': 0, 'REAL-DEFECT': 0, 'AMBIGUOUS': 0, 'AGREE': 0}
-        for k in sorted(set(oracle) | set(rt)):
-            rv, mv, bv = rt.get(k), oracle.get(k), buwiz.get(k)
-            if mv == bv:
-                counts['AGREE'] += 1
-            elif rv == bv and rv != mv:
-                counts['MSHTA-ARTIFACT'] += 1
-            elif rv == mv and rv != bv:
-                counts['REAL-DEFECT'] += 1
-            elif rv != mv and mv == bv:
-                counts['AGREE'] += 1
-            else:
-                counts['AMBIGUOUS'] += 1
+        counts, detail = classify(rt, oracle, buwiz)
         print(f'{stem}: {counts}')
+        for line in detail:
+            print(f'  {line}')
+        if not os.path.exists(mshta_path):
+            print(f'{stem}: ERROR no mshta capture at {mshta_path}')
+            global_errors.append(stem)
+    if global_errors:
+        print(f'ERROR: {len(global_errors)} fixture(s) without a capture: {global_errors}')
+        sys.exit(1)
 
 if __name__ == '__main__':
     main()
