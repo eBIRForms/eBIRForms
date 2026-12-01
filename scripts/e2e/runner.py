@@ -141,6 +141,26 @@ TEST_RUN_DIR_ENV = "E2E_ACCOUNTS_TEST_RUN_DIR"
 TEST_RUNNER_FILE_ENV = "E2E_ACCOUNTS_TEST_RUNNER_FILE"
 TEST_RUNNER_TOKEN_ENV = "E2E_ACCOUNTS_TEST_RUNNER_TOKEN"
 TEST_RUNNER_ENVS = (TEST_RUN_DIR_ENV, TEST_RUNNER_FILE_ENV, TEST_RUNNER_TOKEN_ENV)
+
+
+def child_env(env=None):
+    """A child-process environment with the sign-in code removed, whether the caller passed a mapping or not."""
+    child = dict(os.environ if env is None else env)
+    child.pop(VERIFICATION_CODE_ENV, None)
+    return child
+
+
+def run_child(*args, **kwargs):
+    """subprocess.run for this runner: the verification code is never inheritable, even by a utility child."""
+    kwargs["env"] = child_env(kwargs.get("env"))
+    return subprocess.run(*args, **kwargs)
+
+
+
+def popen_child(*args, **kwargs):
+    """subprocess.Popen for this runner: the verification code is never inheritable, even by a launched helper."""
+    kwargs["env"] = child_env(kwargs.get("env"))
+    return subprocess.Popen(*args, **kwargs)
 # The launcher's dotenv contract: a comma- or whitespace-separated list of NAMES (never values) the app may not read
 # back from a repository .env. The safety variables the launch pins or removes are listed here so a mode that removes
 # one of them (the mock-account sign-in mode, for example) only has to remove it from the child environment.
@@ -174,7 +194,7 @@ def version_at_least(have, need):
     return bool(have and need and have >= need)
 
 
-def installed_cli_version(cli="gpui-agent", env=None, run=subprocess.run):
+def installed_cli_version(cli="gpui-agent", env=None, run=run_child):
     """The version of the gpui-agent binary the runner will invoke: E2E_GPUI_AGENT_CLI_VERSION first (tests), then
     `<cli> --version`. cargo's install list is not evidence: a prebuilt install replaces the binary without it."""
     env = os.environ if env is None else env
@@ -190,6 +210,16 @@ def installed_cli_version(cli="gpui-agent", env=None, run=subprocess.run):
     lines = (getattr(done, "stdout", "") or "").strip().splitlines()
     match = re.fullmatch(r"gpui-agent(?:-cli)?\s+v?(\d+\.\d+\.\d+)", lines[0] if lines else "")
     return match.group(1) if match else "unknown"
+
+
+def cli_supports_type_stdin(cli="gpui-agent", run=run_child):
+    """Whether the installed gpui-agent CLI documents `type --stdin`; without it a code would have to go on argv."""
+    try:
+        done = run([cli, "type", "--help"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return getattr(done, "returncode", 1) == 0 and "--stdin" in ((getattr(done, "stdout", "") or "") +
+                                                                 (getattr(done, "stderr", "") or ""))
 
 
 # --- Recipes: what their steps do --------------------------------------------------------------------------------
@@ -910,11 +940,13 @@ def write_test_runner_marker(out):
     out = Path(out).expanduser().resolve()
     token = secrets.token_urlsafe(32)
     path = out / ".e2e-accounts-test-runner"
-    path.write_text(token + "\n", encoding="utf-8")
     try:
-        path.chmod(0o600)
-    except OSError:
+        path.unlink()
+    except FileNotFoundError:
         pass
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as marker:
+        marker.write(token + "\n")
     return path, token
 
 
@@ -1222,7 +1254,9 @@ class RunLog:
     def redact(self, text):
         text = str(text)
         for secret in self.secrets:
-            text = text.replace(secret, "•" * 8)
+            for spelling in dict.fromkeys((secret, secret.strip())):
+                if spelling:
+                    text = text.replace(spelling, "•" * 8)
         return text
 
     def line(self, verb, target, result, ms):
@@ -1254,7 +1288,7 @@ class Agent:
 
     def run(self, *args, timeout=600, input_text=None):
         try:
-            done = subprocess.run(self.command(*args), capture_output=True, text=True, env=self.env, timeout=timeout,
+            done = run_child(self.command(*args), capture_output=True, text=True, env=self.env, timeout=timeout,
                                   input=input_text)
         except subprocess.TimeoutExpired:
             return 124, "", f"gpui-agent {args[0]} did not answer in {timeout} s"
@@ -1818,7 +1852,7 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
     loopback bind and port made explicit so `.env` cannot move it. The mock offers no health or version route, so a
     port that is already taken is refused outright instead of trusting an unidentified listener.
     """
-    popen = subprocess.Popen if popen is None else popen
+    popen = popen_child if popen is None else popen
     answers = port_answers if answers is None else answers
     sleep = time.sleep if sleep is None else sleep
     if answers(MOCK_ACCOUNT_ADDR):
@@ -1867,14 +1901,14 @@ def android_mock_reverse(env, log):
         raise SuiteError("--accounts mock on android: no Android emulator is online (adb devices)")
     t0 = time.monotonic()
     port = f"tcp:{MOCK_ACCOUNT_PORT}"
-    listed = subprocess.run([adb, "-s", serial, "reverse", "--list"], capture_output=True, text=True, timeout=30)
+    listed = run_child([adb, "-s", serial, "reverse", "--list"], capture_output=True, text=True, timeout=30)
     if listed.returncode:
         raise SuiteError(f"--accounts mock on android: adb reverse --list failed: "
                          f"{(listed.stderr or listed.stdout).strip() or 'no error text'}")
     if any(re.search(rf"(?:^|\s){re.escape(port)}(?:\s|$)", line) for line in listed.stdout.splitlines()):
         raise SuiteError(f"--accounts mock on android: adb reverse {port} already exists; it may belong to "
                          "another run, so it is not replaced. Remove it explicitly when it is safe, then rerun")
-    done = subprocess.run([adb, "-s", serial, "reverse", port, port], capture_output=True, text=True, timeout=30)
+    done = run_child([adb, "-s", serial, "reverse", port, port], capture_output=True, text=True, timeout=30)
     if done.returncode:
         raise SuiteError(f"--accounts mock on android: adb reverse {port} failed: "
                          f"{(done.stderr or done.stdout).strip() or 'no error text'}")
@@ -1888,7 +1922,7 @@ def remove_android_mock_reverse(reverse, log):
     t0 = time.monotonic()
     port = f"tcp:{MOCK_ACCOUNT_PORT}"
     try:
-        subprocess.run([adb, "-s", serial, "reverse", "--remove", port], capture_output=True, timeout=30)
+        run_child([adb, "-s", serial, "reverse", "--remove", port], capture_output=True, timeout=30)
         log.line("mock-account", f"{serial} reverse {port}", "removed", (time.monotonic() - t0) * 1000)
     except (OSError, subprocess.SubprocessError) as error:
         log.line("mock-account", f"{serial} reverse {port}", f"not removed: {error}", 0)
@@ -1904,7 +1938,7 @@ def android_adb(env):
 
 
 def android_serial(adb):
-    listed = subprocess.run([adb, "devices"], capture_output=True, text=True, timeout=30).stdout.splitlines()[1:]
+    listed = run_child([adb, "devices"], capture_output=True, text=True, timeout=30).stdout.splitlines()[1:]
     online = [line.split("\t")[0] for line in listed if line.endswith("\tdevice")]
     return online[0] if online else None
 
@@ -1926,7 +1960,7 @@ class Recorder:
             command = None
         if command:
             try:
-                self.proc = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                self.proc = popen_child(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 time.sleep(1.0)
             except OSError as error:
                 log.line("record", target, f"not started: {error}", 0)
@@ -1941,8 +1975,8 @@ class Recorder:
             self.proc.kill()
         if self.target == "android":
             time.sleep(1.0)
-            subprocess.run([self.adb, "pull", "/sdcard/e2e-recording.mp4", str(self.file)], capture_output=True)
-            subprocess.run([self.adb, "shell", "rm", "-f", "/sdcard/e2e-recording.mp4"], capture_output=True)
+            run_child([self.adb, "pull", "/sdcard/e2e-recording.mp4", str(self.file)], capture_output=True)
+            run_child([self.adb, "shell", "rm", "-f", "/sdcard/e2e-recording.mp4"], capture_output=True)
         return str(self.file) if self.file.exists() else None
 
 
@@ -1956,7 +1990,7 @@ def launch(target, db, env, out, log, just):
         kwargs["start_new_session"] = True
     command = [just, "nsh-run-agent", target] + ([str(db)] if db else [])
     log.line("launch", " ".join(command[1:]), "started", 0)
-    return subprocess.Popen(command, **kwargs)
+    return popen_child(command, **kwargs)
 
 
 def stop(proc, log, what="app"):
@@ -1968,7 +2002,7 @@ def stop(proc, log, what="app"):
             # The launcher can already be gone while cargo, nsh or the app remain in its tree; Windows still needs
             # the tree kill on this exit path too.
             try:
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
+                run_child(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
             except (OSError, subprocess.SubprocessError):
                 pass
         log.line("stop", what, "stopped", (time.monotonic() - t0) * 1000)
@@ -1986,7 +2020,7 @@ def stop(proc, log, what="app"):
             if os.name == "nt":
                 # Ctrl-Break reaches only the group member that handles it. taskkill /T ends just, cargo, nsh and
                 # the app as one tree; proc.kill alone would leave the grandchildren behind.
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
+                run_child(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
                 try:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
@@ -1999,7 +2033,7 @@ def stop(proc, log, what="app"):
         # Ctrl-Break can end the `just` launcher while cargo, nsh or the app remain in its tree. Kill the tree by
         # the launcher's pid on every Windows exit path, exactly as the timeout path does.
         try:
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
+            run_child(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=10)
         except (OSError, subprocess.SubprocessError):
             pass
     elif graceful:
@@ -2143,7 +2177,7 @@ def check(suite_name, cli, accounts="bypass"):
                 if paced and not version_at_least(cli_version, needed_cli or "999.0.0"):
                     print(f"skip  {file}: paced typing needs gpui-agent-cli {needed_cli}")
                     continue
-                done = subprocess.run([cli, "recipe", "--schema", str(SCHEMA), "validate", str(path)],
+                done = run_child([cli, "recipe", "--schema", str(SCHEMA), "validate", str(path)],
                                       capture_output=True, text=True)
                 validated += 1
                 if done.returncode:
@@ -2208,7 +2242,9 @@ def termination_as_keyboard_interrupt():
 
 
 def main(argv=None):
+    verification_code = os.environ.pop(VERIFICATION_CODE_ENV, None)
     args = parse_args(sys.argv[1:] if argv is None else argv)
+    args.verification_code = verification_code
     try:
         if args.target == "check":
             return check(args.suite, args.cli, args.accounts)
@@ -2226,7 +2262,10 @@ def evidence_files_with_secret(folder, secret):
     """Every evidence file under `folder` whose bytes contain `secret`."""
     if not secret:
         return []
-    needle = secret.encode()
+    stripped = secret.strip()
+    if not stripped:
+        return []
+    needle = stripped.encode()
     found = []
     for path in sorted(Path(folder).rglob("*")):
         if path.is_file():
@@ -2257,7 +2296,7 @@ def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=Fa
         raise SuiteError(f"--accounts test sign-in failed at {label}: {detail[-240:] or 'gpui-agent refused the step'}")
 
 
-def sign_in_test_account(agent, code, log, before_code=None):
+def sign_in_test_account(agent, code, log, before_code=None, pending=None):
     """Sign the launched app in as the fixed production test account, through its real sign-in page. The fixed
     verification code reaches gpui-agent only on stdin and is never a recipe parameter, command argument or log line."""
     t0 = time.monotonic()
@@ -2276,9 +2315,25 @@ def sign_in_test_account(agent, code, log, before_code=None):
         step_t0 = time.monotonic()
         sign_in_step(agent, label, *args, input_text=stdin, log=log,
                      blank_detail=label in ("code", "signed in"))
+        if pending is not None and label == "continue":
+            pending(True)
+        if pending is not None and label == "signed in":
+            pending(False)
         log.line("sign-in-test", args[1] if len(args) > 1 else args[0], label,
                  (time.monotonic() - step_t0) * 1000)
     return {"name": "sign-in-test", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
+
+
+def cancel_pending_test_sign_in(env, log):
+    """Cancel a client-side pending email sign-in by removing this run's pinned pending state, and say exactly what happened."""
+    path = env.get(PENDING_FILE_VAR)
+    if not path:
+        return "cancelled: no pending sign-in state path remained"
+    try:
+        Path(path).unlink(missing_ok=True)
+    except OSError as error:
+        return f"not cancelled: {log.redact(error)}"
+    return "cancelled: pending sign-in state removed"
 
 
 def sign_out_test_account(agent, log):
@@ -2316,6 +2371,8 @@ def run(args):
     problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
+    if args.accounts == "test" and not cli_supports_type_stdin(args.cli):
+        raise SuiteError("--accounts test needs a gpui-agent-cli whose type command supports --stdin")
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
     out = out.expanduser().resolve()
@@ -2330,10 +2387,18 @@ def run(args):
     # account server. nsh-run-agent sets and unsets the same again after `just` reads .env, and BIR_DOTENV_SKIP keeps
     # the app's own later .env read from undoing those guards. Mock mode is rooms mode: BIR_DEVICE_DIR names this
     # run's device folder and BIR_DATABASE_PATH the contained pre-seam fallback database.
-    env = launch_env(os.environ, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
+    verification_code = getattr(args, "verification_code", None)
+    if verification_code is None:
+        verification_code = os.environ.get(VERIFICATION_CODE_ENV)
+    launch_input = dict(os.environ)
+    if verification_code is not None:
+        launch_input[VERIFICATION_CODE_ENV] = verification_code
+    env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                      database_path=mock_db, test_marker=test_marker, test_run_dir=out)
-    secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME", VERIFICATION_CODE_ENV)
+    secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME")
                                if os.environ.get(name)]
+    if verification_code:
+        secret_values.append(verification_code)
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
@@ -2346,6 +2411,7 @@ def run(args):
     mock_db_folder = None
     account_state = ()
     test_signin_done = False
+    test_signin_pending = False
     evidence_secret_leak = None
     window = None
     try:
@@ -2432,9 +2498,13 @@ def run(args):
                 nonlocal test_signin_done
                 test_signin_done = True
 
+            def mark_test_signin_pending(value):
+                nonlocal test_signin_pending
+                test_signin_pending = value
+
             try:
-                sign_in = sign_in_test_account(window, os.environ.get(VERIFICATION_CODE_ENV) or "", log,
-                                               before_code=arm_test_signout)
+                sign_in = sign_in_test_account(window, verification_code or "", log,
+                                               before_code=arm_test_signout, pending=mark_test_signin_pending)
             except SuiteError as error:
                 redacted = log.redact(str(error))
                 results.append({"name": "sign-in-test", "status": "fail", "ms": 0, "steps": [],
@@ -2449,7 +2519,7 @@ def run(args):
                 probe_reply, _ = env_guard_probe(data)
             if not probe_reply:
                 raise SuiteError("the app's data plane never admitted the app.env_guard probe")
-            removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
+            removed = LIVE_SEND_VARS + (VERIFICATION_CODE_ENV,) + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
             problems = env_guard_problems(probe_reply, removed)
             if problems:
                 raise SuiteError("the launched app's dotenv guard does not hold: " + "; ".join(problems))
@@ -2476,20 +2546,22 @@ def run(args):
     except SuiteError as error:
         raise SuiteError(log.redact(str(error))) from None
     finally:
-        if test_signin_done and window is not None:
-            header["test_sign_out"] = sign_out_test_account(window, log)
-        stop(proc, log)
-        if proc is not None:
-            close_device(args.target, addr, env, log)
-        restore_android_dev_env(android_dev_env_state, log)
-        if mock_reverse:
-            remove_android_mock_reverse(mock_reverse, log)
-        stop_mock_account(mock_proc, log)
-        redact_file(out / "app.log", log)
-        redact_file(out / "mock-account.log", log)
-        if args.accounts == "test":
-            header["test_device_registered"] = test_device_registered(out / "app.log")
         try:
+            if test_signin_done and window is not None:
+                header["test_sign_out"] = sign_out_test_account(window, log)
+            stop(proc, log)
+            if proc is not None:
+                close_device(args.target, addr, env, log)
+            restore_android_dev_env(android_dev_env_state, log)
+            if mock_reverse:
+                remove_android_mock_reverse(mock_reverse, log)
+            stop_mock_account(mock_proc, log)
+            redact_file(out / "app.log", log)
+            redact_file(out / "mock-account.log", log)
+            if args.accounts == "test":
+                header["test_device_registered"] = test_device_registered(out / "app.log")
+                if test_signin_pending:
+                    header["test_sign_in_pending"] = cancel_pending_test_sign_in(env, log)
             header = redact_evidence_value(header, log)
             results = redact_evidence_value(results, log)
             write_report(out, header, results)
@@ -2500,8 +2572,13 @@ def run(args):
             if account_state and not mock_db_folder and remove_files(account_state, log):
                 log.line("clean", account_state[0], "mock sign-in state removed", 0)
         finally:
+            if test_marker is not None:
+                try:
+                    test_marker[0].unlink(missing_ok=True)
+                except OSError as error:
+                    print(f"e2e: the test-account runner marker could not be deleted: {log.redact(error)}", file=sys.stderr)
             if args.accounts == "test":
-                leaking_files = evidence_files_with_secret(out, os.environ.get(VERIFICATION_CODE_ENV) or "")
+                leaking_files = evidence_files_with_secret(out, verification_code or "")
                 if leaking_files:
                     removals = []
                     for leaking in leaking_files:
@@ -2511,6 +2588,11 @@ def run(args):
                             removal = "deleted"
                         except OSError as error:
                             removal = f"could not be deleted: {log.redact(error)}"
+                            try:
+                                leaking.write_bytes(b"")
+                                removal += "; truncated"
+                            except OSError as truncate_error:
+                                removal += f"; truncation failed: {log.redact(truncate_error)}"
                         removals.append(f"{display} ({removal})")
                     evidence_secret_leak = ", ".join(removals)
                     if sys.exc_info()[1] is not None:
@@ -2772,7 +2854,7 @@ def just_has_recipe(name, justfile=None):
     return bool(re.search(rf"(?m)^{re.escape(name)}(?:\s|:)", text))
 
 
-def plant_legacy_fixture(just, folder, log, run=subprocess.run):
+def plant_legacy_fixture(just, folder, log, run=run_child):
     """Generate the pre-rooms database at exactly <run>/bir_data.db with the app-side debug fixture generator."""
     if not just_has_recipe("legacy-fixture"):
         raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
@@ -2821,7 +2903,7 @@ def close_device(target, addr, env, log):
                          [adb, "forward", "--remove", f"tcp:{port}"], [adb, "forward", "--remove", f"tcp:{port + 1}"]]
     for command in commands:
         try:
-            subprocess.run(command, capture_output=True, timeout=30)
+            run_child(command, capture_output=True, timeout=30)
         except (OSError, subprocess.SubprocessError):
             pass
     if commands:
@@ -2831,7 +2913,7 @@ def close_device(target, addr, env, log):
 def booted_simulator():
     """The UDID of the one booted Simulator, or None (none, several, or no simctl)."""
     try:
-        listed = json.loads(subprocess.run(["xcrun", "simctl", "list", "devices", "booted", "-j"],
+        listed = json.loads(run_child(["xcrun", "simctl", "list", "devices", "booted", "-j"],
                                            capture_output=True, text=True, timeout=30).stdout or "{}")
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
@@ -2916,7 +2998,7 @@ def android_mock_dev_env(addr, device_dir=None):
 
 
 def android_host_installed(adb, serial):
-    listed = subprocess.run([adb, "-s", serial, "shell", "pm", "path", ANDROID_HOST], capture_output=True, text=True,
+    listed = run_child([adb, "-s", serial, "shell", "pm", "path", ANDROID_HOST], capture_output=True, text=True,
                             timeout=30)
     return listed.returncode == 0 and listed.stdout.strip().startswith("package:")
 
@@ -2924,7 +3006,7 @@ def android_host_installed(adb, serial):
 def write_android_dev_env_raw(adb, serial, text):
     command = (f"run-as {ANDROID_HOST} sh -c 'umask 077 && mkdir -p {ANDROID_DEV_ENV_DIR} && "
                f"cat > {ANDROID_DEV_ENV}'")
-    return subprocess.run([adb, "-s", serial, "shell", command], input=text, capture_output=True, text=True,
+    return run_child([adb, "-s", serial, "shell", command], input=text, capture_output=True, text=True,
                           timeout=30)
 
 
@@ -2936,7 +3018,7 @@ def capture_android_dev_env(adb, serial):
         return state
     command = (f"run-as {ANDROID_HOST} sh -c 'if [ -f {ANDROID_DEV_ENV} ]; then cat {ANDROID_DEV_ENV}; "
                "else exit 44; fi'")
-    done = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+    done = run_child([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
     if done.returncode == 44:
         return state
     if done.returncode:
@@ -2957,14 +3039,14 @@ def restore_android_dev_env(state, log):
     try:
         if state.get("exists") and android_dev_env_mock_settings(state.get("text")):
             command = f"run-as {ANDROID_HOST} rm -f {ANDROID_DEV_ENV}"
-            done = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+            done = run_child([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
             action = "stale"
         elif state.get("exists"):
             done = write_android_dev_env_raw(adb, serial, state.get("text") or "")
             action = "restored"
         else:
             command = f"run-as {ANDROID_HOST} rm -f {ANDROID_DEV_ENV}"
-            done = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+            done = run_child([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
             action = "removed"
     except (OSError, subprocess.SubprocessError) as error:
         log.line("clean", f"{serial}:{ANDROID_DEV_ENV}", f"not restored: {error}", 0)
@@ -3034,7 +3116,7 @@ def read_android_dev_env(adb, serial):
         return None
     command = (f"run-as {ANDROID_HOST} sh -c 'if [ -f {ANDROID_DEV_ENV} ]; then cat {ANDROID_DEV_ENV}; "
                "else exit 44; fi'")
-    done = subprocess.run([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+    done = run_child([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
     if done.returncode == 44:
         return None
     if done.returncode:
@@ -3093,7 +3175,7 @@ def fresh_android(env, log, dev_env=None, dev_env_state=None):
     paths = [ANDROID_TEST_DB, ANDROID_TEST_DB + "-wal", ANDROID_TEST_DB + "-shm"]
     if dev_env is not None:
         paths += [ANDROID_TEST_ACCOUNT, ANDROID_TEST_PENDING]
-    done = subprocess.run([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "rm", "-f"] + paths,
+    done = run_child([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "rm", "-f"] + paths,
                           capture_output=True, text=True)
     log.line("fresh", f"{serial}:{ANDROID_TEST_DB}", "removed" if done.returncode == 0 else
              f"not removed ({done.stderr.strip() or 'host not installed yet'})", (time.monotonic() - t0) * 1000)
@@ -3103,7 +3185,7 @@ def fresh_android(env, log, dev_env=None, dev_env_state=None):
 
 def git_head():
     try:
-        return subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short=8", "HEAD"], capture_output=True,
+        return run_child(["git", "-C", str(ROOT), "rev-parse", "--short=8", "HEAD"], capture_output=True,
                               text=True, timeout=10).stdout.strip() or None
     except (OSError, subprocess.SubprocessError):
         return None
