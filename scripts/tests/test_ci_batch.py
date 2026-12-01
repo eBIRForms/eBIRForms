@@ -309,7 +309,7 @@ class BuildTests(BatchTestCase):
         plan_job_name = "changes" if workflow_file == "ci.yml" else "plan"
         jobs = [dict(id=plan_job_id, name=plan_job_name, status="completed", conclusion="success", steps=[])]
         if workflow_file == "ci.yml":
-            os_to_system = {values["test_os"]: system for system, values in ci_plan.CHECK_OS.items()}
+            os_to_system = {label: system for system in ci_plan.SYSTEMS for label in ci_plan.check_test_runner_names(system)}
             matrix = json.loads(ci_plan.outputs(plan)["check_matrix"])["include"]
             for entry in matrix:
                 jobs.append(self.ci_check_job(run_id, os_to_system[entry["os"]]))
@@ -337,7 +337,7 @@ class BuildTests(BatchTestCase):
                              conclusion=run_conclusion)
         plan_job_id = run_id * 1000 + 999
         jobs = [dict(id=plan_job_id, name="changes", status="completed", conclusion="success", steps=[])]
-        os_to_system = {values["test_os"]: system for system, values in ci_plan.CHECK_OS.items()}
+        os_to_system = {label: system for system in ci_plan.SYSTEMS for label in ci_plan.check_test_runner_names(system)}
         matrix = json.loads(ci_plan.outputs(plan)["check_matrix"])["include"]
         for entry in matrix:
             jobs.append(self.ci_check_job(run_id, os_to_system[entry["os"]]))
@@ -799,6 +799,16 @@ class BuildTests(BatchTestCase):
             self.build(73)
 
         self.assertIn("linux missing (run 81)", str(caught.exception))
+
+    def test_a_failed_blacksmith_watchdog_is_failed_even_while_the_run_waits(self):
+        run = {"status": "in_progress", "conclusion": None}
+        jobs = [dict(name="Blacksmith runner watchdog", status="completed", conclusion="failure", steps=[])]
+        self.assertEqual(ci_batch.classify_suite_run(run, "linux", jobs, {"partial": False, "shard_count": 3}), "failed")
+        self.assertEqual(ci_batch.classify_ci_run(run, "windows", jobs, {}), "failed")
+
+    def test_the_blacksmith_windows_workspace_job_name_is_recognized(self):
+        jobs = [dict(name="workspace tests (blacksmith-8vcpu-windows-2025)", status="completed", conclusion="success")]
+        self.assertIs(ci_batch.ci_system_job(jobs, "windows", "check"), jobs[0])
 
     def test_a_completed_run_without_the_systems_jobs_is_not_the_systems_newest_run(self):
         head = self.repos.pull_request(68, self.base, {"nsh/src/app.tsx": "app\n"})

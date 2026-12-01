@@ -71,7 +71,7 @@ apt_source_file_uris() {
 apt_uri_allowed() {
   local uri="$1" host mirrors_file mirror_uri mirror_host
   case "$uri" in
-    mirror+file:/etc/apt/apt-mirrors.txt|mirror+file:/etc/apt/blacksmith-ubuntu-mirrors.txt)
+    mirror+file:/etc/apt/apt-mirrors.txt)
       return 0
       ;;
   esac

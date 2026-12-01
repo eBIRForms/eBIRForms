@@ -92,6 +92,7 @@ jobs:
       matrix: ${{ fromJSON(needs.changes.outputs.check_matrix) }}
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
 
     steps:
     - uses: actions/checkout@v4
@@ -141,7 +142,7 @@ jobs:
     - name: Rust Cache
       uses: Swatinem/rust-cache@v2
       with:
-        shared-key: workspace-${{ runner.os }}
+        shared-key: workspace-${{ runner.os }}-${{ matrix.os }}
         save-if: ${{ github.ref == 'refs/heads/main' && matrix.tests }}
 
     - name: Install just
@@ -218,14 +219,16 @@ jobs:
         path: |
           C:\Program Files\OpenSSL
           C:\Program Files\OpenSSL-Win64
-        key: openssl-${{ runner.os }}-choco-v1
+        key: openssl-${{ runner.os }}-${{ matrix.os }}-choco-v1
 
     - name: Install Windows Dependencies
       if: ${{ runner.os == 'Windows' && !cancelled() && (matrix.tests || success()) }}
       shell: pwsh
       run: |
-        if (-not (Test-Path C:\Strawberry\perl\bin\perl.exe)) { throw "Strawberry Perl is not on this image" }
-        "C:\Strawberry\perl\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+        if ('${{ matrix.os }}' -like 'blacksmith-*') {
+          if (-not (Test-Path C:\Strawberry\perl\bin\perl.exe)) { throw "Strawberry Perl is not on this image" }
+          "C:\Strawberry\perl\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+        }
         if ((Test-Path "C:\Program Files\OpenSSL\include") -or
             (Test-Path "C:\Program Files\OpenSSL-Win64\include")) {
             Write-Host "OpenSSL restored from cache; skipping choco install"
@@ -379,7 +382,7 @@ jobs:
       run: cargo test --locked -p bir-app-api --lib -- --ignored audit_all_screen_forms
 
     - name: Upload the page-versus-print audit
-      if: always() && matrix.tests && runner.os == 'Linux'
+      if: always() && matrix.tests && matrix.os == 'ubuntu-22.04'
       uses: actions/upload-artifact@v4
       with:
         name: screen-form-audit
@@ -443,7 +446,6 @@ jobs:
       with:
         repository: hexuria/nsh
         ref: ${{ steps.pin.outputs.ref }}
-        token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
         path: nsh
         persist-credentials: false
 
@@ -575,7 +577,6 @@ jobs:
       with:
         repository: hexuria/nsh
         ref: ${{ steps.pin.outputs.ref }}
-        token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
         path: nsh
         persist-credentials: false
 
@@ -654,6 +655,7 @@ jobs:
       installer: ${{ steps.decide.outputs.installer }}
       validation: ${{ steps.decide.outputs.validation }}
       validation_matrix: ${{ steps.decide.outputs.validation_matrix }}
+      heavy_runners: ${{ steps.decide.outputs.heavy_runners }}
     steps:
     - uses: actions/checkout@v4
       with:
@@ -690,6 +692,7 @@ jobs:
         IN_SUITES: ${{ inputs.suites }}
         IN_SCREENS: ${{ inputs.screens }}
         IN_SHARD: ${{ inputs.shard }}
+        HEAVY_RUNNERS: ${{ vars.HEAVY_RUNNERS }}
         PR_SYNC_LANE: "none"
       run: python3 -I scripts/ci_plan.py
 
@@ -780,7 +783,7 @@ jobs:
     - name: Rust Cache
       uses: Swatinem/rust-cache@v2
       with:
-        shared-key: workspace-${{ runner.os }}
+        shared-key: workspace-${{ runner.os }}-${{ matrix.os }}
         save-if: false
 
     - name: Audit legacy v1 rules corpus
@@ -806,7 +809,7 @@ jobs:
     - name: Rust Cache
       uses: Swatinem/rust-cache@v2
       with:
-        shared-key: workspace-${{ runner.os }}
+        shared-key: workspace-${{ runner.os }}-${{ matrix.os }}
         save-if: false
 
     # This filters one test by exact name, and a filter that matches nothing is
@@ -968,7 +971,7 @@ jobs:
   # tests-ok job below is the suite label's proof.
   ci-ok:
     name: ${{ needs.changes.outputs.lane == 'none' && 'label-ignored' || github.event_name == 'pull_request' && github.event.action == 'closed' && 'closed' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' && github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' && github.event.label.name != 'ci:suite-all' && github.event.label.name != 'ci:ok') && 'label-ignored' || (github.event_name == 'pull_request' && github.event.pull_request.draft && github.event.action != 'labeled') && 'not-ready' || ((github.event_name == 'pull_request' || (github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/test/'))) && 'ci-ok' || 'tests-ok') }}
-    needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, validation-rules-v1, validation-rules-v2, legacy-guard ]
+    needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, validation-rules-v1, validation-rules-v2, legacy-guard, blacksmith-watchdog ]
     if: ${{ !cancelled() && needs.changes.outputs.lane != 'none' && (github.event_name != 'pull_request' || (github.event.pull_request.state != 'closed' && github.event.action != 'closed' && (!github.event.pull_request.draft || github.event.action == 'labeled'))) }}
     runs-on: ubuntu-22.04
     steps:
@@ -993,9 +996,10 @@ jobs:
         WANT_VALIDATION: ${{ needs.changes.outputs.validation }}
         LEGACY_GUARD: ${{ needs.legacy-guard.result }}
         WANT_LEGACY_GUARD: ${{ needs.changes.outputs.legacy_guard }}
+        WATCHDOG: ${{ needs.blacksmith-watchdog.result }}
       run: |
         set -euo pipefail
-        echo "changes=$CHANGES check=$CHECK nsh-check=$NSH_CHECK nsh-agent-check=$NSH_AGENT_CHECK windows-setup=$WINDOWS_SETUP scripts=$SCRIPTS scripts-windows=$SCRIPTS_WINDOWS validation-rules-v1=$V1 validation-rules-v2=$V2 legacy-guard=$LEGACY_GUARD"
+        echo "changes=$CHANGES check=$CHECK nsh-check=$NSH_CHECK nsh-agent-check=$NSH_AGENT_CHECK windows-setup=$WINDOWS_SETUP scripts=$SCRIPTS scripts-windows=$SCRIPTS_WINDOWS validation-rules-v1=$V1 validation-rules-v2=$V2 legacy-guard=$LEGACY_GUARD watchdog=$WATCHDOG"
         fail() { echo "::error::$1"; exit 1; }
         [[ "$CHANGES" == success ]] || fail "could not decide what to test (changes: $CHANGES)"
         expect() {
@@ -1014,13 +1018,34 @@ jobs:
         expect validation-rules-v1 "$V1" "$WANT_VALIDATION"
         expect validation-rules-v2 "$V2" "$WANT_VALIDATION"
         expect legacy-guard "$LEGACY_GUARD" "$WANT_LEGACY_GUARD"
+        [[ "$WATCHDOG" == success || "$WATCHDOG" == skipped ]] || fail "blacksmith watchdog finished: $WATCHDOG"
+
+  # A Blacksmith label that no runner accepts otherwise leaves the suite queued indefinitely: job timeouts start
+  # only after acceptance. This small GitHub-hosted job turns that outage red after ten minutes.
+  blacksmith-watchdog:
+    name: Blacksmith runner watchdog
+    needs: changes
+    if: needs.changes.outputs.heavy_runners == 'blacksmith' && needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+    - uses: actions/checkout@v4
+    - name: Fail if a Blacksmith job is still queued
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+      run: python3 -I scripts/ci_blacksmith_watchdog.py
 
   # The suite-label proof the batch gate reads. Unlike ci-ok it uses always(): tests-ok is not the required status,
   # so a run replaced or cancelled before its suites finished may truthfully report red instead of vanishing. Its
   # skipped job is still named, so the name first reads the plan: only the suite lane may call it `tests-ok`.
   tests-ok:
     name: ${{ needs.changes.outputs.lane != 'suite' && 'tests-not-requested' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' || github.event.label.name == 'ci:suite-windows' || github.event.label.name == 'ci:suite-macos' || github.event.label.name == 'ci:suite-all')) && 'tests-ok' || 'tests-not-requested' }}
-    needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, validation-rules-v1, validation-rules-v2, legacy-guard ]
+    needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, validation-rules-v1, validation-rules-v2, legacy-guard, blacksmith-watchdog ]
     if: ${{ always() && github.event_name == 'pull_request' && needs.changes.outputs.lane == 'suite' }}
     runs-on: ubuntu-22.04
     permissions:
@@ -1047,9 +1072,10 @@ jobs:
         WANT_VALIDATION: ${{ needs.changes.outputs.validation }}
         LEGACY_GUARD: ${{ needs.legacy-guard.result }}
         WANT_LEGACY_GUARD: ${{ needs.changes.outputs.legacy_guard }}
+        WATCHDOG: ${{ needs.blacksmith-watchdog.result }}
       run: |
         set -euo pipefail
-        echo "changes=$CHANGES check=$CHECK nsh-check=$NSH_CHECK nsh-agent-check=$NSH_AGENT_CHECK windows-setup=$WINDOWS_SETUP scripts=$SCRIPTS scripts-windows=$SCRIPTS_WINDOWS validation-rules-v1=$V1 validation-rules-v2=$V2 legacy-guard=$LEGACY_GUARD"
+        echo "changes=$CHANGES check=$CHECK nsh-check=$NSH_CHECK nsh-agent-check=$NSH_AGENT_CHECK windows-setup=$WINDOWS_SETUP scripts=$SCRIPTS scripts-windows=$SCRIPTS_WINDOWS validation-rules-v1=$V1 validation-rules-v2=$V2 legacy-guard=$LEGACY_GUARD watchdog=$WATCHDOG"
         fail() { echo "::error::$1"; exit 1; }
         [[ "$CHANGES" == success ]] || fail "could not decide what to test (changes: $CHANGES)"
         expect() {
@@ -1068,3 +1094,4 @@ jobs:
         expect validation-rules-v1 "$V1" "$WANT_VALIDATION"
         expect validation-rules-v2 "$V2" "$WANT_VALIDATION"
         expect legacy-guard "$LEGACY_GUARD" "$WANT_LEGACY_GUARD"
+        [[ "$WATCHDOG" == success || "$WATCHDOG" == skipped ]] || fail "blacksmith watchdog finished: $WATCHDOG"

@@ -18,6 +18,11 @@ inputs:
       The cache's name, one per job (and matrix entry) that builds a different
       set of dependencies, so jobs never overwrite each other's caches.
     required: true
+  image:
+    description: >
+      The exact runner image label, so a cache never crosses runner providers or images.
+    required: false
+    default: ""
   lockfiles:
     description: >
       The lockfiles of the workspaces the job builds (a `hashFiles` pattern):
@@ -157,7 +162,9 @@ runs:
         echo "$version"
         case "$version" in *huacnlee/cargo*) ;; *) echo "::error::cargo is not huacnlee/cargo"; exit 1 ;; esac
         rustc=$(rustc -vV | sha256sum 2>/dev/null || rustc -vV | shasum -a 256)
-        echo "prefix=cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache }}-${rustc:0:12}-" >> "$GITHUB_OUTPUT"
+        image="${{ inputs.image }}"
+        if [[ -z "$image" ]]; then image="${{ runner.os }}"; fi
+        echo "prefix=cargo-v1-${{ runner.os }}-${{ runner.arch }}-$image-${{ inputs.cache }}-${rustc:0:12}-" >> "$GITHUB_OUTPUT"
 
     # The registry's index and the fork's builds of the dependencies
     # (`~/.cargo/targets/shared-deps`, shared by every workspace on the
@@ -165,10 +172,11 @@ runs:
     # downloaded `.crate` archives are left out: cargo fetches them in
     # seconds, and the repository's cache storage keeps more of the builds
     # that take minutes.
-    # A self-hosted runner keeps its own: the fork's builds stay on the
-    # machine between jobs, which the cache would only download again.
+    # A persistent self-hosted runner keeps its own: the fork's builds stay on the
+    # machine between jobs, which the cache would only download again. Blacksmith's
+    # runners are ephemeral, so an explicit blacksmith image still uses the cache.
     - name: Cache dependencies
-      if: github.ref == 'refs/heads/main' && runner.environment == 'github-hosted'
+      if: github.ref == 'refs/heads/main' && (runner.environment == 'github-hosted' || startsWith(inputs.image, 'blacksmith-'))
       uses: actions/cache@v4
       with:
         path: |
@@ -178,7 +186,7 @@ runs:
         key: ${{ steps.key.outputs.prefix }}${{ hashFiles(inputs.lockfiles) }}
         restore-keys: ${{ steps.key.outputs.prefix }}
     - name: Restore dependencies
-      if: github.ref != 'refs/heads/main' && runner.environment == 'github-hosted'
+      if: github.ref != 'refs/heads/main' && (runner.environment == 'github-hosted' || startsWith(inputs.image, 'blacksmith-'))
       uses: actions/cache/restore@v4
       with:
         path: |

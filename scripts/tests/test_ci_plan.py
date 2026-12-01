@@ -415,8 +415,8 @@ class SuiteLabelTests(unittest.TestCase):
         out = ci_plan.outputs(plan)
         self.assertEqual(out["chosen_systems"], "linux,windows")
         self.assertEqual(json.loads(out["check_matrix"])["include"], [
-            {"os": "blacksmith-8vcpu-ubuntu-2204", "target": "x86_64-unknown-linux-gnu", "tests": True},
-            {"os": "blacksmith-8vcpu-windows-2025", "target": "x86_64-pc-windows-msvc", "tests": True},
+            {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu", "tests": True},
+            {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "tests": True},
         ])
 
     def test_one_system_and_all_system_labels_pick_their_systems(self):
@@ -637,12 +637,12 @@ class OutputTests(unittest.TestCase):
     def test_check_matrix_keeps_each_host_triple_and_lane(self):
         out = ci_plan.outputs(ci_plan.decide(event="schedule", ref="refs/heads/main"))
         self.assertEqual(json.loads(out["check_matrix"]), {"include": [
-            {"os": "blacksmith-12vcpu-macos-15", "target": "aarch64-apple-darwin", "tests": True},
-            {"os": "blacksmith-8vcpu-ubuntu-2204", "target": "x86_64-unknown-linux-gnu", "tests": True},
-            {"os": "blacksmith-8vcpu-windows-2025", "target": "x86_64-pc-windows-msvc", "tests": True},
+            {"os": "macos-15", "target": "aarch64-apple-darwin", "tests": True},
+            {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu", "tests": True},
+            {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "tests": True},
         ]})
         self.assertEqual(json.loads(out["validation_matrix"]), ["macos-15", "ubuntu-22.04", "windows-latest"])
-        self.assertEqual(out["nsh_windows_runner"], ci_plan.NSH_WINDOWS_RUNNER)
+        self.assertEqual(out["nsh_windows_runner"], "windows-2025")
         quick = ci_plan.outputs(pr("crates/bir-core/src/lib.rs"))
         self.assertEqual(json.loads(quick["check_matrix"])["include"],
                          [{"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu", "tests": False}])
@@ -768,7 +768,7 @@ class WorkflowTests(unittest.TestCase):
             with self.subTest(gate=gate_name):
                 gate = job(CI, gate_name)
                 self.assertIn("needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, "
-                              "validation-rules-v1, validation-rules-v2, legacy-guard ]", gate)
+                              "validation-rules-v1, validation-rules-v2, legacy-guard, blacksmith-watchdog ]", gate)
                 self.assertIn("SCRIPTS_WINDOWS: ${{ needs.scripts-windows.result }}", gate)
                 self.assertIn("WANT_SCRIPTS_WINDOWS: ${{ needs.changes.outputs.scripts_windows }}", gate)
                 self.assertIn('expect scripts-windows "$SCRIPTS_WINDOWS" "$WANT_SCRIPTS_WINDOWS"', gate)
@@ -823,19 +823,46 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('    types: [ labeled, synchronize ]\n', NSH)
         self.assertNotIn("paths:", NSH)
 
-    def test_blacksmith_heavy_runner_pins_match_the_workflows(self):
-        self.assertEqual(ci_plan.NSH_WINDOWS_RUNNER, "blacksmith-8vcpu-windows-2025")
+    def test_blacksmith_heavy_runner_switch_matches_the_workflows(self):
         plan = job(NSH, "plan")
         self.assertIn("      nsh_windows_runner: ${{ steps.decide.outputs.nsh_windows_runner }}\n", plan)
+        self.assertIn("      heavy_runners: ${{ steps.decide.outputs.heavy_runners }}\n", plan)
+        self.assertIn("          HEAVY_RUNNERS: ${{ vars.HEAVY_RUNNERS }}\n", plan)
         self.assertIn("    runs-on: ${{ needs.plan.outputs.nsh_windows_runner }}\n", job(NSH, "nsh-windows"))
-        self.assertIn("    runs-on: blacksmith-8vcpu-ubuntu-2404\n", job(NSH, "nsh-linux"))
-        self.assertIn("    runs-on: blacksmith-12vcpu-macos-15\n", job(NSH, "nsh-macos"))
-        self.assertIn("    runs-on: blacksmith-8vcpu-ubuntu-2404\n", job(NSH, "core-plain-test"))
-        linux = (ROOT / ".github/workflows/release-linux.yml").read_text(encoding="utf-8")
-        self.assertIn("runner: blacksmith-8vcpu-ubuntu-2404\n", linux)
-        self.assertIn("runner: blacksmith-8vcpu-ubuntu-2404-arm\n", linux)
-        windows = (ROOT / ".github/workflows/release-windows.yml").read_text(encoding="utf-8")
-        self.assertIn("    runs-on: blacksmith-8vcpu-windows-2025\n", windows)
+        self.assertIn("    runs-on: ubuntu-24.04\n", job(NSH, "nsh-linux"))
+        self.assertIn("    runs-on: macos-15\n", job(NSH, "nsh-macos"))
+        self.assertIn("    runs-on: ubuntu-24.04\n", job(NSH, "core-plain-test"))
+        changes = job(CI, "changes")
+        self.assertIn("        HEAVY_RUNNERS: ${{ vars.HEAVY_RUNNERS }}\n", changes)
+        github_plan = ci_plan.decide(event="schedule", ref="refs/heads/main")
+        blacksmith_plan = ci_plan.decide(event="schedule", ref="refs/heads/main", heavy_runners="blacksmith")
+        github_out = ci_plan.outputs(github_plan)
+        blacksmith_out = ci_plan.outputs(blacksmith_plan)
+        self.assertEqual(github_out["heavy_runners"], "github")
+        self.assertEqual(blacksmith_out["heavy_runners"], "blacksmith")
+        self.assertEqual(github_out["nsh_windows_runner"], "windows-2025")
+        self.assertEqual(blacksmith_out["nsh_windows_runner"], "blacksmith-8vcpu-windows-2025")
+        github_rows = json.loads(github_out["check_matrix"])["include"]
+        blacksmith_rows = json.loads(blacksmith_out["check_matrix"])["include"]
+        github_windows = [row["os"] for row in github_rows if row["target"] == "x86_64-pc-windows-msvc"][0]
+        blacksmith_windows = [row["os"] for row in blacksmith_rows if row["target"] == "x86_64-pc-windows-msvc"][0]
+        self.assertEqual(github_windows, "windows-latest")
+        self.assertEqual(blacksmith_windows, "blacksmith-8vcpu-windows-2025")
+        self.assertIn("ubuntu-22.04", [row["os"] for row in blacksmith_rows])
+        self.assertIn("    timeout-minutes: 90", job(CI, "check"))
+        self.assertIn("    timeout-minutes: 150", job(NSH, "nsh-windows"))
+        self.assertIn("run: python3 -I scripts/ci_blacksmith_watchdog.py", job(CI, "blacksmith-watchdog"))
+        self.assertIn("run: python3 -I scripts/ci_blacksmith_watchdog.py", job(NSH, "blacksmith-watchdog"))
+        self.assertIn("image: ${{ needs.plan.outputs.nsh_windows_runner }}", job(NSH, "nsh-windows"))
+        self.assertIn("key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.nsh_windows_runner }}", job(NSH, "nsh-windows"))
+        self.assertIn("shared-key: workspace-${{ runner.os }}-${{ matrix.os }}", job(CI, "check"))
+        self.assertNotIn("NSH_REPO_TOKEN", CI)
+        self.assertNotIn("NSH_REPO_TOKEN", NSH)
+        for release in ("bir.yml", "html-candidate-certification.yml", "release.yml", "release-linux.yml",
+                        "release-macos.yml", "release-windows.yml"):
+            self.assertNotIn("blacksmith", (ROOT / ".github/workflows" / release).read_text(encoding="utf-8"), release)
+        with self.assertRaises(ci_plan.PlanError):
+            ci_plan.decide(event="schedule", ref="refs/heads/main", heavy_runners="elsewhere")
 
     def test_nsh_synchronize_and_non_suite_label_runs_have_no_jobs(self):
         plan = job(NSH, "plan")
@@ -945,7 +972,7 @@ class WorkflowTests(unittest.TestCase):
         assert needs is not None
         self.assertEqual([name.strip() for name in needs.group(1).split(",")],
                          ["changes", "check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "scripts-windows",
-                          "validation-rules-v1", "validation-rules-v2", "legacy-guard"])
+                          "validation-rules-v1", "validation-rules-v2", "legacy-guard", "blacksmith-watchdog"])
         self.assertIn('[[ "$CHANGES" == success ]]', gate)
         self.assertIn(CI_OK_NAME, gate)
         for name in ("check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "scripts-windows",
@@ -959,7 +986,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn(CI_TESTS_OK_NAME, ci_gate)
         self.assertIn("always() && github.event_name == 'pull_request' && needs.changes.outputs.lane == 'suite'", ci_gate)
         self.assertIn("needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, "
-                      "validation-rules-v1, validation-rules-v2, legacy-guard ]", ci_gate)
+                      "validation-rules-v1, validation-rules-v2, legacy-guard, blacksmith-watchdog ]", ci_gate)
         for name in ("check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "scripts-windows",
                      "validation-rules-v1", "validation-rules-v2", "legacy-guard"):
             self.assertIn(f"expect {name} ", ci_gate)
@@ -968,7 +995,7 @@ class WorkflowTests(unittest.TestCase):
         nsh_gate = job(NSH, "tests-ok")
         self.assertIn(NSH_TESTS_OK_NAME, nsh_gate)
         self.assertIn("always() && github.event_name == 'pull_request' && needs.plan.outputs.lane == 'suite'", nsh_gate)
-        self.assertIn("needs: [ plan, nsh-macos, nsh-linux, nsh-windows, core-plain-test, linux-packages ]", nsh_gate)
+        self.assertIn("needs: [ plan, nsh-macos, nsh-linux, nsh-windows, core-plain-test, linux-packages, blacksmith-watchdog ]", nsh_gate)
         for name in ("nsh-macos", "nsh-linux", "nsh-windows", "core-plain-test", "linux-packages"):
             self.assertIn(f"expect {name} ", nsh_gate)
 

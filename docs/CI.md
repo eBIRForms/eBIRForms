@@ -66,6 +66,20 @@ The legacy scans read Markdown and docs paths too, so `changes` runs them before
 Every Linux `apt-get update` goes through `scripts/ci/apt_update.sh`: it sets aside the third-party source lists
 the runner image ships and we do not use, then retries Ubuntu's own sources, so their outage cannot fail the job.
 
+## Heavy Windows runners
+
+The default is GitHub-hosted runners everywhere. Setting the repository variable `HEAVY_RUNNERS` to `blacksmith`
+moves only the two slow Windows test lanes: `workspace tests` on Windows in `ci.yml` and the `NSH app (Windows)` shards
+in `nsh.yml`. Both use Blacksmith's documented `blacksmith-8vcpu-windows-2025` image. Setting the variable to `github`,
+or deleting it, sends them back with no code change. Linux test jobs stay on GitHub because they install system
+packages with apt, and Blacksmith's apt mirror was much slower than GitHub's in the migration proof. macOS test jobs
+stay on GitHub because they are not the Linux/Windows merge batch's critical path.
+
+Signing, release, publication and every job that can read release secrets stay on GitHub-hosted runners. The Windows
+installer workflow is reusable release code and stays there too. A small GitHub-hosted `Blacksmith runner watchdog`
+fails a Blacksmith run if one of its jobs remains queued for ten minutes, because a job timeout starts only after a
+runner accepts the job.
+
 `ci-ok` is the one required status. It fails if any job it asked for did not pass, and it is the check a reader
 looks at for the quick gate. A cancelled quick run (a newer push replaced it, or the pull request closed) reports no
 `ci-ok`. A `test/**` push, a manual run and the nightly run report `tests-ok` in `ci.yml` instead, so a test run on

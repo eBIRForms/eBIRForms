@@ -69,23 +69,6 @@ class AptSourceFilterTests(unittest.TestCase):
             self.assertTrue((root / "microsoft.list").exists(), "a dry run moves nothing")
             self.assertTrue((root / "third-party.sources").exists(), "a dry run moves nothing")
 
-    def test_blacksmiths_ubuntu_mirror_indirection_is_kept(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "ubuntu.sources").write_text(
-                "Types: deb deb-src\n"
-                "URIs: mirror+file:/etc/apt/blacksmith-ubuntu-mirrors.txt mirror+file:/etc/apt/blacksmith-ubuntu-mirrors.txt\n"
-                "Suites: noble noble-updates noble-backports noble-security\n"
-                "Components: main restricted universe multiverse\n",
-                encoding="utf-8",
-            )
-
-            result = self.run_filter(root, "1")
-
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(result.stdout, "")
-            self.assertTrue((root / "ubuntu.sources").exists())
-
     def test_empty_directory_is_quietly_accepted(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             result = self.run_filter(Path(tmp), "1")

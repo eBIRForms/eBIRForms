@@ -30,7 +30,7 @@ jobs:
   # exact-tag rules are relaxed to "clean tree at this commit" and publish
   # stays false — those events are dry runs that never publish.
   preflight:
-    runs-on: blacksmith-8vcpu-ubuntu-2204
+    runs-on: ubuntu-22.04
     timeout-minutes: 90
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -165,7 +165,7 @@ jobs:
   # Developer ID, notarized and stapled by scripts/package_macos_release.sh.
   build-macos:
     needs: preflight
-    runs-on: blacksmith-12vcpu-macos-15  # Apple Silicon — can build both arm64 and x86_64
+    runs-on: macos-15  # M1 runner — can build both arm64 and x86_64
     timeout-minutes: 180
     # nsh/Cargo.toml names the NSH crates as ../../nsh/crates/..., so the two
     # checkouts sit side by side: <workspace>/buwiz-forms and <workspace>/nsh.

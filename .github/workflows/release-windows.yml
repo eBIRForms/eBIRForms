@@ -46,7 +46,7 @@ permissions:
 
 jobs:
   installers:
-    runs-on: blacksmith-8vcpu-windows-2025
+    runs-on: windows-2025
     env:
       CARGO_TERM_COLOR: always
       RUSTUP_TOOLCHAIN: 1.99.0
