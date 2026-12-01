@@ -75,10 +75,10 @@ buwiz's own output.
 ## Status
 
 The original 2026-11-30 driver was authored ad-hoc inside the sweep's
-Windows session and lives at
-`C:\Users\Administrator\repos\allforms-oracle-job\` on the sweep machine.
-Its protocol is fully documented by the `oracle-*.log` files in the sweep
-evidence (unlisted gist bf24e73ee1918cfa8c1fb3d1b4658d3b). Porting it into
-this directory as a self-contained runner is the remaining task; until
-then, re-validation follows the protocol above with the same driving
-semantics.
+Windows session. A recovery attempt on 2026-12-01 found the sweep machine's
+workspace (`C:\Users\Administrator\repos\allforms-oracle-job\`) wiped -
+the original is unrecoverable. Its protocol is fully documented by the
+`oracle-*.log` files in the sweep evidence (unlisted gist
+bf24e73ee1918cfa8c1fb3d1b4658d3b). A re-authored driver built to this
+protocol is expected on branch `try/mshta-capture-driver`; when it lands,
+it moves into `tools/mshta-capture/driver/` here and this note goes away.
