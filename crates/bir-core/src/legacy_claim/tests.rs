@@ -1448,6 +1448,42 @@ fn a_cut_at_every_step_resumes_to_the_same_end() {
     }
 }
 
+/// #521 (1): a move cut off before its safety-files step, resumed on the next launch, still
+/// moves the safety files beside the old database into the room — they are part of the data.
+#[test]
+fn a_resumed_move_still_moves_the_safety_files() {
+    for point in [Cut::AfterRoomDir, Cut::AfterLink, Cut::AfterUnlink] {
+        let install = Install::new();
+        close(solo(&install, None, None));
+        std::fs::write(
+            install.dir().join("bir_data.safety-1700000000.db"),
+            b"an import safety copy",
+        )
+        .unwrap();
+        let who = account("a");
+        claim_cut_at(&install, &who, point);
+        let claim = install.claim();
+        let room = match claim.start(&who) {
+            Start::Ready(ready) => done_room(&ready.claim(&claim)),
+            Start::Finished(outcome) => done_room(&outcome),
+            other => panic!("{point:?}: {other:?}"),
+        };
+        assert!(
+            install
+                .dir()
+                .join("rooms")
+                .join(room.as_str())
+                .join("bir_data.safety-1700000000.db")
+                .exists(),
+            "{point:?}: the safety file moved into the room"
+        );
+        assert!(
+            !install.dir().join("bir_data.safety-1700000000.db").exists(),
+            "{point:?}: nothing left beside the old database"
+        );
+    }
+}
+
 use rusqlite::Connection;
 
 // ---------------------------------------------------------------------------------------------- review 1

@@ -568,7 +568,7 @@ fn set_empty_room_aside(room_file: &Path, room_dir: &Path) -> Result<String, Tra
 
 /// Move the `bir_data.safety-*.db` import safety copies beside the legacy file into the room folder, the same way:
 /// never replacing. One that cannot be moved stays where it is, and is logged.
-fn move_safety_files(layout: &Layout, room_dir: &Path) {
+pub(super) fn move_safety_files(layout: &Layout, room_dir: &Path) {
     let Ok(entries) = std::fs::read_dir(layout.device_dir()) else {
         return;
     };

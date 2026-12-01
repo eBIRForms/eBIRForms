@@ -1172,6 +1172,12 @@ impl LegacyClaim {
     /// hash check runs only before step 6 has changed the file.
     fn finish_after_move(&self, room: &ClaimRoom, mut record: Record) -> Outcome {
         let room_file = self.layout.room_database(&room.room_id);
+        // #521: a move resumed after a cut-off also moves the safety files beside the old
+        // database. The first run already moved them inside move_into_room, so this is a
+        // no-op then; a resume after a cut in the link window or before the safety-files
+        // step never reaches that call, and whatever remains moves here. Never replacing,
+        // one that cannot move stays where it is, logged.
+        files::move_safety_files(&self.layout, &self.layout.room_dir(&room.room_id));
         if let Some(RecordedFailure::MovedNotOpened {
             reason,
             detail,
