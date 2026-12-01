@@ -549,6 +549,47 @@ fn listen(listener: TcpListener, stop: &AtomicBool) {
     }
 }
 
+/// Whether `pid` really is another copy of this executable. A stale port file can name a reused pid;
+/// Windows must never be asked to give foreground rights to an unrelated process.
+#[cfg(target_os = "windows")]
+fn pid_has_our_executable_image(pid: u32) -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_NAME_WIN32, QueryFullProcessImageNameW,
+    };
+
+    let normalize = |path: &str| {
+        path.strip_prefix(r"\\?\")
+            .unwrap_or(path)
+            .replace('/', "\\")
+            .to_ascii_lowercase()
+    };
+    let Some(ours) = std::env::current_exe()
+        .ok()
+        .map(|path| normalize(&path.display().to_string()))
+    else {
+        return false;
+    };
+    // SAFETY: opens the process only to ask for its image name, then closes the handle.
+    unsafe {
+        let process = match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+            Ok(process) => process,
+            Err(_) => return false,
+        };
+        let mut len = 1024u32;
+        let mut text = vec![0u16; len as usize];
+        let answered = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(text.as_mut_ptr()),
+            &mut len,
+        )
+        .is_ok();
+        let _ = CloseHandle(process);
+        answered && normalize(&String::from_utf16_lossy(&text[..len as usize])) == ours
+    }
+}
+
 /// Send "show" to the copy that is running. It may still be starting (it holds the lock a moment before it
 /// writes its port), so this tries for about three seconds.
 #[cfg(any(not(target_os = "android"), test))]
@@ -564,11 +605,13 @@ fn ask_to_show(port_file: &Path) -> bool {
             // explicitly allows the running copy before asking it to show itself; without this the window is
             // raised inside its own process but stays behind the window the person launched from.
             #[cfg(target_os = "windows")]
-            if let Some(pid) = owner_pid {
+            if let Some(pid) = owner_pid.filter(|pid| pid_has_our_executable_image(*pid)) {
                 unsafe {
                     let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid);
                 }
             }
+            #[cfg(not(target_os = "windows"))]
+            let _ = owner_pid;
             if stream.write_all(b"show\n").is_ok() && stream.flush().is_ok() {
                 return true;
             }

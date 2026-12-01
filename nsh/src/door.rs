@@ -622,21 +622,6 @@ pub async fn call_async(name: String, args: Vec<JsonValue>) -> Result<JsonValue,
         .map_err(|error| said(error.message()))
 }
 
-/// Reads the recovery notice beside `database`, when an unreadable database was quarantined and recreated.
-pub(crate) fn recovered_database_notice(database: String) -> Result<Option<String>, String> {
-    let notice = bir_core::db::recovery_notice_path(&PathBuf::from(database));
-    match std::fs::read_to_string(&notice) {
-        Ok(path) => Ok(Some(path)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("The database recovery note could not be read: {error}")),
-    }
-}
-
-/// Clears the recovery notice beside `database` after the shell has shown it.
-pub(crate) fn clear_recovered_database_notice(database: String) {
-    let _ = std::fs::remove_file(bir_core::db::recovery_notice_path(&PathBuf::from(database)));
-}
-
 /// Opens the folder holding `path` in the platform file manager. The path names the file rather than its folder so a
 /// mistake in the caller cannot open whatever folder it is given; a missing saved file is reported instead.
 pub(crate) fn reveal_in_folder(path: String) -> Result<(), String> {

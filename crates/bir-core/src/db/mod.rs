@@ -5,9 +5,8 @@
 //! With the cargo feature `sqlcipher` (default) the data is transparently
 //! AES-256 encrypted using SQLCipher, and the master key is stored in the OS
 //! keychain. With the feature off (the NSH app) it is plain SQLite: no key, no
-//! keychain. A file that is not plain SQLite is an error that is never renamed;
-//! a plain SQLite file whose contents SQLite itself reports as damaged is quarantined
-//! and recreated. Either way a file of the other kind is refused and left in place
+//! keychain, and a file that is not plain SQLite is an error that is never
+//! renamed. Either way a file of the other kind is refused and left in place
 //! (see [`database_file_kind`]).
 //!
 //! This module is split into domain-specific sub-modules:
@@ -61,20 +60,13 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, params};
 use std::fs::{File, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "sqlcipher")]
 use std::time::{SystemTime, UNIX_EPOCH};
+#[cfg(feature = "sqlcipher")]
 use tracing::info;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-
-/// The file beside a database that carries the backup path after an unreadable database was quarantined.
-/// It is a sibling file (never inside the database) so the UI can say what happened even when the open
-/// happened in another layer or process moment.
-pub fn recovery_notice_path(database: &Path) -> PathBuf {
-    let mut raw = database.as_os_str().to_owned();
-    raw.push(".recovery-notice");
-    PathBuf::from(raw)
-}
 
 pub use google_calendar::{
     CalendarEventLink, PostCommitRefreshStatus, PostCommitWrite, ProfileCalendarLink,
@@ -1192,28 +1184,21 @@ impl Database {
         match Self::open(path) {
             Ok(db) => Ok((db, None)),
             Err(err) if path.exists() && Self::should_recreate_after_open_error(&err) => {
-                Self::recreate_after_quarantine(path)
+                let backup_path = Self::quarantine_database_file(path)?;
+                Self::cleanup_old_backups(path, 3);
+                let db = Self::open(path)?;
+                Ok((db, Some(backup_path)))
             }
             Err(err) => Err(err),
         }
     }
 
-    /// Opens the database, quarantining an unreadable existing plain-SQLite file and recreating it.
-    ///
-    /// A file without the plain SQLite header is still refused before this point and is never renamed:
-    /// it may be an encrypted database kept for migration. Only damage SQLite itself reports after the
-    /// header was accepted (`NotADatabase` or `DatabaseCorrupt`) is quarantined here.
+    /// Opens the database. Plain-SQLite build: there is nothing to recreate
+    /// from, so a file that is not plain SQLite is an error and is never
+    /// renamed or quarantined. The second tuple field is always `None`.
     #[cfg(not(feature = "sqlcipher"))]
     pub fn open_or_recreate<P: AsRef<Path>>(path: P) -> Result<(Self, Option<PathBuf>), DbError> {
-        let path = path.as_ref();
-
-        match Self::open(path) {
-            Ok(db) => Ok((db, None)),
-            Err(err) if path.exists() && Self::should_recreate_after_open_error(&err) => {
-                Self::recreate_after_quarantine(path)
-            }
-            Err(err) => Err(err),
-        }
+        Self::open(path).map(|db| (db, None))
     }
 
     /// Opens the database. With SQLCipher it is keyed from the OS keychain;
@@ -1243,10 +1228,8 @@ impl Database {
             let mut check_stmt = conn.prepare("SELECT count(*) FROM sqlite_master")?;
             let _: i64 = check_stmt.query_row([], |r| r.get(0)).map_err(|e| {
                 if let rusqlite::Error::SqliteFailure(err, _) = &e {
-                    // SQLCipher reads a plain or wrongly keyed file as "not a database". The plain build
-                    // has already accepted the SQLite header before opening, so there the same answer is
-                    // damage SQLite reported, and open_or_recreate must see SQLite's own error to recover it.
-                    if err.code == ErrorCode::NotADatabase && cfg!(feature = "sqlcipher") {
+                    // Only treat it as an encryption error if it's explicitly NotADatabase
+                    if err.code == ErrorCode::NotADatabase {
                         return wrong_format_error(path);
                     }
                 }
@@ -1327,20 +1310,6 @@ impl Database {
             DbError::Sqlite(rusqlite::Error::SqliteFailure(sql_err, _)) => {
                 sql_err.code == ErrorCode::NotADatabase
             }
-            _ => false,
-        }
-    }
-
-    /// Plain SQLite has no encryption error to recover from, but a file with a valid SQLite header can
-    /// still be damaged. Those two SQLite answers mean the file itself cannot be read; transient opening
-    /// or permission failures never cause a rename.
-    #[cfg(not(feature = "sqlcipher"))]
-    fn should_recreate_after_open_error(err: &DbError) -> bool {
-        match err {
-            DbError::Sqlite(rusqlite::Error::SqliteFailure(sql_err, _)) => matches!(
-                sql_err.code,
-                ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt
-            ),
             _ => false,
         }
     }
@@ -1650,57 +1619,19 @@ impl Database {
         if !quarantine_permitted(key_plan_for_recovery()) {
             return Err(DbError::NotATestDatabase(path.to_path_buf()));
         }
-        Self::quarantine_file(path)
-    }
-
-    /// Move an unreadable plain-SQLite file aside. Wrong-kind files never reach here:
-    /// `ensure_openable_file` has already accepted the plain SQLite header.
-    #[cfg(not(feature = "sqlcipher"))]
-    fn quarantine_database_file(path: &Path) -> Result<PathBuf, DbError> {
-        Self::quarantine_file(path)
-    }
-
-    /// Rename the database and any WAL/SHM side files together. The side files must not stay at the
-    /// old name: SQLite would replay them into the replacement as if they belonged to it.
-    fn quarantine_file(path: &Path) -> Result<PathBuf, DbError> {
         let timestamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
-            .as_millis();
+            .as_secs();
         let file_name = path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_else(|| "bir_data.db".to_string());
         let backup_path = path.with_file_name(format!("{file_name}.corrupt-{timestamp}.bak"));
-        for suffix in ["-wal", "-shm"] {
-            let mut side = path.as_os_str().to_os_string();
-            side.push(suffix);
-            let mut side_backup = backup_path.as_os_str().to_os_string();
-            side_backup.push(suffix);
-            match std::fs::rename(Path::new(&side), Path::new(&side_backup)) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error.into()),
-            }
-        }
+
         std::fs::rename(path, &backup_path)?;
 
         Ok(backup_path)
-    }
-
-    /// Quarantine, recreate, and leave the backup path where the shell can find it. A notice that cannot
-    /// be written is logged but never makes the recovered database itself a failure.
-    fn recreate_after_quarantine(path: &Path) -> Result<(Self, Option<PathBuf>), DbError> {
-        let backup_path = Self::quarantine_database_file(path)?;
-        Self::cleanup_old_backups(path, 3);
-        let db = Self::open(path)?;
-        if let Err(error) = std::fs::write(
-            recovery_notice_path(path),
-            backup_path.display().to_string(),
-        ) {
-            tracing::warn!("database recovery notice not written: {error}");
-        }
-        Ok((db, Some(backup_path)))
     }
 
     /// Checkpoint WAL without consuming self.
@@ -1728,6 +1659,7 @@ impl Database {
     }
 
     /// Remove old `.corrupt-*.bak` files, keeping only the most recent `keep`.
+    #[cfg(feature = "sqlcipher")]
     fn cleanup_old_backups(db_path: &Path, keep: usize) {
         let Some(dir) = db_path.parent() else {
             return;
@@ -1739,10 +1671,7 @@ impl Database {
             .into_iter()
             .flatten()
             .filter_map(|e| e.ok())
-            .filter(|e| {
-                let name = e.file_name().to_string_lossy().into_owned();
-                name.starts_with(&prefix) && name.ends_with(".bak")
-            })
+            .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix))
             .collect();
 
         // Sort by name (timestamp is embedded) — oldest first
@@ -1751,11 +1680,6 @@ impl Database {
         if backups.len() > keep {
             for entry in &backups[..backups.len() - keep] {
                 let _ = std::fs::remove_file(entry.path());
-                for suffix in ["-wal", "-shm"] {
-                    let mut side = entry.path().as_os_str().to_os_string();
-                    side.push(suffix);
-                    let _ = std::fs::remove_file(Path::new(&side));
-                }
                 info!("Cleaned up old backup: {}", entry.path().display());
             }
         }

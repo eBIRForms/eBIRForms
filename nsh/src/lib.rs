@@ -219,17 +219,6 @@ impl Door {
         door::reveal_in_folder(path)
     }
 
-
-    /// The backup path an unreadable database was moved to, when this database has a recovery notice.
-    pub fn recovered_database_notice(database: String) -> Result<Option<String>, String> {
-        door::recovered_database_notice(database)
-    }
-
-    /// Clears the recovery notice after the shell has shown it.
-    pub fn clear_recovered_database_notice(database: String) {
-        door::clear_recovered_database_notice(database);
-    }
-
     /// An opaque database change token; null when changes cannot be determined.
     pub fn data_change_token(system: System) -> Result<Option<String>, String> {
         prepare_door(system)?;

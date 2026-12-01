@@ -33,21 +33,9 @@ export function hostFunctions(): HostFunction[] {
   return Door.functions();
 }
 
-
 /** Opens the folder holding a file the app just saved; throws the host's sentence if it cannot. */
 export function revealInFolder(path: string): void {
   Door.revealInFolder(path);
-}
-
-
-/** The backup path an unreadable database was moved to, or null when there is no recovery notice. */
-export function recoveredDatabaseNotice(database: string): string | null {
-  return Door.recoveredDatabaseNotice(database);
-}
-
-/** Clears the recovery notice after the shell has shown it. */
-export function clearRecoveredDatabaseNotice(database: string): void {
-  Door.clearRecoveredDatabaseNotice(database);
 }
 
 /**
