@@ -1757,7 +1757,7 @@ class AccountsMockTests(unittest.TestCase):
 
     def test_planting_the_legacy_fixture_uses_only_the_run_database_path(self):
         self.assertTrue(E2E.just_has_recipe("e2e"))
-        self.assertFalse(E2E.just_has_recipe("legacy-fixture"), "this checkout is before the app-side seam")
+        self.assertTrue(E2E.just_has_recipe("legacy-fixture"), "the merged checkout has the app-side seam")
         calls = []
 
         def run(command, **kwargs):
@@ -1766,13 +1766,16 @@ class AccountsMockTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
+            device = folder / "device"
+            device.mkdir()
             log = E2E.RunLog(None, echo=False)
             with mock.patch.object(E2E, "just_has_recipe", return_value=True):
-                E2E.plant_legacy_fixture("just", folder, log, run=run)
-            self.assertEqual(calls, [["just", "legacy-fixture", str(folder / "bir_data.db")]])
+                planted = E2E.plant_legacy_fixture("just", device, log, run=run)
+            self.assertEqual(planted, device / "bir_data.db")
+            self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db")]])
             with mock.patch.object(E2E, "just_has_recipe", return_value=False), \
                     self.assertRaises(E2E.SuiteError) as missing:
-                E2E.plant_legacy_fixture("just", folder, log, run=run)
+                E2E.plant_legacy_fixture("just", device, log, run=run)
             self.assertIn("legacy-fixture", str(missing.exception))
 
             def failing(command, **kwargs):
