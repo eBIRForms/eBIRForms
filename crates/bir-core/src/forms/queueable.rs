@@ -18,6 +18,16 @@ use super::{FilingPeriod, FilingStatus};
 use crate::filing_queue::{QueueAuthSource, QueueAuthorization};
 use crate::penalties::PenaltyComponent;
 
+/// The filing generation of an original return. Amendment numbering is the
+/// app's own fact, never the editable "Amended Return?" answer.
+pub(crate) fn default_filing_generation() -> u64 {
+    1
+}
+
+pub(crate) fn filing_generation_is_default(generation: &u64) -> bool {
+    *generation == 1
+}
+
 /// How a send that did not end in a receipt leaves a queued return. The
 /// worker that held the claim (or was about to take it) decides. Every case
 /// but [`NoReceipt::Unknown`] proved that nothing reached the BIR.
@@ -75,6 +85,14 @@ pub struct SubmissionLifecycle {
     pub status: FilingStatus,
     pub created_at: String,
     pub updated_at: String,
+    /// Which filing of this period this row is: 1 is the original, 2 its
+    /// first amendment, and so on. Written by the amendment action, never
+    /// inferred from the filer's editable amended-return answer.
+    #[serde(
+        default = "default_filing_generation",
+        skip_serializing_if = "filing_generation_is_default"
+    )]
+    pub filing_generation: u64,
 
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub submitted_at: Option<String>,
@@ -240,6 +258,7 @@ impl Default for SubmissionLifecycle {
             status: FilingStatus::Draft,
             created_at: now.clone(),
             updated_at: now,
+            filing_generation: 1,
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,
