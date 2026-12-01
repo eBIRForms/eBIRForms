@@ -54,3 +54,15 @@ made this way; `sample_payloads_test` requires our plaintext to equal them.
 - `value_rules` is non-empty for 1600PT, 1600VT, 1702EX, 1702RT and 1707A
   (commas stripped, parentheses become a minus sign). Their field maps must
   apply the same rule before `official_xml::write`.
+
+## Engine modes and oracle evidence
+
+The official HTAs split by document mode: forms **without** an
+`X-UA-Compatible` meta run mshta legacy JScript (whose `toFixed` rounds the
+shortest round-trip decimal representation half up - emulated here by the
+patch in `runtime.js`'s `beforeParse`); forms with `IE=edge` (the
+1700/1702RT family) run modern semantics; 2550Q uses `EmulateIE8`. Container
+whitespace (CRLF vs LF) differs per mode inside the official package itself,
+so oracle comparison is newline-normalized, never byte-for-byte on the
+container. See `ORACLE.md` for artifact stages, the encryption-pin runbook,
+and the real-mshta evidence store.
