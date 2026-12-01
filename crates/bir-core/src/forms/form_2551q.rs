@@ -100,6 +100,9 @@ pub const FORM_2551Q_XML_SCHEDULE_ROW_CAPACITY: usize = 6;
 pub const FORM_2551Q_SCHEDULE_CONTINUATION_ROW_CAPACITY: usize = 12;
 
 fn round_to_cents(value: f64) -> f64 {
+    if !value.is_finite() {
+        return value;
+    }
     parse_official_amount(&official_amount(value)).unwrap_or(0.0)
 }
 
