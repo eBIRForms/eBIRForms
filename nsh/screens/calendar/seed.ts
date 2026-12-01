@@ -69,21 +69,21 @@ export function dueThisMonth(d: Pick<DeadlineRow, "due_date">, now: Date = new D
  * Makes the deadlines read answer every deadline due this month as Submitted: sent for real, or (`dry`) only simulated (the dry-run
  * worker's `submitted_dry_run`). A sent return cannot be made without the worker, so only the read changes: nothing is stored.
  */
-export function readThisMonthAsSent(dry: boolean): void {
+export function readThisMonthAsSent(dry: boolean, now: Date = new Date()): void {
   const real = bir.deadlines_between;
   (bir as { deadlines_between: typeof real }).deadlines_between = (from, to) =>
-    real(from, to).map((d: DeadlineRow) => (dueThisMonth(d) ? { ...d, status: "Submitted", submitted_dry_run: dry } : d));
+    real(from, to).map((d: DeadlineRow) => (dueThisMonth(d, now) ? { ...d, status: "Submitted", submitted_dry_run: dry } : d));
 }
 
 /**
  * Makes the deadlines read answer some returns as filed: the past 0619E returns as Submitted, the first half-year of 1601C as
  * Confirmed. A filed return cannot be made without sending something, so only the read changes: nothing is stored.
  */
-export function readSomeAsFiled(): void {
+export function readSomeAsFiled(now: Date = new Date()): void {
   const real = bir.deadlines_between;
   (bir as { deadlines_between: typeof real }).deadlines_between = (from, to) =>
     real(from, to).map((d: DeadlineRow) => {
-      const past = d.due_date < isoDate(new Date());
+      const past = d.due_date < isoDate(now);
       if (d.form_code === "0619E" && d.status === "Not started" && past) return { ...d, status: "Submitted" };
       if (d.form_code === "1601C" && d.status === "Not started" && d.period <= 6) return { ...d, status: "Confirmed" };
       return d;

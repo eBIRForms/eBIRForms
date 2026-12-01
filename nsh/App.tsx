@@ -8,8 +8,8 @@ import "./theme/fonts";
 import { doorStatus } from "./bir";
 import { DesktopHost } from "./shell/desktop";
 import { Shell } from "./shell/Shell";
-// The print preview window: listens to the Rust side and opens the second window (screens/print/host.tsx).
-import "./screens/print/host";
+// The print preview host: listens to the Rust side and opens the second window, or marks the phone's system sheet for e2e.
+import { nativePrintPreviewShown } from "./screens/print/host";
 
 function Root() {
   // The door reads BIR_SHELL_POLL: a script under `nsh test` does not see the environment (process.env shows four names there).
@@ -20,6 +20,9 @@ function Root() {
     <View class="flex-1">
       <Shell start={process.env.BIR_SHELL_START} polling={polling} watchQueued warm firstRun agent />
       <DesktopHost />
+      <If when={status.testEnvironment && nativePrintPreviewShown()}>
+        <View testID="print-native-preview" class="absolute w-px h-px" style={{ pointerEvents: "none" }} />
+      </If>
     </View>
   );
 }
