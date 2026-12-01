@@ -68,7 +68,7 @@ export function setBiometricSecurity(enabled: boolean): void {
   void bir.set_owner_biometrics(enabled)
     .then((answer) => {
       biometric.set(answer.kind === "none" ? null : answer);
-      toast(enabled ? "Biometric unlock is on." : "Biometric unlock is off.", "lock");
+      toast(answer.enabled ? "Biometric unlock is on." : enabled ? "Biometric unlock was not turned on." : "Biometric unlock is off.", "lock");
     })
     .catch(fail)
     .finally(() => biometricBusy.set(false));

@@ -45,11 +45,11 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
     });
   };
   const biometric = () => state().biometric;
-  // One automatic prompt for a locked PIN room with a usable biometric, per page visit. The PIN remains visible as
+  // Windows Hello asks once by itself; Face ID and Touch ID wait for their button. The PIN remains visible as
   // the fallback while the system sheet is up; a cancel changes nothing.
   if (
     props.automatic !== false &&
-    biometric() !== "none" &&
+    biometric() === "windows_hello" &&
     state().has_pin &&
     !state().unlocked &&
     !state().store_lost &&
