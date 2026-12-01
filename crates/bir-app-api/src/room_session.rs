@@ -170,24 +170,49 @@ fn returns_waiting_count() -> HostResult {
                 Ok(guard) => guard,
                 Err(_) => return Ok(HostValue::Number(0.0)),
             };
-            let queued = guard.count_queued_drafts().unwrap_or(0);
+            let summaries = guard.list_all_queued_submissions().unwrap_or_default();
             let open_prefix = crate::open_room::job_key_prefix();
-            let sending = bir_core::background_cron::get_active_jobs()
+            let active: Vec<String> = bir_core::background_cron::get_active_jobs()
                 .lock()
-                .map(|jobs| {
-                    jobs.iter()
-                        .filter(|key| {
-                            bir_core::background_cron::room_of_job_key(key) == open_prefix
-                        })
-                        .count() as i64
-                })
-                .unwrap_or(0);
-            queued + sending
+                .map(|jobs| jobs.iter().cloned().collect())
+                .unwrap_or_default();
+            waiting_count(&summaries, active.iter().map(String::as_str), &open_prefix)
         }
     };
     // X6: a plain number, as the declaration says and the page compares — the object it used to
     // return made `waiting > 0` false forever, so the sign-out count and the notice never showed.
     Ok(HostValue::Number(count as f64))
+}
+
+/// Distinct returns the sign-out confirm counts: a queued row is one whether or not its send
+/// already holds the active-job key, an active submission key is one even after the row left
+/// Queued, and generic background jobs (`job:N`) are never returns.
+fn waiting_count<'a>(
+    summaries: &[bir_core::forms::FormDraftSummary],
+    active_jobs: impl Iterator<Item = &'a str>,
+    room_prefix: &str,
+) -> i64 {
+    let mut waiting = std::collections::HashSet::new();
+    for summary in summaries {
+        if summary.status == bir_core::forms::FilingStatus::Queued {
+            waiting.insert(bir_core::background_cron::submission_job_key(
+                &summary.form_code,
+                &summary.tin,
+                summary.taxable_year,
+                summary.month,
+                summary.quarter,
+            ));
+        }
+    }
+    for key in active_jobs {
+        if bir_core::background_cron::room_of_job_key(key) == room_prefix
+            && let Some((_, inner)) = key.split_once('|')
+            && inner.starts_with("form:")
+        {
+            waiting.insert(inner.to_owned());
+        }
+    }
+    waiting.len() as i64
 }
 
 /// The Settings row's copy state (§A.3.8): the pre-rooms zip of this room's claim — kept until the
@@ -609,6 +634,46 @@ mod tests {
                 bir_core::legacy_claim::Start::Offer(_)
             ),
             "the old-format mark broke start"
+        );
+    }
+    fn summary(id: i64) -> bir_core::forms::FormDraftSummary {
+        bir_core::forms::FormDraftSummary {
+            id,
+            tin: "12345678900000".into(),
+            form_code: "2551Q".into(),
+            taxable_year: 2026,
+            quarter: Some(1),
+            month: None,
+            status: bir_core::forms::FilingStatus::Queued,
+            updated_at: "2026-01-01T00:00:00Z".into(),
+        }
+    }
+
+    #[test]
+    fn the_sign_out_count_is_distinct_returns_and_never_background_jobs() {
+        let send = bir_core::background_cron::submission_job_key(
+            "2551Q",
+            "12345678900000",
+            2026,
+            None,
+            Some(1),
+        );
+        let active = [
+            format!("room:a|{send}"),
+            "room:a|job:42".into(),
+            "room:b|form:2551Q:99999999999999:2026:1".into(),
+        ];
+        assert_eq!(
+            super::waiting_count(&[summary(1)], active.iter().map(String::as_str), "room:a"),
+            1
+        );
+        assert_eq!(
+            super::waiting_count(&[], active.iter().map(String::as_str), "room:a"),
+            1
+        );
+        assert_eq!(
+            super::waiting_count(&[], ["room:a|job:42"].into_iter(), "room:a"),
+            0
         );
     }
 }

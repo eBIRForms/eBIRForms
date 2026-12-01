@@ -974,8 +974,19 @@ pub fn server_ended(
             .unwrap_or(false);
         if matches {
             // F16: the file AND the keychain, as sign-out does — a keychain-only survivor would
-            // sign the ended account back in at the next launch on desktop. #799/D1: a transient
-            // storage failure is retried here, inside the same exact-credential account-lock section.
+            // sign the ended account back in at the next launch on desktop. The revoked mark lands
+            // BEFORE the delete attempt: a delete can fail exactly because the folder is now
+            // unwritable, and a mark written only afterwards would have nowhere to go. A successful
+            // forget clears the mark again; a crash between the two leaves a revoked credential
+            // blocked, which is the safe side. #799/D1: transient storage failure is retried here,
+            // inside the same exact-credential account-lock section.
+            if let Err(mark) = bir_core::cloud_account::remember_revoked_sign_in(
+                &owner.origin,
+                &owner.user_id,
+                &failed_refresh_token,
+            ) {
+                tracing::warn!("server-ended could not keep the revoked sign-in mark: {mark}");
+            }
             let mut forgotten = bir_core::account_session::forget_stored();
             for _ in 0..2 {
                 if forgotten.is_ok() {
@@ -984,7 +995,9 @@ pub fn server_ended(
                 forgotten = bir_core::account_session::forget_stored();
             }
             if let Err(error) = forgotten {
-                tracing::warn!("server-ended left the saved sign-in on this device: {error}");
+                tracing::warn!(
+                    "server-ended left the saved sign-in on this device; its revoked mark blocks reuse: {error}"
+                );
             }
         }
         // F1: the cache and its generation AT THE CLEAR.
@@ -6050,6 +6063,64 @@ mod tests {
         assert!(
             device_key_files(&scratch).is_empty(),
             "the owner's key survived a credential-matched ending — owner-ending answered false"
+        );
+    }
+
+    /// #799 D1: a revoked credential whose file truly cannot be removed is nevertheless never
+    /// reused: its owner-keyed, token-hash tombstone is persisted, and the next stored-account
+    /// read answers signed out while the residue stays on disk.
+    #[cfg(unix)]
+    #[test]
+    fn a_revoked_sign_in_whose_forget_fails_is_tombstoned() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        open_hand(&scratch, &owner_a, epoch, "a-room.db");
+        let account_file = scratch.layout.device_dir().join("buwiz-cloud-account.json");
+        assert!(
+            account_file.is_file(),
+            "the fixture did not write the sign-in file"
+        );
+        let credential = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("a sign-in")
+            .refresh_token;
+        bir_core::cloud_account::fail_account_remove_for_test(true);
+        bir_core::cloud_account::fail_account_overwrite_for_test(true);
+
+        let cleared = server_ended(
+            bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            },
+            epoch,
+            credential.clone(),
+        );
+
+        bir_core::cloud_account::fail_account_remove_for_test(false);
+        bir_core::cloud_account::fail_account_overwrite_for_test(false);
+        assert!(cleared, "the credential matched and nothing cleared");
+        assert!(
+            account_file.is_file(),
+            "the test could not make the revoked sign-in file stick"
+        );
+        let tombstone_file = scratch
+            .layout
+            .device_dir()
+            .join("buwiz-cloud-account.json.revoked.json");
+        let tombstone =
+            std::fs::read_to_string(&tombstone_file).expect("the revoked mark was not persisted");
+        assert!(
+            !tombstone.contains(&credential),
+            "the tombstone carries secret material"
+        );
+        assert!(
+            bir_core::cloud_account::load_stored_account()
+                .unwrap()
+                .is_none(),
+            "the tombstoned revoked sign-in still reads back"
         );
     }
 

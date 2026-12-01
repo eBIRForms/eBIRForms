@@ -766,6 +766,51 @@ fn close_for_account_change(
     shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
+/// How often the headless daemon proves the sign-in it serves is still accepted. A send asks
+/// only when a return is waiting; this watch is the daemon's own periodic revocation check.
+const REVOCATION_WATCH_INTERVAL: Duration = Duration::from_secs(300);
+const REVOCATION_WATCH_STEP: Duration = Duration::from_millis(100);
+
+/// #799 D2: validate the daemon's own sign-in even when no return is sending. The check uses the
+/// production AccountTokens path under an explicit owner/epoch context, so a rejected refresh token
+/// runs the one session-ended hook exactly as a send's refresh does; a network failure changes
+/// nothing and the next interval tries again. Tokens and credentials are never logged.
+/// One forced validation through the production token path, with the owner and epoch explicit.
+/// The answer itself is deliberately unused: offline and already-rotated records are retries, while
+/// a rejected credential runs the registered session-ended hook inside AccountTokens.
+async fn validate_sign_in_once(owner: bir_core::account_session::OwnerKey, epoch: u64) {
+    let context = bir_core::account_session::SendContext::new(owner, epoch);
+    let tokens = bir_core::account_session::AccountTokens;
+    let _ = bir_core::account_session::SEND_CONTEXT
+        .scope(context, async move {
+            bir_core::bir_submit::TokenSource::access_token(&tokens, true).await
+        })
+        .await;
+}
+
+fn spawn_revocation_watch(
+    owner: bir_core::account_session::OwnerKey,
+    epoch: u64,
+    shutdown: Arc<std::sync::atomic::AtomicBool>,
+) {
+    thread::spawn(move || {
+        let Ok(runtime) = tokio::runtime::Runtime::new() else {
+            redacted_eprintln!("Failed to initialize Tokio runtime for sign-in validation");
+            return;
+        };
+        runtime.block_on(async move {
+            let mut next_check = std::time::Instant::now() + REVOCATION_WATCH_INTERVAL;
+            while !shutdown.load(std::sync::atomic::Ordering::SeqCst) {
+                if std::time::Instant::now() >= next_check {
+                    validate_sign_in_once(owner.clone(), epoch).await;
+                    next_check = std::time::Instant::now() + REVOCATION_WATCH_INTERVAL;
+                }
+                tokio::time::sleep(REVOCATION_WATCH_STEP).await;
+            }
+        });
+    });
+}
+
 fn serve(wait: bool) -> Result<(), ExitCode> {
     bir_core::account_session::fill_owner_cache();
     let mut config = load_serve_config()?;
@@ -869,6 +914,13 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 );
             }
         });
+        if let Some((owner, _)) = expected_account.as_ref() {
+            spawn_revocation_watch(
+                owner.clone(),
+                bir_core::session_epoch::current(),
+                shutdown.clone(),
+            );
+        }
         drop(db);
 
         if let Err(error) = headless_daemon::write_current_pid() {
@@ -947,7 +999,6 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             }
             let batch = mailbox.take();
             if !batch.is_empty() {
-                last_request = Some(std::time::Instant::now());
                 let check = || headless_account_error(&expected_account);
                 match process_batch(batch, &host, &account_close, &check) {
                     BatchVerdict::Answered => {}
@@ -972,6 +1023,9 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                     }
                     BatchVerdict::Quit => break,
                 }
+                // The fast-poll window starts when the batch has been answered: batch time is
+                // already busy time, not a reason to spend an idle wait afterwards.
+                last_request = Some(std::time::Instant::now());
                 if read_error_streak > 0 && headless_account_error(&expected_account).is_ok() {
                     read_error_streak = 0;
                 }
@@ -1080,6 +1134,100 @@ mod tests {
             ],
             || {
                 assert_eq!(super::test_panic_on_start_armed(), None);
+            },
+        );
+    }
+
+    static REVOCATION_WATCH_ENDS: std::sync::atomic::AtomicUsize =
+        std::sync::atomic::AtomicUsize::new(0);
+
+    fn revocation_watch_end_hook(
+        _owner: bir_core::account_session::OwnerKey,
+        _epoch: u64,
+        _credential: String,
+    ) {
+        REVOCATION_WATCH_ENDS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// #799 D2: the daemon's periodic validation is not a parallel token path. Against the real
+    /// in-process mock account it signs in through the device flow, the sign-in is revoked at the
+    /// server, and one validation through the production AccountTokens path reports the ended
+    /// session. bir-core's own single-flight tests cover the rotation and credential matching.
+    #[test]
+    fn the_revocation_watch_validation_notices_a_revoked_sign_in() {
+        use bir_core::cloud_account::{BlockingHttp, poll_until, send_logout, start_device};
+        use bir_core::mock_account::MockAccount;
+
+        let _turn = crate::session::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (
+                    bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(account_path.to_str().unwrap()),
+                ),
+            ],
+            || {
+                static REGISTER_HOOK: std::sync::Once = std::sync::Once::new();
+                REGISTER_HOOK.call_once(|| {
+                    bir_core::account_session::on_session_ended(revocation_watch_end_hook);
+                });
+                let before = REVOCATION_WATCH_ENDS.load(std::sync::atomic::Ordering::SeqCst);
+                let runtime = tokio::runtime::Runtime::new().unwrap();
+                let mock = runtime
+                    .block_on(MockAccount::start("127.0.0.1:0".parse().unwrap(), true))
+                    .unwrap();
+                let mut http = BlockingHttp::new();
+                let challenge = start_device(
+                    &mut http,
+                    &mock.url(),
+                    bir_core::cloud_account::unix_now(),
+                    "revocation-watch-test",
+                )
+                .unwrap();
+                let tokens = poll_until(
+                    &mut http,
+                    &challenge,
+                    &mut bir_core::cloud_account::unix_now,
+                    &mut |_| {},
+                )
+                .unwrap();
+                let (user_id, email, practice) = bir_core::cloud_account::load_profile(
+                    &mut http,
+                    &mock.url(),
+                    &tokens.access_token,
+                )
+                .unwrap();
+                let stored = bir_core::cloud_account::StoredAccount {
+                    server_url: mock.url(),
+                    access_token: tokens.access_token,
+                    refresh_token: tokens.refresh_token,
+                    access_expires_at_unix: bir_core::cloud_account::unix_now() + 900,
+                    user_id,
+                    email,
+                    offline: false,
+                    last_refresh_unix: 0,
+                    practice,
+                };
+                bir_core::account_session::save_stored(&stored).unwrap();
+                let owner = bir_core::account_session::OwnerKey::of(&stored).unwrap();
+                assert_eq!(
+                    send_logout(&mut http, &stored.server_url, &stored.access_token).unwrap(),
+                    200
+                );
+
+                runtime.block_on(super::validate_sign_in_once(
+                    owner,
+                    bir_core::session_epoch::current(),
+                ));
+
+                assert_eq!(
+                    REVOCATION_WATCH_ENDS.load(std::sync::atomic::Ordering::SeqCst),
+                    before + 1,
+                    "the revoked sign-in did not run the session-ended hook"
+                );
             },
         );
     }
