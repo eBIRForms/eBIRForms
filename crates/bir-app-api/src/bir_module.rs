@@ -3425,8 +3425,7 @@ fn prune_safety_copies(folder: &std::path::Path) {
 }
 
 /// R1: sending pauses for the import's check-to-swap span and unpauses on every exit — success,
-/// refusal or failure — restoring the state it found (the sign-in flow pauses too, and that one
-/// is not this one's to lift).
+/// refusal or failure — re-derived from the session, so a sign-out meanwhile stays paused.
 struct UnpauseOnDrop;
 
 impl UnpauseOnDrop {
@@ -7106,13 +7105,14 @@ mod tests {
         crate::session::reset_for_tests();
         crate::open_room::reset_for_tests();
         bir_core::db::set_open_room_database(None);
-        let default_path = db::app_database_path();
+        let scratch = tempfile::tempdir().unwrap();
+        let default_path = scratch.path().join("owned-default.db");
+        bir_core::db::set_database_path_override(Some(default_path.clone()));
         {
             let default_db = Database::open(&default_path).unwrap();
             default_db.checkpoint().unwrap();
         }
         let before = std::fs::read(&default_path).unwrap();
-        let scratch = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(scratch.path().join("inputs")).unwrap();
         let archive = good_database_archive(scratch.path());
         let error = restore_database_archive(&archive, 97).expect_err("no room is open");
@@ -7126,6 +7126,7 @@ mod tests {
             before,
             "the default database is byte-identical"
         );
+        bir_core::db::set_database_path_override(None);
         crate::session::reset_for_tests();
         crate::open_room::reset_for_tests();
     }
@@ -7405,11 +7406,14 @@ mod tests {
         );
     }
 
-    /// A whole-database restore is never a send: its Queued rows come back in
-    /// the existing refused/"Not sent" state, so lifting the restore pause and
-    /// running the worker sends nothing.
-    #[test]
-    fn a_restored_queued_row_is_not_sent_after_the_pause_lifts() {
+    /// The shared restored-queue case: month 5 is either unclaimed or claimed
+    /// but never started with an expired lease; month 6 is claimed after its
+    /// PUT started. Both must survive the worker tick without a transport call.
+    fn restored_queued_rows_case(
+        test_name: &'static str,
+        scratch_dir: &'static str,
+        month_five_claimed_unstarted: bool,
+    ) {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let source = Database::open(scratch.join("inputs").join("queued-source.db")).unwrap();
@@ -7425,6 +7429,15 @@ mod tests {
                 queued
                     .transition_to_queued()
                     .expect("a valid queued return");
+                if month == 5 && month_five_claimed_unstarted {
+                    queued.submission_claim_token = Some("restore-expired-claim-token".into());
+                    queued.submission_claimed_at = Some("2024-05-01T00:00:00Z".into());
+                    queued.submission_claim_lease_until = Some("2024-05-01T00:10:00Z".into());
+                    queued.submission_error = Some(
+                        "Submission outcome pending. Automatic retry is disabled unless the claim lease expires before PUT starts; keep any BIR confirmation or receipt and contact support for manual reconciliation before taking another submission action."
+                            .into(),
+                    );
+                }
                 if month == 6 {
                     queued.submission_claim_token = Some("restore-claim-token".into());
                     queued.submission_claimed_at = Some("2024-06-01T00:00:00Z".into());
@@ -7458,60 +7471,7 @@ mod tests {
                 "the restore lifted its pause"
             );
             let handle = open_database_slot().unwrap();
-            let before = {
-                let db = handle.lock().unwrap();
-                let rows: Vec<(i64, String, String, Option<String>)> = db
-                    .conn_for_tests()
-                    .prepare(
-                        "SELECT quarter, status, data_json, updated_at FROM form_drafts
-                         WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter IN (5, 6)
-                         ORDER BY quarter",
-                    )
-                    .unwrap()
-                    .query_map([], |row| {
-                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                    })
-                    .unwrap()
-                    .collect::<Result<_, _>>()
-                    .unwrap();
-                assert_eq!(rows.len(), 2, "{rows:?}");
-                assert_eq!(rows[0].0, 5);
-                assert_eq!(rows[0].1, "Draft");
-                assert!(
-                    rows[0].2.contains("came from a database restore"),
-                    "{rows:?}"
-                );
-                assert_eq!(
-                    (rows[1].1.clone(), rows[1].2.clone(), rows[1].3.clone()),
-                    claimed_in_backup,
-                    "the claimed row is byte-for-byte unchanged"
-                );
-                let unclaimed_id: i64 = db
-                    .conn_for_tests()
-                    .query_row(
-                        "SELECT id FROM form_drafts
-                         WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter = 5",
-                        [],
-                        |row| row.get(0),
-                    )
-                    .unwrap();
-                let send = crate::send_state::stored_send(&db, unclaimed_id).unwrap();
-                assert_eq!(send["stage"], "refused");
-                assert!(
-                    send["line"]
-                        .as_str()
-                        .is_some_and(|line| line.contains("came from a database restore")),
-                    "{send:?}"
-                );
-                rows
-            };
-            tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap()
-                .block_on(bir_core::background_cron::run_queue_tick(handle.clone()));
-            let after = {
-                let db = handle.lock().unwrap();
+            let read_rows = |db: &Database| {
                 db.conn_for_tests()
                     .prepare(
                         "SELECT quarter, status, data_json, updated_at FROM form_drafts
@@ -7526,13 +7486,82 @@ mod tests {
                     .collect::<Result<Vec<(i64, String, String, Option<String>)>, _>>()
                     .unwrap()
             };
+            let before = {
+                let db = handle.lock().unwrap();
+                let rows = read_rows(&db);
+                assert_eq!(rows.len(), 2, "{rows:?}");
+                assert_eq!(rows[0].0, 5);
+                assert_eq!(rows[0].1, "Draft");
+                assert!(
+                    rows[0].2.contains("came from a database restore"),
+                    "{rows:?}"
+                );
+                assert_eq!(
+                    (rows[1].1.clone(), rows[1].2.clone(), rows[1].3.clone()),
+                    claimed_in_backup,
+                    "the started row is byte-for-byte unchanged"
+                );
+                let unstarted_id: i64 = db
+                    .conn_for_tests()
+                    .query_row(
+                        "SELECT id FROM form_drafts
+                         WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter = 5",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let send = crate::send_state::stored_send(&db, unstarted_id).unwrap();
+                assert_eq!(send["stage"], "refused");
+                assert!(
+                    send["line"]
+                        .as_str()
+                        .is_some_and(|line| line.contains("came from a database restore")),
+                    "{send:?}"
+                );
+                rows
+            };
+            bir_core::background_cron::reset_network_transport_counts();
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(bir_core::background_cron::run_queue_tick(handle.clone()));
+            assert_eq!(
+                bir_core::background_cron::network_transport_counts(),
+                (0, 0),
+                "neither restored row opened or used a transport"
+            );
+            let after = {
+                let db = handle.lock().unwrap();
+                read_rows(&db)
+            };
             assert_eq!(after, before, "the worker did not send or alter either row");
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;
         }
-        run_in_scratch_process(
+        run_in_scratch_process(test_name, &ScratchDir::new(scratch_dir));
+    }
+
+    /// A whole-database restore is never a send: its unclaimed Queued rows come
+    /// back in the existing refused/"Not sent" state, so lifting the restore
+    /// pause and running the worker sends nothing.
+    #[test]
+    fn a_restored_queued_row_is_not_sent_after_the_pause_lifts() {
+        restored_queued_rows_case(
             "a_restored_queued_row_is_not_sent_after_the_pause_lifts",
-            &ScratchDir::new("restore-queued"),
+            "restore-queued",
+            false,
+        );
+    }
+
+    /// A restored claimed row whose PUT never started is still demoted: an
+    /// expired lease must not let the first worker tick release and send it.
+    #[test]
+    fn a_restored_claimed_unstarted_queued_row_is_not_sent() {
+        restored_queued_rows_case(
+            "a_restored_claimed_unstarted_queued_row_is_not_sent",
+            "restore-claimed-unstarted",
+            true,
         );
     }
 

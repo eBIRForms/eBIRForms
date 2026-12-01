@@ -306,14 +306,13 @@ fn canonicalize_stored_timestamps(db: &Database, tin: &str) -> Result<(), DbErro
     Ok(())
 }
 
-/// Whether a stored draft lifecycle is unclaimed in the worker's own sense:
-/// neither half of the claim pair is present. Lease, PUT-start and relay-pending
-/// fields never make an unclaimed row claimed on their own.
-fn json_is_unclaimed(data_json: &str) -> bool {
+/// Whether the stored send already started its PUT. Started is the line a
+/// whole-database restore never crosses; a mere claim or lease is demoted.
+fn json_has_started_send(data_json: &str) -> bool {
     let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
-    ["submission_claim_token", "submission_claimed_at"]
-        .into_iter()
-        .all(|key| stored.get(key).is_none_or(|v| v.is_null()))
+    stored
+        .get("submission_put_started_at")
+        .is_some_and(|v| !v.is_null())
 }
 
 /// Whether stored form JSON still carries a send claim or its in-flight
@@ -1558,7 +1557,7 @@ fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
         .collect::<Result<_, _>>()?;
     drop(statement);
     for (id, data_json) in rows {
-        if !json_is_unclaimed(&data_json) {
+        if json_has_started_send(&data_json) {
             continue;
         }
         conn.execute(
