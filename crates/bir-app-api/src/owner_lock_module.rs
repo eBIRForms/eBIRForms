@@ -211,6 +211,8 @@ fn off_the_engine_on_own_thread(
     std::thread::Builder::new()
         .name(thread_name.into())
         .spawn(move || {
+            #[cfg(test)]
+            hold::before_the_hash();
             let _ = sender.send(work());
         })
         .map_err(|error| {
@@ -416,7 +418,7 @@ fn owner_biometric_state_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, Ho
     crate::account_gate::ensure_signed_in()?;
     let room = open_room()?;
     let store = bir_core::rooms::device_store_here();
-    off_the_engine(move || {
+    off_the_engine_on_own_thread("owner-biometric-state", move || {
         let check = os.check();
         let lock = owner_lock::owner_lock(&store, &room).map_err(host_error)?;
         let enabled = effective_biometrics_and_disable_stale(&store, &room, lock.as_ref(), &check)
