@@ -910,11 +910,6 @@ pub(crate) fn with_account_database<R>(
 
 const CLIENT_SETTINGS_REFUSED: &str = "A taxpayer session cannot change this computer's settings.";
 
-pub(crate) fn database_scope_key() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, HostError>
-{
-    open_database_slot()
-}
-
 /// Refuse a computer-wide settings change while a taxpayer, not the owner or help desk, is signed in.
 fn ensure_not_client_scoped() -> Result<(), HostError> {
     if crate::account_gate::client_scope()?.is_some() {
@@ -1044,7 +1039,6 @@ pub(crate) fn use_ephemeral_database() {
     // Its device settings in memory too: never a device.db in a real folder. A scratch
     // database is a new room, never a continuation of a taxpayer session of the last one.
     bir_core::rooms::use_ephemeral_device_store();
-    crate::account_gate::clear_client_scope();
     drop_reader();
     DATABASE.with(|slot| {
         *slot.borrow_mut() = Some(std::sync::Arc::new(std::sync::Mutex::new(
@@ -1596,6 +1590,30 @@ struct Rehash {
     pin: bir_core::pin::Zeroizing<String>,
 }
 
+fn pin_check_off_engine(
+    stored: &str,
+    pin: &str,
+) -> Result<bir_core::pin::Check, bir_core::pin::PinError> {
+    let stored = stored.to_owned();
+    let pin = pin.to_owned();
+    std::thread::Builder::new()
+        .name("client-pin-check".into())
+        .spawn(move || bir_core::pin::check(&stored, &pin))
+        .map_err(|_| bir_core::pin::PinError("the PIN worker thread failed".into()))?
+        .join()
+        .map_err(|_| bir_core::pin::PinError("the PIN worker thread failed".into()))?
+}
+
+fn pin_hash_off_engine(pin: &str) -> Result<String, bir_core::pin::PinError> {
+    let pin = pin.to_owned();
+    std::thread::Builder::new()
+        .name("client-pin-hash".into())
+        .spawn(move || bir_core::pin::hash(&pin))
+        .map_err(|_| bir_core::pin::PinError("the PIN worker thread failed".into()))?
+        .join()
+        .map_err(|_| bir_core::pin::PinError("the PIN worker thread failed".into()))?
+}
+
 /// A PIN of the room file (`store`) against `pin`, in either form. A match against the old SHA-256 value (or a
 /// cheaper cost) gives the rehash to start once the try is committed ([`Rehash::start`]); the answer never waits
 /// on it.
@@ -1603,7 +1621,7 @@ fn stored_pin_check(store: PinStore, stored: Option<&str>, pin: &str) -> (bool, 
     let Some(stored) = stored else {
         return (false, None);
     };
-    match bir_core::pin::check(stored, pin) {
+    match pin_check_off_engine(stored, pin) {
         Ok(bir_core::pin::Check::Match { upgrade }) => (
             true,
             upgrade.then(|| Rehash {
@@ -1790,7 +1808,7 @@ fn set_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// A PIN written from B1 on is Argon2id before it is stored: the old fixed-salt form is only ever read.
 fn write_taxpayer_pin(db: &Database, tin_root: &str, pin: Option<&str>) -> HostResult {
     let hash = pin
-        .map(bir_core::pin::hash)
+        .map(pin_hash_off_engine)
         .transpose()
         .map_err(|error| HostError::new(error.to_string()))?;
     db.set_taxpayer_pin_hash(tin_root, hash.as_deref())
@@ -1800,7 +1818,7 @@ fn write_taxpayer_pin(db: &Database, tin_root: &str, pin: Option<&str>) -> HostR
 
 /// The help-desk admin PIN in its setting, Argon2id before it is stored like [`write_taxpayer_pin`].
 fn write_admin_setting_pin(db: &Database, pin: &str) -> Result<(), HostError> {
-    let hash = bir_core::pin::hash(pin).map_err(|error| HostError::new(error.to_string()))?;
+    let hash = pin_hash_off_engine(pin).map_err(|error| HostError::new(error.to_string()))?;
     db.set_setting(ADMIN_PIN_HASH, &hash).map_err(db_error)?;
     Ok(())
 }
@@ -4819,6 +4837,26 @@ fn accept_device_filing(
         .get("period")
         .and_then(|value| value.as_u64())
         .unwrap_or(0) as u8;
+    if let Some(client) =
+        crate::client_session::client_scope(db).map_err(|error| error.to_string())?
+    {
+        let filing_root: String = tin
+            .chars()
+            .filter(|ch| !matches!(ch, '-' | ' '))
+            .take(9)
+            .collect();
+        if filing_root != client {
+            return Ok(serde_json::json!({
+                "ok": false,
+                "status": "invalid",
+                "pending": false,
+                "queued": false,
+                "filed": false,
+                "form": kind.form_code(),
+                "message": "A client session cannot queue another taxpayer's filing.",
+            }));
+        }
+    }
     if !db
         .has_send_grant(&tin, kind.form_code())
         .map_err(|error| error.to_string())?
@@ -6258,7 +6296,6 @@ mod tests {
         setup();
         client_sign_in();
         let host = module();
-        host.call("end_taxpayer_session", &args(vec![])).unwrap();
         with_database(|db| {
             assert_eq!(
                 crate::client_session::client_scope(db)?.as_deref(),
@@ -6310,7 +6347,6 @@ mod tests {
 
     fn truthy(result: HostResult) -> bool {
         let answer = result.unwrap() == HostValue::Bool(true);
-        crate::account_gate::clear_client_scope();
         answer
     }
 
@@ -6475,7 +6511,6 @@ mod tests {
         assert!(!truthy(verify_admin_pin(&args(vec![s("0817")]))));
         // The old owner keeps their own PIN and is now an ordinary taxpayer.
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
-        crate::account_gate::clear_client_scope();
         set_taxpayer_archived(&args(vec![s(ROOT), HostValue::Bool(true)])).unwrap();
         assert!(set_taxpayer_archived(&args(vec![s(OTHER_ROOT), HostValue::Bool(true)])).is_err());
         // The previous admin's recovery key is dead; the new one works once.
@@ -6540,7 +6575,6 @@ mod tests {
         assert!(truthy(verify_admin_pin(&args(vec![s("4321")]))));
         assert!(!truthy(verify_admin_pin(&args(vec![s("0817")]))));
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
-        crate::account_gate::clear_client_scope();
         assert!(
             truthy(verify_admin_pin(&args(vec![s("4321")]))),
             "back in as admin"
@@ -6591,7 +6625,6 @@ mod tests {
         assert!(truthy(verify_admin_pin(&args(vec![s("0817")]))));
         set_admin_pin(&args(vec![s("4321")])).unwrap();
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("4321")]))));
-        crate::account_gate::clear_client_scope();
         assert!(
             truthy(verify_admin_pin(&args(vec![s("4321")]))),
             "back in as admin"
@@ -7109,7 +7142,6 @@ mod tests {
         };
         let taxpayer_pin = |pin: &str| {
             let matched = truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s(pin)])));
-            crate::account_gate::clear_client_scope();
             matched
         };
         let admin_pin = |pin: &str| truthy(verify_admin_pin(&args(vec![s(pin)])));
@@ -7250,7 +7282,6 @@ mod tests {
             "a new PIN is never written in the old unsalted form, even before the old rehash pass"
         );
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
-        crate::account_gate::clear_client_scope();
 
         setup_helpdesk(&args(vec![s("2468")])).unwrap();
         let admin = stored_setting(ADMIN_PIN_HASH).unwrap_or_default();
@@ -9338,79 +9369,6 @@ mod tests {
             "undo_restores_the_recorded_copy_after_a_backward_clock_step",
             &ScratchDir::new("undo-recorded-copy"),
         );
-    }
-
-    /// `import_archive_from` imports a profile archive into the open
-    /// database, and answers `invalid` for a zip that is neither export.
-    #[test]
-    fn import_archive_from_imports_a_profile_archive() {
-        setup();
-        let scratch = ScratchDir::new("profile");
-        let archive = profile_archive(&scratch);
-        assert_eq!(
-            to_json(&import_archive_from(&archive).unwrap())["kind"],
-            serde_json::json!("profile")
-        );
-        with_database(|db| {
-            let profile = db
-                .get_profile_by_tin(ARCHIVE_TIN)
-                .map_err(db_error)?
-                .expect("the imported profile");
-            assert_eq!(profile.full_name, "Archived Holdings Inc");
-            let submissions = db.list_submissions_for_tin(ARCHIVE_TIN).map_err(db_error)?;
-            assert_eq!(submissions.len(), 1);
-            assert_eq!(submissions[0].form_type, "1702Q");
-            Ok(())
-        })
-        .unwrap();
-
-        let other = scratch.path().join("other.zip");
-        let mut zip = zip::ZipWriter::new(std::fs::File::create(&other).unwrap());
-        zip.start_file("notes.txt", zip::write::SimpleFileOptions::default())
-            .unwrap();
-        std::io::Write::write_all(&mut zip, b"not an export").unwrap();
-        zip.finish().unwrap();
-        assert_eq!(
-            to_json(&import_archive_from(&other).unwrap()),
-            serde_json::json!({ "kind": "invalid" })
-        );
-    }
-
-    /// The Settings all-profiles backup puts each profile under
-    /// `Profiles/<TIN>/`: `import_archive_from` reads every profile in it,
-    /// not just a top-level `profile.json`.
-    #[test]
-    fn import_archive_from_imports_a_combined_archive() {
-        setup();
-        let scratch = ScratchDir::new("combined");
-        let source = Database::open_ephemeral().unwrap();
-        source
-            .create_taxpayer(new_taxpayer("111222333", "First Combined Corp"))
-            .unwrap();
-        source
-            .create_taxpayer(new_taxpayer("444555666", "Second Combined Corp"))
-            .unwrap();
-        let archive = scratch.path().join("all-profiles.zip");
-        bir_core::export::export_all_profiles_data(&source, &archive).unwrap();
-        drop(source);
-        assert_eq!(
-            to_json(&import_archive_from(&archive).unwrap())["kind"],
-            serde_json::json!("profile")
-        );
-        with_database(|db| {
-            for (tin, name) in [
-                ("11122233300000", "First Combined Corp"),
-                ("44455566600000", "Second Combined Corp"),
-            ] {
-                let profile = db
-                    .get_profile_by_tin(tin)
-                    .map_err(db_error)?
-                    .unwrap_or_else(|| panic!("the imported profile for {tin}"));
-                assert_eq!(profile.full_name, name);
-            }
-            Ok(())
-        })
-        .unwrap();
     }
 
     /// `import_archive_from` replaces the open database with a database

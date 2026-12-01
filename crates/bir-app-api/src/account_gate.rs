@@ -14,9 +14,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui_shell::HostError;
 
 static UNLOCKED: AtomicBool = AtomicBool::new(false);
-static CLIENT_SCOPE: Mutex<Option<String>> = Mutex::new(None);
-static CLIENT_SCOPE_ROOM: Mutex<Option<std::sync::Weak<std::sync::Mutex<bir_core::db::Database>>>> =
-    Mutex::new(None);
 
 thread_local! {
     static FORCE_LOCKED: Cell<bool> = const { Cell::new(false) };
@@ -86,22 +83,26 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
     let Some(binding) = current_unlock_binding() else {
         return Ok(false);
     };
-    let client = match subject {
-        UnlockSubject::Owner => None,
-        UnlockSubject::Client(tin_root) => {
-            Some((tin_root, crate::bir_module::database_scope_key()?))
+    {
+        let state = room_unlock_state();
+        if state.locks != locks_then {
+            return Ok(false);
         }
-    };
+    }
+    // The client truth is the persisted sign-in record, never process memory. The record changes only with
+    // this verified proof: an owner proof clears it; a client proof writes exactly that client's TIN.
+    crate::bir_module::with_account_database(|db| match &subject {
+        UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
+        UnlockSubject::Client(tin_root) => {
+            crate::client_session::record_taxpayer_sign_in(db, tin_root)
+        }
+    })?;
     {
         let mut state = room_unlock_state();
         if state.locks != locks_then {
             return Ok(false);
         }
         state.binding = Some(binding);
-        match client {
-            None => clear_client_scope(),
-            Some((tin_root, room_handle)) => set_client_scope(tin_root, &room_handle),
-        }
     }
     Ok(true)
 }
@@ -184,73 +185,12 @@ pub fn room_unlocked() -> bool {
 /// Sign-out, account replacement and room close end every unlock and the client truth with the account session.
 pub fn clear_room_unlocked() {
     lock_room_unlocked();
-    clear_client_scope();
 }
 
-/// The one client-scope read: the taxpayer whose own PIN or authenticator opened a client session
-/// in the room open now. A scope recorded for another handle is nothing here; if a recorded scope
-/// cannot be checked against the open room, the error propagates rather than widening the session.
-/// Package C replaces this function's in-memory backing with the persisted client record at the join.
+/// The one client-scope read: the persisted taxpayer sign-in record in the open room's database.
+/// A read failure is returned so every caller fails closed; there is no process-memory copy.
 pub fn client_scope() -> Result<Option<String>, HostError> {
-    let scope = CLIENT_SCOPE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone();
-    let Some(scope) = scope else {
-        return Ok(None);
-    };
-    let scoped_room = CLIENT_SCOPE_ROOM
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .as_ref()
-        .and_then(std::sync::Weak::upgrade);
-    let Some(scoped_room) = scoped_room else {
-        return Err(HostError::new(
-            "The taxpayer session's room is no longer open.",
-        ));
-    };
-    let open_room = crate::bir_module::database_scope_key()?;
-    if std::sync::Arc::ptr_eq(&scoped_room, &open_room) {
-        Ok(Some(scope))
-    } else {
-        Err(HostError::new(
-            "The taxpayer session belongs to another room.",
-        ))
-    }
-}
-
-pub(crate) fn set_client_scope(
-    tin_root: String,
-    room: &std::sync::Arc<std::sync::Mutex<bir_core::db::Database>>,
-) {
-    *CLIENT_SCOPE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(tin_root);
-    *CLIENT_SCOPE_ROOM
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::sync::Arc::downgrade(room));
-}
-
-#[cfg(test)]
-pub(crate) fn set_client_scope_weak_for_test(
-    tin_root: String,
-    room: std::sync::Weak<std::sync::Mutex<bir_core::db::Database>>,
-) {
-    *CLIENT_SCOPE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(tin_root);
-    *CLIENT_SCOPE_ROOM
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(room);
-}
-
-pub fn clear_client_scope() {
-    *CLIENT_SCOPE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-    *CLIENT_SCOPE_ROOM
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    crate::bir_module::with_account_database(|db| crate::client_session::client_scope(db))
 }
 
 /// The account gate as it was before the room lock: signed in, with no filing-data or room check.

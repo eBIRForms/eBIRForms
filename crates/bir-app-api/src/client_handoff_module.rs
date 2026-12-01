@@ -190,8 +190,7 @@ mod tests {
             "a locked owner PIN does not turn it off"
         );
         futures::executor::block_on(host.begin("verify_owner_pin", &pin("0817")).unwrap()).unwrap();
-        host.call("end_taxpayer_session", &HostArguments::new(vec![]))
-            .unwrap();
+        crate::owner_lock_module::owner_session_finished();
         assert!(
             set_client_handoff(&HostArguments::new(vec![HostValue::Bool(false)])).is_err(),
             "ending the local session forgets the owner unlock"

@@ -46,7 +46,6 @@ impl Drop for LegacyRoom {
     fn drop(&mut self) {
         crate::session::close(crate::session::Reason::SignOut);
         bir_core::platform::set_device_dir_override(None);
-        crate::account_gate::clear_client_scope();
     }
 }
 
@@ -601,9 +600,12 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
             verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
             HostValue::Bool(true)
         );
-        crate::client_session::register(gpui_shell::HostModule::new("bir"))
-            .call("set_client_session", &args(vec![HostValue::Bool(false)]))
-            .unwrap();
+        assert!(
+            crate::client_session::register(gpui_shell::HostModule::new("bir"))
+                .call("set_client_session", &args(vec![HostValue::Bool(false)]))
+                .is_err(),
+            "the frame's false bit is not even a host verb now"
+        );
         assert_eq!(
             crate::account_gate::client_scope().unwrap().as_deref(),
             Some(OTHER_ROOT),
@@ -785,40 +787,6 @@ fn a_lost_device_store_gives_no_client_unlock() {
             "without the persisted client count there is no client unlock"
         );
         assert!(!crate::account_gate::room_unlocked());
-    });
-}
-
-#[test]
-fn a_dead_or_mismatched_client_scope_handle_refuses() {
-    isolated("a_dead_or_mismatched_client_scope_handle_refuses", || {
-        let room = LegacyRoom::open();
-        assert!(
-            list_profiles().is_ok(),
-            "open the room before the bad scope is installed"
-        );
-        let foreign_file = room.folder.path().join("foreign.db");
-        let foreign = Arc::new(Mutex::new(Database::open(&foreign_file).unwrap()));
-        crate::account_gate::set_client_scope(ROOT.into(), &foreign);
-        assert!(
-            crate::account_gate::client_scope().is_err(),
-            "a scope for another handle is not the owner view"
-        );
-        assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).is_err());
-        drop(foreign);
-        let dead = {
-            let temporary = Arc::new(Mutex::new(
-                Database::open(room.folder.path().join("temporary.db")).unwrap(),
-            ));
-            let weak = Arc::downgrade(&temporary);
-            drop(temporary);
-            weak
-        };
-        crate::account_gate::set_client_scope_weak_for_test(ROOT.into(), dead);
-        assert!(
-            crate::account_gate::client_scope().is_err(),
-            "a dead taxpayer session is not the owner view"
-        );
-        assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).is_err());
     });
 }
 

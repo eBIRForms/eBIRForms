@@ -299,11 +299,6 @@ export function client_handoff_state(): ClientHandoffState;
 /** Write the client-handoff switch. Turning it off requires that package A's owner PIN check has unlocked this room. */
 export function set_client_handoff(enabled: boolean): null;
 
-/** Begin the host's taxpayer sign-in record. Internal frame state; screens never call it. */
-export function begin_taxpayer_session(tin_root: string): null;
-/** End the host's taxpayer sign-in record. Internal frame state; screens never call it. */
-export function end_taxpayer_session(): null;
-
 export type BranchFieldName = "rdo_code" | "registered_address" | "zip_code" | "phone" | "email";
 export interface BranchFacts {
     rdo_code: string;
@@ -1018,6 +1013,12 @@ export interface OwnerLockState {
     store_lost: boolean;
     /** The room has an owner PIN, or the filing-file PIN that becomes it on first match. */
     has_pin: boolean;
+    /** Any credential guards the room (a PIN, an authenticator, or biometrics): Set PIN is never a bypass. */
+    has_credential: boolean;
+    /** No PIN guards the room but the filing file's authenticator does: prove it, then Set PIN adopts ownership. */
+    needs_totp: boolean;
+    /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
+    totp_proven: boolean;
     /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
     biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */

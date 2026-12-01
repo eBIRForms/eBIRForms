@@ -3,7 +3,7 @@
 //! from the room's access mode, never from a boolean the frame pushes.
 
 use bir_core::db::Database;
-use gpui_shell::{HostArguments, HostError, HostResult, HostValue};
+use gpui_shell::HostError;
 
 /// The one sentence every create route answers in a client session.
 pub const ADD_PROFILE_REFUSED: &str =
@@ -75,50 +75,11 @@ pub(crate) fn ensure_profile_creation_allowed(db: &Database) -> Result<(), HostE
     }
 }
 
-/// Begin the host's taxpayer sign-in record for `tin_root`. The frame calls
-/// this only after the host's own credential check or the admin override has
-/// succeeded; the record itself is what every write route derives from.
-fn begin_taxpayer_session(arguments: &HostArguments) -> HostResult {
-    let tin_root = bir_core::tax_profile::parse_tin_root(arguments.string(0)?)
-        .map_err(|error| HostError::new(error.to_string()))?;
-    crate::bir_module::with_database(|db| {
-        if db.get_taxpayer(&tin_root).map_err(db_error)?.is_none() {
-            return Err(HostError::new("No taxpayer with that TIN."));
-        }
-        if let Some(active) = client_scope(db)?
-            && active != tin_root
-            && !crate::owner_lock_module::owner_pin_unlocked_for_settings()?
-        {
-            return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
-        }
-        record_taxpayer_sign_in(db, &tin_root)?;
-        Ok(HostValue::Null)
-    })
-}
-
-/// End the taxpayer sign-in record. Locking never calls this; signing out does.
-fn end_taxpayer_session(_arguments: &HostArguments) -> HostResult {
-    crate::bir_module::with_database(|db| {
-        if crate::owner_lock_module::owner_pin_unlocked_for_settings()? {
-            clear_taxpayer_sign_in(db)?;
-        }
-        crate::owner_lock_module::owner_session_finished();
-        Ok(HostValue::Null)
-    })
-}
-
 pub(crate) fn register(module: gpui_shell::HostModule) -> gpui_shell::HostModule {
     module
-        .function("begin_taxpayer_session", begin_taxpayer_session)
-        .function("end_taxpayer_session", end_taxpayer_session)
 }
 
-pub(crate) const DECLARATIONS: &str = r#"
-/** Begin the host's taxpayer sign-in record. Internal frame state; screens never call it. */
-export function begin_taxpayer_session(tin_root: string): null;
-/** End the host's taxpayer sign-in record. Internal frame state; screens never call it. */
-export function end_taxpayer_session(): null;
-"#;
+pub(crate) const DECLARATIONS: &str = r#""#;
 
 #[cfg(test)]
 mod tests {

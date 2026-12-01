@@ -19,6 +19,7 @@ import { Door } from "ebirforms/native";
 import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
+import { biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
@@ -270,6 +271,12 @@ function ownerAccountMasked(): string {
 }
 
 /** The page-facing lock state: host facts plus presentation facts the host does not know. */
+function prefetchBiometricKind(): void {
+  void bir.owner_biometric_state()
+    .then((state) => biometricKind.set(state.enabled ? state.kind : "none"))
+    .catch(() => biometricKind.set("none"));
+}
+
 function ownerLockPageState() {
   const state = readOwnerLockState() ?? {
     room_open: true,
@@ -329,8 +336,17 @@ const ownerLockFace: LockInterface = {
     await bir.set_owner_pin(pin);
     await ownerPinAccepted();
   },
-  biometric: () => {},
-  forgot: () => {},
+  biometric: biometricUnlockAction({
+    unlockOffered: () => ownerUnlockOffered.update((n) => n + 1),
+    unlockSucceeded: () => {
+      void ownerPinAccepted();
+    },
+  }),
+  forgot: () => {
+    void proveOwnerForForgotPin().then((answer) => {
+      if (answer.proof === "verified") ownerGate.set("set");
+    });
+  },
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
@@ -436,43 +452,6 @@ function syncAgentAccess(): void {
 const clientSessionRefusal = signal<string | null>(null);
 let clientClearRetry: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * The host writes the taxpayer sign-in record when its own credential check succeeds; this call makes
- * that record the session the frame is about to open (the admin override included). A failure means the
- * host would not guard the add-profile routes, so the taxpayer session must not start.
- */
-function recordClientSession(root: string): boolean {
-  try {
-    Door.call("begin_taxpayer_session", [root]);
-    return true;
-  } catch (error) {
-    console.warn(`the data host did not record the client sign-in: ${errorText(error)}`);
-    return false;
-  }
-}
-
-/** Ends the host's taxpayer sign-in record, trying once more at once and then later: a failure stays closed. */
-function clearClientSession(): boolean {
-  const clear = () => Door.call("end_taxpayer_session", []);
-  try {
-    clear();
-    return true;
-  } catch (error) {
-    console.warn(`the data host did not end the client sign-in: ${errorText(error)}; trying again now`);
-    try {
-      clear();
-      return true;
-    } catch {
-      if (clientClearRetry === null) {
-        clientClearRetry = setTimeout(() => {
-          clientClearRetry = null;
-          clearClientSession();
-        }, 1000);
-      }
-      return false;
-    }
-  }
-}
 
 // ---------------------------------------------------------------- selection
 
@@ -1431,9 +1410,9 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
-  // A sign-out asks the host to end the record, but the host clears it only after owner proof.
-  // A lock does not even ask: the same client is still signed in behind it.
-  if (!keepClientBit) clearClientSession();
+  // The persisted client record is not a frame bit: a sign-out or lock never clears it.
+  // Only a verified owner proof in the host can clear it, so this path deliberately asks nothing.
+  void keepClientBit;
   batch(() => {
     session.set({ kind: "open" });
     panel.set(null);
@@ -1452,13 +1431,6 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
 function startSession(next: Session, hostRecordWritten = false): boolean {
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
   const taxpayer = next.kind === "taxpayer";
-  if (taxpayer && !hostRecordWritten && !recordClientSession(next.root)) {
-    // The host has no sign-in record, so it would not guard the add-profile routes yet. Do not open
-    // the session it cannot protect; clearing is best-effort and itself stays closed if it fails.
-    clearClientSession();
-    clientSessionRefusal.set("The client sign-in could not be recorded, so the session did not start. Try again.");
-    return false;
-  }
   clientSessionRefusal.set(null);
   batch(() => {
     session.set(next);

@@ -234,13 +234,6 @@ function fakeAccount(p: Params): void {
         failedTrue = true;
         throw new Error("The client sign-in could not be recorded, so the session did not start. Try again.");
       }
-      if (name === "end_taxpayer_session") {
-        falseWrites.set(falseWrites() + 1);
-        if (p.clientFalseWriteFails && !failedFalse) {
-          failedFalse = true;
-          throw new Error("injected client-session false write failure");
-        }
-      }
       return realCall(name, args);
     };
   }

@@ -928,14 +928,17 @@ mod tests {
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
         assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
-        crate::account_gate::set_client_scope_for_test("000123453");
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "000123453")
+        })
+        .unwrap();
         let os = FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified);
         let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
         let answer = crate::bir_module::to_json(&answer);
         assert_eq!(answer["proof"], "verified");
         assert_eq!(answer["unlocked"], true);
         assert_eq!(state()["unlocked"], true);
-        assert_eq!(crate::account_gate::client_scope_for_test(), None);
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
     }
 
     #[test]

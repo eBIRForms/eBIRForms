@@ -82,17 +82,17 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("archive_background_job", Rule::Owner),
     ("purge_archived_jobs", Rule::Owner),
     ("job_log_tail", Rule::Owner),
-    ("record_screen_log", Rule::Always),
+    ("record_screen_log", Rule::Owner),
     ("agent_take", Rule::Owner),
     ("pull_device_filings", Rule::ScopedRead),
     ("shell_set_chrome", Rule::Owner),
     ("cloud_account_status", Rule::Always),
     ("cloud_account_gate", Rule::Always),
-    ("cloud_account_refresh", Rule::Always),
+    ("cloud_account_refresh", Rule::Owner),
     ("cloud_account_sign_out", Rule::Owner),
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
-    ("welcome_first_time", Rule::Always),
+    ("welcome_first_time", Rule::Owner),
     ("cloud_account_email_start", Rule::Owner),
     ("cloud_account_email_verify", Rule::Owner),
     ("cloud_account_email_resend", Rule::Owner),
@@ -100,8 +100,6 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_email_pending", Rule::Owner),
     ("client_handoff_state", Rule::Always),
     ("set_client_handoff", Rule::Owner),
-    ("begin_taxpayer_session", Rule::Always),
-    ("end_taxpayer_session", Rule::Always),
     ("list_taxpayers", Rule::ScopedRead),
     ("get_taxpayer", Rule::OwnTin(0)),
     ("create_taxpayer", Rule::CreateProfile),
@@ -137,10 +135,10 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("list_rdos", Rule::Always),
     ("list_zip_codes", Rule::Always),
     ("inbox_state", Rule::OwnTin(0)),
-    ("set_inbox_app_password", Rule::OwnTin(0)),
-    ("set_inbox_tracking", Rule::OwnTin(0)),
-    ("disconnect_inbox_oauth", Rule::OwnTin(0)),
-    ("connect_inbox_oauth", Rule::OwnTin(0)),
+    ("set_inbox_app_password", Rule::Owner),
+    ("set_inbox_tracking", Rule::Owner),
+    ("disconnect_inbox_oauth", Rule::Owner),
+    ("connect_inbox_oauth", Rule::Owner),
     ("test_inbox_connection", Rule::OwnTin(0)),
     ("check_inbox_now", Rule::OwnTin(0)),
     ("list_send_grants", Rule::OwnTin(0)),
@@ -189,6 +187,16 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("migration_offer_answer", Rule::Owner),
     ("returns_waiting_count", Rule::Owner),
     ("safety_copy_status", Rule::Owner),
+    ("import_safety_copy_status", Rule::Owner),
+    ("undo_last_import", Rule::Owner),
+    ("legacy_unlock_state", Rule::Owner),
+    ("legacy_unlock_try", Rule::Owner),
+    ("legacy_unlock_not_mine", Rule::Owner),
+    ("owner_biometric_state", Rule::Always),
+    ("set_owner_biometrics", Rule::Owner),
+    ("unlock_owner_biometric", Rule::Always),
+    ("prove_device_owner", Rule::Always),
+    ("verify_owner_totp", Rule::Always),
 ];
 
 fn tin_root(raw: &str) -> Option<String> {
@@ -302,7 +310,7 @@ fn object_scoped_root(value: &HostValue) -> Option<String> {
     value_tin_root(value)
 }
 
-fn scoped_value(value: HostValue, client: &str) -> HostValue {
+fn scoped_value(value: HostValue, client: &str, strict: bool) -> HostValue {
     match value {
         HostValue::Array(values) => {
             let carries_scope = values
@@ -312,23 +320,27 @@ fn scoped_value(value: HostValue, client: &str) -> HostValue {
                 values
                     .into_iter()
                     .filter(|value| {
-                        !carries_scope || object_scoped_root(value).as_deref() == Some(client)
+                        if strict {
+                            object_scoped_root(value).as_deref() == Some(client)
+                        } else {
+                            !carries_scope || object_scoped_root(value).as_deref() == Some(client)
+                        }
                     })
-                    .map(|value| scoped_value(value, client))
+                    .map(|value| scoped_value(value, client, strict))
                     .collect(),
             )
         }
         HostValue::Object(fields) => HostValue::Object(
             fields
                 .into_iter()
-                .map(|(name, value)| (name, scoped_value(value, client)))
+                .map(|(name, value)| (name, scoped_value(value, client, strict)))
                 .collect(),
         ),
         scalar => scalar,
     }
 }
 
-pub(crate) fn after(name: &str, _arguments: &HostArguments, result: HostResult) -> HostResult {
+pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResult) -> HostResult {
     if matches!(name, "verify_owner_pin" | "use_recovery_key" | "mac_login")
         && matches!(&result, Ok(HostValue::Bool(true)))
     {
@@ -336,6 +348,39 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, result: HostResult) 
             crate::client_session::clear_taxpayer_sign_in(db)?;
             Ok(())
         })?;
+    }
+    if let Ok(Some(_client)) = scope_here() {
+        result = match (name, result) {
+            ("auth_state", Ok(HostValue::Object(fields))) => {
+                return Ok(HostValue::Object(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| {
+                            if key == "admin_root" {
+                                (key, HostValue::Null)
+                            } else {
+                                (key, value)
+                            }
+                        })
+                        .collect(),
+                ));
+            }
+            ("cloud_account_status" | "cloud_account_gate", Ok(HostValue::Object(fields))) => {
+                return Ok(HostValue::Object(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| {
+                            if matches!(key.as_str(), "email" | "user_id") {
+                                (key, HostValue::Null)
+                            } else {
+                                (key, value)
+                            }
+                        })
+                        .collect(),
+                ));
+            }
+            (_, result) => result,
+        }
     }
     if !matches!(
         RULES
@@ -346,7 +391,13 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, result: HostResult) 
         return result;
     }
     match scope_here() {
-        Ok(Some(client)) => result.map(|value| scoped_value(value, &client)),
+        Ok(Some(client)) => result.map(|value| {
+            scoped_value(
+                value,
+                &client,
+                matches!(name, "list_deadlines" | "list_background_jobs"),
+            )
+        }),
         Ok(None) => result,
         Err(error) if live_database_in_use(&error) => Err(error),
         Err(_) => Err(HostError::new(CLIENT_WRITE_REFUSED)),
@@ -381,22 +432,12 @@ mod tests {
 
     #[test]
     fn every_exported_bir_verb_has_one_client_scope_rule() {
-        let wrappers = include_str!("../../../nsh/bir/functions.ts");
-        let exported = wrappers
-            .lines()
-            .filter(|line| line.starts_with("export const ") && line.contains("= (...args"))
-            .filter_map(|line| line.strip_prefix("export const "))
-            .filter_map(|line| line.split_whitespace().next())
-            .collect::<BTreeSet<_>>();
-        let types = include_str!("../../../nsh/bir/types.d.ts");
-        let declared = types
-            .lines()
-            .filter_map(|line| line.strip_prefix("export function "))
-            .filter_map(|line| line.split('(').next())
-            .collect::<BTreeSet<_>>();
+        let module = crate::bir_module::module();
+        let registered = module.function_names().into_iter().collect::<BTreeSet<_>>();
         let ruled = RULES.iter().map(|(name, _)| *name).collect::<BTreeSet<_>>();
-        assert_eq!(ruled, declared);
-        assert!(exported.is_subset(&ruled));
-        assert_eq!(RULES.len(), declared.len());
+        assert_eq!(
+            ruled, registered,
+            "one rule for every name module() registers"
+        );
     }
 }
