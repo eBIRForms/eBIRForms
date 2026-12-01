@@ -1,6 +1,7 @@
 //! App Password authentication — standard IMAP LOGIN.
 //!
-//! Works with Gmail (App Passwords), Outlook, Yahoo, or any IMAP server.
+//! Works with Gmail (app passwords), Yahoo, iCloud, Fastmail, Zoho, or another SSL/TLS IMAP server.
+//! Microsoft accounts need a sign-in this app does not have, so they are not app-password presets.
 
 use super::fetcher::ImapAuthenticator;
 
