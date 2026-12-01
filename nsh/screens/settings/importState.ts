@@ -13,33 +13,57 @@ export const importResultLine = (): string | null => resultLine();
 /** Whether an import is waiting on the file dialog or the restore. */
 export const importing = (): boolean => busy();
 
-/**
- * Restores a taxpayer's export or a whole-database backup from a zip the person picks. The host stages and checks a
- * database backup before it replaces anything, and keeps a safety copy; every cached read is dropped afterwards.
- */
+type ImportResult = Record<string, unknown>;
+
+const count = (result: ImportResult, key: string): number => Number(result[key] ?? 0);
+const items = (n: number) => (n === 1 ? "item" : "items");
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
 /** One plain sentence for what an import did, every zero part left out. */
-export function importSentence(restored: number, keptNewer: number, unmatched: number): string {
-  const items = (n: number) => (n === 1 ? "item" : "items");
+export function importSentence(input: unknown): string {
+  const result = input as Record<string, unknown>;
+  const restored = count(result, "restored");
+  const keptNewer = count(result, "kept_newer");
+  const unmatched = count(result, "unmatched") + count(result, "skipped_mid_send");
+  const tie = count(result, "kept_tie");
+  const further = count(result, "kept_further_along");
+  const midSend = count(result, "kept_device_mid_send");
+  const fileMidSend = count(result, "skipped_mid_send");
+  const undated = count(result, "undated");
+  const queuedDraft = count(result, "queued_as_draft");
+  const duplicates = count(result, "duplicates_merged");
+  const unreadable = Array.isArray(result.unreadable_parts) ? result.unreadable_parts.map(String) : [];
   const parts: string[] = [];
   if (restored > 0) parts.push(`Restored ${restored} ${items(restored)} from the backup.`);
-  if (keptNewer > 0)
-    parts.push(
-      keptNewer === 1
-        ? "1 was left as it is, because this device has a newer version."
-        : `${keptNewer} were left as they are, because this device has newer versions.`,
-    );
-  if (unmatched > 0)
-    parts.push(
-      `${unmatched} couldn't be matched or read and ${unmatched === 1 ? "was" : "were"} skipped.`,
-    );
+  if (queuedDraft > 0)
+    parts.push(`${queuedDraft} ${plural(queuedDraft, "return came", "returns came")} in as ${queuedDraft === 1 ? "a draft" : "drafts"} instead of queued.`);
+  if (duplicates > 0) parts.push(`Merged ${duplicates} duplicate ${items(duplicates)} left by an older import.`);
+  if (further > 0)
+    parts.push(`${further} ${plural(further, "was", "were")} left as they are because this device's version is further along or newer.`);
+  if (midSend > 0)
+    parts.push(`${midSend} ${plural(midSend, "was", "were")} left untouched because this device is sending it.`);
+  if (tie > 0)
+    parts.push(`${tie} ${plural(tie, "was", "were")} left as they are because the backup was not newer.`);
+  const unexplainedKept = Math.max(0, keptNewer - tie - further - midSend);
+  if (unexplainedKept > 0)
+    parts.push(`${unexplainedKept} ${plural(unexplainedKept, "was", "were")} left as they are.`);
+  if (fileMidSend > 0)
+    parts.push(`${fileMidSend} ${plural(fileMidSend, "was", "were")} skipped because the backup copy was mid-send.`);
+  if (undated > 0)
+    parts.push(`${undated} ${plural(undated, "row has", "rows have")} no date, so newer cannot be proven from the backup.`);
+  const unreadableCount = Math.max(0, unmatched - fileMidSend);
+  if (unreadableCount > 0)
+    parts.push(`${unreadableCount} couldn't be matched or read and ${unreadableCount === 1 ? "was" : "were"} skipped.`);
+  if (unreadable.length > 0) parts.push(`Could not read: ${unreadable.join(", ")}.`);
   if (restored > 0) return parts.join(" ");
-  if (keptNewer > 0 && unmatched === 0)
-    return "Nothing was restored: this device already has the same or newer versions of everything in the backup.";
   if (parts.length === 0)
     return "Nothing was restored: this device already has the same or newer versions of everything in the backup.";
   return `Nothing was restored. ${parts.join(" ")}`;
 }
 
+/** Restores a taxpayer's export or a whole-database backup from a zip the person picks. The host stages and checks a
+ * database backup before it replaces anything, and keeps a safety copy; every cached read is dropped afterwards.
+ */
 export async function runImport(): Promise<void> {
   if (busy()) return;
   busy.set(true);
@@ -56,15 +80,11 @@ export async function runImport(): Promise<void> {
       );
       toast("Database imported.", "upload");
     }
-    else if (result.kind === "profile")
-      toast(
-        importSentence(
-          Number(result.restored ?? 0),
-          Number(result.kept_newer ?? 0),
-          Number(result.unmatched ?? 0) + Number(result.skipped_mid_send ?? 0),
-        ),
-        "upload",
-      );
+    else if (result.kind === "profile") {
+      const skipped = Number(result.unmatched ?? 0) + Number(result.skipped_mid_send ?? 0);
+      const icon = Number(result.restored ?? 0) === 0 && skipped > 0 ? "triangle-alert" : "upload";
+      toast(importSentence(result), icon);
+    }
     else if (result.kind === "invalid") toast("That zip has no taxpayer or database export in it.", "triangle-alert");
   } catch (error) {
     toast(`Import failed: ${errorText(error)}`, "triangle-alert");

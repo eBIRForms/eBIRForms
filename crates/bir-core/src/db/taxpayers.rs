@@ -1013,7 +1013,7 @@ fn read_year_facts(
 /// Parse a stored `updated_at` — sqlite's `datetime('now')` shape or an
 /// ISO-ish date — into a timestamp. The import compares these as timestamps,
 /// never as strings.
-pub(crate) fn parse_stored_timestamp(ts: &str) -> Option<chrono::NaiveDateTime> {
+fn parse_stored_timestamp_shape(ts: &str) -> Option<chrono::NaiveDateTime> {
     let trimmed = ts.trim();
     for format in ["%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S%.f"] {
         if let Ok(parsed) = chrono::NaiveDateTime::parse_from_str(trimmed, format) {
@@ -1031,13 +1031,45 @@ pub(crate) fn parse_stored_timestamp(ts: &str) -> Option<chrono::NaiveDateTime> 
     None
 }
 
+pub(crate) fn canonical_stored_timestamp(ts: &str) -> Option<String> {
+    parse_stored_timestamp_shape(ts).map(|time| time.format("%Y-%m-%d %H:%M:%S").to_string())
+}
+
+pub(crate) fn parse_stored_timestamp(ts: &str) -> Option<chrono::NaiveDateTime> {
+    let parsed = parse_stored_timestamp_shape(ts)?;
+    // A stamp far ahead of this device's clock is clock skew or a bad backup,
+    // never evidence that its row is newer. Treating it as unreadable makes
+    // the comparison conservative in both directions.
+    if parsed > chrono::Utc::now().naive_utc() + chrono::Duration::hours(24) {
+        None
+    } else {
+        Some(parsed)
+    }
+}
+
+/// Whether `ts` is shaped as a timestamp but is too far ahead of this clock
+/// to trust. Unlike a malformed stamp, that is not evidence the row is
+/// unreadable: import comparisons treat the row as undated.
+pub(crate) fn far_future_stored_timestamp(ts: &str) -> bool {
+    parse_stored_timestamp_shape(ts)
+        .is_some_and(|parsed| parsed > chrono::Utc::now().naive_utc() + chrono::Duration::hours(24))
+}
+
 /// Whether a record timestamped `incoming` may replace one timestamped
 /// `existing` (both optional). No existing record: yes. An existing record
 /// the file cannot date (a legacy archive): no — an older file must never
 /// overwrite what is here. Otherwise the timestamps decide as timestamps.
 pub(crate) fn import_timestamp_allows(existing: Option<&str>, incoming: Option<&str>) -> bool {
+    let had_existing = existing.is_some();
+    let existing = existing.filter(|stamp| !far_future_stored_timestamp(stamp));
     match (existing, incoming) {
-        (None, _) => true,
+        // `None`/`None` is an empty slot only when there was no existing row.
+        // A far-future existing stamp becomes an undated row instead, and two
+        // undated copies never replace one another.
+        (None, None) => !had_existing,
+        // A far-future incoming stamp is not trusted evidence and never beats
+        // an undated device row.
+        (None, Some(incoming)) => parse_stored_timestamp(incoming).is_some(),
         (Some(_), None) => false,
         (Some(existing), Some(incoming)) => {
             match (
@@ -1128,7 +1160,7 @@ pub(crate) fn restore_yearly_forms(
     year: u16,
     codes: &[String],
     incoming_updated_at: Option<&str>,
-) -> Result<()> {
+) -> Result<bool> {
     let codes = canonical_codes(codes)?;
     let existing: Option<String> = conn
         .query_row(
@@ -1140,10 +1172,10 @@ pub(crate) fn restore_yearly_forms(
         .flatten();
     // An older file never overwrites the year's forms list; a legacy file
     // with no timestamp writes only into a year that has none.
-    if import_timestamp_allows(existing.as_deref(), incoming_updated_at)
+    let allowed = import_timestamp_allows(existing.as_deref(), incoming_updated_at)
         && (!codes.is_empty()
-            || !super::forms_set::query_per_year_forms(conn, tin, year)?.is_empty())
-    {
+            || !super::forms_set::query_per_year_forms(conn, tin, year)?.is_empty());
+    if allowed {
         replace_yearly_forms(conn, tin, year, &codes)?;
         // The list keeps the file's time, so a later import from another
         // device compares against when the list was really written.
@@ -1155,7 +1187,8 @@ pub(crate) fn restore_yearly_forms(
             )?;
         }
     }
-    record_tax_year(conn, tin, year)
+    record_tax_year(conn, tin, year)?;
+    Ok(allowed)
 }
 
 /// Every stored record of `tin`, by year.
@@ -1187,11 +1220,10 @@ pub(crate) fn restore_year_facts(
     year: u16,
     facts: &YearFacts,
     incoming_updated_at: Option<&str>,
-) -> std::result::Result<(), DbError> {
+) -> std::result::Result<bool, DbError> {
     let head_tin = head_office_tin_of(conn, tin)?;
     if head_tin == tin {
-        write_year_facts_if_newer(conn, tin, year, facts, incoming_updated_at)?;
-        return Ok(());
+        return write_year_facts_if_newer(conn, tin, year, facts, incoming_updated_at);
     }
     let own = YearFacts {
         tax_classification: None,
@@ -1200,7 +1232,7 @@ pub(crate) fn restore_year_facts(
         eopt_tier: None,
         ..facts.clone()
     };
-    write_year_facts_if_newer(conn, tin, year, &own, incoming_updated_at)?;
+    let own_written = write_year_facts_if_newer(conn, tin, year, &own, incoming_updated_at)?;
     // Read the head row as it is, seeding IN MEMORY only: a seed the merge
     // itself creates is not knowledge, it must never reach the table when
     // nothing is filled — its fresh stamp would refuse a later head archive
@@ -1228,7 +1260,7 @@ pub(crate) fn restore_year_facts(
     if !filled {
         // Nothing the head lacks: the merge writes nothing, so a file can
         // never overwrite or re-stamp the head office's own facts.
-        return Ok(());
+        return Ok(own_written);
     }
     // The write carries the LATER of the row's own stamp and the file's:
     // filled fields are newer knowledge, but the stamp never moves backward,
@@ -1259,7 +1291,8 @@ pub(crate) fn restore_year_facts(
         (Some(existing), None) => Some(existing),
         (None, incoming) => incoming,
     };
-    write_year_facts_stamped(conn, &head_tin, year, &head, stamp)
+    write_year_facts_stamped(conn, &head_tin, year, &head, stamp)?;
+    Ok(true)
 }
 
 pub(crate) fn list_year_facts(
