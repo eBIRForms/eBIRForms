@@ -446,7 +446,10 @@ fn lock_now_clears_the_process_unlock_before_a_store_error() {
                 HostValue::Bool(true)
             );
             assert!(crate::account_gate::room_unlocked());
-            std::fs::remove_file(room.folder.path().join("device.db")).unwrap();
+            let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
+            let damaged = room.folder.path().join("damaged-device.db");
+            std::fs::write(&damaged, b"not a sqlite store").unwrap();
+            std::fs::rename(damaged, layout.device_db()).unwrap();
             let _ = crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"))
                 .call("lock_now", &HostArguments::new(vec![]));
             assert!(
