@@ -481,6 +481,8 @@ export interface InboxState {
     /** The stored IMAP login, "" when the mailbox falls back to the branch email. */
     imap_login: string;
     imap_host: string;
+    /** IMAP SSL/TLS-on-connect port. Older profiles have no stored port and report 993. */
+    imap_port: number;
     /** An app password is stored — the secret itself never crosses the bridge. */
     has_app_password: boolean;
     /** A usable Google refresh token exists on the profile or the inbox row. */
@@ -505,6 +507,8 @@ export interface InboxCredentialsInput {
     imap_email: string;
     /** Blank means the default imap.gmail.com. */
     imap_host?: string | null;
+    /** SSL/TLS-on-connect port, 993 by default. The app has no STARTTLS/plain-IMAP mode. */
+    imap_port?: number | null;
     /** Omitted keeps the stored password; a string replaces it (spaces stripped). */
     app_password?: string | null;
 }
@@ -518,7 +522,7 @@ export interface InboxCheckResult {
     state: InboxState;
 }
 export function inbox_state(tin: string): InboxState;
-/** Stores App Password credentials on the profile (encrypted DB); tracking stays off until Verify succeeds. */
+/** Stores App Password credentials on the profile in this device's local database; tracking stays off until Verify succeeds. */
 export function set_inbox_app_password(tin: string, input: InboxCredentialsInput): InboxState;
 export function set_inbox_tracking(tin: string, enabled: boolean): InboxState;
 /** Clears the Google grant for this inbox across every profile sharing it. */

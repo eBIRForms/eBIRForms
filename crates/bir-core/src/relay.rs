@@ -199,6 +199,10 @@ pub fn submitter() -> Result<Arc<Submitter>, TransportError> {
     Ok(submitter)
 }
 
+fn relay_client_error_for_log(error: &impl std::fmt::Display) -> String {
+    crate::logging::redact_external_text_for_log(&error.to_string())
+}
+
 /// Drop the cached submitter — the tests' reset, since the slot is process-wide and a test
 /// proving no construction needs a clean start.
 #[cfg(any(test, feature = "test-support"))]
@@ -212,13 +216,17 @@ pub fn reset_submitter_for_test() {
 /// sign-in registers a new key. The account layer calls it on sign-in and
 /// sign-out. Nothing to forget when the client cannot be made.
 pub fn forget_device() {
-    // N3: never CONSTRUCT a client to forget with — a construction reads the install id, the
+    // N3: never CONSTRUCT a client to forget with ? a construction reads the install id, the
     // platform store and the device-key gate, and the close paths run this on the sign-out's
     // own thread. An existing client clears its TIN cache too; with none, the store deletion
-    // stands alone (no cache exists to clear).
+    // stands alone (no cache exists to clear). Relay client detail is external text, so it is
+    // masked before the daily log.
     if let Some(submitter) = peek_submitter() {
         if let Err(error) = submitter.forget_device() {
-            tracing::warn!("could not forget the relay device key: {error}");
+            tracing::warn!(
+                "could not forget the relay device key: {}",
+                relay_client_error_for_log(&error)
+            );
         }
         return;
     }
@@ -593,7 +601,7 @@ fn register_with(
     match runtime.block_on(submitter.register_device()) {
         Ok(bir_submit::Registered::New) => Registration::Registered,
         Ok(bir_submit::Registered::AlreadyDone) => Registration::AlreadyDone,
-        Err(error) => Registration::Failed(error.to_string()),
+        Err(error) => Registration::Failed(relay_client_error_for_log(&error)),
     }
 }
 
@@ -807,7 +815,10 @@ pub fn dry_run_result_fixture_report() -> StoreReport {
 fn send_failure(error: SendError) -> TransportError {
     match error {
         SendError::NotSent(reason) if is_final_reason(&reason) => {
-            TransportError::Refused(TinRefusal::capped(&reason, REFUSAL_CHARS))
+            TransportError::Refused(TinRefusal::capped(
+                &crate::logging::redact_external_text_for_note(&reason),
+                REFUSAL_CHARS,
+            ))
         }
         SendError::NotSent(reason) | SendError::Counted { reason, .. } => {
             TransportError::RelayFailed(reason)
@@ -1251,6 +1262,56 @@ mod tests {
             assert_eq!(error.no_receipt(), NoReceipt::Unknown);
             assert!(!error.relay_did_not_accept());
         }
+    }
+
+    /// Cap the refusal only after external-text masking: otherwise cutting a
+    /// compact TIN at the 300-character cap would leave a raw digit prefix.
+    #[test]
+    fn a_refusal_is_masked_before_it_is_capped() {
+        let reason = format!("{} 1234567890000 (tin_not_active)", "x".repeat(291));
+        let error = send_failure(SendError::NotSent(reason)).to_string();
+        assert!(!error.contains("12345678"), "{error}");
+        assert!(error.contains("(tin_not_active)"), "{error}");
+    }
+
+    /// A refusal or transport detail handed on by the relay client is external text:
+    /// a compact 13-digit TIN and an address in it never reach the daily log raw.
+    #[test]
+    fn relay_server_error_text_is_masked_in_the_log_file() {
+        let error = send_failure(SendError::NotSent(
+            "refused for TIN 1234567890000; write payroll.team@example.com".into(),
+        ));
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("relay send failed: {error}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
+    }
+
+    #[test]
+    fn relay_forget_error_text_never_reaches_the_log_raw() {
+        let detail = relay_client_error_for_log(
+            &"forget failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("could not forget the relay device key: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    #[test]
+    fn relay_register_error_text_never_reaches_the_log_raw() {
+        let detail = relay_client_error_for_log(
+            &"register failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("device registration failed ({detail}); the first send registers");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
     }
 
     /// C3: the pure map — a SignedOut answer of the client is Keep, never Gone: the server's
