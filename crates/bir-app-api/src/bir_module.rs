@@ -2905,6 +2905,7 @@ type PrintFieldsResult = Result<
         std::collections::BTreeMap<String, String>,
         Option<bir_print::frozen_html::ReceiptPage>,
         bool,
+        Option<i64>,
     ),
     HostError,
 >;
@@ -2928,6 +2929,7 @@ pub(crate) fn print_fields(
                 draft.to_print_field_map(),
                 page,
                 is_dry_run(&draft.status, draft.submitted_dry_run),
+                draft.id,
             ))
         }),
         "1601C" => crate::screen_form_module::out_of_line(|| {
@@ -2941,6 +2943,7 @@ pub(crate) fn print_fields(
                 draft.to_print_field_map(),
                 page,
                 is_dry_run(&draft.status, draft.submitted_dry_run),
+                draft.id,
             ))
         }),
         _ => {
@@ -2959,7 +2962,7 @@ pub(crate) fn print_fields(
                     draft.lifecycle().receipt_id,
                     draft.submission_email(),
                 );
-                Ok((draft.print_field_map(), page, is_dry_run(&draft.lifecycle().status, draft.lifecycle().submitted_dry_run)))
+                Ok((draft.print_field_map(), page, is_dry_run(&draft.lifecycle().status, draft.lifecycle().submitted_dry_run), draft.draft_id()))
             }))
         }
     }
@@ -2977,8 +2980,18 @@ fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
     let slug = print_slug_for(&form_code)
         .ok_or_else(|| HostError::new(format!("Form {form_code} has no print sheet")))?;
     with_database(|db| {
-        let (fields, receipt, test_send) = print_fields(db, &tin, &form_code, year, quarter)?;
-        open_print_preview(slug, &form_code, year, &fields, receipt.as_ref(), test_send)
+        let (fields, receipt, test_send, draft_id) =
+            print_fields(db, &tin, &form_code, year, quarter)?;
+        let preview_key = print_preview_key(&form_code, draft_id);
+        open_print_preview(
+            slug,
+            &form_code,
+            year,
+            &preview_key,
+            &fields,
+            receipt.as_ref(),
+            test_send,
+        )
     })
 }
 
@@ -3031,7 +3044,16 @@ fn profile_export_name() -> String {
     format!("BIR_Profile_{}_{}.zip", preview_unique_name(), date)
 }
 
-fn preview_unique_name() -> String {
+/// The live preview window key: the saved draft row when there is one, otherwise a random
+/// process-local id. Form, period and TIN-shaped values are never used as the key.
+pub(crate) fn print_preview_key(form_code: &str, draft_id: Option<i64>) -> String {
+    draft_id.map_or_else(
+        || format!("{form_code}-preview-{}", preview_unique_name()),
+        |id| format!("draft-{id}"),
+    )
+}
+
+pub(crate) fn preview_unique_name() -> String {
     use std::sync::atomic::{AtomicU32, Ordering};
     static SEQUENCE: AtomicU32 = AtomicU32::new(0);
     let nanos = std::time::SystemTime::now()
@@ -3092,6 +3114,7 @@ pub(crate) fn open_print_preview(
     slug: &str,
     form_code: &str,
     year: u16,
+    preview_key: &str,
     fields: &std::collections::BTreeMap<String, String>,
     receipt: Option<&bir_print::frozen_html::ReceiptPage>,
     test_send: bool,
@@ -3110,11 +3133,11 @@ pub(crate) fn open_print_preview(
     write_preview_private(&path, html.as_bytes())
         .map_err(|error| HostError::new(error.to_string()))?;
     // In-app preview window (Blitz view + hidden WebKit PDF for Print/Share);
-    // one window per form, re-opening refreshes it in place. The title is the
+    // one window per draft/random preview key, re-opening refreshes it in place. The title is the
     // form number only: a taxpayer's name stays inside the sheet, never in a
     // window or print string that can reach a log.
     let title = print_preview_title(form_code);
-    crate::hooks::hooks().print_preview_request(path.clone(), title, form_code.to_string());
+    crate::hooks::hooks().print_preview_request(path.clone(), title, preview_key.to_string());
     if let Err(error) = std::fs::remove_file(&path)
         && error.kind() != std::io::ErrorKind::NotFound
     {
@@ -4281,6 +4304,7 @@ mod tests {
             slug,
             "2551Q",
             2026,
+            "draft-test",
             &std::collections::BTreeMap::new(),
             None,
             false,
@@ -4290,6 +4314,7 @@ mod tests {
             slug,
             "2551Q",
             2026,
+            "draft-test",
             &std::collections::BTreeMap::new(),
             None,
             false,
@@ -4340,6 +4365,7 @@ mod tests {
             slug,
             "2551Q",
             2026,
+            "draft-test",
             &std::collections::BTreeMap::new(),
             None,
             false,
