@@ -230,10 +230,7 @@ function fakeAccount(p: Params): void {
       failures: 0,
       wait_secs: 0,
     };
-    h.owner_lock_state = () => {
-      called("owner_lock_state");
-      return { ...owner };
-    };
+    h.owner_lock_state = () => ({ ...owner });
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
       owner.has_pin = true;
