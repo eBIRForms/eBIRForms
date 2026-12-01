@@ -728,10 +728,22 @@ pub(crate) fn process_batch(
     BatchVerdict::Answered
 }
 
+/// #648: the serve loop is inside the close for the whole bounded wait, so it never drains
+/// the mailbox again — a request posted in that window would be left hanging until the
+/// process exits. Every post that arrives during the close is refused with the account-change
+/// error instead: answered or refused, never hanging.
+fn refuse_waiting_posts(mailbox: &AgentMailbox) {
+    for posted in mailbox.take() {
+        let id = posted.request.id.clone();
+        posted.reply(gpui_agent::Response::err(id, ACCOUNT_CHANGED.to_owned()));
+    }
+}
+
 fn close_for_account_change(
     host: &Arc<Mutex<Session>>,
     room_slot: &HeadlessRoomSlot,
     shutdown: &std::sync::atomic::AtomicBool,
+    mailbox: &AgentMailbox,
 ) {
     // 1. bounded wait: the sending keys of THIS room drain. A send holding the old account's
     //    token finishes into the old room; it is never cut off mid-flight here.
@@ -746,6 +758,7 @@ fn close_for_account_change(
                 })
             })
             .unwrap_or(false);
+        refuse_waiting_posts(mailbox);
         if !busy || std::time::Instant::now() >= deadline {
             break;
         }
@@ -762,7 +775,9 @@ fn close_for_account_change(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     bir_core::account_session::cache_owner(None);
-    // 4. the guards and the listener end with the serve loop.
+    // 4. the guards and the listener end with the serve loop. One last refusal first: a post
+    //    that landed in the wait's final sleep is answered or refused, never left hanging.
+    refuse_waiting_posts(mailbox);
     shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
@@ -941,7 +956,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             // THE RULING: the first refusal from the worker's tick — or right here below —
             // runs the one shared close and the daemon exits.
             if account_close.load(std::sync::atomic::Ordering::SeqCst) {
-                close_for_account_change(&host, &room_slot, &shutdown);
+                close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
                 // N13: an account-change exit is a failure, never a clean zero.
                 return Err(ExitCode::from(3));
             }
@@ -952,7 +967,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 match process_batch(batch, &host, &account_close, &check) {
                     BatchVerdict::Answered => {}
                     BatchVerdict::RefusedFatal => {
-                        close_for_account_change(&host, &room_slot, &shutdown);
+                        close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
                         // N13: an account-change exit is a failure, never a clean zero.
                         return Err(ExitCode::from(3));
                     }
@@ -966,7 +981,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                                 "the saved sign-in cannot be read for {} batches in a row; bir serve stops",
                                 read_error_streak
                             );
-                            close_for_account_change(&host, &room_slot, &shutdown);
+                            close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
                             return Err(ExitCode::from(3));
                         }
                     }
@@ -2205,6 +2220,108 @@ mod tests {
                 end.is_some(),
                 "the sentinel ended the daemon at once — one batch, no backstop count"
             );
+        });
+    }
+
+    /// #648: a request already waiting when the server begins to stop is answered or refused,
+    /// never left hanging, during the stop's wait. A jammed sending key of this room holds the
+    /// close inside its bounded 30 s drain; a Hello posted in that window must come back with
+    /// the account-change refusal, not a silence the client times out on.
+    #[test]
+    fn requests_waiting_during_the_close_are_refused_not_left_hanging() {
+        use gpui_agent::Op;
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let account_b = stored_for("http://localhost:3008", "user-b");
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            // Jam the drain: a sending key of this room never finishes, so the close waits.
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .insert(bir_core::background_cron::room_job_key(
+                    &bir_core::background_cron::fixed_room_key(),
+                    "test-jam",
+                ));
+            // The account changes on disk; this batch is the fatal refusal, and the close
+            // begins its bounded wait right after the refusal is posted.
+            bir_core::account_session::save_stored(&account_b).unwrap();
+            let trigger = client.expect_ok(Op::Hello);
+            // By the time the refusal is back the loop is inside the drain wait, held there
+            // by the jam for up to 30 s. A small settle is not a counted tick: it only orders
+            // this post after the close's start, which the jam then holds open either way.
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let waiting = client.expect_ok(Op::Hello);
+            let _ = trigger;
+            // Let the close finish so the daemon can exit.
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .remove(&bir_core::background_cron::room_job_key(
+                    &bir_core::background_cron::fixed_room_key(),
+                    "test-jam",
+                ));
+            let error = waiting.expect_err("the waiting request is refused, never answered");
+            assert!(
+                error.to_string().contains("the signed-in account changed"),
+                "the refusal is the account change, got: {error}"
+            );
+            wait_for_serve_exit(&outcome);
         });
     }
 }
