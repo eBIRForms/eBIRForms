@@ -248,6 +248,21 @@ fn wait_for_daemon_exit(pid: u32, pid_file: &Path, budget: Duration) -> bool {
     }
 }
 
+/// Wait specifically for the process itself, not for the weaker exit signs a missing pid file can
+/// give. A detached crash log is complete only after the crashing process has finished writing it.
+fn wait_for_process_exit(pid: u32, budget: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        if !pid_alive(pid) {
+            return true;
+        }
+        if started.elapsed() >= budget {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn wait_log_contains(path: &Path, needle: &str, budget: Duration) -> String {
     let started = Instant::now();
     loop {
@@ -283,8 +298,18 @@ fn a_panic_in_the_detached_daemon_is_masked_in_its_log() {
         "detach failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    harness.wait_ready();
-    let body = wait_log_contains(&harness.log, "***-***-789-00005", Duration::from_secs(20));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let pid: u32 = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("pid=")?.parse().ok())
+        .unwrap_or_else(|| panic!("pid line in {stdout}"));
+    wait_log_contains(&harness.log, "***-***-789-00005", Duration::from_secs(20));
+    terminate_pid(pid);
+    assert!(
+        wait_for_process_exit(pid, Duration::from_secs(20)),
+        "the detached daemon must finish before its log is checked"
+    );
+    let body = std::fs::read_to_string(&harness.log).expect("detached log");
     assert!(
         !body.contains(tin),
         "the raw TIN must never reach the daemon log:\n{body}"
