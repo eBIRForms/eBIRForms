@@ -12,7 +12,7 @@ import { effect, host, mount, Text, untracked, View } from "nsh";
 import "./theme/fonts";
 import { bir, type ReturnRow } from "./bir";
 import { createDemoTaxpayer, warmForms } from "./bir/testing";
-import { app } from "./shell/app";
+import { app, testSetDatabaseRecoveryCopy } from "./shell/app";
 import { Shell } from "./shell/Shell";
 import { store } from "./shell/store";
 
@@ -27,6 +27,7 @@ interface Params {
   filed?: boolean;
   show?: "setting" | "update";
   firstRun?: boolean;
+  recoveryNotice?: string;
 }
 
 // A start route that opens the library, a form or the palette builds every form's schema in the frame's first render (the host does it lazily,
@@ -73,6 +74,7 @@ function Demo() {
     });
   }
   if (p.theme) bir.set_setting("theme_preference", p.theme);
+  if (p.recoveryNotice) effect(() => { if (app.booted()) untracked(() => testSetDatabaseRecoveryCopy(p.recoveryNotice ?? null)); });
   return (
     <View class="flex-1">
       <Shell start={p.start} polling={p.poll === true} firstRun={p.firstRun === true} />

@@ -147,6 +147,7 @@ pub fn set_submission_paused(paused: bool) {
 
 pub fn submission_paused() -> bool {
     SUBMISSION_PAUSED.load(Ordering::SeqCst)
+        || crate::db::recovery_notice_present(&crate::db::app_database_path())
 }
 
 pub fn wake() {

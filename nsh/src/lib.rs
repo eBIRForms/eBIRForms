@@ -214,6 +214,21 @@ impl Door {
             .collect()
     }
 
+    /// Opens the folder holding a file this app saved or recovered. Does not boot the database or the guards.
+    pub fn reveal_in_folder(path: String) -> Result<(), String> {
+        door::reveal_in_folder(path)
+    }
+
+    /// The quarantined copy named by this database's durable recovery notice.
+    pub fn recovered_database_notice(database: String) -> Result<Option<String>, String> {
+        door::recovered_database_notice(database)
+    }
+
+    /// Dismisses this database's durable recovery notice.
+    pub fn clear_recovered_database_notice(database: String) -> Result<(), String> {
+        door::clear_recovered_database_notice(database)
+    }
+
     /// An opaque database change token; null when changes cannot be determined.
     pub fn data_change_token(system: System) -> Result<Option<String>, String> {
         prepare_door(system)?;
