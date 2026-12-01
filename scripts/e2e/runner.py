@@ -2137,8 +2137,8 @@ def termination_as_keyboard_interrupt():
 
 
 def main(argv=None):
-    args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
+        args = parse_args(sys.argv[1:] if argv is None else argv)
         if args.target == "check":
             return check(args.suite, args.cli, args.accounts)
         with termination_as_keyboard_interrupt():
@@ -2255,11 +2255,13 @@ def run(args):
             header["rooms_mode"] = True
             header["device_dir"] = str(mock_device_dir)
         planned = []
+        prevalidated = set()
         for index, entry in enumerate(suite["recipes"]):
             if args.only and entry["name"] not in args.only:
                 continue
             if plan_entry(entry, suite, context)[2] is None:
                 planned.append((index, entry))
+                prevalidated.add(index)
         problems = check_suite(suite, feature_check=context, indexed_entries=planned,
                                extra_params=account_params, accounts=args.accounts)
         if problems:
@@ -2288,6 +2290,22 @@ def run(args):
                                      f"{context.get('layout_error') or 'no answer'}; stopping before a recipe that writes")
                 context["rooms_database_proven"] = True
                 header["database_path"] = context.get("database_path")
+                # A mock send is refused before this proof, so it is not in the first live validation. Now that the
+                # proof is in the context, validate every newly runnable entry before any of them runs.
+                unvalidated = []
+                for later_index, later_entry in enumerate(suite["recipes"]):
+                    if args.only and later_entry["name"] not in args.only:
+                        continue
+                    if later_index in prevalidated:
+                        continue
+                    if plan_entry(later_entry, suite, context)[2] is None:
+                        unvalidated.append((later_index, later_entry))
+                problems = check_suite(suite, feature_check=context, indexed_entries=unvalidated,
+                                       extra_params=account_params, accounts=args.accounts)
+                if problems:
+                    raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
+                                     "\n  ".join(problems))
+                prevalidated.update(index for index, _entry in unvalidated)
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
@@ -2576,7 +2594,8 @@ def plant_legacy_fixture(just, folder, log, run=subprocess.run):
     except subprocess.TimeoutExpired:
         raise SuiteError("just legacy-fixture did not finish within 120 s") from None
     if done.returncode:
-        raise SuiteError("just legacy-fixture failed: " + ((done.stderr or done.stdout).strip() or "no error text"))
+        raise SuiteError("just legacy-fixture failed: " +
+                         log.redact((done.stderr or done.stdout).strip() or "no error text"))
     log.line("plant", path, "legacy fixture generated", 0)
     return path
 
