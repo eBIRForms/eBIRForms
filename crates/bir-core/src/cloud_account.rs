@@ -967,8 +967,32 @@ pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError>
 /// report success and then forget the secret when the process exits.
 pub(crate) fn save_stored_account(stored: &StoredAccount) -> Result<(), CloudError> {
     let raw = stored.encode()?;
+    let _lock = lock_account_file();
     let _ = keyring_save(&raw);
     write_secret_file(&raw)
+}
+
+/// #648: save only while the sign-in on disk is still this user on this server — a sign-out
+/// that already removed it is never overwritten back into existence. The check and the write
+/// are one locked section, so a sign-out cannot slip between them either.
+pub(crate) fn save_stored_account_if(
+    user_id: &str,
+    server_url: &str,
+    stored: &StoredAccount,
+) -> Result<bool, CloudError> {
+    let raw = stored.encode()?;
+    let _lock = lock_account_file();
+    let current = load_stored_account()?;
+    let matches = current.as_ref().is_some_and(|current| {
+        current.user_id == user_id
+            && current.server_url.trim_end_matches('/') == server_url.trim_end_matches('/')
+    });
+    if !matches {
+        return Ok(false);
+    }
+    let _ = keyring_save(&raw);
+    write_secret_file(&raw)?;
+    Ok(true)
 }
 
 /// The seam probe's save: test-support binaries are separate crates, so they cannot call the
@@ -1056,6 +1080,7 @@ pub(crate) static FAIL_ACCOUNT_REMOVE_FOR_TEST: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn forget_stored_account() -> Result<(), CloudError> {
+    let _lock = lock_account_file();
     #[cfg(test)]
     let remove_fails = FAIL_ACCOUNT_REMOVE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst);
     #[cfg(not(test))]
@@ -1098,6 +1123,73 @@ pub(crate) fn account_file_path() -> PathBuf {
 #[cfg(test)]
 static FAIL_ATOMIC_FOR_TEST: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
+/// #648: the cross-process lock ordering every write and removal of the sign-in file, so a
+/// save and a sign-out in two processes never interleave. The lock is a sibling file —
+/// `account.json.lock` — never the sign-in file itself, which is atomically replaced and can
+/// be absent. In-process callers already serialize on the account-session lock, so the flock
+/// is never taken twice by one process. Best effort: a filesystem that cannot lock answers
+/// None and the write proceeds as before, never a new failure mode for a save.
+fn account_lock_path() -> PathBuf {
+    let mut path = account_file_path().into_os_string();
+    path.push(".lock");
+    PathBuf::from(path)
+}
+
+#[cfg(unix)]
+fn lock_account_file() -> Option<std::fs::File> {
+    use std::os::unix::io::AsRawFd;
+    let path = account_lock_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .open(&path)
+        .ok()?;
+    let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0;
+    locked.then_some(file)
+}
+
+#[cfg(windows)]
+fn lock_account_file() -> Option<std::fs::File> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{LOCKFILE_EXCLUSIVE_LOCK, LockFileEx};
+    let path = account_lock_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .open(&path)
+        .ok()?;
+    let mut overlapped = unsafe { std::mem::zeroed() };
+    let locked = unsafe {
+        LockFileEx(
+            file.as_raw_handle() as _,
+            LOCKFILE_EXCLUSIVE_LOCK,
+            0,
+            1,
+            0,
+            &mut overlapped,
+        )
+    } != 0;
+    locked.then_some(file)
+}
+
+#[cfg(not(any(unix, windows)))]
+fn lock_account_file() -> Option<std::fs::File> {
+    None
+}
+
+/// Test hook: park the atomic write just before its rename, so the save/sign-out race is not
+/// a matter of luck. The first barrier signals the park, the second releases it.
+#[cfg(test)]
+static RENAME_PAUSE_FOR_TEST: std::sync::Mutex<
+    Option<(std::sync::Arc<std::sync::Barrier>, std::sync::Arc<std::sync::Barrier>)>,
+> = std::sync::Mutex::new(None);
 
 fn write_secret_file(raw: &str) -> Result<(), CloudError> {
     let path = account_file_path();
@@ -1145,6 +1237,15 @@ fn write_secret_file(raw: &str) -> Result<(), CloudError> {
         // REPLACE_EXISTING in std since 1.55): no remove-then-rename, so no window where the
         // file is simply gone (N4 — a daemon reading in that window saw nobody signed in and
         // exited on a same-owner refresh).
+        #[cfg(test)]
+        if let Some((parked, release)) = RENAME_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+        {
+            parked.wait();
+            release.wait();
+        }
         #[cfg(test)]
         if FAIL_ATOMIC_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst) {
             let _ = std::fs::remove_file(&temp);
@@ -2423,6 +2524,20 @@ mod tests {
         }
     }
 
+    /// #648: the write-failure hooks are process-wide; every test that arms one disarms both
+    /// at the end, even when the test fails — a leaked hook would fail every later save in
+    /// every later test of the process.
+    #[cfg(test)]
+    struct TestFlagsReset;
+    #[cfg(test)]
+    impl Drop for TestFlagsReset {
+        fn drop(&mut self) {
+            use std::sync::atomic::Ordering;
+            FAIL_ATOMIC_FOR_TEST.store(false, Ordering::SeqCst);
+            FAIL_ACCOUNT_REMOVE_FOR_TEST.store(false, Ordering::SeqCst);
+        }
+    }
+
     fn stored_user(server: &str, user: &str) -> StoredAccount {
         StoredAccount {
             server_url: server.to_owned(),
@@ -2509,6 +2624,101 @@ mod tests {
         );
     }
 
+    /// #648 box 8: while a save holds the account-file lock — here parked just before its
+    /// rename — a sign-out cannot even begin its removal. Without the lock the sign-out
+    /// completes inside the pause; with it the sign-out finishes only after the save, and
+    /// then removes what the save wrote, so the sign-in never comes back.
+    #[test]
+    fn a_save_finishing_after_sign_out_never_resurrects_the_sign_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                save_stored_account(&amy).unwrap();
+                let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+                *RENAME_PAUSE_FOR_TEST
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                    Some((parked.clone(), release.clone()));
+                let writer = std::thread::spawn(|| {
+                    let brenda = stored_user("https://api.buwiz.com", "user-brenda");
+                    save_stored_account(&brenda)
+                });
+                parked.wait();
+                let sign_out_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let done_in_thread = sign_out_done.clone();
+                let sign_out = std::thread::spawn(move || {
+                    let forgotten = forget_stored_account();
+                    done_in_thread.store(true, std::sync::atomic::Ordering::SeqCst);
+                    forgotten
+                });
+                // While the writer is parked the lock is HELD. Give the sign-out long enough
+                // that, unlocked, it would surely have finished its removal by now.
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                assert!(
+                    !sign_out_done.load(std::sync::atomic::Ordering::SeqCst),
+                    "the sign-out finished while the save held the lock — nothing stops it                      removing the file out from under the rename"
+                );
+                release.wait();
+                let saved = writer.join().unwrap();
+                let forgotten = sign_out.join().unwrap();
+                *RENAME_PAUSE_FOR_TEST
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+                assert!(saved.is_ok(), "the parked save completes: {saved:?}");
+                assert!(forgotten.is_ok(), "the sign-out completes: {forgotten:?}");
+                assert!(
+                    !path.exists(),
+                    "the sign-in file is back after the sign-out: the save resurrected it"
+                );
+            },
+        );
+    }
+
+    /// #648 box 8, the ordering after it: a rotation save started after the sign-out finished
+    /// writes nothing — the disk check inside the locked section sees nobody and refuses.
+    #[test]
+    fn a_late_rotation_save_after_sign_out_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let amy = stored_user("https://api.buwiz.com", "user-amy");
+                save_stored_account(&amy).unwrap();
+                forget_stored_account().unwrap();
+                assert!(!path.exists(), "positive control: signed out");
+                let rotated = stored_user("https://api.buwiz.com", "user-amy");
+                let written = save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated)
+                    .unwrap();
+                assert!(!written, "the save refused: nobody is signed in");
+                assert!(
+                    !path.exists(),
+                    "the late rotation never brings the sign-in back"
+                );
+                // Positive control: still signed in, the same save writes.
+                save_stored_account(&amy).unwrap();
+                let written = save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated)
+                    .unwrap();
+                assert!(written, "the save writes while the sign-in stands");
+                // Another user's rotation never writes over amy.
+                let other = stored_user("https://api.buwiz.com", "user-brenda");
+                let written = save_stored_account_if("user-brenda", "https://api.buwiz.com", &other)
+                    .unwrap();
+                assert!(!written, "another user's late rotation is refused");
+            },
+        );
+    }
+
     /// #648 box 7: a fresh `.write-` temp another process may still be writing is never swept
     /// on pid evidence alone — across a sandbox boundary a live pid reads exactly like a dead
     /// one. Only the process's own temps and temps an hour old are taken.
@@ -2557,6 +2767,7 @@ mod tests {
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
             ],
             || {
+                let _flags_reset = TestFlagsReset;
                 save_stored_account(&StoredAccount::from_secrets(&secrets())).unwrap();
                 FAIL_ACCOUNT_REMOVE_FOR_TEST.store(true, Ordering::SeqCst);
                 let forgotten = forget_stored_account();
@@ -2589,13 +2800,6 @@ mod tests {
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
             ],
             || {
-                struct TestFlagsReset;
-                impl Drop for TestFlagsReset {
-                    fn drop(&mut self) {
-                        FAIL_ATOMIC_FOR_TEST.store(false, Ordering::SeqCst);
-                        FAIL_ACCOUNT_REMOVE_FOR_TEST.store(false, Ordering::SeqCst);
-                    }
-                }
                 let _flags_reset = TestFlagsReset;
                 save_stored_account(&StoredAccount::from_secrets(&secrets())).unwrap();
                 FAIL_ATOMIC_FOR_TEST.store(true, Ordering::SeqCst);
@@ -2626,6 +2830,7 @@ mod tests {
             let mut other = stored.clone();
             other.access_token = "access-other".into();
             other.refresh_token = "refresh-other".into();
+            let _flags_reset = TestFlagsReset;
             FAIL_ATOMIC_FOR_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
             let result = save_stored_account(&other);
             FAIL_ATOMIC_FOR_TEST.store(false, std::sync::atomic::Ordering::SeqCst);

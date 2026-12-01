@@ -213,15 +213,9 @@ pub fn forget_stored() -> Result<(), CloudError> {
 /// cache-checked save would write the ended sign-in back (the F8'-window bug). Answers whether
 /// the save ran.
 pub fn save_stored_if(owner: &OwnerKey, stored: &StoredAccount) -> Result<bool, CloudError> {
-    let on_disk = cloud_account::load_stored_account()
-        .ok()
-        .flatten()
-        .and_then(|current| OwnerKey::of(&current));
-    if on_disk.as_ref() != Some(owner) {
-        return Ok(false);
-    }
-    save_stored(stored)?;
-    Ok(true)
+    // #648: the check and the write are one locked section in cloud_account — a sign-out in
+    // another process cannot slip between them and be overwritten back into existence.
+    cloud_account::save_stored_account_if(&owner.user_id, &owner.origin, stored)
 }
 
 /// Merge the PROFILE fields of a verb's refresh into the stored sign-in — never its tokens
