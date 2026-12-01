@@ -205,12 +205,11 @@ fn waiting_count<'a>(
         }
     }
     for key in active_jobs {
-        if bir_core::background_cron::room_of_job_key(key) == room_prefix {
-            if let Some((_, inner)) = key.split_once('|') {
-                if inner.starts_with("form:") {
-                    waiting.insert(inner.to_owned());
-                }
-            }
+        if bir_core::background_cron::room_of_job_key(key) == room_prefix
+            && let Some((_, inner)) = key.split_once('|')
+            && inner.starts_with("form:")
+        {
+            waiting.insert(inner.to_owned());
         }
     }
     waiting.len() as i64
