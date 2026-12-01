@@ -57,6 +57,8 @@ export function fakeEmail(
   signedIn: CloudAccountStatus = SIGNED_IN,
   /** Hears each read of the kept request (cloud_account_email_pending: local, never the server). */
   read: () => void = () => undefined,
+  /** The approved sign-in status for one typed address (fixtures with more than one account). */
+  accountForEmail: (email: string) => CloudAccountStatus = () => signedIn,
 ): void {
   const life = p.expiresIn ?? 300;
   let address = "";
@@ -83,7 +85,7 @@ export function fakeEmail(
     outcome,
     message,
     attempts_left: attempts,
-    status: outcome === "approved" ? signedIn : out,
+    status: outcome === "approved" ? accountForEmail(address || kept) : out,
   });
   host.cloud_account_email_start = async (email: string) => {
     called("cloud_account_email_start");
