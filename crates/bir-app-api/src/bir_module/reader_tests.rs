@@ -68,6 +68,8 @@ fn in_scratch_child(test: &str, body: fn(&Path)) {
         ])
         .current_dir(scratch.path())
         .env(SCRATCH, scratch.path())
+        .env_remove("BIR_DATABASE_PATH")
+        .env_remove("BIR_DEVICE_DIR")
         .env("EBIR_TEST_ENV", "1")
         .env("BIR_AUTH_BYPASS", "1")
         .env("BIR_SFTP_DRY_RUN", "1")

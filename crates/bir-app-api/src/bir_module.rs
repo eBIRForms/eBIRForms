@@ -6826,6 +6826,8 @@ mod tests {
             ])
             .current_dir(scratch.path())
             .env(SCRATCH, scratch.path())
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
             .env("EBIR_TEST_ENV", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
@@ -6942,6 +6944,8 @@ mod tests {
             ])
             .current_dir(scratch.path())
             .env(IMPORT_CHILD, scratch.path())
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
             .env("EBIR_TEST_ENV", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
@@ -7684,7 +7688,7 @@ mod tests {
     /// The shell's launch starts the submission worker on the database it
     /// opens, so a queued return is sent without another GUI process or
     /// `bir` running. Opening the database reads its key, so this
-    /// runs in a child test process on a scratch `BIR_DATABASE_PATH` with
+    /// runs in a child test process on a scratch room database with
     /// `EBIR_TEST_ENV` (key off the keychain) and `BIR_SFTP_DRY_RUN`: never
     /// the live database, never BIR.
     #[test]
@@ -7703,6 +7707,8 @@ mod tests {
             ])
             .current_dir(scratch.path())
             .env(SCRATCH, scratch.path())
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
             .env("EBIR_TEST_ENV", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
@@ -7756,10 +7762,20 @@ mod tests {
     /// notification on makes every worker tick record a heartbeat alert, so
     /// the alert appearing proves the worker runs on the shell's database.
     fn start_the_submission_worker_in(scratch: &std::path::Path) {
+        bir_core::platform::set_device_dir_override(Some(scratch.to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(scratch);
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        crate::account_gate::set_unlocked(true);
+        crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "example.test".into(),
+        )
+        .unwrap();
         assert_eq!(
             db::app_database_path(),
-            scratch.join("bir_data.db"),
-            "the scratch database"
+            layout.legacy_database(),
+            "the scratch room database"
         );
         assert!(
             bir_core::db::test_environment(),
