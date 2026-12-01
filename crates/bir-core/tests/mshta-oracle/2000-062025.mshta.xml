@@ -24,17 +24,17 @@
             <div>frm2000:optMode_1=falsefrm2000:optMode_1=</div>    
             <div>frm2000:optMode_2=truefrm2000:optMode_2=</div>    
             <div>frm2000:optMode_3=falsefrm2000:optMode_3=</div>    
-            <div>frm2000:txtTax14=6,057.86frm2000:txtTax14=</div>    
+            <div>frm2000:txtTax14=6,059.86frm2000:txtTax14=</div>    
             <div>frm2000:txtTax15A=0.00frm2000:txtTax15A=</div>    
             <div>frm2000:txtTax15B=3,700.76frm2000:txtTax15B=</div>    
             <div>frm2000:txtTax15C=0.00frm2000:txtTax15C=</div>    
             <div>frm2000:txtTax15D=3,700.76frm2000:txtTax15D=</div>    
-            <div>frm2000:txtTax16=2,357.10frm2000:txtTax16=</div>    
+            <div>frm2000:txtTax16=2,359.10frm2000:txtTax16=</div>    
             <div>frm2000:txtTax17A=25.50frm2000:txtTax17A=</div>    
             <div>frm2000:txtTax17B=10.00frm2000:txtTax17B=</div>    
             <div>frm2000:txtTax17C=0.00frm2000:txtTax17C=</div>    
             <div>frm2000:txtTax17D=35.50frm2000:txtTax17D=</div>    
-            <div>frm2000:txtTax18=2,392.60frm2000:txtTax18=</div>    
+            <div>frm2000:txtTax18=2,394.60frm2000:txtTax18=</div>    
             <div>frm2000:txtTax19=5,000.00frm2000:txtTax19=</div>    
             <div>txtTaxAgentNo=txtTaxAgentNo=</div>    
             <div>txtDateIssue=txtDateIssue=</div>    
@@ -69,8 +69,8 @@
             <div>chkSchedule1Delete1=falsechkSchedule1Delete1=</div>    
             <div>drpATCCode1=DS112drpATCCode1=</div>    
             <div>frm2000:sched1:txtTaxBase1=1,000.00frm2000:sched1:txtTaxBase1=</div>    
-            <div>frm2000:sched1:txtTaxRate1=frm2000:sched1:txtTaxRate1=</div>    
-            <div>frm2000:sched1:txtTaxDue1=0.00frm2000:sched1:txtTaxDue1=</div>    
+            <div>frm2000:sched1:txtTaxRate1=P0.40/P200frm2000:sched1:txtTaxRate1=</div>    
+            <div>frm2000:sched1:txtTaxDue1=2.00frm2000:sched1:txtTaxDue1=</div>    
             <div>chkSchedule1Delete2=falsechkSchedule1Delete2=</div>    
             <div>drpATCCode2=DS106drpATCCode2=</div>    
             <div>frm2000:sched1:txtTaxBase2=2,500,000.00frm2000:sched1:txtTaxBase2=</div>    
@@ -81,7 +81,7 @@
             <div>frm2000:sched1:txtTaxBase3=40,000.00frm2000:sched1:txtTaxBase3=</div>    
             <div>frm2000:sched1:txtTaxRate3=P1.00/P200frm2000:sched1:txtTaxRate3=</div>    
             <div>frm2000:sched1:txtTaxDue3=200.00frm2000:sched1:txtTaxDue3=</div>    
-            <div>frm2000:sched1:txtTotalDue1=6,057.86frm2000:sched1:txtTotalDue1=</div>    
+            <div>frm2000:sched1:txtTotalDue1=6,059.86frm2000:sched1:txtTotalDue1=</div>    
             <div>chkSchedule2Delete0=falsechkSchedule2Delete0=</div>    
             <div>frm2000:sched2:txtPaymentDate0=06/05/2025frm2000:sched2:txtPaymentDate0=</div>    
             <div>frm2000:sched2:txtReceipt0=RCPT1001frm2000:sched2:txtReceipt0=</div>    

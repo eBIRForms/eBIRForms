@@ -26,7 +26,10 @@ The official HTAs run in mshta. Forms **without** an `X-UA-Compatible` meta
 run in legacy compatibility mode, whose JScript `Number.prototype.toFixed`
 rounds the *shortest round-trip decimal representation* half up - unlike
 modern spec JS, which rounds the exact binary double. Forms with `IE=edge`
-(the 1700/1702RT family) use modern semantics; 2550Q uses `EmulateIE8`.
+(the 1700/1702RT family) were measured in real mshta to round `toFixed`
+exactly like legacy mode in every probed case except one: `(1e21).toFixed(2)`
+yields `1e+21` under IE=edge (see `docs/proof/814/mshta-rounding.md` on
+PR #817); no fixture input reaches that magnitude. 2550Q uses `EmulateIE8`.
 
 `runtime.js` emulates the legacy `toFixed` inside jsdom (see the patch in
 `beforeParse`), so goldens regenerated through it match the real mshta

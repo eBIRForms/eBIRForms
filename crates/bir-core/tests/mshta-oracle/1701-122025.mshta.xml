@@ -10,11 +10,11 @@
             <div>frm1701:txtPg1I4TIN3=788frm1701:txtPg1I4TIN3=</div>	
             <div>frm1701:txtPg1I4BranchCode=00000frm1701:txtPg1I4BranchCode=</div>	
             <div>frm1701:txtPg1I5RDOCode=039frm1701:txtPg1I5RDOCode=</div>	
-            <div>frm1701:rdoPg1I6TaxpayerTypeS=falsefrm1701:rdoPg1I6TaxpayerTypeS=</div>	
+            <div>frm1701:rdoPg1I6TaxpayerTypeS=truefrm1701:rdoPg1I6TaxpayerTypeS=</div>	
             <div>frm1701:rdoPg1I6TaxpayerTypeP=falsefrm1701:rdoPg1I6TaxpayerTypeP=</div>	
             <div>frm1701:rdoPg1I6TaxpayerTypeE=falsefrm1701:rdoPg1I6TaxpayerTypeE=</div>	
             <div>frm1701:rdoPg1I6TaxpayerTypeT=falsefrm1701:rdoPg1I6TaxpayerTypeT=</div>	
-            <div>frm1701:rdoPg1I6TaxpayerTypeC=falsefrm1701:rdoPg1I6TaxpayerTypeC=</div>	
+            <div>frm1701:rdoPg1I6TaxpayerTypeC=truefrm1701:rdoPg1I6TaxpayerTypeC=</div>	
             <div>frm1701:rdoPg1I7ATC_II012=falsefrm1701:rdoPg1I7ATC_II012=</div>	
             <div>frm1701:rdoPg1I7ATC_II014=falsefrm1701:rdoPg1I7ATC_II014=</div>	
             <div>frm1701:rdoPg1I7ATC_II013=truefrm1701:rdoPg1I7ATC_II013=</div>	
@@ -45,19 +45,19 @@
             <div>frm1701:rdoPg1I19IncomeExemptNo=truefrm1701:rdoPg1I19IncomeExemptNo=</div>	
             <div>frm1701:rdoPg1I20IncomeSpecialYes=falsefrm1701:rdoPg1I20IncomeSpecialYes=</div>	
             <div>frm1701:rdoPg1I20IncomeSpecialNo=truefrm1701:rdoPg1I20IncomeSpecialNo=</div>	
-            <div>frm1701:rdoPg1I21TaxRateG=falsefrm1701:rdoPg1I21TaxRateG=</div>	
+            <div>frm1701:rdoPg1I21TaxRateG=truefrm1701:rdoPg1I21TaxRateG=</div>	
             <div>frm1701:rdoPg1I21AMethodDeductionI=falsefrm1701:rdoPg1I21AMethodDeductionI=</div>	
             <div>frm1701:rdoPg1I21AMethodDeductionO=truefrm1701:rdoPg1I21AMethodDeductionO=</div>	
             <div>frm1701:rdoPg1I21TaxRateP=falsefrm1701:rdoPg1I21TaxRateP=</div>	
-            <div>frm1701:txtPg1I22ATaxDue=0.00frm1701:txtPg1I22ATaxDue=</div>	
+            <div>frm1701:txtPg1I22ATaxDue=145,587.00frm1701:txtPg1I22ATaxDue=</div>	
             <div>frm1701:txtPg1I22BTaxDue=0.00frm1701:txtPg1I22BTaxDue=</div>	
             <div>frm1701:txtPg1I23A=55,001.00frm1701:txtPg1I23A=</div>	
             <div>frm1701:txtPg1I23B=0.00frm1701:txtPg1I23B=</div>	
-            <div>frm1701:txtPg1I24ATaxPayable=-55,001.00frm1701:txtPg1I24ATaxPayable=</div>	
+            <div>frm1701:txtPg1I24ATaxPayable=90,586.00frm1701:txtPg1I24ATaxPayable=</div>	
             <div>frm1701:txtPg1I24BTaxPayable=0.00frm1701:txtPg1I24BTaxPayable=</div>	
             <div>frm1701:txtPg1I25A=0.00frm1701:txtPg1I25A=</div>	
             <div>frm1701:txtPg1I25B=0.00frm1701:txtPg1I25B=</div>	
-            <div>frm1701:txtPg1I26A=-55,001.00frm1701:txtPg1I26A=</div>	
+            <div>frm1701:txtPg1I26A=90,586.00frm1701:txtPg1I26A=</div>	
             <div>frm1701:txtPg1I26B=0.00frm1701:txtPg1I26B=</div>	
             <div>frm1701:txtPg1I27A=500.00frm1701:txtPg1I27A=</div>	
             <div>frm1701:txtPg1I27B=0.00frm1701:txtPg1I27B=</div>	
@@ -67,9 +67,9 @@
             <div>frm1701:txtPg1I29B=0.00frm1701:txtPg1I29B=</div>	
             <div>frm1701:txtPg1I30A=750.25frm1701:txtPg1I30A=</div>	
             <div>frm1701:txtPg1I30B=0.00frm1701:txtPg1I30B=</div>	
-            <div>frm1701:txtPg1I31ATotalAmtPyble=750.25frm1701:txtPg1I31ATotalAmtPyble=</div>	
+            <div>frm1701:txtPg1I31ATotalAmtPyble=91,336.25frm1701:txtPg1I31ATotalAmtPyble=</div>	
             <div>frm1701:txtPg1I31BTotalAmtPyble=0.00frm1701:txtPg1I31BTotalAmtPyble=</div>	
-            <div>frm1701:txtPg1I32AggregateAmtPyble=750.25frm1701:txtPg1I32AggregateAmtPyble=</div>	
+            <div>frm1701:txtPg1I32AggregateAmtPyble=91,336.25frm1701:txtPg1I32AggregateAmtPyble=</div>	
             <div>frm1701:rdoPg1OverpaymentRefund=falsefrm1701:rdoPg1OverpaymentRefund=</div>	
             <div>frm1701:rdoPg1OverpaymentTCC=falsefrm1701:rdoPg1OverpaymentTCC=</div>	
             <div>frm1701:rdoPg1OverpaymentCarryOver=falsefrm1701:rdoPg1OverpaymentCarryOver=</div>	
@@ -190,9 +190,9 @@
             <div>frm1701:txtPg2IShed3_22B=0.00frm1701:txtPg2IShed3_22B=</div>	
             <div>frm1701:txtPg2IShed3_23A=582,346.00frm1701:txtPg2IShed3_23A=</div>	
             <div>frm1701:txtPg2IShed3_23B=0.00frm1701:txtPg2IShed3_23B=</div>	
-            <div>frm1701:txtPg2IShed3_24A=0.00frm1701:txtPg2IShed3_24A=</div>	
+            <div>frm1701:txtPg2IShed3_24A=972,346.00frm1701:txtPg2IShed3_24A=</div>	
             <div>frm1701:txtPg2IShed3_24B=0.00frm1701:txtPg2IShed3_24B=</div>	
-            <div>frm1701:txtPg2IShed3_25A=0.00frm1701:txtPg2IShed3_25A=</div>	
+            <div>frm1701:txtPg2IShed3_25A=145,587.00frm1701:txtPg2IShed3_25A=</div>	
             <div>frm1701:txtPg2IShed3_25B=0.00frm1701:txtPg2IShed3_25B=</div>	
             <div>frm1701:txtPg3TIN1=123frm1701:txtPg3TIN1=</div>	
             <div>frm1701:txtPg3TIN2=456frm1701:txtPg3TIN2=</div>	
@@ -332,7 +332,7 @@
             <div>frm1701:txtPg4IShed6_12D=0.00frm1701:txtPg4IShed6_12D=</div>	
             <div>frm1701:txtPg4IShed6_12E=0.00frm1701:txtPg4IShed6_12E=</div>	
             <div>frm1701:txtPg4IShed6_13D=0.00frm1701:txtPg4IShed6_13D=</div>	
-            <div>frm1701:txtPg4ISc6_1A=0.00frm1701:txtPg4ISc6_1A=</div>	
+            <div>frm1701:txtPg4ISc6_1A=145,587.00frm1701:txtPg4ISc6_1A=</div>	
             <div>frm1701:txtPg4ISc6_1B=0.00frm1701:txtPg4ISc6_1B=</div>	
             <div>frm1701:txtPg4ISc6_2A=0.00frm1701:txtPg4ISc6_2A=</div>	
             <div>frm1701:txtPg4ISc6_2B=0.00frm1701:txtPg4ISc6_2B=</div>	
@@ -340,7 +340,7 @@
             <div>frm1701:txtPg4ISc6_3B=0.00frm1701:txtPg4ISc6_3B=</div>	
             <div>frm1701:txtPg4ISc6_4A=0.00frm1701:txtPg4ISc6_4A=</div>	
             <div>frm1701:txtPg4ISc6_4B=0.00frm1701:txtPg4ISc6_4B=</div>	
-            <div>frm1701:txtPg4ISc6_5A=0.00frm1701:txtPg4ISc6_5A=</div>	
+            <div>frm1701:txtPg4ISc6_5A=145,587.00frm1701:txtPg4ISc6_5A=</div>	
             <div>frm1701:txtPg4ISc6_5B=0.00frm1701:txtPg4ISc6_5B=</div>	
             <div>frm1701:txtPg4IPart7_1A=10,000.00frm1701:txtPg4IPart7_1A=</div>	
             <div>frm1701:txtPg4IPart7_1B=0.00frm1701:txtPg4IPart7_1B=</div>	

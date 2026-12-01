@@ -1,71 +1,84 @@
-# Oracle evidence: provenance and per-fixture root causes
+# Oracle evidence: provenance
 
-The comparator in `mshta_oracle_test.rs` proves every sample plaintext
-against the best available independent evidence of official behavior.
-Two evidence classes live in this directory:
+Every `<stem>.mshta.xml` in this directory is the exact pre-encryption
+plaintext the official eBIRForms package produced on **real Windows
+mshta** (mshta.exe 11.00.20348.1, Windows Server 2022 build 20348.5622),
+LF-normalized. The official package is the publicly downloadable BIR
+offline package (BIRForms.exe sha256
+b02be415704875d890e9d8b197ab46cf2d1554de5d0ed1b9a4887c312297346e),
+run strictly offline with outbound network access for mshta blocked by
+Windows Firewall. Fictitious taxpayer data only; nothing was ever
+uploaded or submitted.
 
-- `<stem>.mshta.xml` - the exact pre-encryption plaintext the official
-  eBIRForms package produced on **real Windows mshta**, LF-normalized,
-  captured 2026-11-30 in the all-forms sweep (methodology and raw tree:
-  https://gist.github.com/hexuria/bf24e73ee1918cfa8c1fb3d1b4658d3b).
-  Fictitious taxpayer data only; nothing was uploaded.
-- `<stem>.oracle.xml` - the corrected authoritative golden for fixtures
-  whose mshta capture is corrupted: the output of executing the **official
-  form scripts** through `tools/official-xml/runtime.js` (legacy-JScript
-  `toFixed` emulation included) driven by the fixture's steps. This is
-  independent evidence: the computation runs inside BIR's own code, not
-  buwiz's. Present only for the 18 fixtures listed below plus
-  1601FQ/1706 (special handling, also below).
+There is no other evidence class. Earlier revisions of this directory
+carried `<stem>.oracle.xml` files produced by executing the official
+scripts through the jsdom-based `tools/official-xml/runtime.js` emulator;
+those were byte-identical to buwiz's own output and therefore not
+independent evidence of anything. They are removed. No file here is
+emulator output, and the comparison test uses only real captures.
 
-For fixtures with only `.mshta.xml`, the capture is clean evidence.
-Byte/container whitespace is never a correctness criterion (CRLF/LF is
-non-uniform inside the official package itself); comparison is
-newline-normalized positional records.
+## Capture runs
 
-## Why 20 fixtures needed correction
+Captures come from these runs of the sweep harness (copies of the
+official package with a logging encryption wrapper that saves the exact
+pre-encryption plaintext), all on the machine and OS build above:
 
-The sweep drove the official page programmatically (set value + fire
-keyup/change/blur). For these fixtures the capture does not represent
-correctly-driven official behavior, proven by the sweep's own validation
-evidence and confirmed by runtime.js re-execution being byte-identical to
-buwiz:
+- 2026-11-30 all-forms sweep (original driver) - most fixtures
+- 2026-12-01 re-capture batches with the fixed driver: radios checked by
+  `checked`+click/change/blur events instead of `.value` assignment, and
+  no `change` event fired on button/anchor elements (legacy IE throws on
+  anchors) - 1701 x2, 1601FQ, 1700 x3, 1604C, 1706, 1702RT-small-loss,
+  1702Q, 1606 among others
+- 2026-12-01 legacy-DOM probe captures for fixtures whose jsdom-authored
+  steps use web APIs that cannot exist in legacy mshta, driven with the
+  same inputs by the legacy-equivalent mechanism a real user's actions
+  produce:
+  - 2000-062025: the ATC-selection step uses `new Event()` +
+    `dispatchEvent`, unsupported in legacy JScript; driven instead with
+    `selectedIndex` + `fireEvent('onchange')`. Verdict on the disputed
+    `txtTax14`: with the row driven, the official form computes
+    **6,059.86 - exactly what buwiz produces**. The stored capture's
+    6,057.86 was the un-driven-row artifact.
+  - 2200A/M/P/T x6: the fixture step assigns `innerHTML` on the RDO
+    `<select>`, which in legacy IE silently drops the existing options
+    (the official form populates them from xml/rdo.xml at init); driven
+    instead by setting the select value directly. All six captures match
+    buwiz with zero differing values.
+  - 1606-06152025: `txtLess` is a disabled input; legacy IE never fires
+    events on disabled controls, so the format chain never ran. Driven
+    by enabling the input first (what official validation does before
+    lock-down). Capture matches buwiz's formatted `1,000.00`.
+  - 1601FQ-2025Q2: the capture includes the driver's final navigation
+    back to page 1 (`txtCurrentPage` set to 1 + `goToPage()`), matching
+    the state a user is in before saving; every other value was computed
+    by the official form itself.
 
-| Fixture(s) | Root cause (documented in the sweep capture itself) |
-|---|---|
-| 1702RT x2 | repeated `Out of stack space` script errors (lines 7199/7582) in the official page under mshta - the capture is a crashed-script state |
-| 1700-2025-others | `SCRIPTERROR: The system cannot find the file specified` - the official page crashed in the sweep environment |
-| 1702Q-2025Q2 | official validation rejected the run: dialog `Please enter Contact Number on Item 10` - the driver never registered the phone input |
-| 1701-122025 x2, 2000, 2200A/M/P/T x6 | validation never succeeded (no validation dialog at all): the save was captured in the unvalidated state, with radios/chains in their pre-validation values |
-| 1604C-2025 | validation unsuccessful, no dialog - same unvalidated-state class; the `txt12` capture shape (`4.00` for a 4,321.56 input) is the incomplete-chain artifact |
-| 1606-06152025 | validation succeeded, but the `txtLess` capture is unformatted (`1000`); the official format chain is engine-independent string code, so non-formatting means the chain never ran for that field in that capture - driving artifact. runtime.js executes it: `1,000.00`, matching buwiz |
-| 1706-03152025 | FMV input driving failed (`1.00` captured for a 1.5M input); cross-validated in PR #814 by official-script execution: byte-identical to buwiz |
+## Unproven fixtures
 
-In all of these, executing the official scripts driven by the fixture
-steps produces output **byte-identical to buwiz plaintext** - the
-computation and serialization chains are correctly replicated.
+Two fixtures have no capture here because none exists:
 
-## Special handling
+- **1702RT-122025**, **1702RT-122025-more**: the official 1702RT page
+  reproducibly crashes with `Out of stack space` script errors
+  (BIR-Form1702RTv2018C.hta ~line 7200) partway through the driving in
+  real mshta - across repeated attempts. No capture reaches a correctly
+  saved state. (The smaller 1702RT-122025-small-loss fixture does not
+  hit the crash and is captured cleanly.) They are named in the UNPROVEN
+  table of `mshta_oracle_test.rs`, which fails if they silently pass.
 
-- `1601FQ-2025Q2`: the mshta capture is correct except `txtCurrentPage`,
-  where the capture driver incidentally navigated to page 2 (the
-  steps-driven state is page 1; the jsdom capture agrees). `.oracle.xml`
-  is the mshta capture with that one key corrected. Note jsdom cannot
-  arbitrate rate-field whitespace (it preserves attribute whitespace real
-  IE normalizes), so the no-leading-space evidence is mshta-only (PR #814).
-- `1706-03152025_T123456`: `.oracle.xml` is the runtime.js execution, as
-  cross-validated in PR #814.
+## No accepted differences
 
-## The one documented accepted difference (1701A x3)
+Earlier revisions allowed the 1701A `txtDisabledOnSave` /
+`txtEnabledOnSave` keys to diverge, on the theory that correct official
+operation populates them after validation. The fixed-driver re-captures
+of all three 1701A fixtures - validation successful, radios correctly
+checked - record both keys **empty**, byte-identical to buwiz. The
+populated lists of the first sweep were artifacts of unvalidated,
+mis-driven captures. The allowlist is empty and shrink-enforced: any
+divergence is now a test failure.
 
-The official application records which inputs were enabled/disabled after
-its validate-and-lock flow into `frm1701A:txtDisabledOnSave` /
-`txtEnabledOnSave` (BIR-Form1701A.hta lines 5097-5120: the lists are built
-from `$(".disabledInputs")` / `$(".enabledInputs")` classes that only exist
-after validation marks them). The sweep's successful-save mshta captures
-(`Saved!` dialog) carry the populated lists; buwiz writes the keys empty.
-
-This is a real artifact difference, deliberately accepted: the keys are
-present so key-sequence parity holds; the values are reload-time UI state
-with no filing semantic (the BIR backend parses records by key); faithful
-reproduction requires porting the form's entire enablement/validation flow.
-These 6 keys are the whole remaining allowlist in `mshta_oracle_test.rs`.
+## Byte equality note
+Comparison is positional records on LF-normalized text. mshta writes
+CRLF and buwiz writes LF; container whitespace is never a correctness
+criterion. On legacy-JScript semantics: `IE=edge` mshta rounds `toFixed`
+exactly like legacy mode in every probed case except `(1e21).toFixed(2)`
+(see `docs/proof/814/mshta-rounding.md` on PR #817).

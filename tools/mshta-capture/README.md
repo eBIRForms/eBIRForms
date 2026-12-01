@@ -1,5 +1,14 @@
 # mshta re-capture: periodic gold-standard re-validation
 
+**Network safety first: the capture driver never contacts the BIR, any
+relay, or any network host.** `driver/run-capture.ps1` refuses to start
+unless an enabled outbound-block Windows Firewall rule exists for BOTH
+`System32\mshta.exe` and `SysWOW64\mshta.exe` (it prints the rule names
+it verified). Inside the page, `driver.js` stubs the upload helper
+(`RenameAndSendFile`), `XMLHttpRequest`, and every HTTP ActiveX object to
+logged no-ops, and the step files never invoke the online submit path.
+The official package is used strictly offline.
+
 The regression harness that runs in CI is `tools/official-xml/runtime.js`
 plus `crates/bir-core/tests/mshta_oracle_test.rs`: it needs no Windows and
 is proven byte-identical to real mshta for every cleanly-captured fixture.
