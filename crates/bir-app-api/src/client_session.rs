@@ -38,11 +38,6 @@ pub fn ensure_profile_creation_allowed() -> Result<(), HostError> {
 fn set_client_session_verb(arguments: &HostArguments) -> HostResult {
     let active = arguments.boolean(0)?;
     set_client_session(active);
-    if !active {
-        // Signing out (or starting an owner/help-desk session) is the explicit session boundary. Without
-        // this, a client-scope owner proof could never be asked for after the client left.
-        crate::account_gate::clear_client_scope();
-    }
     Ok(HostValue::Null)
 }
 

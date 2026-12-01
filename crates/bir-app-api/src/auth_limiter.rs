@@ -51,46 +51,21 @@ thread_local! {
 /// the way back in.
 pub(crate) const RECOVERY_KEY: &str = "recovery-key";
 
-/// One taxpayer's PIN and authenticator code share one count (the in-memory
-/// key, used only when `device.db` cannot be written: [`guarded_client`]).
-fn taxpayer(tin_root: &str) -> String {
-    format!("taxpayer:{tin_root}")
-}
-
 /// Runs `check` for the client `tin_root` under its persisted count in
 /// `device.db`, for the room open on this thread (or the legacy file's
-/// clients while none is), in the order hash, commit, answer (PLAN §B.2, L5):
-/// a running wait refuses; then the check; then its result is committed (a
-/// match clears the count, a miss counts, and the miss that starts a wait says
-/// so); only then the answer. A `check` that fails commits nothing.
-///
-/// Where `device.db` cannot be opened before the check (missing while rooms are
-/// on disk, unreadable), the count falls back to this process's memory, as
-/// before B1: no weaker than today, and the client is not locked out by a
-/// broken store. A result that cannot be committed after the check gives no
-/// answer.
+/// clients while none is), in the order hash, commit, answer (PLAN §B.2, L5).
+/// A lost or unreadable store is an error: there is no process-memory fallback
+/// and no unlock without the persisted count.
 pub(crate) fn guarded_client(
     tin_root: &str,
     check: impl FnOnce() -> Result<bool, HostError>,
 ) -> Result<bool, HostError> {
     let store = bir_core::rooms::device_store_here();
     let key = AttemptKey::client(bir_core::db::open_room_id().as_ref(), tin_root);
-    let mut check = Some(check);
-    let attempt = owner_lock::guarded(&store, &key, &bir_core::boot_clock::read(), || {
-        check.take().map_or(Ok(false), |check| check())
-    });
-    match attempt {
+    match owner_lock::guarded(&store, &key, &bir_core::boot_clock::read(), check) {
         Ok(attempt) => answer(attempt),
         Err(GuardError::Check(error)) => Err(error),
-        Err(GuardError::Store(error)) => {
-            tracing::warn!(
-                "client PIN count kept in memory: the device store is not usable: {error}"
-            );
-            match check.take() {
-                Some(check) => guarded(&taxpayer(tin_root), check),
-                None => Err(HostError::new(error.to_string())),
-            }
-        }
+        Err(GuardError::Store(error)) => Err(HostError::new(error.to_string())),
     }
 }
 

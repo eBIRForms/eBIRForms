@@ -330,6 +330,7 @@ fn legacy_import(arguments: &HostArguments) -> HostResult {
 }
 
 fn legacy_scan_cancel() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     forget_scan();
     Ok(HostValue::Null)
 }

@@ -153,10 +153,39 @@ fn locked_account_room_with_filing_pin() -> LegacyRoom {
             from_legacy: true,
         })
         .unwrap();
+    layout.create_room_dir(&id).unwrap();
     crate::session::set_open_room_id_for_test(Some(id.clone()));
     bir_core::db::set_open_room_database(Some(layout.room_database(&id)));
     assert!(lock_now(), "the filing-file PIN guards the account room");
     room
+}
+
+fn mark_account_room(room: &LegacyRoom) {
+    let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
+    let id = bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test");
+    bir_core::rooms::DeviceStore::open(&layout)
+        .unwrap()
+        .add_room(&bir_core::rooms::RoomRecord {
+            room_id: id.clone(),
+            origin: "https://api.buwiz.test".into(),
+            user_id: "lock-test".into(),
+            email: None,
+            created_at: "2026-12-01T00:00:00+00:00".into(),
+            from_legacy: true,
+        })
+        .unwrap();
+    layout.create_room_dir(&id).unwrap();
+    crate::session::set_open_room_id_for_test(Some(id.clone()));
+    bir_core::db::set_open_room_database(Some(layout.room_database(&id)));
+}
+
+fn current_totp(secret: &str) -> String {
+    use totp_rs::{Algorithm, Secret, TOTP};
+    let bytes = Secret::Encoded(secret.to_string()).to_bytes().unwrap();
+    TOTP::new(Algorithm::SHA1, 6, 1, 30, bytes, None, String::new())
+        .unwrap()
+        .generate_current()
+        .unwrap()
 }
 
 fn locked<T>(result: Result<T, HostError>, way: &str) {
@@ -258,7 +287,7 @@ fn a_room_with_no_lock_configured_opens_for_setup_and_solo_without_a_pin() {
         "a_room_with_no_lock_configured_opens_for_setup_and_solo_without_a_pin",
         || {
             let room = LegacyRoom::open();
-            crate::account_gate::set_room_unlocked(false);
+            crate::account_gate::lock_room_unlocked();
 
             // Every new install and the store-review account have no access mode yet: Setup still works.
             assert!(
@@ -269,7 +298,7 @@ fn a_room_with_no_lock_configured_opens_for_setup_and_solo_without_a_pin() {
             setup_solo(&args(vec![text(ROOT)])).unwrap();
 
             // A solo install whose admin has no PIN or authenticator has nothing to unlock with.
-            crate::account_gate::set_room_unlocked(false);
+            crate::account_gate::lock_room_unlocked();
             assert!(list_profiles().is_ok());
             assert!(with_reader(|_| Ok(())).is_ok());
             drop(room);
@@ -286,7 +315,7 @@ fn a_client_pin_unlocks_only_that_taxpayers_scope() {
         setup_solo(&args(vec![text(ROOT)])).unwrap();
         set_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).unwrap();
         set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
-        crate::account_gate::set_room_unlocked(false);
+        crate::account_gate::lock_room_unlocked();
 
         assert_eq!(
             verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
@@ -368,7 +397,7 @@ fn a_client_cannot_set_the_root_pin_or_read_the_unscoped_profile_list() {
             setup_solo(&args(vec![text(ROOT)])).unwrap();
             set_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).unwrap();
             set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
-            crate::account_gate::set_room_unlocked(false);
+            crate::account_gate::lock_room_unlocked();
             assert_eq!(
                 verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
                 HostValue::Bool(true)
@@ -535,6 +564,293 @@ fn recovery_key_and_mac_login_each_unlock_through_the_real_verbs() {
                 assert!(with_database(|_| Ok(())).is_ok());
             }
             drop(room);
+        },
+    );
+}
+
+#[test]
+fn client_scope_ends_only_with_a_verified_owner_pin() {
+    isolated("client_scope_ends_only_with_a_verified_owner_pin", || {
+        let _room = locked_account_room_with_filing_pin();
+        assert_eq!(
+            owner_async("verify_owner_pin", "0817").unwrap(),
+            HostValue::Bool(true)
+        );
+        create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+        set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
+        crate::account_gate::lock_room_unlocked();
+        assert_eq!(
+            verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+            HostValue::Bool(true)
+        );
+        crate::account_gate::lock_room_unlocked();
+        assert_eq!(
+            verify_admin_pin(&args(vec![text("0817")])).unwrap(),
+            HostValue::Bool(true)
+        );
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap(),
+            None,
+            "a verified owner proof ends the client scope"
+        );
+        crate::account_gate::lock_room_unlocked();
+        assert_eq!(
+            verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+            HostValue::Bool(true)
+        );
+        crate::client_session::register(gpui_shell::HostModule::new("bir"))
+            .call("set_client_session", &args(vec![HostValue::Bool(false)]))
+            .unwrap();
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some(OTHER_ROOT),
+            "the frame's false bit is not proof and cannot end the scope"
+        );
+        assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("9999")])).is_err());
+        assert_eq!(
+            owner_async("verify_owner_pin", "0817").unwrap(),
+            HostValue::Bool(true)
+        );
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+    });
+}
+
+#[test]
+fn an_owner_pin_change_revokes_the_existing_unlock() {
+    isolated("an_owner_pin_change_revokes_the_existing_unlock", || {
+        let room = locked_account_room_with_filing_pin();
+        assert_eq!(
+            verify_admin_pin(&args(vec![text("0817")])).unwrap(),
+            HostValue::Bool(true)
+        );
+        assert!(crate::account_gate::room_unlocked());
+        owner_async("set_owner_pin", "2468").unwrap();
+        assert_eq!(
+            owner_async("verify_owner_pin", "2468").unwrap(),
+            HostValue::Bool(true)
+        );
+        let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
+        let connection = rusqlite::Connection::open(layout.device_db()).unwrap();
+        connection
+            .execute(
+                "UPDATE owner_lock SET biometrics_on = 1 WHERE room_id = ?1",
+                [bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test").as_str()],
+            )
+            .unwrap();
+        drop(connection);
+        owner_async("set_owner_pin", "1357").unwrap();
+        let biometrics_on: i64 = rusqlite::Connection::open(layout.device_db())
+            .unwrap()
+            .query_row(
+                "SELECT biometrics_on FROM owner_lock WHERE room_id = ?1",
+                [bir_core::rooms::room_id_for("https://api.buwiz.test", "lock-test").as_str()],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(biometrics_on, 1, "a PIN change keeps the biometric choice");
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "the unlock that existed before the owner PIN change is revoked"
+        );
+        assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).is_err());
+    });
+}
+
+#[test]
+fn a_client_unlock_is_locked_by_lock_now() {
+    isolated("a_client_unlock_is_locked_by_lock_now", || {
+        let _room = locked_account_room_with_filing_pin();
+        assert_eq!(
+            owner_async("verify_owner_pin", "0817").unwrap(),
+            HostValue::Bool(true)
+        );
+        crate::account_gate::lock_room_unlocked();
+        assert_eq!(
+            verify_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).unwrap(),
+            HostValue::Bool(true)
+        );
+        assert!(crate::account_gate::room_unlocked());
+        assert!(lock_now());
+        assert!(!crate::account_gate::room_unlocked());
+        assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).is_err());
+    });
+}
+
+#[test]
+fn a_verify_in_flight_at_sign_out_cannot_reunlock_the_room() {
+    isolated(
+        "a_verify_in_flight_at_sign_out_cannot_reunlock_the_room",
+        || {
+            let room = locked_account_room_with_filing_pin();
+            let module = crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"));
+            *crate::owner_lock_module::hold::HELD.0.lock().unwrap() = true;
+            let future = module
+                .begin("verify_owner_pin", &args(vec![text("0817")]))
+                .unwrap();
+            crate::session::close(crate::session::Reason::SignOut);
+            let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
+            let (_other_handle, _) = crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "other-account".into(),
+                "https://api.buwiz.test".into(),
+            )
+            .unwrap();
+            crate::account_gate::set_unlocked(true);
+            *crate::owner_lock_module::hold::HELD.0.lock().unwrap() = false;
+            crate::owner_lock_module::hold::HELD.1.notify_all();
+            let _ = futures::executor::block_on(future);
+            assert!(
+                !crate::account_gate::room_unlocked(),
+                "the finished proof belongs to the signed-out account and epoch"
+            );
+            drop(room);
+        },
+    );
+}
+
+#[test]
+fn a_totp_only_room_requires_totp_then_set_pin_before_unlock() {
+    isolated(
+        "a_totp_only_room_requires_totp_then_set_pin_before_unlock",
+        || {
+            let room = LegacyRoom::open();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            const SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+            set_taxpayer_totp(&args(vec![
+                text(ROOT),
+                text(SECRET),
+                text(&current_totp(SECRET)),
+            ]))
+            .unwrap();
+            mark_account_room(&room);
+            crate::account_gate::lock_room_unlocked();
+
+            let before = owner_state();
+            assert_eq!(before["needs_totp"], true);
+            assert_eq!(before["totp_proven"], false);
+            assert_eq!(before["unlocked"], false);
+            assert!(
+                owner_async("set_owner_pin", "0817").is_err(),
+                "Set PIN is refused before the authenticator proof"
+            );
+            let module = crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"));
+            assert_eq!(
+                module
+                    .call("verify_owner_totp", &args(vec![text("000000")]))
+                    .unwrap(),
+                HostValue::Bool(false)
+            );
+            assert_eq!(
+                module
+                    .call(
+                        "verify_owner_totp",
+                        &args(vec![text(&current_totp(SECRET))])
+                    )
+                    .unwrap(),
+                HostValue::Bool(true)
+            );
+            let proven = owner_state();
+            assert_eq!(proven["totp_proven"], true);
+            assert_eq!(
+                proven["unlocked"], false,
+                "the TOTP proves ownership but does not itself unlock"
+            );
+            owner_async("set_owner_pin", "0817").unwrap();
+            let adopted = owner_state();
+            assert_eq!(adopted["has_pin"], true);
+            assert_eq!(adopted["unlocked"], true);
+            assert!(list_profiles().is_ok());
+        },
+    );
+}
+
+#[test]
+fn a_lost_device_store_gives_no_client_unlock() {
+    isolated("a_lost_device_store_gives_no_client_unlock", || {
+        let room = locked_account_room_with_filing_pin();
+        assert_eq!(
+            owner_async("verify_owner_pin", "0817").unwrap(),
+            HostValue::Bool(true)
+        );
+        create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+        set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
+        crate::account_gate::lock_room_unlocked();
+        std::fs::remove_file(room.folder.path().join("device.db")).unwrap();
+        assert!(
+            verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).is_err(),
+            "without the persisted client count there is no client unlock"
+        );
+        assert!(!crate::account_gate::room_unlocked());
+    });
+}
+
+#[test]
+fn a_dead_or_mismatched_client_scope_handle_refuses() {
+    isolated("a_dead_or_mismatched_client_scope_handle_refuses", || {
+        let room = LegacyRoom::open();
+        assert!(
+            list_profiles().is_ok(),
+            "open the room before the bad scope is installed"
+        );
+        let foreign_file = room.folder.path().join("foreign.db");
+        let foreign = Arc::new(Mutex::new(Database::open(&foreign_file).unwrap()));
+        crate::account_gate::set_client_scope(ROOT.into(), &foreign);
+        assert!(
+            crate::account_gate::client_scope().is_err(),
+            "a scope for another handle is not the owner view"
+        );
+        assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).is_err());
+        drop(foreign);
+        let dead = {
+            let temporary = Arc::new(Mutex::new(
+                Database::open(room.folder.path().join("temporary.db")).unwrap(),
+            ));
+            let weak = Arc::downgrade(&temporary);
+            drop(temporary);
+            weak
+        };
+        crate::account_gate::set_client_scope_weak_for_test(ROOT.into(), dead);
+        assert!(
+            crate::account_gate::client_scope().is_err(),
+            "a dead taxpayer session is not the owner view"
+        );
+        assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).is_err());
+    });
+}
+
+#[test]
+fn archive_and_delete_read_a_non_ascii_tin_root_by_characters() {
+    isolated(
+        "archive_and_delete_read_a_non_ascii_tin_root_by_characters",
+        || {
+            let _room = LegacyRoom::open();
+            let tin = text("12345678é");
+            // Before tin_root_chars both calls panicked at the byte boundary inside é; either host answer is fine here.
+            let _ = set_profile_archived(&args(vec![tin.clone(), HostValue::Bool(true)]));
+            let _ = delete_profile(&args(vec![tin]));
+        },
+    );
+}
+
+#[test]
+fn a_device_store_read_error_fails_the_owner_lock_closed() {
+    isolated(
+        "a_device_store_read_error_fails_the_owner_lock_closed",
+        || {
+            let room = LegacyRoom::open();
+            mark_account_room(&room);
+            let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
+            let damaged = room.folder.path().join("damaged-device.db");
+            std::fs::write(&damaged, b"not a sqlite store").unwrap();
+            std::fs::rename(damaged, layout.device_db()).unwrap();
+            let module = crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"));
+            assert!(
+                module
+                    .call("owner_lock_state", &HostArguments::new(vec![]))
+                    .is_err(),
+                "a store read error is not a room without a lock"
+            );
         },
     );
 }

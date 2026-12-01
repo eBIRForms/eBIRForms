@@ -1,16 +1,16 @@
 //! The owner PIN's host verbs (accounts-and-lock PLAN §B.1, §B.2; pull request B1).
 //!
-//! `owner_lock_state`, `set_owner_pin`, `verify_owner_pin` and `lock_now`, over the store in
-//! `bir_core::owner_lock` for the room open on this engine. No page calls them yet: B3 builds the lock page.
+//! `owner_lock_state`, `set_owner_pin`, `verify_owner_pin`, `verify_owner_totp` and `lock_now`, over the store
+//! in `bir_core::owner_lock` for the room open on this engine.
 //!
 //! - The PIN hash runs on one worker thread of its own (`owner-pin`), as `mac_login`'s prompt does, so the engine
 //!   never waits on it: the two verbs that hash are async. The worker takes one job at a time from a queue, so
 //!   calls sent together are checked one after another (I1) and only one 19 MiB hash is in memory at once.
 //! - Hash, commit, answer (L5): the result of the hash is committed (failures + 1 or the reset) before the page is
 //!   answered (`bir_core::owner_lock::guarded`).
-//! - `lock_now` is a stub in B1: it records the lock (this process forgets the room's unlock), and B2 makes the
-//!   host enforce it (`ROOM_UNLOCKED` in `ensure_unlocked`). A room with no owner PIN has no lock: `lock_now` does
-//!   nothing there (N5). A lock that comes in while a set or a check is hashing wins over it (N7).
+//! - `lock_now` records the lock first (this process forgets the room's unlock), and the host enforces it in
+//!   `ensure_unlocked`. A room with no credential of any kind has no lock: `lock_now` does nothing there (N5).
+//!   A lock that comes in while a set or a check is hashing wins over it (N7).
 //! - A lost `device.db` (I2) reads as `store_lost`, never as "no PIN": the room is not unlocked, and no PIN may be
 //!   set until the emailed reset (B3).
 //! - Typed PINs are wiped from memory once used (`Zeroizing`), and Argon2's working memory too (N5).
@@ -25,29 +25,30 @@ use bir_core::rooms::RoomId;
 use gpui_shell::host_modules::HostFuture;
 use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
 
-/// Which room this process's own owner check unlocked, and how many times `lock_now` locked.
-struct Unlock {
-    /// The room a match of `verify_owner_pin`, or the owner setting the PIN, unlocked, until `lock_now`.
-    room: Option<RoomId>,
-    /// Counts every `lock_now` that locked: a set or check that began before one never unlocks (N7).
-    locks: u64,
-}
+/// A TOTP proof of the filing file's owner, bound to the session epoch by the same one-writer rule when Set PIN adopts ownership.
+static TOTP_PROVEN: Mutex<Option<(String, u64)>> = Mutex::new(None);
 
-/// A process static, so a check finished on the hash thread sets it. B1 records it only; B2 enforces it, and
-/// clears it at room close and at launch.
-static UNLOCKED: Mutex<Unlock> = Mutex::new(Unlock {
-    room: None,
-    locks: 0,
-});
-
-fn unlock_state() -> std::sync::MutexGuard<'static, Unlock> {
-    UNLOCKED
+fn totp_proven(room: &RoomId) -> bool {
+    let snapshot = crate::session::snapshot();
+    TOTP_PROVEN
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .is_some_and(|(proven_room, epoch)| {
+            proven_room == room.as_str() && *epoch == snapshot.epoch
+        })
 }
 
-pub(crate) fn is_unlocked(room: &RoomId) -> bool {
-    unlock_state().room.as_ref() == Some(room)
+fn prove_totp(room: &RoomId) {
+    let snapshot = crate::session::snapshot();
+    *TOTP_PROVEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+        Some((room.as_str().to_owned(), snapshot.epoch));
+}
+
+pub(crate) fn is_unlocked(_room: &RoomId) -> bool {
+    crate::account_gate::room_unlocked()
 }
 
 /// Packages B and C's narrow seam to the owner check: true only when the open room has an owner
@@ -65,30 +66,6 @@ pub fn owner_pin_unlocked_for_settings() -> Result<bool, HostError> {
         .map_err(host_error)?
         .is_some_and(|lock| lock.pin_phc.is_some());
     Ok(has_pin && is_unlocked(&room))
-}
-
-/// Forget the process's owner unlock when the room closes or locks.
-pub(crate) fn clear_unlocked() {
-    unlock_state().room = None;
-}
-
-/// The number of locks so far, taken when a set or check is asked for.
-fn locks_so_far() -> u64 {
-    unlock_state().locks
-}
-
-/// Unlock `room`, unless a lock came in since `locks_then` was taken (N7: the lock wins).
-fn unlock_unless_locked_since(room: RoomId, locks_then: u64) -> bool {
-    let mut state = unlock_state();
-    if state.locks == locks_then {
-        state.room = Some(room);
-        // The room atomic is written under the same lock counter's mutex: a
-        // lock either comes first and this check loses, or comes after and
-        // clears this unlock.
-        crate::account_gate::set_room_unlocked(true);
-        return true;
-    }
-    false
 }
 
 fn host_error(error: impl std::fmt::Display) -> HostError {
@@ -122,6 +99,8 @@ fn owner_lock_state() -> HostResult {
             .field("store_lost", false)
             .field("has_pin", false)
             .field("has_credential", false)
+            .field("needs_totp", false)
+            .field("totp_proven", false)
             .field("set_at", HostValue::Null)
             .field("unlocked", false)
             .field("failures", 0.0)
@@ -139,6 +118,8 @@ fn owner_lock_state() -> HostResult {
     let has_pin = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some()) || legacy_pin.is_some();
     let has_credential =
         has_pin || legacy_totp || lock.as_ref().is_some_and(|lock| lock.biometrics_on);
+    let needs_totp = !has_pin && legacy_totp;
+    let proven_totp = needs_totp && totp_proven(&room);
     let attempts = store
         .with(false, |store| store.attempts(&AttemptKey::owner(&room)))
         .map_err(host_error)?
@@ -149,6 +130,8 @@ fn owner_lock_state() -> HostResult {
         .field("store_lost", lost)
         .field("has_pin", has_pin)
         .field("has_credential", has_credential)
+        .field("needs_totp", needs_totp)
+        .field("totp_proven", proven_totp)
         .field(
             "set_at",
             lock.and_then(|lock| lock.set_at)
@@ -161,7 +144,7 @@ fn owner_lock_state() -> HostResult {
 }
 
 #[cfg(test)]
-mod hold {
+pub(crate) mod hold {
     //! Tests only: hold the hash thread before it hashes, and record the thread each hash ran on.
     use std::sync::{Condvar, Mutex};
 
@@ -244,22 +227,34 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
         (None, false)
     };
     let has_credential = owner_pin.is_some() || legacy_pin.is_some() || legacy_totp;
-    if has_credential && !is_unlocked(&room) {
+    let adopting_after_totp =
+        owner_pin.is_none() && legacy_pin.is_none() && legacy_totp && totp_proven(&room);
+    if has_credential && !is_unlocked(&room) && !adopting_after_totp {
         return Err(HostError::new("Unlock with your current PIN first."));
     }
-    let locks_then = locks_so_far();
+    let replacing_existing_pin = owner_pin.is_some() || legacy_pin.is_some();
+    let locks_then = crate::account_gate::room_lock_generation();
     off_the_engine(move || {
         // F2: the lock counter is read again once the hash is made, and held across the write and the unlock, so a
         // lock_now that came after this set was queued means no PIN is stored.
         owner_lock::set_owner_pin_with(&store, &room, &typed, |write| {
-            let mut state = unlock_state();
-            if state.locks != locks_then {
+            if crate::account_gate::room_lock_generation() != locks_then {
                 return Err(OwnerPinError::LockedMeanwhile);
             }
             write()?;
-            state.room = Some(room.clone());
-            crate::account_gate::set_room_unlocked(true);
-            crate::account_gate::clear_client_scope();
+            if replacing_existing_pin {
+                crate::account_gate::lock_room_unlocked();
+            } else {
+                crate::account_gate::unlock_room(
+                    locks_then,
+                    crate::account_gate::UnlockSubject::Owner,
+                )
+                .map_err(|error| {
+                    OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
+                        std::io::Error::other(error.to_string()),
+                    ))
+                })?;
+            }
             Ok(())
         })
         .map_err(host_error)?;
@@ -283,7 +278,7 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
     } else {
         None
     };
-    let locks_then = locks_so_far();
+    let locks_then = crate::account_gate::room_lock_generation();
     off_the_engine(move || {
         let now = bir_core::boot_clock::read();
         let attempt = if owner_pin.is_some() {
@@ -316,28 +311,34 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
             owner_lock::verify_owner_pin(&store, &room, &typed, &now).map_err(host_error)?
         };
         let matched = crate::auth_limiter::answer(attempt)?;
-        if matched && unlock_unless_locked_since(room, locks_then) {
-            crate::account_gate::clear_client_scope();
+        if matched {
+            crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)
+                .map_err(host_error)?;
         }
         Ok(HostValue::Bool(matched))
     })
+}
+
+/// Check the filing file's authenticator for a TOTP-only room. A match proves ownership for the immediate
+/// Set PIN adoption, but deliberately does not unlock before the owner PIN exists.
+fn verify_owner_totp(arguments: &HostArguments) -> HostResult {
+    crate::account_gate::ensure_signed_in()?;
+    let token = arguments.string(0)?;
+    let room = open_room()?;
+    let matched =
+        crate::auth_limiter::guarded_admin(|| crate::bir_module::filing_admin_totp_matches(token))?;
+    if matched {
+        prove_totp(&room);
+    }
+    Ok(HostValue::Bool(matched))
 }
 
 /// Lock the open room now: true when it has a lock (its owner PIN, or a lost store, which never reads as
 /// unlocked) and this process forgot its unlock; false, and nothing done, in a room with no lock (N5) or with no
 /// room open. B2 makes the host enforce it.
 fn lock_now() -> HostResult {
+    crate::account_gate::lock_room_unlocked();
     crate::account_gate::ensure_signed_in()?;
-    // Fail closed first: even when the device store or filing file cannot be read below, nothing stays
-    // unlocked behind the lock page.
-    if let Some(room) = bir_core::db::open_room_id() {
-        let mut state = unlock_state();
-        state.locks += 1;
-        if state.room.as_ref() == Some(&room) {
-            state.room = None;
-        }
-    }
-    crate::account_gate::clear_room_unlocked();
     if !crate::bir_module::room_is_open() || crate::bir_module::open_room_has_no_lock_configured()?
     {
         return Ok(HostValue::Bool(false));
@@ -350,6 +351,7 @@ pub fn register(module: HostModule) -> HostModule {
         .function("owner_lock_state", |_| owner_lock_state())
         .async_function("set_owner_pin", set_owner_pin)
         .async_function("verify_owner_pin", verify_owner_pin)
+        .function("verify_owner_totp", verify_owner_totp)
         .function("lock_now", |_| lock_now())
 }
 
@@ -363,6 +365,10 @@ export interface OwnerLockState {
     has_pin: boolean;
     /** Any credential guards the room (a PIN, an authenticator, or biometrics): Set PIN is never a bypass. */
     has_credential: boolean;
+    /** No PIN guards the room but the filing file's authenticator does: prove it, then Set PIN adopts ownership. */
+    needs_totp: boolean;
+    /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
+    totp_proven: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
     /** This app's own check unlocked the room since its last lock, or the room has no credential (nothing to unlock). */
@@ -378,6 +384,8 @@ export function owner_lock_state(): OwnerLockState;
 export function set_owner_pin(pin: string): Promise<null>;
 /** Check the owner PIN under the persisted limit, hashed off the engine thread. A filing-file PIN not yet adopted is checked first and becomes the owner PIN on its match. */
 export function verify_owner_pin(pin: string): Promise<boolean>;
+/** Check the filing file's authenticator in a TOTP-only room. A match permits the immediate Set PIN adoption; it does not unlock by itself. */
+export function verify_owner_totp(token: string): boolean;
 /** Lock the open room now. False, and nothing done, in a room with no owner PIN. */
 export function lock_now(): boolean;
 "#;
@@ -429,10 +437,7 @@ mod tests {
         fn drop(&mut self) {
             bir_core::db::set_open_room_database(None);
             bir_core::db::set_database_path_override(None);
-            let mut state = unlock_state();
-            if state.room.as_ref() == Some(&self.id) {
-                state.room = None;
-            }
+            crate::account_gate::lock_room_unlocked();
         }
     }
 

@@ -1672,8 +1672,8 @@ impl Gate {
     /// recovery key each count in `pin_attempts('', 'legacy')`, in B1's order (refuse during a wait, check, commit,
     /// then answer), so no caller can try without limit. The check reads only the probe's values in memory; nothing
     /// inside it takes a store or another lock (B1's lock-order rule). "Use this computer's login" is the operating
-    /// system's own check, with its own limit, and once per unlock offer: every use is a fresh OS check, and it is
-    /// not counted here. The once is cleared when the claim ends (at Done, at Closed, in `clear_permanent`, on any
+    /// system's own check, with its own limit, and once per unlock offer: every use is a fresh OS check, and a
+    /// missing proof counts here too. The once is cleared when the claim ends (at Done, at Closed, in `clear_permanent`, on any
     /// failure before the move) and whenever `start()` will offer an unlock again, never spent forever.
     fn try_credential(
         &self,

@@ -35,6 +35,7 @@ owner_lock_state
 returns_waiting_count
 set_owner_pin
 verify_owner_pin
+verify_owner_totp
 safety_copy_status
 save_form_draft
 screen_form_remove_row

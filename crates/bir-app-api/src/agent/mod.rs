@@ -718,7 +718,7 @@ mod tests {
                 })
                 .unwrap();
                 crate::account_gate::set_unlocked(true);
-                crate::account_gate::set_room_unlocked(false);
+                crate::account_gate::lock_room_unlocked();
 
                 let mailbox = AgentMailbox::new();
                 let hello = mailbox.push(Request::new("hello", Op::Hello));
@@ -748,7 +748,7 @@ mod tests {
                 let mailbox = AgentMailbox::new();
                 let _hello = mailbox.push(Request::new("hello", Op::Hello));
                 assert!(admit(mailbox.take()).is_some());
-                crate::account_gate::clear_room_unlocked();
+                crate::account_gate::lock_room_unlocked();
             },
         );
     }
@@ -762,7 +762,10 @@ mod tests {
 
         crate::bir_module::use_ephemeral_database();
         crate::account_gate::set_unlocked(true);
-        crate::account_gate::set_room_unlocked(true);
+        let _ = crate::account_gate::unlock_room(
+            crate::account_gate::room_lock_generation(),
+            crate::account_gate::UnlockSubject::Owner,
+        );
         let mailbox = AgentMailbox::new();
         let hello = mailbox.push(Request::new("hello", Op::Hello));
         let invoke = mailbox.push(Request::new(

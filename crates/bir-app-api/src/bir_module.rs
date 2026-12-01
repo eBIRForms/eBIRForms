@@ -923,6 +923,16 @@ fn ensure_not_client_scoped() -> Result<(), HostError> {
     }
 }
 
+/// An owner proof may be offered while the room is locked, even behind a client session. While that client
+/// session is unlocked the same verb would be a scope-clearing escalation and stays refused.
+fn ensure_owner_proof_allowed() -> Result<(), HostError> {
+    if crate::account_gate::client_scope()?.is_some() && crate::account_gate::room_unlocked() {
+        Err(HostError::new(CLIENT_SETTINGS_REFUSED))
+    } else {
+        Ok(())
+    }
+}
+
 /// The 9-digit taxpayer root of `tin`, by characters rather than bytes. Anything but ASCII digits is no root.
 fn tin_root_chars(tin: &str) -> Option<String> {
     let root: String = tin.chars().filter(|ch| *ch != '-').take(9).collect();
@@ -959,6 +969,16 @@ pub(crate) fn filing_admin_lock_kinds() -> Result<(Option<String>, bool), HostEr
             Ok((credentials.pin_hash, credentials.totp_secret.is_some()))
         }
         None => Ok((None, false)),
+    })
+}
+
+/// Whether the filing file administrator's authenticator accepts `token`, without exposing the secret.
+pub(crate) fn filing_admin_totp_matches(token: &str) -> Result<bool, HostError> {
+    with_lock_database(|db| {
+        Ok(match access_mode(db)? {
+            Some(mode) => totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token),
+            None => false,
+        })
     })
 }
 
@@ -1011,8 +1031,10 @@ pub(crate) fn thread_database_slot_for_tests() -> Option<std::sync::Arc<std::syn
 /// the live database through `BIR_DATABASE_PATH`.
 #[cfg(test)]
 pub(crate) fn use_ephemeral_database() {
-    // Its device settings in memory too: never a device.db in a real folder.
+    // Its device settings in memory too: never a device.db in a real folder. A scratch
+    // database is a new room, never a continuation of a taxpayer session of the last one.
     bir_core::rooms::use_ephemeral_device_store();
+    crate::account_gate::clear_client_scope();
     drop_reader();
     DATABASE.with(|slot| {
         *slot.borrow_mut() = Some(std::sync::Arc::new(std::sync::Mutex::new(
@@ -1788,6 +1810,8 @@ fn set_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     ensure_client_scope_allows_tin(&tin_root)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
     let pin = arguments.string(1)?;
     let mut rehash = None;
     let ok = auth_limiter::guarded_client(&tin_root, || {
@@ -1800,10 +1824,11 @@ fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
         })
     })?;
     start_rehash_after(ok, rehash);
-    if ok {
-        let room = database_scope_key()?;
-        crate::account_gate::set_client_scope(tin_root, &room);
-        crate::account_gate::set_room_unlocked(true);
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
     }
     Ok(HostValue::Bool(ok))
 }
@@ -1811,6 +1836,8 @@ fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     ensure_client_scope_allows_tin(&tin_root)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
     let token = arguments.string(1)?;
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
@@ -1818,10 +1845,11 @@ fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
             Ok(totp_matches(credentials.totp_secret.as_deref(), token))
         })
     })?;
-    if ok {
-        let room = database_scope_key()?;
-        crate::account_gate::set_client_scope(tin_root, &room);
-        crate::account_gate::set_room_unlocked(true);
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
     }
     Ok(HostValue::Bool(ok))
 }
@@ -1854,7 +1882,8 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 }
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
-    ensure_not_client_scoped()?;
+    ensure_owner_proof_allowed()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let pin = arguments.string(0)?;
     let mut rehash = None;
     let ok = auth_limiter::guarded_admin(|| {
@@ -1871,28 +1900,24 @@ fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     })?;
     start_rehash_after(ok, rehash);
     if ok {
-        crate::account_gate::clear_client_scope();
-        crate::account_gate::set_room_unlocked(true);
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Owner,
+        )?;
     }
     Ok(HostValue::Bool(ok))
 }
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
-    ensure_not_client_scoped()?;
+    ensure_owner_proof_allowed()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let token = arguments.string(0)?;
-    let ok = auth_limiter::guarded_admin(|| {
-        with_lock_database(|db| {
-            Ok(match access_mode(db)? {
-                Some(mode) => {
-                    totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token)
-                }
-                None => false,
-            })
-        })
-    })?;
+    let ok = auth_limiter::guarded_admin(|| filing_admin_totp_matches(token))?;
     if ok {
-        crate::account_gate::clear_client_scope();
-        crate::account_gate::set_room_unlocked(true);
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Owner,
+        )?;
     }
     Ok(HostValue::Bool(ok))
 }
@@ -2141,7 +2166,8 @@ fn create_recovery_key() -> HostResult {
 /// Single use: a match answers true and forgets the key. Case, dashes and
 /// spaces do not matter.
 fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
-    ensure_not_client_scoped()?;
+    ensure_owner_proof_allowed()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let typed = bir_core::crypto::hash_recovery_key(arguments.string(0)?);
     let matches = auth_limiter::guarded(auth_limiter::RECOVERY_KEY, || {
         with_lock_database(|db| {
@@ -2153,8 +2179,10 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
         })
     })?;
     if matches {
-        crate::account_gate::clear_client_scope();
-        crate::account_gate::set_room_unlocked(true);
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Owner,
+        )?;
     }
     Ok(HostValue::Bool(matches))
 }
@@ -2170,8 +2198,9 @@ fn mac_login_available() -> bool {
 fn mac_login(
     arguments: &gpui_shell::HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    ensure_owner_proof_allowed()?;
     crate::account_gate::ensure_signed_in()?;
-    ensure_not_client_scoped()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let reason = arguments
         .get(0)
         .and_then(HostValue::as_str)
@@ -2194,8 +2223,10 @@ fn mac_login(
     Ok(async move {
         let matched = receiver.await.unwrap_or(false);
         if matched {
-            crate::account_gate::clear_client_scope();
-            crate::account_gate::set_room_unlocked(true);
+            crate::account_gate::unlock_room(
+                locks_then,
+                crate::account_gate::UnlockSubject::Owner,
+            )?;
         }
         Ok(HostValue::Bool(matched))
     })
@@ -2232,7 +2263,7 @@ fn guard_last_admin_branch(
     let Some(root) = solo_admin_root(db)? else {
         return Ok(());
     };
-    if tin.len() < 9 || tin[..9] != root {
+    if tin_root_chars(tin).as_deref() != Some(root.as_str()) {
         return Ok(());
     }
     let Some(taxpayer) = db.get_taxpayer(&root).map_err(db_error)? else {
@@ -2947,6 +2978,7 @@ fn record_screen_log(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// Today's rotated log (`ebirforms.YYYY-MM-DD.log`), tailed like the painted
 /// Logs tab — it keeps at most the newest 5,000 lines.
 pub(crate) fn job_log_tail() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let logs_path = bir_core::log_files::today_log_path(&bir_core::log_files::log_dir());
     let file_name = logs_path
         .file_name()
@@ -3797,8 +3829,10 @@ fn export_profile(
     };
     // The profile names its taxpayer's root, the way `set_profile_pin`
     // resolves a branch TIN; an unknown TIN is refused before the dialog.
-    let tin_root =
-        with_database(|db| Ok(get_profile_by_tin(db, &tin)?.tin.full()[..9].to_string()))?;
+    let tin_root = with_database(|db| {
+        tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
+            .ok_or_else(|| HostError::new("The profile's TIN is not valid."))
+    })?;
     let mut rehash = None;
     let authorized = auth_limiter::guarded_client(&tin_root, || {
         with_database(|db| {
@@ -3879,6 +3913,7 @@ fn list_deadlines() -> HostResult {
 /// which runs the page's Validate before queueing. The server never contacts BIR.
 #[cfg(not(feature = "agent"))]
 fn pull_device_filings() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     Ok(HostValue::Null)
 }
 
@@ -3889,6 +3924,7 @@ fn pull_device_filings() -> HostResult {
 
 #[cfg(feature = "agent")]
 fn pull_device_filings_agent() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let Some((origin, token)) = crate::cloud_account::device_poll_auth() else {
         return Ok(HostValue::Null);
     };
@@ -5279,7 +5315,9 @@ mod tests {
     }
 
     fn truthy(result: HostResult) -> bool {
-        result.unwrap() == HostValue::Bool(true)
+        let answer = result.unwrap() == HostValue::Bool(true);
+        crate::account_gate::clear_client_scope();
+        answer
     }
 
     fn state() -> serde_json::Value {

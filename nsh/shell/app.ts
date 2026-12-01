@@ -154,7 +154,8 @@ const ownerLockApplies = signal(false);
 const ownerUnlockOffered = signal(0);
 const ownerUnlockSucceeded = signal(0);
 /** Whether the open room has an owner PIN, beside the two counted signals packages B/C subscribe to. */
-const pinIsSet = signal(false);
+const pinIsSet = signal(0);
+const pinIsSetSeen = signal(false);
 /** The biometric unlock the OS currently offers. Package B replaces this one owner; the lock pages never hard-code it. */
 const biometricKind = signal<import("../screens/auth/lockInterface").BiometricKind>("none");
 const setup = signal<{ pending: string | null; step: string }>({ pending: null, step: "choose" });
@@ -254,7 +255,8 @@ function readOwnerGate(): OwnerGate {
   }
   ownerLockApplies.set(state.room_open);
   const decision = ownerGateForLockState(state);
-  pinIsSet.set(decision.pinIsSet);
+  if (decision.pinIsSet && !pinIsSetSeen()) pinIsSet.update((n) => n + 1);
+  pinIsSetSeen.set(decision.pinIsSet);
   return decision.gate;
 }
 
@@ -274,6 +276,8 @@ function ownerLockPageState() {
     store_lost: true,
     has_pin: true,
     has_credential: true,
+    needs_totp: false,
+    totp_proven: false,
     set_at: null,
     unlocked: false,
     failures: 0,
@@ -309,6 +313,18 @@ const ownerLockFace: LockInterface = {
       throw error;
     }
   },
+  verifyTotp: async (token) => {
+    try {
+      const matched = bir.verify_owner_totp(token);
+      if (matched) ownerGate.set(readOwnerGate());
+      return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
+    } catch (error) {
+      const state = readOwnerLockState();
+      if (!state || state.store_lost) return { kind: "lost" as const };
+      if (state.wait_secs > 0) return { kind: "wait" as const, secs: state.wait_secs };
+      throw error;
+    }
+  },
   set: async (pin) => {
     await bir.set_owner_pin(pin);
     await ownerPinAccepted();
@@ -325,7 +341,6 @@ const ownerLockFace: LockInterface = {
 
 /** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
 function lockOwnerNow(): boolean {
-  if (!ownerLockApplies() || ownerGate() !== "open") return false;
   let locked = false;
   try {
     locked = bir.lock_now();
@@ -1788,7 +1803,7 @@ function lockCloud(): void {
   databasePath = "";
   ownerLockApplies.set(false);
   ownerGate.set("checking");
-  pinIsSet.set(false);
+  pinIsSetSeen.set(false);
   sessionChanged();
 }
 

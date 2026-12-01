@@ -9,6 +9,8 @@ export interface LockState {
   store_lost: boolean;
   has_pin: boolean;
   has_credential: boolean;
+  needs_totp: boolean;
+  totp_proven: boolean;
   set_at: string | null;
   unlocked: boolean;
   failures: number;
@@ -34,6 +36,7 @@ export type MaybePromise<T> = T | Promise<T>;
 export interface LockInterface {
   lockState(): LockState & LockPresentation;
   verify(pin: string): MaybePromise<VerifyResult>;
+  verifyTotp(token: string): MaybePromise<VerifyResult>;
   set(pin: string): MaybePromise<void>;
   biometric(): void;
   forgot(): void;

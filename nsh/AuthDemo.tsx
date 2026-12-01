@@ -219,7 +219,7 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
-  {
+  if (p.ownerRoom === true) {
     const expected = p.ownerPin ?? "1234";
     const owner = {
       room_open: p.ownerRoom === true,

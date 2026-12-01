@@ -26,6 +26,8 @@ const state = signal<DebugLockState>({
   store_lost: false,
   has_pin: true,
   has_credential: true,
+  needs_totp: false,
+  totp_proven: false,
   set_at: null,
   unlocked: false,
   failures: 0,
@@ -44,6 +46,8 @@ export function resetDebugLock(params: DebugLockParams): void {
     store_lost: params.lost === true,
     has_pin: true,
     has_credential: true,
+    needs_totp: false,
+    totp_proven: false,
     set_at: null,
     unlocked: false,
     failures: 0,
@@ -57,6 +61,7 @@ export function resetDebugLock(params: DebugLockParams): void {
 
 const stub: LockInterface = {
   lockState: () => state(),
+  verifyTotp: async (_token) => ({ kind: "wrong" }),
   verify: async (_pin) => {
     calls.set([...calls(), "verify"]);
     const result: VerifyResult = current.wrong ? { kind: "wrong" } : { kind: "ok" };

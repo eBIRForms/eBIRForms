@@ -31,7 +31,8 @@ export function LockPage(props: { face: LockInterface }) {
   });
 
   const verify = (typed: string) => {
-    void Promise.resolve(props.face.verify(typed)).then((result) => {
+    const call = state().needs_totp && !state().totp_proven ? props.face.verifyTotp(typed) : props.face.verify(typed);
+    void Promise.resolve(call).then((result) => {
       pin.set("");
       if (result.kind === "wrong") {
         wrong.set(true);
@@ -66,14 +67,14 @@ export function LockPage(props: { face: LockInterface }) {
       <If when={state().store_lost} else={
         <>
           <If when={state().wait_secs > 0} else={
-            <Labelled label="PIN">
-              <PinCells testID="owner-lock-pin" label="PIN" length={4} masked value={pin()} onChange={(v) => { pin.set(v); wrong.set(false); }} onComplete={verify} error={wrong()} />
+            <Labelled label={state().needs_totp && !state().totp_proven ? "Authenticator code" : "PIN"}>
+              <PinCells testID="owner-lock-pin" label={state().needs_totp && !state().totp_proven ? "Authenticator code" : "PIN"} length={state().needs_totp && !state().totp_proven ? 6 : 4} masked value={pin()} onChange={(v) => { pin.set(v); wrong.set(false); }} onComplete={verify} error={wrong()} />
             </Labelled>
           }>
             <Text variant="emph" tone="danger" class="text-center" testID="owner-lock-wait">Try again in {clock(state().wait_secs)}</Text>
           </If>
           <If when={wrong()}>
-            <ErrorLine message="Wrong PIN." testID="owner-lock-error" />
+            <ErrorLine message="Wrong PIN or code." testID="owner-lock-error" />
           </If>
           <If when={biometric() !== "none"}>
             <PageButton testID="lock-biometric" label={BIOMETRIC_LABEL[biometric() as keyof typeof BIOMETRIC_LABEL]} icon="lock" onPress={props.face.biometric} />

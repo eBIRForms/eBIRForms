@@ -6,6 +6,7 @@
 use bir_core::legacy_claim::LegacyClaim;
 use bir_core::rooms::Layout;
 
+use gpui_shell::host_modules::HostFuture;
 use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
 
 pub const DECLARATIONS: &str = r#"
@@ -24,7 +25,7 @@ export function migration_offer_answer(answer: string): void;
 /** The locked older-data page's offered credential kinds; computer_login says the once-per-claim OS fallback is unused. */
 export function legacy_unlock_state(): { offered: boolean; pin: boolean; authenticator: boolean; recovery_key: boolean; computer_login: boolean };
 /** Try one old credential (`pin`, `authenticator`, `recovery_key`, `computer_login`). A match imports the data into this room. */
-export function legacy_unlock_try(kind: string, secret: string): { kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number };
+export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
@@ -42,7 +43,7 @@ pub fn register(module: HostModule) -> HostModule {
         .function("migration_try_again", |_| migration_try_again())
         .function("migration_offer_answer", migration_offer_answer)
         .function("legacy_unlock_state", |_| legacy_unlock_state())
-        .function("legacy_unlock_try", legacy_unlock_try)
+        .async_function("legacy_unlock_try", legacy_unlock_try)
         .function("legacy_unlock_not_mine", |_| legacy_unlock_not_mine())
         .function("returns_waiting_count", |_| returns_waiting_count())
         .function("safety_copy_status", |_| safety_copy_status())
@@ -179,9 +180,24 @@ fn refusal_fields(reason: bir_core::legacy_claim::RefusedReason) -> HostObject {
     }
 }
 
-fn legacy_unlock_try(arguments: &HostArguments) -> HostResult {
-    let kind = arguments.string(0)?;
-    let secret = arguments.string(1)?;
+fn legacy_unlock_try(arguments: &HostArguments) -> Result<HostFuture, HostError> {
+    let kind = arguments.string(0)?.to_owned();
+    let secret = arguments.string(1)?.to_owned();
+    let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
+    std::thread::Builder::new()
+        .name("legacy-os-proof".into())
+        .spawn(move || {
+            let _ = sender.send(legacy_unlock_try_work(&kind, &secret));
+        })
+        .map_err(|error| HostError::new(error.to_string()))?;
+    Ok(Box::pin(async move {
+        receiver
+            .await
+            .unwrap_or_else(|_| Err(HostError::new("the legacy unlock ended without an answer")))
+    }))
+}
+
+fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     let credential = match kind {
         "pin" => bir_core::legacy_claim::LegacyCredential::Pin(secret),
         "authenticator" => bir_core::legacy_claim::LegacyCredential::AuthenticatorCode(secret),
@@ -441,7 +457,50 @@ mod tests {
     use bir_core::tax_profile::{BranchFacts, NewTaxpayer};
     use gpui_shell::{HostArguments, HostModule, HostResult, HostValue};
 
-    use super::{claim_read_error, offer_answer_error, register};
+    use super::{claim_read_error, legacy_unlock_try, offer_answer_error, register};
+
+    /// The OS proof is held open inside the verb. The synchronous host call must already have returned a
+    /// future; the prompt itself runs on the named worker thread, never on the engine thread.
+    #[test]
+    fn legacy_computer_login_prompt_leaves_the_verbs_own_thread() {
+        struct BlockingOs {
+            entered: std::sync::mpsc::Sender<(String, std::thread::ThreadId)>,
+            release: Mutex<std::sync::mpsc::Receiver<()>>,
+        }
+        impl crate::hooks::Hooks for BlockingOs {
+            fn os_authenticate(&self, _reason: &str) -> bool {
+                let thread = std::thread::current();
+                self.entered
+                    .send((thread.name().unwrap_or_default().to_owned(), thread.id()))
+                    .unwrap();
+                self.release.lock().unwrap().recv().unwrap();
+                false
+            }
+        }
+
+        let (entered_send, entered) = std::sync::mpsc::channel();
+        let (release_send, release) = std::sync::mpsc::channel();
+        assert!(crate::hooks::install_hooks(BlockingOs {
+            entered: entered_send,
+            release: Mutex::new(release),
+        }));
+        let caller = std::thread::current().id();
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("computer_login".into()),
+            HostValue::Str(String::new()),
+        ]))
+        .expect("the async verb answers a future before the proof finishes");
+        let (thread_name, worker) = entered
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("the OS proof starts");
+        assert_eq!(thread_name, "legacy-os-proof");
+        assert_ne!(worker, caller);
+        release_send.send(()).unwrap();
+        assert!(
+            futures::executor::block_on(future).is_err(),
+            "with no offered legacy claim the released proof reaches the ordinary refusal path"
+        );
+    }
 
     fn add_taxpayer(db: &Database, root: &str, name: &str) {
         db.create_taxpayer(NewTaxpayer {

@@ -14,7 +14,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui_shell::HostError;
 
 static UNLOCKED: AtomicBool = AtomicBool::new(false);
-static ROOM_UNLOCKED: AtomicBool = AtomicBool::new(false);
 static CLIENT_SCOPE: Mutex<Option<String>> = Mutex::new(None);
 static CLIENT_SCOPE_ROOM: Mutex<Option<std::sync::Weak<std::sync::Mutex<bir_core::db::Database>>>> =
     Mutex::new(None);
@@ -24,6 +23,100 @@ thread_local! {
 }
 
 pub const LOCKED_MESSAGE: &str = "Sign in to Buwiz before using eBIRForms.";
+
+/// The account, room and sign-in epoch one unlock belongs to. A room id is the account's id in rooms mode;
+/// the session owner is the fallback for the legacy single file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct UnlockBinding {
+    account: String,
+    epoch: u64,
+    room: Option<bir_core::rooms::RoomId>,
+}
+
+#[derive(Default)]
+struct RoomUnlock {
+    binding: Option<UnlockBinding>,
+    locks: u64,
+}
+
+static ROOM_UNLOCK: Mutex<RoomUnlock> = Mutex::new(RoomUnlock {
+    binding: None,
+    locks: 0,
+});
+
+/// Who a proof unlocks the room as. Owner proofs replace the client scope; a client proof unlocks only into its own.
+pub(crate) enum UnlockSubject {
+    Owner,
+    Client(String),
+}
+
+fn room_unlock_state() -> std::sync::MutexGuard<'static, RoomUnlock> {
+    ROOM_UNLOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn current_unlock_binding() -> Option<UnlockBinding> {
+    let snapshot = crate::session::snapshot();
+    let room = snapshot
+        .room
+        .as_ref()
+        .and_then(|(_, _, room, _)| room.clone());
+    let account = if let Some(room) = &room {
+        format!("room:{}", room.as_str())
+    } else if let Some(open_room) = bir_core::db::open_room_id() {
+        format!("room:{}", open_room.as_str())
+    } else if let Some(owner) = snapshot.owner.as_ref() {
+        format!("owner:{}:{}", owner.origin, owner.user_id)
+    } else if crate::bir_module::room_is_open() {
+        "open-database".into()
+    } else {
+        return None;
+    };
+    Some(UnlockBinding {
+        account,
+        epoch: snapshot.epoch,
+        room,
+    })
+}
+
+/// The one room-unlock writer. A proof captured the lock count before it ran; a lock, sign-out or account
+/// switch since then means the proof belongs to a session that is gone and unlocks nothing.
+pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<bool, HostError> {
+    let Some(binding) = current_unlock_binding() else {
+        return Ok(false);
+    };
+    let client = match subject {
+        UnlockSubject::Owner => None,
+        UnlockSubject::Client(tin_root) => {
+            Some((tin_root, crate::bir_module::database_scope_key()?))
+        }
+    };
+    {
+        let mut state = room_unlock_state();
+        if state.locks != locks_then {
+            return Ok(false);
+        }
+        state.binding = Some(binding);
+        match client {
+            None => clear_client_scope(),
+            Some((tin_root, room_handle)) => set_client_scope(tin_root, &room_handle),
+        }
+    }
+    Ok(true)
+}
+
+/// The lock generation a proof must capture before it starts.
+pub(crate) fn room_lock_generation() -> u64 {
+    room_unlock_state().locks
+}
+
+/// Lock the room without ending the client truth. Hiding or closing must never be a way for a client to leave its scope.
+pub(crate) fn lock_room_unlocked() {
+    let mut state = room_unlock_state();
+    state.locks += 1;
+    state.binding = None;
+}
 
 /// Both flags are required. Either one alone does nothing, so a test database
 /// (`EBIR_TEST_ENV=1`) does not silently skip the account gate.
@@ -80,19 +173,18 @@ pub fn set_unlocked(unlocked: bool) {
     bir_core::background_cron::set_submission_paused(paused);
 }
 
-/// Whether the host's own checks unlocked the open room in this process.
+/// Whether the host's own checks unlocked the open room in this process, still bound to this account and sign-in epoch.
 pub fn room_unlocked() -> bool {
-    ROOM_UNLOCKED.load(Ordering::SeqCst)
+    let Some(current) = current_unlock_binding() else {
+        return false;
+    };
+    room_unlock_state().binding.as_ref() == Some(&current)
 }
 
-pub fn set_room_unlocked(unlocked: bool) {
-    ROOM_UNLOCKED.store(unlocked, Ordering::SeqCst);
-}
-
+/// Sign-out, account replacement and room close end every unlock and the client truth with the account session.
 pub fn clear_room_unlocked() {
-    ROOM_UNLOCKED.store(false, Ordering::SeqCst);
+    lock_room_unlocked();
     clear_client_scope();
-    crate::owner_lock_module::clear_unlocked();
 }
 
 /// The one client-scope read: the taxpayer whose own PIN or authenticator opened a client session
@@ -113,10 +205,18 @@ pub fn client_scope() -> Result<Option<String>, HostError> {
         .as_ref()
         .and_then(std::sync::Weak::upgrade);
     let Some(scoped_room) = scoped_room else {
-        return Ok(None);
+        return Err(HostError::new(
+            "The taxpayer session's room is no longer open.",
+        ));
     };
     let open_room = crate::bir_module::database_scope_key()?;
-    Ok(std::sync::Arc::ptr_eq(&scoped_room, &open_room).then_some(scope))
+    if std::sync::Arc::ptr_eq(&scoped_room, &open_room) {
+        Ok(Some(scope))
+    } else {
+        Err(HostError::new(
+            "The taxpayer session belongs to another room.",
+        ))
+    }
 }
 
 pub(crate) fn set_client_scope(
@@ -129,6 +229,19 @@ pub(crate) fn set_client_scope(
     *CLIENT_SCOPE_ROOM
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::sync::Arc::downgrade(room));
+}
+
+#[cfg(test)]
+pub(crate) fn set_client_scope_weak_for_test(
+    tin_root: String,
+    room: std::sync::Weak<std::sync::Mutex<bir_core::db::Database>>,
+) {
+    *CLIENT_SCOPE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(tin_root);
+    *CLIENT_SCOPE_ROOM
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(room);
 }
 
 pub fn clear_client_scope() {
@@ -165,7 +278,8 @@ pub fn ensure_unlocked() -> Result<(), HostError> {
         return Err(HostError::new(LOCKED_MESSAGE));
     }
     if !room_unlocked() && crate::bir_module::open_room_has_no_lock_configured()? {
-        set_room_unlocked(true);
+        let generation = room_lock_generation();
+        unlock_room(generation, UnlockSubject::Owner)?;
     }
     if room_unlocked() {
         Ok(())

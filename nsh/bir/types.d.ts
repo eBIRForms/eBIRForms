@@ -995,6 +995,10 @@ export interface OwnerLockState {
     has_pin: boolean;
     /** Any credential guards the room (a PIN, an authenticator, or biometrics): Set PIN is never a bypass. */
     has_credential: boolean;
+    /** No PIN guards the room but the filing file's authenticator does: prove it, then Set PIN adopts ownership. */
+    needs_totp: boolean;
+    /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
+    totp_proven: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
     /** This app's own check unlocked the room since its last lock, or the room has no credential (nothing to unlock). */
@@ -1010,6 +1014,8 @@ export function owner_lock_state(): OwnerLockState;
 export function set_owner_pin(pin: string): Promise<null>;
 /** Check the owner PIN under the persisted limit, hashed off the engine thread. A filing-file PIN not yet adopted is checked first and becomes the owner PIN on its match. */
 export function verify_owner_pin(pin: string): Promise<boolean>;
+/** Check the filing file's authenticator in a TOTP-only room. A match permits the immediate Set PIN adoption; it does not unlock by itself. */
+export function verify_owner_totp(token: string): boolean;
 /** Lock the open room now. False, and nothing done, in a room with no owner PIN. */
 export function lock_now(): boolean;
 
@@ -1028,7 +1034,7 @@ export function migration_offer_answer(answer: string): void;
 /** The locked older-data page's offered credential kinds; computer_login says the once-per-claim OS fallback is unused. */
 export function legacy_unlock_state(): { offered: boolean; pin: boolean; authenticator: boolean; recovery_key: boolean; computer_login: boolean };
 /** Try one old credential (`pin`, `authenticator`, `recovery_key`, `computer_login`). A match imports the data into this room. */
-export function legacy_unlock_try(kind: string, secret: string): { kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number };
+export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */

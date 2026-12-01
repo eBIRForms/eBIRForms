@@ -25,12 +25,17 @@ export function ownerGateForLockState(state: {
   store_lost: boolean;
   has_pin: boolean;
   has_credential: boolean;
+  needs_totp?: boolean;
+  totp_proven?: boolean;
   unlocked: boolean;
 }): { gate: "open" | "set" | "locked"; pinIsSet: boolean } {
   const pinIsSet = state.room_open && state.has_pin;
   if (!state.room_open) return { gate: "open", pinIsSet };
   if (state.store_lost) return { gate: "locked", pinIsSet };
-  if (!state.has_pin) return { gate: state.has_credential ? "locked" : "set", pinIsSet };
+  if (!state.has_pin) {
+    if (state.needs_totp) return { gate: state.totp_proven ? "set" : "locked", pinIsSet };
+    return { gate: state.has_credential ? "locked" : "set", pinIsSet };
+  }
   return { gate: state.unlocked ? "open" : "locked", pinIsSet };
 }
 
