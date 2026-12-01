@@ -186,7 +186,7 @@ test("the to-do list (lib/todo): required-empty boxes and messages count at once
   s.dispose();
 });
 
-test("a radio group: a pick ticks one, and the row re-renders alone; re-picking unticks", async () => {
+test("a radio group: a pick ticks one, and the row re-renders alone; re-picking a grouped answer keeps it", async () => {
   const s = await opened();
   const before = { tin: s.row("1:0")(), part2: s.row("2:0")() };
   s.pickRadio("frm2551Qv2018:taxRate1");
@@ -197,20 +197,20 @@ test("a radio group: a pick ticks one, and the row re-renders alone; re-picking 
   expect(s.row("1:0")()).toBe(before.tin);
   expect(s.row("2:0")()).toBe(before.part2);
 
-  // Re-picking the selected radio unticks it back to unselected
+  // Re-picking the selected paired radio unticks it back to unselected.
   s.pickRadio("frm2551Qv2018:taxRate1");
   await s.idle();
   expect(s.valueOf("frm2551Qv2018:taxRate1")).toBe("false");
   expect(s.radioSelected(["frm2551Qv2018:taxRate1", "frm2551Qv2018:taxRate2"])()).toBe(null);
 
-  // Test Item 24 overpayment disposition untick as well
+  // Item 24's grouped overpayment disposition keeps its answer as well.
   s.pickRadio("frm2551Qv2018:overPayment1");
   await s.idle();
   expect(s.valueOf("frm2551Qv2018:overPayment1")).toBe("true");
   s.pickRadio("frm2551Qv2018:overPayment1");
   await s.idle();
-  expect(s.valueOf("frm2551Qv2018:overPayment1")).toBe("false");
-  expect(s.radioSelected(["frm2551Qv2018:overPayment1", "frm2551Qv2018:overPayment2"])()).toBe(null);
+  expect(s.valueOf("frm2551Qv2018:overPayment1")).toBe("true");
+  expect(s.radioSelected(["frm2551Qv2018:overPayment1", "frm2551Qv2018:overPayment2"])()).toBe("frm2551Qv2018:overPayment1");
 
   s.dispose();
 });
