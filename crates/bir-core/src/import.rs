@@ -306,6 +306,16 @@ fn canonicalize_stored_timestamps(db: &Database, tin: &str) -> Result<(), DbErro
     Ok(())
 }
 
+/// Whether a stored draft lifecycle is unclaimed in the worker's own sense:
+/// neither half of the claim pair is present. Lease, PUT-start and relay-pending
+/// fields never make an unclaimed row claimed on their own.
+fn json_is_unclaimed(data_json: &str) -> bool {
+    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
+    ["submission_claim_token", "submission_claimed_at"]
+        .into_iter()
+        .all(|key| stored.get(key).is_none_or(|v| v.is_null()))
+}
+
 /// Whether stored form JSON still carries a send claim or its in-flight
 /// bookkeeping. This is the match path's conservative test: a row with any
 /// of these fields is never altered by an import.
@@ -391,12 +401,15 @@ fn merge_duplicate_form_drafts(db: &Database, tin: &str) -> Result<(u32, u32), D
         }
         let mut ordered = rows;
         ordered.sort_by(|left, right| {
+            let left_claimed = json_has_send_claim(&left.data_json);
+            let right_claimed = json_has_send_claim(&right.data_json);
             let left_rank = filing_status_rank_with_data(&left.status, &left.data_json);
             let right_rank = filing_status_rank_with_data(&right.status, &right.data_json);
             let left_time = left.updated_at.as_deref().and_then(trusted_stored_time);
             let right_time = right.updated_at.as_deref().and_then(trusted_stored_time);
             right_rank
                 .cmp(&left_rank)
+                .then_with(|| right_claimed.cmp(&left_claimed))
                 .then_with(|| right_time.cmp(&left_time))
                 .then_with(|| left.id.cmp(&right.id))
         });
@@ -1545,6 +1558,9 @@ fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
         .collect::<Result<_, _>>()?;
     drop(statement);
     for (id, data_json) in rows {
+        if !json_is_unclaimed(&data_json) {
+            continue;
+        }
         conn.execute(
             "UPDATE form_drafts SET status = 'Draft', data_json = ?1, updated_at = datetime('now') WHERE id = ?2",
             rusqlite::params![
@@ -4839,6 +4855,40 @@ mod tests {
         assert_eq!(claimed_json["marker"], "claimed-copy");
         assert_eq!(counts.duplicates_merged, 0);
         assert_eq!(counts.kept_device_mid_send, 1);
+    }
+
+    /// Among duplicate copies of one return, the claimed copy always wins:
+    /// an unclaimed Queued copy never survives beside it to be scanned first.
+    #[test]
+    fn import_duplicate_merge_claimed_copy_wins_over_unclaimed_queued() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        for (data, stamp) in [
+            (
+                serde_json::json!({"status":"Queued","marker":"claimed-copy","submission_claim_token":"tok","submission_claimed_at":"2024-01-01T00:00:00Z"}),
+                "2024-01-01 00:00:00",
+            ),
+            (
+                serde_json::json!({"status":"Queued","marker":"unclaimed-copy"}),
+                "2024-02-01 00:00:00",
+            ),
+        ] {
+            db.conn.execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, NULL, 'Q1', 'Queued', ?2, ?3)",
+                rusqlite::params![TIN_X, serde_json::to_string(&data).unwrap(), stamp],
+            ).unwrap();
+        }
+        let archive = dir.path().join("empty.zip");
+        archive_with_drafts(&archive, TIN_X, &[]);
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1, "only the claimed copy survives: {rows:?}");
+        assert!(rows[0].4.contains("claimed-copy"), "{rows:?}");
+        assert!(rows[0].4.contains("submission_claim_token"), "{rows:?}");
+        assert_eq!(counts.duplicates_merged, 1);
+        assert_eq!(counts.kept_device_mid_send, 0);
     }
 
     /// Older-import duplicates collapse to one row, and a sent row is never

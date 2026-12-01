@@ -3427,21 +3427,18 @@ fn prune_safety_copies(folder: &std::path::Path) {
 /// R1: sending pauses for the import's check-to-swap span and unpauses on every exit — success,
 /// refusal or failure — restoring the state it found (the sign-in flow pauses too, and that one
 /// is not this one's to lift).
-struct UnpauseOnDrop {
-    was_paused: bool,
-}
+struct UnpauseOnDrop;
 
 impl UnpauseOnDrop {
     fn new() -> Self {
-        let was_paused = bir_core::background_cron::submission_paused();
         bir_core::background_cron::set_submission_paused(true);
-        Self { was_paused }
+        Self
     }
 }
 
 impl Drop for UnpauseOnDrop {
     fn drop(&mut self) {
-        bir_core::background_cron::set_submission_paused(self.was_paused);
+        crate::session::sync_pause();
     }
 }
 
@@ -7059,6 +7056,48 @@ mod tests {
             .unwrap_or_default()
     }
 
+    /// The restore pause must not overwrite a sign-out that happened while the
+    /// import held it: dropping the guard asks the session machine for the
+    /// pause truth instead of restoring the boolean it captured.
+    #[test]
+    fn restore_unpause_rederives_the_pause_after_a_sign_out() {
+        let _turn = crate::session::test_turn();
+        crate::session::reset_for_tests();
+        crate::open_room::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(folder.path());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        crate::account_gate::set_unlocked(true);
+        crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "example.test".into(),
+        )
+        .unwrap();
+        crate::session::sync_pause();
+        assert!(!bir_core::background_cron::submission_paused());
+        let restore_pause = UnpauseOnDrop::new();
+        assert!(bir_core::background_cron::submission_paused());
+        crate::account_gate::force_locked(crate::session::sign_out);
+        assert!(
+            bir_core::background_cron::submission_paused(),
+            "phase after sign-out: {:?}",
+            crate::session::snapshot().phase_kind
+        );
+        drop(restore_pause);
+        assert!(
+            bir_core::background_cron::submission_paused(),
+            "the sign-out's pause survives the restore guard's drop"
+        );
+        crate::session::reset_for_tests();
+        crate::open_room::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        bir_core::platform::set_device_dir_override(None);
+        crate::account_gate::set_unlocked(false);
+    }
+
     /// With no open room, a database restore fails closed instead of replacing
     /// whatever the default path names.
     #[test]
@@ -7067,12 +7106,25 @@ mod tests {
         crate::session::reset_for_tests();
         crate::open_room::reset_for_tests();
         bir_core::db::set_open_room_database(None);
-        let error = restore_database_archive(std::path::Path::new("definitely-not-there.zip"), 97)
-            .expect_err("no room is open");
+        let default_path = db::app_database_path();
+        {
+            let default_db = Database::open(&default_path).unwrap();
+            default_db.checkpoint().unwrap();
+        }
+        let before = std::fs::read(&default_path).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(scratch.path().join("inputs")).unwrap();
+        let archive = good_database_archive(scratch.path());
+        let error = restore_database_archive(&archive, 97).expect_err("no room is open");
         assert!(
             error.message().contains("no room is open"),
             "{}",
             error.message()
+        );
+        assert_eq!(
+            std::fs::read(&default_path).unwrap(),
+            before,
+            "the default database is byte-identical"
         );
         crate::session::reset_for_tests();
         crate::open_room::reset_for_tests();
@@ -7365,14 +7417,36 @@ mod tests {
                 .create_taxpayer(new_taxpayer("987654320", "Restored Holdings Inc"))
                 .unwrap();
             let profile = source.get_profile(ARCHIVE_TIN).unwrap().unwrap();
-            let mut queued =
-                bir_core::forms::form_1601c::Form1601CDraft::new_from_profile(&profile, 2024, 5);
-            queued.any_taxes_withheld = false;
-            queued
-                .transition_to_queued()
-                .expect("a valid queued return");
-            source.save_queued_1601c_draft(&queued).unwrap();
+            for month in [5, 6] {
+                let mut queued = bir_core::forms::form_1601c::Form1601CDraft::new_from_profile(
+                    &profile, 2024, month,
+                );
+                queued.any_taxes_withheld = false;
+                queued
+                    .transition_to_queued()
+                    .expect("a valid queued return");
+                if month == 6 {
+                    queued.submission_claim_token = Some("restore-claim-token".into());
+                    queued.submission_claimed_at = Some("2024-06-01T00:00:00Z".into());
+                    queued.submission_claim_lease_until = Some("2024-06-01T00:10:00Z".into());
+                    queued.submission_put_started_at = Some("2024-06-01T00:01:00Z".into());
+                    queued.submission_error = Some(
+                        "Submission outcome pending. Automatic retry is disabled unless the claim lease expires before PUT starts; keep any BIR confirmation or receipt and contact support for manual reconciliation before taking another submission action."
+                            .into(),
+                    );
+                }
+                source.save_queued_1601c_draft(&queued).unwrap();
+            }
             source.checkpoint().unwrap();
+            let claimed_in_backup: (String, String, Option<String>) = source
+                .conn_for_tests()
+                .query_row(
+                    "SELECT status, data_json, updated_at FROM form_drafts
+                     WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter = 6",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                )
+                .unwrap();
             let archive = scratch.join("inputs").join("queued.zip");
             bir_core::export::export_database_zip(&source, &archive).unwrap();
             drop(source);
@@ -7386,18 +7460,42 @@ mod tests {
             let handle = open_database_slot().unwrap();
             let before = {
                 let db = handle.lock().unwrap();
-                let summary = db
-                    .list_draft_summaries_all_years(ARCHIVE_TIN)
+                let rows: Vec<(i64, String, String, Option<String>)> = db
+                    .conn_for_tests()
+                    .prepare(
+                        "SELECT quarter, status, data_json, updated_at FROM form_drafts
+                         WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter IN (5, 6)
+                         ORDER BY quarter",
+                    )
                     .unwrap()
-                    .into_iter()
-                    .find(|summary| summary.form_code == "1601C")
+                    .query_map([], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                    })
+                    .unwrap()
+                    .collect::<Result<_, _>>()
                     .unwrap();
-                let id = summary.id;
-                let (summary, json) = db.draft_summary_and_json(id).unwrap().unwrap();
-                let status = format!("{:?}", summary.status);
-                assert_eq!(status, "Draft");
-                assert!(json.contains("came from a database restore"), "{json}");
-                let send = crate::send_state::stored_send(&db, id).unwrap();
+                assert_eq!(rows.len(), 2, "{rows:?}");
+                assert_eq!(rows[0].0, 5);
+                assert_eq!(rows[0].1, "Draft");
+                assert!(
+                    rows[0].2.contains("came from a database restore"),
+                    "{rows:?}"
+                );
+                assert_eq!(
+                    (rows[1].1.clone(), rows[1].2.clone(), rows[1].3.clone()),
+                    claimed_in_backup,
+                    "the claimed row is byte-for-byte unchanged"
+                );
+                let unclaimed_id: i64 = db
+                    .conn_for_tests()
+                    .query_row(
+                        "SELECT id FROM form_drafts
+                         WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter = 5",
+                        [],
+                        |row| row.get(0),
+                    )
+                    .unwrap();
+                let send = crate::send_state::stored_send(&db, unclaimed_id).unwrap();
                 assert_eq!(send["stage"], "refused");
                 assert!(
                     send["line"]
@@ -7405,7 +7503,7 @@ mod tests {
                         .is_some_and(|line| line.contains("came from a database restore")),
                     "{send:?}"
                 );
-                (status, json)
+                rows
             };
             tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -7414,16 +7512,21 @@ mod tests {
                 .block_on(bir_core::background_cron::run_queue_tick(handle.clone()));
             let after = {
                 let db = handle.lock().unwrap();
-                let summary = db
-                    .list_draft_summaries_all_years(ARCHIVE_TIN)
+                db.conn_for_tests()
+                    .prepare(
+                        "SELECT quarter, status, data_json, updated_at FROM form_drafts
+                         WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter IN (5, 6)
+                         ORDER BY quarter",
+                    )
                     .unwrap()
-                    .into_iter()
-                    .find(|summary| summary.form_code == "1601C")
-                    .unwrap();
-                let (_, json) = db.draft_summary_and_json(summary.id).unwrap().unwrap();
-                (format!("{:?}", summary.status), json)
+                    .query_map([], |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+                    })
+                    .unwrap()
+                    .collect::<Result<Vec<(i64, String, String, Option<String>)>, _>>()
+                    .unwrap()
             };
-            assert_eq!(after, before, "the worker did not send or alter it");
+            assert_eq!(after, before, "the worker did not send or alter either row");
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;
         }
