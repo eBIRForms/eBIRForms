@@ -136,6 +136,16 @@ TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
 TEST_SERVER_URL = "https://api.buwiz.com"
 TEST_ACCOUNT_URL = "https://account.buwiz.com"
 VERIFICATION_CODE_ENV = "VERIFICATION_CODE"
+# The launcher's dotenv contract: a comma- or whitespace-separated list of NAMES (never values) the app may not read
+# back from a repository .env. The safety variables the launch pins or removes are listed here so a mode that removes
+# one of them (the mock-account sign-in mode, for example) only has to remove it from the child environment.
+DOTENV_SKIP = "BIR_DOTENV_SKIP"
+# Names a controlled sign-in mode may ask the launch recipe to remove after its ordinary pins. Dry-run, test-mode and
+# no-keychain are never removable: those guards stay on every agent launch.
+LAUNCH_REMOVE = "BIR_LAUNCH_REMOVE"
+REMOVABLE_LAUNCH_VARS = ("BIR_AUTH_BYPASS",) + LIVE_SEND_VARS + ACCOUNT_VARS
+PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "BIR_AUTH_BYPASS", "GPUI_AGENT",
+                      "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -862,6 +872,33 @@ def pin_account_state(env, db):
     return paths
 
 
+def dotenv_skip_keys(value):
+    """The names in a `BIR_DOTENV_SKIP` list (commas or whitespace; names only, never values)."""
+    return [name for name in re.split(r"[,\s]+", value or "") if name]
+
+
+def guard_dotenv_keys(env, names):
+    """Add `names` to the child environment's dotenv skip list, keeping a caller's own names."""
+    merged = []
+    for name in dotenv_skip_keys(env.get(DOTENV_SKIP)) + list(names):
+        if name not in merged:
+            merged.append(name)
+    env[DOTENV_SKIP] = ",".join(merged)
+
+
+def remove_launch_key(env, name):
+    """Remove one controlled launch variable and guard it against the repository `.env` in the same seam."""
+    if name not in REMOVABLE_LAUNCH_VARS:
+        raise ValueError(f"{name} is not removable in a guarded agent launch")
+    env.pop(name, None)
+    guard_dotenv_keys(env, (name,))
+    removed = []
+    for key in dotenv_skip_keys(env.get(LAUNCH_REMOVE)) + [name]:
+        if key not in removed:
+            removed.append(key)
+    env[LAUNCH_REMOVE] = ",".join(removed)
+
+
 def launch_env(environ, token, addr, accounts="bypass", device_dir=None, database_path=None):
     """The environment the app is launched with: the dry-run test settings, the agent's address and token, none of
     the live SFTP or relay variables, and no account server that is not on this machine. `mock` leaves the account
@@ -914,11 +951,13 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         env[MOCK_ACCOUNT_URL_ENV] = MOCK_ACCOUNT_URL
         for name in ACCOUNT_VARS:
             env[name] = MOCK_ACCOUNT_URL
+        guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV))
     elif accounts == "test":
         env.pop(VERIFICATION_CODE_ENV, None)
         env.pop(MOCK_ACCOUNT_URL_ENV, None)
         env["BUWIZ_SERVER_URL"] = TEST_SERVER_URL
         env["BUWIZ_ACCOUNT_URL"] = TEST_ACCOUNT_URL
+        guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV, VERIFICATION_CODE_ENV))
     else:
         env.pop(MOCK_ACCOUNT_URL_ENV, None)
         env.pop("BIR_DEVICE_DIR", None)
@@ -926,6 +965,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         for name in ACCOUNT_VARS:
             if not is_loopback_url(env.get(name)):
                 env.pop(name, None)
+    guard_dotenv_keys(env, PINNED_LAUNCH_VARS + LIVE_SEND_VARS + ACCOUNT_VARS)
     return env
 
 
@@ -1953,16 +1993,32 @@ def stop_mock_account(proc, log):
     stop(proc, log, "mock-account")
 
 
-def wait_for(agent, proc, timeout_s, log, what):
+def is_refusal(reply):
+    """A gpui reply that is a refusal, even when the CLI still exits zero and returns a JSON object."""
+    return isinstance(reply, dict) and (reply.get("ok") is False or bool(reply.get("error")))
+
+
+def env_guard_probe(agent, timeout=30):
+    """The redacted env_guard report when the data plane admits the probe; None for a refusal or malformed reply."""
+    code, info, error = agent.json("invoke", "app.env_guard", timeout=timeout)
+    if code or is_refusal(info) or not isinstance(info, dict):
+        return None, error
+    guard = find_json_key(info, "env_guard")
+    if not isinstance(guard, dict):
+        return None, error or "app.env_guard has no env_guard report"
+    return info, error
+
+
+def wait_for(agent, proc, timeout_s, log, what, probe=None):
     t0 = time.monotonic()
     while time.monotonic() - t0 < timeout_s:
         if proc is not None and proc.poll() is not None:
             log.line("wait", what, f"the app ended (exit {proc.returncode}): see app.log", (time.monotonic() - t0) * 1000)
             return None
-        hello = agent.hello()
-        if hello and hello.get("ready", True):
+        reply = probe(agent) if probe else agent.hello()
+        if reply and not is_refusal(reply) and reply.get("ready", True):
             log.line("wait", what, "ready", (time.monotonic() - t0) * 1000)
-            return hello
+            return reply
         time.sleep(2)
     log.line("wait", what, f"no answer in {timeout_s} s", (time.monotonic() - t0) * 1000)
     return None
@@ -1996,6 +2052,33 @@ def summary(results):
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
     return ", ".join(f"{n} {'setup failure' if status == 'setup' else status}" for status, n in sorted(counts.items()))
+
+
+def find_json_key(value, wanted):
+    """The first `wanted` key in a nested gpui-agent JSON reply, or None."""
+    if isinstance(value, dict):
+        if wanted in value:
+            return value[wanted]
+        return next((found for found in map(lambda item: find_json_key(item, wanted), value.values()) if found), None)
+    if isinstance(value, list):
+        return next((found for found in map(lambda item: find_json_key(item, wanted), value) if found), None)
+    return None
+
+
+def env_guard_problems(info, removed):
+    """Ways an app's redacted env_guard report contradicts the launch removals (names only, never values)."""
+    guard = find_json_key(info, "env_guard")
+    if not isinstance(guard, dict):
+        return ["app.env_guard has no env_guard report"]
+    skip = set(guard.get("skip") or [])
+    present = set(guard.get("present") or [])
+    problems = []
+    for name in removed:
+        if name not in skip:
+            problems.append(f"{name} is not in the app's dotenv skip list")
+        if name in present:
+            problems.append(f"{name} is present in the launched process")
+    return problems
 
 
 # --- Commands -----------------------------------------------------------------------------------------------------
@@ -2189,8 +2272,9 @@ def run(args):
     if args.accounts in ("mock", "test"):
         mock_db, mock_device_dir = default_database(args.target, stamp, accounts=args.accounts)
     # What the app (and every gpui-agent call) gets: a dry-run test build, no live SFTP or relay settings, no remote
-    # account server. nsh-run-agent sets and unsets the same again after `just` reads .env. Mock mode is rooms mode:
-    # BIR_DEVICE_DIR names this run's device folder and BIR_DATABASE_PATH the contained pre-seam fallback database.
+    # account server. nsh-run-agent sets and unsets the same again after `just` reads .env, and BIR_DOTENV_SKIP keeps
+    # the app's own later .env read from undoing those guards. Mock mode is rooms mode: BIR_DEVICE_DIR names this
+    # run's device folder and BIR_DATABASE_PATH the contained pre-seam fallback database.
     env = launch_env(os.environ, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                      database_path=mock_db)
     secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME", VERIFICATION_CODE_ENV)
@@ -2252,11 +2336,18 @@ def run(args):
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
         header.update(platform=hello.get("platform"), os=hello.get("os"), features=features, form_factor=form_factor)
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
+        launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
+        probe_reply = None
         if args.accounts in ("mock", "test"):
             header["data_plane"] = False
             header["database"] = None
         else:
-            header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
+            if launched_desktop:
+                probe_reply = wait_for(data, None, 60, log, "data plane",
+                                       probe=lambda agent: env_guard_probe(agent)[0])
+                header["data_plane"] = bool(probe_reply)
+            else:
+                header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
             header["database"] = app_database(data, log) if header["data_plane"] else None
         if args.no_launch and header["database"] != "test":
             raise SuiteError(f"the app on {addr} does not answer app.info with \"database\": \"test\" "
@@ -2289,6 +2380,18 @@ def run(args):
                 raise
             results.append(sign_in)
             test_signin_done = True
+        # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
+        # The probe is mandatory there: a launch whose guard cannot be checked at all never runs a window recipe.
+        # Mock mode's data plane is still locked here; test mode is probed immediately after its sign-in opens it.
+        if launched_desktop and args.accounts != "mock":
+            if args.accounts == "test":
+                probe_reply, _ = env_guard_probe(data)
+            if not probe_reply:
+                raise SuiteError("the app's data plane never admitted the app.env_guard probe")
+            removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
+            problems = env_guard_problems(probe_reply, removed)
+            if problems:
+                raise SuiteError("the launched app's dotenv guard does not hold: " + "; ".join(problems))
         stopped = None
         for index, entry in enumerate(suite["recipes"], 1):
             if args.only and entry["name"] not in args.only:

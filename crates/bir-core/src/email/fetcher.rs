@@ -493,8 +493,16 @@ fn poll_inbox(
                 (true, remaining_pending, None)
             }
             Err(e) => {
+                // The redaction is composed at the print site itself: the
+                // bound err_msg copy is for the failure record, and a binding
+                // through redact_secrets never reads as name-safe to the log
+                // scanner (it masks TINs and secrets, not names).
+                tracing::warn!(
+                    "Email polling failed for {}: {}",
+                    crate::logging::mask_emails(email_address),
+                    crate::logging::redact_secrets(&format!("{}", e))
+                );
                 let err_msg = crate::logging::redact_secrets(&format!("{}", e));
-                tracing::warn!("Email polling failed for {}: {}", email_address, err_msg);
 
                 // A missing refresh is "not connected", not a failed refresh.
                 // Reconnect nags belong to a grant Google actually rejected.

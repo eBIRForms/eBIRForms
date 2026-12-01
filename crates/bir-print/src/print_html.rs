@@ -9,6 +9,26 @@ pub const PAPER_WIDTH_PT: f32 = 595.28;
 pub const PAPER_HEIGHT_PT: f32 = 841.89;
 const SAFETY_PT: f32 = 10.0;
 
+/// The sheets as printed pages: no margin, one A4 page per sheet and nothing
+/// else. The paper style gives a sheet its safety padding on top of its
+/// height, which would make it taller than the page and spill each one onto a
+/// second page: here the padding is inside the height, which stays just under
+/// the page's, and the only page breaks are the ones between sheets.
+pub const PRINT_CSS: &str = "<style id=\"pdf-print\">@page{size:A4;margin:0}html,body{width:595.28pt !important;\
+margin:0 !important;padding:0 !important;background:#fff !important}.sheet{margin:0 !important;box-shadow:none !important;\
+box-sizing:border-box !important;width:595.28pt !important;height:841pt !important;overflow:hidden !important;\
+break-inside:avoid;break-after:auto !important;page-break-after:auto !important}\
+.sheet+.sheet{break-before:page;page-break-before:always}.sheet::after{content:none !important}</style>";
+
+/// Put the browser-print stylesheet last in the head, where the app's print
+/// path applies it.
+pub fn inject_print_css(html: &str) -> String {
+    match html.rfind("</head>") {
+        Some(at) => format!("{}{PRINT_CSS}{}", &html[..at], &html[at..]),
+        None => format!("{PRINT_CSS}{html}"),
+    }
+}
+
 /// The sheet's native `@page size` (e.g. 612pt × 936pt folio).
 fn document_sheet_size(html: &str) -> Option<(f32, f32)> {
     let rest = &html[html.find("@page")?..];

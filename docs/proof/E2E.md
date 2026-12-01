@@ -18,8 +18,17 @@ space in it (an `--out` folder) goes to `python3 scripts/e2e` directly.
 The run does not depend on `.env`: the runner launches the app in the dry-run test environment itself, and removes
 the live SFTP and relay variables (`BIR_SFTP_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_LIVE`,
 `_ACCEPT_ANY_HOST_KEY`, `BIR_RELAY_URL`, `BUWIZ_RELAY_SEND`) that `just` reads from `.env`; `nsh-run-agent` removes
-them again after its own read of `.env`. An account server that is not on this machine (`BUWIZ_SERVER_URL`,
-`BUWIZ_ACCOUNT_URL`) is removed too, by both, so a debug build talks to the local mock.
+them again after its own read of `.env`. The recipe also names every pinned or removed safety key in
+`BIR_DOTENV_SKIP` (names only, never values), and the app's own startup `.env` read skips those names, so the file
+cannot restore a removed key or replace a pinned one. Before recipes run, the runner asks `app.env_guard` for the redacted
+skip/presence report and fails the launch if a removed key is present or unguarded. An account server that is not on
+this machine (`BUWIZ_SERVER_URL`, `BUWIZ_ACCOUNT_URL`) is removed too, by both, so a debug build talks to the local
+mock.
+
+A controlled sign-in mode may remove `BIR_AUTH_BYPASS`, an account address or a live-send name by listing only those
+names in `BIR_LAUNCH_REMOVE` for the launch (`remove_launch_key` in the runner does this and guards the same name).
+The dry-run, test-mode and no-keychain pins are never removable. This is the seam the mock-account sign-in mode uses;
+it is not a way to make a live build.
 
 ## `--accounts test`
 

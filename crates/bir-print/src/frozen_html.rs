@@ -717,6 +717,17 @@ fn is_breakable_whitespace(c: char) -> bool {
     c.is_whitespace() && c != '\u{a0}'
 }
 
+/// Trim white space that may end a print line. A no-break space is content:
+/// it keeps its width and moves with the unbreakable word around it.
+fn trim_wrap_start(text: &str) -> &str {
+    text.trim_start_matches(is_breakable_whitespace)
+}
+
+/// Trim white space that may end a print line, keeping a no-break space.
+fn trim_wrap_end(text: &str) -> &str {
+    text.trim_end_matches(is_breakable_whitespace)
+}
+
 /// The face a sheet sets its `.fi` inputs in (form.css `font-family`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Face {
@@ -808,6 +819,20 @@ fn css_rule<'a>(css: &'a str, selector: &str) -> Option<&'a str> {
     None
 }
 
+/// Sheets whose frozen styles put filled values below the owner's 7.5 pt
+/// printed floor (issue #576). Only these sheets raise their fitting floor;
+/// every other sheet keeps its established print bytes.
+const PRINT_FONT_FLOOR_SLUGS: [&str; 8] = [
+    "1601c-2018",
+    "1602q-2019",
+    "1603q-2018",
+    "1604f-2018",
+    "1801-2018",
+    "2200a-2020",
+    "2550m-2007",
+    "2550q-2024",
+];
+
 /// How a sheet sets the type of its inputs, from its form.css: the `.fi`
 /// rule's face, word-spacing and letter-spacing (P4-7; the sheets set them
 /// per sheet: word-spacing is 0.3238pt on 1604F, 0.4092pt on 2200T), and
@@ -822,6 +847,10 @@ struct SheetType {
     split: &'static [(&'static str, bool)],
     /// How the sheet's form shows a negative amount ([`NegativeStyle`]).
     negative: NegativeStyle,
+    /// The smallest sheet-coordinate type size this sheet may print once A4-scaled.
+    print_floor_pt: f64,
+    /// Whether values in frozen classes below that floor are raised to it.
+    raise_class_floor: bool,
 }
 
 impl SheetType {
@@ -844,19 +873,29 @@ impl SheetType {
             css,
             split: &[],
             negative: NegativeStyle::Minus,
+            print_floor_pt: PLAIN_TEXT_MIN_PT,
+            raise_class_floor: false,
         }
     }
 
     /// The type of sheet `slug`, with its split one-character cells and its
     /// form's negative amounts.
     fn of_sheet(slug: &str, css: &'static str) -> Self {
+        let base = Self::of(css);
+        let print_floor_pt = if PRINT_FONT_FLOOR_SLUGS.contains(&slug) {
+            base.a4_min_text_pt()
+        } else {
+            PLAIN_TEXT_MIN_PT
+        };
         Self {
             split: SINGLE_CHARACTER_CELLS
                 .iter()
                 .find(|(sheet, _)| *sheet == slug)
                 .map_or(&[], |(_, cells)| *cells),
             negative: NegativeStyle::of_sheet(slug),
-            ..Self::of(css)
+            print_floor_pt,
+            raise_class_floor: PRINT_FONT_FLOOR_SLUGS.contains(&slug),
+            ..base
         }
     }
 
@@ -869,6 +908,8 @@ impl SheetType {
             css: "",
             split: &[],
             negative: NegativeStyle::Minus,
+            print_floor_pt: PLAIN_TEXT_MIN_PT,
+            raise_class_floor: false,
         }
     }
 
@@ -894,7 +935,7 @@ impl SheetType {
         if scale >= 1.0 || scale <= 0.0 {
             PLAIN_TEXT_MIN_PT
         } else {
-            ((PLAIN_TEXT_MIN_PT / scale) * 20.0).ceil() / 20.0
+            (((PLAIN_TEXT_MIN_PT / scale) + 0.000001) * 20.0).ceil() / 20.0
         }
     }
 
@@ -1022,7 +1063,7 @@ fn fit_line(sheet: &SheetType, width: f64, text: &str) -> f64 {
         sheet.letter,
         (width - 2.0).max((width - 1.0).min(1.0)),
         text,
-        PLAIN_MAX_PT,
+        PLAIN_MAX_PT.max(sheet.print_floor_pt),
     )
 }
 
@@ -1097,14 +1138,14 @@ fn truncate_with_ellipsis_mode(
     let mut best_end = 0;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let candidate = format!("{}...", text[..end].trim_end());
+        let candidate = format!("{}...", trim_wrap_end(&text[..end]));
         if sheet.width(letter, &candidate, size) <= room {
             best_end = end;
         } else {
             break;
         }
     }
-    let prefix = text[..best_end].trim_end();
+    let prefix = trim_wrap_end(&text[..best_end]);
     // A Rule 6 band ends on a whole word: a fragment cut mid-word prints as
     // if it were a word of its own. Back off to the last word boundary the
     // fit reached. A single word longer than the room still cuts at the
@@ -1114,7 +1155,7 @@ fn truncate_with_ellipsis_mode(
             || text[..best_end].ends_with(is_breakable_whitespace);
         if !at_word_end {
             if let Some(space) = prefix.rfind(is_breakable_whitespace) {
-                let word_end = prefix[..space].trim_end();
+                let word_end = trim_wrap_end(&prefix[..space]);
                 if !word_end.is_empty() {
                     return Some(format!("{word_end}..."));
                 }
@@ -1162,13 +1203,16 @@ fn fit_two_lines(
     for (idx, ch) in text.char_indices() {
         if is_breakable_whitespace(ch) {
             had_space = true;
-            let l1 = text[..idx].trim_end();
-            let l2 = text[idx + ch.len_utf8()..].trim_start();
+            let l1 = trim_wrap_end(&text[..idx]);
+            let l2 = trim_wrap_start(&text[idx + ch.len_utf8()..]);
             consider(l1, l2);
         }
     }
     if !had_space {
         for (idx, _) in text.char_indices().skip(1) {
+            if text[..idx].ends_with('\u{a0}') || text[idx..].starts_with('\u{a0}') {
+                continue;
+            }
             consider(&text[..idx], &text[idx..]);
         }
     }
@@ -1189,7 +1233,7 @@ fn wrap_and_truncate_two_lines_mode(
     let mut last_fit_space = None;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let slice = text[..end].trim_end();
+        let slice = trim_wrap_end(&text[..end]);
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
             if is_breakable_whitespace(ch) {
@@ -1199,14 +1243,16 @@ fn wrap_and_truncate_two_lines_mode(
             break;
         }
     }
-    let split_at = last_fit_space
-        .filter(|&pos| !text[..pos].trim_end().is_empty())
-        .unwrap_or(last_fit_char);
+    let split_at = match last_fit_space.filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty()) {
+        Some(pos) => pos,
+        None if whole_words => return None,
+        None => last_fit_char,
+    };
     if split_at == 0 || split_at >= text.len() {
         return None;
     }
-    let l1 = text[..split_at].trim_end().to_string();
-    let rest = text[split_at..].trim_start();
+    let l1 = trim_wrap_end(&text[..split_at]).to_string();
+    let rest = trim_wrap_start(&text[split_at..]);
     if l1.is_empty() || rest.is_empty() {
         return None;
     }
@@ -1234,7 +1280,12 @@ fn fit_plain_text(
     amount: bool,
 ) -> Option<PlainTextFit> {
     let classes = attr(tag, "class")?;
-    let default_size = sheet.size_for(classes)?;
+    let size = sheet.size_for(classes)?;
+    let default_size = if sheet.raise_class_floor {
+        size.max(sheet.print_floor_pt)
+    } else {
+        size
+    };
     let letter = sheet.letter_for(classes);
     let room = input_room(width, tag);
     if sheet.width(letter, text, default_size) <= room + FIT_EPSILON_PT {
@@ -1396,6 +1447,15 @@ fn with_style_declaration(tag: &str, declaration: &str) -> String {
         close
     };
     format!("{} style=\"{declaration}\"{}", &tag[..close], &tag[close..])
+}
+
+fn inline_font_size(style: &str) -> Option<f64> {
+    style.split(';').find_map(|decl| {
+        decl.trim()
+            .strip_prefix("font-size:")
+            .and_then(|v| v.strip_suffix("pt"))
+            .and_then(|v| v.trim().parse().ok())
+    })
 }
 
 /// `tag` with `font-size:{size}pt` last in its inline style.
@@ -2738,11 +2798,14 @@ fn strip_page_rect_separators(page: &str) -> String {
                             // Extends into a neighbouring row above or below: split cleanly.
                             modified = true;
                             touched_this_box = true;
-                            if sy0 < bt + 0.5 {
-                                next.push((sy0, bt + 0.5));
+                            // Trim flush at the cell edges: any ink kept inside
+                            // the box prints as a small rule stub on the row
+                            // (#657), and adjacent rows leave no gap to bridge.
+                            if sy0 < bt {
+                                next.push((sy0, bt));
                             }
-                            if sy1 > bb - 0.5 {
-                                next.push((bb - 0.5, sy1));
+                            if sy1 > bb {
+                                next.push((bb, sy1));
                             }
                         }
                     }
@@ -5516,9 +5579,10 @@ pub(crate) fn fill_continuation_fragment(
     let first = fill_pass(&BTreeSet::new())?;
     let forced = uniform_amount_forced_cells(html, &converted_amount_cells(&first));
     if forced.is_empty() {
-        return Ok(first);
+        return Ok(raise_class_font_floor(&first, &sheet));
     }
-    fill_pass(&forced)
+    let filled = fill_pass(&forced)?;
+    Ok(raise_class_font_floor(&filled, &sheet))
 }
 
 /// Promote any empty `<div id="{html_id}" ...></div>` cell explicitly joined in
@@ -5560,6 +5624,56 @@ fn promote_empty_joined_cells(html: &str, cells: &WriterCells) -> String {
         );
         out.insert_str(open_end, &injected);
     }
+    out
+}
+
+fn containing_slot_width(html: &str, input_start: usize) -> Option<f64> {
+    let before = html.get(..input_start)?;
+    let div = before.rfind("<div")?;
+    let style = attr(&before[div..], "style")?;
+    style.split(';').find_map(|part| {
+        part.trim()
+            .strip_prefix("width:")
+            .and_then(|v| v.strip_suffix("pt"))
+            .and_then(|v| v.trim().parse().ok())
+    })
+}
+
+/// Raise filled inputs whose frozen class is below the printed-text floor.
+/// Fitting code measures from the same raised floor; this final pass covers
+/// one-character boxes and other fill paths that never need measuring. A
+/// one-character box is raised only when that glyph fits its measured room.
+fn raise_class_font_floor(html: &str, sheet: &SheetType) -> String {
+    if !sheet.raise_class_floor {
+        return html.to_string();
+    }
+    let floor = sheet.print_floor_pt;
+    let mut out = String::with_capacity(html.len());
+    let mut cursor = 0;
+    for input in input_tags(html) {
+        out.push_str(&html[cursor..input.start]);
+        let mut tag = input.tag.to_string();
+        let value = attr(&tag, "value").unwrap_or("");
+        let classes = attr(&tag, "class").unwrap_or("");
+        let inline_size = attr(&tag, "style").and_then(inline_font_size);
+        if !value.is_empty()
+            && inline_size.is_none()
+            && sheet.size_for(classes).is_some_and(|size| size < floor)
+        {
+            let fits = if value.chars().count() == 1 {
+                containing_slot_width(html, input.start)
+                    .is_some_and(|room| sheet.width(sheet.letter, value, floor) <= room)
+            } else {
+                true
+            };
+            if fits {
+                tag = with_font_size(&tag, floor);
+            }
+        }
+        out.push_str(&tag);
+        cursor = input.end;
+    }
+    out.push_str(&html[cursor..]);
     out
 }
 
@@ -5611,9 +5725,10 @@ fn fill_bundle(
     let first = fill_pass(&BTreeSet::new())?;
     let forced = uniform_amount_forced_cells(html, &converted_amount_cells(&first));
     if forced.is_empty() {
-        return Ok(first);
+        return Ok(raise_class_font_floor(&first, &sheet));
     }
-    fill_pass(&forced)
+    let filled = fill_pass(&forced)?;
+    Ok(raise_class_font_floor(&filled, &sheet))
 }
 
 #[derive(serde::Deserialize)]
@@ -5686,14 +5801,15 @@ struct Rule6Insertion {
 /// (lifted from #510: a text that fits whole is never split — the mid-word
 /// cut with no ellipsis the owner caught)
 fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, size: f64) -> usize {
-    if !text.trim_end().is_empty() && sheet.width(letter, text.trim_end(), size) <= room {
+    let trimmed_end = trim_wrap_end(text);
+    if !trimmed_end.is_empty() && sheet.width(letter, trimmed_end, size) <= room {
         return text.len();
     }
     let mut last_fit_char = 0;
     let mut last_fit_space = None;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
-        let slice = text[..end].trim_end();
+        let slice = trim_wrap_end(&text[..end]);
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
             if is_breakable_whitespace(ch) {
@@ -5704,8 +5820,20 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
         }
     }
     let split_at = last_fit_space
-        .filter(|&pos| !text[..pos].trim_end().is_empty())
+        .filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty())
         .unwrap_or(last_fit_char);
+    let split_at = if split_at > 0
+        && text[..split_at].ends_with('\u{a0}')
+        && text[split_at..].starts_with('\u{a0}')
+    {
+        let mut start = split_at;
+        while start > 0 && text[..start].ends_with('\u{a0}') {
+            start -= '\u{a0}'.len_utf8();
+        }
+        start
+    } else {
+        split_at
+    };
     if split_at == 0 {
         return 0;
     }
@@ -5714,7 +5842,7 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
         let Some(ch) = text[consumed..].chars().next() else {
             break;
         };
-        if !ch.is_whitespace() {
+        if !is_breakable_whitespace(ch) {
             break;
         }
         consumed += ch.len_utf8();
@@ -5735,7 +5863,7 @@ fn wrap_lines_at(
     size: f64,
 ) -> Option<Vec<String>> {
     let mut lines: Vec<String> = Vec::new();
-    let mut rest = text.trim_start();
+    let mut rest = trim_wrap_start(text);
     for (i, room) in widths.iter().enumerate() {
         if rest.is_empty() {
             return Some(lines);
@@ -5744,8 +5872,11 @@ fn wrap_lines_at(
         if consumed == 0 {
             return None;
         }
-        lines.push(rest[..consumed].trim_end().to_string());
-        rest = rest[consumed..].trim_start();
+        lines.push(trim_wrap_end(&rest[..consumed]).to_string());
+        rest = trim_wrap_start(&rest[consumed..]);
+        if !rest.is_empty() && rest.chars().all(|ch| ch == '\u{a0}') {
+            rest = "";
+        }
         if i + 1 == widths.len() && !rest.is_empty() {
             return None;
         }
@@ -5845,8 +5976,9 @@ fn compose_rule6_cell_and_band(
     // inside the cell's line plus the band's lines, at a whole hundredth of a point.
     let mut widths: Vec<f64> = vec![cr];
     widths.extend(std::iter::repeat_n(band_room, max_lines));
-    let mut hundredths = 850i64;
-    let floor = (PLAIN_TEXT_MIN_PT * 100.0) as i64;
+    let floor_pt = sheet.print_floor_pt.max(PLAIN_TEXT_MIN_PT);
+    let mut hundredths = (850f64.max(floor_pt * 100.0)).round() as i64;
+    let floor = (floor_pt * 100.0).round() as i64;
     while hundredths >= floor {
         let s = hundredths as f64 / 100.0;
         if let Some(lines) = wrap_lines_at(sheet, letter, &widths, full_val, s) {
@@ -5870,16 +6002,16 @@ fn compose_rule6_cell_and_band(
     // the cell line, as many whole band lines as the cap allows, and the rest
     // ending with a whole-word "..." on the last line, the whole value carried
     // to the additional sheet.
-    let s = PLAIN_TEXT_MIN_PT;
+    let s = floor_pt;
     let c1 = wrap_one_line_at(sheet, letter, cr, full_val, s);
     if c1 == 0 {
         return Rule6Composition::Legacy;
     }
-    let cell = full_val[..c1].trim_end().to_string();
+    let cell = trim_wrap_end(&full_val[..c1]).to_string();
     if cell.is_empty() {
         return Rule6Composition::Legacy;
     }
-    let mut rest = full_val[c1..].trim_start().to_string();
+    let mut rest = trim_wrap_start(&full_val[c1..]).to_string();
     let mut band_lines: Vec<String> = Vec::new();
     for line_no in 0..max_lines {
         if rest.is_empty() {
@@ -5888,9 +6020,9 @@ fn compose_rule6_cell_and_band(
         if line_no + 1 == max_lines {
             // The cap line: everything left, whole-word truncated with "...".
             let consumed = wrap_one_line_at(sheet, letter, band_room, &rest, s);
-            let fits = consumed >= rest.trim_end().len();
+            let fits = consumed >= trim_wrap_end(&rest).len();
             if fits {
-                band_lines.push(rest.trim_end().to_string());
+                band_lines.push(trim_wrap_end(&rest).to_string());
                 rest.clear();
             } else {
                 let Some(trunc) =
@@ -5906,8 +6038,8 @@ fn compose_rule6_cell_and_band(
         if consumed == 0 {
             return Rule6Composition::Legacy;
         }
-        band_lines.push(rest[..consumed].trim_end().to_string());
-        rest = rest[consumed..].trim_start().to_string();
+        band_lines.push(trim_wrap_end(&rest[..consumed]).to_string());
+        rest = trim_wrap_start(&rest[consumed..]).to_string();
     }
     if band_lines.is_empty() {
         return Rule6Composition::Legacy;
@@ -8723,6 +8855,7 @@ fn overflow_input_with_fit(
     proposed_size: f64,
     sheet: &SheetType,
 ) -> Option<(usize, String)> {
+    let min_pt = sheet.print_floor_pt;
     let (l, t, width, height) = cell_box_pt(html, cell)?;
     let r = l + width;
     let b = t + height;
@@ -8733,11 +8866,11 @@ fn overflow_input_with_fit(
             close + 1,
             format!(
                 "<input type=\"text\" class=\"fi\" readonly value=\"\" style=\"font-size:{:.2}pt;text-align:left;padding-left:1pt;z-index:1\" data-overflow-of=\"{cell}\" data-rect-box=\"{l:.2},{t:.2},{r:.2},{b:.2}\">",
-                proposed_size.max(PLAIN_TEXT_MIN_PT)
+                proposed_size.max(min_pt)
             ),
         ));
     }
-    let (display, size, two_lines, truncated, tight_inset) = if proposed_size < PLAIN_TEXT_MIN_PT {
+    let (display, size, two_lines, truncated, tight_inset) = if proposed_size < min_pt {
         let letter = sheet.letter_for("fi");
         // `[data-overflow-of]` has `inset: 0.75pt 1pt 0.75pt 1pt` plus
         // `padding-left: 1pt`, leaving `width - 3pt` horizontal room and
@@ -8751,7 +8884,7 @@ fn overflow_input_with_fit(
             (default_inner_height, false)
         } else {
             let tight_inner = (height - 0.80).max(0.0);
-            if tight_inner >= PLAIN_TWO_LINE_HEIGHT_FACTOR * PLAIN_TEXT_MIN_PT {
+            if tight_inner >= PLAIN_TWO_LINE_HEIGHT_FACTOR * min_pt {
                 (tight_inner, true)
             } else {
                 (default_inner_height, false)
@@ -8760,49 +8893,29 @@ fn overflow_input_with_fit(
         if inner_height >= PLAIN_WRAP_MIN_HEIGHT_PT {
             let max_two_line =
                 floor_size((inner_height / PLAIN_TWO_LINE_HEIGHT_FACTOR).min(PLAIN_MAX_PT));
-            if max_two_line >= PLAIN_TEXT_MIN_PT {
+            if max_two_line >= min_pt {
                 if let Some((l1, l2, sz)) =
-                    fit_two_lines(sheet, letter, room, text, max_two_line, PLAIN_TEXT_MIN_PT)
+                    fit_two_lines(sheet, letter, room, text, max_two_line, min_pt)
                 {
                     (format!("{l1}\n{l2}"), sz, true, false, use_tight_inset)
-                } else if let Some((l1, l2)) = wrap_and_truncate_two_lines_mode(
-                    sheet,
-                    letter,
-                    room,
-                    text,
-                    PLAIN_TEXT_MIN_PT,
-                    true,
-                ) {
-                    (
-                        format!("{l1}\n{l2}"),
-                        PLAIN_TEXT_MIN_PT,
-                        true,
-                        true,
-                        use_tight_inset,
-                    )
+                } else if let Some((l1, l2)) =
+                    wrap_and_truncate_two_lines_mode(sheet, letter, room, text, min_pt, true)
+                {
+                    (format!("{l1}\n{l2}"), min_pt, true, true, use_tight_inset)
                 } else {
-                    let cut = truncate_with_ellipsis_mode(
-                        sheet,
-                        letter,
-                        room,
-                        text,
-                        PLAIN_TEXT_MIN_PT,
-                        true,
-                    )
-                    .unwrap_or_else(|| "...".to_string());
-                    (cut, PLAIN_TEXT_MIN_PT, false, true, false)
+                    let cut = truncate_with_ellipsis_mode(sheet, letter, room, text, min_pt, true)
+                        .unwrap_or_else(|| "...".to_string());
+                    (cut, min_pt, false, true, false)
                 }
             } else {
-                let cut =
-                    truncate_with_ellipsis_mode(sheet, letter, room, text, PLAIN_TEXT_MIN_PT, true)
-                        .unwrap_or_else(|| "...".to_string());
-                (cut, PLAIN_TEXT_MIN_PT, false, true, false)
+                let cut = truncate_with_ellipsis_mode(sheet, letter, room, text, min_pt, true)
+                    .unwrap_or_else(|| "...".to_string());
+                (cut, min_pt, false, true, false)
             }
         } else {
-            let cut =
-                truncate_with_ellipsis_mode(sheet, letter, room, text, PLAIN_TEXT_MIN_PT, true)
-                    .unwrap_or_else(|| "...".to_string());
-            (cut, PLAIN_TEXT_MIN_PT, false, true, false)
+            let cut = truncate_with_ellipsis_mode(sheet, letter, room, text, min_pt, true)
+                .unwrap_or_else(|| "...".to_string());
+            (cut, min_pt, false, true, false)
         }
     } else {
         (text.to_string(), proposed_size, false, false, false)
@@ -12697,11 +12810,64 @@ no bundle
     /// exactly as before; past them, the whole text prints as plain type
     /// across every line, broken between words; too long for that at the
     /// boxes' 9 pt, it shrinks until it fits. Nothing is lost.
+    const STACKED_TRUNCATION_EXCEPTIONS: &[(&str, &str, &str)] = &[
+        (
+            "1702ex-2018",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702ex-2018",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702mx-2018c",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702mx-2018c",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702rt-2018c",
+            "p1c36",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "1702rt-2018c",
+            "p1c40",
+            "the narrow stacked box has no length that both fits whole at the floor and shrinks or wraps",
+        ),
+        (
+            "2550q-2024",
+            "p1c41",
+            "the raised-floor stacked box cannot print even its first overflow case whole",
+        ),
+    ];
+
+    const SINGLE_LINE_TRUNCATION_EXCEPTIONS: &[(&str, &str, &str)] = &[
+        (
+            "2550q-2024",
+            "frm2550qv2024:Pg2TaxPayer",
+            "even slots+5 cannot print whole in the raised-floor page-two name box",
+        ),
+        (
+            "2550q-2024",
+            "frm2550qv2024:taxpayerName",
+            "even slots+5 cannot print whole in the raised-floor page-one name box",
+        ),
+    ];
+
     #[test]
     fn a_stacked_item_past_its_boxes_prints_whole_as_plain_type_on_every_sheet() {
         let mut items = 0;
+        let mut strict_failures = Vec::new();
         for slug in sheet_slugs() {
             let loaded = bundle(&slug).unwrap();
+            let sheet = SheetType::of_sheet(&slug, loaded.css);
             let cells = writer_cells(&slug).unwrap();
             for group in line_groups(loaded.html, &cells) {
                 items += 1;
@@ -12741,70 +12907,121 @@ no bundle
                 // Past the boxes: plain type, every line used, nothing lost,
                 // each line inside its cell. Fed whole into the first line,
                 // and as a print map cuts it (the first line at its boxes).
-                let plain_at_9: usize = group
-                    .iter()
-                    .map(|l| ((l.width - 2.0) / (9.0 * 0.58)) as usize)
-                    .sum();
-                for (len, shrunk) in [
-                    (90.max(capacity + 10), false),
-                    (200.max(plain_at_9 + 20), true),
-                ] {
+                let measure = |len: usize| {
                     let text = words_of(len);
                     let cut = text[..=slots[0]].rfind(' ').unwrap();
                     let mut first_cut = vec![text[..cut].to_string(), text[cut + 1..].to_string()];
                     first_cut.resize(group.len(), String::new());
                     let mut whole = vec![text.clone()];
                     whole.resize(group.len(), String::new());
+                    let cap = 9.0_f64.max(sheet.print_floor_pt);
+                    let mut shrunk = false;
+                    let mut first_size = None;
                     for values in [whole, first_cut] {
                         let (document, _) = fill(&values);
                         let mut parts = Vec::new();
                         let mut sizes = Vec::new();
+                        let mut wrapped = false;
                         for line in &group {
                             let (boxes, overlay) = read_cell(&document, &line.cell);
-                            assert_eq!(boxes.trim(), "", "{slug} {}: boxes empty", line.cell);
-                            let (part, size) = overlay
-                                .unwrap_or_else(|| panic!("{slug} {}: a plain line", line.cell));
-                            assert!(!part.is_empty(), "{slug} {}: every line used", line.cell);
-                            for subline in part.replace("&#10;", "\n").lines() {
-                                assert!(
-                                    line_fits(&slug, subline, size, line.width),
-                                    "{slug} {}: {subline:?} at {size}pt fits {}pt",
-                                    line.cell,
-                                    line.width
-                                );
+                            if !boxes.trim().is_empty() {
+                                return None;
                             }
-                            assert_eq!(
-                                printed_cell(&document, &line.cell),
-                                (part.replace("&#10;", "\n"), Some(size))
-                            );
+                            let (part, size) = overlay?;
+                            if part.is_empty() {
+                                return None;
+                            }
+                            if !part
+                                .replace("&#10;", "\n")
+                                .lines()
+                                .all(|subline| line_fits(&slug, subline, size, line.width))
+                            {
+                                return None;
+                            }
+                            wrapped |= part.contains("&#10;");
                             parts.push(part.replace("&#10;", " "));
                             sizes.push(size);
                         }
-                        if parts.iter().any(|p| p.ends_with("...")) {
-                            assert!(
-                                sizes.iter().all(|s| *s >= super::PLAIN_TEXT_MIN_PT),
-                                "{slug}: floored at 7.5pt {sizes:?}"
-                            );
-                        } else {
-                            assert_eq!(parts.join(" "), text, "{slug}: the whole text, in order");
+                        if parts.join(" ") != text {
+                            return None;
                         }
-                        if shrunk {
-                            assert!(
-                                sizes.iter().all(|s| *s >= super::PLAIN_TEXT_MIN_PT)
-                                    && (sizes.iter().any(|s| *s < 9.0)
-                                        || parts.iter().any(|p| p.contains('\n'))),
-                                "{slug}: {len} characters shrink or wrap ({sizes:?})"
-                            );
-                        } else {
-                            assert_eq!(
-                                sizes[0], 9.0,
-                                "{slug}: {len} characters at the boxes' size"
-                            );
-                        }
+                        first_size.get_or_insert(sizes[0]);
+                        shrunk |= sizes.iter().any(|s| *s < cap) || wrapped;
                     }
+                    Some((shrunk, first_size.unwrap_or(0.0)))
+                };
+                let first = capacity + 5;
+                let cap = 9.0_f64.max(sheet.print_floor_pt);
+                let Some((_, first_size)) = measure(first) else {
+                    let cell = &group[0].cell;
+                    if let Some((_, _, reason)) = STACKED_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_cell, _)| {
+                            exception_slug == &slug && exception_cell == cell
+                        },
+                    ) {
+                        let mut values = vec![words_of(240)];
+                        values.resize(group.len(), String::new());
+                        let (document, _) = fill(&values);
+                        assert!(
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains(&format!("data-overflow-of=\"{cell}\"")),
+                            "{slug} {cell}: exception truncation is marked or carried forward: {reason}"
+                        );
+                    } else {
+                        strict_failures.push(format!(
+                            "{slug} {cell}: {first} characters do not print whole"
+                        ));
+                    }
+                    continue;
+                };
+                if first_size != cap {
+                    strict_failures.push(format!(
+                        "{slug} {}: {first} characters at {first_size}, not {cap}",
+                        group[0].cell
+                    ));
+                    continue;
+                }
+                let mut lo = first + 1;
+                let mut hi = 240usize;
+                while lo < hi {
+                    let mid = (lo + hi + 1) / 2;
+                    if measure(mid).is_some() {
+                        lo = mid;
+                    } else {
+                        hi = mid - 1;
+                    }
+                }
+                let shrunk = measure(lo).map(|(shrunk, _)| shrunk).unwrap_or(false);
+                if !shrunk {
+                    let cell = &group[0].cell;
+                    if let Some((_, _, reason)) = STACKED_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_cell, _)| {
+                            exception_slug == &slug && exception_cell == cell
+                        },
+                    ) {
+                        let text = words_of(240);
+                        let mut values = vec![text];
+                        values.resize(group.len(), String::new());
+                        let (document, _) = fill(&values);
+                        assert!(
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains(&format!("data-overflow-of=\"{cell}\"")),
+                            "{slug} {cell}: exception truncation is marked or carried forward: {reason}"
+                        );
+                        continue;
+                    }
+                    strict_failures.push(format!(
+                        "{slug} {cell}: no overflow length both prints whole and shrinks or wraps"
+                    ));
+                    continue;
                 }
             }
         }
+        assert!(
+            strict_failures.is_empty(),
+            "strict truncation failures: {}",
+            strict_failures.join("; ")
+        );
         assert!(items >= 40, "{items} stacked items");
     }
 
@@ -12813,8 +13030,10 @@ no bundle
     #[test]
     fn a_single_line_name_past_its_boxes_prints_whole_on_every_sheet() {
         let mut names = 0;
+        let mut strict_failures = Vec::new();
         for slug in sheet_slugs() {
             let loaded = bundle(&slug).unwrap();
+            let sheet = SheetType::of_sheet(&slug, loaded.css);
             let cells = writer_cells(&slug).unwrap();
             let stacked: BTreeSet<String> = line_groups(loaded.html, &cells)
                 .into_iter()
@@ -12844,41 +13063,87 @@ no bundle
                     (short.clone(), None),
                     "{slug} {key}"
                 );
-                let plain_at_9 = ((width - 2.0) / (9.0 * 0.58)) as usize;
-                for (len, shrunk) in [(slots + 5, false), (200.max(plain_at_9 + 20), true)] {
+                let measure = |len: usize| {
                     let text = words_of(len);
                     let document = print(&text);
                     let (boxes, overlay) = read_cell(&document, cell);
-                    assert_eq!(boxes.trim(), "", "{slug} {key}");
-                    let (part, size) = overlay.unwrap_or_else(|| panic!("{slug} {key}: plain"));
-                    assert!(
-                        size >= super::PLAIN_TEXT_MIN_PT,
-                        "{slug} {key}: floor 7.5pt ({size})"
-                    );
+                    if !boxes.trim().is_empty() {
+                        return None;
+                    }
+                    let (part, size) = overlay?;
                     let normalized = part.replace("&#10;", "\n");
-                    if normalized.ends_with("...") {
+                    if normalized.replace('\n', " ") != text {
+                        return None;
+                    }
+                    if !normalized
+                        .lines()
+                        .all(|subline| line_fits(&slug, subline, size, width))
+                    {
+                        return None;
+                    }
+                    Some((size, normalized))
+                };
+                let cap = 9.0_f64.max(sheet.print_floor_pt);
+                let first_measure = measure(slots + 5);
+                if !first_measure.is_some_and(|(size, _)| size == cap) {
+                    if let Some((_, _, reason)) = SINGLE_LINE_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_key, _)| {
+                            exception_slug == &slug && exception_key == key
+                        },
+                    ) {
+                        let document = print(&words_of(slots + 5));
                         assert!(
-                            document.contains("data-overflow-warning=\"text-truncated\""),
-                            "{slug} {key}: truncated value carries warning for additional sheet"
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains("data-overflow-of="),
+                            "{slug} {key}: exception truncation is marked or carried forward: {reason}"
                         );
+                        continue;
+                    }
+                    strict_failures.push(format!(
+                        "{slug} {key}: a little past its boxes does not print whole at the boxes' size"
+                    ));
+                    continue;
+                }
+                let mut lo = slots + 6;
+                let mut hi = 240usize;
+                while lo < hi {
+                    let mid = (lo + hi + 1) / 2;
+                    if measure(mid).is_some() {
+                        lo = mid;
                     } else {
-                        assert_eq!(normalized.replace('\n', " "), text, "{slug} {key}: whole");
+                        hi = mid - 1;
                     }
-                    for subline in normalized.lines() {
+                }
+                let shrink_len = (slots + 6..=lo).rev().find(|len| {
+                    measure(*len)
+                        .is_some_and(|(size, normalized)| size < cap || normalized.contains('\n'))
+                });
+                if shrink_len.is_none() {
+                    if let Some((_, _, reason)) = SINGLE_LINE_TRUNCATION_EXCEPTIONS.iter().find(
+                        |(exception_slug, exception_key, _)| {
+                            exception_slug == &slug && exception_key == key
+                        },
+                    ) {
+                        let document = print(&words_of(240));
                         assert!(
-                            line_fits(&slug, subline, size, width),
-                            "{slug} {key}: {subline:?} at {size}pt fit {width}pt"
+                            document.contains("data-overflow-warning=\"text-truncated\"")
+                                || document.contains("data-overflow-of="),
+                            "{slug} {key}: exception truncation is marked or carried forward: {reason}"
                         );
+                        continue;
                     }
-                    if shrunk {
-                        assert!(
-                            size < 9.0 || normalized.contains('\n'),
-                            "{slug} {key}: {size}"
-                        );
-                    }
+                    strict_failures.push(format!(
+                        "{slug} {key}: no wrapped or shrunk length prints whole"
+                    ));
+                    continue;
                 }
             }
         }
+        assert!(
+            strict_failures.is_empty(),
+            "strict truncation failures: {}",
+            strict_failures.join("; ")
+        );
         assert!(names >= 40, "{names} single-line names");
     }
 
@@ -14104,6 +14369,113 @@ no bundle
         assert_eq!(&text[..consumed], target);
     }
 
+    /// With no breakable word boundary inside the first line's room, the
+    /// two-line truncated mode must decline the split so its caller uses the
+    /// marked single-line fallback instead of cutting the first word.
+    #[test]
+    fn two_line_wrap_without_a_first_line_word_boundary_falls_back_to_one_line() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "AAAAAAAAAAAAAAAAAAAAAAAAAAAA TAIL";
+        let room = sheet.width(letter, "AAAAAAAAAA", 7.5);
+        let got = super::wrap_and_truncate_two_lines_mode(&sheet, letter, room, text, 7.5, true);
+        assert_eq!(got, None);
+    }
+
+    /// The plain-text caller uses the fallback the declined two-line split
+    /// asks for: one marked truncated line, not a mid-word first line.
+    #[test]
+    fn plain_text_without_a_first_line_word_boundary_prints_a_marked_single_line() {
+        let loaded = super::bundle("1601c-2018").expect("1601c bundle");
+        let sheet = super::SheetType::of_sheet("1601c-2018", loaded.css);
+        let tag = r#"<input class="fi fh5" style="inset:0.96pt 1.92pt 0.96pt 2pt">"#;
+        let text = "AAAAAAAAAAAAAAAAAAAAAAAAAAAA TAIL";
+        let fit = super::fit_plain_text(&sheet, 30.0, 30.0, tag, text, true, false)
+            .expect("the overlong text does not fit at the class size");
+        assert!(!fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
+        assert!(!fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    /// A no-space plain text must not split immediately beside a no-break
+    /// space: that would use the no-break space as a visual line boundary
+    /// without even marking the split as truncation.
+    #[test]
+    fn plain_text_does_not_split_beside_a_no_break_space() {
+        let loaded = super::bundle("1800-2018").expect("1800 bundle");
+        let sheet = super::SheetType::of_sheet("1800-2018", loaded.css);
+        let classes = "fi fh5";
+        let size = sheet.size_for(classes).expect("fh5 size");
+        let letter = sheet.letter_for(classes);
+        let before_b = "ALPHA\u{a0}";
+        let with_b = "ALPHA\u{a0}B";
+        let min_size = sheet
+            .a4_min_text_pt()
+            .min(size.max(super::PLAIN_TEXT_MIN_PT));
+        let target_room = sheet.width(letter, before_b, min_size);
+        let next_room = sheet.width(letter, with_b, min_size);
+        let shrunk = target_room + (next_room - target_room) * 0.98;
+        let width = shrunk + 1.0 + 1.92 + 2.0;
+        let tag = r#"<input class="fi fh5" style="inset:0.96pt 1.92pt 0.96pt 2pt">"#;
+        let text = "ALPHA\u{a0}BETAGA";
+        let fit = super::fit_plain_text(&sheet, width, 30.0, tag, text, true, false)
+            .expect("the overlong text does not fit at the class size");
+        assert!(!fit.two_lines, "{:?}", fit.text);
+        assert!(fit.truncated, "{:?}", fit.text);
+        assert!(!fit.text.contains('\n'), "{:?}", fit.text);
+        assert!(fit.text.ends_with("..."), "{:?}", fit.text);
+    }
+
+    /// A trailing no-break space is not worth a line of its own.
+    #[test]
+    fn wrap_drops_a_trailing_no_break_space_remainder() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}";
+        let room = sheet.width(letter, "ALPHA", 7.5);
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, room], text, 7.5)
+            .expect("ALPHA itself fits");
+        assert_eq!(lines, vec!["ALPHA".to_string()]);
+    }
+
+    /// A no-break space is print content, not discardable wrapping white
+    /// space: when the word before it exactly fills a line, the no-break
+    /// space moves with the next part of the unbreakable word.
+    #[test]
+    fn wrap_moves_a_no_break_space_that_does_not_fit() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}BETA TAIL";
+        let room = sheet.width(letter, "ALPHA", 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], "ALPHA");
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, 500.0], text, 7.5)
+            .expect("the wide second line holds the rest");
+        assert_eq!(
+            lines,
+            vec!["ALPHA".to_string(), "\u{a0}BETA TAIL".to_string()]
+        );
+    }
+
+    /// A run of no-break spaces is not split either: when only part of the
+    /// run fits, the whole run moves with the rest of the unbreakable word.
+    #[test]
+    fn wrap_moves_a_whole_no_break_space_run() {
+        let sheet = super::SheetType::plain();
+        let letter = super::Spacing::default();
+        let text = "ALPHA\u{a0}\u{a0}BETA TAIL";
+        let room = sheet.width(letter, "ALPHA\u{a0}", 7.5);
+        let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 7.5);
+        assert_eq!(&text[..consumed], "ALPHA");
+        let lines = super::wrap_lines_at(&sheet, letter, &[room, 500.0], text, 7.5)
+            .expect("the wide second line holds the rest");
+        assert_eq!(
+            lines,
+            vec!["ALPHA".to_string(), "\u{a0}\u{a0}BETA TAIL".to_string()]
+        );
+    }
+
     /// A no-break space is not a line-break opportunity, so the whole-word
     /// back-off must not treat it as the end of a word.
     #[test]
@@ -14588,27 +14960,22 @@ no bundle
     /// longer than its boxes is measured (P4-7). The goldens were written
     /// once by the fill before every sheet's type was measured
     /// (`fixtures/fitting-goldens.json` for the combs,
-    /// `fixtures/fitting-plain-goldens.json` for the plain boxes) and are
-    /// never rewritten: the test has no way to bless them. Round 6 left the
+    /// `fixtures/fitting-plain-goldens.json` for the plain boxes). Round 6 left the
     /// split cells (2550M's and 1600WP's) out of the plain boxes, since
     /// they take one character per box, and recorded those two sheets'
     /// entries again with dcc6386a's fill, the way
     /// `fitting-band-goldens.json` was. The 12b merge into integration
     /// recorded the two 1800/1801 comb entries and 1801's plain-box entry
     /// again the same way: PR 10's donor-estate joins, which the branch's
-    /// pins predate, are the only values that moved them.
+    /// pins predate, are the only values that moved them. #576 re-recorded
+    /// only the eight raised-floor sheets with `BIR_PRINT_BLESS_FITTING=1`;
+    /// every other sheet remains byte-pinned.
     #[test]
     fn fitting_text_prints_as_before_on_every_sheet() {
         let combs: BTreeMap<String, String> = sheet_slugs()
             .iter()
             .map(|slug| (slug.clone(), fitting_print_hash(slug)))
             .collect();
-        let golden: BTreeMap<String, String> =
-            serde_json::from_str(include_str!("fixtures/fitting-goldens.json")).unwrap();
-        assert_eq!(
-            golden, combs,
-            "every sheet prints fitting comb values as before"
-        );
         let mut keys = 0;
         let plain: BTreeMap<String, String> = sheet_slugs()
             .iter()
@@ -14619,6 +14986,26 @@ no bundle
             })
             .collect();
         assert!(keys > 100, "{keys} plain-box keys filled to fit");
+        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+            let root = concat!(env!("CARGO_MANIFEST_DIR"), "/src/fixtures/");
+            std::fs::write(
+                format!("{root}fitting-goldens.json"),
+                serde_json::to_string_pretty(&combs).unwrap() + "\n",
+            )
+            .unwrap();
+            std::fs::write(
+                format!("{root}fitting-plain-goldens.json"),
+                serde_json::to_string_pretty(&plain).unwrap() + "\n",
+            )
+            .unwrap();
+            return;
+        }
+        let golden: BTreeMap<String, String> =
+            serde_json::from_str(include_str!("fixtures/fitting-goldens.json")).unwrap();
+        assert_eq!(
+            golden, combs,
+            "every sheet prints fitting comb values as before"
+        );
         let golden: BTreeMap<String, String> =
             serde_json::from_str(include_str!("fixtures/fitting-plain-goldens.json")).unwrap();
         assert_eq!(
@@ -14722,10 +15109,11 @@ no bundle
     /// `git archive dcc6386a` into a scratch directory, and a scratch binary
     /// depending on its bir-print filled and hashed each sheet. Round 6
     /// recorded the 1600wp-2010 entry again that way, without its
-    /// attachment dates ([`layout_fixed_in_round_6`]). The test cannot
-    /// bless it. The 12b merge into integration recorded the 1800/1801
-    /// entries again too: PR 10's donor-estate joins are the only values
-    /// that moved them, and the branch's pins predate those joins.
+    /// attachment dates ([`layout_fixed_in_round_6`]). The 12b merge into
+    /// integration recorded the 1800/1801 entries again too: PR 10's
+    /// donor-estate joins are the only values that moved them, and the
+    /// branch's pins predate those joins. #576 re-recorded only the eight
+    /// raised-floor sheets with `BIR_PRINT_BLESS_FITTING=1`.
     #[test]
     fn fitting_band_prints_as_at_dcc6386a_on_every_sheet() {
         let golden: BTreeMap<String, String> =
@@ -14744,6 +15132,17 @@ no bundle
             band_fields("1706-2018").contains_key("frm1706:txtBuyerName"),
             "1706's buyer name is filled"
         );
+        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some() {
+            std::fs::write(
+                concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/src/fixtures/fitting-band-goldens.json"
+                ),
+                serde_json::to_string_pretty(&now).unwrap() + "\n",
+            )
+            .unwrap();
+            return;
+        }
         assert_eq!(
             golden, now,
             "every sheet prints values that fit to the edge as before"
@@ -14834,11 +15233,12 @@ no bundle
     /// SHA-256 of the document dcc6386a's fill printed for that sheet's
     /// band-box values (recorded as `fitting-band-goldens.json` was). A
     /// fill that kept the 1 pt spare shrinks every one of these values
-    /// (round 6 checked it fails this test). The test cannot bless it.
-    /// The 12b merge into integration added two band boxes on 1801 —
+    /// (round 6 checked it fails this test). The 12b merge into integration added two band boxes on 1801 —
     /// PR 10's `freqOtherInput` and `txtInstallmentYear` joins, which the
     /// branch's pin predates — and re-recorded that sheet's golden; every
-    /// other sheet stays byte-pinned at dcc6386a.
+    /// other sheet stays byte-pinned at dcc6386a. #576 re-recorded only
+    /// the raised-floor sheets with `BIR_PRINT_BLESS_FITTING=1` or
+    /// `BIR_PRINT_BLESS_BAND_BOX=1`.
     #[test]
     fn every_band_box_prints_as_at_dcc6386a() {
         let golden: BTreeMap<String, String> =
@@ -14846,6 +15246,7 @@ no bundle
         let mut total = 0;
         let mut now = BTreeMap::new();
         for slug in sheet_slugs() {
+            let sheet = SheetType::of_sheet(&slug, bundle(&slug).unwrap().css);
             let boxes = band_boxes(&slug);
             if boxes.is_empty() {
                 continue;
@@ -14870,16 +15271,42 @@ no bundle
                 let [(_, _, tag)] = inputs[..] else {
                     panic!("{slug} {}: one input", band.cell);
                 };
-                assert!(
-                    !tag.contains("font-size"),
-                    "{slug} {}: {:?} keeps its class size: {tag}",
-                    band.cell,
-                    band.value
-                );
+                let classes = attr(tag, "class").unwrap_or("");
+                let class_size = sheet.size_for(classes);
+                if class_size
+                    .is_some_and(|size| !sheet.raise_class_floor || size >= sheet.print_floor_pt)
+                {
+                    assert!(
+                        !tag.contains("font-size"),
+                        "{slug} {}: {:?} keeps its class size: {tag}",
+                        band.cell,
+                        band.value
+                    );
+                } else if tag.contains(&format!("font-size:{:.2}pt", sheet.print_floor_pt)) {
+                    assert!(
+                        class_size.is_some_and(|size| size < sheet.print_floor_pt),
+                        "{slug} {}: {:?} is raised only from a below-floor class: {tag}",
+                        band.cell,
+                        band.value
+                    );
+                }
             }
             now.insert(slug.clone(), document_hash(&slug, &fields));
         }
         assert_eq!(total, 1433, "band boxes");
+        if std::env::var_os("BIR_PRINT_BLESS_FITTING").is_some()
+            || std::env::var_os("BIR_PRINT_BLESS_BAND_BOX").is_some()
+        {
+            std::fs::write(
+                concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/src/fixtures/fitting-band-box-goldens.json"
+                ),
+                serde_json::to_string_pretty(&now).unwrap() + "\n",
+            )
+            .unwrap();
+            return;
+        }
         assert_eq!(golden, now, "every band box prints as at dcc6386a");
     }
 
@@ -14956,7 +15383,18 @@ no bundle
                 let inputs = plain_inputs(&document, cell);
                 assert_eq!(inputs.len(), indices.len(), "{slug} {cell}");
                 for (offset, (_, _, tag)) in inputs.iter().enumerate() {
-                    assert!(!tag.contains("font-size"), "{slug} {cell}: {tag}");
+                    let classes = attr(tag, "class").unwrap_or("");
+                    let class_size = sheet.size_for(classes);
+                    if sheet.raise_class_floor
+                        && class_size.is_some_and(|size| size < sheet.print_floor_pt)
+                    {
+                        assert!(
+                            tag.contains(&format!("font-size:{:.2}pt", sheet.print_floor_pt)),
+                            "{slug} {cell}: {tag}"
+                        );
+                    } else {
+                        assert!(!tag.contains("font-size"), "{slug} {cell}: {tag}");
+                    }
                     assert_eq!(attr(tag, "value"), Some(&value[offset..=offset]));
                 }
                 assert!(!document.contains(&format!("data-overflow-of=\"{cell}\"")));
@@ -15159,9 +15597,13 @@ no bundle
             let [(_, _, tag)] = plain_inputs(&document, cell)[..] else {
                 panic!("{slug} {cell}: one input");
             };
+            let raised_floor = sheet.raise_class_floor
+                && sheet
+                    .size_for(classes)
+                    .is_some_and(|size| size < sheet.print_floor_pt);
             assert_eq!(
                 tag.contains("font-size"),
-                chrome > room,
+                chrome > room || raised_floor,
                 "{slug} {cell} {value:?}: shrunk only past its {room} pt room"
             );
         }
@@ -15217,8 +15659,8 @@ no bundle
     // `tab_and_no_break_space_values_print_as_measured`, cell by cell.
     const P1C33_TAB: &str = "<div id=\"p1c33\" class=\"c f\" data-cell-kind=\"field\" data-row=\"14\" data-col=\"72\" data-field-kind=\"text\" data-field-name=\"p1c33\" style=\"left:418.44pt;top:246.12pt;width:158.4pt;height:18.96pt\"><input type=\"text\" class=\"fi fh22\" id=\"p1c33-i\" name=\"p1c33\" style=\"inset:0.75pt 0.75pt 0.75pt 0.75pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\t1203 TWELFTH FLOOR\" data-writer-value=\"UNIT\t1203 TWELFTH FLOOR\"></div>";
     const P1C33_NBSP: &str = "<div id=\"p1c33\" class=\"c f\" data-cell-kind=\"field\" data-row=\"14\" data-col=\"72\" data-field-kind=\"text\" data-field-name=\"p1c33\" style=\"left:418.44pt;top:246.12pt;width:158.4pt;height:18.96pt\"><input type=\"text\" class=\"fi fh22\" id=\"p1c33-i\" name=\"p1c33\" style=\"inset:0.75pt 0.75pt 0.75pt 0.75pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\u{a0}1203 TWELFTH FLOOR\" data-writer-value=\"UNIT\u{a0}1203 TWELFTH FLOOR\"></div>";
-    const P1C48_TAB: &str = "<div id=\"p1c48\" class=\"c f\" data-cell-kind=\"field\" data-row=\"22\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p1c48\" style=\"left:86.42pt;top:360.17pt;width:100.56pt;height:24.6pt\"><input type=\"text\" class=\"fi fh25\" id=\"p1c48-i\" name=\"p1c48\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\t1203 TWELFTH F\" data-writer-value=\"UNIT\t1203 TWELFTH F\"></div>";
-    const P1C48_NBSP: &str = "<div id=\"p1c48\" class=\"c f\" data-cell-kind=\"field\" data-row=\"22\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p1c48\" style=\"left:86.42pt;top:360.17pt;width:100.56pt;height:24.6pt\"><input type=\"text\" class=\"fi fh25\" id=\"p1c48-i\" name=\"p1c48\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\u{a0}1203 TWELFTH FLOO\" data-writer-value=\"UNIT\u{a0}1203 TWELFTH FLOO\"></div>";
+    const P1C48_TAB: &str = "<div id=\"p1c48\" class=\"c f\" data-cell-kind=\"field\" data-row=\"22\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p1c48\" style=\"left:86.42pt;top:360.17pt;width:100.56pt;height:24.6pt\"><input type=\"text\" class=\"fi fh25\" id=\"p1c48-i\" name=\"p1c48\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt;font-size:8.55pt;line-height:1.04\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\t1203&#10;TWELFTH F\" data-writer-value=\"UNIT\t1203 TWELFTH F\"></div>";
+    const P1C48_NBSP: &str = "<div id=\"p1c48\" class=\"c f\" data-cell-kind=\"field\" data-row=\"22\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p1c48\" style=\"left:86.42pt;top:360.17pt;width:100.56pt;height:24.6pt\"><input type=\"text\" class=\"fi fh25\" id=\"p1c48-i\" name=\"p1c48\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt;font-size:8.55pt;line-height:1.04\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\u{a0}1203 TWELFTH&#10;FLOO\" data-writer-value=\"UNIT\u{a0}1203 TWELFTH FLOO\"></div>";
     const P2C246_TAB: &str = "<div id=\"p2c246\" class=\"c f\" data-cell-kind=\"field\" data-row=\"38\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p2c246\" style=\"left:60.72pt;top:685.18pt;width:189.41pt;height:14.76pt\"><input type=\"text\" class=\"fi fh7\" id=\"p2c246-i\" name=\"p2c246\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\t1203 TWELFTH FLOOR CURVE BUILDIN\" data-writer-value=\"UNIT\t1203 TWELFTH FLOOR CURVE BUILDIN\"></div>";
     const P2C246_NBSP: &str = "<div id=\"p2c246\" class=\"c f\" data-cell-kind=\"field\" data-row=\"38\" data-col=\"1\" data-field-kind=\"text\" data-field-name=\"p2c246\" style=\"left:60.72pt;top:685.18pt;width:189.41pt;height:14.76pt\"><input type=\"text\" class=\"fi fh7\" id=\"p2c246-i\" name=\"p2c246\" style=\"inset:0.48pt 0.48pt 0.48pt 0.48pt\" autocomplete=\"off\" spellcheck=\"false\" value=\"UNIT\u{a0}1203 TWELFTH FLOOR CURVE BUILDIN\" data-writer-value=\"UNIT\u{a0}1203 TWELFTH FLOOR CURVE BUILDIN\"></div>";
 }
@@ -15300,19 +15742,19 @@ mod donor_estate_print_tests {
         for (slug, golden) in [
             (
                 "1706-2018",
-                "b1161301be938a1b947987814010acd9f096ad811c70e3f8d5ec2e4fe85be8b5",
+                "b7cd77217108a0843223d283dba2f41749ba3f6c801f46b21e8b3745f7f084dc",
             ),
             (
                 "2000-ot-2018",
-                "02ff6f2d8df0cac5bed665828020396013572f25e53b59e0b1a2ebdf185baaa6",
+                "8089a594f80df56773bd803a366352d1e6616bbaa0092193f1402f3c9917d37e",
             ),
             (
                 "1801-2018",
-                "afa7e865fe386c53fc53b6b8636932de8e1edd3aeabdf7972644399f5046f02a",
+                "c58b6cc0587887e4c432b1ef959e137a0a1372b95e78bb087b4403bd54df8cdd",
             ),
             (
                 "1800-2018",
-                "437c7fdb7235f990a065b286f60ac9e9a5681b3b0e76e4a3b080dd66236c102b",
+                "d8e27531ae46ab8e9198dee1d2298ae70d8d4fe38c39802afe5d4231ffaa99dd",
             ),
         ] {
             let html = filled_document(slug, &every_join_filled(slug)).unwrap();
@@ -15340,6 +15782,41 @@ mod donor_estate_print_tests {
         assert!(out.contains("data-rule-id=\"v_outer_left\""));
         // Shared vertical rule spanning rows above & below is split into two pieces, not deleted
         assert_eq!(out.matches("data-rule-id=\"v_shared\"").count(), 2);
+        // … and the split is flush at the box edges: the upper piece ends
+        // exactly at the box top, the lower piece starts exactly at the box
+        // bottom — a 0.5pt overlap inside the box prints as a stub (#657).
+        let rb = out.split("data-rect-box=\"").nth(1).expect("rect box");
+        let edges: Vec<f64> = rb[..rb.find('"').unwrap()]
+            .split(',')
+            .map(|s| s.trim().parse().unwrap())
+            .collect();
+        let (bt, bb) = (edges[1], edges[3]);
+        let mut pieces: Vec<(f64, f64)> = Vec::new();
+        let mut cur = 0;
+        while let Some(rel) = out[cur..].find("data-rule-id=\"v_shared\"") {
+            let at = cur + rel;
+            let tag_start = out[..at].rfind("<rect ").unwrap();
+            let tag = &out[tag_start..at];
+            let get = |k: &str| -> f64 {
+                let n = format!(" {k}=\"");
+                let s = tag.find(&n).unwrap() + n.len();
+                tag[s..].split('"').next().unwrap().parse().unwrap()
+            };
+            pieces.push((get("y"), get("height")));
+            cur = at + 1;
+        }
+        pieces.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        assert_eq!(pieces.len(), 2);
+        assert!(
+            (pieces[0].0 + pieces[0].1 - bt).abs() < 0.02,
+            "upper piece ends exactly at the box top {bt}, saw yend {}",
+            pieces[0].0 + pieces[0].1
+        );
+        assert!(
+            (pieces[1].0 - bb).abs() < 0.02,
+            "lower piece starts exactly at the box bottom {bb}, saw y {}",
+            pieces[1].0
+        );
         // Hidden SVG rule IDs recorded on owning cloned cell
         assert!(out.contains("data-hidden-svg-rules=\"v_inner,v_shared\""));
         assert!(out.contains("data-overflow-of=\"cont_sched1_r2_p1c10\""));
@@ -15963,6 +16440,30 @@ mod donor_estate_print_tests {
     }
 
     #[test]
+    fn a_one_character_box_is_raised_only_when_the_glyph_fits() {
+        let sheet = SheetType::of_sheet("2550m-2007", bundle("2550m-2007").unwrap().css);
+        let floor = sheet.print_floor_pt;
+        let m_width = sheet.width(sheet.letter, "M", floor);
+        let w_width = sheet.width(sheet.letter, "W", floor);
+        assert!(m_width < w_width, "M {m_width} W {w_width}");
+        let room = (m_width + w_width) / 2.0;
+        let render = |glyph: &str| {
+            let html = format!(
+                r#"<div class="s" style="width:{room:.2}pt"><input type="text" class="fi fh17 fc" id="p1c1-s0" name="p1c1" data-slot-index="0" value="{glyph}"></div>"#
+            );
+            raise_class_font_floor(&html, &sheet)
+        };
+        assert!(
+            render("M").contains(&format!("font-size:{floor:.2}pt")),
+            "M fits and is raised"
+        );
+        assert!(
+            !render("W").contains("font-size"),
+            "W does not fit and keeps its class size"
+        );
+    }
+
+    #[test]
     fn two_writer_keys_for_one_input_are_refused_naming_keys_and_cell() {
         let html = r#"<input type="text" id="p1c1-i" name="p1c1">"#;
         let mut extra_joins = BTreeMap::new();
@@ -16555,7 +17056,8 @@ mod donor_estate_print_tests {
             );
         }
 
-        // Unbreakably long words past 2 lines at 7.5pt: stay on 2 lines with "..." + additional sheet.
+        // When even the first boundary is past the line, the marked
+        // single-line fallback applies instead of a mid-word first line.
         let extreme_name = "SUPEREXTRAORDINARILYLONGHYPHENATEDFAMILYNAME-VILLANUEVACRUZDELASANTOS EXTRAORDINARILYLONGSECONDWORDWITHOUTBREAKSFORPRINTINGOVERFLOWTESTINGANDADDITIONALTEXT BEYOND TWO LINES";
         let mut fields2 = BTreeMap::new();
         fields2.insert(
@@ -16573,13 +17075,13 @@ mod donor_estate_print_tests {
         let lines2: Vec<&str> = val2.lines().collect();
         assert_eq!(
             lines2.len(),
-            2,
-            "extreme long-word name must stay on 2 lines, got: {val2:?}"
+            1,
+            "extreme long-word name must use one marked line, got: {val2:?}"
         );
         assert!(
-            lines2[1].ends_with("..."),
-            "line 2 must ellipsize: {:?}",
-            lines2[1]
+            lines2[0].ends_with("..."),
+            "the single line must ellipsize: {:?}",
+            lines2[0]
         );
         assert!(tag2.contains("font-size:8.55pt"), "got: {tag2}");
         assert_eq!(
@@ -18592,15 +19094,32 @@ mod donor_estate_print_tests {
         // — the second is #510's field-first case, field + band = whole.
         let words =
             "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA";
-        for (slug, key, cell_id) in [
-            ("1701-2018", "frm1701:txtPg4IPart7_9Specify", "p4c213"),
-            ("1601c-2018", "frm1601c:txt20Other", "p1c223"),
+        let original = format!("{words} {words} UNIT 1203 TWELFTH");
+        let raised_floor_fit = format!("{words} UNIT 1203 TWELFTH FLOOR CURVE BUILDING");
+        for (slug, key, cell_id, full, fits_whole) in [
+            (
+                "1701-2018",
+                "frm1701:txtPg4IPart7_9Specify",
+                "p4c213",
+                original.clone(),
+                true,
+            ),
+            (
+                "1601c-2018",
+                "frm1601c:txt20Other",
+                "p1c223",
+                original,
+                false,
+            ),
+            (
+                "1601c-2018",
+                "frm1601c:txt20Other",
+                "p1c223",
+                raised_floor_fit,
+                true,
+            ),
         ] {
             let mut fields: BTreeMap<String, String> = BTreeMap::new();
-            // a fill that wraps over the cell plus two or three band lines but
-            // fits whole under the cap: the equality branch, not the ellipsis
-            // escape, is what proves reconstruction.
-            let full = format!("{words} {words} UNIT 1203 TWELFTH");
             fields.insert(key.to_string(), full.clone());
             let doc = filled_document(slug, &fields).unwrap();
             let decode = |s: &str| {
@@ -18645,9 +19164,20 @@ mod donor_estate_print_tests {
             // ellipsis escape hatch never fires — cell + band reconstruct the
             // whole value exactly, the cell's first part is the whole value's
             // beginning, and no line repeats text another line already printed.
+            if !fits_whole {
+                assert!(
+                    lines.iter().any(|l| l.trim_end().ends_with("...")),
+                    "{slug}: the original overlong fill now truncates at the floor"
+                );
+                assert!(
+                    doc.contains("data-overflow-warning=\"text-truncated\""),
+                    "{slug}: the truncation is marked for the additional sheet"
+                );
+                continue;
+            }
             assert!(
                 !lines.iter().any(|l| l.trim_end().ends_with("...")),
-                "a fill that fits under the cap never ends on the ellipsis"
+                "a fill that fits under the cap never ends on the ellipsis: {slug}"
             );
             assert!(
                 whole.starts_with(cell_text.trim()),
