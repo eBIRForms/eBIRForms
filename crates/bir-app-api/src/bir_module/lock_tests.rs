@@ -429,6 +429,40 @@ fn lock_now_clears_the_process_unlock_before_a_store_error() {
 }
 
 #[test]
+fn owner_pin_unlocked_for_settings_turns_false_on_lock_and_sign_out() {
+    isolated(
+        "owner_pin_unlocked_for_settings_turns_false_on_lock_and_sign_out",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            assert!(
+                !crate::owner_lock_module::owner_pin_unlocked_for_settings().unwrap(),
+                "the lock starts closed"
+            );
+            assert_eq!(
+                owner_async("verify_owner_pin", "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert!(crate::owner_lock_module::owner_pin_unlocked_for_settings().unwrap());
+            assert!(lock_now());
+            assert!(
+                !crate::owner_lock_module::owner_pin_unlocked_for_settings().unwrap(),
+                "lock turns the seam false"
+            );
+            assert_eq!(
+                owner_async("verify_owner_pin", "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert!(crate::owner_lock_module::owner_pin_unlocked_for_settings().unwrap());
+            crate::account_gate::set_unlocked(false);
+            assert!(
+                !crate::owner_lock_module::owner_pin_unlocked_for_settings().unwrap(),
+                "sign-out turns the seam false"
+            );
+        },
+    );
+}
+
+#[test]
 fn wrong_admin_pins_are_counted_in_the_device_store() {
     isolated("wrong_admin_pins_are_counted_in_the_device_store", || {
         let room = locked_legacy_room();
