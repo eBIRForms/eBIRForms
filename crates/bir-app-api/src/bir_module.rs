@@ -909,20 +909,14 @@ pub(crate) fn with_account_database<R>(
 
 const CLIENT_SETTINGS_REFUSED: &str = "A taxpayer session cannot change this computer's settings.";
 
-fn database_scope_key() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, HostError> {
+pub(crate) fn database_scope_key() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, HostError>
+{
     open_database_slot()
-}
-
-/// The client scope of the room open now; a scope of another test handle or of a closed room is nothing.
-pub(crate) fn current_client_scope() -> Option<String> {
-    database_scope_key()
-        .ok()
-        .and_then(|room| crate::account_gate::client_scope_for_room(&room))
 }
 
 /// Refuse a computer-wide settings change while a taxpayer, not the owner or help desk, is signed in.
 fn ensure_not_client_scoped() -> Result<(), HostError> {
-    if current_client_scope().is_some() {
+    if crate::account_gate::client_scope()?.is_some() {
         Err(HostError::new(CLIENT_SETTINGS_REFUSED))
     } else {
         Ok(())
@@ -936,14 +930,14 @@ fn tin_root_chars(tin: &str) -> Option<String> {
 }
 
 /// Whether `tin` belongs to the signed-in taxpayer scope. No scope means the owner/help desk is in.
-fn client_scope_allows_tin(tin: &str) -> bool {
-    current_client_scope()
-        .is_none_or(|scope| tin_root_chars(tin).as_deref() == Some(scope.as_str()))
+fn client_scope_allows_tin(tin: &str) -> Result<bool, HostError> {
+    Ok(crate::account_gate::client_scope()?
+        .is_none_or(|scope| tin_root_chars(tin).as_deref() == Some(scope.as_str())))
 }
 
 /// Refuse a credential change outside the signed-in taxpayer scope.
 fn ensure_client_scope_allows_tin(tin: &str) -> Result<(), HostError> {
-    if client_scope_allows_tin(tin) {
+    if client_scope_allows_tin(tin)? {
         Ok(())
     } else {
         Err(HostError::new(
@@ -1226,7 +1220,7 @@ fn list_profiles() -> HostResult {
         let mut rows = Vec::with_capacity(profiles.len());
         for profile in &profiles {
             let tin = profile.tin.full();
-            if !client_scope_allows_tin(&tin) {
+            if !client_scope_allows_tin(&tin)? {
                 continue;
             }
             rows.push(
@@ -3787,7 +3781,7 @@ fn export_profile(
         ));
     }
     let tin = arguments.string(0)?.to_string();
-    if !client_scope_allows_tin(&tin) {
+    if !client_scope_allows_tin(&tin)? {
         return Err(HostError::new(
             "A taxpayer session cannot export another taxpayer.",
         ));

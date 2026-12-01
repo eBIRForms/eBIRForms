@@ -95,12 +95,28 @@ pub fn clear_room_unlocked() {
     crate::owner_lock_module::clear_unlocked();
 }
 
-/// The taxpayer whose own PIN or authenticator opened a client session.
-pub fn client_scope() -> Option<String> {
-    CLIENT_SCOPE
+/// The one client-scope read: the taxpayer whose own PIN or authenticator opened a client session
+/// in the room open now. A scope recorded for another handle is nothing here; if a recorded scope
+/// cannot be checked against the open room, the error propagates rather than widening the session.
+/// Package C replaces this function's in-memory backing with the persisted client record at the join.
+pub fn client_scope() -> Result<Option<String>, HostError> {
+    let scope = CLIENT_SCOPE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
+        .clone();
+    let Some(scope) = scope else {
+        return Ok(None);
+    };
+    let scoped_room = CLIENT_SCOPE_ROOM
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .and_then(std::sync::Weak::upgrade);
+    let Some(scoped_room) = scoped_room else {
+        return Ok(None);
+    };
+    let open_room = crate::bir_module::database_scope_key()?;
+    Ok(std::sync::Arc::ptr_eq(&scoped_room, &open_room).then_some(scope))
 }
 
 pub(crate) fn set_client_scope(
@@ -113,19 +129,6 @@ pub(crate) fn set_client_scope(
     *CLIENT_SCOPE_ROOM
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::sync::Arc::downgrade(room));
-}
-
-/// The taxpayer scope only while the room it was checked against is still the open handle.
-pub(crate) fn client_scope_for_room(
-    room: &std::sync::Arc<std::sync::Mutex<bir_core::db::Database>>,
-) -> Option<String> {
-    let matches = CLIENT_SCOPE_ROOM
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .as_ref()
-        .and_then(std::sync::Weak::upgrade)
-        .is_some_and(|scoped| std::sync::Arc::ptr_eq(&scoped, room));
-    matches.then(client_scope).flatten()
 }
 
 pub fn clear_client_scope() {

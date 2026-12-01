@@ -32,7 +32,7 @@ use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, H
 use crate::bir_module::{after_path_prompt, with_database, with_reader};
 
 fn ensure_not_client_scoped() -> Result<(), HostError> {
-    if crate::bir_module::current_client_scope().is_some() {
+    if crate::account_gate::client_scope()?.is_some() {
         Err(HostError::new(
             "A taxpayer session cannot import or export another taxpayer.",
         ))

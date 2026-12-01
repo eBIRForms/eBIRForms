@@ -293,7 +293,7 @@ fn a_client_pin_unlocks_only_that_taxpayers_scope() {
             HostValue::Bool(true)
         );
         assert_eq!(
-            crate::account_gate::client_scope().as_deref(),
+            crate::account_gate::client_scope().unwrap().as_deref(),
             Some(OTHER_ROOT)
         );
         assert!(list_profiles().is_ok(), "the host check opens the room");

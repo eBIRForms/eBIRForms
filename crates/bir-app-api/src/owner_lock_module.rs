@@ -50,6 +50,23 @@ pub(crate) fn is_unlocked(room: &RoomId) -> bool {
     unlock_state().room.as_ref() == Some(room)
 }
 
+/// Packages B and C's narrow seam to the owner check: true only when the open room has an owner
+/// PIN and this process unlocked it. `lock_now` and sign-out clear the process unlock, so both make
+/// this false. The caller never sees a PIN or hash.
+pub(crate) fn owner_pin_unlocked_for_settings() -> Result<bool, HostError> {
+    let Some(room) = bir_core::db::open_room_id() else {
+        return Ok(false);
+    };
+    let store = bir_core::rooms::device_store_here();
+    if owner_lock::store_lost(&store, &room).map_err(host_error)? {
+        return Ok(false);
+    }
+    let has_pin = owner_lock::owner_lock(&store, &room)
+        .map_err(host_error)?
+        .is_some_and(|lock| lock.pin_phc.is_some());
+    Ok(has_pin && is_unlocked(&room))
+}
+
 /// Forget the process's owner unlock when the room closes or locks.
 pub(crate) fn clear_unlocked() {
     unlock_state().room = None;
@@ -122,6 +139,7 @@ fn owner_lock_state() -> HostResult {
     let has_pin = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some()) || legacy_pin.is_some();
     let has_credential =
         has_pin || legacy_totp || lock.as_ref().is_some_and(|lock| lock.biometrics_on);
+    let owner_pin_unlocked = owner_pin_unlocked_for_settings()?;
     let attempts = store
         .with(false, |store| store.attempts(&AttemptKey::owner(&room)))
         .map_err(host_error)?
@@ -137,7 +155,7 @@ fn owner_lock_state() -> HostResult {
             lock.and_then(|lock| lock.set_at)
                 .map_or(HostValue::Null, HostValue::from),
         )
-        .field("unlocked", !lost && (!has_credential || is_unlocked(&room)))
+        .field("unlocked", !lost && (!has_credential || owner_pin_unlocked))
         .field("failures", attempts.failures as f64)
         .field("wait_secs", wait as f64)
         .into())
@@ -348,7 +366,7 @@ export interface OwnerLockState {
     has_credential: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
-    /** This app's own check unlocked the room since its last lock, or the room has no PIN (nothing to unlock). */
+    /** This app's own check unlocked the room since its last lock, or the room has no credential (nothing to unlock). */
     unlocked: boolean;
     /** Wrong owner PINs in a row. */
     failures: number;
@@ -455,9 +473,14 @@ mod tests {
         assert_eq!(set["has_pin"], true);
         assert!(set["set_at"].is_string());
         assert_eq!(set["unlocked"], true);
+        assert!(owner_pin_unlocked_for_settings().unwrap());
 
         assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
         assert_eq!(state()["unlocked"], false, "the lock is recorded");
+        assert!(
+            !owner_pin_unlocked_for_settings().unwrap(),
+            "lock_now turns the owner-unlocked seam false"
+        );
         assert_eq!(
             crate::account_gate::ensure_unlocked()
                 .unwrap_err()
@@ -480,11 +503,23 @@ mod tests {
         );
         let open = state();
         assert_eq!(open["unlocked"], true);
+        assert!(owner_pin_unlocked_for_settings().unwrap());
+        crate::account_gate::set_unlocked(false);
+        assert!(
+            !owner_pin_unlocked_for_settings().unwrap(),
+            "sign-out turns the owner-unlocked seam false"
+        );
+        crate::account_gate::set_unlocked(true);
+        assert_eq!(open["failures"], 0.0);
+        assert_eq!(
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(true),
+            "restore the process unlock for the rest of the test"
+        );
         assert!(
             crate::account_gate::ensure_unlocked().is_ok(),
             "positive control"
         );
-        assert_eq!(open["failures"], 0.0);
 
         // Six wrong in a row: the sixth says how long, and even the right PIN waits.
         for _ in 0..5 {
