@@ -1632,7 +1632,7 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
         try { $testRunDir = (Resolve-Path -LiteralPath $env:E2E_ACCOUNTS_TEST_RUN_DIR).ProviderPath } catch { [Console]::Error.WriteLine('nsh-run-agent: the test-account run folder does not exist'); exit 1 }
         try { $markerFile = (Resolve-Path -LiteralPath $env:E2E_ACCOUNTS_TEST_RUNNER_FILE).ProviderPath } catch { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker file does not exist'); exit 1 }
         if (-not $markerFile.StartsWith($testRunDir.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker is outside its run folder'); exit 1 }
-        if ((Get-Content -LiteralPath $markerFile -Raw).TrimEnd() -ne $env:E2E_ACCOUNTS_TEST_RUNNER_TOKEN) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker does not match'); exit 1 }
+        if ((Get-Content -LiteralPath $markerFile -Raw).TrimEnd() -cne $env:E2E_ACCOUNTS_TEST_RUNNER_TOKEN) { [Console]::Error.WriteLine('nsh-run-agent: the test-account runner marker does not match'); exit 1 }
         foreach ($markerName in 'E2E_ACCOUNTS_TEST_RUN_DIR', 'E2E_ACCOUNTS_TEST_RUNNER_FILE', 'E2E_ACCOUNTS_TEST_RUNNER_TOKEN', 'VERIFICATION_CODE') { Remove-Item "Env:$markerName" -ErrorAction SilentlyContinue }
         $env:BIR_AUTH_BYPASS = '0'
         if (-not $env:BIR_DEVICE_DIR) { [Console]::Error.WriteLine('nsh-run-agent: test mode needs BIR_DEVICE_DIR'); exit 1 }

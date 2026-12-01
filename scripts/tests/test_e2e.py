@@ -23,6 +23,11 @@ from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
 
+try:
+    from shell_util import script_bash
+except ModuleNotFoundError:
+    from scripts.tests.shell_util import script_bash
+
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("e2e_runner", ROOT / "scripts" / "e2e" / "runner.py")
 E2E = importlib.util.module_from_spec(SPEC)
@@ -3384,22 +3389,42 @@ class TestAccountsTestMode(unittest.TestCase):
 
     def test_a_dotenv_cannot_supply_the_test_account_marker(self):
         script = ROOT / "scripts" / "e2e-test-account-marker.sh"
+        bash = script_bash()
+        self.assertIsNotNone(bash, "on Windows only Git Bash can run this check; WSL bash cannot see the checkout")
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             run = folder / "run"
             run.mkdir()
             marker = run / "marker"
-            marker.write_text("token\n", encoding="utf-8")
+            marker.write_bytes(b"token\r\n")
             env = clean_env(E2E_ACCOUNTS_TEST_RUN_DIR=str(run), E2E_ACCOUNTS_TEST_RUNNER_FILE=str(marker),
                             E2E_ACCOUNTS_TEST_RUNNER_TOKEN="token")
-            good = subprocess.run(["bash", str(script)], cwd=folder, env=env, capture_output=True, text=True)
+            good = subprocess.run([bash, str(script)], cwd=folder, env=env, capture_output=True, text=True)
             self.assertEqual(good.returncode, 0, good.stderr)
             (folder / ".env").write_text("E2E_ACCOUNTS_TEST_RUN_DIR=run\n"
                                          "E2E_ACCOUNTS_TEST_RUNNER_FILE=marker\n"
                                          "E2E_ACCOUNTS_TEST_RUNNER_TOKEN=token\n", encoding="utf-8")
-            bad = subprocess.run(["bash", str(script)], cwd=folder, env=env, capture_output=True, text=True)
+            bad = subprocess.run([bash, str(script)], cwd=folder, env=env, capture_output=True, text=True)
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("only the e2e runner's per-run marker", bad.stderr)
+            (folder / ".env").unlink()
+
+            wrong = subprocess.run([bash, str(script)], cwd=folder,
+                                   env={**env, E2E.TEST_RUNNER_TOKEN_ENV: "wrong"}, capture_output=True, text=True)
+            self.assertNotEqual(wrong.returncode, 0)
+            self.assertIn("does not match", wrong.stderr)
+            missing = subprocess.run([bash, str(script)], cwd=folder,
+                                     env={**env, E2E.TEST_RUNNER_FILE_ENV: str(run / "missing")},
+                                     capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("does not exist", missing.stderr)
+            outside = folder / "outside-marker"
+            outside.write_bytes(b"token\r\n")
+            outside_run = subprocess.run([bash, str(script)], cwd=folder,
+                                         env={**env, E2E.TEST_RUNNER_FILE_ENV: str(outside)},
+                                         capture_output=True, text=True)
+            self.assertNotEqual(outside_run.returncode, 0)
+            self.assertIn("outside its run folder", outside_run.stderr)
 
     def test_test_account_sign_in_uses_stdin_and_no_screenshot_or_command_line_secret(self):
         calls = []
