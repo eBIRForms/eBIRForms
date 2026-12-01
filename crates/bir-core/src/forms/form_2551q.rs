@@ -342,6 +342,14 @@ pub struct Form2551QDraft {
     pub status: FilingStatus,
     pub created_at: String,
     pub updated_at: String,
+    /// Which filing of this period this row is: 1 is the original, 2 its
+    /// first amendment, and so on. Written by the amendment action, never
+    /// inferred from the filer's editable amended-return answer.
+    #[serde(
+        default = "super::queueable::default_filing_generation",
+        skip_serializing_if = "super::queueable::filing_generation_is_default"
+    )]
+    pub filing_generation: u64,
     #[serde(default)]
     pub submitted_at: Option<String>,
     /// The send that made this return Submitted (`submitted_at`) was a dry
@@ -567,6 +575,7 @@ impl Form2551QDraft {
             status: FilingStatus::Draft,
             created_at: now.clone(),
             updated_at: now,
+            filing_generation: 1,
             submitted_at: None,
             submitted_dry_run: false,
             submitted_via_relay: false,

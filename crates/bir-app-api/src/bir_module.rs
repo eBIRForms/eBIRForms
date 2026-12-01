@@ -3309,6 +3309,22 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                 .field("kept_newer", counts.kept_newer as i64)
                 .field("unmatched", counts.unmatched as i64)
                 .field("skipped_mid_send", counts.skipped_mid_send as i64)
+                .field("kept_tie", counts.kept_tie as i64)
+                .field("kept_further_along", counts.kept_further_along as i64)
+                .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
+                .field("undated", counts.undated as i64)
+                .field("queued_as_draft", counts.queued_as_draft as i64)
+                .field("duplicates_merged", counts.duplicates_merged as i64)
+                .field(
+                    "unreadable_parts",
+                    HostValue::Array(
+                        counts
+                            .unreadable_parts
+                            .iter()
+                            .map(|part| HostValue::Str(part.clone()))
+                            .collect(),
+                    ),
+                )
                 .into()),
             Err(error) => Err(HostError::new(error.to_string())),
         });
@@ -4141,6 +4157,13 @@ export interface ImportResult {
     kept_newer?: number;
     unmatched?: number;
     skipped_mid_send?: number;
+    kept_tie?: number;
+    kept_further_along?: number;
+    kept_device_mid_send?: number;
+    undated?: number;
+    queued_as_draft?: number;
+    duplicates_merged?: number;
+    unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;
 export interface ExportResult {

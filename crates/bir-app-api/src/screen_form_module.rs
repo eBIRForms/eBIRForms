@@ -7716,13 +7716,26 @@ fn screen_form_amend(
         let filed =
             load_draft(db, kind, &profile, year, period, false, exact).map_err(host_error)?;
         let filed_id = filed["id"].clone();
-        let status = agent::identity(kind, &filed).map_err(host_error)?.status;
+        if lifecycle_flag(&filed, "submitted_dry_run") {
+            return Err(host_error("a test send is not filed and cannot be amended"));
+        }
+        let filed_identity = agent::identity(kind, &filed).map_err(host_error)?;
+        let status = filed_identity.status;
         let updated_at = filed["updated_at"]
             .as_str()
             .or_else(|| filed["lifecycle"]["updated_at"].as_str())
             .unwrap_or("")
             .to_string();
         let mut amended = agent::amended_copy(kind, &filed).map_err(host_error)?;
+        // The filing generation is the app's own fact: opening a real filed
+        // return for amendment advances it past the filed generations kept in
+        // amendment_snapshots. The editable "Amended Return?" answer never
+        // decides identity across imports.
+        let generation = db
+            .list_amendment_snapshots(code, &tin, year, &filed_identity.period.to_period_key())
+            .map(|snapshots| snapshots.len() as u64 + 2)
+            .unwrap_or(2);
+        amended["filing_generation"] = json!(generation);
         // A dormant amount on the filed original stays shut there; it does
         // not revive when the amendment answers Amended Yes. The amendment's
         // save announces this clearing through the pending gate notice.
@@ -17509,6 +17522,10 @@ mod tests {
             // The row holds the amendment: a Draft with the amended answer,
             // and the typed amount where the form keeps it.
             let stored: Value = serde_json::from_str(&after.1).unwrap();
+            assert_eq!(
+                stored["filing_generation"], 2,
+                "{code}: the first amendment is the app's second filing generation"
+            );
             assert_eq!(
                 agent::identity(kind_of(code).unwrap(), &stored)
                     .unwrap()
