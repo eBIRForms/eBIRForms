@@ -320,10 +320,10 @@ pub fn bind_failure_message(addr: SocketAddr, error: &std::io::Error) -> String 
 }
 
 /// Why `serve` cannot start yet. No protocol `Op::Yield`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServeBlocker {
     BindInUse,
-    DatabaseInUse,
+    DatabaseInUse(std::path::PathBuf),
 }
 
 /// Occupy `addr` without `listen`.
@@ -365,11 +365,13 @@ pub fn serve_blocker(addr: SocketAddr) -> Result<Option<ServeBlocker>, String> {
         }
         Err(error) => return Err(format!("gpui-agent failed to bind {addr}: {error}")),
     }
+    // #648: the sign-in is read ONCE here and passed down — the database-in-use answer
+    // carries the same read rather than taking a second one that could disagree with it.
     let path = serve_database_path()?;
     match db::try_acquire_live_owner_lock(&path) {
         Ok(lock) => drop(lock),
         Err(db::DbError::LiveDatabaseInUse(_)) => {
-            return Ok(Some(ServeBlocker::DatabaseInUse));
+            return Ok(Some(ServeBlocker::DatabaseInUse(path)));
         }
         Err(error) => {
             return Err(format!(
@@ -389,12 +391,13 @@ pub fn wait_until_unblocked(addr: SocketAddr, wait: bool) -> Result<(), String> 
         match serve_blocker(addr)? {
             None => return Ok(()),
             Some(blocker) if wait => {
-                if last != Some(blocker) || last_print.elapsed() >= Duration::from_secs(2) {
+                if last.as_ref() != Some(&blocker) || last_print.elapsed() >= Duration::from_secs(2)
+                {
                     match blocker {
                         ServeBlocker::BindInUse => {
                             redacted_eprintln!("waiting for bind {addr} …")
                         }
-                        ServeBlocker::DatabaseInUse => {
+                        ServeBlocker::DatabaseInUse(_) => {
                             redacted_eprintln!("waiting for live DB owner lock …")
                         }
                     }
@@ -409,8 +412,8 @@ pub fn wait_until_unblocked(addr: SocketAddr, wait: bool) -> Result<(), String> 
                     &std::io::Error::from(ErrorKind::AddrInUse),
                 ));
             }
-            Some(ServeBlocker::DatabaseInUse) => {
-                return Err(db::DbError::LiveDatabaseInUse(serve_database_path()?).to_string());
+            Some(ServeBlocker::DatabaseInUse(path)) => {
+                return Err(db::DbError::LiveDatabaseInUse(path).to_string());
             }
         }
     }
@@ -782,6 +785,25 @@ fn close_for_account_change(
     shutdown: &std::sync::atomic::AtomicBool,
     mailbox: &AgentMailbox,
 ) {
+    close_and_stop(
+        host,
+        room_slot,
+        shutdown,
+        mailbox,
+        "the signed-in account changed; bir serve has stopped",
+    );
+}
+
+/// The one teardown for every serve stop that drains and exits: the account change above
+/// prints its own line, the read-error backstop prints its own — the exit reason is never
+/// misreported as an account change when the account simply could not be read.
+fn close_and_stop(
+    host: &Arc<Mutex<Session>>,
+    room_slot: &HeadlessRoomSlot,
+    shutdown: &std::sync::atomic::AtomicBool,
+    mailbox: &AgentMailbox,
+    final_line: &str,
+) {
     // 1. bounded wait: the sending keys of THIS room drain. A send holding the old account's
     //    token finishes into the old room; it is never cut off mid-flight here.
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
@@ -803,7 +825,7 @@ fn close_for_account_change(
     }
     // N14: the line says what already happened, so it prints only now that the close is
     // running and the wait for the in-flight send has ended — never before the 30 s wait.
-    eprintln!("the signed-in account changed; bir serve has stopped");
+    eprintln!("{final_line}");
     // 2. mail and the generic jobs stop with the room.
     bir_core::background_cron::request_shutdown();
     // 3. every handle to the room drops.
@@ -982,7 +1004,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         redacted_eprintln!(
             "BIR: no GPU · screenshot_unavailable · form.print errors · in-process SFTP cron. \
              Single bind + single live-DB owner. `serve --wait` resumes after GUI quit. \
-             No Op::Yield. Never restart automatically: exit 3 means the account changed."
+             No Op::Yield. Never restart automatically: exit 3 means the account changed; exit 4 means it could not be read."
         );
 
         // Poll fast while a client is sending steps back to back (a recipe
@@ -1014,12 +1036,17 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                         // the backstop exits after N consecutive refused batches.
                         read_error_streak += 1;
                         if read_error_streak >= 10 {
-                            eprintln!(
-                                "the saved sign-in cannot be read for {} batches in a row; bir serve stops",
-                                read_error_streak
+                            // #648: NOT the account-change close — the account never changed,
+                            // it could not be read. Its own line and its own exit code, so a
+                            // wrapper never mistakes an unreadable file for a sign-in change.
+                            close_and_stop(
+                                &host,
+                                &room_slot,
+                                &shutdown,
+                                &mailbox,
+                                "the saved sign-in cannot be read; bir serve has stopped",
                             );
-                            close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
-                            return Err(ExitCode::from(3));
+                            return Err(ExitCode::from(4));
                         }
                     }
                     BatchVerdict::Quit => break,
@@ -1265,7 +1292,7 @@ mod tests {
             serve_database_for(&layout, Some(&jane)).unwrap(),
             layout.room_database(&room)
         );
-        /// Accounts-and-lock A1 (I3): with no explicit path
+        // Another account, or the same id on another server, has no room here.
         let other = signed_in("https://api.buwiz.com", "user-2");
         assert_eq!(
             serve_database_for(&layout, Some(&other)).unwrap_err(),
@@ -2223,9 +2250,12 @@ mod tests {
             // the backstop ends the daemon — never a slept-for assumption
             wait_for_serve_exit(&outcome);
             let end = outcome.lock().unwrap();
+            let Some(result) = end.as_ref() else {
+                panic!("the backstop ended the daemon after the consecutive read errors")
+            };
             assert!(
-                end.is_some(),
-                "the backstop ended the daemon after the consecutive read errors"
+                matches!(result, Err(code) if *code == std::process::ExitCode::from(4)),
+                "the backstop exits 4 — never the account change's 3 — got {result:?}"
             );
         });
     }

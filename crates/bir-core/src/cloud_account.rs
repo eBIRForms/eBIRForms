@@ -908,16 +908,38 @@ pub fn load_stored_account() -> Result<Option<StoredAccount>, CloudError> {
 ///
 /// The cache key is the file's content hash with a bounded life, never its modification time:
 /// content comparison is exact on every filesystem, FAT timestamps and network shares
-/// included. A sign-in that lives only in the keychain (no file) is never cache-shaped, so
-/// those reads always go through.
+/// included. A keychain-only sign-in is cache-shaped too (absent file, key None), so its
+/// stale answer could outlive a sign-out by the bounded life — which is why sign-out and
+/// every save invalidate the cache immediately rather than depending on the key.
+struct SharedEntry {
+    key: Option<u64>,
+    at: std::time::Instant,
+    cached: Option<StoredAccount>,
+}
+
+static SHARED_CACHE: std::sync::Mutex<Option<(std::path::PathBuf, SharedEntry)>> =
+    std::sync::Mutex::new(None);
+
+/// #648: sign-out invalidates the shared read's cache immediately — otherwise a keychain-only
+/// sign-in, cache-shaped the same before and after its removal, could outlive the sign-out by
+/// the cache's bounded life. Every writer routes here: the cache never serves across a write.
+pub(crate) fn invalidate_shared_cache() {
+    *SHARED_CACHE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
+/// #648 box 2: the cache key is the file's CONTENT, never its stat — size, mtime and ctime
+/// play no part, so no filesystem's timestamp granularity or missing inode can hide a change.
+fn content_cache_key(bytes: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
 pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError> {
-    use std::sync::Mutex;
-    struct Entry {
-        key: Option<u64>,
-        at: std::time::Instant,
-        cached: Option<StoredAccount>,
-    }
-    static CACHE: Mutex<Option<(std::path::PathBuf, Entry)>> = Mutex::new(None);
+    type Entry = SharedEntry;
     /// #648: no cached answer is ever older than this. A keychain update whose file write
     /// failed leaves no mark the cache key can see — so the key alone cannot be trusted
     /// forever; within the TTL the read goes through and the keychain answer wins.
@@ -929,19 +951,14 @@ pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError>
     // (FAT, network shares) — is still a change. The file is small, and reading it costs no
     // keychain call, which is what the cache exists to save.
     let key = match std::fs::read(&path) {
-        Ok(bytes) => Some({
-            use std::hash::{Hash, Hasher};
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            bytes.hash(&mut hasher);
-            hasher.finish()
-        }),
+        Ok(bytes) => Some(content_cache_key(&bytes)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         // A stat or read ERROR is no cache shape: read through, where the real error is
         // reported — never cached as "no file".
         Err(_) => return load_stored_account(),
     };
     {
-        let mut cache = CACHE
+        let mut cache = SHARED_CACHE
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some((seen_path, entry)) = cache.as_ref()
@@ -969,9 +986,17 @@ pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError>
 /// report success and then forget the secret when the process exits.
 pub(crate) fn save_stored_account(stored: &StoredAccount) -> Result<(), CloudError> {
     let raw = stored.encode()?;
-    let _lock = lock_account_file();
+    // #648: a SAVE fails closed when its lock cannot be taken — a save that lands outside the
+    // locked ordering can write a signed-out account back, the exact harm the lock exists to
+    // prevent. The exception writers are sign-out and the revoke marks: they fail SAFE (the
+    // signed-out side) and proceed without the lock, because a signed-out state that cannot
+    // be written is the dangerous one. Platforms without a cross-process lock are the
+    // single-process app sandboxes, where the in-process lock is the whole story.
+    let _lock = try_lock_account_file()?;
     let _ = keyring_save(&raw);
-    write_secret_file(&raw)
+    let written = write_secret_file(&raw);
+    invalidate_shared_cache();
+    written
 }
 
 /// #648: save only while the sign-in on disk is still this user on this server — a sign-out
@@ -1000,6 +1025,7 @@ pub fn save_stored_account_for_test(stored: &StoredAccount) -> Result<(), CloudE
 
 /// Remove the keychain entry and the private file.
 pub(crate) fn clear_stored_account() {
+    invalidate_shared_cache();
     keyring_delete();
     // N10: the atomic save's own temporary files hold the same refresh token while they
     // lie around — a write cut off mid-save leaves one — so sign-out removes them too.
@@ -1076,6 +1102,10 @@ pub(crate) static FAIL_ACCOUNT_REMOVE_FOR_TEST: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) fn forget_stored_account() -> Result<(), CloudError> {
+    // #648: the per-writer lock ruling. Sign-out and revoke FAIL SAFE — a lock that cannot be
+    // taken never keeps the account signed in (fail safe is signed OUT), so this path proceeds
+    // best-effort. Every other writer — the plain save and the compare-and-save — fails closed:
+    // no lock, no write.
     let _lock = lock_account_file();
     #[cfg(test)]
     let remove_fails = FAIL_ACCOUNT_REMOVE_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst);
@@ -1211,6 +1241,17 @@ fn lock_account_file() -> Option<std::fs::File> {
 /// the write nor be overwritten back into existence by one. Unlike the unconditional writers,
 /// a compare-and-save whose lock cannot be taken FAILS (nothing is written): a check outside
 /// the lock is exactly the race this section exists to close.
+/// #648 test hook: park inside the compare-and-save after the check and before the write,
+/// so the sign-out-in-the-gap race is not a matter of luck. Same barrier shape as the rename
+/// pause.
+#[cfg(test)]
+pub(crate) static CHECK_SAVE_PAUSE_FOR_TEST: std::sync::Mutex<
+    Option<(
+        std::sync::Arc<std::sync::Barrier>,
+        std::sync::Arc<std::sync::Barrier>,
+    )>,
+> = std::sync::Mutex::new(None);
+
 pub(crate) fn locked_compare_and_save(
     decide: impl FnOnce(Option<&StoredAccount>) -> Option<StoredAccount>,
 ) -> Result<bool, CloudError> {
@@ -1219,9 +1260,22 @@ pub(crate) fn locked_compare_and_save(
     let Some(next) = decide(current.as_ref()) else {
         return Ok(false);
     };
+    #[cfg(test)]
+    {
+        let pause = CHECK_SAVE_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        if let Some((parked, release)) = pause {
+            parked.wait();
+            release.wait();
+        }
+    }
     let raw = next.encode()?;
     let _ = keyring_save(&raw);
-    write_secret_file(&raw)?;
+    let written = write_secret_file(&raw);
+    invalidate_shared_cache();
+    written?;
     Ok(true)
 }
 
@@ -2653,12 +2707,34 @@ mod tests {
         );
     }
 
-    /// #648 box 2: a rewrite of the sign-in file with the same length is a change the shared
-    /// read must see — the cache key is the content, never a weak mtime or a creation time a
-    /// network share does not keep. (On unix the metadata key already caught this through the
-    /// ctime; the discriminating platforms are FAT and network shares. The pin runs everywhere.)
+    /// #648 box 2: the mechanism itself — the content key changes for a same-length rewrite,
+    /// with size, mtime and ctime playing no part. (The stat-level test was cut in review:
+    /// ctime cannot be held fixed, so it passed on unix main for the wrong reason.)
     #[test]
-    fn a_same_length_rewrite_is_seen_by_the_shared_read() {
+    fn the_content_cache_key_changes_for_a_same_length_rewrite() {
+        let original = b"user-aa-payload-of-some-length".as_slice();
+        let mut rewritten = original.to_vec();
+        rewritten[5] = b'b';
+        rewritten[6] = b'b';
+        assert_eq!(original.len(), rewritten.len(), "same length");
+        assert_ne!(
+            content_cache_key(original),
+            content_cache_key(&rewritten),
+            "the content key sees the rewrite with no stat involved"
+        );
+        assert_eq!(
+            content_cache_key(original),
+            content_cache_key(original),
+            "and is stable for unchanged content"
+        );
+    }
+
+    /// #648 round 3, item 5: a keychain-only sign-in is cache-shaped the same before and
+    /// after its sign-out (no file either way), so without sign-out invalidating the shared
+    /// read's cache it outlives the sign-out by the cache's bounded life. Sign-out invalidates
+    /// immediately: the next shared read is signed out at once, never a second later.
+    #[test]
+    fn sign_out_invalidates_the_shared_read_cache_at_once() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("account.json");
         temp_env::with_vars(
@@ -2667,33 +2743,93 @@ mod tests {
                 (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
             ],
             || {
-                let amy = stored_user("https://api.buwiz.com", "user-aa");
-                save_stored_account(&amy).unwrap();
-                let first = load_stored_account_shared().unwrap().expect("signed in");
-                assert_eq!(first.user_id, "user-aa");
-                // Same length, different content: user-aa -> user-bb in place (the write
-                // truncates the same file, so the inode does not change either), and the
-                // mtime pinned back to the original — every stamp a filesystem-weak cache
-                // key could consult is held fixed. Main's Windows key (mtime + length +
-                // created) is blind to exactly this rewrite, so the test is red on main
-                // there; unix main keyed on inode + ctime, which a write always moves, so
-                // it was already exact on unix and the test passes both ways here. Either
-                // way it pins the mechanism the fix added: the content itself is the key.
-                let before = std::fs::metadata(&path).unwrap().modified().unwrap();
-                let raw = std::fs::read_to_string(&path).unwrap();
-                let rewritten = raw.replace("user-aa", "user-bb");
-                assert_eq!(raw.len(), rewritten.len(), "the rewrite keeps the length");
-                std::fs::write(&path, &rewritten).unwrap();
-                std::fs::File::options()
-                    .write(true)
-                    .open(&path)
-                    .unwrap()
-                    .set_modified(before)
-                    .unwrap();
-                let view = load_stored_account_shared().unwrap().expect("signed in");
-                assert_eq!(
-                    view.user_id, "user-bb",
-                    "a same-length rewrite with every controllable stamp held fixed is                      still a change the shared read must see"
+                arm_memory_keyring();
+                let _keyring_guard = MemoryKeyringReset;
+                invalidate_shared_cache();
+                let stored = stored_user("https://api.buwiz.com", "user-amy");
+                // Keychain-only: the raw sign-in lives in the keychain, no file at all.
+                assert!(keyring_save(&stored.encode().unwrap()));
+                assert!(!path.exists(), "no file — the sign-in is keychain-only");
+                let first = load_stored_account_shared().unwrap();
+                assert!(first.is_some(), "the keychain-only sign-in reads");
+                forget_stored_account().unwrap();
+                let after = load_stored_account_shared().unwrap();
+                assert!(
+                    after.is_none(),
+                    "the shared read serves the sign-in AFTER its sign-out — the cache was never invalidated"
+                );
+            },
+        );
+    }
+
+    /// #648: the per-writer ruling, fail-closed direction — an unconditional save whose lock
+    /// cannot be taken errors and writes nothing — a directory sits where the lock file must open.
+    #[test]
+    fn a_plain_save_without_its_lock_fails_closed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                let lock_path = dir.path().join("account.json.lock");
+                std::fs::remove_file(&lock_path).ok();
+                std::fs::create_dir(&lock_path).unwrap();
+                let result = save_stored_account(&StoredAccount {
+                    server_url: "https://buwiz.example.test".into(),
+                    access_token: "access-1".into(),
+                    refresh_token: "refresh-1".into(),
+                    access_expires_at_unix: 1_000,
+                    user_id: "user-1".into(),
+                    email: None,
+                    practice: false,
+                    offline: false,
+                    last_refresh_unix: 0,
+                });
+                assert!(result.is_err(), "the save fails closed: {result:?}");
+                assert!(
+                    load_stored_account().unwrap().is_none(),
+                    "nothing was written without the lock"
+                );
+            },
+        );
+    }
+
+    /// #648: the per-writer ruling, fail-safe direction — sign-out MUST succeed even when the
+    /// lock cannot be taken: fail safe is signed OUT, and a jammed lock must never keep the
+    /// account signed in.
+    #[test]
+    fn sign_out_succeeds_even_when_the_lock_cannot_be_taken() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                save_stored_account(&StoredAccount {
+                    server_url: "https://buwiz.example.test".into(),
+                    access_token: "access-1".into(),
+                    refresh_token: "refresh-1".into(),
+                    access_expires_at_unix: 1_000,
+                    user_id: "user-1".into(),
+                    email: None,
+                    practice: false,
+                    offline: false,
+                    last_refresh_unix: 0,
+                })
+                .unwrap();
+                let lock_path = dir.path().join("account.json.lock");
+                std::fs::remove_file(&lock_path).ok();
+                std::fs::create_dir(&lock_path).unwrap();
+                forget_stored_account()
+                    .expect("sign-out succeeds without the lock — fail safe is signed out");
+                assert!(
+                    !sign_in_reads_back(),
+                    "the sign-in is gone even though the lock could not be taken"
                 );
             },
         );

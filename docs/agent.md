@@ -41,7 +41,13 @@ sends, refuses every request still waiting, prints `the signed-in account change
 stopped` and exits with code 3. A wrapper or service manager must not restart it into the same
 data unattended: the serve was reading the OLD account's room, and a blind restart would open
 the NEW account's data without anyone choosing that. Restart only after the operator (or the
-app that owns the account change) decides. The repository ships no systemd/launchd service
+app that owns the account change) decides.
+
+The backstop is a different stop: when the saved sign-in cannot be READ for ten batches in a
+row — the file is corrupt, empty or unreadable, with no sign-in change involved — the daemon
+prints `the saved sign-in cannot be read; bir serve has stopped` and exits with code 4. It is
+never reported as an account change: nothing signed in or out, the read itself failed, so the
+wrapper treats it as its own failure (the file needs repairing, not the account re-deciding). The repository ships no systemd/launchd service
 files for `bir serve` for exactly this reason; if you write your own, do not use an automatic
 `Restart=always`/`KeepAlive` without a check for exit code 3.
 
