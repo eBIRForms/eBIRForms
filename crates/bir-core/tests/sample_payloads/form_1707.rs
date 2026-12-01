@@ -79,7 +79,7 @@ fn form_1707_sample_payload_is_current() {
         "1707-06302025",
         "1707-v2021",
         &payload,
-        "faa33104afa6c1a4e57e7a566193839c4c7d8c82da875e9bde1d4a5ce45ab53f",
+        "b272cbae5caf5070e0eca0a06dc5dd4a95d7828e0abbafaa8d24369b69ee654e",
     );
 }
 
@@ -126,7 +126,7 @@ fn form_1707_sample_with_popups_is_current() {
         "1707-07152025",
         &layout,
         &payload,
-        "2f6c3b925d685656cb18ca41e064fb433cd5168e8abe29a2143a00b42ae394ef",
+        "f29293e144a222fc95b99154170d601ec574ccdd0c4ec16aa6712444bfa995ff",
     );
 }
 
@@ -166,7 +166,7 @@ fn form_1707_sample_with_many_rows_is_current() {
         "1707-08292025",
         &layout,
         &payload,
-        "eadac7ee0cd2ac30df5e5d7d02bd59553b43ccbd3f791a1ad4892c2a663b3908",
+        "1a298896f71b03187661f44644fb4b71b67eb52e5f79680f88e89cea14aa419e",
     );
 }
 

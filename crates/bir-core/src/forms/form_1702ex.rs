@@ -31,6 +31,7 @@ use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use super::form_2551q::TaxPeriodBasis;
+use super::official_inputs::to_fixed_number;
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -362,13 +363,9 @@ impl_masked_format!(
     taxable_year
 );
 
-/// `toFixed(0)`.
+/// `toFixed(0)` in the proven mshta runtime.
 fn fixed0(value: f64) -> f64 {
-    if value.is_finite() {
-        value.round()
-    } else {
-        0.0
-    }
+    to_fixed_number(value, 0)
 }
 
 /// `round(this)` / `formatCurrency`: the value an entry holds.

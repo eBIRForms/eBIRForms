@@ -26,6 +26,7 @@ use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use super::form_2551q::TaxPeriodBasis;
+use super::official_inputs::{to_fixed_2, to_fixed_number};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::official_amount;
@@ -535,11 +536,6 @@ fn js_round(value: f64) -> f64 {
     }
 }
 
-/// `formatCurrency`: two decimals, the value a computed field holds.
-fn cents(value: f64) -> f64 {
-    crate::official_xml::parse_official_amount(&official_amount(value)).unwrap_or(0.0)
-}
-
 fn digits(value: &str) -> String {
     value.chars().filter(char::is_ascii_digit).collect()
 }
@@ -913,10 +909,11 @@ impl Form1702qDraft {
         self.exempt.rate = 0.0;
         self.special.rate = rate_value(&official_amount(self.special.rate));
         for column in [&mut self.exempt, &mut self.special] {
-            column.gross_income = column.sales - column.cost_of_sales;
-            column.total_gross_income = column.other_income + column.gross_income;
-            column.taxable_income = column.total_gross_income - column.deductions;
-            column.total_taxable_income = column.taxable_income + column.previous_quarters;
+            column.gross_income = to_fixed_2(column.sales - column.cost_of_sales);
+            column.total_gross_income = to_fixed_2(column.other_income + column.gross_income);
+            column.taxable_income = to_fixed_2(column.total_gross_income - column.deductions);
+            column.total_taxable_income =
+                to_fixed_2(column.taxable_income + column.previous_quarters);
         }
         self.exempt.tax_due = js_round(self.exempt.total_taxable_income * self.exempt.rate / 100.0);
         self.special.tax_due = if self.special.total_taxable_income <= 0.0 {
@@ -928,25 +925,30 @@ impl Form1702qDraft {
             js_round(self.exempt.tax_due + self.special.tax_due - self.share_of_other_agencies);
 
         // Schedule 3.
-        self.mcit_total_gross_income =
-            self.mcit_gross_income_q1 + self.mcit_gross_income_q2 + self.mcit_gross_income_q3;
+        self.mcit_total_gross_income = to_fixed_2(
+            self.mcit_gross_income_q1 + self.mcit_gross_income_q2 + self.mcit_gross_income_q3,
+        );
         let mcit_rate = rate_value(&self.mcit_rate_display());
-        let mcit = js_round(cents(self.mcit_total_gross_income * mcit_rate / 100.0));
+        let mcit = js_round(to_fixed_2(self.mcit_total_gross_income * mcit_rate / 100.0));
         self.mcit = if mcit < 0.0 { 0.0 } else { mcit };
 
         // Schedule 2.
-        self.gross_income = self.sales - self.cost_of_sales;
-        self.total_gross_income = self.gross_income + self.other_income;
+        self.gross_income = to_fixed_2(self.sales - self.cost_of_sales);
+        self.total_gross_income = to_fixed_2(self.gross_income + self.other_income);
         if self.deduction == Form1702qDeduction::Osd {
-            self.deductions = js_round(cents(self.total_gross_income * 0.40));
+            self.deductions = js_round(to_fixed_2(self.total_gross_income * 0.40));
         }
-        self.taxable_income = self.total_gross_income - self.deductions;
-        self.total_taxable_income = self.taxable_income + self.previous_quarters_taxable_income;
+        self.taxable_income = to_fixed_2(self.total_gross_income - self.deductions);
+        self.total_taxable_income =
+            to_fixed_2(self.taxable_income + self.previous_quarters_taxable_income);
         let rate = rate_value(&self.regular_rate_display());
         self.regular_tax_due = if self.total_taxable_income < 0.0 {
             0.0
         } else {
-            js_round(cents(self.total_taxable_income * rate / 100.0))
+            js_round(to_fixed_2(to_fixed_number(
+                self.total_taxable_income * rate / 100.0,
+                5,
+            )))
         };
         self.income_tax_due = js_round(self.regular_tax_due.max(self.mcit));
         if !self.prior_mcit_open() {
@@ -954,29 +956,31 @@ impl Form1702qDraft {
         }
 
         // Schedule 4.
-        self.total_credits = self.prior_year_excess_credits
-            + self.previous_quarters_payments
-            + self.previous_quarters_mcit_payments
-            + self.previous_quarters_cwt
-            + self.cwt_this_quarter
-            + self.previously_filed
-            + self.other_credits.iter().map(|row| row.amount).sum::<f64>();
+        self.total_credits = to_fixed_2(
+            self.prior_year_excess_credits
+                + self.previous_quarters_payments
+                + self.previous_quarters_mcit_payments
+                + self.previous_quarters_cwt
+                + self.cwt_this_quarter
+                + self.previously_filed
+                + self.other_credits.iter().map(|row| row.amount).sum::<f64>(),
+        );
 
         // Part II.
-        self.regular_tax_still_due = self.income_tax_due - self.prior_year_mcit_excess;
-        self.aggregate_tax_due = self.regular_tax_still_due + self.special_net_tax_due;
-        self.net_tax_payable = self.aggregate_tax_due - self.total_credits;
+        self.regular_tax_still_due = to_fixed_2(self.income_tax_due - self.prior_year_mcit_excess);
+        self.aggregate_tax_due = to_fixed_2(self.regular_tax_still_due + self.special_net_tax_due);
+        self.net_tax_payable = to_fixed_2(self.aggregate_tax_due - self.total_credits);
         // The penalty items file their override, else the computed value,
         // held in whole pesos like every typed amount (`removeDecimal`).
         Self::penalty_declaration().apply(self);
         self.surcharge = js_round(self.surcharge);
         self.interest = js_round(self.interest);
         self.compromise = js_round(self.compromise);
-        self.total_penalties = self.surcharge + self.interest + self.compromise;
+        self.total_penalties = to_fixed_2(self.surcharge + self.interest + self.compromise);
         self.total_amount_payable = if self.net_tax_payable < 0.0 && self.total_penalties > 0.0 {
             self.total_penalties
         } else {
-            self.net_tax_payable + self.total_penalties
+            to_fixed_2(self.net_tax_payable + self.total_penalties)
         };
     }
 
@@ -1709,6 +1713,29 @@ mod tests {
         assert_eq!(d.net_tax_payable, 738_265.0);
         assert_eq!(d.total_amount_payable, 739_265.0);
         assert!(messages(&d).is_empty(), "{:?}", messages(&d));
+    }
+
+    #[test]
+    fn schedule2_item11_matches_the_real_mshta_sweep_half_cases() {
+        for (income, expected) in [(99.0, 1.0), (499.0, 3.0), (500.0, 3.0)] {
+            let mut d = sample();
+            d.atc = "IC030_10%".to_string();
+            d.regular_rate_text = "0.5".to_string();
+            d.sales = income;
+            d.cost_of_sales = 0.0;
+            d.other_income = 0.0;
+            d.deductions = 0.0;
+            d.previous_quarters_taxable_income = 0.0;
+            d.mcit_gross_income_q1 = 0.0;
+            d.mcit_gross_income_q2 = 0.0;
+            d.mcit_gross_income_q3 = 0.0;
+            d.recompute();
+            assert_eq!(d.total_taxable_income, income);
+            assert_eq!(d.regular_rate_display(), "0.5");
+            // docs/proof/814/mshta-sweep-after.md B1: real mshta files
+            // 1.00, 3.00 and 3.00 for x = 0.495, 2.495 and 2.5.
+            assert_eq!(d.regular_tax_due, expected);
+        }
     }
 
     #[test]

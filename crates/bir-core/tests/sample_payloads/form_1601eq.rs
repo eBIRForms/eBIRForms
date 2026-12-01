@@ -50,7 +50,7 @@ fn form_1601eq_sample_payload_is_current() {
         "1601EQ-2025Q1",
         &draft.official_layout().unwrap(),
         &payload,
-        "36cabf574ab41191c721f5ec77e0b3ed0252fceaa9414fa5d35a415c434a343b",
+        "8981c2f874bbc7418237eebf3cd37a240a54041387807a9ef32a3b4915624d9e",
     );
 }
 
@@ -58,6 +58,11 @@ fn form_1601eq_sample_payload_is_current() {
 #[test]
 fn form_1601eq_penalty_items_follow_the_shared_model() {
     penalty_items::check(sample_1601eq, Deadline::Calendar(day(2025, 4, 30)));
+}
+
+#[test]
+fn pre_whitespace_fix_queue_is_refused_before_any_send() {
+    crate::assert_pre_whitespace_fix_queue_is_refused(sample_1601eq());
 }
 
 /// Every sample draft above, for the agent-form probe (`agent_forms`).

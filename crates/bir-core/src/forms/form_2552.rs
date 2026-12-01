@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::official_inputs::has_cent_precision;
+use super::official_inputs::to_fixed_number;
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
 use crate::official_xml::{official_amount, parse_official_amount};
@@ -242,10 +243,9 @@ fn cents(value: f64) -> f64 {
     parse_official_amount(&official_amount(value)).unwrap_or(0.0)
 }
 
-/// `formatCurrency((x).toFixed(0))`: `toFixed(0)` rounds the exact double
-/// half away from zero, as `f64::round` does.
+/// `formatCurrency((x).toFixed(0))` in the proven mshta runtime.
 fn pesos(value: f64) -> f64 {
-    cents(value.round())
+    cents(to_fixed_number(value, 0))
 }
 
 fn digits_only(value: &str) -> bool {

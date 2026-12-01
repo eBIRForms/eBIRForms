@@ -61,7 +61,7 @@ fn form_1706_sample_payload_is_current() {
         "1706-03152025_T123456",
         "1706-v2018",
         &payload,
-        "80132b201b450803fe84940c2b1ad78dd1b7d4fbf3cbcaa4c7611d751f3ffc1c",
+        "e1776a7b1264ae99f30fba18873f1fb69e37e3d469d840de1b379171204d8ca1",
     );
 }
 

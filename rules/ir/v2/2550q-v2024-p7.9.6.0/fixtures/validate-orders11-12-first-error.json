@@ -1291,7 +1291,7 @@
         "form_revision": "2024-04-01",
         "official_package_version": "7.9.6.0",
         "rule_set_id": "2550q-v2024-p7.9.6.0",
-        "source_set_sha256": "e09376998beb43be68b826b503668df2cb8e7d0ddda994da8994877257222ea1"
+        "source_set_sha256": "b8b1512775773001887bfcaba7d4ee50c504591b3a6ad04e3fd5911012c7365e"
       },
       "violations": [
         {
@@ -2040,7 +2040,7 @@
       "form_revision": "2024-04-01",
       "official_package_version": "7.9.6.0",
       "rule_set_id": "2550q-v2024-p7.9.6.0",
-      "source_set_sha256": "e09376998beb43be68b826b503668df2cb8e7d0ddda994da8994877257222ea1"
+      "source_set_sha256": "b8b1512775773001887bfcaba7d4ee50c504591b3a6ad04e3fd5911012c7365e"
     }
   },
   "kind": "evaluation",
