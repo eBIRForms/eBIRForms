@@ -922,7 +922,13 @@ fn ensure_not_client_scoped() -> Result<(), HostError> {
 /// While a client session is unlocked, computer-wide admin overrides stay refused; the new owner PIN proof is the way back.
 fn ensure_owner_proof_allowed() -> Result<(), HostError> {
     if crate::account_gate::client_scope()?.is_some() && crate::account_gate::room_unlocked() {
-        Err(HostError::new(CLIENT_SETTINGS_REFUSED))
+        let helpdesk =
+            with_lock_database(|db| Ok(matches!(access_mode(db)?, Some(AccessMode::Helpdesk))))?;
+        if helpdesk {
+            Ok(())
+        } else {
+            Err(HostError::new(CLIENT_SETTINGS_REFUSED))
+        }
     } else {
         Ok(())
     }

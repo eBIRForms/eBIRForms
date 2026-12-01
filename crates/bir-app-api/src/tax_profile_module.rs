@@ -2300,6 +2300,7 @@ mod tests {
 
     #[test]
     fn a_wrong_digit_spaced_like_the_store_allows_is_still_refused() {
+        let _turn = crate::open_room::room_test_turn();
         // The store's own normalization drops spaces as well as dashes, so
         // the check sees the same nine digits however they were spaced.
         for typed in ["000 123 454", " 000123454 ", "000-123 454"] {
