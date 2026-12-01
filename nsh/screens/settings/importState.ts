@@ -51,6 +51,9 @@ export function importSentence(input: unknown): string {
     parts.push(`${fileMidSend} ${plural(fileMidSend, "was", "were")} skipped because the backup copy was mid-send.`);
   if (undated > 0)
     parts.push(`${undated} ${plural(undated, "row has", "rows have")} no date, so newer cannot be proven from the backup.`);
+  if (count(result, "profiles_refused") > 0) {
+    parts.push("A client cannot add a tax profile. Sign in as the owner or the help desk admin.");
+  }
   const unreadableCount = Math.max(0, unmatched - fileMidSend);
   if (unreadableCount > 0)
     parts.push(`${unreadableCount} couldn't be matched or read and ${unreadableCount === 1 ? "was" : "were"} skipped.`);

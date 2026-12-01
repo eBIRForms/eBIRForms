@@ -11,6 +11,8 @@ const pin = signal("");
 const totpCode = signal("");
 const totpSecret = signal<string | null>(null);
 const recoveryKey = signal<string | null>(null);
+const ownerPin = signal("");
+const ownerPinAsked = signal(false);
 
 /** Whose codes Settings edits, and what they already have. */
 export type SecurityTarget = { admin: true; has_pin: boolean; has_totp: boolean } | { admin: false; root: string; has_pin: boolean; has_totp: boolean };
@@ -37,6 +39,11 @@ export const security = {
   totpSecret: (): string | null => totpSecret(),
   /** A recovery key just made: shown until Settings is left, never again. */
   recoveryKey: (): string | null => recoveryKey(),
+  /** The owner PIN typed only to turn client handoff off; never kept after an attempt. */
+  ownerPin: (): string => ownerPin(),
+  setOwnerPin: (v: string): void => ownerPin.set(v),
+  /** Whether the card is asking for that PIN. */
+  ownerPinAsked: (): boolean => ownerPinAsked(),
 };
 
 /** Forgets anything half-typed and the recovery key on screen (Settings was left). */
@@ -45,12 +52,58 @@ export function leaveSecurity(): void {
   totpCode.set("");
   totpSecret.set(null);
   recoveryKey.set(null);
+  ownerPin.set("");
+  ownerPinAsked.set(false);
 }
 // Nor does it outlive the session (a lock, a sign-out or another taxpayer signing in): the next person never sees a half-typed code.
 app.onSessionChange(leaveSecurity);
 
 function fail(error: unknown): void {
   toast(errorText(error), "triangle-alert");
+}
+
+/** The device switch that offers client sign-in. False on a read failure: the safe side is no client door. */
+export function clientHandoffEnabled(): boolean {
+  return store.read("client_handoff", () => store.call("client_handoff_state").enabled, false);
+}
+
+/** Turn client handoff on: no owner proof is needed to add another lock. */
+export function turnClientHandoffOn(): void {
+  try {
+    store.write("set_client_handoff", true);
+    ownerPinAsked.set(false);
+    ownerPin.set("");
+  } catch (error) {
+    fail(error);
+  }
+}
+
+/** Start turning it off. The owner PIN is package A's account PIN; this package only uses its verify interface. */
+export function askClientHandoffOff(): void {
+  ownerPin.set("");
+  ownerPinAsked.set(true);
+}
+
+export function cancelClientHandoffOff(): void {
+  ownerPin.set("");
+  ownerPinAsked.set(false);
+}
+
+/** Check the owner PIN through package A's interface, then write the switch. A failure leaves the switch as it was. */
+export async function turnClientHandoffOff(): Promise<void> {
+  const typed = ownerPin();
+  ownerPin.set("");
+  if (typed.length !== 4) return void toast("Type all 4 digits of the owner's PIN first.", "lock");
+  try {
+    if (!(await store.writeAsync("verify_owner_pin", typed))) {
+      toast("Wrong PIN.", "lock");
+      return;
+    }
+    store.write("set_client_handoff", false);
+    ownerPinAsked.set(false);
+  } catch (error) {
+    fail(error);
+  }
 }
 
 function makeRecoveryKey(): void {

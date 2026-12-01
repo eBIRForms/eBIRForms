@@ -289,65 +289,46 @@ function syncAgentAccess(): void {
   }
 }
 
-/** The bit the host is to hold: true only while a taxpayer client is signed in (a lock does not end that). */
-let clientSessionWanted = false;
-let clientSessionSent: boolean | null = null;
-let clientSessionRetry: ReturnType<typeof setTimeout> | null = null;
 /** Why the last taxpayer sign-in was refused, or null (the sign-in card shows it). */
 const clientSessionRefusal = signal<string | null>(null);
+let clientClearRetry: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * The host holds the client-session bit and refuses the add-profile routes while it is true; the frame
- * alone writes it through this one caller of set_client_session (not part of the bir object screens import).
- * The verb is synchronous on purpose: the bit is thread-local state of this engine thread, and an async
- * host call's work would run on another.
+ * The host writes the taxpayer sign-in record when its own credential check succeeds; this call makes
+ * that record the session the frame is about to open (the admin override included). A failure means the
+ * host would not guard the add-profile routes, so the taxpayer session must not start.
  */
-function setClientSession(active: boolean): void {
-  Door.call("set_client_session", [active]);
-}
-
-/**
- * Writes the client-session bit now. A failure is logged and tried again until the host hears it:
- * the bit guards every add-profile route, so a host that has not heard is never treated as non-client.
- */
-function writeClientSession(taxpayerSession: boolean): boolean {
-  clientSessionWanted = taxpayerSession;
+function recordClientSession(root: string): boolean {
   try {
-    setClientSession(taxpayerSession);
-    clientSessionSent = taxpayerSession;
+    Door.call("begin_taxpayer_session", [root]);
     return true;
   } catch (error) {
-    // A FALSE write is tried once more right away: until it lands the host still holds TRUE,
-    // and the owner would meet the client refusal at every add-profile route. TRUE is never
-    // retried here — a client sign-in must fail closed rather than start unguarded.
-    if (!taxpayerSession) {
-      console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again now`);
-      try {
-        setClientSession(false);
-        clientSessionSent = false;
-        return true;
-      } catch {
-        // The timed retry below carries on.
-      }
-    }
-    console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again`);
-    clientSessionSent = null;
-    if (clientSessionRetry === null) {
-      clientSessionRetry = setTimeout(() => {
-        clientSessionRetry = null;
-        syncClientSession();
-      }, 1000);
-    }
+    console.warn(`the data host did not record the client sign-in: ${errorText(error)}`);
     return false;
   }
 }
 
-/**
- * Writes the wanted bit again when the host has not heard it. The bit is not a mirror of the session
- * signal: a lock leaves the client signed in behind it, so only the session transitions write.
- */
-function syncClientSession(): void {
-  if (clientSessionSent !== clientSessionWanted) writeClientSession(clientSessionWanted);
+/** Ends the host's taxpayer sign-in record, trying once more at once and then later: a failure stays closed. */
+function clearClientSession(): boolean {
+  const clear = () => Door.call("end_taxpayer_session", []);
+  try {
+    clear();
+    return true;
+  } catch (error) {
+    console.warn(`the data host did not end the client sign-in: ${errorText(error)}; trying again now`);
+    try {
+      clear();
+      return true;
+    } catch {
+      if (clientClearRetry === null) {
+        clientClearRetry = setTimeout(() => {
+          clientClearRetry = null;
+          clearClientSession();
+        }, 1000);
+      }
+      return false;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- selection
@@ -1309,7 +1290,7 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
   store.cancelRereads();
   // A sign-out ends the session: the bit clears. A lock does not: the same client is still signed in
   // behind it, and the host keeps refusing the add-profile routes until a non-client session starts.
-  if (!keepClientBit) writeClientSession(false);
+  if (!keepClientBit) clearClientSession();
   batch(() => {
     session.set({ kind: "open" });
     panel.set(null);
@@ -1325,16 +1306,17 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
 }
 
 /** Sign-in succeeded (wave 4's sign-in screens call it): a different person starts from Home, with nothing of the last session. */
-function startSession(next: Session): boolean {
+function startSession(next: Session, hostRecordWritten = false): boolean {
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
   const taxpayer = next.kind === "taxpayer";
-  if (!writeClientSession(taxpayer) && taxpayer) {
-    // The host has not heard TRUE, so it would not guard the add-profile routes yet. Do not open the
-    // session it cannot protect; settle the wanted bit FALSE so the retry cannot later write TRUE by itself.
-    writeClientSession(false);
+  if (taxpayer && !hostRecordWritten && !recordClientSession(next.root)) {
+    // The host has no sign-in record, so it would not guard the add-profile routes yet. Do not open
+    // the session it cannot protect; clearing is best-effort and itself stays closed if it fails.
+    clearClientSession();
     clientSessionRefusal.set("The client sign-in could not be recorded, so the session did not start. Try again.");
     return false;
   }
+  if (!taxpayer) clearClientSession();
   clientSessionRefusal.set(null);
   batch(() => {
     session.set(next);

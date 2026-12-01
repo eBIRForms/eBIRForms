@@ -11,6 +11,7 @@ pub mod account_gate;
 pub mod agent;
 pub mod auth_limiter;
 pub mod bir_module;
+pub mod client_handoff_module;
 pub mod client_session;
 pub mod cloud_account;
 pub mod cloud_email;

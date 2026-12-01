@@ -71,7 +71,9 @@ export function LockPage(props: { face: LockInterface }) {
       <View class="items-center gap-1">
         <TextLink testID="lock-forgot" label="Forgot PIN?" onPress={props.face.forgot} />
         <TextLink testID="lock-sign-out" label="Not you? Sign out" onPress={props.face.signOut} />
-        <TextLink testID="lock-client-sign-in" label="Client sign-in" onPress={props.face.clientSignIn} />
+        <If when={state().client_sign_in}>
+          <TextLink testID="lock-client-sign-in" label="Client sign-in" onPress={props.face.clientSignIn} />
+        </If>
       </View>
     </OpenPage>
   );

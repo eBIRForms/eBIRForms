@@ -50,6 +50,23 @@ fn is_unlocked(room: &RoomId) -> bool {
     unlock_state().room.as_ref() == Some(room)
 }
 
+/// Package C's narrow seam to package A's owner PIN: true only when the open
+/// room has an owner PIN and this process unlocked it. The client-handoff
+/// switch depends on this interface and never sees a PIN or hash.
+pub(crate) fn owner_pin_unlocked_for_settings() -> Result<bool, HostError> {
+    let Some(room) = bir_core::db::open_room_id() else {
+        return Ok(false);
+    };
+    let store = bir_core::rooms::device_store_here();
+    if owner_lock::store_lost(&store, &room).map_err(host_error)? {
+        return Ok(false);
+    }
+    let has_pin = owner_lock::owner_lock(&store, &room)
+        .map_err(host_error)?
+        .is_some_and(|lock| lock.pin_phc.is_some());
+    Ok(has_pin && is_unlocked(&room))
+}
+
 /// The number of locks so far, taken when a set or check is asked for.
 fn locks_so_far() -> u64 {
     unlock_state().locks

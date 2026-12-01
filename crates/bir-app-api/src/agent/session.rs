@@ -405,7 +405,7 @@ impl Session {
             }
             saved_name
         } else {
-            crate::client_session::ensure_profile_creation_allowed()
+            crate::client_session::ensure_profile_creation_allowed(&db)
                 .map_err(|error| error.message().to_string())?;
             let name =
                 name.ok_or("profile.save requires args.name when the taxpayer does not exist")?;
@@ -2724,14 +2724,20 @@ mod tests {
     #[test]
     fn profile_save_refuses_to_create_in_a_client_session() {
         let mut session = session();
-        crate::client_session::set_client_session(true);
+        {
+            let db = session.lock_db().unwrap();
+            crate::client_session::record_taxpayer_sign_in(&db, "123456788").unwrap();
+        }
         let error = call(
             &mut session,
             "profile.save",
             json!({"tin": TIN, "name": "TEST", "rdo_code": "040"}),
         )
         .unwrap_err();
-        crate::client_session::set_client_session(false);
+        {
+            let db = session.lock_db().unwrap();
+            crate::client_session::clear_taxpayer_sign_in(&db).unwrap();
+        }
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         assert!(
             session

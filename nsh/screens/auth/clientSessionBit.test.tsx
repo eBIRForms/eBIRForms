@@ -1,4 +1,4 @@
-// The client-session bit end to end (#538): signing in as a taxpayer client makes the data host itself refuse
+// The host client-sign-in record end to end (#538, #757): signing in as a taxpayer client makes the data host itself refuse
 // to add a tax profile; signing out clears the bit; locking does not (the same client is still signed in behind
 // the lock). The probe is a create the validation alone would refuse (the TIN's check digit is wrong), run by
 // the fixture's button inside the app's own engine: "refused" is the host's client-session sentence exactly.
@@ -121,6 +121,8 @@ test("phone: a refused admin override shows no opened-by-the-admin toast", async
   expect(app.texts().some((t) => t.includes("Opened by the admin"))).toBe(false);
 });
 
-test("the general bir object does not carry set_client_session: the frame alone writes the bit", () => {
+test("the general bir object carries no taxpayer-session writer: the frame alone uses the door", () => {
   expect("set_client_session" in bir).toBe(false);
+  expect("begin_taxpayer_session" in bir).toBe(false);
+  expect("end_taxpayer_session" in bir).toBe(false);
 });

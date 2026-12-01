@@ -281,7 +281,9 @@ fn canonicalize_stored_timestamps(db: &Database, tin: &str) -> Result<(), DbErro
             .collect::<Result<Vec<_>, _>>()?;
         drop(statement);
         for (id, stamp) in rows {
-            let Some(stamp) = stamp else { continue };
+            let Some(stamp) = stamp else {
+                continue;
+            };
             let Some(canonical) = canonical_stored_timestamp(&stamp) else {
                 continue;
             };
@@ -305,7 +307,9 @@ fn canonicalize_stored_timestamps(db: &Database, tin: &str) -> Result<(), DbErro
         .collect::<Result<Vec<_>, _>>()?;
     drop(statement);
     for (id, stamp) in rows {
-        let Some(stamp) = stamp else { continue };
+        let Some(stamp) = stamp else {
+            continue;
+        };
         let Some(canonical) = canonical_stored_timestamp(&stamp) else {
             continue;
         };
@@ -434,6 +438,10 @@ pub struct ImportCounts {
     pub queued_as_draft: u32,
     /// Duplicate rows left by older imports that were merged away.
     pub duplicates_merged: u32,
+    /// Archive profiles not added because creation was refused.
+    pub profiles_refused: u32,
+    /// Archive profiles whose existing rows were read through the merge.
+    pub profiles_merged: u32,
     /// Archive parts that were present but could not be read or parsed.
     pub unreadable_parts: Vec<String>,
 }
@@ -506,7 +514,27 @@ fn json_filing_generation(data_json: &str) -> u64 {
         .unwrap_or(1)
 }
 
+pub const CREATE_PROFILE_REFUSED: &str =
+    "A client cannot add a tax profile. Sign in as the owner or the help desk admin.";
+
 pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCounts, DbError> {
+    import_profile_data_with_creation_policy(db, import_file, true)
+}
+
+/// Import an archive without adding a taxpayer that is not already in `db`.
+/// Rows for taxpayers already present still merge by the usual newest-wins rules.
+pub fn import_profile_data_without_creating(
+    db: &Database,
+    import_file: &Path,
+) -> Result<ImportCounts, DbError> {
+    import_profile_data_with_creation_policy(db, import_file, false)
+}
+
+fn import_profile_data_with_creation_policy(
+    db: &Database,
+    import_file: &Path,
+    allow_create: bool,
+) -> Result<ImportCounts, DbError> {
     let file = fs::File::open(import_file)?;
     let mut archive = ZipArchive::new(file).map_err(|e| DbError::Other(e.to_string()))?;
 
@@ -589,6 +617,13 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                 None => (None, ProfileCredentials::default()),
             };
             let new_taxpayer = id.is_none();
+            if new_taxpayer && !allow_create {
+                counts.profiles_refused += 1;
+                continue;
+            }
+            if !new_taxpayer {
+                counts.profiles_merged += 1;
+            }
             profile.id = id;
             profile.put_credentials(credentials);
             // A restore: versions confirmed where the export was made come in
@@ -1152,7 +1187,9 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
             // record. An archive without them imports as before, and the
             // forms list is never generated from the profile.
             let yearly_read = read_from_zip("yearly_forms.json");
-            if yearly_read.is_err() && entry_names.contains(&format!("{}yearly_forms.json", base_dir)) {
+            if yearly_read.is_err()
+                && entry_names.contains(&format!("{}yearly_forms.json", base_dir))
+            {
                 note_unreadable(&mut counts, format!("{base_dir}yearly_forms.json"));
                 counts.unmatched += 1;
             }
@@ -1162,14 +1199,21 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                         Ok(meta) => match serde_json::from_str(&meta) {
                             Ok(meta) => meta,
                             Err(_) => {
-                                note_unreadable(&mut counts, format!("{base_dir}yearly_forms_meta.json"));
+                                note_unreadable(
+                                    &mut counts,
+                                    format!("{base_dir}yearly_forms_meta.json"),
+                                );
                                 counts.unmatched += 1;
                                 BTreeMap::new()
                             }
                         },
                         Err(_) => {
-                            if entry_names.contains(&format!("{}yearly_forms_meta.json", base_dir)) {
-                                note_unreadable(&mut counts, format!("{base_dir}yearly_forms_meta.json"));
+                            if entry_names.contains(&format!("{}yearly_forms_meta.json", base_dir))
+                            {
+                                note_unreadable(
+                                    &mut counts,
+                                    format!("{base_dir}yearly_forms_meta.json"),
+                                );
                                 counts.unmatched += 1;
                             }
                             BTreeMap::new()
@@ -1186,7 +1230,10 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                     };
                 for (year, entry) in yearly {
                     let Ok(year) = year.parse::<u16>() else {
-                        note_unreadable(&mut counts, format!("{base_dir}yearly_forms.json: {year}"));
+                        note_unreadable(
+                            &mut counts,
+                            format!("{base_dir}yearly_forms.json: {year}"),
+                        );
                         counts.unmatched += 1;
                         continue;
                     };
@@ -1202,7 +1249,10 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                             match serde_json::from_value::<Vec<String>>(entry.clone()) {
                                 Ok(codes) => codes,
                                 Err(_) => {
-                                    note_unreadable(&mut counts, format!("{base_dir}yearly_forms.json: {year}"));
+                                    note_unreadable(
+                                        &mut counts,
+                                        format!("{base_dir}yearly_forms.json: {year}"),
+                                    );
                                     counts.unmatched += 1;
                                     continue;
                                 }
@@ -1213,13 +1263,19 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                         }) {
                             Some(codes) => codes,
                             None => {
-                                note_unreadable(&mut counts, format!("{base_dir}yearly_forms.json: {year}"));
+                                note_unreadable(
+                                    &mut counts,
+                                    format!("{base_dir}yearly_forms.json: {year}"),
+                                );
                                 counts.unmatched += 1;
                                 continue;
                             }
                         },
                         _ => {
-                            note_unreadable(&mut counts, format!("{base_dir}yearly_forms.json: {year}"));
+                            note_unreadable(
+                                &mut counts,
+                                format!("{base_dir}yearly_forms.json: {year}"),
+                            );
                             counts.unmatched += 1;
                             continue;
                         }
@@ -1245,7 +1301,8 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                 }
             }
             let facts_read = read_from_zip("year_facts.json");
-            if facts_read.is_err() && entry_names.contains(&format!("{}year_facts.json", base_dir)) {
+            if facts_read.is_err() && entry_names.contains(&format!("{}year_facts.json", base_dir))
+            {
                 note_unreadable(&mut counts, format!("{base_dir}year_facts.json"));
                 counts.unmatched += 1;
             }
@@ -2676,6 +2733,42 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["Combined One", "Combined Two"]);
+    }
+
+    /// In a client session a combined archive merges the profile already
+    /// here and skips only the one that would be new.
+    #[test]
+    fn without_creating_a_combined_archive_merges_what_is_here() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Already Here", TIN_X))
+            .unwrap();
+        let archive = dir.path().join("all-profiles.zip");
+        write_archive(
+            &archive,
+            &[
+                (
+                    &format!("Profiles/{TIN_Y}/profile.json"),
+                    serde_json::to_string(&branch_profile("New One", TIN_Y)).unwrap(),
+                ),
+                (
+                    &format!("Profiles/{TIN_X}/profile.json"),
+                    serde_json::to_string(&branch_profile("Already Here", TIN_X)).unwrap(),
+                ),
+            ],
+        );
+
+        let counts = import_profile_data_without_creating(&db, &archive).unwrap();
+        assert_eq!(counts.profiles_refused, 1);
+        assert_eq!(counts.profiles_merged, 1);
+        let mut names: Vec<String> = db
+            .list_profiles()
+            .unwrap()
+            .iter()
+            .map(|profile| profile.full_name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Already Here"]);
     }
 
     /// The whole archive writes under one transaction: a later profile's
@@ -4758,15 +4851,26 @@ mod tests {
             [TIN_X],
         ).unwrap();
         let archive = dir.path().join("file.zip");
-        archive_with_drafts(&archive, TIN_X, &[file_draft(
-            "2551Q", 2024, Some(1), "Submitted",
-            serde_json::json!({"status":"Submitted","mine":false}),
-            Some("2024-01-01T00:00:00Z"), Some("Q1"),
-        )]);
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Submitted",
+                serde_json::json!({"status":"Submitted","mine":false}),
+                Some("2024-01-01T00:00:00Z"),
+                Some("Q1"),
+            )],
+        );
         import_profile_data(&db, &archive).unwrap();
         let rows = rows_of(&db, TIN_X, "2551Q", 2024);
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].3, "Submitted", "the far-future draft did not pin the row");
+        assert_eq!(
+            rows[0].3, "Submitted",
+            "the far-future draft did not pin the row"
+        );
     }
 
     /// A malformed drafts part is reported by name, not silently reduced to
@@ -4777,12 +4881,21 @@ mod tests {
         let db = Database::open_ephemeral().unwrap();
         let archive = dir.path().join("bad.zip");
         let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
-        write_archive(&archive, &[
-            ("profile.json", profile.to_string()),
-            ("drafts.json", "{not json".to_string()),
-        ]);
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                ("drafts.json", "{not json".to_string()),
+            ],
+        );
         let counts = import_profile_data(&db, &archive).unwrap();
-        assert!(counts.unreadable_parts.iter().any(|part| part.ends_with("drafts.json")), "{counts:?}");
+        assert!(
+            counts
+                .unreadable_parts
+                .iter()
+                .any(|part| part.ends_with("drafts.json")),
+            "{counts:?}"
+        );
         assert!(counts.unmatched >= 1);
     }
 
@@ -4793,16 +4906,28 @@ mod tests {
         let dir = tempdir().unwrap();
         let db = Database::open_ephemeral().unwrap();
         let archive = dir.path().join("a.zip");
-        archive_with_drafts(&archive, TIN_X, &[file_draft(
-            "2551Q", 2024, Some(1), "Draft",
-            serde_json::json!({"status":"Draft"}),
-            Some("2024-01-01T03:04:05Z"), Some("Q1"),
-        )]);
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Draft",
+                serde_json::json!({"status":"Draft"}),
+                Some("2024-01-01T03:04:05Z"),
+                Some("Q1"),
+            )],
+        );
         import_profile_data(&db, &archive).unwrap();
-        let stamp: String = db.conn.query_row(
-            "SELECT updated_at FROM form_drafts WHERE tin = ?1 AND form_code = '2551Q'",
-            [TIN_X], |row| row.get(0),
-        ).unwrap();
+        let stamp: String = db
+            .conn
+            .query_row(
+                "SELECT updated_at FROM form_drafts WHERE tin = ?1 AND form_code = '2551Q'",
+                [TIN_X],
+                |row| row.get(0),
+            )
+            .unwrap();
         assert_eq!(stamp, "2024-01-01 03:04:05");
     }
 
@@ -4820,17 +4945,28 @@ mod tests {
             [TIN_X],
         ).unwrap();
         let archive = dir.path().join("file.zip");
-        archive_with_drafts(&archive, TIN_X, &[file_draft(
-            "2551Q", 2024, Some(1), "Submitted",
-            serde_json::json!({"status":"Submitted","is_amended":true,"filing_generation":1,"mine":false}),
-            None, Some("Q1"),
-        )]);
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Submitted",
+                serde_json::json!({"status":"Submitted","is_amended":true,"filing_generation":1,"mine":false}),
+                None,
+                Some("Q1"),
+            )],
+        );
         import_profile_data(&db, &archive).unwrap();
         let rows = rows_of(&db, TIN_X, "2551Q", 2024);
         assert_eq!(rows.len(), 1);
-        assert!(rows[0].4.contains("\"mine\":true"), "the later generation stays: {}", rows[0].4);
+        assert!(
+            rows[0].4.contains("\"mine\":true"),
+            "the later generation stays: {}",
+            rows[0].4
+        );
     }
-
 
     /// An old-format backup carries no year timestamps. When the year already
     /// has facts and a forms list here, those skipped writes are counted and
@@ -4862,14 +4998,28 @@ mod tests {
             &archive,
             &[
                 ("profile.json", profile.to_string()),
-                ("yearly_forms.json", serde_json::json!({"2024": ["0605"]}).to_string()),
-                ("year_facts.json", serde_json::json!({"2024": {"income_tax_election": "EightPercent"}}).to_string()),
+                (
+                    "yearly_forms.json",
+                    serde_json::json!({"2024": ["0605"]}).to_string(),
+                ),
+                (
+                    "year_facts.json",
+                    serde_json::json!({"2024": {"income_tax_election": "EightPercent"}})
+                        .to_string(),
+                ),
             ],
         );
         let counts = import_profile_data(&db, &archive).unwrap();
-        assert_eq!(counts.kept_newer, 2, "both skipped year records are visible: {counts:?}");
+        assert_eq!(
+            counts.kept_newer, 2,
+            "both skipped year records are visible: {counts:?}"
+        );
         let forms = db.active_form_codes_for_year(TIN_X, 2024).unwrap();
-        assert_eq!(forms, vec!["2551Q".to_string()], "the newer device list stays");
+        assert_eq!(
+            forms,
+            vec!["2551Q".to_string()],
+            "the newer device list stays"
+        );
     }
 
     /// A present but unreadable yearly-forms timestamp file is reported by
@@ -4884,13 +5034,19 @@ mod tests {
             &archive,
             &[
                 ("profile.json", profile.to_string()),
-                ("yearly_forms.json", serde_json::json!({"2024": ["2551Q"]}).to_string()),
+                (
+                    "yearly_forms.json",
+                    serde_json::json!({"2024": ["2551Q"]}).to_string(),
+                ),
                 ("yearly_forms_meta.json", "{not json".to_string()),
             ],
         );
         let counts = import_profile_data(&db, &archive).unwrap();
         assert!(
-            counts.unreadable_parts.iter().any(|part| part.ends_with("yearly_forms_meta.json")),
+            counts
+                .unreadable_parts
+                .iter()
+                .any(|part| part.ends_with("yearly_forms_meta.json")),
             "{counts:?}"
         );
     }
@@ -5038,6 +5194,4 @@ mod tests {
             rows[0].4
         );
     }
-
-
 }

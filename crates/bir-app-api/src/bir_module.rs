@@ -1275,11 +1275,11 @@ fn profile_detail(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// them. A taxpayer client never calls it: this legacy upsert can create a
 /// profile as well as edit one.
 fn save_profile(arguments: &gpui_shell::HostArguments) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
     let mut profile: bir_core::profile::TaxpayerProfile =
         serde_json::from_value(to_json(arguments.value(0)?))
             .map_err(|error| HostError::new(format!("profile payload: {error}")))?;
     with_database(|db| {
+        crate::client_session::ensure_profile_creation_allowed(db)?;
         keep_stored_credentials(db, &mut profile)?;
         db.save_profile(profile)
             .map_err(|error| HostError::new(error.to_string()))
@@ -1695,7 +1695,99 @@ fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
-            Ok(totp_matches(credentials.totp_secret.as_deref(), token))
+            let matched = totp_matches(credentials.totp_secret.as_deref(), token);
+            Ok(matched)
+        })
+    })?;
+    Ok(HostValue::Bool(ok))
+}
+
+/// A taxpayer PIN sign-in: the same check as [`verify_taxpayer_pin`], with the
+/// host writing the sign-in record only when that credential matches.
+fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    let tin_root = tin_root_argument(arguments.string(0)?)?;
+    let pin = arguments.string(1)?;
+    let mut rehash = None;
+    let ok = auth_limiter::guarded_client(&tin_root, || {
+        with_database(|db| {
+            let credentials = taxpayer_credentials(db, &tin_root)?;
+            let (matched, upgrade) =
+                client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
+            rehash = upgrade;
+            if matched {
+                crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
+            }
+            Ok(matched)
+        })
+    })?;
+    start_rehash_after(ok, rehash);
+    Ok(HostValue::Bool(ok))
+}
+
+/// A taxpayer authenticator sign-in: the same check as
+/// [`verify_taxpayer_totp`], with the host writing the sign-in record only
+/// when that code matches.
+fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    let tin_root = tin_root_argument(arguments.string(0)?)?;
+    let token = arguments.string(1)?;
+    let ok = auth_limiter::guarded_client(&tin_root, || {
+        with_database(|db| {
+            let credentials = taxpayer_credentials(db, &tin_root)?;
+            let matched = totp_matches(credentials.totp_secret.as_deref(), token);
+            if matched {
+                crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
+            }
+            Ok(matched)
+        })
+    })?;
+    Ok(HostValue::Bool(ok))
+}
+
+/// The admin's PIN opens one taxpayer client: check the admin credential and
+/// write that taxpayer's sign-in record in the same host decision.
+fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    let tin_root = tin_root_argument(arguments.string(0)?)?;
+    let pin = arguments.string(1)?;
+    let mut rehash = None;
+    let ok = auth_limiter::guarded(auth_limiter::ADMIN, || {
+        with_database(|db| {
+            taxpayer_credentials(db, &tin_root)?;
+            Ok(match access_mode(db)? {
+                Some(mode) => {
+                    let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
+                    rehash = upgrade;
+                    if matched {
+                        crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
+                    }
+                    matched
+                }
+                None => false,
+            })
+        })
+    })?;
+    start_rehash_after(ok, rehash);
+    Ok(HostValue::Bool(ok))
+}
+
+/// The admin's authenticator code opens one taxpayer client: the same host
+/// decision as [`open_taxpayer_with_admin_pin`].
+fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    let tin_root = tin_root_argument(arguments.string(0)?)?;
+    let token = arguments.string(1)?;
+    let ok = auth_limiter::guarded(auth_limiter::ADMIN, || {
+        with_database(|db| {
+            taxpayer_credentials(db, &tin_root)?;
+            Ok(match access_mode(db)? {
+                Some(mode) => {
+                    let matched =
+                        totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token);
+                    if matched {
+                        crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
+                    }
+                    matched
+                }
+                None => false,
+            })
         })
     })?;
     Ok(HostValue::Bool(ok))
@@ -1733,6 +1825,9 @@ fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
                 Some(mode) => {
                     let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
                     rehash = upgrade;
+                    if matched {
+                        crate::client_session::clear_taxpayer_sign_in(db)?;
+                    }
                     matched
                 }
                 None => false,
@@ -1749,7 +1844,12 @@ fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
         with_database(|db| {
             Ok(match access_mode(db)? {
                 Some(mode) => {
-                    totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token)
+                    let matched =
+                        totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token);
+                    if matched {
+                        crate::client_session::clear_taxpayer_sign_in(db)?;
+                    }
+                    matched
                 }
                 None => false,
             })
@@ -3257,7 +3357,6 @@ pub(crate) fn after_path_prompt(
 fn import_archive(
     arguments: &gpui_shell::HostArguments,
 ) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
-    crate::client_session::ensure_profile_creation_allowed()?;
     if !arguments.is_empty() {
         return Err(HostError::new(
             "import_archive takes no path; the host opens the file dialog",
@@ -3275,7 +3374,6 @@ fn import_archive(
 /// `Profiles/<TIN>/` in a Settings all-profiles backup — is a profile
 /// export, anything else is invalid.
 fn import_archive_from(path: &std::path::Path) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
     // What `import_profile_data` accepts: any `profile.json` — top-level
     // (one profile) or under `Profiles/<TIN>/` (the Settings all-profiles
     // backup). A database backup's marker is a top-level `bir_data.db`.
@@ -3294,6 +3392,7 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
         .any(|name| name.ends_with("profile.json"));
 
     if is_db {
+        with_database(crate::client_session::ensure_profile_creation_allowed)?;
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_secs())
@@ -3302,31 +3401,50 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
     }
 
     if is_profile {
-        return with_database(|db| match bir_core::import::import_profile_data(db, path) {
-            Ok(counts) => Ok(HostObject::new()
-                .field("kind", "profile")
-                .field("restored", counts.restored as i64)
-                .field("kept_newer", counts.kept_newer as i64)
-                .field("unmatched", counts.unmatched as i64)
-                .field("skipped_mid_send", counts.skipped_mid_send as i64)
-                .field("kept_tie", counts.kept_tie as i64)
-                .field("kept_further_along", counts.kept_further_along as i64)
-                .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
-                .field("undated", counts.undated as i64)
-                .field("queued_as_draft", counts.queued_as_draft as i64)
-                .field("duplicates_merged", counts.duplicates_merged as i64)
-                .field(
-                    "unreadable_parts",
-                    HostValue::Array(
-                        counts
-                            .unreadable_parts
-                            .iter()
-                            .map(|part| HostValue::Str(part.clone()))
-                            .collect(),
-                    ),
-                )
-                .into()),
-            Err(error) => Err(HostError::new(error.to_string())),
+        return with_database(|db| {
+            let imported = if crate::client_session::client_session_active(db) {
+                bir_core::import::import_profile_data_without_creating(db, path)
+            } else {
+                bir_core::import::import_profile_data(db, path)
+            };
+            match imported {
+                Ok(counts) if counts.profiles_refused > 0 && counts.profiles_merged == 0 => {
+                    Err(HostError::new(crate::client_session::ADD_PROFILE_REFUSED))
+                }
+                Ok(counts) => Ok(HostObject::new()
+                    .field("kind", "profile")
+                    .field("restored", counts.restored as i64)
+                    .field("kept_newer", counts.kept_newer as i64)
+                    .field("unmatched", counts.unmatched as i64)
+                    .field("skipped_mid_send", counts.skipped_mid_send as i64)
+                    .field("kept_tie", counts.kept_tie as i64)
+                    .field("kept_further_along", counts.kept_further_along as i64)
+                    .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
+                    .field("undated", counts.undated as i64)
+                    .field("queued_as_draft", counts.queued_as_draft as i64)
+                    .field("duplicates_merged", counts.duplicates_merged as i64)
+                    .field("profiles_refused", counts.profiles_refused as i64)
+                    .field("profiles_merged", counts.profiles_merged as i64)
+                    .field(
+                        "unreadable_parts",
+                        HostValue::Array(
+                            counts
+                                .unreadable_parts
+                                .iter()
+                                .map(|part| HostValue::Str(part.clone()))
+                                .collect(),
+                        ),
+                    )
+                    .into()),
+                Err(error) => {
+                    let text = error.to_string();
+                    if text.ends_with(crate::client_session::ADD_PROFILE_REFUSED) {
+                        Err(HostError::new(crate::client_session::ADD_PROFILE_REFUSED))
+                    } else {
+                        Err(HostError::new(text))
+                    }
+                }
+            }
         });
     }
 
@@ -3924,6 +4042,13 @@ pub fn module() -> HostModule {
         .function("set_taxpayer_totp", set_taxpayer_totp)
         .function("verify_taxpayer_pin", verify_taxpayer_pin)
         .function("verify_taxpayer_totp", verify_taxpayer_totp)
+        .function("sign_in_taxpayer_pin", sign_in_taxpayer_pin)
+        .function("sign_in_taxpayer_totp", sign_in_taxpayer_totp)
+        .function("open_taxpayer_with_admin_pin", open_taxpayer_with_admin_pin)
+        .function(
+            "open_taxpayer_with_admin_totp",
+            open_taxpayer_with_admin_totp,
+        )
         .function("verify_admin_pin", verify_admin_pin)
         .function("verify_admin_totp", verify_admin_totp)
         .function("set_admin_pin", set_admin_pin)
@@ -3961,6 +4086,7 @@ pub fn module() -> HostModule {
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
+    let module = crate::client_handoff_module::register(module);
     let module = crate::client_session::register(module);
     let module = crate::tax_profile_module::register(module);
     let module = crate::screen_form_module::register(module);
@@ -3970,9 +4096,10 @@ pub fn module() -> HostModule {
     let module = crate::room_session::register(module);
     // bir-shell appends its scroll exports (GPUI elements) after these.
     module.declarations(format!(
-        "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}",
+        "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}",
         crate::cloud_account::DECLARATIONS,
         crate::cloud_email::DECLARATIONS,
+        crate::client_handoff_module::DECLARATIONS,
         crate::client_session::DECLARATIONS,
         crate::tax_profile_module::DECLARATIONS,
         crate::screen_form_module::DECLARATIONS,
@@ -4098,6 +4225,14 @@ export function set_taxpayer_pin(tin_root: string, pin: string | null): null;
 export function set_taxpayer_totp(tin_root: string, secret: string | null, code?: string): null;
 export function verify_taxpayer_pin(tin_root: string, pin: string): boolean;
 export function verify_taxpayer_totp(tin_root: string, code: string): boolean;
+/** Check a taxpayer PIN for sign-in and write the host's taxpayer sign-in record when it matches. */
+export function sign_in_taxpayer_pin(tin_root: string, pin: string): boolean;
+/** Check a taxpayer authenticator code for sign-in and write the host's taxpayer sign-in record when it matches. */
+export function sign_in_taxpayer_totp(tin_root: string, code: string): boolean;
+/** Check the admin PIN and, when it matches, write this taxpayer's host sign-in record for an admin override. */
+export function open_taxpayer_with_admin_pin(tin_root: string, pin: string): boolean;
+/** Check the admin authenticator code and, when it matches, write this taxpayer's host sign-in record for an admin override. */
+export function open_taxpayer_with_admin_totp(tin_root: string, code: string): boolean;
 /** solo: the owner taxpayer's PIN; helpdesk: the admin PIN. false when not set up. */
 export function verify_admin_pin(pin: string): boolean;
 export function verify_admin_totp(code: string): boolean;
@@ -4163,6 +4298,8 @@ export interface ImportResult {
     undated?: number;
     queued_as_draft?: number;
     duplicates_merged?: number;
+    profiles_refused?: number;
+    profiles_merged?: number;
     unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;
@@ -5668,11 +5805,41 @@ mod tests {
     }
 
     #[test]
+    fn a_successful_client_sign_in_is_the_host_creation_guard() {
+        setup();
+        setup_helpdesk(&args(vec![s("1234")])).unwrap();
+        set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
+        assert!(truthy(sign_in_taxpayer_pin(&args(vec![
+            s(ROOT),
+            s("4321")
+        ]))));
+
+        let error = save_profile(&args(vec![json(new_profile_payload())])).unwrap_err();
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+    }
+
+    #[test]
+    fn an_admin_override_is_the_host_creation_guard() {
+        setup();
+        setup_helpdesk(&args(vec![s("1234")])).unwrap();
+        assert!(!truthy(open_taxpayer_with_admin_pin(&args(vec![
+            s(ROOT),
+            s("9999")
+        ]))));
+        with_database(|db| Ok(assert!(!crate::client_session::client_session_active(db)))).unwrap();
+        assert!(truthy(open_taxpayer_with_admin_pin(&args(vec![
+            s(ROOT),
+            s("1234")
+        ]))));
+        with_database(|db| Ok(assert!(crate::client_session::client_session_active(db)))).unwrap();
+    }
+
+    #[test]
     fn save_profile_refuses_to_create_in_a_client_session() {
         setup();
-        crate::client_session::set_client_session(true);
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = save_profile(&args(vec![json(new_profile_payload())])).unwrap_err();
-        crate::client_session::set_client_session(false);
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         let profile_exists = with_database(|db| {
             Ok(db
@@ -6655,27 +6822,47 @@ mod tests {
     }
 
     #[test]
-    fn import_archive_refuses_a_client_session_before_the_dialog() {
-        setup();
-        crate::client_session::set_client_session(true);
-        let error = match module().begin("import_archive", &args(vec![])) {
-            Ok(_) => panic!("a client session opened the import dialog"),
-            Err(error) => error,
-        };
-        crate::client_session::set_client_session(false);
-        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
-    }
-
-    #[test]
     fn import_archive_from_refuses_a_client_session() {
         setup();
         let scratch = ScratchDir::new("client-refused");
         let archive = profile_archive(&scratch);
-        crate::client_session::set_client_session(true);
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = import_archive_from(&archive).unwrap_err();
-        crate::client_session::set_client_session(false);
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         assert!(!archive_imported(), "a refused import added the profile");
+    }
+
+    #[test]
+    fn import_archive_from_a_client_session_merges_an_existing_profile() {
+        setup();
+        let scratch = ScratchDir::new("client-existing");
+        let archive = scratch.path().join("existing.zip");
+        with_database(|db| {
+            bir_core::export::export_profile_data(db, TIN, &archive, None)
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+        let answer = import_archive_from(&archive).unwrap();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
+        assert_eq!(to_json(&answer)["kind"], "profile");
+    }
+
+    #[test]
+    fn import_archive_from_a_client_session_still_refuses_a_database_restore() {
+        setup();
+        let scratch = ScratchDir::new("client-database");
+        let archive = scratch.path().join("database.zip");
+        with_database(|db| {
+            bir_core::export::export_database_zip(db, &archive)
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+        let error = import_archive_from(&archive).unwrap_err();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
     }
 
     /// `import_archive_from` imports a profile archive into the open

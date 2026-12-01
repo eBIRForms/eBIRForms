@@ -267,7 +267,6 @@ pub(crate) fn scan_folder(path: &Path) -> HostResult {
 
 /// Import the held scan numbered `scan`, and let it go whatever happens.
 fn legacy_import(arguments: &HostArguments) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
     let id = match arguments.get(0) {
         Some(HostValue::Number(_)) if arguments.len() == 1 => arguments.integer(0)?,
         _ => {
@@ -300,9 +299,33 @@ fn legacy_import(arguments: &HostArguments) -> HostResult {
         ));
     }
     let report = with_database(|db| {
-        legacy_migration::apply_legacy_migration(db, &held.scan)
-            .map_err(|error| HostError::new(format!("The import stopped: {error}")))
+        let applied = if crate::client_session::client_session_active(db) {
+            legacy_migration::apply_legacy_migration_without_creating(db, &held.scan)
+        } else {
+            legacy_migration::apply_legacy_migration(db, &held.scan)
+        };
+        applied.map_err(|error| {
+            if error
+                .to_string()
+                .ends_with(crate::client_session::ADD_PROFILE_REFUSED)
+            {
+                HostError::new(crate::client_session::ADD_PROFILE_REFUSED)
+            } else {
+                HostError::new(format!("The import stopped: {error}"))
+            }
+        })
     })?;
+    let creation_refused = report
+        .issues
+        .iter()
+        .any(|issue| issue.reason == bir_core::import::CREATE_PROFILE_REFUSED);
+    let merged_what_is_here = report.profiles_updated > 0
+        || report.profiles_unchanged > 0
+        || report.returns_imported > 0
+        || report.returns_already_present > 0;
+    if creation_refused && !merged_what_is_here {
+        return Err(HostError::new(crate::client_session::ADD_PROFILE_REFUSED));
+    }
     Ok(HostObject::new()
         .field("taxpayers_created", report.profiles_created)
         .field("taxpayers_updated", report.profiles_updated)
@@ -477,9 +500,13 @@ mod tests {
     fn legacy_import_refuses_a_client_session() {
         use_ephemeral_database();
         let summary = scan(&fixture());
-        crate::client_session::set_client_session(true);
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
         let error = import(&summary["scan"]).unwrap_err();
-        crate::client_session::set_client_session(false);
+        crate::bir_module::with_database(|db| crate::client_session::clear_taxpayer_sign_in(db))
+            .unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         let exists = crate::bir_module::with_database(|db| {
             Ok(db
@@ -489,6 +516,31 @@ mod tests {
         })
         .unwrap();
         assert!(!exists, "a refused import added the taxpayer");
+    }
+
+    #[test]
+    fn legacy_import_in_a_client_session_merges_what_is_already_here() {
+        use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                tin_root: "123456788".into(),
+                name: "Example Trading Corp".into(),
+                taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+                birth_date: None,
+                head_office: Default::default(),
+            })
+            .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        let summary = scan(&fixture());
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        let answer = import(&summary["scan"]).unwrap();
+        crate::bir_module::with_database(|db| crate::client_session::clear_taxpayer_sign_in(db))
+            .unwrap();
+        assert_eq!(to_json(&answer)["taxpayers_created"], 0_i64);
     }
 
     /// A copy of the fixture the test may change.

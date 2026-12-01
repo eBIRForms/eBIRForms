@@ -18,6 +18,8 @@ export interface LockState {
 export interface LockPresentation {
   account_masked: string;
   biometric: BiometricKind;
+  /** Whether the client-handoff switch is on. Package C owns this fact; package A supplies it to the page. */
+  client_sign_in: boolean;
 }
 
 export type VerifyResult =

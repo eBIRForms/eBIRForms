@@ -112,6 +112,14 @@ export function set_taxpayer_pin(tin_root: string, pin: string | null): null;
 export function set_taxpayer_totp(tin_root: string, secret: string | null, code?: string): null;
 export function verify_taxpayer_pin(tin_root: string, pin: string): boolean;
 export function verify_taxpayer_totp(tin_root: string, code: string): boolean;
+/** Check a taxpayer PIN for sign-in and write the host's taxpayer sign-in record when it matches. */
+export function sign_in_taxpayer_pin(tin_root: string, pin: string): boolean;
+/** Check a taxpayer authenticator code for sign-in and write the host's taxpayer sign-in record when it matches. */
+export function sign_in_taxpayer_totp(tin_root: string, code: string): boolean;
+/** Check the admin PIN and, when it matches, write this taxpayer's host sign-in record for an admin override. */
+export function open_taxpayer_with_admin_pin(tin_root: string, pin: string): boolean;
+/** Check the admin authenticator code and, when it matches, write this taxpayer's host sign-in record for an admin override. */
+export function open_taxpayer_with_admin_totp(tin_root: string, code: string): boolean;
 /** solo: the owner taxpayer's PIN; helpdesk: the admin PIN. false when not set up. */
 export function verify_admin_pin(pin: string): boolean;
 export function verify_admin_totp(code: string): boolean;
@@ -177,6 +185,8 @@ export interface ImportResult {
     undated?: number;
     queued_as_draft?: number;
     duplicates_merged?: number;
+    profiles_refused?: number;
+    profiles_merged?: number;
     unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;
@@ -276,8 +286,19 @@ export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
 
-/** Tell the host whether the signed-in person is a taxpayer client. Internal frame state; screens never call it. */
-export function set_client_session(active: boolean): null;
+export interface ClientHandoffState {
+    /** Whether the device offers client sign-in. */
+    enabled: boolean;
+}
+/** Read the client-handoff switch. */
+export function client_handoff_state(): ClientHandoffState;
+/** Write the client-handoff switch. Turning it off requires that package A's owner PIN check has unlocked this room. */
+export function set_client_handoff(enabled: boolean): null;
+
+/** Begin the host's taxpayer sign-in record. Internal frame state; screens never call it. */
+export function begin_taxpayer_session(tin_root: string): null;
+/** End the host's taxpayer sign-in record. Internal frame state; screens never call it. */
+export function end_taxpayer_session(): null;
 
 export type BranchFieldName = "rdo_code" | "registered_address" | "zip_code" | "phone" | "email";
 export interface BranchFacts {

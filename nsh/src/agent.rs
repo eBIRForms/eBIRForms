@@ -161,7 +161,12 @@ pub fn admission(
 #[cfg(feature = "agent")]
 fn admission_now() -> Result<(), bir_app_api::host_lock::HostLock> {
     let access = ACCESS.with(Cell::get);
-    admission(access.locked, access.taxpayer_session)
+    // The client fact is the data host's sign-in record, not the boolean the
+    // frame pushed: one source with the profile-creation and headless guards.
+    admission(
+        access.locked,
+        bir_app_api::client_session::client_session_active_here(),
+    )
 }
 
 #[cfg(not(feature = "agent"))]

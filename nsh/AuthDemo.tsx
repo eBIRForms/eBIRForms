@@ -136,13 +136,16 @@ function fakeAccount(p: Params): void {
     let failedTrue = false;
     let failedFalse = false;
     (Door as unknown as { call: typeof Door.call }).call = (name, args) => {
-      if (name === "set_client_session") {
-        if (args[0] === false) falseWrites.set(falseWrites() + 1);
-        if (p.clientWriteFails && !failedTrue && args[0] === true) {
-          failedTrue = true;
-          throw new Error("injected client-session write failure");
-        }
-        if (p.clientFalseWriteFails && !failedFalse && args[0] === false) {
+      const signInWrite = ["sign_in_taxpayer_pin", "sign_in_taxpayer_totp", "open_taxpayer_with_admin_pin", "open_taxpayer_with_admin_totp"].includes(name);
+      const credential = typeof args?.[1] === "string" ? args[1] : "";
+      const rightCredential = name.startsWith("open_taxpayer_with_admin") ? credential === (p.adminPin ?? "1234") : credential === "4321";
+      if (signInWrite && rightCredential && p.clientWriteFails && !failedTrue) {
+        failedTrue = true;
+        throw new Error("The client sign-in could not be recorded, so the session did not start. Try again.");
+      }
+      if (name === "end_taxpayer_session") {
+        falseWrites.set(falseWrites() + 1);
+        if (p.clientFalseWriteFails && !failedFalse) {
           failedFalse = true;
           throw new Error("injected client-session false write failure");
         }
