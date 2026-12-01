@@ -3324,7 +3324,13 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
 ///    on the file being replaced) and put the checked file in its place; if
 ///    that fails, the connection is reopened on the file that is still there.
 pub(crate) fn restore_database_archive(archive: &std::path::Path, stamp: u64) -> HostResult {
-    let db_path = db::app_database_path();
+    // The session's open room is the database slot, so it is the restore target too. A
+    // single-room name or dev database must never make the import replace one file while the
+    // room handle and reinstall use another.
+    let db_path = crate::session::snapshot()
+        .room
+        .map(|(_, _, _, path)| path)
+        .unwrap_or_else(db::app_database_path);
     let staged = bir_core::import::stage_database_zip(archive, &db_path)
         .map_err(|error| HostError::new(error.to_string()))?;
     restore_staged_database(staged, &db_path, stamp)
@@ -3420,17 +3426,11 @@ type RestoreRoomTarget = (
     std::path::PathBuf,
 );
 
-/// The session's open room as a restore-recovery target: its installed handle and the live file
-/// that handle must be put back on after the import swap. Legacy mode restores the legacy file
-/// rather than a room-id path.
+/// The session's open room as a restore-recovery target: its installed handle and the exact live
+/// file that handle must be put back on after the import swap.
 fn restore_room_target() -> Option<RestoreRoomTarget> {
     let snap = crate::session::snapshot();
-    let (handle, _, _, room_path) = snap.room?;
-    let path = if matches!(snap.phase_kind, crate::session::PhaseKind::Legacy) {
-        bir_core::rooms::Layout::here().legacy_database()
-    } else {
-        room_path
-    };
+    let (handle, _, _, path) = snap.room?;
     Some((snap.epoch, handle, path))
 }
 
@@ -7234,9 +7234,13 @@ mod tests {
         })
         .unwrap();
         let archive = good_database_archive(folder.path());
+        // Even a single-room name on this thread must not split the import: the open room is
+        // the database slot, so it is the file the archive replaces.
+        db::set_database_path_override(Some(folder.path().join("named").join("bir_data.db")));
         FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
 
         restore_database_archive(&archive, 92).expect("the install itself succeeded");
+        db::set_database_path_override(None);
         assert_eq!(profile_names(), ["Restored Holdings Inc"]);
 
         crate::session::reset_for_tests();
