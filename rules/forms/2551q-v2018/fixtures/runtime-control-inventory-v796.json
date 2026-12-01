@@ -420,7 +420,7 @@
                                 "control_kind":  "text",
                                 "source_line":  1155,
                                 "value":  "",
-                                "maxlength":  "150",
+                                "maxlength":  "50",
                                 "disabled":  false,
                                 "readonly":  false
                             },
