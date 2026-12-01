@@ -145,7 +145,7 @@
   },
   {
    "name": "sign-out",
-   "status": "known gap",
+   "status": "fail",
    "ms": 1402,
    "note": null,
    "file": "agent-recipes/e2e/sign-out-phone.wants",
@@ -154,7 +154,7 @@
    "error": "occluded_by: n395",
    "error_code": "host_error",
    "line": "click nb-avatar",
-   "known_gap": "issue #450: BIR_AUTH_BYPASS=1 leaves no lock screen after Log out",
+   "known_gap": "blocked by #802: occluded by the row sheet left open; the click on nb-avatar was refused before Log out, so the #450 lock-screen gap never applied",
    "screenshot": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/12-sign-out/failure.png",
    "tree": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/12-sign-out/failure-tree.json"
   }

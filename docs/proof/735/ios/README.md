@@ -43,11 +43,11 @@ Because the sheet could not be deleted/closed, its full-screen enabled button `n
 
 One more reading of the delete-row evidence: the failure tree at [08-delete-row/failure-tree.json](08-delete-row/failure-tree.json) records the taxable-amount box with value `"1000\t"` after the s9b Tab — a literal tab character inside the field value. The cause may therefore be the pending Tab/commit (the Tab was never turned into a commit, so the edit never settled and Delete row stayed disabled) and not focus alone.
 
-The `delivery_uncertain` on the occlusion refusals means the click was refused before delivery — nothing was sent to the app, so no tap happened at all behind the sheet.
+On the occlusion refusals the click was refused as occluded; gpui-agent reports `delivery_uncertain`, and the queue shows no send.
 
 ## Corrections to the machine-generated fields
 
-`report.json` is written by the runner and is not hand-edited. Two of its fields mislabel what the evidence shows:
+`report.json` is written by the runner. One hand-correction was made on review, and one field is left as the runner wrote it:
 
-- `sign-out`: `"status": "known gap"` with `"known_gap": "issue #450: BIR_AUTH_BYPASS=1 leaves no lock screen after Log out"`. Read it as a plain failure blocked by #802: the run failed at s1 (`click nb-avatar`, occluded by the row sheet left open), before Log out was ever reached, so the #450 lock-screen gap never applied.
-- `delete-row`: `"known_gap": "gap 1: the row drawer is a sheet on a phone"` is the suite's generic gap text; the concrete issue is #802.
+- `sign-out` — hand-corrected: `"status"` now reads `"fail"` and `"known_gap"` names #802. The runner had written `"known gap"` with `"issue #450: BIR_AUTH_BYPASS=1 leaves no lock screen after Log out"`, but the run failed at s1 (`click nb-avatar`, occluded by the row sheet left open), before Log out was ever reached, so the #450 lock-screen gap never applied.
+- `delete-row` — left as written: `"known_gap": "gap 1: the row drawer is a sheet on a phone"` is the suite's generic gap text; the concrete issue is #802.
