@@ -36,6 +36,7 @@ export function fieldProps(s: FormSession, f: SchemaField, narrow: Accessor<bool
     width,
     narrow,
     onEdit: (text) => s.edit(f.k, text),
+    onEditedChange: (edited) => s.setBoxEdited(f.k, edited),
     onFocus: () => s.focus(f.k),
     onBlur: () => s.blur(f.k),
     focusRef: (focus) => s.registerFocus(f.k, focus),

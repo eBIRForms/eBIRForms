@@ -1,0 +1,88 @@
+{
+ "suite": "smoke",
+ "target": "ios",
+ "started": "20261130-160430",
+ "out": "~/BuwizNsh/evidence/802-ios-final",
+ "cli_version": "0.5.0",
+ "app_commit": "56658e60",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1719,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "~/BuwizNsh/evidence/802-ios-final/01-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 24689,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "~/BuwizNsh/evidence/802-ios-final/02-sign-up/recording.mp4"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 15010,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants",
+   "video": "~/BuwizNsh/evidence/802-ios-final/03-tax-year/recording.mp4"
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 15489,
+   "note": null,
+   "file": "agent-recipes/e2e/delete-row.json",
+   "video": "~/BuwizNsh/evidence/802-ios-final/08-delete-row/recording.mp4"
+  },
+  {
+   "name": "queue-send",
+   "status": "pass",
+   "ms": 39885,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-send-phone.json",
+   "video": "~/BuwizNsh/evidence/802-ios-final/09-queue-send/recording.mp4"
+  },
+  {
+   "name": "queue",
+   "status": "pass",
+   "ms": 33070,
+   "note": null,
+   "file": "agent-recipes/e2e/queue-after-send-phone.json",
+   "video": "~/BuwizNsh/evidence/802-ios-final/10-queue/recording.mp4"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 9646,
+   "note": null,
+   "file": "agent-recipes/e2e/birth-date-phone.json",
+   "video": "~/BuwizNsh/evidence/802-ios-final/11-birth-date/recording.mp4"
+  }
+ ]
+}
