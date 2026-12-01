@@ -7111,6 +7111,17 @@ fn plan_choice_edits(
                     plain.push((key, ChoiceStep::Fill(value)));
                     continue;
                 }
+                // 1606 and 1706 item 18 are one official radio pair that never
+                // unticks: rows_as_needed writes the false step as a no-op.
+                if unticked
+                    && matches!(
+                        rows_as_needed::cell(kind, &key),
+                        Some(rows_as_needed::Cell::Gate(rows_as_needed::Gate::Overpaid))
+                    )
+                {
+                    plain.push((key, ChoiceStep::Fill(value)));
+                    continue;
+                }
                 // Decision P4-18, judged when the step runs. A box with no
                 // tick of its own to undo (0605's quarter, written by the
                 // host) takes its "false" as the host writes it.
@@ -11024,10 +11035,12 @@ mod tests {
         setup();
         let opened = open("2551Q", 3);
         let rows = opened["options"]["drpATC2"].as_array().unwrap();
-        assert_eq!(rows.len(), 23);
+        assert_eq!(rows.len(), 21);
         for value in ["1", "23"] {
-            let row = rows.iter().find(|o| o["value"] == value).unwrap();
-            assert!(row["label"].as_str().unwrap().contains("PT010"));
+            assert!(
+                rows.iter().all(|o| o["value"] != value),
+                "PT010 is already used in row 1, in both its official rates"
+            );
         }
         // A row other than PT010's takes any official ATC, and a blank
         // choice clears it again.
@@ -14416,7 +14429,7 @@ mod tests {
     /// six Schedule 1 ATCs (PR 1), 1600PT's 31 and 1600VT's 13 Part II ATC
     /// rows (PR 3), and 2000's three Schedule 1 ATCs and 2553's five row
     /// ATCs, items 14B to 18B (PR 4).
-    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 3 + 5;
+    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 22 + 31 + 13 + 3 + 5;
 
     #[test]
     fn catalog_lists_have_unique_values_across_the_schema() {
@@ -14498,11 +14511,11 @@ mod tests {
         // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2.
         // Table cells are counted apart: the 36 2550M Schedule 1 ATC lists
         // (N03), 1601EQ's 30 and 1601FQ's 41 Part II ATC rows, 1601FQ
-        // Schedule 1's ten lists, 2551Q's six, and the other forms' tables.
+        // Schedule 1's ten lists, 2551Q's twenty-two, and the other forms' tables.
         assert_eq!(supplied, 72);
         assert_eq!(cells, CATALOG_TABLE_CELLS);
         let atc = catalogs::options(AgentFormKind::Form2551Q, &Value::Null);
-        for row in 1..=6 {
+        for row in 1..=22 {
             assert!(
                 atc[format!("drpATC{row}")]
                     .as_array()
@@ -23366,11 +23379,11 @@ mod tests {
                 );
             }
         }
-        // Schedule 1: its six rows, open in one table.
+        // Schedule 1: its twenty-two rows, open in one table.
         let table = &items[item_index(&items, "drpATC1")];
         assert!(table.table);
-        assert_eq!(table.keys.len(), 24);
-        for row in 1..=6 {
+        assert_eq!(table.keys.len(), 88);
+        for row in 1..=22 {
             for stem in ["drpATC", "txtATCAmt", "txtATCRate", "txtATCDue"] {
                 assert!(table.keys.contains(&format!("{stem}{row}")), "{stem}{row}");
             }

@@ -1717,7 +1717,7 @@ impl Form2551QDraft {
                 crate::validation::official_tax_relief_code(&self.tax_relief_specification, false);
             match code.as_deref() {
                 Some(c) => super::print_map::tax_relief_label(c).to_string(),
-                None => self.tax_relief_specification.trim().to_uppercase(),
+                None => self.tax_relief_specification.trim().to_string(),
             }
         } else {
             String::new()
@@ -5334,29 +5334,29 @@ mod tests {
         let mut draft = make_draft(0.0, 0.0, 2026, 1);
         draft.tax_relief = true;
 
-        // Code 1 (Special Rate): submits "1", prints "SPECIAL RATE"
+        // Code 1 (Special Rate): submits "1", prints "Special Rate"
         draft.tax_relief_specification = "1".into();
         let bir_map = draft.to_bir_field_map();
         let print_map = draft.to_print_field_map();
         assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "1");
-        assert_eq!(print_map["derived:line:tax_relief_specify"], "SPECIAL RATE");
+        assert_eq!(print_map["derived:line:tax_relief_specify"], "Special Rate");
 
-        // Code 2 (International Tax Treaty): submits "2", prints "INTERNATIONAL TAX TREATY"
+        // Code 2 (International Tax Treaty): submits "2", prints "International Tax Treaty"
         draft.tax_relief_specification = "2".into();
         let bir_map = draft.to_bir_field_map();
         let print_map = draft.to_print_field_map();
         assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "2");
         assert_eq!(
             print_map["derived:line:tax_relief_specify"],
-            "INTERNATIONAL TAX TREATY"
+            "International Tax Treaty"
         );
 
-        // Text input "Special Rate": submits "1", prints "SPECIAL RATE"
+        // Text input "Special Rate": submits "1", prints "Special Rate"
         draft.tax_relief_specification = "Special Rate".into();
         let bir_map = draft.to_bir_field_map();
         let print_map = draft.to_print_field_map();
         assert_eq!(bir_map["frm2551Qv2018:txtTaxReliefSpecify"], "1");
-        assert_eq!(print_map["derived:line:tax_relief_specify"], "SPECIAL RATE");
+        assert_eq!(print_map["derived:line:tax_relief_specify"], "Special Rate");
 
         // When tax_relief is false: submission is "0" (official blank), print is empty
         draft.tax_relief = false;

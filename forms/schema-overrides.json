@@ -51450,7 +51450,8 @@
     },
     "frm2551Qv2018:txt17Specify": {
       "m": 150,
-      "evidence": "Allow long specify text (up to 150 characters) to utilize Rule 6 band wrapping"
+      "evidence": "html-frozen/2551q-2018/writer-cells.json joins: printed '17 Other Tax Credit/Payment (specify)'; the box is the (specify) text beside the amount. Allow long specify text (up to 150 characters) to utilize Rule 6 band wrapping",
+      "label": "Specify"
     },
     "txtTaxAgentNo": {
       "label": "Tax Agent Accreditation No./Attorney's Roll No.",

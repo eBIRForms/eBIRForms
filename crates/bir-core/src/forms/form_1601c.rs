@@ -409,7 +409,7 @@ impl Form1601CDraft {
                 crate::validation::official_tax_relief_code(&self.tax_relief_specification, true);
             match code.as_deref() {
                 Some(c) => super::print_map::tax_relief_label(c).to_string(),
-                None => self.tax_relief_specification.trim().to_uppercase(),
+                None => self.tax_relief_specification.trim().to_string(),
             }
         } else {
             String::new()
@@ -2442,19 +2442,19 @@ mod tests {
         draft.tax_relief_specification = "1".into();
         assert_eq!(
             draft.to_print_field_map()["derived:line:tax_relief_specify"],
-            "SPECIAL RATE"
+            "Special Rate"
         );
 
         draft.tax_relief_specification = "2".into();
         assert_eq!(
             draft.to_print_field_map()["derived:line:tax_relief_specify"],
-            "INTERNATIONAL TAX TREATY"
+            "International Tax Treaty"
         );
 
         draft.tax_relief_specification = "3".into();
         assert_eq!(
             draft.to_print_field_map()["derived:line:tax_relief_specify"],
-            "SPECIAL RATE AND TAX TREATY"
+            "Special Rate and Tax Treaty"
         );
 
         draft.tax_relief = false;

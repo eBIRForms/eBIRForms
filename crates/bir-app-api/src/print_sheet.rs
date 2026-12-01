@@ -459,11 +459,35 @@ mod tests {
         "2000-ot-2018",
         &["frm2000OT:sched1A:txtOCTNo5", "frm2000OT:sched1A:txtOCTNo6"]
     );
-    band_rows_stay_inside_page!(
-        form_2551q_band_rows_stay_inside_page,
-        "2551q-2018",
-        &["txtATCAmt7", "txtATCAmt8"]
-    );
+    #[test]
+    fn form_2551q_band_rows_stay_inside_page() {
+        let fields: std::collections::BTreeMap<String, String> = (7..=8)
+            .flat_map(|row| {
+                [
+                    (format!("derived:sched1_atc{row}"), "PT010".to_string()),
+                    (format!("txtATCAmt{row}"), format!("ROW{row}X")),
+                    (format!("txtATCRate{row}"), "3.0".to_string()),
+                    (format!("txtATCDue{row}"), "0.30".to_string()),
+                ]
+            })
+            .collect();
+        let doc = bir_print::frozen_html::filled_document_with_report("2551q-2018", &fields, None)
+            .expect("2551q-2018: fill failed");
+        assert!(
+            !doc.html.contains("page-continuation-band"),
+            "rows 7 and 8 are inside the expanded schedule, not overflow rows"
+        );
+        for row in 7..=8 {
+            assert!(
+                doc.html.contains(&format!("id=\"p2c_amt{row}\"")),
+                "row {row} prints inside page 2's expanded schedule"
+            );
+        }
+        let html =
+            crate::static_html::staticize(&super::prepare_html_for("2551q-2018", &doc.html, true));
+        assert!(html.contains("id=\"p2c_amt7\""));
+        assert!(html.contains("id=\"p2c_amt8\""));
+    }
     band_rows_stay_inside_page!(
         form_2552_band_rows_stay_inside_page,
         "2552-2018",
