@@ -4860,7 +4860,7 @@ fn fill_money_joins_with_sheet(
             let zero = raw_peso.chars().chain(cents.chars()).all(|ch| ch == '0');
             let parenthesized =
                 *negative && !zero && join.negative_style == NegativeStyle::Parentheses;
-            (!parenthesized).then(|| (*negative, raw_peso.clone(), cents.clone()))
+            (!parenthesized).then(|| (*negative && !zero, raw_peso.clone(), cents.clone()))
         });
         for cells in &join.cells {
             let Some(peso_indices) = grouped.get(cells.peso_html_id.as_str()) else {
@@ -6216,19 +6216,38 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
         return text.len();
     }
     let mut last_fit_char = 0;
+    let mut last_fit_space = None;
     for (idx, ch) in text.char_indices() {
         let end = idx + ch.len_utf8();
         let slice = trim_wrap_end(&text[..end]);
         if !slice.is_empty() && sheet.width(letter, slice, size) <= room {
             last_fit_char = end;
+            if is_breakable_whitespace(ch) {
+                last_fit_space = Some(idx);
+            }
         } else if !ch.is_whitespace() {
             break;
         }
     }
-    if last_fit_char == 0 {
+    let split_at = last_fit_space
+        .filter(|&pos| !trim_wrap_end(&text[..pos]).is_empty())
+        .unwrap_or(last_fit_char);
+    let split_at = if split_at > 0
+        && text[..split_at].ends_with('\u{a0}')
+        && text[split_at..].starts_with('\u{a0}')
+    {
+        let mut start = split_at;
+        while start > 0 && text[..start].ends_with('\u{a0}') {
+            start -= '\u{a0}'.len_utf8();
+        }
+        start
+    } else {
+        split_at
+    };
+    if split_at == 0 {
         return 0;
     }
-    let mut consumed = last_fit_char.min(text.len());
+    let mut consumed = split_at.min(text.len());
     while consumed < text.len() {
         let Some(ch) = text[consumed..].chars().next() else {
             break;
@@ -6241,12 +6260,10 @@ fn wrap_one_line_at(sheet: &SheetType, letter: Spacing, room: f64, text: &str, s
     consumed
 }
 
-/// Greedy character wrap of `text` at `size` pt over the given per-line
+/// Greedy whole-word wrap of `text` at `size` pt over the given per-line
 /// (room, letter-spacing) pairs, in order (the Rule 6 composition: the
 /// cell's own line first, measured in the cell input's class spacing, then
-/// the band's wider `fi` lines). Every line takes as many characters as fit
-/// before the next begins, breaking a word mid-way rather than leaving the
-/// line short.
+/// the band's wider `fi` lines). Every line takes as much as fits before the next begins.
 /// Returns the lines when all of `text` fits inside `rooms.len()` lines, or
 /// None when it needs more.
 fn wrap_lines_at(
