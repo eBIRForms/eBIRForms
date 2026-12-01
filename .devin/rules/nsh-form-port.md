@@ -16,12 +16,12 @@ Study these before editing:
 - `docs/nsh-forms/STUDY.md` — architecture, rules, risks and decisions.
 - `docs/nsh-forms/INVENTORY.md` — form metrics and complexity.
 - `docs/nsh-forms/GROUPS.md` — the assigned group and its ready-to-file issue.
-- `nsh/src/sheetdoc.rs` — static sheet parser from #718.
+- `nsh/src/sheetdoc.rs` — static sheet parser (in #718, not on main).
 - `nsh/src/print.rs` — `SheetDocument` wire types and `Print.sheet_doc(key)`.
-- `nsh/screens/print/SheetCanvas.tsx` — Canvas painter and hit testing.
+- `nsh/screens/print/SheetCanvas.tsx` — Canvas painter and hit testing (in #718, not on main).
 - `nsh/screens/print/PreviewWindow.tsx` — revision-tracked preview and toolbar.
-- `nsh/screens/print/focusBridge.ts` — form-guide contract.
-- `nsh/theme/sheet-fonts.ts` — Arimo/Tinos registration.
+- `nsh/screens/print/focusBridge.ts` — form-guide contract (in #784, not on main).
+- `nsh/theme/sheet-fonts.ts` — Arimo/Tinos registration (in #718, not on main).
 - `crates/bir-app-api/src/print_sheet.rs` and `crates/bir-app-api/src/static_html.rs` — static HTML preparation.
 - `crates/bir-print/src/frozen_html.rs` — frozen sheet generation, writer maps and print semantics.
 - `html-frozen/<print-slug>/index.html`, `form.css`, `writer-cells.json` — the form's actual reference layout.
@@ -49,7 +49,7 @@ The 2551Q implementation in draft PR #718 is the model. Its proof material lives
 1. Confirm the shared base is merged and identify the exact form, version and print slug in `html-frozen/keys/<form-id>.json`.
 2. Read the form's agent JSON rows and bindings, `html-frozen/<slug>/index.html`, `form.css` and `writer-cells.json`. Inventory comb fields, dynamic paths, continuation cells, images and special overlays.
 3. Generate/fill the current sheet through the existing print path. Parse it with `sheetdoc` and add or update focused parser assertions for page count, rules, captions, fields, cells, fonts, images, comb slots and dynamic rows.
-4. Run the parser on a filled worst-case form. If parsing fails or drops a generic construct, fix `sheetdoc.rs` generically and add a regression fixture.
+4. Run the parser on a filled worst-case form. If parsing fails or drops a generic construct, fix `sheetdoc.rs` (in #718, not on main) generically and add a regression fixture.
 5. Verify writer-key coverage. Every visible input cell needed by the form guide must resolve to a writer key or have an explicit reason it cannot. Fix writer-cell metadata or form bridge mapping, not hit-testing heuristics.
 6. Verify reactive behavior: open form and preview side by side, edit representative fields, and confirm the preview repaints on revision change without reopening.
 7. Exercise every dynamic path at minimum, middle and maximum supported rows. Include add/edit/delete and validation-failure cases. Confirm printed expansion and Canvas output match the current HTML behavior.
