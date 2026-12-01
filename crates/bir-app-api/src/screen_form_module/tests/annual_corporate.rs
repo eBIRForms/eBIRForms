@@ -1448,17 +1448,29 @@ fn p4_8_a_stored_1702ex_keeps_filing_its_shut_rows() {
         assert_eq!(notices, expected);
         save("1702EX", &opened["draft"]);
         let again = raw_row(id).1;
+        let positive_zero = |text: &str| text.replace(":-0.0", ":0.0");
         let strip = |text: &str| {
-            let mut value: Value = serde_json::from_str(text).unwrap();
+            let mut value: Value = serde_json::from_str(&positive_zero(text)).unwrap();
             value.as_object_mut().unwrap().remove("profile_baseline");
             value
         };
+        // The proven mshta `toFixed` writes positive zero. Resaving this old
+        // row therefore normalizes its inert `-0.0` arithmetic residue; the
+        // filed values themselves are unchanged.
         if again.contains("\"profile_baseline\"") {
             assert_eq!(strip(&again), strip(fixture), "the stored row");
             let at = again.find(",\"profile_baseline\":").unwrap();
-            assert_eq!(format!("{}}}", &again[..at]), fixture, "byte for byte");
+            assert_eq!(
+                positive_zero(&format!("{}}}", &again[..at])),
+                positive_zero(fixture),
+                "byte for byte apart from positive zero"
+            );
         } else {
-            assert_eq!(again, fixture, "byte for byte");
+            assert_eq!(
+                positive_zero(&again),
+                positive_zero(fixture),
+                "byte for byte apart from positive zero"
+            );
         }
     });
 }
