@@ -1846,6 +1846,53 @@ pub fn open_legacy_in_place_for_test(
     Ok((handle, generation))
 }
 
+/// Test door: a rooms-mode open installed directly into the phase, as
+/// [`open_legacy_in_place_for_test`] installs the legacy-in-place phase.
+#[cfg(test)]
+pub fn open_room_in_place_for_test(
+    layout: &bir_core::rooms::Layout,
+    room_id: bir_core::rooms::RoomId,
+    user_id: String,
+    origin: String,
+) -> Result<(Arc<Mutex<Database>>, u64), String> {
+    let path = layout.room_database(&room_id);
+    let owner = Owner {
+        origin,
+        user_id,
+        practice: false,
+    };
+    {
+        let mut session = locked();
+        session.epoch += 1;
+        mirror(session.epoch);
+        session.phase = Phase::Opening {
+            owner: owner.clone(),
+            engine: 0,
+            why: OpenWhy::SignIn,
+        };
+    }
+    let handle = crate::open_room::open_path(&path, None)?;
+    let generation = next_generation();
+    {
+        let mut session = locked();
+        session.epoch += 1;
+        mirror(session.epoch);
+        session.phase = Phase::Open {
+            owner,
+            room: OpenRoom {
+                room_id: Some(room_id),
+                path: path.clone(),
+                generation,
+                handle: handle.clone(),
+            },
+            note: Note::None,
+            importing: false,
+        };
+    }
+    bir_core::db::set_open_room_database(Some(path));
+    Ok((handle, generation))
+}
+
 /// quit (§8's state part): the epoch bumps, the phase is terminal, the gate locks. The full
 /// release order — worker, Arc holders, checkpoint, registry, guards — is still pending.
 pub fn quit() {
@@ -1923,6 +1970,7 @@ pub fn block_open_room(epoch: u64, detail: String) -> bool {
         room
     };
     drop(dropped);
+    crate::open_room::sweep_registry();
     post_menu_notice();
     report_invariants();
     true
@@ -2064,6 +2112,15 @@ fn ensure_device_guard() -> Result<(), String> {
 /// every scripted step; debug builds log a breach at the end of every transition
 /// ([`report_invariants`]). It never claims the per-operation rules I3 and I5: those are enforced
 /// and tested at their own check points (§2 [D3]).
+#[cfg(test)]
+pub(crate) fn assert_invariants() {
+    assert!(
+        check_invariants().is_ok(),
+        "invariants: {:?}",
+        check_invariants()
+    );
+}
+
 pub fn check_invariants() -> Result<(), String> {
     if BYPASSED.load(std::sync::atomic::Ordering::SeqCst) {
         // Outside the machine (§9): the bypass unlocks with no owner. Tests never set BYPASSED,

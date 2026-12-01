@@ -79,12 +79,13 @@ for (const [kind, page, control] of [
   ["offered", "migration-offer", "migration-offer-not-now"],
 ] as const) {
   test(`desktop: moving becomes ${kind} only after commit${kind === "offered" ? "; dismissing it shows the committed room" : ""}`, async () => {
-    const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "moving", flip: kind, commitAfter: 3 } } });
+    const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, claim: "moving", flip: kind, commitAfter: 3, gateProbe: true } } });
     await app.waitFor("id:migration-moving", { timeout: 5000 });
     await run(app, 3200);
     await app.waitFor(`id:${page}`, { timeout: 5000 });
     expect(app.shows("id:migration-moving")).toBe(false);
     expect(app.shows(`id:${control}`)).toBe(true);
+    expect(app.texts()).toContain(kind === "transient" ? "gate: locked" : "gate: unlocked");
     if (kind === "offered") {
       await app.press("id:migration-offer-not-now");
       await app.waitFor("id:frame", { timeout: 5000 });

@@ -61,10 +61,12 @@ interface Params extends EmailParams {
   claim?: "opening" | "moving";
   signInClaim?: "opening" | "moving";
   commitAfter?: number;
-  flip?: "opening" | "moving" | "transient" | "offered";
+  flip?: "opening" | "moving" | "transient" | "permanent" | "offered";
   migrationBlocked?: "transient" | "moved_not_opened" | "permanent" | "offered";
   /** The commit lands between the two host reads: the first gate read answers locked, every later one unlocked. */
   lateCommit?: boolean;
+  /** Show the fake gate's host answer in the readout (migration-commit tests). */
+  gateProbe?: boolean;
   /** A synchronous throw inside loadKept before the admin-lock read (the migration note's storage read). */
   keptThrow?: boolean;
   start?: string;
@@ -157,11 +159,17 @@ async function seed(p: Params): Promise<void> {
 /** The gate and the email sign-in as a test needs them (the dev bypass opens the real gate; a test never reaches the network). */
 /** Whether the fake gate is open (gate): the right code opens it, "Test: sign out" closes it. */
 let gateOpen = false;
+const gateOpenProbe = signal(false);
+const setFakeGateOpen = (unlocked: boolean) => {
+  if (gateOpen === unlocked) return;
+  gateOpen = unlocked;
+  gateOpenProbe.set(unlocked);
+};
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
   type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered";
-  gateOpen = p.unlocked === true;
+  setFakeGateOpen(p.unlocked === true);
   let migrationKind = (p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
   if (p.clientWriteFails || p.clientFalseWriteFails) {
     const realCall = Door.call;
@@ -256,12 +264,12 @@ function fakeAccount(p: Params): void {
     h.cloud_account_gate = () => {
       gateReads += 1;
       if (active(migrationKind) && gateReads >= commitAfter()) {
-        gateOpen = true;
         migrationKind = p.flip ?? null;
+        setFakeGateOpen(migrationKind === null || migrationKind === "permanent" || migrationKind === "offered");
       }
       const unlocked = gateOpen;
       // lateCommit: the commit lands just after this read, so only the NEXT read answers unlocked.
-      if (p.lateCommit) gateOpen = true;
+      if (p.lateCommit) setFakeGateOpen(true);
       return { unlocked, offline: false, server_url: "http://localhost:3008", email: null, detail: "" };
     };
     h.migration_state = () => {
@@ -284,7 +292,7 @@ function fakeAccount(p: Params): void {
       called("cloud_account_session_opened");
       gateReads = 0;
       if (p.signInClaim) migrationKind = p.signInClaim;
-      else gateOpen = true;
+      else setFakeGateOpen(true);
       return realOpened();
     };
     h.cloud_account_session_closed = () => {
@@ -305,7 +313,7 @@ function fakeAccount(p: Params): void {
     h.cloud_account_sign_out = async () => {
       called("cloud_account_sign_out");
       if (p.signOutError) throw new Error(p.signOutError);
-      gateOpen = false;
+      setFakeGateOpen(false);
       migrationKind = null;
       return { ...SIGNED_IN, signed_in: false, email: null, user_id: null };
     };
@@ -329,6 +337,9 @@ function Readout() {
       <Text testID="demo-visible">{`returns: ${roots(store.savedReturns())} | deadlines: ${roots(store.deadlines(`${year}-01-01`, `${year + 1}-12-31`))} | taxpayers: ${roots(store.taxpayers())}`}</Text>
       <If when={(host.params as Params).twoRooms === true}>
         <Text testID="demo-kept">{`kept: selection=${app.taxpayer()?.tin_root ?? "none"} recent=${[...new Set(app.recent().map((r) => String(r.tin).slice(0, 9)))].sort().join(",") || "none"} unread=${app.unreadCount()}`}</Text>
+      </If>
+      <If when={(host.params as Params).gateProbe === true}>
+        <Text testID="demo-gate">{`gate: ${gateOpenProbe() ? "unlocked" : "locked"}`}</Text>
       </If>
       <Text testID="demo-calls">{`calls: ${calls().join(",") || "none"}`}</Text>
       <Text testID="demo-pending-reads">{`pending reads: ${pendingReads()}`}</Text>
