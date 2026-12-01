@@ -15,6 +15,28 @@
 //! This crate is UI-agnostic and can be consumed by any frontend:
 //! CLI, GPUI desktop, web (via WASM), etc.
 
+macro_rules! impl_pii_format {
+    ($ty:ty, $($field:ident),+ ; $($plain:ident),+ $(,)?) => {
+        impl std::fmt::Debug for $ty {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let mut debug = f.debug_struct(stringify!($ty));
+                $(debug.field(stringify!($field), &"•••");)+
+                $(debug.field(stringify!($plain), &self.$plain);)+
+                debug.finish_non_exhaustive()
+            }
+        }
+    };
+    ($ty:ty, $($field:ident),+ $(,)?) => {
+        impl std::fmt::Debug for $ty {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                let mut debug = f.debug_struct(stringify!($ty));
+                $(debug.field(stringify!($field), &"•••");)+
+                debug.finish_non_exhaustive()
+            }
+        }
+    };
+}
+
 pub mod account_session;
 pub mod background_cron;
 pub mod bir_xml;
@@ -42,6 +64,7 @@ pub mod job_display;
 // Its master-key half (`resolve_master_key`, `KeyMode`, add-only writes) is
 // used only by the SQLCipher build; Google Calendar uses the rest in both.
 pub mod email_sign_in;
+pub mod env_file;
 pub mod install_id;
 #[cfg(target_os = "macos")]
 #[cfg_attr(not(feature = "sqlcipher"), allow(dead_code))]
@@ -70,6 +93,7 @@ pub mod rooms;
 pub mod safe_fs;
 pub mod schema;
 pub mod send_in_flight;
+pub mod session_epoch;
 pub mod tax_profile;
 #[cfg(test)]
 pub(crate) mod test_logs;

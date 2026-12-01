@@ -98,13 +98,14 @@ impl Form1707TransactionType {
 }
 
 /// One seller (Item 6) or buyer (Item 7) row.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1707Party {
     pub name: String,
     pub address: String,
     /// 12–14 digits (TIN and branch code), as typed.
     pub tin: String,
 }
+impl_masked_format!(Form1707Party, name, address, tin);
 
 impl Form1707Party {
     fn is_blank(&self) -> bool {
@@ -148,7 +149,7 @@ pub struct Form1707Expense {
     pub amount: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1707Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -252,6 +253,17 @@ pub struct Form1707Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1707Draft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business;
+    id
+);
 
 impl Form1707Draft {
     pub const FORM_CODE: &'static str = "1707";
@@ -372,6 +384,9 @@ impl Form1707Draft {
     pub fn recompute(&mut self) {
         if !self.is_amended {
             self.tax_paid_previous = 0.0;
+        }
+        if self.transaction_type != Some(Form1707TransactionType::Others) {
+            self.transaction_description.clear();
         }
         let installment = self.is_installment();
         if installment {
@@ -1641,6 +1656,12 @@ mod tests {
             .queue(crate::filing_queue::QueueAuthSource::Gui)
             .unwrap();
         assert!(draft.revalidate_queued_before_submission().is_ok());
+        draft.transaction_description = "LEGACY DETAIL".to_string();
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "queue revalidation recomputes legacy gated detail before validating"
+        );
+        assert!(draft.transaction_description.is_empty());
         draft.surcharge = 99.0;
         draft.keep_entered_penalties();
         assert!(draft.revalidate_queued_before_submission().is_err());

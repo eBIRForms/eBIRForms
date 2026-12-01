@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import json
 import os
@@ -30,6 +31,81 @@ def job(workflow: str, name: str) -> str:
     return match.group(0)
 
 
+def static_path_strings(node: ast.AST, env: dict[str, set[str]]) -> set[str]:
+    """The literal path pieces in a simple Path expression, with loop variables and constants resolved."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return {node.value}
+    if isinstance(node, ast.Name):
+        return set(env.get(node.id, set()))
+    if isinstance(node, ast.Attribute):
+        return static_path_strings(node.value, env)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left = static_path_strings(node.left, env)
+        right = static_path_strings(node.right, env)
+        if left and right:
+            return {f"{head.rstrip('/')}/{tail.lstrip('/')}" for head in left for tail in right}
+        return left or right
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return {value for item in node.elts for value in static_path_strings(item, env)}
+    return set()
+
+
+class DocsReadVisitor(ast.NodeVisitor):
+    """Find straightforward reads of docs/ paths in a Python source file."""
+
+    def __init__(self) -> None:
+        self.env: dict[str, set[str]] = {}
+        self.reads: set[str] = set()
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        values = static_path_strings(node.value, self.env)
+        if values:
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    self.env[target.id] = values
+        self.generic_visit(node)
+
+    def visit_For(self, node: ast.For) -> None:
+        self.visit(node.iter)
+        values = static_path_strings(node.iter, self.env)
+        saved = dict(self.env)
+        if isinstance(node.target, ast.Name) and values:
+            self.env[node.target.id] = values
+        for child in node.body:
+            self.visit(child)
+        self.env = saved
+        for child in node.orelse:
+            self.visit(child)
+
+    @staticmethod
+    def write_mode(node: ast.Call) -> bool:
+        mode = ""
+        if len(node.args) > 1 and isinstance(node.args[1], ast.Constant) and isinstance(node.args[1].value, str):
+            mode = node.args[1].value
+        for keyword in node.keywords:
+            if keyword.arg == "mode" and isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, str):
+                mode = keyword.value.value
+        return mode[:1] in {"w", "x", "a"}
+
+    def visit_Call(self, node: ast.Call) -> None:
+        reading = isinstance(node.func, ast.Attribute) and node.func.attr in {"read_text", "read_bytes", "open"}
+        reading = reading or isinstance(node.func, ast.Name) and node.func.id == "open"
+        if reading and not self.write_mode(node):
+            values = set()
+            if isinstance(node.func, ast.Attribute):
+                values |= static_path_strings(node.func.value, self.env)
+            for argument in node.args:
+                values |= static_path_strings(argument, self.env)
+            self.reads.update(value for value in values if value.startswith("docs/"))
+        self.generic_visit(node)
+
+
+def docs_reads(path: Path) -> set[str]:
+    visitor = DocsReadVisitor()
+    visitor.visit(ast.parse(path.read_text(encoding="utf-8")))
+    return visitor.reads
+
+
 def pr(*changed: str, **kw):
     return ci_plan.decide(event="pull_request", ref="refs/pull/1/merge", changed=list(changed), **kw)
 
@@ -54,7 +130,7 @@ NOTHING_HEAVY = dict(check_tests=False, installer=False, screens=False, build=Fa
 NON_SUITE_LABEL = ("github.event_name == 'pull_request' && github.event.action == 'labeled' "
                    "&& github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' "
                    "&& github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' "
-                   "&& github.event.label.name != 'ci:suite-all'")
+                   "&& github.event.label.name != 'ci:suite-all' && github.event.label.name != 'ci:ok'")
 SUITE_LABEL = ("github.event_name == 'pull_request' && github.event.action == 'labeled' "
                "&& (github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' "
                "|| github.event.label.name == 'ci:suite-windows' || github.event.label.name == 'ci:suite-macos' "
@@ -87,6 +163,40 @@ class AgentGatePolicyTests(unittest.TestCase):
         self.assertEqual(missing, [])
 
 
+class ScriptDocsPolicyTests(unittest.TestCase):
+    def test_script_tests_read_exactly_the_docs_files_on_the_planner_list(self):
+        found = set()
+        for path in sorted((ROOT / "scripts/tests").glob("test_*.py")):
+            found.update(docs_reads(path))
+        expected = {path for path in ci_plan.SCRIPT_INPUT_DOCS if not path.endswith("/")}
+        self.assertEqual(found, expected)
+
+    def test_every_docs_path_a_script_reads_is_on_the_same_planner_list(self):
+        uncovered = {}
+        for path in sorted((ROOT / "scripts").rglob("*.py")):
+            if "tests" in path.relative_to(ROOT / "scripts").parts:
+                continue
+            reads = {read for read in docs_reads(path) if not ci_plan.script_input_doc(read)}
+            if reads:
+                uncovered[path.relative_to(ROOT).as_posix()] = sorted(reads)
+        self.assertEqual(uncovered, {})
+
+    def test_docs_files_scripts_read_are_script_inputs_not_plain_docs(self):
+        examples = [item if not item.endswith("/") else item + "1601C/findings.json" for item in ci_plan.SCRIPT_INPUT_DOCS]
+        self.assertGreater(len(examples), 0)
+        for path in examples:
+            with self.subTest(path=path):
+                self.assertEqual(ci_plan.classify(path), "scripts")
+                plan = pr(path)
+                self.assertEqual(plan["lane"], "quick")
+                self.assertEqual(plan["check_systems"], [])
+                self.assertFalse(plan["nsh_check"])
+                self.assertTrue(plan["scripts"])
+                self.assertFalse(plan["docs_only"])
+                self.assertFalse(plan["legacy_in_changes"])
+                self.assertTrue(plan["legacy_guard"])
+
+
 class QuickLaneTests(unittest.TestCase):
     def assert_quick(self, plan, *, check: bool, nsh_check: bool, scripts: bool = False, validation: bool = False,
                      nsh_agent_check: bool = False):
@@ -101,9 +211,22 @@ class QuickLaneTests(unittest.TestCase):
                 self.assertEqual(plan[name], value, name)
 
     def test_docs_only_runs_only_the_cheapest_jobs(self):
-        self.assert_quick(pr("docs/plans/x.md", "README.md", "CONTRIBUTING.md", "docs/agent.md", "nsh/AGENTS.md",
-                             "assets/brand/buwiz-forms.svg", "assets/badges/forms.svg", ".github/PULL_REQUEST.md"),
-                          check=False, nsh_check=False)
+        plan = pr("docs/plans/x.md", "README.md", "CONTRIBUTING.md", "docs/agent.md", "nsh/AGENTS.md",
+                  "assets/brand/buwiz-forms.svg", "assets/badges/forms.svg", ".github/PULL_REQUEST.md")
+        self.assert_quick(plan, check=False, nsh_check=False)
+        self.assertTrue(plan["docs_only"])
+        self.assertTrue(plan["legacy_in_changes"])
+        self.assertFalse(plan["legacy_guard"])
+        out = ci_plan.outputs(plan)
+        self.assertEqual((out["docs_only"], out["legacy_in_changes"], out["legacy_guard"]), ("true", "true", "false"))
+
+    def test_docs_plus_one_non_docs_file_plans_as_today(self):
+        plan = pr("docs/x.md", "crates/bir-core/src/lib.rs")
+        self.assert_quick(plan, check=True, nsh_check=True)
+        self.assertFalse(plan["docs_only"])
+        self.assertFalse(plan["legacy_in_changes"])
+        self.assertTrue(plan["legacy_guard"])
+        self.assertEqual(ci_plan.outputs(plan)["legacy_guard"], "true")
 
     def test_the_readme_and_its_pictures_are_docs(self):
         # #494: README.md with assets/readme/showcase.png ran every quick check as app code.
@@ -131,6 +254,30 @@ class QuickLaneTests(unittest.TestCase):
                      ".github/workflows/release.yml", "scripts/setup-linux.sh", "scripts/tests/test_ci_plan.py"):
             with self.subTest(path=path):
                 self.assert_quick(pr(path), check=False, nsh_check=False, scripts=True)
+
+    def test_script_input_paths_run_the_script_tests_on_windows_for_pull_requests(self):
+        plan = pr("docs/x.md")
+        self.assertIn("scripts_windows", plan)
+        self.assertFalse(plan["scripts_windows"])
+        self.assertEqual(ci_plan.outputs(plan).get("scripts_windows"), "false")
+        for path in ("scripts/ci_plan.py", "scripts/tests/test_ci_plan.py", "scripts/ci/apt_update.sh",
+                     ".githooks/pre-push", ".github/workflows/ci.yml", ".github/workflows/release.yml", "justfile"):
+            with self.subTest(path=path):
+                plan = pr(path)
+                self.assertTrue(plan.get("scripts_windows"), path)
+                self.assertEqual(ci_plan.outputs(plan).get("scripts_windows"), "true")
+        for path in ("scripts", "scripts2/x.py", ".githooksx/pre-push", ".github/workflowsx/ci.yml",
+                     "nested/justfile", "docs/x.md"):
+            with self.subTest(path=path):
+                self.assertFalse(pr(path).get("scripts_windows"), path)
+
+    def test_the_windows_script_tests_are_a_pull_request_check_only(self):
+        self.assertFalse(push_to("main", "scripts/ci_plan.py").get("scripts_windows"))
+        self.assertFalse(push_to("codex/x", "scripts/ci_plan.py").get("scripts_windows"))
+        self.assertFalse(push_to("test/windows/x", "scripts/ci_plan.py").get("scripts_windows"))
+        self.assertFalse(ci_plan.decide(event="schedule", ref="refs/heads/main").get("scripts_windows"))
+        self.assertFalse(manual().get("scripts_windows"))
+        self.assertTrue(pr("scripts/ci_plan.py", action="labeled", label="ci:suite-windows").get("scripts_windows"))
 
     def test_nsh_manifest_and_workflow_run_the_script_tests_and_the_type_check(self):
         for path in ("nsh/nsh.json", ".github/workflows/nsh.yml"):
@@ -168,6 +315,7 @@ class QuickLaneTests(unittest.TestCase):
             with self.subTest(changed=changed):
                 plan = ci_plan.decide(event="pull_request", ref="refs/pull/1/merge", changed=changed)
                 self.assert_quick(plan, check=True, nsh_check=True, nsh_agent_check=True)
+                self.assertTrue(plan.get("scripts_windows"))
 
     def test_agent_compile_check_follows_the_plug_pin_and_agent_only_files(self):
         for path in ("nsh/Cargo.toml", "nsh/Cargo.lock", "nsh/src/agent.rs", "nsh/tests/agent.rs",
@@ -198,8 +346,9 @@ class ClosedAndDraftTests(unittest.TestCase):
     def assert_nothing(self, plan):
         self.assertEqual(plan["lane"], "none")
         out = ci_plan.outputs(plan)
-        for name in ("check", "nsh_check", "nsh_agent_check", "scripts", "installer", "validation", "nsh_macos", "nsh_linux",
-                     "nsh_windows", "screens", "build", "nsh_rust", "core_plain", "linux_packages"):
+        for name in ("check", "nsh_check", "nsh_agent_check", "scripts", "scripts_windows", "installer", "validation",
+                     "nsh_macos", "nsh_linux", "nsh_windows", "screens", "build", "nsh_rust", "core_plain", "linux_packages",
+                     "docs_only", "legacy_in_changes", "legacy_guard"):
             self.assertEqual(out[name], "false", name)
         self.assertEqual(json.loads(out["check_matrix"]), {"include": []})
         self.assertEqual(json.loads(out["validation_matrix"]), [])
@@ -308,6 +457,30 @@ class SuiteLabelTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assert_nothing(self.labeled(label, "crates/bir-core/src/lib.rs"))
 
+    def test_the_ci_ok_label_runs_the_quick_lane(self):
+        for label in ("ci:ok", "CI:OK"):
+            with self.subTest(label=label):
+                plan = self.labeled(label, "crates/bir-core/src/lib.rs")
+                self.assertEqual(plan["lane"], "quick")
+                self.assertEqual((plan["check_systems"], plan["nsh_check"]), (["linux"], True))
+                self.assertFalse(plan["check_tests"])
+                self.assertEqual(plan["nsh_systems"], [])
+                self.assertIn(f"quick-check label: {label}", plan["reasons"])
+
+    def test_the_ci_ok_label_on_a_pull_request_carrying_a_suite_label_still_plans_only_the_quick_checks(self):
+        # A ci:suite* label is one request, made by its own labeled event: ci:ok does not ask for the suites again.
+        # ci.yml's concurrency keeps the suite run going beside this one (see the concurrency test).
+        plan = self.labeled("ci:ok", "crates/bir-core/src/lib.rs", labels=("ci:suite-linux", "ci:ok"))
+
+        self.assertEqual(plan["lane"], "quick")
+        self.assertFalse(plan["check_tests"])
+        self.assertEqual(plan["nsh_systems"], [])
+
+    def test_the_ci_ok_label_on_a_draft_is_an_explicit_request_and_runs(self):
+        plan = self.labeled("ci:ok", "crates/bir-core/src/lib.rs", draft=True)
+
+        self.assertEqual(plan["lane"], "quick")
+
     def test_a_push_to_a_pull_request_carrying_the_label_still_plans_only_the_quick_checks(self):
         plan = pr("crates/bir-core/src/lib.rs", action="synchronize", labels=("ci:suite",))
 
@@ -378,6 +551,11 @@ class TestLaneTests(unittest.TestCase):
         self.assertEqual(plan["check_systems"], [])
         self.assertEqual(plan["nsh_systems"], [])
         self.assertFalse(plan["installer"])
+        self.assertFalse(plan["legacy_in_changes"])
+        self.assertFalse(plan["legacy_guard"])
+
+    def test_a_manual_run_on_a_test_branch_keeps_the_legacy_guard_off(self):
+        self.assertFalse(manual(ref="refs/heads/test/linux/x")["legacy_guard"])
 
     def test_unknown_range_runs_every_suite_on_the_chosen_systems(self):
         plan = ci_plan.decide(event="push", ref="refs/heads/test/windows/x", changed=None)
@@ -487,11 +665,34 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertIn("::error::unknown suite", result.stdout)
 
+    @unittest.skipIf(shutil.which("git") is None, "needs git")
+    def test_a_code_file_moved_into_docs_is_not_a_docs_only_change(self):
+        # git's rename detection prints only the NEW path, so a script moved to docs/ would look like one docs file
+        # while a code input is deleted. The planner must see both paths.
+        with tempfile.TemporaryDirectory() as temp:
+            def git(*args):
+                subprocess.run(["git", "-C", temp, "-c", "user.name=t", "-c", "user.email=t@example.com",
+                                "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            (Path(temp) / "scripts").mkdir()
+            (Path(temp) / "scripts/foo.py").write_text("print('a tool that a test relies on')\n" * 5)
+            git("add", "."); git("commit", "-q", "-m", "base")
+            (Path(temp) / "docs/old").mkdir(parents=True)
+            git("mv", "scripts/foo.py", "docs/old/foo.py"); git("commit", "-q", "-m", "move")
+            here = os.getcwd()
+            os.chdir(temp)
+            try:
+                changed = ci_plan.changed_files(dict(EVENT="pull_request", PR_BASE="HEAD~1", PR_HEAD="HEAD"))
+            finally:
+                os.chdir(here)
+            self.assertEqual(sorted(changed), ["docs/old/foo.py", "scripts/foo.py"])
+            self.assertFalse(ci_plan.what_changed(changed)["docs_only"])
+
     @unittest.skipIf(os.name == "nt", "the git stub is a shell script; the plan runs on Linux")
     def test_changed_files_reads_the_right_range(self):
         with tempfile.TemporaryDirectory() as temp:
             stub = Path(temp) / "git"
-            stub.write_text('#!/bin/sh\necho "$3" >> "$GIT_LOG"\necho a.rs\n')
+            stub.write_text('#!/bin/sh\nfor last; do :; done\necho "$last" >> "$GIT_LOG"\necho a.rs\n')
             stub.chmod(0o755)
             log = Path(temp) / "log"
             saved = dict(os.environ)
@@ -515,28 +716,94 @@ class OutputTests(unittest.TestCase):
 
 
 class WorkflowTests(unittest.TestCase):
+    @staticmethod
+    def step(job_text: str, name: str) -> str:
+        match = re.search(rf"(?ms)^    - name: {re.escape(name)}\n(.*?)(?=^    - |\Z)", job_text)
+        if match is None:
+            raise AssertionError(f"missing step {name}")
+        return match.group(0)
+
+    def test_workspace_python_and_rust_tests_do_not_hide_each_other_and_are_summarized(self):
+        check = job(CI, "check")
+        python_step = self.step(check, "Test Python scripts")
+        self.assertIn("if: ${{ !cancelled() }}", python_step)
+        self.assertIn("shell: bash", python_step)
+        self.assertIn("python -m unittest discover -s scripts/tests -v", python_step)
+        self.assertIn("tee tmp/ci-test-logs/python-tests.txt", python_step)
+
+        rust_step = self.step(check, "Test")
+        self.assertIn("if: ${{ matrix.tests && !cancelled() }}", rust_step)
+        self.assertIn("shell: bash", rust_step)
+        self.assertIn("cargo test --locked --workspace --no-fail-fast", rust_step)
+        self.assertIn("tee tmp/ci-test-logs/rust-tests.txt", rust_step)
+        self.assertNotIn("continue-on-error", python_step + rust_step)
+
+        summary = self.step(check, "Summarize failing tests")
+        self.assertIn("if: ${{ !cancelled() }}", summary)
+        self.assertIn("python scripts/ci/test_failure_summary.py "
+                      "tmp/ci-test-logs/python-tests.txt tmp/ci-test-logs/rust-tests.txt", summary)
+        self.assertLess(check.index("    - name: Test Python scripts\n"), check.index("    - name: Test\n"))
+        self.assertLess(check.index("    - name: Test\n"), check.index("    - name: Summarize failing tests\n"))
+
+        for name in ("Install Linux Dependencies", "Restore OpenSSL", "Install Windows Dependencies"):
+            with self.subTest(step=name):
+                setup = self.step(check, name)
+                self.assertIn("!cancelled()", setup)
+                self.assertIn("(matrix.tests || success())", setup)
+        display = self.step(check, "Start virtual display")
+        self.assertIn("matrix.tests && !cancelled()", display)
+
+    def test_windows_script_tests_are_planned_for_script_inputs_and_count_in_the_gates(self):
+        changes = job(CI, "changes")
+        self.assertIn("      scripts_windows: ${{ steps.decide.outputs.scripts_windows }}\n", changes)
+        windows = job(CI, "scripts-windows")
+        self.assertIn("    needs: changes\n    if: needs.changes.outputs.scripts_windows == 'true'\n"
+                      "    runs-on: windows-latest\n", windows)
+        self.assertIn("python-version: '3.13'", windows)
+        self.assertIn("toolchain: 1.99.0", windows)
+        self.assertIn("cargo install just --version 1.45.0 --locked", windows)
+        self.assertIn("run: python -m unittest discover -s scripts/tests -v", windows)
+        for gate_name in ("ci-ok", "tests-ok"):
+            with self.subTest(gate=gate_name):
+                gate = job(CI, gate_name)
+                self.assertIn("needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, "
+                              "validation-rules-v1, validation-rules-v2, legacy-guard ]", gate)
+                self.assertIn("SCRIPTS_WINDOWS: ${{ needs.scripts-windows.result }}", gate)
+                self.assertIn("WANT_SCRIPTS_WINDOWS: ${{ needs.changes.outputs.scripts_windows }}", gate)
+                self.assertIn('expect scripts-windows "$SCRIPTS_WINDOWS" "$WANT_SCRIPTS_WINDOWS"', gate)
+
     def test_both_workflows_plan_with_the_same_script_and_concurrency(self):
         # A non-suite labeled event gets its own group (its run id) and cancels nothing: it must not cancel the pull
         # request's quick run. A ci:suite* labeled event stays in the pull request's group, so it replaces that quick
-        # run with quick + suites, and a later push replaces it in turn. The main and test/** rules are unchanged.
-        non_suite_label = ("github.event_name == 'pull_request' && github.event.action == 'labeled' "
-                           "&& github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' "
-                           "&& github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' "
-                           "&& github.event.label.name != 'ci:suite-all'")
-        suite_label_or_other_event = ("github.event_name != 'pull_request' || github.event.action != 'labeled' "
-                                      "|| github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' "
-                                      "|| github.event.label.name == 'ci:suite-windows' "
-                                      "|| github.event.label.name == 'ci:suite-macos' "
-                                      "|| github.event.label.name == 'ci:suite-all'")
-        concurrency = (
-            "  group: ${{ github.workflow }}-${{ " + non_suite_label + " && github.run_id || github.event.pull_request.number || "
-            "(github.ref == 'refs/heads/main' && github.run_id) || github.ref }}\n"
-            "  cancel-in-progress: ${{ (" + suite_label_or_other_event + ") && "
-            "(github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}\n"
-        )
+        # run with quick + suites, and a later push replaces it in turn. ci.yml treats ci:ok the same way: its run
+        # IS the pull request's current quick run, so it joins the group and cancels the stale one — while nsh.yml
+        # plans no jobs for it at all, so there it stays a plain non-suite label that cancels nothing.
+        # The main and test/** rules are unchanged.
+        def concurrency(group_excludes: str, cancel_includes: str) -> str:
+            non_suite_label = ("github.event_name == 'pull_request' && github.event.action == 'labeled' "
+                               "&& github.event.label.name != 'ci:suite' && github.event.label.name != 'ci:suite-linux' "
+                               "&& github.event.label.name != 'ci:suite-windows' && github.event.label.name != 'ci:suite-macos' "
+                               "&& github.event.label.name != 'ci:suite-all'" + group_excludes)
+            suite_label_or_other_event = ("github.event_name != 'pull_request' || github.event.action != 'labeled' "
+                                          "|| github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' "
+                                          "|| github.event.label.name == 'ci:suite-windows' "
+                                          "|| github.event.label.name == 'ci:suite-macos' "
+                                          "|| github.event.label.name == 'ci:suite-all'" + cancel_includes)
+            return (
+                "  group: ${{ github.workflow }}-${{ " + non_suite_label + " && github.run_id || github.event.pull_request.number || "
+                "(github.ref == 'refs/heads/main' && github.run_id) || github.ref }}\n"
+                "  cancel-in-progress: ${{ (" + suite_label_or_other_event + ") && "
+                "(github.event_name == 'pull_request' || github.ref != 'refs/heads/main') }}\n"
+            )
+        # Except on a pull request that carries a ci:suite* label: there the run in the group may be that label's
+        # suite run, so ci:ok takes a group of its own and cancels nothing.
+        carries_suite = " || ".join(f"contains(github.event.pull_request.labels.*.name, '{name}')"
+                                    for name in ci_plan.SUITE_LABEL_SYSTEMS)
+        self.assertIn(concurrency(f" && (github.event.label.name != 'ci:ok' || {carries_suite})",
+                                  f" || (github.event.label.name == 'ci:ok' && !({carries_suite}))"), CI)
+        self.assertIn(concurrency("", ""), NSH)
         for workflow in (CI, NSH):
             self.assertIn("run: python3 -I scripts/ci_plan.py", workflow)
-            self.assertIn(concurrency, workflow)
             self.assertIn('cron: "0 18 * * *"', workflow)
             for name in ("systems", "suites", "screens", "shard"):
                 self.assertRegex(workflow, rf"(?m)^      {name}:\n        description:")
@@ -544,22 +811,38 @@ class WorkflowTests(unittest.TestCase):
     def test_triggers(self):
         self.assertIn('    branches: [ "main", "codex/**", "test/**" ]\n  pull_request:\n', CI)
         # `closed` is there to cancel the pull request's runs; the plan and the jobs' `if` make it run nothing.
-        # `labeled` is the suite request; ci_plan.py decides which label names count.
-        self.assertIn("    types: [ opened, synchronize, reopened, ready_for_review, closed, labeled ]\n", CI)
+        # `labeled` is the suite request or the ci:ok quick request; ci_plan.py decides which label names count.
+        # `synchronize` stays so a push cancels the stale run; it plans nothing on the pull-request lane.
+        self.assertIn("    types: [ synchronize, ready_for_review, closed, labeled ]\n", CI)
         self.assertIn("        ACTION: ${{ github.event.action }}\n        LABEL: ${{ github.event.label.name }}\n",
                       job(CI, "changes"))
+        self.assertIn('        PR_SYNC_LANE: "none"\n', job(CI, "changes"))
         self.assertIn('  push:\n    branches: [ "test/**" ]\n  pull_request:\n', NSH)
         self.assertIn('  pull_request:\n    branches: [ "main", "gol/**", "codex/**", "feat/**" ]\n', NSH)
         self.assertIn('    types: [ labeled, synchronize ]\n', NSH)
         self.assertNotIn("paths:", NSH)
 
-    def test_nsh_synchronize_is_a_cancel_only_run_with_no_jobs(self):
+    def test_nsh_synchronize_and_non_suite_label_runs_have_no_jobs(self):
         plan = job(NSH, "plan")
-        expected_if = f"    if: ${{{{ {NOT_CLOSED_OR_DRAFT} && github.event.action != 'synchronize' }}}}\n"
+        suite_names = " || ".join(f"github.event.label.name == '{name}'" for name in ci_plan.SUITE_LABEL_SYSTEMS)
+        expected_if = (f"    if: ${{{{ {NOT_CLOSED_OR_DRAFT} && github.event.action != 'synchronize' "
+                       f"&& (github.event.action != 'labeled' || {suite_names}) }}}}\n")
         self.assertIn(expected_if, plan)
         self.assertIn("          PR_SYNC_LANE: none\n", plan)
         for name in ("nsh-macos", "nsh-linux", "nsh-windows", "core-plain-test", "linux-packages", "tests-ok"):
             self.assertIn("needs.plan.outputs", job(NSH, name), name)
+
+    def test_docs_only_legacy_scans_run_inside_changes_and_the_legacy_job_plans_nothing(self):
+        changes = job(CI, "changes")
+        for output in ("docs_only", "legacy_in_changes", "legacy_guard"):
+            self.assertIn(f"      {output}: ${{{{ steps.decide.outputs.{output} }}}}\n", changes)
+        for script in ("check_no_legacy_desktop.py", "check_no_bir_shell.py"):
+            self.assertIn(f"      if: steps.decide.outputs.legacy_in_changes == 'true'\n"
+                          f"      run: python3 -I scripts/{script}\n", changes)
+        guard = job(CI, "legacy-guard")
+        self.assertIn("needs.changes.outputs.legacy_guard == 'true'", guard)
+        for gate_name in ("ci-ok", "tests-ok"):
+            self.assertIn("WANT_LEGACY_GUARD: ${{ needs.changes.outputs.legacy_guard }}", job(CI, gate_name))
 
     def test_non_suite_labels_never_create_checks_named_ci_ok_or_tests_ok(self):
         gate = job(CI, "ci-ok")
@@ -588,9 +871,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertLess(gate.index(CI_OK_CLOSED), gate.index("&& 'ci-ok'"))
 
     def test_workflow_label_comparisons_and_the_planner_follow_githubs_case_insensitive_equality(self):
-        for workflow in (CI, NSH):
+        for workflow, extra in ((CI, {ci_plan.QUICK_LABEL}), (NSH, set())):
             compared = re.findall(r"github\.event\.label\.name\s*[!=]=\s*'([^']+)'", workflow)
-            self.assertEqual({name.upper() for name in compared}, {name.upper() for name in ci_plan.SUITE_LABEL_SYSTEMS})
+            self.assertEqual({name.upper() for name in compared},
+                             {name.upper() for name in ci_plan.SUITE_LABEL_SYSTEMS}
+                             | {name.upper() for name in extra})
             for label in ("CI:Suite", "ci:SUITE-windows", "cı:suite"):
                 self.assertTrue(any(label.upper() == name.upper() for name in compared), label)
         planner_source = (ROOT / "scripts/ci_plan.py").read_text(encoding="utf-8")
@@ -625,8 +910,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(header, r"(?m)^    if: needs\.changes\.outputs\.check == 'true'\s*$")
         self.assertIn("matrix: ${{ fromJSON(needs.changes.outputs.check_matrix) }}", header)
         self.assertNotIn("needs.changes.outputs", steps)
-        for step in ("Test", "Page-versus-print audit (all 43 forms)"):
-            self.assertRegex(steps, rf"(?m)^    - name: {re.escape(step)}\n      if: matrix\.tests\n")
+        self.assertRegex(steps, r"(?m)^    - name: Page-versus-print audit \(all 43 forms\)\n      if: matrix\.tests\n")
         # Only a complete (test-lane) run on main writes the shared workspace cache.
         self.assertIn("save-if: ${{ github.ref == 'refs/heads/main' && matrix.tests }}", steps)
         # The quick lane keeps formatting, clippy, the direct-bir checks and the production boundary.
@@ -645,12 +929,12 @@ class WorkflowTests(unittest.TestCase):
         needs = re.search(r"(?m)^    needs: \[(.*)\]\s*$", gate)
         assert needs is not None
         self.assertEqual([name.strip() for name in needs.group(1).split(",")],
-                         ["changes", "check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "validation-rules-v1",
-                          "validation-rules-v2", "legacy-guard"])
+                         ["changes", "check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "scripts-windows",
+                          "validation-rules-v1", "validation-rules-v2", "legacy-guard"])
         self.assertIn('[[ "$CHANGES" == success ]]', gate)
         self.assertIn(CI_OK_NAME, gate)
-        for name in ("check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "validation-rules-v1", "validation-rules-v2",
-                     "legacy-guard"):
+        for name in ("check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "scripts-windows",
+                     "validation-rules-v1", "validation-rules-v2", "legacy-guard"):
             self.assertIn(f"expect {name} ", gate)
         # Folded into ci-ok; nothing waits for a runner just to read two results.
         self.assertNotIn("\n  validation-rules:\n", CI)
@@ -659,10 +943,10 @@ class WorkflowTests(unittest.TestCase):
         ci_gate = job(CI, "tests-ok")
         self.assertIn(CI_TESTS_OK_NAME, ci_gate)
         self.assertIn("always() && github.event_name == 'pull_request' && needs.changes.outputs.lane == 'suite'", ci_gate)
-        self.assertIn("needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, validation-rules-v1, "
-                      "validation-rules-v2, legacy-guard ]", ci_gate)
-        for name in ("check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "validation-rules-v1",
-                     "validation-rules-v2", "legacy-guard"):
+        self.assertIn("needs: [ changes, check, nsh-check, nsh-agent-check, windows-setup, scripts, scripts-windows, "
+                      "validation-rules-v1, validation-rules-v2, legacy-guard ]", ci_gate)
+        for name in ("check", "nsh-check", "nsh-agent-check", "windows-setup", "scripts", "scripts-windows",
+                     "validation-rules-v1", "validation-rules-v2", "legacy-guard"):
             self.assertIn(f"expect {name} ", ci_gate)
 
         self.assertIn("lane: ${{ steps.decide.outputs.lane }}", job(NSH, "plan"))
@@ -676,6 +960,7 @@ class WorkflowTests(unittest.TestCase):
     def test_every_heavy_job_waits_for_the_plan(self):
         for name, flag in (("windows-setup", "installer"), ("nsh-check", "nsh_check"),
                            ("nsh-agent-check", "nsh_agent_check"), ("scripts", "scripts"),
+                           ("scripts-windows", "scripts_windows"),
                            ("validation-rules-v1", "validation"), ("validation-rules-v2", "validation")):
             self.assertIn(f"    if: needs.changes.outputs.{flag} == 'true'\n", job(CI, name))
         for name, flag in (("nsh-macos", "nsh_macos"), ("nsh-linux", "nsh_linux"), ("nsh-windows", "nsh_windows"),
@@ -728,7 +1013,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("gh release", linux)
 
     def test_nsh_check_reads_the_pin_from_nsh_yml(self):
-        self.assertEqual(CI.count("8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf"), 0)
+        self.assertEqual(CI.count("c47f05efb2aa2f3f8e6028400a51a060d24e16a6"), 0)
         self.assertIn("NSH_PINNED_REF", job(CI, "nsh-check"))
         self.assertIn("run: just nsh-check -v", job(CI, "nsh-check"))
 
@@ -746,6 +1031,15 @@ class WorkflowTests(unittest.TestCase):
         self.assertRegex(report, r"(?m)^    needs: \[ ci-ok \]\s*$")
         self.assertIn("needs.ci-ok.result == 'failure'", report)
         self.assertIn("github.ref == 'refs/heads/main'", report)
+
+    def test_the_ci_docs_state_the_docs_only_cost_and_the_script_input_docs(self):
+        docs = (ROOT / "docs/CI.md").read_text(encoding="utf-8")
+        self.assertIn("two small Linux jobs (`changes`, then `ci-ok`) and one dependency wait", docs)
+        self.assertIn("--no-fail-fast", docs)
+        self.assertIn("Python script tests (Windows)", docs)
+        self.assertIn("`scripts/`, `.githooks/`, `.github/workflows/` or the `justfile`", docs)
+        for path in ci_plan.SCRIPT_INPUT_DOCS:
+            self.assertIn(path.rstrip("/"), docs)
 
 
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "the shard script runs on macOS and Linux")
@@ -810,6 +1104,24 @@ class ScreenShardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         result, _ = self.run_shard(2, 3, "*.test.ts", files=["a.test.ts", "b.test.ts"])
         self.assertEqual(result.returncode, 0, result.stdout)
+
+
+    def test_print_proofs_run_explicitly_on_the_linux_test_lane_with_safety_env(self):
+        check = job(CI, "check")
+        step = check.split("- name: Print proofs (page bounds and adjacent amounts)", 1)[1]
+        step = step.split("\n    - name:", 1)[0]
+        self.assertIn("if: ${{ success() && matrix.tests && runner.os == 'Linux' }}", step)
+        for name in ("EBIR_TEST_ENV", "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN"):
+            self.assertIn(f'{name}: "1"', step)
+        self.assertIn("print_pdf_text_lines_stay_within_page_bounds", step)
+        self.assertIn("adjacent_long_amounts_do_not_overlap_in_the_wide_continuation_table", step)
+        self.assertIn("tee -a tmp/ci-test-logs/rust-tests.txt", step)
+        self.assertIn('export BIR_PRINT_PROOF_BROWSER="$(command -v "$browser")"', step)
+        self.assertIn("hosted ubuntu-22.04 image ships google-chrome", step)
+        self.assertIn("one_passed='^test result: ok\\. 1 passed; 0 failed;'", step)
+        self.assertIn('bounds_passed=$(grep -c "$one_passed" "$bounds_output" || true)', step)
+        self.assertIn('overlap_passed=$(grep -c "$one_passed" "$overlap_output" || true)', step)
+        self.assertIn('test "$bounds" -eq 0 -a "$overlap" -eq 0 -a "$bounds_passed" -eq 1 -a "$overlap_passed" -eq 1', step)
 
 
 if __name__ == "__main__":

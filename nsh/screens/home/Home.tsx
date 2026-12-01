@@ -5,6 +5,7 @@
 import { cleanup, computed, signal, View, windowSize } from "nsh";
 import type { AsNeededForm, AsNeededReturn, DeadlineRow, ReturnRow } from "../../bir";
 import { loadDashboard, pickedDeadlines, tileSpecs, type HomeView, type TileSpec } from "../../lib/dashboard";
+import { isDryRun } from "../../lib/statusWord";
 import { MONTHS_LONG } from "../../lib/dates";
 import { app, contentColumn, go, store, today } from "../../shell";
 import { SAVED_RETURNS_KEY } from "../../shell/store";
@@ -12,6 +13,7 @@ import { recentLabel, visibleRecent } from "../../shell/Sidebar";
 import { recentOpenOptions } from "../../lib/recent";
 import { AppButton, deviceCopy, EmptyRow, Icon, type IconName, ListGroup, ListRow, NameCell, PageHeader, SectionTitle, StepCircle, Text, TOUCH } from "../../ui";
 import { WelcomeNote } from "../auth/welcome";
+import { HomeMigrationNote } from "../auth/migrationNote";
 import { AsNeededHead, AsNeededUndated, DeadlineStrip, DueRow, FiledRow, StatTile, TaxpayerRow } from "./parts";
 import { homePick } from "./pick";
 import { openFilings } from "./preset";
@@ -44,7 +46,7 @@ const TILE_GAP = 8;
 // ---------------------------------------------------------------- welcome
 
 const STEPS: { icon: IconName; title: string; line: string }[] = [
-  { icon: "user", title: "Add a taxpayer", line: "TIN, registered name and head-office address" },
+  { icon: "user", title: "New tax profile", line: "TIN, registered name and head-office address" },
   { icon: "calendar", title: "Add a tax year", line: "Any year up to next year, per branch" },
   { icon: "file-text", title: "Choose its forms", line: "All 43 BIR forms, or start from a pack" },
 ];
@@ -69,7 +71,9 @@ function Welcome() {
             )}
           </Each>
           <ListRow testID="welcome-cta">
-            <AppButton testID="welcome-add-taxpayer" label="Add your first taxpayer" variant="primary" icon="plus" onPress={() => go("new_taxpayer")} />
+            <If when={app.canAddTaxpayer()}>
+              <AppButton testID="welcome-add-taxpayer" label="New tax profile" variant="primary" icon="plus" onPress={() => go("new_taxpayer")} />
+            </If>
           </ListRow>
         </ListGroup>
       </View>
@@ -113,7 +117,7 @@ function Dashboard(props: { width: () => number }) {
   const picked = computed(() => pickedDeadlines(view(), data()));
   const rows = () => picked().rows as DeadlineRow[];
   const specs = computed(() => tileSpecs(data()));
-  const filed = computed<ReturnRow[]>(() => store.returns("filed").slice(0, 3));
+  const filed = computed<ReturnRow[]>(() => store.returns("filed").filter((row) => !isDryRun(row)).slice(0, 3));
   /** The Recent list a phone or tablet shows here (no sidebar): the sidebar's returns, five at most. */
   const recentRows = computed(() => visibleRecent().slice(0, 5));
   const asNeeded = computed(() => asNeededEntries(store.asNeeded(today().getFullYear())));
@@ -124,6 +128,8 @@ function Dashboard(props: { width: () => number }) {
   return (
     <View testID="home-dashboard" class="w-full">
       <PageHeader title={greeting(today())} lede={`${longToday(today())}.`} />
+      {/* The permanent failure's note, once per account (§A.3.4); afterwards it lives under Settings › Account. */}
+      <HomeMigrationNote />
       <View testID="home-tiles" class="mt-6 w-full flex-row flex-wrap" style={{ gap: TILE_GAP }}>
         <Each of={specs()} key={(s) => s.key}>
           {(s) => (

@@ -15,13 +15,17 @@
 import type { Accessor, Signal } from "nsh";
 import { batch, computed, effect, host, platform, setColorScheme, signal, Storage, untracked, windowSize } from "nsh";
 import { Application, isAvailable } from "nsh/desktop";
+import { Door } from "ebirforms/native";
 import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
+import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
+import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
 import { DRY_RUN_WORD, isDryRun } from "../lib/statusWord";
 import { POLL, startPolls } from "../lib/poll";
 import { addRecent, bumpRecent, loadRecent, recentEntry, recentOpenOptions, type RecentEntry, type RecentInput } from "../lib/recent";
 import type { FormTarget } from "../screens/form/FormPage";
+import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
@@ -78,6 +82,8 @@ export interface OpenReturnOptions {
   snapshotId?: number;
   newKey?: number | null;
   newKeyFrom?: string | null;
+  /** Parts open when the page first mounts (test/dev opens use this for a deep box). */
+  openParts?: number[];
 }
 
 const KEYS = {
@@ -210,12 +216,16 @@ const isHelpdesk = () => authState().mode === "helpdesk";
 const adminHasCode = () => Boolean(authState().has_admin_pin || authState().has_admin_totp);
 /** Admin rights: signed in as the admin, or nobody while the admin has no code (the owner is at the keyboard). */
 const isAdmin = () => session().kind === "admin" || (session().kind === "open" && !adminHasCode());
-const canAddTaxpayer = () => !store.taxpayers().length || (isAdmin() && isHelpdesk());
+// The owner ("Just me") and the help desk admin always start a new tax profile; a taxpayer client
+// never does, not even the first one: the create routes themselves refuse a client session.
+// Never while the app is locked, so no surface can leak it there.
+const canAddTaxpayer = () => !appLocked() && session().kind !== "taxpayer";
 
 /** Toolbar, sidebar, taxpayer picker and filing menus: false on the account gate, first launch and the sign-in screen. */
 const chromeVisible = computed(
   () =>
     booted() &&
+    migrationPage() === null &&
     shellChromeVisible({
       booted: true,
       cloudLocked: cloudLocked(),
@@ -277,6 +287,67 @@ function syncAgentAccess(): void {
   } catch {
     agentAccessSent = null;
   }
+}
+
+/** The bit the host is to hold: true only while a taxpayer client is signed in (a lock does not end that). */
+let clientSessionWanted = false;
+let clientSessionSent: boolean | null = null;
+let clientSessionRetry: ReturnType<typeof setTimeout> | null = null;
+/** Why the last taxpayer sign-in was refused, or null (the sign-in card shows it). */
+const clientSessionRefusal = signal<string | null>(null);
+
+/**
+ * The host holds the client-session bit and refuses the add-profile routes while it is true; the frame
+ * alone writes it through this one caller of set_client_session (not part of the bir object screens import).
+ * The verb is synchronous on purpose: the bit is thread-local state of this engine thread, and an async
+ * host call's work would run on another.
+ */
+function setClientSession(active: boolean): void {
+  Door.call("set_client_session", [active]);
+}
+
+/**
+ * Writes the client-session bit now. A failure is logged and tried again until the host hears it:
+ * the bit guards every add-profile route, so a host that has not heard is never treated as non-client.
+ */
+function writeClientSession(taxpayerSession: boolean): boolean {
+  clientSessionWanted = taxpayerSession;
+  try {
+    setClientSession(taxpayerSession);
+    clientSessionSent = taxpayerSession;
+    return true;
+  } catch (error) {
+    // A FALSE write is tried once more right away: until it lands the host still holds TRUE,
+    // and the owner would meet the client refusal at every add-profile route. TRUE is never
+    // retried here — a client sign-in must fail closed rather than start unguarded.
+    if (!taxpayerSession) {
+      console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again now`);
+      try {
+        setClientSession(false);
+        clientSessionSent = false;
+        return true;
+      } catch {
+        // The timed retry below carries on.
+      }
+    }
+    console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again`);
+    clientSessionSent = null;
+    if (clientSessionRetry === null) {
+      clientSessionRetry = setTimeout(() => {
+        clientSessionRetry = null;
+        syncClientSession();
+      }, 1000);
+    }
+    return false;
+  }
+}
+
+/**
+ * Writes the wanted bit again when the host has not heard it. The bit is not a mirror of the session
+ * signal: a lock leaves the client signed in behind it, so only the session transitions write.
+ */
+function syncClientSession(): void {
+  if (clientSessionSent !== clientSessionWanted) writeClientSession(clientSessionWanted);
 }
 
 // ---------------------------------------------------------------- selection
@@ -411,8 +482,14 @@ function closeTransient(): void {
 
 // ---- leaving a screen
 
+/** What a before-leave hook may report. */
+export interface LeaveHookResult {
+  /** Exact warnings the work already showed, which a session-ending caller may show again after the session state is put away. */
+  keepToasts?: string[];
+}
+
 /** What a screen registers with beforeLeave: it runs before the app leaves the screen, and may take a while. */
-export type LeaveHook = () => void | Promise<void>;
+export type LeaveHook = () => void | LeaveHookResult | Promise<void | LeaveHookResult>;
 /** The longest the app waits for the beforeLeave hooks (all of them together); then it leaves anyway. */
 export const LEAVE_HOOKS_CAP_MS = 3000;
 
@@ -475,29 +552,36 @@ onSessionChange(() => {
   });
 });
 
-/** Runs every registered hook and waits for them all, but not longer than LEAVE_HOOKS_CAP_MS. */
-async function runLeaveHooks(): Promise<void> {
-  if (!leaveHooks.size) return;
+/** Runs every registered hook and waits for them all, but not longer than LEAVE_HOOKS_CAP_MS; answers the warnings they ask a session-ending caller to keep. */
+async function runLeaveHooks(): Promise<string[]> {
+  if (!leaveHooks.size) return [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let capped = false;
-  const cap = new Promise<void>((done) => {
+  const cap = new Promise<"capped">((done) => {
     timer = setTimeout(() => {
       capped = true;
-      done();
+      done("capped");
     }, LEAVE_HOOKS_CAP_MS);
   });
+  const keepToasts: string[] = [];
   const finished = Promise.all(
     [...leaveHooks].map(async (hook) => {
       try {
-        await hook();
+        keepToasts.push(...((await hook())?.keepToasts ?? []));
       } catch (error) {
         store.logScreen("warn", `before leaving a screen: ${errorText(error)}`);
       }
     }),
-  ).then(() => undefined);
+  ).then(() => "finished" as const);
   await Promise.race([finished, cap]);
   clearTimeout(timer);
   if (capped) store.logScreen("warn", `A screen did not finish its work in ${LEAVE_HOOKS_CAP_MS / 1000} seconds; the app moved on.`);
+  return keepToasts;
+}
+
+/** Runs the screens' before-leave work without navigating away: session-ending actions such as Sign Out need it before they revoke access. Answers the exact warnings to show again after access is gone. */
+async function flushLeaveHooks(): Promise<string[]> {
+  return runLeaveHooks();
 }
 
 /** Does `move` now when no screen has a hook to wait for, else once the hooks are done (after any move that waits already). */
@@ -505,7 +589,7 @@ function leave(move: () => void): void {
   if (!leaveHooks.size && leaving === null) return move();
   const step: Promise<void> = (leaving ?? Promise.resolve())
     .then(runLeaveHooks)
-    .then(move)
+    .then(() => move())
     .catch((error) => store.logScreen("error", `moving: ${errorText(error)}`))
     .then(() => {
       if (leaving === step) leaving = null;
@@ -828,6 +912,7 @@ export function openReturn(opts: OpenReturnOptions): void {
     snapshotId: opts.snapshotId,
     newKey: opts.newKey,
     newKeyFrom: opts.newKeyFrom,
+    openParts: opts.openParts,
   };
   navigate("form", { target }, from);
 }
@@ -984,7 +1069,7 @@ function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]): void {
 /**
  * Submissions sent and confirmation emails received, newest first: the return's own status is the record. A send the worker only
  * simulated (`isDryRun`: a dry run, a practice account, a Buwiz test TIN) is a test send, not a submission: it says the host's one
- * sentence for it (`send.line`, send_state.rs `TEST_SENT_LINE`: "Test send. Nothing reached the BIR.").
+ * sentence for it (`send.line`, send_state.rs `TEST_SENT_LINE`: "Test send: not filed. Nothing reached the BIR.").
  */
 const notifications = computed<Notification[]>(() => {
   const seen = readIds();
@@ -1210,16 +1295,21 @@ export function startPolling(): () => void {
 // ---------------------------------------------------------------- session (the seam for wave 4)
 
 /** Nobody can sign back in without a code: with no admin code a taxpayer-less session cannot lock. */
-function endSession(message?: string): void {
+function endSession(message: string | undefined, keepClientBit: boolean): void {
   const s = session();
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
   if (s.kind !== "taxpayer" && readAccess() === false) {
     toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
     return;
   }
+  // The focused amount is part of the session being put away: leave it now, as quitting or navigating does, before the lock hides the page.
+  formUi.leaveFocused();
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
+  // A sign-out ends the session: the bit clears. A lock does not: the same client is still signed in
+  // behind it, and the host keeps refusing the add-profile routes until a non-client session starts.
+  if (!keepClientBit) writeClientSession(false);
   batch(() => {
     session.set({ kind: "open" });
     panel.set(null);
@@ -1235,8 +1325,17 @@ function endSession(message?: string): void {
 }
 
 /** Sign-in succeeded (wave 4's sign-in screens call it): a different person starts from Home, with nothing of the last session. */
-function startSession(next: Session): void {
+function startSession(next: Session): boolean {
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
+  const taxpayer = next.kind === "taxpayer";
+  if (!writeClientSession(taxpayer) && taxpayer) {
+    // The host has not heard TRUE, so it would not guard the add-profile routes yet. Do not open the
+    // session it cannot protect; settle the wanted bit FALSE so the retry cannot later write TRUE by itself.
+    writeClientSession(false);
+    clientSessionRefusal.set("The client sign-in could not be recorded, so the session did not start. Try again.");
+    return false;
+  }
+  clientSessionRefusal.set(null);
   batch(() => {
     session.set(next);
     appLocked.set(false);
@@ -1262,22 +1361,23 @@ function startSession(next: Session): void {
       overlay.set(null);
     });
   }
+  return true;
 }
 
 function lockApp(): void {
   if (!chromeVisible()) return;
-  endSession();
+  endSession(undefined, true);
 }
 
 function logOut(): void {
-  endSession("Signed out.");
+  endSession("Signed out.", false);
   // A sign-in after Log out starts from Home, whoever signs in.
   lockedFrom = null;
 }
 
 /** Computer setup changed (Settings): the admin moved, so the old session ends and nobody keeps their place. */
 function signOutAfterSetupChange(): void {
-  endSession(deviceCopy("Computer setup changed. Sign in as the admin with the new owner's PIN or the help desk PIN."));
+  endSession(deviceCopy("Computer setup changed. Sign in as the admin with the new owner's PIN or the help desk PIN."), false);
   lockedFrom = null;
 }
 
@@ -1322,6 +1422,8 @@ function runStartRoute(raw: string): void {
 /** What the app keeps (theme, selection, Recent, read notifications, prefs), and whether sign-in comes first: read once the account gate is open. */
 async function loadKept(start?: string): Promise<void> {
   keptLoaded = true;
+  // The permanent failure note's once-per-account memory is kept per room like everything else (I4).
+  loadMigrationNoteShown();
   // Anything read before the frame mounted (a computed made at import, a fixture's own writes) is read again.
   store.bump();
   databasePath = store.systemInfo().database_path ?? "";
@@ -1371,34 +1473,124 @@ function startParams(): Readonly<Record<string, string>> {
  * The route is honoured only where the door reports a test environment (its access steps take PINs and keys); `testEnvironment`
  * is for a test of that rule.
  */
+type AccountOpenOutcome = "unlocked" | "waiting" | "stopped";
+let accountOpenTimer: ReturnType<typeof setInterval> | null = null;
+let accountOpenStepRunning = false;
+let initialAccountOpen = false;
+
+function stopAccountOpenPoll(): void {
+  if (accountOpenTimer !== null) clearInterval(accountOpenTimer);
+  accountOpenTimer = null;
+}
+
+/** The gate first, then the migration state: the two reads together are one account-open poll. */
+function readAccountOpen(): { unlocked: boolean; kind: MigrationPage["kind"] } {
+  let unlocked = false;
+  try {
+    unlocked = bir.cloud_account_gate().unlocked;
+  } catch (error) {
+    gateError.set(errorText(error));
+  }
+  rereadMigration();
+  return { unlocked, kind: migrationPage()?.kind ?? "none" };
+}
+
+/** The host committed the account open: reload what the new room keeps, then unlock. */
+async function accountOpened(start?: string): Promise<void> {
+  stopAccountOpenPoll();
+  gateError.set(null);
+  const wasLocked = cloudLocked();
+  try {
+    if (!keptLoaded) {
+      await loadKept(start);
+      // At the first synchronous boot unlock the route runs after booted, as before A3a: fixture effects
+      // that sign a session in when booted first fire must not erase it. A later commit is already after boot.
+      if (start && !initialAccountOpen) runStartRoute(start);
+    } else {
+      if (wasLocked) {
+        sessionChanged();
+        // I4 (§A.6): loadKept runs again for every room. It re-reads databasePath after the room opened,
+        // so Recent, the selection and read notifications are read and written under the new room's path.
+        await loadKept();
+      }
+      store.bump();
+    }
+  } catch (error) {
+    gateError.set(errorText(error));
+    throw error;
+  } finally {
+    cloudLocked.set(false);
+  }
+}
+
+async function accountOpenStep(): Promise<AccountOpenOutcome> {
+  if (accountOpenStepRunning) return "waiting";
+  accountOpenStepRunning = true;
+  try {
+    const read = readAccountOpen();
+    if (read.unlocked) {
+      await accountOpened(bootStart);
+      return "unlocked";
+    }
+    cloudLocked.set(true);
+    if (read.kind === "opening" || read.kind === "moving") return "waiting";
+    if (read.kind === "none") {
+      // The gate and migration reads are not one host transaction: the commit may land between them.
+      // Re-read the gate once before stopping the poll, or that commit is never seen.
+      let unlockedNow = false;
+      try {
+        unlockedNow = bir.cloud_account_gate().unlocked;
+      } catch (error) {
+        gateError.set(errorText(error));
+      }
+      if (unlockedNow) {
+        await accountOpened(bootStart);
+        return "unlocked";
+      }
+    }
+    // Blocked states keep their migration page; none is the ordinary sign-in page. Neither is polled further.
+    stopAccountOpenPoll();
+    return "stopped";
+  } finally {
+    accountOpenStepRunning = false;
+  }
+}
+
+/** Read the account-open state now, then about once a second while the host says opening or moving. */
+async function watchAccountOpen(): Promise<AccountOpenOutcome> {
+  const outcome = await accountOpenStep();
+  if (outcome === "waiting" && accountOpenTimer === null) {
+    accountOpenTimer = setInterval(() => void accountOpenStep(), 1000);
+  }
+  return outcome;
+}
+
 export function boot(requested?: string, opts: { firstRun?: boolean; testEnvironment?: boolean } = {}): Promise<void> {
   bootPromise ??= (async () => {
     const start = allowedStart(requested, opts.testEnvironment ?? doorStatus().testEnvironment);
     FIRST_RUN_GATE.set(opts.firstRun === true);
     bootStart = start;
-    // The dev environment's host bypass (EBIR_TEST_ENV=1 with BIR_AUTH_BYPASS=1) answers unlocked, as in the old app.
-    let unlocked = false;
+    initialAccountOpen = true;
+    let outcome: AccountOpenOutcome;
     try {
-      unlocked = bir.cloud_account_gate().unlocked;
-    } catch (error) {
-      gateError.set(errorText(error));
+      outcome = await watchAccountOpen();
+    } finally {
+      initialAccountOpen = false;
     }
-    if (unlocked) await loadKept(start);
-    else {
+    if (outcome !== "unlocked") {
       // Nothing that names a taxpayer is read until the device flow is approved; the theme follows the route or the system.
       themePref.set(themePreferenceFromStart(start) ?? "system");
       setColorScheme(themePref());
-      cloudLocked.set(true);
     }
     booted.set(true);
-    if (unlocked && start) runStartRoute(start);
+    if (outcome === "unlocked" && start) runStartRoute(start);
   })();
   return bootPromise;
 }
 
 /**
- * The Buwiz account approved this computer (the gate's device flow, or Settings › Account): the host opens the session and
- * the filing UI shows, loading what the app keeps the first time. False, with the host's reason on the gate, when it refused.
+ * The Buwiz account approved this computer (the gate's device flow, or Settings › Account): the host begins the session open
+ * and the page follows its commit. False, with the host's reason on the gate, when opening it refused.
  */
 async function finishUnlock(): Promise<boolean> {
   try {
@@ -1411,16 +1603,7 @@ async function finishUnlock(): Promise<boolean> {
     return false;
   }
   gateError.set(null);
-  if (!keptLoaded) {
-    await loadKept(bootStart);
-    cloudLocked.set(false);
-    if (bootStart) runStartRoute(bootStart);
-  } else {
-    // The gate opening again is a new session; a sign-in from Settings while the app is already open is not.
-    if (cloudLocked()) sessionChanged();
-    store.bump();
-    cloudLocked.set(false);
-  }
+  await watchAccountOpen();
   return true;
 }
 
@@ -1437,11 +1620,15 @@ function onCloudLock(hook: () => void): void {
  * back, on its first page, whichever way it was asked for (the menu's Sign Out, Settings).
  */
 function lockCloud(): void {
+  stopAccountOpenPoll();
   try {
     bir.cloud_account_session_closed();
   } catch {
     // The host already locked the process.
   }
+  rereadMigration();
+  // The focused amount is part of the frame the account gate hides: leave it before the gate can take the keys.
+  formUi.leaveFocused();
   batch(() => {
     for (const hook of cloudLockHooks) hook();
     gateError.set(null);
@@ -1449,6 +1636,9 @@ function lockCloud(): void {
   });
   store.cancelRereads();
   dismissToast();
+  // I4: the room is closed, so the kept values have no database path — storageKey answers null while
+  // it is empty, and nothing is read or written between rooms.
+  databasePath = "";
   sessionChanged();
 }
 
@@ -1499,6 +1689,7 @@ export const app = {
   cloudLocked: readOnly(cloudLocked),
   /** Why the access state could not be read (the lock screen shows it with Retry), or null. */
   accessError: readOnly(accessError),
+  clientSessionRefusal: readOnly(clientSessionRefusal),
   retryAccess,
   /** Whether the admin has a PIN or an authenticator, asked of the host now: null when it could not say. Never the cached read. */
   adminCodeNow: readAccess,
@@ -1507,7 +1698,7 @@ export const app = {
   syncAgentAccess,
   /** Why the account gate cannot open, or null. */
   gateError: readOnly(gateError),
-  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key") and "solo" while Just me types its first taxpayer. */
+  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key"); pending is "solo" while Just me types its first taxpayer, "helpdesk" until the recovery key is written down. */
   setup: readOnly(setup),
   /** First-run setup is on for this run (the shipped app). */
   firstRun: readOnly(FIRST_RUN_GATE),
@@ -1525,6 +1716,7 @@ export const app = {
   back,
   forward: forwardOne,
   settled,
+  flushLeaveHooks,
   beforeLeave,
   onSessionChange,
   quit,
@@ -1570,6 +1762,7 @@ export const app = {
   setSetup: (pending: string | null, step: string) => setup.set({ pending, step }),
   setGateError: (message: string | null) => gateError.set(message),
   finishUnlock,
+  watchAccountOpen,
   lockCloud,
   onCloudLock,
   signOutAfterSetupChange,

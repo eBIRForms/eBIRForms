@@ -140,7 +140,7 @@
   "value": "99.99"
  },
  {
-  "call": "var cb = document.getElementById('frm2200Av2020:txtSched1_xa_others1_Check'); cb.checked = true; computeOthers(cb, 23, 35);"
+  "call": "var cb = document.getElementById('frm2200Av2020:txtSched1_xa_others1_Check'); computeOthers(cb, 23, 35);"
  },
  {
   "set": "frm2200Av2020:txtSched1_xa_others1_Atc",

@@ -85,10 +85,20 @@ struct OpenForm {
     /// return again, as the filer's answer left it, until a fill is stored
     /// (the filer may answer at any time).
     awaiting: bool,
+    /// The draft before the held fill, and the inline clearances this
+    /// session recorded for its approval. If the window keeps the return
+    /// (Cancel, or leaving the question), the next settle forgets exactly
+    /// those reports; they described a clearing that never happened.
+    awaiting_before: Option<Value>,
+    awaiting_clearances: Option<(i64, u64, BTreeSet<String>)>,
 }
 
 pub struct Session {
     db: Option<Arc<Mutex<Database>>>,
+    /// The open room's generation `db` was cached for (A3a): a batch under another generation
+    /// rebuilds the session — `selected_tin` and the open form belong to the old room. `None`
+    /// matches an unversioned slot (single-room mode), which never rebuilds.
+    db_generation: Option<u64>,
     commands: UiQueue,
     selected_tin: Option<String>,
     open: Option<OpenForm>,
@@ -101,6 +111,7 @@ impl Session {
     pub fn new(commands: UiQueue) -> Self {
         Self {
             db: None,
+            db_generation: None,
             commands,
             selected_tin: None,
             open: None,
@@ -116,8 +127,33 @@ impl Session {
         session
     }
 
-    pub fn set_db(&mut self, db: Arc<Mutex<Database>>) {
+    pub fn set_db(&mut self, db: Arc<Mutex<Database>>, generation: Option<u64>) {
         self.db = Some(db);
+        self.db_generation = generation;
+    }
+
+    /// The generation of the cached db, if the session has one.
+    pub fn cached_generation(&self) -> Option<u64> {
+        self.db_generation
+    }
+
+    #[cfg(test)]
+    pub(crate) fn selected_for_test(&mut self, tin: &str) {
+        self.selected_tin = Some(tin.to_owned());
+    }
+
+    #[cfg(test)]
+    pub(crate) fn selected_tin_for_test(&self) -> Option<&str> {
+        self.selected_tin.as_deref()
+    }
+
+    /// The room changed under this session (A3a §A.5): a new db is cached on the next batch, and
+    /// nothing of the old room survives — not the selection, not the open form.
+    pub fn rebuild(&mut self) {
+        self.db = None;
+        self.db_generation = None;
+        self.selected_tin = None;
+        self.open = None;
     }
 
     pub fn needs_db(&self) -> bool {
@@ -141,9 +177,9 @@ impl Session {
     }
 
     fn invoke(&mut self, name: &str, args: &Value) -> Result<DispatchResult, String> {
-        // Dismissing reads nothing of the return: a held return that can no
-        // longer be read again must still be closable.
-        if name != "form.dismiss" {
+        // Dismissing reads nothing of the return: a held return that can no longer be read again must still be
+        // closable. The redacted launch probe is answerable before sign-in, so it touches no draft either.
+        if name != "form.dismiss" && name != "app.env_guard" {
             self.settle()?;
         }
         match INVOKES.iter().find(|invoke| invoke.name == name) {
@@ -183,12 +219,33 @@ impl Session {
                 row
             })
             .collect();
-        Ok(DispatchResult::json(json!({
+        let mut info = json!({
             "app": APP,
             "mode": "desktop",
             "database": database_kind(),
             "profiles": profiles,
-        })))
+        });
+        let guard = Self::env_guard_report();
+        if !guard["skip"].as_array().is_some_and(|skip| skip.is_empty()) {
+            info["env_guard"] = guard;
+        }
+        Ok(DispatchResult::json(info))
+    }
+
+    fn env_guard_report() -> Value {
+        let skip = bir_core::env_file::skip_keys();
+        let present: Vec<String> = skip
+            .iter()
+            .filter(|name| bir_core::config::var(name).is_ok())
+            .cloned()
+            .collect();
+        json!({"skip": skip, "present": present})
+    }
+
+    fn env_guard(&self) -> Result<DispatchResult, String> {
+        Ok(DispatchResult::json(
+            json!({"env_guard": Self::env_guard_report()}),
+        ))
     }
 
     fn profile_list(&self) -> Result<DispatchResult, String> {
@@ -332,6 +389,8 @@ impl Session {
             }
             saved_name
         } else {
+            crate::client_session::ensure_profile_creation_allowed()
+                .map_err(|error| error.message().to_string())?;
             let name =
                 name.ok_or("profile.save requires args.name when the taxpayer does not exist")?;
             let created = db
@@ -550,6 +609,8 @@ impl Session {
             sources: BTreeMap::new(),
             dirty: false,
             awaiting: false,
+            awaiting_before: None,
+            awaiting_clearances: None,
         });
         self.commands
             .push(json!({"op": "refresh", "tin_root": root}));
@@ -634,6 +695,11 @@ impl Session {
             crate::screen_form_module::load_draft(&db, kind, &profile, year, period, false, None)?;
         drop(db);
         if let Some(open) = self.open.as_mut() {
+            if open.awaiting_before.as_ref() == Some(&draft)
+                && let Some((id, generation, gates)) = open.awaiting_clearances.take()
+            {
+                crate::screen_form_module::forget_inline_clearances(Some(id), generation, &gates);
+            }
             open.draft = draft;
         }
         Ok(())
@@ -655,6 +721,8 @@ impl Session {
             return Err("this return is no longer a draft".into());
         }
         let fields = collect_fill_fields(args)?;
+        let no_key_written = bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
+            .is_some_and(|spec| fields.contains_key(spec.no_key));
         let source = fill_source(args, &fields, kind, &draft)?;
         let db = self.lock_db()?;
         let profile = load_profile(&db, &tin, year)?;
@@ -676,6 +744,13 @@ impl Session {
                 continue;
             }
             pending.push((key.clone(), value.clone()));
+        }
+        // A batch means its final answers, not the accidental JSON order of its
+        // boxes. The 1701MS source/rate/deduction choices reset Part V Item 6 in
+        // the official runtime, so apply those reset choices before any dependent
+        // amounts; the stable sort keeps unrelated input order unchanged.
+        if kind.form_code() == "1701MS" {
+            pending.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
         }
         // Enforce the form page's gates (`screen_form_module::page_gate_refusal`)
         // using the same reviewed reason a person sees. Defer gated keys until
@@ -709,11 +784,33 @@ impl Session {
                 }
                 break;
             }
+            if bir_core::forms::agent::draft_locks::previous_payment::spec(kind).is_some() {
+                let closes_previous_payment =
+                    bir_core::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no(
+                        &before, &draft,
+                    ) || no_key_written;
+                bir_core::forms::agent::draft_locks::previous_payment::clear_on_no_radio(
+                    kind,
+                    &mut draft,
+                    closes_previous_payment,
+                );
+            }
             agent::compute(kind, &mut draft)?;
             pending = deferred
                 .into_iter()
                 .map(|(key, value, _)| (key, value))
                 .collect();
+        }
+        if bir_core::forms::agent::draft_locks::previous_payment::spec(kind).is_some() {
+            let closes_previous_payment =
+                bir_core::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no(
+                    &before, &draft,
+                ) || no_key_written;
+            bir_core::forms::agent::draft_locks::previous_payment::clear_on_no_radio(
+                kind,
+                &mut draft,
+                closes_previous_payment,
+            );
         }
         agent::compute(kind, &mut draft)?;
         let map = agent::field_map(kind, &draft)?;
@@ -733,15 +830,42 @@ impl Session {
         } else {
             None
         };
+        let mut awaiting_clearances = None;
+        if asks.is_some() {
+            // The window's removal question is already this clearing's one
+            // showing. Nothing is stored until Continue, but the draft id
+            // exists from the open, so report the same gates the page's own
+            // fill would have reported inline; otherwise the save after
+            // Continue writes the pending notice and the event is said twice.
+            let shown = crate::screen_form_module::inline_clearances_between(kind, &before, &draft);
+            let report_id = crate::screen_form_module::clearance_report_id(&draft);
+            let generation =
+                crate::screen_form_module::remember_inline_clearances(report_id, &shown);
+            if let (Some(id), Some(generation), false) = (report_id, generation, shown.is_empty()) {
+                awaiting_clearances = Some((id, generation, shown));
+            }
+        }
+        let clearances =
+            bir_core::forms::agent::draft_locks::pending_notices::clearance(kind, &before, &draft);
         if !filled.is_empty() || !forgot.is_empty() {
             if asks.is_none() {
-                agent::save_draft_with_clearance_context(
+                let before_notices =
+                    crate::screen_form_module::pending_notices_before_save(&db, &draft);
+                let reported: BTreeSet<String> =
+                    clearances.iter().map(|(gate, _)| gate.clone()).collect();
+                let id = agent::save_draft_with_clearance_context(
                     kind,
                     &db,
                     &mut draft,
                     before.clone(),
-                    BTreeSet::new(),
+                    reported.clone(),
                 )?;
+                crate::screen_form_module::mark_inline_clearances_seen(
+                    &db,
+                    id,
+                    before_notices,
+                    &reported,
+                );
             }
             for key in &filled {
                 if not_shown.iter().any(|hidden| hidden == key) {
@@ -754,8 +878,12 @@ impl Session {
         if let Some(open) = self.open.as_mut() {
             if asks.is_some() {
                 open.awaiting = true;
+                open.awaiting_before = Some(before.clone());
+                open.awaiting_clearances = awaiting_clearances.clone();
             } else {
                 open.awaiting = false;
+                open.awaiting_before = None;
+                open.awaiting_clearances = None;
                 open.draft = draft;
                 open.dirty |= !filled.is_empty() || !forgot.is_empty();
                 for key in &filled {
@@ -789,6 +917,19 @@ impl Session {
             "filled": filled.clone(),
             "kept_user_boxes": kept,
         });
+        if !clearances.is_empty()
+            && let Value::Object(object) = &mut result
+        {
+            object.insert(
+                "clearances".into(),
+                json!(
+                    clearances
+                        .iter()
+                        .map(|(gate, text)| json!({"gate": gate, "text": text}))
+                        .collect::<Vec<_>>()
+                ),
+            );
+        }
         if !not_shown.is_empty()
             && let Value::Object(object) = &mut result
         {
@@ -882,6 +1023,8 @@ impl Session {
             Some(Value::Object(object)) => object.clone(),
             Some(_) => return Err("form.check requires args.fields as an object".into()),
         };
+        let no_key_written = bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
+            .is_some_and(|spec| fields.contains_key(spec.no_key));
         let strict = args.get("strict").and_then(Value::as_bool) == Some(true);
         let db = self.lock_db()?;
         let profile = load_profile(&db, &tin, year)?;
@@ -902,6 +1045,7 @@ impl Session {
             from_profile.draft.clone()
         };
         drop(db);
+        let before = draft.clone();
         if agent::identity(kind, &draft)?.status != FilingStatus::Draft {
             return Err(format!(
                 "form.check failed, nothing was written: Form {} for {year} period {period} is no longer a draft",
@@ -914,7 +1058,11 @@ impl Session {
         refused.extend(kept_answers);
         let def = kind.definition();
         let mut chosen = BTreeMap::new();
-        for (key, value) in &fields {
+        let mut ordered: Vec<(&String, &Value)> = fields.iter().collect();
+        if kind.form_code() == "1701MS" {
+            ordered.sort_by_key(|(key, value)| !agent::ms_part_reset_choice(key, value));
+        }
+        for (key, value) in ordered {
             match agent::fill(kind, &mut draft, key, value, Some(&from_profile)) {
                 Ok(()) => {
                     note_choice(kind, def, key, value, &mut chosen);
@@ -924,6 +1072,17 @@ impl Session {
                     refused.insert(key.clone(), Value::String(why));
                 }
             }
+        }
+        if bir_core::forms::agent::draft_locks::previous_payment::spec(kind).is_some() {
+            let closes_previous_payment =
+                bir_core::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no(
+                    &before, &draft,
+                ) || no_key_written;
+            bir_core::forms::agent::draft_locks::previous_payment::clear_on_no_radio(
+                kind,
+                &mut draft,
+                closes_previous_payment,
+            );
         }
         agent::compute(kind, &mut draft)?;
         let errors = agent::validate(kind, &mut draft)?;
@@ -1342,6 +1501,10 @@ impl Session {
         if !discard && self.open.as_ref().is_some_and(|open| open.dirty) {
             return Err("the form has unsaved edits; save the draft before dismissing it".into());
         }
+        // Dismiss is the last way out of a held return, so a return that can
+        // no longer be reloaded is still closed; when the readback does work,
+        // settling first forgets a Cancelled approval's inline report.
+        let _ = self.settle();
         let Some(open) = self.open.take() else {
             return Err("no form is open to dismiss".into());
         };
@@ -1437,6 +1600,7 @@ const INVOKES: &[Invoke] = &[
         session.navigate(page)
     }),
     invoke("app.info", |session, _| session.app_info()),
+    invoke("app.env_guard", |session, _| session.env_guard()),
     invoke("profile.list", |session, _| session.profile_list()),
     invoke("profile.set", |session, args| session.profile_set(args)),
     invoke("profile.save", |session, args| session.profile_save(args)),
@@ -2075,7 +2239,7 @@ fn queued_answer(code: &str, id: i64, through_buwiz: bool, dry_run: bool) -> Val
     } else if dry_run {
         (
             json!(true),
-            "Queued. This build is a dry run: nothing is sent to BIR.",
+            "Queued. This build only makes test sends: nothing is sent to BIR.",
         )
     } else {
         (json!(false), "Queued for upload from this computer.")
@@ -2155,7 +2319,7 @@ mod tests {
             Database::open_ephemeral().expect("ephemeral database"),
         ));
         let mut session = Session::new(UiQueue::new());
-        session.set_db(db);
+        session.set_db(db, None);
         session
     }
 
@@ -2166,6 +2330,7 @@ mod tests {
     const INVOKE_ARGS: &[(&str, &[&str])] = &[
         ("nav.go", &["page"]),
         ("app.info", &[]),
+        ("app.env_guard", &[]),
         ("profile.list", &[]),
         ("profile.set", &["tin", "q", "view"]),
         ("profile.save", PROFILE_SAVE_ARGS),
@@ -2266,6 +2431,10 @@ mod tests {
         ("form.submit_external", "always refused"),
         ("filing.file", "always refused"),
         ("profile.ensure", "always refused: not implemented"),
+        (
+            "app.env_guard",
+            "an internal launch-safety probe; it reports names and presence only, never values",
+        ),
         (
             "form.send",
             "sends the return; offered through the MCP tool bir_form_send",
@@ -2480,6 +2649,83 @@ mod tests {
         let error = shot.error.expect("screenshot error");
         assert!(screenshot_unavailable("x").starts_with("screenshot_unavailable"));
         assert!(error.contains("screenshot_unavailable"), "{error}");
+    }
+
+    #[test]
+    fn env_guard_answers_without_a_database_or_values() {
+        let mut session = Session::new(UiQueue::new());
+        temp_env::with_vars(
+            [
+                (
+                    bir_core::env_file::DOTENV_SKIP_ENV,
+                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                ),
+                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
+            ],
+            || {
+                let info = call(&mut session, "app.env_guard", json!({})).unwrap();
+                assert_eq!(
+                    info["env_guard"]["skip"],
+                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert_eq!(
+                    info["env_guard"]["present"],
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert!(!info.to_string().contains("invented-live-sentinel"));
+            },
+        );
+    }
+
+    #[test]
+    fn app_info_reports_dotenv_guard_names_and_presence_never_values() {
+        let mut session = session();
+        temp_env::with_vars(
+            [
+                (
+                    bir_core::env_file::DOTENV_SKIP_ENV,
+                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                ),
+                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
+            ],
+            || {
+                let info = call(&mut session, "app.info", json!({})).unwrap();
+                assert_eq!(
+                    info["env_guard"]["skip"],
+                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert_eq!(
+                    info["env_guard"]["present"],
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                );
+                assert!(!info.to_string().contains("invented-live-sentinel"));
+            },
+        );
+    }
+
+    #[test]
+    fn profile_save_refuses_to_create_in_a_client_session() {
+        let mut session = session();
+        crate::client_session::set_client_session(true);
+        let error = call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040"}),
+        )
+        .unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
+        assert!(
+            session
+                .lock_db()
+                .unwrap()
+                .get_taxpayer(ROOT)
+                .unwrap()
+                .is_none(),
+            "a refused create added the taxpayer"
+        );
     }
 
     #[test]
@@ -3795,6 +4041,68 @@ mod tests {
         assert!(why.contains("cannot be left unanswered"), "{checked}");
     }
 
+    /// A 1701MS batch means its final answers, not the accidental JSON order
+    /// of its boxes: the source/rate/deduction choices whose official clicks
+    /// reset Part V Item 6 are applied before an Item 6 amount either way.
+    #[test]
+    fn form_fill_and_check_put_1701ms_reset_choices_before_amounts() {
+        let amount = "frm1701MS:txtTaxPaidPreviouslyFiledNo6a";
+        let choice = "frm1701MS:txtTaxpayerNo11group";
+        let amended = "frm1701MS:txtAmendedYesNo2";
+        for amount_first in [true, false] {
+            let mut session = session();
+            save_scratch(&mut session);
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN}),
+            )
+            .unwrap();
+            call(
+                &mut session,
+                "form.fill",
+                json!({"fields": {amended: "true"}}),
+            )
+            .unwrap();
+            let edits = if amount_first {
+                json!({amount: "444", choice: "a"})
+            } else {
+                json!({choice: "a", amount: "444"})
+            };
+            let filled = call(&mut session, "form.fill", json!({"fields": edits})).unwrap();
+            assert_eq!(
+                session.open.as_ref().unwrap().draft["taxpayer"]["previously_filed"],
+                json!(444.0),
+                "form.fill amount_first={amount_first}: {filled}"
+            );
+            assert!(
+                !filled["not_shown"]
+                    .as_array()
+                    .is_some_and(|keys| keys.contains(&json!(amount))),
+                "form.fill amount_first={amount_first} keeps Item 6 visible: {filled}"
+            );
+
+            let check_edits = if amount_first {
+                json!({amended: "true", amount: "444", choice: "a"})
+            } else {
+                json!({amended: "true", choice: "a", amount: "444"})
+            };
+            let checked = call(
+                &mut session,
+                "form.check",
+                json!({"code": "1701MS", "year": 2025, "period": 0, "tin": TIN,
+                       "fields": check_edits}),
+            )
+            .unwrap();
+            assert!(
+                !checked["discarded"]
+                    .as_array()
+                    .is_some_and(|keys| keys.contains(&json!(amount))),
+                "form.check amount_first={amount_first} keeps Item 6: {checked}"
+            );
+        }
+    }
+
     #[test]
     fn form_check_validates_without_writing() {
         let mut session = session();
@@ -3836,6 +4144,49 @@ mod tests {
                 .unwrap()
                 .is_none(),
             "form.check saves no draft"
+        );
+    }
+
+    #[test]
+    fn form_check_with_an_empty_2551q_item15_files_zero() {
+        let mut session = session();
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040", "birth_date": "1990-01-15",
+                   "address": "1 TEST STREET", "zip": "1100", "phone": "09170000000",
+                   "email": "test@example.com"}),
+        )
+        .unwrap();
+        let checked = call(
+            &mut session,
+            "form.check",
+            json!({"code": "2551Q", "year": 2026, "period": 1, "tin": TIN,
+                   "fields": {"frm2551Qv2018:txt15": "", "txtATCAmt1": "10000"}}),
+        )
+        .unwrap();
+        assert!(
+            checked["refused"]["frm2551Qv2018:txt15"].is_null(),
+            "an empty Item 15 must not be refused: {checked}"
+        );
+        let errors = checked["field_errors"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            !errors.iter().any(|e| {
+                e["field"] == "creditable_withheld"
+                    || e.as_str().is_some_and(|m| m.contains("reditable"))
+            }),
+            "an empty Item 15 must check with no error: {checked}"
+        );
+        assert!(
+            checked["applied"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|k| k == "frm2551Qv2018:txt15"),
+            "an empty Item 15 is written: {checked}"
         );
     }
 
@@ -3955,6 +4306,274 @@ mod tests {
         session
     }
 
+    fn open_1701a_with_foreign_tax(session: &mut Session) -> (AgentFormKind, Value, i64) {
+        save_complete(session);
+        call(
+            session,
+            "form.open",
+            json!({"code": "1701A", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        call(
+            session,
+            "form.fill",
+            json!({"fields": {"frm1701A:optForeignTaxCredits_1": "true"}}),
+        )
+        .unwrap();
+        call(
+            session,
+            "form.fill",
+            json!({"fields": {"frm1701A:txtForeignTaxNumber": "FTN-42"}}),
+        )
+        .unwrap();
+        let open = session.open.as_ref().unwrap();
+        let draft = open.draft.clone();
+        let id = draft["id"].as_i64().expect("the open saved the draft");
+        (open.kind, draft, id)
+    }
+
+    fn window_call(name: &str, values: Vec<gpui_shell::HostValue>) -> Value {
+        crate::bir_module::module()
+            .call(name, &gpui_shell::HostArguments::new(values))
+            .map(|value| crate::bir_module::to_json(&value))
+            .unwrap_or_else(|error| panic!("{name} answers: {error}"))
+    }
+
+    fn window_screen_fill(draft: &Value, edits: &Value) -> Value {
+        window_call(
+            "screen_form_fill",
+            vec![
+                "1701A".into(),
+                crate::bir_module::json(draft.clone()),
+                crate::bir_module::json(edits.clone()),
+            ],
+        )
+    }
+
+    fn window_forget_inline_clearances(draft: &Value, generation: u64, gates: &[String]) {
+        window_call(
+            "screen_form_forget_inline_clearances",
+            vec![
+                crate::bir_module::json(draft.clone()),
+                crate::bir_module::json(json!(generation)),
+                crate::bir_module::json(json!(gates)),
+            ],
+        );
+    }
+
+    fn ask_foreign_tax_removal(session: &mut Session) {
+        while session.commands.pop().is_some() {}
+        let error = call(
+            session,
+            "form.fill",
+            json!({"fields": {"frm1701A:optForeignTaxCredits_2": "true"}}),
+        )
+        .unwrap_err();
+        assert!(error.starts_with("approval required:"), "{error}");
+    }
+
+    /// The draft Continue stores: the radio is No and the form's own compute
+    /// has already cleared the number, so only the host-side report tells the
+    /// save this clearing was already shown.
+    fn continued_without_foreign_tax(kind: AgentFormKind, before: &Value) -> Value {
+        let mut continued = before.clone();
+        continued["foreign_tax_credits"] = json!(false);
+        agent::compute(kind, &mut continued).unwrap();
+        continued
+    }
+
+    /// The notice part of `screen_form_save` (the session's test database is
+    /// not the host module's thread-global one): save with exactly the
+    /// clearances the host remembered, then acknowledge the events they name.
+    fn save_screen_draft(session: &mut Session, kind: AgentFormKind, draft: Value) {
+        let mut draft = draft;
+        let db = session.lock_db().unwrap();
+        let before_notices = crate::screen_form_module::pending_notices_before_save(&db, &draft);
+        let report_id = crate::screen_form_module::clearance_report_id(&draft);
+        let reported = crate::screen_form_module::reported_inline_clearances(report_id);
+        let incoming = draft.clone();
+        let id = agent::save_draft_with_clearance_context(
+            kind,
+            &db,
+            &mut draft,
+            incoming,
+            reported.clone(),
+        )
+        .unwrap();
+        crate::screen_form_module::mark_inline_clearances_seen(&db, id, before_notices, &reported);
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_shown_in_the_window_says_the_clearing_once() {
+        let mut session = session();
+        let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        save_screen_draft(
+            &mut session,
+            kind,
+            continued_without_foreign_tax(kind, &before),
+        );
+
+        let db = session.lock_db().unwrap();
+        let pending = db
+            .settings_with_prefix(&format!("notice_pending:1701a_foreign_tax_number:{id}"))
+            .unwrap();
+        assert_eq!(
+            pending.len(),
+            0,
+            "the approval already said it: {pending:?}"
+        );
+        let seen = db
+            .settings_with_prefix(&format!("notice_seen:1701a_foreign_tax_number:{id}:"))
+            .unwrap();
+        assert_eq!(seen.len(), 1, "the one showing is acknowledged: {seen:?}");
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_cancel_does_not_suppress_the_later_notice() {
+        let mut session = session();
+        let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        // Cancel (or leaving the question open) stores nothing. The next
+        // assistant call settles back to the stored return and must forget
+        // the report of a clearing that never happened.
+        call(&mut session, "form.fields", json!({})).unwrap();
+        save_screen_draft(
+            &mut session,
+            kind,
+            continued_without_foreign_tax(kind, &before),
+        );
+
+        let db = session.lock_db().unwrap();
+        let pending = db
+            .settings_with_prefix(&format!("notice_pending:1701a_foreign_tax_number:{id}"))
+            .unwrap();
+        assert_eq!(
+            pending.len(),
+            1,
+            "Cancel did not say the clearing: {pending:?}"
+        );
+        let seen = db
+            .settings_with_prefix(&format!("notice_seen:1701a_foreign_tax_number:{id}:"))
+            .unwrap();
+        assert_eq!(seen.len(), 0, "nothing was shown inline: {seen:?}");
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_continue_readback_keeps_the_clearing_report() {
+        let mut session = session();
+        let (kind, before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        // Continue applies the same removal in the window before its autosave;
+        // the window's preview reports the clearance again. Reading the return
+        // within that delay must not mistake it for Cancel.
+        crate::screen_form_module::remember_inline_clearances(
+            Some(id),
+            &BTreeSet::from(["1701a_foreign_tax_number".to_string()]),
+        );
+        call(&mut session, "form.fields", json!({})).unwrap();
+        save_screen_draft(
+            &mut session,
+            kind,
+            continued_without_foreign_tax(kind, &before),
+        );
+
+        let db = session.lock_db().unwrap();
+        let pending = db
+            .settings_with_prefix(&format!("notice_pending:1701a_foreign_tax_number:{id}"))
+            .unwrap();
+        assert_eq!(
+            pending.len(),
+            0,
+            "Continue already showed the clearing: {pending:?}"
+        );
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_cancel_then_dismiss_forgets_the_report() {
+        let mut session = session();
+        let (_kind, before, id) = open_1701a_with_foreign_tax(&mut session);
+        ask_foreign_tax_removal(&mut session);
+
+        // The window previews the fill before the filer answers. That fill reports the same
+        // clearing inline. Cancel forgets exactly the preview's generation; the agent's
+        // earlier report still has to be forgotten when the held fill settles.
+        let choose = session.commands.pop().expect("the window is told");
+        assert_eq!(choose["op"], "choose", "{choose}");
+        let preview_fill = window_screen_fill(&before, &choose["edits"]);
+        let removal = preview_fill["removes"]
+            .as_object()
+            .unwrap_or_else(|| panic!("the window preview asks before clearing: {preview_fill}"));
+        let generation = removal["clearance_generation"]
+            .as_u64()
+            .expect("the preview carries its report generation");
+        let gates: Vec<String> = removal["inline_clearances"]
+            .as_array()
+            .expect("the preview carries the gates it reports")
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        assert_eq!(gates, ["1701a_foreign_tax_number"]);
+        window_forget_inline_clearances(&before, generation, &gates);
+        let during = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            during.contains("1701a_foreign_tax_number"),
+            "Cancel forgets only the preview; the agent's report waits for settle: {during:?}"
+        );
+        call(&mut session, "form.dismiss", json!({"discard": true})).unwrap();
+
+        let reported = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            !reported.contains("1701a_foreign_tax_number"),
+            "Cancel stored no clearing, so dismiss forgets its report: {reported:?}"
+        );
+    }
+
+    #[test]
+    fn an_assistant_yes_to_no_shown_in_the_window_reports_its_clearing() {
+        let mut session = session();
+        save_complete(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "1701A", "year": 2026, "period": 0, "tin": TIN}),
+        )
+        .unwrap();
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701A:optForeignTaxCredits_1": "true"}}),
+        )
+        .unwrap();
+        call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701A:txtForeignTaxNumber": "FTN-42"}}),
+        )
+        .unwrap();
+        let id = session.open.as_ref().unwrap().draft["id"]
+            .as_i64()
+            .expect("the open saved the draft");
+        while session.commands.pop().is_some() {}
+
+        let error = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm1701A:optForeignTaxCredits_2": "true"}}),
+        )
+        .unwrap_err();
+        assert!(error.starts_with("approval required:"), "{error}");
+        let reported = crate::screen_form_module::reported_inline_clearances(Some(id));
+        assert!(
+            reported.contains("1701a_foreign_tax_number"),
+            "the window's approval is the one showing of this clearing; reported: {reported:?}"
+        );
+    }
+
     #[test]
     fn form_open_records_a_dormant_2551q_item16_clearing_as_pending() {
         let mut session = session();
@@ -4054,6 +4673,96 @@ mod tests {
         let row = &yes_session.open.as_ref().unwrap().draft["schedule1"][0];
         assert_eq!(row["income_payment"], 42.0);
         assert_eq!(row["tax_rate"], 10.0);
+    }
+
+    #[test]
+    fn form_fill_1601fq_item4_no_asks_the_official_sentence_only_with_rows() {
+        use bir_core::forms::form_1601fq::{Form1601FqAtcRow, Form1601FqCategory, Form1601FqDraft};
+
+        fn fq_session(withheld: Option<bool>, with_part_ii_row: bool) -> Session {
+            let mut session = session();
+            save_scratch(&mut session);
+            {
+                let db = session.lock_db().unwrap();
+                let profile = db.get_profile_for_year(TIN, 2026).unwrap().unwrap();
+                let mut draft = Form1601FqDraft::new_from_profile(&profile, 2026, 1);
+                draft.category = Some(Form1601FqCategory::Private);
+                if let Some(withheld) = withheld {
+                    draft.set_any_tax_withheld(withheld);
+                }
+                if with_part_ii_row {
+                    draft.schedule.push(Form1601FqAtcRow {
+                        popup_index: 0,
+                        atc_code: "WI226".to_string(),
+                        tax_base: 1_000.0,
+                        tax_withheld: 0.0,
+                    });
+                }
+                draft.recompute();
+                db.save_queueable_draft(&draft).unwrap();
+            }
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": "1601FQ", "year": 2026, "period": 1, "tin": TIN}),
+            )
+            .unwrap();
+            session
+        }
+
+        let mut rows_session = fq_session(Some(true), true);
+        let error = call(
+            &mut rows_session,
+            "form.fill",
+            json!({"fields": {"frm1601FQ:TaxWithheld": "2"}}),
+        )
+        .unwrap_err();
+        assert!(
+            error.contains(
+                "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II."
+            ),
+            "{error}"
+        );
+        {
+            let db = rows_session.lock_db().unwrap();
+            let stored: String = db
+                .conn_for_tests()
+                .query_row("SELECT data_json FROM form_drafts", [], |row| row.get(0))
+                .unwrap();
+            let stored: Value = serde_json::from_str(&stored).unwrap();
+            assert_eq!(stored["any_tax_withheld"], true, "Cancel means no write");
+            assert_eq!(stored["schedule"][0]["tax_base"], 1_000.0);
+        }
+
+        let mut empty_session = fq_session(Some(true), false);
+        let answer = call(
+            &mut empty_session,
+            "form.fill",
+            json!({"fields": {"frm1601FQ:TaxWithheld": "2"}}),
+        )
+        .unwrap();
+        assert!(
+            answer["asks"].is_null(),
+            "no Part II row: no ask, nothing cleared; {answer}"
+        );
+        assert_eq!(
+            empty_session.open.as_ref().unwrap().draft["any_tax_withheld"],
+            false
+        );
+
+        let mut imported_session = fq_session(None, true);
+        let error = call(
+            &mut imported_session,
+            "form.fill",
+            json!({"fields": {"frm1601FQ:TaxWithheld": "2"}}),
+        )
+        .unwrap_err();
+        assert!(
+            error.contains(
+                "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II."
+            ),
+            "imported unanswered -> No asks once: {error}"
+        );
     }
 
     #[test]
@@ -4170,7 +4879,7 @@ mod tests {
 
         // The fill recomputes before it saves, so its in-memory before-image
         // is already zero. The save must compare with the stored row instead.
-        call(
+        let answer = call(
             &mut session,
             "form.fill",
             json!({"fields": {"frm2551Qv2018:amendedRtn_2": "true"}}),
@@ -4180,12 +4889,25 @@ mod tests {
             session.open.as_ref().unwrap().draft["tax_paid_previous"],
             0.0
         );
+        assert_eq!(
+            answer["clearances"][0]["gate"], "2551q_item16",
+            "the assistant's fill is the one announcement: {answer}"
+        );
+        assert!(
+            answer["clearances"][0]["text"]
+                .as_str()
+                .is_some_and(|text| text.contains("Item 16 was cleared")),
+            "{answer}"
+        );
         let db = session.lock_db().unwrap();
         let pending = db
             .settings_with_prefix("notice_pending:2551q_item16:")
             .unwrap();
-        assert_eq!(pending.len(), 1, "{pending:?}");
-        assert!(pending[0].1.contains("Item 16 was cleared"), "{pending:?}");
+        assert_eq!(pending.len(), 0, "already said at the change: {pending:?}");
+        let seen = db
+            .settings_with_prefix("notice_seen:2551q_item16:")
+            .unwrap();
+        assert_eq!(seen.len(), 1, "{seen:?}");
     }
 
     fn open_1600pt(session: &mut Session) {
@@ -4233,7 +4955,188 @@ mod tests {
     }
 
     #[test]
-    fn form_fill_previous_payment_yes_to_no_records_the_pending_notice() {
+    fn form_fill_holds_the_three_new_previous_payment_gates() {
+        for (code, key, path, lock) in [
+            (
+                "0619E",
+                "frm0619E:txtTax15",
+                "item_15_amount_remitted_previously",
+                "Item 15 applies only to an amended return.",
+            ),
+            (
+                "0619F",
+                "frm0619F:txtTax16",
+                "item_16_remitted_previously",
+                "Item 16 applies only to an amended return.",
+            ),
+            (
+                "2550M",
+                "frm2550m:txtTax23D",
+                "vat_paid_previous",
+                "Item 23D applies only to an amended return.",
+            ),
+        ] {
+            let mut session = session();
+            save_scratch(&mut session);
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": 2026, "period": 1, "tin": TIN}),
+            )
+            .unwrap_or_else(|error| panic!("{code} opens: {error}"));
+
+            let refused = call(&mut session, "form.fill", json!({"fields": {key: "42"}})).unwrap();
+            assert_eq!(refused["refused"][key], lock, "{code}: {refused}");
+            let zero = call(&mut session, "form.fill", json!({"fields": {key: "0"}})).unwrap();
+            assert!(zero.get("refused").is_none(), "{code} zero: {zero}");
+            assert_eq!(
+                session.open.as_ref().unwrap().draft[path]
+                    .as_f64()
+                    .unwrap_or(0.0),
+                0.0,
+                "{code}: zero leaves the model empty"
+            );
+        }
+    }
+
+    #[test]
+    fn form_fill_previous_payment_clears_for_every_yes_to_no_key_shape() {
+        for (code, group, group_no, yes_key, key, path) in [
+            (
+                "0619E",
+                "frm0619E:optAmend",
+                "N",
+                "frm0619E:optAmend:Y",
+                "frm0619E:txtTax15",
+                "item_15_amount_remitted_previously",
+            ),
+            (
+                "0619F",
+                "frm0619F:optAmend",
+                "N",
+                "frm0619F:optAmend:Y",
+                "frm0619F:txtTax16",
+                "item_16_remitted_previously",
+            ),
+            (
+                "2550M",
+                "frm2550m:OptAmendedYN",
+                "2",
+                "frm2550m:OptAmendedYN1",
+                "frm2550m:txtTax23D",
+                "vat_paid_previous",
+            ),
+        ] {
+            for (shape, close_key, close_value) in [
+                ("group", group.to_string(), json!(group_no)),
+                ("yes untick", yes_key.to_string(), json!("false")),
+                (
+                    "no tick",
+                    yes_key.replace(":Y", ":N").replace("YN1", "YN2"),
+                    json!("true"),
+                ),
+            ] {
+                let mut session = session();
+                session.commands = UiQueue::discarding();
+                save_scratch(&mut session);
+                call(
+                    &mut session,
+                    "form.open",
+                    json!({"code": code, "year": 2026, "period": 1, "tin": TIN}),
+                )
+                .unwrap_or_else(|error| panic!("{code} opens: {error}"));
+                let opened = call(
+                    &mut session,
+                    "form.fill",
+                    json!({"fields": {yes_key: "true", key: "42"}}),
+                )
+                .unwrap();
+                assert!(opened.get("refused").is_none(), "{code} open: {opened}");
+                let closed = call(
+                    &mut session,
+                    "form.fill",
+                    json!({"fields": {close_key: close_value}}),
+                )
+                .unwrap();
+                assert!(closed.get("refused").is_none(), "{code} {shape}: {closed}");
+                assert_eq!(
+                    session.open.as_ref().unwrap().draft[path]
+                        .as_f64()
+                        .unwrap_or(0.0),
+                    0.0,
+                    "{code} {shape} clears the previous payment"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn form_fill_already_no_previous_payment_no_click_zeroes_the_dormant_amount() {
+        for spec in bir_core::forms::agent::draft_locks::previous_payment::SPECS {
+            let code = spec.form_code;
+            let mut session = session();
+            session.commands = UiQueue::discarding();
+            save_scratch(&mut session);
+            call(
+                &mut session,
+                "form.open",
+                json!({"code": code, "year": 2026, "period": 1, "tin": TIN}),
+            )
+            .unwrap_or_else(|error| panic!("{code} opens: {error}"));
+            {
+                let open = session.open.as_mut().unwrap();
+                open.draft["is_amended"] = json!(false);
+                open.draft[spec.path] = json!(42.0);
+            }
+            let clicked = call(
+                &mut session,
+                "form.fill",
+                json!({"fields": {spec.no_key: "true"}}),
+            )
+            .unwrap();
+            assert!(clicked.get("refused").is_none(), "{code}: {clicked}");
+            assert_eq!(
+                session.open.as_ref().unwrap().draft[spec.path]
+                    .as_f64()
+                    .unwrap_or(0.0),
+                0.0,
+                "{code}: the official No click zeroes even when the draft was already No"
+            );
+        }
+    }
+
+    #[test]
+    fn form_check_previous_payment_clearing_agrees_with_fill() {
+        let mut session = session();
+        session.commands = UiQueue::discarding();
+        save_scratch(&mut session);
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "0619E", "year": 2026, "period": 1, "tin": TIN}),
+        )
+        .unwrap();
+        let opened = call(
+            &mut session,
+            "form.fill",
+            json!({"fields": {"frm0619E:optAmend:Y": "true", "frm0619E:optWithheld:Y": "true", "frm0619E:txtTax14": "20", "frm0619E:txtTax15": "42"}}),
+        )
+        .unwrap();
+        assert!(opened.get("refused").is_none(), "{opened}");
+        let checked = call(
+            &mut session,
+            "form.check",
+            json!({"code": "0619E", "year": 2026, "period": 1, "stored": true, "fields": {"frm0619E:optAmend": "N"}}),
+        )
+        .unwrap();
+        assert_eq!(
+            checked["computed"]["frm0619E:txtTax16"], "20.00",
+            "check clears the credit as fill does: {checked}"
+        );
+    }
+
+    #[test]
+    fn form_fill_previous_payment_yes_to_no_says_the_clearing_once() {
         let mut session = session();
         open_1600pt(&mut session);
         let kind = AgentFormKind::Queueable(bir_core::forms::queueable::QueueableKind::Form1600PT);
@@ -4265,6 +5168,7 @@ mod tests {
                 .unwrap_or(0.0),
             0.0
         );
+        assert_eq!(closed["clearances"][0]["text"], spec.cleared, "{closed}");
         let db = session.lock_db().unwrap();
         let gate = format!(
             "{}_item{}",
@@ -4274,8 +5178,7 @@ mod tests {
         let pending = db
             .settings_with_prefix(&format!("notice_pending:{gate}:"))
             .unwrap();
-        assert_eq!(pending.len(), 1, "{pending:?}");
-        assert!(pending[0].1.contains(spec.cleared), "{pending:?}");
+        assert_eq!(pending.len(), 0, "already said at the change: {pending:?}");
     }
 
     #[test]
@@ -4346,6 +5249,64 @@ mod tests {
             agent::field_map(AgentFormKind::Form2551Q, &queued).unwrap()[item16],
             "0.00"
         );
+    }
+
+    #[test]
+    fn form_send_queues_a_valid_form_with_gated_rows() {
+        use bir_core::forms::form_2000::{
+            Form2000AffixtureMode, Form2000Draft, Form2000OtherParty, Form2000PaymentRow,
+            Form2000RemittanceRow, form_2000_atc_option,
+        };
+
+        let mut session = session();
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040", "birth_date": "1990-01-15",
+                   "address": "1 TEST STREET", "zip": "1100", "phone": "09170000000",
+                   "email": "test@example.com"}),
+        )
+        .unwrap();
+        session.lock_db().unwrap().grant_send(TIN, "2000").unwrap();
+        {
+            let db = session.lock_db().unwrap();
+            let profile = db.get_profile_for_year(TIN, 2026).unwrap().unwrap();
+            let mut draft = Form2000Draft::new_from_profile(&profile, 2026, 6);
+            draft.other_party = Form2000OtherParty::Creditor;
+            draft.other_party_name = "Sample Creditor Corp".into();
+            draft.other_party_tin = "987654321000".into();
+            draft.affixture_mode = Form2000AffixtureMode::Constructive;
+            let pick = |code, description| form_2000_atc_option(code, description).unwrap();
+            draft
+                .set_atc(0, pick("DS101", "ORIGINAL ISSUE OF SHARES OF STOCKS"))
+                .unwrap();
+            draft.schedule1[0].tax_base = 123_456.78;
+            draft.ds106_term_under_a_year = Some(true);
+            draft.ds106_term_days = 90;
+            draft.schedule2 = vec![Form2000PaymentRow {
+                date: "06/05/2026".into(),
+                receipt_number: "Rcpt1001".into(),
+                amount: 1_000.50,
+            }];
+            draft.schedule4 = vec![Form2000RemittanceRow {
+                rco_code: "Rco01".into(),
+                date: "06/25/2026".into(),
+                bank: "Sample Bank".into(),
+                amount: 5_000.0,
+                number_from: "1001".into(),
+                number_to: "1100".into(),
+            }];
+            draft.recompute();
+            db.save_queueable_draft(&draft).unwrap();
+        }
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "2000", "year": 2026, "period": 6, "tin": TIN}),
+        )
+        .unwrap();
+        let sent = call(&mut session, "form.send", json!({})).unwrap();
+        assert_eq!(sent["queued"], true, "{sent}");
     }
 
     #[test]
@@ -4699,7 +5660,7 @@ mod tests {
         assert_eq!(dry["dry_run"], true);
         assert_eq!(
             dry["message"],
-            "Queued. This build is a dry run: nothing is sent to BIR."
+            "Queued. This build only makes test sends: nothing is sent to BIR."
         );
         let local = queued_answer("2551Q", 7, false, false);
         assert_eq!(local["dry_run"], false);

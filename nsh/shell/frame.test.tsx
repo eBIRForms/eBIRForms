@@ -189,7 +189,7 @@ test("desktop: the account menu offers Lock app, Account settings and Log out", 
 test("desktop: Cmd+comma opens Settings; a view that needs a taxpayer falls back to Home without one", async () => {
   const app = await open(ENTRY, { ...WIDE, ...asking({ demo: false }) });
   await app.waitFor("id:sidebar");
-  expect(app.texts()).toContain("Add a taxpayer");
+  expect(app.texts()).toContain("New tax profile");
   expect(app.shows("id:dev-door")).toBe(false); // no dev strip on an empty database: the dev pages are in the palette only
   await app.keyboard.press("mod+,");
   await app.waitFor("id:settings");
@@ -269,7 +269,7 @@ test("desktop: filing events become notifications: an unread dot, the list, Mark
   // A mock-relay send never reaches BIR, so it does not wait for BIR's email.
   expect(app.texts()).toContain("Sent to the mock relay, not to BIR: no BIR email will come · Juana Santos");
   // A send the worker only simulated (a dry run) is no submission: it says the host's one sentence for a test send.
-  expect(app.texts()).toContain("2551Q for Q2 2025: Test send. Nothing reached the BIR.");
+  expect(app.texts()).toContain("2551Q for Q2 2025: Test send: not filed. Nothing reached the BIR.");
   expect(app.texts()).not.toContain("2551Q for Q2 2025: dry run finished");
   expect(app.texts()).not.toContain("2551Q for Q2 2025 was submitted");
   expect(app.shows("id:notif-unread-return:9001:submitted")).toBe(true);

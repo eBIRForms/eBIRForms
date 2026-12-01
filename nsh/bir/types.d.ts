@@ -167,6 +167,10 @@ export interface TaxDeadline {
 export function list_deadlines(): TaxDeadline[];
 export interface ImportResult {
     kind: "database" | "profile" | "invalid" | "cancelled";
+    restored?: number;
+    kept_newer?: number;
+    unmatched?: number;
+    skipped_mid_send?: number;
 }
 export function import_archive(): Promise<ImportResult>;
 export interface ExportResult {
@@ -264,6 +268,9 @@ export function cloud_account_email_verify(code: string): Promise<CloudEmailChec
 export function cloud_account_email_resend(): Promise<CloudEmailStep>;
 export function cloud_account_email_cancel(): null;
 export function cloud_account_email_pending(): CloudEmailStep | null;
+
+/** Tell the host whether the signed-in person is a taxpayer client. Internal frame state; screens never call it. */
+export function set_client_session(active: boolean): null;
 
 export type BranchFieldName = "rdo_code" | "registered_address" | "zip_code" | "phone" | "email";
 export interface BranchFacts {
@@ -475,8 +482,12 @@ export interface InboxState {
     google_available: boolean;
     oauth_inbox_email: string | null;
     oauth_updated_at: string | null;
-    /** A sibling on this inbox still has a Submitted return awaiting its BIR receipt. */
+    /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
     still_pending: boolean;
+    /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
+    past_window: boolean;
+    /** How far back the inbox is searched for the BIR's emails (bir_core::email::BIR_EMAIL_WINDOW_DAYS). */
+    window_days: number;
     matching_tins: string[];
     /** Last run of this inbox's `bir_poll_email` job, when one exists. */
     last_check_at: string | null;
@@ -494,6 +505,8 @@ export interface InboxVerifyResult { ok: boolean; message: string; state: InboxS
 export interface InboxCheckResult {
     ok: boolean;
     still_pending: boolean;
+    /** The inbox was searched: something was waiting for a BIR email. False: nothing was, so nothing was looked at. */
+    looked: boolean;
     error: string | null;
     state: InboxState;
 }
@@ -721,8 +734,8 @@ export interface ScreenFormFilled {
     pools: Record<string, string>;
     /** A sample's boxes still blank (null for a return). */
     blank?: string[] | null;
-    /** Rows the filer typed that this edit removed (an answer that closes a section, a cleared ATC): the page asks `message` first and offers Undo with `done`. */
-    removes?: { message: string; done: string; rows: number } | null;
+    /** Rows the filer typed that this edit removed (an answer that closes a section, a cleared ATC): the page asks `message` first and offers Undo with `done`. `inline_clearances` and `clearance_generation` identify this preview's clearance report, so Cancel can forget exactly it. */
+    removes?: { message: string; done: string; rows: number; inline_clearances?: string[]; clearance_generation?: number } | null;
     /** Delete row removed a backing row object. False means the drawer held only tentative input and there is no draft row to Undo. */
     row_removed?: boolean;
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
@@ -802,6 +815,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
+export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 
 export interface DeadlineRow {
     tin: string;
@@ -984,3 +999,20 @@ export function set_owner_pin(pin: string): Promise<null>;
 export function verify_owner_pin(pin: string): Promise<boolean>;
 /** Lock the open room now. False, and nothing done, in a room with no owner PIN. */
 export function lock_now(): boolean;
+
+/** The migration state the sign-in flow shows a page for after session_opened. */
+export function migration_state(): {
+    kind: "none" | "opening" | "moving" | "transient" | "permanent" | "moved_not_opened" | "offered" | "device_store";
+    copy_saved: boolean;
+    detail: string;
+};
+/** The transient page's Try again: the claim and the room open run again for the saved sign-in. */
+export function migration_try_again(): void;
+/** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
+ *  next launch. `add` is refused in this version. */
+export function migration_offer_answer(answer: string): void;
+/** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
+export function returns_waiting_count(): number;
+/** The pre-rooms safety copy of the open room's claim, for Settings › Import / Export: kept-until
+ *  date (unix), or the reason it is kept, or none when there is no copy. */
+export function safety_copy_status(): { kind: "none" } | { kind: "until"; stamp: number } | { kind: "kept"; reason: string };

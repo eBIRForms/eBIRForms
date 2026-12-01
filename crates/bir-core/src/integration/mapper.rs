@@ -27,7 +27,7 @@ pub enum MapperError {
 }
 
 /// Output of a form mapper — a strongly-typed draft ready for computation and persistence.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub enum FormDraftOutput {
     /// A populated 2551Q (Quarterly Percentage Tax Return) draft.
     Form2551Q(Form2551QDraft),
@@ -35,6 +35,14 @@ pub enum FormDraftOutput {
     // Form1701Q(Form1701QDraft),
     // Form1701(Form1701Draft),
     // Form2550M(Form2550MDraft),
+}
+
+impl std::fmt::Debug for FormDraftOutput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Form2551Q(_) => f.write_str("Form2551Q(•••)"),
+        }
+    }
 }
 
 /// Trait for form-specific mappers.
@@ -359,7 +367,7 @@ mod tests {
             line_of_business: "Consulting Services".to_string(),
             registered_address: "123 Rizal Street, Quezon City".to_string(),
             zip_code: "1100".to_string(),
-            phone: "09156837000".to_string(),
+            phone: "09170000000".to_string(),
             email: "juan@example.com".to_string(),
             default_form_type: "2551Q".to_string(),
             taxpayer_type: crate::profile::TaxpayerType::Individual,

@@ -23,7 +23,9 @@
 //             every later one is dismissed). The taxpayer count shows as
 //             demo-taxpayers.
 //   google    true: a fake Gmail inbox for the demo taxpayer (connect, disconnect and tracking change it; the browser sign-in is not opened);
-//             "unavailable": the same inbox in a build with no Google client id
+//             "browser-fail": the same inbox, but connecting answers as a browser that could not open;
+//             "unavailable": the same inbox in a build with no Google client id; "unavailable-connected": that build with a
+//             Google connection made in an earlier build that had an id
 //   hotkey    "refuse": set_global_hotkey is refused, as the host does for a chord it cannot register; "note": it is listed in the calls
 //             readout (noise) and then done by the real host, so the box shows what was stored
 //   status    "refused" | "invalid": where the desktop host says the global hotkey stands (there is no desktop host in this fixture)
@@ -53,7 +55,7 @@ interface Params {
   pin?: string;
   totpSecret?: string;
   signin?: boolean | "taxpayer";
-  google?: boolean | "unavailable";
+  google?: boolean | "unavailable" | "unavailable-connected" | "browser-fail";
   hotkey?: "refuse" | "note";
   readout?: boolean;
   jobs?: boolean;
@@ -64,6 +66,7 @@ interface Params {
   status?: "refused" | "invalid";
   update?: boolean;
   noise?: boolean;
+  waiting?: number;
   start?: string;
   theme?: string;
 }
@@ -187,6 +190,7 @@ function fakeImport(kind: NonNullable<Params["import"]>): void {
   swap("import_archive", () => async () => {
     note("import_archive");
     if (kind === "fail") throw new Error("The backup's database could not be restored. The current database was left as it is.");
+    if (kind === "profile") return { kind, restored: 2, kept_newer: 1, unmatched: 1 };
     return { kind };
   });
 }
@@ -241,15 +245,17 @@ function fakeUpdate(): void {
   });
 }
 
-function fakeGoogle(available: boolean): void {
+function fakeGoogle(available: boolean, connected = false, browserFails = false): void {
   let state: InboxState = {
     tin: "00012345300000", inbox_email: "juana@example.com", auth_method: "AppPassword", tracking_enabled: false, imap_login: "", imap_host: "imap.gmail.com",
     has_app_password: false, oauth_connected: false, google_available: available, oauth_inbox_email: null, oauth_updated_at: null, still_pending: false, matching_tins: ["00012345300000"],
-    last_check_at: null, last_check_status: null, last_check_log: null,
+    last_check_at: null, last_check_status: null, last_check_log: null, past_window: false, window_days: 30,
   };
+  if (connected) state = { ...state, auth_method: "GoogleOAuth", oauth_connected: true, oauth_inbox_email: "juana.inbox@example.com", tracking_enabled: true };
   swap("inbox_state", () => () => state);
   swap("connect_inbox_oauth", () => async () => {
     note("connect_inbox_oauth");
+    if (browserFails) throw new Error("The browser did not open for the Google sign-in");
     state = { ...state, auth_method: "GoogleOAuth", oauth_connected: true, oauth_inbox_email: "juana.inbox@example.com", tracking_enabled: true };
     return state;
   });
@@ -306,10 +312,14 @@ function Demo() {
   if (p.jobs) fakeJobs();
   if (p.log) fakeLog(p.log);
   if (p.cloud) fakeCloud(p.cloud);
+  if (typeof p.waiting === "number") {
+    const count = p.waiting;
+    swap("returns_waiting_count", () => () => count);
+  }
   if (p.import) fakeImport(p.import);
   if (p.ebir) fakeEbir(p.ebir);
   if (p.update) fakeUpdate();
-  if (p.google) fakeGoogle(p.google === true);
+  if (p.google) fakeGoogle(p.google === true || p.google === "browser-fail", p.google === "unavailable-connected", p.google === "browser-fail");
   if (p.hotkey === "refuse") fakeHotkeyRefusal();
   if (p.hotkey === "note") noteHotkey();
   if (p.status) setHotkeyStatus(p.status);

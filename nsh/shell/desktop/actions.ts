@@ -203,6 +203,24 @@ async function signOutOfTheAccount(): Promise<void> {
   app.lockCloud();
 }
 
+let signOutRunning = false;
+
+/** Menu Sign Out, whether the account screen or the fallback carries it out: an open form's leave-and-save work finishes before access is revoked. */
+export async function signOutFromMenu(): Promise<void> {
+  if (signOutRunning) return;
+  signOutRunning = true;
+  try {
+    const keepToasts = await app.flushLeaveHooks();
+    await (signOutHandler ? signOutHandler() : signOutOfTheAccount());
+    // The account screen's handler clears the session's toasts as it locks the gate; only the flush's exact save refusals cross onto it.
+    if (app.cloudLocked()) {
+      for (const message of keepToasts) app.toast(message, "triangle-alert");
+    }
+  } finally {
+    signOutRunning = false;
+  }
+}
+
 // ---------------------------------------------------------------- the menu's actions
 
 /** "Check for Updates…": the banner says what a check found; a toast says it when there is no banner (no update source configured). */
@@ -226,7 +244,7 @@ export function perform(action: MenuAction, os: Os, root?: string): void {
       if (filing) app.startNewReturn();
       return;
     case "new-tax-profile":
-      // The profile panel's "New taxpayer": the first taxpayer, or the admin in helpdesk mode.
+      // The profile panel's "New tax profile": always the owner and the help desk admin, a client only the first.
       if (filing && app.canAddTaxpayer()) app.go("new_taxpayer");
       return;
     case "switch-taxpayer":
@@ -249,7 +267,7 @@ export function perform(action: MenuAction, os: Os, root?: string): void {
       if (filing) app.openPalette();
       return;
     case "sign-out":
-      if (filing) void Promise.resolve(signOutHandler ? signOutHandler() : signOutOfTheAccount());
+      if (filing) void signOutFromMenu();
       return;
     case "check-updates":
       if (filing) void checkForUpdates();

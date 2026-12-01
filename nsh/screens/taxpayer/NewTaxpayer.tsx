@@ -29,6 +29,14 @@ export function FormCard(props: { testID: string; error?: string | null; childre
 }
 
 export function NewTaxpayerPage() {
+  if (app.session().kind === "taxpayer") {
+    return (
+      <View testID="new-tp-refused" class="gap-4">
+        <PageHeader title="New tax profile" />
+        <Text>A client cannot add a tax profile. Sign in as the owner or the help desk admin.</Text>
+      </View>
+    );
+  }
   const n = signal<NewTaxpayerDraft>(emptyNewTaxpayer());
   untracked(() => app.closePanel());
   // A type change resets "Start from": a setup or a taxpayer of the old type does not fit the new one.
@@ -152,7 +160,7 @@ export function NewTaxpayerPage() {
   return (
     <View testID="new-tp" class="w-full">
       <PageHeader
-        title="New taxpayer"
+        title="New tax profile"
         lede="The 9-digit TIN, the registered name and the head office's address. Branches inherit the address unless you change it."
       />
       <FormCard

@@ -5,7 +5,7 @@
 import { colorScheme, effect, Image, Scroll, signal, token, View, WebView, type WebViewRef } from "nsh";
 import { errorText } from "../../lib/errors";
 import { AppButton, Line, Segmented, Spinner } from "../../ui";
-import { type PrintActions, REAL_ACTIONS, type SheetImage } from "./native";
+import { printFlush, type PrintActions, REAL_ACTIONS, type SheetImage } from "./native";
 import { previews } from "./store";
 import { baseName, chromeScript, pageSummary, type ZoomMode } from "./titles";
 
@@ -91,6 +91,10 @@ export function PreviewWindow(props: { previewKey: string; actions?: PrintAction
     busy.set(kind);
     note.set(null);
     try {
+      // The document the Rust side prints is only as fresh as the last sync: a keystroke still inside the form's
+      // debounce would print the old values. Flush and sync the live form sessions first — synchronous, a no-op
+      // when nothing is staged.
+      printFlush.run?.();
       if (kind === "print") {
         await actions.print(key);
       } else {

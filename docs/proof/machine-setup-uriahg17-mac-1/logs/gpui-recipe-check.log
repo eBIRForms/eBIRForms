@@ -1,0 +1,38 @@
+proof: gpui-agent recipe validation
+app-commit: 608d51bfe19336607e4469a70df2a3c7b1f07436
+gpui-agent: gpui-agent-cli 0.5.0
+{
+  "explicit_needs": false,
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "title": "machine-first-run",
+    "type": "object"
+  },
+  "name": "machine-first-run",
+  "ok": true,
+  "params": [],
+  "steps": 3
+}
+first-run-exit-code: 0
+{
+  "explicit_needs": true,
+  "input_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "title": "machine-data-plane",
+    "type": "object"
+  },
+  "name": "machine-data-plane",
+  "ok": true,
+  "params": [],
+  "steps": 2
+}
+data-plane-exit-code: 0
+python3 scripts/e2e 'check' 'machine-ready'
+machine-ready.json: 2 recipes, 2 files validated by gpui-agent-cli 0.5.0, 0 problem(s)
+suite-check-exit-code: 0

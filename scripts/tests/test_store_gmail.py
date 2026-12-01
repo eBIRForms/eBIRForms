@@ -8,6 +8,8 @@ Mac App Store entitlements carry network.server only when something in the build
 import os
 import plistlib
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import store_gmail  # noqa: E402
+from shell_util import bash_path, script_bash
 
 JUSTFILE = (ROOT / "justfile").read_text(encoding="utf-8")
 # Made-up values in Google's shapes, put together at run time so no secret scanner reads one in this file; no real id
@@ -42,6 +45,8 @@ def fake_app(root: Path, *payloads: bytes) -> Path:
     return app
 
 
+
+
 class SwitchTests(unittest.TestCase):
     def test_only_one_turns_it_on(self):
         for value, on in (("1", True), ("", False), ("0", False), ("true", False), ("yes", False)):
@@ -51,16 +56,34 @@ class SwitchTests(unittest.TestCase):
 
     def test_off_drops_both_variables_in_the_shell(self):
         env = {**os.environ, "GOOGLE_CLIENT_ID": "x", "GOOGLE_CLIENT_SECRET": "y", "STORE_GMAIL": ""}
-        script = f'eval "$({sys.executable} {ROOT / "scripts/store_gmail.py"} env)"; echo "id=${{GOOGLE_CLIENT_ID-unset}} secret=${{GOOGLE_CLIENT_SECRET-unset}}"'
-        out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True)
+        command = " ".join((bash_path(sys.executable), bash_path(ROOT / "scripts/store_gmail.py"), "env"))
+        script = f'eval "$({command})"; echo "id=${{GOOGLE_CLIENT_ID-unset}} secret=${{GOOGLE_CLIENT_SECRET-unset}}"'
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("Git Bash is required to exercise the recipe shell lines on Windows")
+        out = subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True, check=True)
         self.assertEqual(out.stdout.strip(), "id=unset secret=unset")
         self.assertIn("without Gmail Connect", out.stderr)
 
     def test_on_keeps_both_variables(self):
         env = {**os.environ, "GOOGLE_CLIENT_ID": "x", "GOOGLE_CLIENT_SECRET": "y", "STORE_GMAIL": "1"}
-        script = f'eval "$({sys.executable} {ROOT / "scripts/store_gmail.py"} env)"; echo "id=${{GOOGLE_CLIENT_ID-unset}} secret=${{GOOGLE_CLIENT_SECRET-unset}}"'
-        out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True)
+        command = " ".join((bash_path(sys.executable), bash_path(ROOT / "scripts/store_gmail.py"), "env"))
+        echo = 'echo "id=${GOOGLE_CLIENT_ID-unset} secret=${GOOGLE_CLIENT_SECRET-unset}"'
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("Git Bash is required to exercise the recipe shell lines on Windows")
+
+        def run(switch):
+            script = f'set -euo pipefail\ndrop="$({switch})"\neval "$drop"\n{echo}'
+            return subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True)
+
+        out = run(command)
+        self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(out.stdout.strip(), "id=x secret=y")
+
+        failed = run("false")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(failed.stdout, "")
 
     def test_a_value_that_is_not_one_says_it_is_off(self):
         line, note = store_gmail.env_lines({"STORE_GMAIL": "true"})
@@ -161,26 +184,90 @@ class RecipeTests(unittest.TestCase):
         lines = [line.strip() for line in body.splitlines() if "store_gmail.py env" in line or line.strip() == 'eval "$drop"']
         self.assertEqual(len(lines), 2, lines)
         script = "set -euo pipefail\nGOOGLE_CLIENT_ID=x\n" + "\n".join(lines).replace("{{PYTHON}}", "false &&") + "\necho went-on\n"
-        out = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("Git Bash is required to exercise the recipe shell lines on Windows")
+        out = subprocess.run([bash, "-c", script], capture_output=True, text=True)
         self.assertNotEqual(out.returncode, 0)
         self.assertNotIn("went-on", out.stdout)
 
-    def test_the_direct_downloads_are_untouched(self):
-        # Only the store artifacts follow the switch; the direct downloads keep shipping Gmail Connect.
+    def test_no_release_build_gets_the_google_client_without_the_switch(self):
+        # The one place the rule is stated (owner, 2026-11-28: 1.0.0 ships no Google client in any build). Every
+        # reference to the client's repository secrets in any workflow either passes it behind STORE_GMAIL == '1' or only
+        # checks that both are set (HAS_CLIENT); no build path, Store or direct, on any platform, gets it ungated. The
+        # direct downloads never run store_gmail.py: they are checked by audit_google_client.py
+        # (test_release_workflow_policy.py checks those steps).
         package = (ROOT / "scripts/package_macos_release.sh").read_text(encoding="utf-8")
         self.assertNotIn("store_gmail", package)
         self.assertNotIn("STORE_GMAIL", package)
-        workflows = ROOT / ".github/workflows"
+        # Case-insensitive: GitHub's secret names and Windows environment names both ignore case.
+        gated = re.compile(r"vars\.STORE_GMAIL == '1' && secrets\.GOOGLE_CLIENT_(ID|SECRET) \|\| ''", re.IGNORECASE)
+        presence_check = "HAS_CLIENT: ${{ secrets.GOOGLE_CLIENT_ID != '' && secrets.GOOGLE_CLIENT_SECRET != '' }}"
+        reference = re.compile(r"secrets\s*(\.|\[\s*['\"])GOOGLE_CLIENT_", re.IGNORECASE)
+        gated_count = {}
+        for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
+            text = path.read_text(encoding="utf-8")
+            gated_count[path.name] = 0
+            for number, line in enumerate(text.splitlines(), 1):
+                if not reference.search(line):
+                    continue
+                with self.subTest(workflow=path.name, line=number):
+                    if presence_check in line:
+                        continue
+                    self.assertEqual(len(reference.findall(line)), 1, line)
+                    self.assertRegex(line, gated)
+                    gated_count[path.name] += 1
         for name in ("release.yml", "release-macos.yml", "release-windows.yml", "release-linux.yml"):
-            text = (workflows / name).read_text(encoding="utf-8")
             with self.subTest(workflow=name):
-                self.assertNotIn("store_gmail", text)
-                self.assertNotIn("STORE_GMAIL", text)
-                self.assertIn("GOOGLE_CLIENT_ID: ${{", text)
-        top = (workflows / "release.yml").read_text(encoding="utf-8").split("\njobs:", 1)[0]
-        self.assertIn("  GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}", top)
-        self.assertIn("  GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}", top)
-
+                # The detector's positive control: each release workflow does pass the client, behind the switch.
+                self.assertEqual(gated_count.get(name, 0) % 2, 0)
+                self.assertGreaterEqual(gated_count.get(name, 0), 2)
+                self.assertNotIn("store_gmail.py", (ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))
+        # bir-core reads the ENV names, so whatever reaches GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET is checked too, not
+        # only the secrets' names: every assignment is the same-named secret behind the switch (or a key with no value,
+        # as in workflow_call's list of accepted secrets), never another secret, env.X or a literal; no step writes them
+        # into a shell or $GITHUB_ENV; and no workflow reaches the secrets in a way these patterns cannot see.
+        # Anywhere on the line (a flow mapping `env: { GOOGLE_CLIENT_ID: ... }` too), in any case (Windows matches
+        # environment names without case, so `google_client_id:` reaches option_env!("GOOGLE_CLIENT_ID")).
+        assignment = re.compile(r"(GOOGLE_CLIENT_(?:ID|SECRET))\s*:", re.IGNORECASE)
+        hidden = (
+            re.compile(r"toJSON\(\s*secrets\s*\)", re.IGNORECASE),
+            re.compile(r"secrets\s*\[\s*(?!['\"])"),
+        )
+        assignments = 0
+        for path in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                with self.subTest(workflow=path.name, line=number):
+                    for pattern in hidden:
+                        self.assertIsNone(pattern.search(line), line)
+                    self.assertNotRegex(line, re.compile(r"GOOGLE_CLIENT_(ID|SECRET)\s*=", re.IGNORECASE))
+                    for match in assignment.finditer(line):
+                        name = match.group(1).upper()
+                        value = line[match.end() :].strip()
+                        if value == "" and line[: match.start()].strip() == "":
+                            continue  # a key with no value: workflow_call's list of accepted secrets
+                        allowed = (
+                            f"${{{{ vars.STORE_GMAIL == '1' && secrets.{name} || '' }}}}",
+                            f"${{{{ inputs.release && vars.STORE_GMAIL == '1' && secrets.{name} || '' }}}}",
+                            "''",
+                        )
+                        # Nothing may follow the allowed value but the flow mapping's closing braces or, after a comma,
+                        # the next key (checked on its own if it is one of these names).
+                        after = r"\s*(?:\}\s*)*(?:,\s*[A-Za-z_][\w-]*\s*:.*)?"
+                        self.assertTrue(
+                            any(re.fullmatch(re.escape(candidate) + after, value, re.IGNORECASE) for candidate in allowed),
+                            line,
+                        )
+                        assignments += 1
+        # The detector's positive control: it saw the assignments the release workflows make.
+        self.assertGreaterEqual(assignments, 10)
+        # The Store job keeps its shape: named secrets, never inherit, no signing certificate.
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        store = release.split("  build-windows-store:", 1)[1].split("\n  build-linux:", 1)[0]
+        self.assertIn("store: true", store)
+        self.assertNotIn("secrets: inherit", store)
+        self.assertNotIn("WINDOWS_CERTIFICATE", store)
+        self.assertIn("NSH_REPO_TOKEN: ${{ secrets.NSH_REPO_TOKEN }}", store)
 
 class ArchiveTests(unittest.TestCase):
     def test_a_zip_archive_is_read_member_by_member(self):

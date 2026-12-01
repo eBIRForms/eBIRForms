@@ -4,6 +4,7 @@
 import { batch, signal } from "nsh";
 import { errorText } from "../../lib/errors";
 import { app, go, store, toast, type Session } from "../../shell";
+import { dismissWaitingNotice } from "../settings/cloud";
 import { codeLengthError, signInTarget, wrongCode } from "./logic";
 
 // ---------------------------------------------------------------- sign-in
@@ -33,7 +34,15 @@ function fail(message: string): void {
 }
 
 /** Signed in: the frame takes over; the screen is left clean for the next lock. */
-function begin(session: Session): void {
+function begin(session: Session): boolean {
+  // Start first, clear after: a refused start keeps the typed TIN, so "Try again" is the PIN
+  // again rather than retyping everything. The codes still go: a fresh try types them fresh.
+  if (!app.startSession(session)) {
+    // The refusal replaces whatever the card was saying: a stale error would hide it.
+    error.set(null);
+    clearCodes();
+    return false;
+  }
   batch(() => {
     error.set(null);
     forgot.set(false);
@@ -41,7 +50,7 @@ function begin(session: Session): void {
     tin.set("");
     clearCodes();
   });
-  app.startSession(session);
+  return true;
 }
 
 function target() {
@@ -54,6 +63,7 @@ function target() {
 
 /** TIN plus that account's own PIN or authenticator code. */
 function submitSignIn(): void {
+  dismissWaitingNotice();
   const t = target();
   if ("error" in t) return fail(t.error);
   const totp = method() === "totp";
@@ -98,8 +108,10 @@ function submitOverride(): void {
   if (t.admin) return fail("That is the admin's TIN. Use the recovery key or your Mac login below.");
   const why = adminCodeError();
   if (why) return fail(why);
-  begin({ kind: "taxpayer", root: t.root });
-  toast("Opened by the admin. Set a new PIN in Settings.", "lock");
+  // The toast belongs to a started session only: a refused start already tells its own story.
+  if (begin({ kind: "taxpayer", root: t.root })) {
+    toast("Opened by the admin. Set a new PIN in Settings.", "lock");
+  }
 }
 
 function recoveredAdmin(message: string): void {
@@ -168,6 +180,7 @@ function toggleForgot(): void {
 
 const setupPin = signal("");
 const setupKey = signal<string | null>(null);
+let chosenHelpdeskPin: string | null = null;
 
 /** "Just me or my business": the owner's taxpayer becomes the admin account; with none yet it is typed first. */
 function chooseSolo(): void {
@@ -217,15 +230,49 @@ function submitHelpdeskPin(): void {
   const pin = setupPin();
   if (pin.length !== 4) return fail("Type all 4 digits of the admin PIN.");
   try {
+    // Back from the recovery key returns here to correct the PIN. The help desk is already written then, so this updates it
+    // and goes forward to the same key rather than starting the setup again.
+    if (setupKey() !== null) {
+      if (chosenHelpdeskPin !== pin) {
+        store.write("set_admin_pin", pin);
+        chosenHelpdeskPin = pin;
+      }
+      batch(() => {
+        error.set(null);
+        app.setSetup("helpdesk", "helpdesk-key");
+      });
+      return;
+    }
     const key = store.write("setup_helpdesk", pin).recovery_key;
+    chosenHelpdeskPin = pin;
     batch(() => {
       setupKey.set(key);
       error.set(null);
-      app.setSetup(null, "helpdesk-key");
+      app.setSetup("helpdesk", "helpdesk-key");
     });
   } catch (e) {
     error.set(errorText(e));
   }
+}
+
+/**
+ * Android's Back in first-run setup: the PIN page returns to the choice until its setup is written; the recovery-key page
+ * returns to the PIN. Once the key exists there is no way back to the choice (the help desk is already written), so Back on
+ * the PIN page then only keeps the key page's way forward from leaving the app. `"helpdesk"` is pending until the key is
+ * written down, which keeps the frame hidden behind these pages.
+ */
+function back(): boolean {
+  const step = app.setup().step;
+  if (step === "helpdesk-pin") {
+    if (app.setup().pending === "helpdesk") return true;
+    cancelSetup();
+    return true;
+  }
+  if (step === "helpdesk-key") {
+    app.setSetup("helpdesk", "helpdesk-pin");
+    return true;
+  }
+  return false;
 }
 
 /** The recovery key was written down: the admin starts on an empty Home. */
@@ -235,6 +282,7 @@ function finishHelpdeskSetup(): void {
   batch(() => {
     setupKey.set(null);
     setupPin.set("");
+    chosenHelpdeskPin = null;
     app.setSetup(null, "choose");
   });
   begin({ kind: "admin" });
@@ -316,6 +364,7 @@ export const auth = {
   toggleForgot,
   chooseSolo,
   cancelSetup,
+  back,
   finishSoloSetup,
   chooseHelpdesk,
   submitHelpdeskPin,

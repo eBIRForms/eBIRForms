@@ -2,6 +2,7 @@
 // the TIN hands its last digit to, each with a readout of what it reports. Tests only; nothing imports it.
 import { mount, signal, View } from "nsh";
 import "../theme/fonts";
+import { AppButton } from "./buttons";
 import { DigitCells, PinCells } from "./fields";
 import { Text } from "./text";
 
@@ -11,6 +12,8 @@ function App() {
   const pin = signal("");
   const done = signal("none");
   const lastFocus = signal("none");
+  const dynamicLength = signal(6);
+  const dynamicCode = signal("");
   let focusPin: (() => void) | undefined;
   return (
     <View class="gap-3 p-4">
@@ -19,6 +22,7 @@ function App() {
       <Text testID="r-pin">{`Pin: ${pin() || "empty"}`}</Text>
       <Text testID="r-done">{`Done: ${done()}`}</Text>
       <Text testID="r-focus">{`Focus: ${lastFocus()}`}</Text>
+      <Text testID="r-dynamic">{`Dynamic: ${dynamicCode() || "empty"}`}</Text>
       <DigitCells
         testID="c-tin"
         label="TIN"
@@ -43,6 +47,14 @@ function App() {
         focusRef={(f) => (focusPin = f)}
         onFocus={() => lastFocus.set("pin")}
       />
+      <PinCells
+        testID="c-dynamic"
+        label="Dynamic code"
+        length={dynamicLength()}
+        value={dynamicCode()}
+        onChange={(v) => dynamicCode.set(v)}
+      />
+      <AppButton testID="c-length-7" label="Seven digits" onPress={() => dynamicLength.set(7)} />
     </View>
   );
 }

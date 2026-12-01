@@ -28,6 +28,12 @@ use gpui_agent::server::spawn_mailbox_named;
 
 use super::APP;
 
+macro_rules! redacted_eprintln {
+    ($($arg:tt)*) => {
+        bir_core::logging::redacted_stderr(&format!($($arg)*))
+    };
+}
+
 /// The executable the discovery record names. The binary is `bir`, as is the NSH app's record, so the daemon keeps
 /// the old name here: `bir-mcp` reads it as headless mode and `connect_running` finds the daemon by it.
 const RECORD_EXECUTABLE: &str = "bir-headless";
@@ -72,9 +78,37 @@ enum Command {
     },
 }
 
+/// The start-up panic the test hook asks for, or none. The whole read exists only in debug
+/// builds: in a release build the `if` below is compiled out with the variable's name, so a
+/// release binary carries no reference to the hook and it can never be armed there.
+fn test_panic_on_start_armed() -> Option<String> {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("EBIR_TEST_ENV").is_some()
+        && let Ok(message) = std::env::var("BIR_TEST_PANIC_ON_START")
+    {
+        return Some(message);
+    }
+    None
+}
+
 pub fn run() -> ExitCode {
+    // First, before any record: without it a real `serve --detach` panic went raw into bir-headless.log, TINs and all.
+    bir_core::logging::install(bir_core::logging::InstallOptions {
+        stdout: true,
+        developer_mode: bir_core::logging::developer_mode_enabled(),
+        default_filter: "warn,bir_app_api=info,bir_core=info,js=warn",
+    });
+    // Test-only hook: the detached-daemon logging proof needs a real panic carrying a TIN inside the real
+    // child after it is serving. Debug builds only — a release binary does not carry the hook at all, so the
+    // variable's name is not in it and nothing can arm it there.
+    if let Some(message) = test_panic_on_start_armed() {
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            panic!("{message}");
+        });
+    }
     bir_core::notification::enable_desktop_delivery();
-    dotenvy::dotenv().ok();
+    bir_core::env_file::load_dotenv().ok();
     match run_cli() {
         Ok(()) => ExitCode::SUCCESS,
         Err(code) => code,
@@ -102,7 +136,7 @@ fn run_cli() -> Result<(), ExitCode> {
     let cli = parse_cli();
     let command = cli.command.unwrap_or(Command::Serve);
     if cli.detach && !matches!(command, Command::Serve) {
-        eprintln!("--detach is only valid with `serve` (example: bir serve --detach)");
+        redacted_eprintln!("--detach is only valid with `serve` (example: bir serve --detach)");
         return Err(ExitCode::from(2));
     }
     match command {
@@ -128,19 +162,34 @@ pub const NOT_SIGNED_IN: &str = "Sign in in the eBIRForms app first.";
 /// Otherwise it refuses with [`NOT_SIGNED_IN`]. It never creates `data_dir()/bir_data.db` or a room, and it never
 /// makes `device.db`.
 pub fn serve_database_path() -> Result<std::path::PathBuf, String> {
+    serve_database_path_and_account().map(|(path, _)| path)
+}
+
+/// [`serve_database_path`] plus the stored sign-in its one read saw — #3: the read that picks
+/// the room is the read the daemon captures its expected owner from, and it happens inside
+/// serve's retry loop, so a `--wait` retry never opens the new account's room under the old
+/// account's expectation. Single-room and dev modes carry the same read: the daemon's
+/// sign-in check means the same there.
+fn serve_database_path_and_account() -> Result<
+    (
+        std::path::PathBuf,
+        Option<bir_core::cloud_account::StoredAccount>,
+    ),
+    String,
+> {
     if let Some(why) = ignored_override_refusal(db::ignored_database_path().as_deref()) {
         return Err(why);
     }
-    if let Some(named) = db::single_room_database() {
-        return Ok(named);
-    }
-    if let Some(dev) = bir_core::dev_mode::dev_database_path() {
-        return Ok(dev);
-    }
-    let stored = bir_core::cloud_account::load_stored_account()
+    let stored = bir_core::cloud_account::load_stored_account_shared()
         .ok()
         .flatten();
-    serve_database_for(&bir_core::rooms::Layout::here(), stored.as_ref())
+    if let Some(named) = db::single_room_database() {
+        return Ok((named, stored));
+    }
+    if let Some(dev) = bir_core::dev_mode::dev_database_path() {
+        return Ok((dev, stored));
+    }
+    serve_database_for(&bir_core::rooms::Layout::here(), stored.as_ref()).map(|path| (path, stored))
 }
 
 /// Why `serve` refuses a database it was named but would not obey (`BIR_DATABASE_PATH` or the in-process name in a
@@ -186,6 +235,17 @@ pub(crate) fn signed_in_room_database(
     match bir_core::rooms::room_for(Some(&store), &stored.server_url, &stored.user_id) {
         Ok(bir_core::rooms::RoomLookup::Known(room)) => {
             let path = layout.room_database(&room.room_id);
+            // R1(c): serve is a separate process that never runs the claim's start(). While the
+            // record is at Copied or past it but not yet HashChecked — the move's hash evidence
+            // still at stake (the orchestrator's widened ruling) — opening the room file would
+            // migrate its bytes and close the move unfinished, so the room does not answer here.
+            // The smaller fix of the two the reviewer offered: refuse, rather than running start()
+            // in serve.
+            if let Err(message) =
+                bir_core::legacy_claim::room_move_evidence_clear(layout, &room.room_id)
+            {
+                return Err(format!("{message}; serve refuses the room"));
+            }
             if path.is_file() {
                 Ok(path)
             } else {
@@ -201,8 +261,22 @@ pub(crate) fn signed_in_room_database(
 /// Uses [`db::open_serve_database_at`] (`Database::open` + exclusive owner lock),
 /// not `open_or_recreate`: a daemon must not quarantine a taxpayer DB.
 pub fn open_serve_database() -> Result<(Database, std::path::PathBuf), String> {
-    let path = serve_database_path()?;
-    db::open_serve_database_at(&path).map_err(|error| format_serve_open_error(&path, error))
+    open_serve_database_with_account().map(|(opened, path, _)| (opened, path))
+}
+
+/// [`open_serve_database`] plus the stored sign-in of the read that picked the room (#3).
+fn open_serve_database_with_account() -> Result<
+    (
+        Database,
+        std::path::PathBuf,
+        Option<bir_core::cloud_account::StoredAccount>,
+    ),
+    String,
+> {
+    let (path, stored) = serve_database_path_and_account()?;
+    db::open_serve_database_at(&path)
+        .map(|(opened, opened_path)| (opened, opened_path, stored))
+        .map_err(|error| format_serve_open_error(&path, error))
 }
 
 fn format_serve_open_error(path: &std::path::Path, error: db::DbError) -> String {
@@ -304,10 +378,10 @@ pub fn wait_until_unblocked(addr: SocketAddr, wait: bool) -> Result<(), String> 
                 if last != Some(blocker) || last_print.elapsed() >= Duration::from_secs(2) {
                     match blocker {
                         ServeBlocker::BindInUse => {
-                            eprintln!("waiting for bind {addr} …")
+                            redacted_eprintln!("waiting for bind {addr} …")
                         }
                         ServeBlocker::DatabaseInUse => {
-                            eprintln!("waiting for live DB owner lock …")
+                            redacted_eprintln!("waiting for live DB owner lock …")
                         }
                     }
                     last = Some(blocker);
@@ -338,13 +412,13 @@ pub fn live_database_token_required(token_set: bool, using_path_override: bool) 
 fn load_serve_config() -> Result<gpui_agent::security::AgentConfig, ExitCode> {
     // First: a named database this build would not obey opens nothing (accounts-and-lock I3).
     if let Some(why) = ignored_override_refusal(db::ignored_database_path().as_deref()) {
-        eprintln!("{why}");
+        redacted_eprintln!("{why}");
         return Err(ExitCode::from(2));
     }
     let config = match from_env() {
         Ok(Some(config)) => config,
         Ok(None) => {
-            eprintln!(
+            redacted_eprintln!(
                 "bir serve is an automation host. Start it with GPUI_AGENT=1.\n\
                  Example:\n\
                  export GPUI_AGENT=1\n\
@@ -356,7 +430,7 @@ fn load_serve_config() -> Result<gpui_agent::security::AgentConfig, ExitCode> {
             return Err(ExitCode::from(2));
         }
         Err(error) => {
-            eprintln!("refusing to start automation: {error}");
+            redacted_eprintln!("refusing to start automation: {error}");
             return Err(ExitCode::from(2));
         }
     };
@@ -366,7 +440,7 @@ fn load_serve_config() -> Result<gpui_agent::security::AgentConfig, ExitCode> {
     // ignored, so the signed-in account's room is the live database and the token is required.
     let using_path_override = db::single_room_database().is_some();
     if live_database_token_required(token_set, using_path_override) {
-        eprintln!(
+        redacted_eprintln!(
             "refusing to open the live app database (the signed-in account's room) without GPUI_AGENT_TOKEN.\n\
              export GPUI_AGENT_TOKEN=... (never log the value). \
              CI may set BIR_DATABASE_PATH to a temp file."
@@ -380,11 +454,11 @@ fn detach_serve(wait: bool) -> Result<(), ExitCode> {
     let config = load_serve_config()?;
     if !wait {
         if let Some(pid) = headless_daemon::live_pid(&headless_daemon::pid_path()) {
-            eprintln!("{}", headless_daemon::already_running_message(pid));
+            redacted_eprintln!("{}", headless_daemon::already_running_message(pid));
             return Err(ExitCode::from(2));
         }
         if let Err(error) = wait_until_unblocked(config.addr, false) {
-            eprintln!("{error}");
+            redacted_eprintln!("{error}");
             return Err(ExitCode::from(if error.contains("already open") {
                 1
             } else {
@@ -394,20 +468,20 @@ fn detach_serve(wait: bool) -> Result<(), ExitCode> {
     }
 
     let exe = std::env::current_exe().map_err(|error| {
-        eprintln!("failed to resolve the bir executable: {error}");
+        redacted_eprintln!("failed to resolve the bir executable: {error}");
         ExitCode::from(2)
     })?;
     match headless_daemon::spawn_detached_serve(&exe, wait) {
         Ok(info) => {
             print!("{}", headless_daemon::format_detach_report(&info));
-            eprintln!(
+            redacted_eprintln!(
                 "detached. follow with: bir logs --follow   (log {})",
                 info.log_path.display()
             );
             Ok(())
         }
         Err(error) => {
-            eprintln!("{error}");
+            redacted_eprintln!("{error}");
             Err(ExitCode::from(2))
         }
     }
@@ -416,13 +490,13 @@ fn detach_serve(wait: bool) -> Result<(), ExitCode> {
 fn logs(follow: bool, tail: Option<usize>) -> Result<(), ExitCode> {
     let path = headless_daemon::log_path();
     if !path.exists() {
-        eprintln!("{}", headless_daemon::missing_log_message(&path));
+        redacted_eprintln!("{}", headless_daemon::missing_log_message(&path));
         return Err(ExitCode::from(1));
     }
     let stop = std::sync::atomic::AtomicBool::new(false);
     headless_daemon::dump_or_follow(&path, follow, tail, &stop, &mut std::io::stdout()).map_err(
         |error| {
-            eprintln!("failed to read {}: {error}", path.display());
+            redacted_eprintln!("failed to read {}: {error}", path.display());
             ExitCode::from(1)
         },
     )
@@ -457,7 +531,243 @@ fn abandon_deaf_listener(addr: SocketAddr, shutdown: &std::sync::atomic::AtomicB
     }
 }
 
+pub(crate) const ACCOUNT_CHANGED: &str = "the signed-in account changed; start bir serve again";
+
+type HeadlessRoomSlot = Arc<Mutex<Option<Arc<Mutex<Database>>>>>;
+
+/// The running serve loop's shared account-change flag. The session-ended hook is process-global,
+/// while the flag is per serve loop, so the loop deposits its flag here when it starts.
+static SERVE_ACCOUNT_CLOSE: Mutex<Option<Arc<std::sync::atomic::AtomicBool>>> = Mutex::new(None);
+static SERVE_ACCOUNT_OWNER: Mutex<Option<bir_core::account_session::OwnerKey>> = Mutex::new(None);
+static SERVE_SESSION_HOOK_REGISTERED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// The daemon's session-ended hook: the session machine clears the saved sign-in only when it is
+/// the failed credential, then the serve loop closes if its account is gone or changed. The
+/// account read after the machine run also covers another hook having cleared the credential first
+/// in the one test process that exercises the GUI and the daemon together.
+fn serve_session_ended(
+    owner: bir_core::account_session::OwnerKey,
+    epoch: u64,
+    failed_refresh_token: String,
+) {
+    let ended = crate::session::server_ended(owner, epoch, failed_refresh_token);
+    let expected = SERVE_ACCOUNT_OWNER
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    let account_changed = match stored_owner_and_server() {
+        Ok(read) => read.map(|(current, _)| current) != expected,
+        Err(_) => false,
+    };
+    if !ended && !account_changed {
+        tracing::info!("serve session-ended ignored: the stored credential is not the failed one");
+        return;
+    }
+    if let Some(flag) = SERVE_ACCOUNT_CLOSE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+    {
+        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn stored_owner_and_server() -> Result<Option<(bir_core::account_session::OwnerKey, String)>, String>
+{
+    // #4: the shared read holds the account-session lock the save writes under — a same-owner
+    // refresh is never read back in its write window — and an unchanged file (by modification
+    // time) answers from memory, so a batch costs no keychain call.
+    // N7: a read ERROR is not a sign-in state: it rides out as Err, never as nobody.
+    let stored =
+        bir_core::cloud_account::load_stored_account_shared().map_err(|error| error.to_string())?;
+    let Some(stored) = stored else {
+        return Ok(None);
+    };
+    let Some(owner) = bir_core::account_session::OwnerKey::of(&stored) else {
+        return Ok(None);
+    };
+    Ok(Some((owner, stored.server_url)))
+}
+
+/// How the per-request account check failed (N7): a definite change — a different owner, or
+/// definitely nobody — ends the daemon; a read ERROR refuses only that batch: the file is
+/// mid-write or briefly unreadable, and the app treats a read error as "nothing closes", so
+/// the daemon keeps running and exits only on a definite different owner or a definite nobody.
+/// The open room belongs to the stored sign-in captured when serve started; any owner or
+/// server change, including an empty store, ends that room's use.
+pub(crate) enum AccountRefusal {
+    Changed,
+    ReadError(String),
+}
+
+impl std::fmt::Display for AccountRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Changed => write!(f, "{ACCOUNT_CHANGED}"),
+            Self::ReadError(error) => write!(
+                f,
+                "the saved sign-in could not be read ({error}); the batch is refused, the daemon keeps running"
+            ),
+        }
+    }
+}
+
+fn headless_account_error(
+    expected: &Option<(bir_core::account_session::OwnerKey, String)>,
+) -> Result<Option<bir_core::account_session::OwnerKey>, AccountRefusal> {
+    // The owner is the account: the normalised origin key, so a trailing slash or a server
+    // string rewrite resolving to the same origin is not a change (#4). The raw server string
+    // rides in the tuple for the capture site only; it is never compared here.
+    let read = stored_owner_and_server().map_err(AccountRefusal::ReadError)?;
+    let owner = read.map(|(owner, _)| owner);
+    if owner != expected.as_ref().map(|(owner, _)| owner.clone()) {
+        return Err(AccountRefusal::Changed);
+    }
+    Ok(owner)
+}
+
+/// The daemon cron's room source: the same account check on every tick, with the handle held in
+/// a slot so a change can really close the room instead of leaving the cron's Arc behind.
+fn headless_room_source(
+    slot: HeadlessRoomSlot,
+    expected: Option<(bir_core::account_session::OwnerKey, String)>,
+    close_flag: Arc<std::sync::atomic::AtomicBool>,
+) -> bir_core::background_cron::RoomSource {
+    Arc::new(move || {
+        let owner = match headless_account_error(&expected) {
+            Ok(owner) => owner,
+            Err(AccountRefusal::ReadError(_)) => {
+                // N7: a read error is not an account change — no room this tick, no close.
+                return None;
+            }
+            Err(AccountRefusal::Changed) => {
+                // THE RULING: the first refusal from the worker's tick asks the serve loop for
+                // the one shared close and the exit — the daemon does not live on.
+                close_flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+                bir_core::account_session::cache_owner(None);
+                return None;
+            }
+        };
+        bir_core::account_session::cache_owner(owner.clone());
+        slot.lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+            .map(|db| bir_core::background_cron::RoomTick {
+                db,
+                key: bir_core::background_cron::fixed_room_key(),
+                owner,
+                epoch: bir_core::session_epoch::current(),
+            })
+    })
+}
+
+/// THE RULING's one shared close (#613 follow-up): the daemon does not live on after an
+/// account change. The FIRST refusal — a batch in the serve loop or the cron worker's tick
+/// through `close_flag` — runs this once:
+/// - an in-flight send that already holds the old account's token completes under it into the
+///   old room, with a bounded wait for the sending keys to drain;
+/// - mail and the other generic jobs STOP (`request_shutdown`) instead of running on in the
+///   old room;
+/// - every handle to the room drops — the host Session's Arc too — so the exclusive owner
+///   lock is released and the room can be opened again;
+/// - the pid file, the discovery record and the port belong to the serve loop's guards and
+///   listener: setting `shutdown` ends the loop and they drop with it, and the process exits.
+///
+/// How one batch ended (the check runs before EACH request — #1, the unit-testable heart of
+/// N2: the check is a parameter, so the test flips it between request 1 and request 2 of one
+/// batch and watches the rest be refused).
+pub(crate) enum BatchVerdict {
+    Answered,
+    RefusedFatal,
+    RefusedReadError,
+    Quit,
+}
+
+pub(crate) fn process_batch(
+    batch: Vec<gpui_agent::mailbox::MailboxRequest>,
+    host: &Arc<Mutex<Session>>,
+    account_close: &Arc<std::sync::atomic::AtomicBool>,
+    check: &dyn Fn() -> Result<Option<bir_core::account_session::OwnerKey>, AccountRefusal>,
+) -> BatchVerdict {
+    let mut posts = batch.into_iter();
+    while let Some(posted) = posts.next() {
+        let refusal = if account_close.load(std::sync::atomic::Ordering::SeqCst) {
+            Some(AccountRefusal::Changed)
+        } else {
+            check().err()
+        };
+        if let Some(refusal) = refusal {
+            let fatal = matches!(refusal, AccountRefusal::Changed);
+            let message = refusal.to_string();
+            // the client that triggered the refusal still gets its clear error first,
+            // and every later request of this batch is refused the same way
+            let id = posted.request.id.clone();
+            posted.reply(gpui_agent::Response::err(id, message.clone()));
+            for rest in posts.by_ref() {
+                let id = rest.request.id.clone();
+                rest.reply(gpui_agent::Response::err(id, message.clone()));
+            }
+            return if fatal {
+                BatchVerdict::RefusedFatal
+            } else {
+                BatchVerdict::RefusedReadError
+            };
+        }
+        let req = posted.request.clone();
+        let mut guard = host.lock().expect("host");
+        let resp = request_log::handle_request_logged(&mut *guard, req, None, None);
+        let stop = guard.should_quit();
+        drop(guard);
+        posted.reply(resp);
+        if stop {
+            return BatchVerdict::Quit;
+        }
+    }
+    BatchVerdict::Answered
+}
+
+fn close_for_account_change(
+    host: &Arc<Mutex<Session>>,
+    room_slot: &HeadlessRoomSlot,
+    shutdown: &std::sync::atomic::AtomicBool,
+) {
+    // 1. bounded wait: the sending keys of THIS room drain. A send holding the old account's
+    //    token finishes into the old room; it is never cut off mid-flight here.
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        let busy = bir_core::background_cron::get_active_jobs()
+            .lock()
+            .map(|jobs| {
+                jobs.iter().any(|key| {
+                    bir_core::background_cron::room_of_job_key(key)
+                        == bir_core::background_cron::fixed_room_key()
+                })
+            })
+            .unwrap_or(false);
+        if !busy || std::time::Instant::now() >= deadline {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    // N14: the line says what already happened, so it prints only now that the close is
+    // running and the wait for the in-flight send has ended — never before the 30 s wait.
+    eprintln!("the signed-in account changed; bir serve has stopped");
+    // 2. mail and the generic jobs stop with the room.
+    bir_core::background_cron::request_shutdown();
+    // 3. every handle to the room drops.
+    host.lock().expect("host").rebuild();
+    *room_slot
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    bir_core::account_session::cache_owner(None);
+    // 4. the guards and the listener end with the serve loop.
+    shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 fn serve(wait: bool) -> Result<(), ExitCode> {
+    bir_core::account_session::fill_owner_cache();
     let mut config = load_serve_config()?;
     // `--wait` exists to wait for the port (restart handoff), so it must not
     // fall back to an ephemeral port while the old server still holds it.
@@ -471,22 +781,29 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         // (what `serve_blocker` does) is closed before that listen. On
         // Windows, closing the previous socket — listening or not — can
         // leave the next listener unable to accept.
-        let (opened, path) = match open_serve_database() {
+        let (opened, path, opened_account) = match open_serve_database_with_account() {
             Ok(opened) => opened,
             Err(error) if wait && error.contains("already open") => {
-                eprintln!("waiting for live DB owner lock …");
+                redacted_eprintln!("waiting for live DB owner lock …");
                 thread::sleep(Duration::from_millis(200));
                 continue;
             }
             Err(error) => {
-                eprintln!("{error}");
+                redacted_eprintln!("{error}");
                 return Err(ExitCode::from(1));
             }
         };
+        // #3: the expectation is the same read that opened this room, captured here in the
+        // retry loop — a `--wait` retry re-reads and can never open the new account's room
+        // still expecting the old one.
+        let expected_account = opened_account.and_then(|stored| {
+            bir_core::account_session::OwnerKey::of(&stored).map(|owner| (owner, stored.server_url))
+        });
 
         let db = Arc::new(Mutex::new(opened));
+        let room_slot: HeadlessRoomSlot = Arc::new(Mutex::new(Some(db.clone())));
         let mut session = Session::headless();
-        session.set_db(db.clone());
+        session.set_db(db.clone(), None);
         let host = Arc::new(Mutex::new(session));
         let mailbox = AgentMailbox::new();
         let (addr, shutdown) = match spawn_mailbox_named(
@@ -500,12 +817,12 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             Err(error) if wait && error.kind() == ErrorKind::AddrInUse => {
                 drop(host);
                 drop(db);
-                eprintln!("waiting for bind {} …", config.addr);
+                redacted_eprintln!("waiting for bind {} …", config.addr);
                 thread::sleep(Duration::from_millis(200));
                 continue;
             }
             Err(error) => {
-                eprintln!("{}", bind_failure_message(config.addr, &error));
+                redacted_eprintln!("{}", bind_failure_message(config.addr, &error));
                 return Err(ExitCode::from(2));
             }
         };
@@ -515,29 +832,47 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             drop(db);
             abandon_deaf_listener(addr, &shutdown);
             if wait {
-                eprintln!("waiting for bind {addr} …");
+                redacted_eprintln!("waiting for bind {addr} …");
                 thread::sleep(Duration::from_millis(200));
                 continue;
             }
-            eprintln!(
+            redacted_eprintln!(
                 "gpui-agent bind {addr} accepted no connections. Quit shell GUI                  or the previous headless process and retry.                  `bir serve --wait` polls until a handshake succeeds."
             );
             return Err(ExitCode::from(2));
         }
 
-        let cron_db = db.clone();
+        let account_close = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        *SERVE_ACCOUNT_CLOSE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(account_close.clone());
+        *SERVE_ACCOUNT_OWNER
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+            expected_account.as_ref().map(|(owner, _)| owner.clone());
+        if !SERVE_SESSION_HOOK_REGISTERED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            bir_core::account_session::on_session_ended(serve_session_ended);
+        }
+        let cron_source = headless_room_source(
+            room_slot.clone(),
+            expected_account.clone(),
+            account_close.clone(),
+        );
         thread::spawn(move || {
             if let Ok(rt) = tokio::runtime::Runtime::new() {
                 rt.block_on(async move {
-                    bir_core::background_cron::start_cron_jobs(cron_db).await;
+                    bir_core::background_cron::start_cron_jobs(cron_source).await;
                 });
             } else {
-                eprintln!("Failed to initialize Tokio runtime for headless background tasks");
+                redacted_eprintln!(
+                    "Failed to initialize Tokio runtime for headless background tasks"
+                );
             }
         });
+        drop(db);
 
         if let Err(error) = headless_daemon::write_current_pid() {
-            eprintln!("pid file: {error}");
+            redacted_eprintln!("pid file: {error}");
         }
         let _pid_guard = ServePidGuard;
         // The serve thread's one write must land first, or it overwrites
@@ -556,41 +891,43 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         let _discovery_guard = match crate::agent::publish_record_retrying(&root, &record) {
             Ok(published) => Some(published),
             Err(error) => {
-                eprintln!("gpui-agent discovery record not written: {error}");
+                redacted_eprintln!("gpui-agent discovery record not written: {error}");
                 None
             }
         };
 
-        eprintln!("gpui-agent listening on {addr} (platform=headless, app=bir)");
-        eprintln!(
+        redacted_eprintln!("gpui-agent listening on {addr} (platform=headless, app=bir)");
+        redacted_eprintln!(
             "log file: {} (override with {})",
             headless_daemon::log_path().display(),
             headless_daemon::LOG_ENV
         );
-        eprintln!(
+        redacted_eprintln!(
             "opt-in: GPUI_AGENT=1 · bind via from_env · protocol v2 HMAC · GPUI_AGENT_TOKEN required unless GPUI_AGENT_INSECURE_NO_TOKEN=1"
         );
         if token_set {
-            eprintln!(
+            redacted_eprintln!(
                 "auth: required (GPUI_AGENT_TOKEN set; CLI/MCP send protocol v2 HMAC, never the raw token)"
             );
         } else {
-            eprintln!(
+            redacted_eprintln!(
                 "auth: none (GPUI_AGENT_INSECURE_NO_TOKEN=1 demo only; recipe/MCP still need a client token)"
             );
         }
         if request_log::log_requests_enabled() {
-            eprintln!(
+            redacted_eprintln!(
                 "request log: {} (id/op/invoke/ok; token never logged)",
                 request_log::LOG_REQUESTS_ENV
             );
         }
-        eprintln!("delivery: semantic only (virtual_unavailable — no GPUI event pipeline)");
-        eprintln!(
+        redacted_eprintln!(
+            "delivery: semantic only (virtual_unavailable — no GPUI event pipeline)"
+        );
+        redacted_eprintln!(
             "database: {} (the saved sign-in's room, the legacy file before rooms, or BIR_DATABASE_PATH in a debug or test run; exclusive owner lock; not ephemeral)",
             path.display()
         );
-        eprintln!(
+        redacted_eprintln!(
             "BIR: no GPU · screenshot_unavailable · form.print errors · in-process SFTP cron. \
              Single bind + single live-DB owner. `serve --wait` resumes after GUI quit. \
              No Op::Yield. launchd KeepAlive is optional."
@@ -598,19 +935,45 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
 
         // Poll fast while a client is sending steps back to back (a recipe
         // run), and fall back to the idle interval once it goes quiet.
+        let mut read_error_streak = 0u32;
         let mut last_request = None::<std::time::Instant>;
         while !shutdown.load(std::sync::atomic::Ordering::SeqCst) {
-            for posted in mailbox.take() {
+            // THE RULING: the first refusal from the worker's tick — or right here below —
+            // runs the one shared close and the daemon exits.
+            if account_close.load(std::sync::atomic::Ordering::SeqCst) {
+                close_for_account_change(&host, &room_slot, &shutdown);
+                // N13: an account-change exit is a failure, never a clean zero.
+                return Err(ExitCode::from(3));
+            }
+            let batch = mailbox.take();
+            if !batch.is_empty() {
                 last_request = Some(std::time::Instant::now());
-                let req = posted.request.clone();
-                let mut guard = host.lock().expect("host");
-                let resp = request_log::handle_request_logged(&mut *guard, req, None, None);
-                let stop = guard.should_quit();
-                drop(guard);
-                posted.reply(resp);
-                if stop {
-                    shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
-                    break;
+                let check = || headless_account_error(&expected_account);
+                match process_batch(batch, &host, &account_close, &check) {
+                    BatchVerdict::Answered => {}
+                    BatchVerdict::RefusedFatal => {
+                        close_for_account_change(&host, &room_slot, &shutdown);
+                        // N13: an account-change exit is a failure, never a clean zero.
+                        return Err(ExitCode::from(3));
+                    }
+                    BatchVerdict::RefusedReadError => {
+                        // N7: a read error refuses only this batch; the daemon keeps running —
+                        // but a read error that never clears is nobody's sign-in in effect:
+                        // the backstop exits after N consecutive refused batches.
+                        read_error_streak += 1;
+                        if read_error_streak >= 10 {
+                            eprintln!(
+                                "the saved sign-in cannot be read for {} batches in a row; bir serve stops",
+                                read_error_streak
+                            );
+                            close_for_account_change(&host, &room_slot, &shutdown);
+                            return Err(ExitCode::from(3));
+                        }
+                    }
+                    BatchVerdict::Quit => break,
+                }
+                if read_error_streak > 0 && headless_account_error(&expected_account).is_ok() {
+                    read_error_streak = 0;
                 }
             }
             if host.lock().expect("host").should_quit() {
@@ -618,10 +981,14 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             }
             thread::sleep(drain_interval(last_request.map(|at| at.elapsed())));
         }
-        if let Ok(guard) = db.lock()
+        if let Some(db) = room_slot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+            && let Ok(guard) = db.lock()
             && let Err(error) = guard.checkpoint()
         {
-            eprintln!("wal checkpoint on shutdown: {error}");
+            redacted_eprintln!("wal checkpoint on shutdown: {error}");
         }
         return Ok(());
     }
@@ -638,7 +1005,7 @@ fn connect_running() -> Result<AgentClient, ExitCode> {
         })
         .parse()
         .map_err(|error| {
-            eprintln!("invalid GPUI_AGENT_ADDR: {error}");
+            redacted_eprintln!("invalid GPUI_AGENT_ADDR: {error}");
             ExitCode::from(2)
         })?;
     let token = std::env::var("GPUI_AGENT_TOKEN")
@@ -646,7 +1013,7 @@ fn connect_running() -> Result<AgentClient, ExitCode> {
         .filter(|value| !value.is_empty());
     let allow_remote = gpui_agent::security::truthy_env("GPUI_AGENT_ALLOW_REMOTE");
     gpui_agent::authorize_client(addr, token.as_deref(), allow_remote).map_err(|error| {
-        eprintln!("refusing agent address: {error}");
+        redacted_eprintln!("refusing agent address: {error}");
         ExitCode::from(2)
     })?;
     let mut client = AgentClient::connect(addr).with_timeout(Duration::from_secs(3));
@@ -659,7 +1026,7 @@ fn connect_running() -> Result<AgentClient, ExitCode> {
 fn status() -> Result<(), ExitCode> {
     let mut client = connect_running()?;
     let resp = client.expect_ok(Op::Hello).map_err(|error| {
-        eprintln!("status failed: {error}");
+        redacted_eprintln!("status failed: {error}");
         ExitCode::from(1)
     })?;
     println!("{}", serde_json::to_string(&resp).expect("hello json"));
@@ -669,7 +1036,7 @@ fn status() -> Result<(), ExitCode> {
 fn shutdown() -> Result<(), ExitCode> {
     let mut client = connect_running()?;
     client.expect_ok(Op::Shutdown).map_err(|error| {
-        eprintln!("shutdown failed: {error}");
+        redacted_eprintln!("shutdown failed: {error}");
         ExitCode::from(1)
     })?;
     Ok(())
@@ -679,6 +1046,43 @@ fn shutdown() -> Result<(), ExitCode> {
 mod tests {
     use super::Cli;
     use clap::Parser;
+
+    /// The hook arms in a debug build under EBIR_TEST_ENV and is compiled out in a
+    /// release build: run in either configuration, the answer matches the build mode.
+    #[test]
+    fn the_start_up_panic_hook_arms_only_in_debug_builds() {
+        temp_env::with_vars(
+            [
+                ("EBIR_TEST_ENV", Some("1")),
+                ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
+            ],
+            || {
+                assert_eq!(
+                    super::test_panic_on_start_armed().as_deref(),
+                    if cfg!(debug_assertions) {
+                        Some("gate-proof")
+                    } else {
+                        None
+                    },
+                    "armed in debug builds only"
+                );
+            },
+        );
+    }
+
+    /// Without the test environment the hook never arms, whatever the build mode.
+    #[test]
+    fn the_start_up_panic_hook_needs_the_test_environment() {
+        temp_env::with_vars(
+            [
+                ("EBIR_TEST_ENV", None::<&str>),
+                ("BIR_TEST_PANIC_ON_START", Some("gate-proof")),
+            ],
+            || {
+                assert_eq!(super::test_panic_on_start_armed(), None);
+            },
+        );
+    }
 
     #[test]
     fn parses_default_serve_and_subcommands() {
@@ -816,6 +1220,182 @@ mod tests {
         }
     }
 
+    fn stored_for(server_url: &str, user_id: &str) -> bir_core::cloud_account::StoredAccount {
+        bir_core::cloud_account::StoredAccount {
+            server_url: server_url.to_owned(),
+            access_token: format!("access-{user_id}"),
+            refresh_token: format!("refresh-{user_id}"),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: user_id.to_owned(),
+            email: Some(format!("{user_id}@example.test")),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        }
+    }
+
+    fn reviewed_profile() -> bir_core::profile::TaxpayerProfile {
+        use bir_core::profile::{IncomeTaxElection, TaxElectionHistory};
+        let mut profile: bir_core::profile::TaxpayerProfile =
+            serde_json::from_value(serde_json::json!({
+                "id": null,
+                "full_name": "Headless Queue Taxpayer",
+                "tin": {"segment1":"123","segment2":"456","segment3":"789","branch":"000"},
+                "rdo_code": "018",
+                "line_of_business": "Retail",
+                "registered_address": "Manila",
+                "zip_code": "1000",
+                "phone": "09123456789",
+                "email": "headless@example.test",
+                "default_form_type": "2551Qv2018",
+                "taxpayer_type": "Individual",
+                "business_start_date": "2010-01-01"
+            }))
+            .unwrap();
+        profile.tax_elections.push(TaxElectionHistory {
+            taxable_year: 2024,
+            election: IncomeTaxElection::GraduatedUnspecified,
+            elected_at: chrono::NaiveDateTime::default(),
+            source_form: "2551Qv2018".to_owned(),
+        });
+        profile.ensure_profile_version_ledger();
+        profile
+    }
+
+    /// A local OAuth server whose every token answer is invalid_grant. The test process exits
+    /// with the threads still listening; the server is for one test's refresh calls only.
+    fn invalid_grant_server() -> String {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else {
+                    continue;
+                };
+                std::thread::spawn(move || {
+                    let mut request = [0_u8; 4096];
+                    let _ = stream.read(&mut request);
+                    let body = br#"{"error":"invalid_grant"}"#;
+                    let response = format!(
+                        "HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                    let _ = stream.write_all(body);
+                });
+            }
+        });
+        format!("http://{addr}")
+    }
+
+    /// F4 through the daemon's production room source and cron loop: A's queued return is sent
+    /// while A remains signed in (the positive control); when the disk says B, the same source
+    /// refuses, empties the room slot, and the owner lock can be taken again.
+    #[test]
+    fn headless_room_source_sends_for_a_then_refuses_b_and_closes_the_room() {
+        use bir_core::forms::{FilingStatus, Form2551QDraft, form_2551q::Item13Election};
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        temp_env::with_vars(
+            [
+                (
+                    bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(account_path.to_str().unwrap().to_owned()),
+                ),
+                ("BIR_SFTP_DRY_RUN", Some("1".to_owned())),
+                ("BIR_RELAY_URL", None),
+                ("BUWIZ_RELAY_SEND", None),
+            ],
+            || {
+                runtime.block_on(async {
+                    let stored_a = stored_for("http://localhost:3008", "user-a");
+                    bir_core::account_session::save_stored(&stored_a).unwrap();
+                    let owner_a = bir_core::account_session::OwnerKey::of(&stored_a).unwrap();
+                    let expected = Some((owner_a.clone(), stored_a.server_url.clone()));
+                    let (opened, _) = bir_core::db::open_serve_database_at(&db_path).unwrap();
+                    let db = std::sync::Arc::new(std::sync::Mutex::new(opened));
+                    let profile = reviewed_profile();
+                    let queued_tin;
+                    {
+                        let guard = db.lock().unwrap();
+                        guard.save_profile(profile.clone()).unwrap();
+                        let mut draft =
+                            Form2551QDraft::new_from_effective_profile(&profile, 2024, 1);
+                        queued_tin = draft.tin.clone();
+                        draft.item_13_election = Item13Election::Graduated;
+                        draft.transition_to_queued().unwrap();
+                        guard.save_queued_2551q_draft_and_election(&draft).unwrap();
+                    }
+                    let slot: super::HeadlessRoomSlot =
+                        std::sync::Arc::new(std::sync::Mutex::new(Some(db.clone())));
+                    let source = super::headless_room_source(
+                        slot.clone(),
+                        expected.clone(),
+                        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                    );
+                    let stop = bir_core::background_cron::CronStop::new();
+                    let worker = tokio::spawn(bir_core::background_cron::run_cron_jobs(
+                        source.clone(),
+                        stop.clone(),
+                    ));
+                    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+                    loop {
+                        let status = db
+                            .lock()
+                            .unwrap()
+                            .get_2551q_draft(&queued_tin, 2024, 1)
+                            .unwrap()
+                            .unwrap()
+                            .status;
+                        if status == FilingStatus::Submitted {
+                            break;
+                        }
+                        assert!(
+                            std::time::Instant::now() < deadline,
+                            "the headless positive control did not send: {status:?}"
+                        );
+                        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+                    }
+                    assert_eq!(
+                        bir_core::account_session::stored_owner(),
+                        Some(owner_a.clone()),
+                        "the daemon source did not fill the owner cache for the account path"
+                    );
+
+                    let stored_b = stored_for("http://localhost:3008", "user-b");
+                    bir_core::account_session::save_stored(&stored_b).unwrap();
+                    assert!(
+                        matches!(
+                            super::headless_account_error(&expected).unwrap_err(),
+                            super::AccountRefusal::Changed
+                        ),
+                        "a different owner is the definite account change"
+                    );
+                    assert!(
+                        source().is_none(),
+                        "the changed account still had a room tick"
+                    );
+                    assert!(
+                        slot.lock().unwrap().is_none(),
+                        "the room slot stayed open after the account changed"
+                    );
+                    stop.stop();
+                    worker.await.unwrap();
+                    drop(db);
+                    bir_core::db::open_serve_database_at(&db_path)
+                        .expect("the room's owner lock was still held after the close");
+                    bir_core::account_session::cache_owner(None);
+                });
+            },
+        );
+    }
+
     /// Accounts-and-lock A1: until a room exists (no `rooms/` folder, every install before A3a), `serve` opens the
     /// legacy `bir_data.db` when it is there, signed in or not, as before A1. It makes nothing. Once any room exists,
     /// the legacy file is never the answer: it may be waiting for another account.
@@ -851,6 +1431,781 @@ mod tests {
             serve_database_for(&layout, None).unwrap_err(),
             NOT_SIGNED_IN
         );
+    }
+
+    /// #5, THE PROOF: through serve()'s own start-up and one batch, on the token-fetching
+    /// transport of #613's F6 tests — never the dry run, whose route never reaches
+    /// AccountTokens or SEND_CONTEXT. A queued → sent: the transport's open really asked the
+    /// process-wide AccountTokens for a token under the worker's SEND_CONTEXT (the counters
+    /// count it), and the store counted the send. Then B on disk → the batch's client still
+    /// gets its clear error, the daemon does the one shared close and exits: the room's lock
+    /// is free (the test opens the room itself) and the pid file is gone. The nobody-on-disk
+    /// case: the same. Positive control: with A still on disk the same batch is answered,
+    /// never refused. STORED_OWNER is restored, the transport restored, and the global cron
+    /// worker stopped at the end.
+    #[test]
+    fn serve_exits_on_the_account_change_through_the_relay_route() {
+        let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+        use bir_core::forms::{Form2551QDraft, form_2551q::Item13Election};
+        use gpui_agent::Op;
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+
+        // the room before serve opens it: one reviewed profile, one queued 2551Q
+        {
+            let (opened, _) = bir_core::db::open_serve_database_at(&db_path).unwrap();
+            let profile = reviewed_profile();
+            let mut draft = Form2551QDraft::new_from_effective_profile(&profile, 2024, 1);
+            draft.item_13_election = Item13Election::Graduated;
+            draft.transition_to_queued().unwrap();
+            opened.save_profile(profile).unwrap();
+            opened.save_queued_2551q_draft_and_election(&draft).unwrap();
+        }
+
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let account_b = stored_for("http://localhost:3008", "user-b");
+        // the port is held until the env is set, then freed for serve to bind
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let pid_path = dir.path().join("serve.pid");
+            let log = || std::fs::read_to_string(dir.path().join("serve.log")).unwrap_or_default();
+
+            // POSITIVE CONTROL: with A on disk the batch is answered, never refused.
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered; log: {}",
+                    log()
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+
+            // A queued → SENT: the token fetch happened (the open counted it) and the send
+            // was stored — never the dry-run route, which reaches neither.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
+            loop {
+                let (opens, stores) = bir_core::background_cron::token_transport_counts();
+                if opens > 0 && stores > 0 {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "no token-fetching send happened (opens {opens}, stores {stores}); log: {}",
+                    log()
+                );
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+
+            // B on disk: the next batch is refused with the clear error, then the daemon
+            // does the one shared close and exits.
+            bir_core::account_session::save_stored(&account_b).unwrap();
+            // no pause: the batch must reach the serve loop before the cron's own tick can
+            // close the room first — the batch path's clear error is what is asserted here
+            // Either refusal order is the ruling working: the batch reaches the serve loop
+            // first and is answered with the clear error, or the cron's own tick closes the
+            // room first and the batch dies with the connection. What must NEVER happen is
+            // the batch answered Ok — the change is always seen.
+            // N1: STICKY, not resettable — B's save precedes the first Hello, so ANY Ok at
+            // all fails, whether a later Err follows it or not. Either refusal order is the
+            // ruling working: the clear error, or the close's own disconnect.
+            for _ in 0..20 {
+                match client.expect_ok(Op::Hello) {
+                    Ok(_) => panic!("a batch under B is never answered Ok"),
+                    Err(error) => {
+                        assert!(
+                            error.to_string().contains("the signed-in account changed")
+                                || error.to_string().contains("no reply")
+                                || error.to_string().contains("connect")
+                                || error.to_string().contains("closed"),
+                            "the clear error or the close's own disconnect, got: {error}"
+                        );
+                        break;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            wait_for_serve_exit(&outcome);
+            assert!(
+                !pid_path.exists(),
+                "the pid file is gone once the daemon has stopped"
+            );
+            // the room's lock is FREE: the test opens the room itself
+            drop(
+                bir_core::db::open_serve_database_at(&db_path).unwrap_or_else(|error| {
+                    panic!("the room must open again after the close: {error}")
+                }),
+            );
+
+            // nobody on disk: the same. A fresh serve under B, then the file goes away.
+            bir_core::account_session::save_stored(&account_b).unwrap();
+            let outcome2 = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome2_in_thread = outcome2.clone();
+            let (tx2, rx2) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx2.send(()).unwrap();
+                *outcome2_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx2.recv().unwrap();
+            let mut client2 = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client2.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the second daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            // sign out entirely: nobody on disk
+            let _ = std::fs::remove_file(&account_path);
+            bir_core::account_session::cache_owner(None);
+            // N1: sticky here too — nobody on disk precedes the first Hello, so ANY Ok fails.
+            for _ in 0..20 {
+                match client2.expect_ok(Op::Hello) {
+                    Ok(_) => panic!("a batch with nobody on disk is never answered Ok"),
+                    Err(error) => {
+                        assert!(
+                            error.to_string().contains("the signed-in account changed")
+                                || error.to_string().contains("no reply")
+                                || error.to_string().contains("connect")
+                                || error.to_string().contains("closed"),
+                            "the clear error or the close's own disconnect, got: {error}"
+                        );
+                        break;
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            wait_for_serve_exit(&outcome2);
+            drop(
+                bir_core::db::open_serve_database_at(&db_path)
+                    .unwrap_or_else(|error| panic!("the room must open again: {error}")),
+            );
+
+            // the Drop guards restore STORED_OWNER, the transport, and the cron worker even
+            // when an assertion panics — the release workflows' cargo test runs these too.
+        });
+    }
+
+    /// D3: a refresh the server rejects is the revoked account's end in the daemon too. The
+    /// hook serve registered clears only the matching stored credential, asks for the shared
+    /// close, and the serve loop exits with the account-change code instead of serving the room on.
+    #[test]
+    fn serve_exits_with_code_3_after_a_rejected_refresh() {
+        let _queue_turn = bir_core::background_cron::queue_transport_test_turn_blocking();
+        use bir_core::forms::{Form2551QDraft, form_2551q::Item13Election};
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        {
+            let (opened, _) = bir_core::db::open_serve_database_at(&db_path).unwrap();
+            let profile = reviewed_profile();
+            let mut draft = Form2551QDraft::new_from_effective_profile(&profile, 2024, 1);
+            draft.item_13_election = Item13Election::Graduated;
+            draft.transition_to_queued().unwrap();
+            opened.save_profile(profile).unwrap();
+            opened.save_queued_2551q_draft_and_election(&draft).unwrap();
+        }
+
+        let server_url = invalid_grant_server();
+        let mut account = stored_for(&server_url, "user-a");
+        account.access_expires_at_unix = 0;
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            ("BIR_SFTP_DRY_RUN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::account_session::save_stored(&account).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+
+            wait_for_serve_exit(&outcome);
+            let finished = outcome.lock().unwrap();
+            let result = finished.as_ref().unwrap().as_ref();
+            assert!(
+                matches!(result, Err(code) if *code == std::process::ExitCode::from(3)),
+                "a rejected refresh exits with code 3, got {result:?}; log: {}",
+                std::fs::read_to_string(dir.path().join("serve.log")).unwrap_or_default()
+            );
+            assert!(
+                bir_core::cloud_account::load_stored_account()
+                    .unwrap()
+                    .is_none(),
+                "the rejected credential stayed stored"
+            );
+        });
+    }
+
+    /// N8: the proof's global-state restores as Drop guards, so a panicking assertion can
+    /// never leak them into the next test of the same process.
+    struct ProofGuards;
+    impl ProofGuards {
+        fn arm() -> Self {
+            ProofGuards
+        }
+    }
+    impl Drop for ProofGuards {
+        fn drop(&mut self) {
+            bir_core::account_session::cache_owner(None);
+            bir_core::background_cron::use_token_fetching_transport(false);
+            bir_core::background_cron::request_shutdown();
+        }
+    }
+
+    fn wait_for_serve_exit(
+        outcome: &std::sync::Arc<std::sync::Mutex<Option<Result<(), std::process::ExitCode>>>>,
+    ) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
+        loop {
+            if outcome.lock().unwrap().is_some() {
+                return;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the daemon did not exit after the account change"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+    /// N2, the proof that discriminates: ONE batch — the mailbox's own posts — worked through
+    /// by the production loop body, with the account check FLIPPING between request 1 and
+    /// request 2. Request 1 is answered; request 2 and every later request are refused with
+    /// the clear error and the verdict is the fatal close. With the check at batch level the
+    /// whole batch is answered — the test fails. (The pipeline-shaped proof could never batch:
+    /// the driver answers one request per connection, so the second loop iteration never ran.)
+    #[test]
+    fn a_batch_is_checked_before_each_request() {
+        use gpui_agent::{Op, protocol::Request};
+        use std::sync::{Arc, Mutex};
+        let mailbox = gpui_agent::AgentMailbox::new();
+        let rx1 = mailbox.push(Request::new("r1", Op::Hello));
+        let rx2 = mailbox.push(Request::new("r2", Op::Hello));
+        let rx3 = mailbox.push(Request::new("r3", Op::Hello));
+        let batch = mailbox.take();
+        assert_eq!(
+            batch.len(),
+            3,
+            "positive control: one batch of three requests"
+        );
+        let host = Arc::new(Mutex::new(crate::agent::session::Session::new(
+            crate::agent::session::UiQueue::discarding(),
+        )));
+        let close = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        // the check flips after the first call: request 1 passes, request 2 is the change
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let check = || {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                Ok(None)
+            } else {
+                Err(super::AccountRefusal::Changed)
+            }
+        };
+        let verdict = super::process_batch(batch, &host, &close, &check);
+        assert!(
+            matches!(verdict, super::BatchVerdict::RefusedFatal),
+            "the batch ends in the fatal close"
+        );
+        assert!(rx1.recv().unwrap().ok, "request 1 is answered");
+        let err2 = rx2.recv().unwrap();
+        assert!(!err2.ok, "request 2 is refused");
+        assert!(
+            err2.error
+                .unwrap_or_default()
+                .contains("the signed-in account changed"),
+            "the refusal is the clear error"
+        );
+        assert!(
+            !rx3.recv().unwrap().ok,
+            "request 3 — the rest of the batch — is refused"
+        );
+    }
+
+    /// N7: a read ERROR of the sign-in file is not an account change. The batch is refused
+    /// with the read error, and the daemon KEEPS RUNNING — where the old code read
+    /// `.ok().flatten()`, counted the error as nobody-on-disk and exited. Positive control:
+    /// once the file reads again, the next batch is answered Ok.
+    #[test]
+    #[cfg(unix)]
+    fn a_read_error_refuses_the_batch_but_the_daemon_keeps_running() {
+        use gpui_agent::Op;
+        use std::os::unix::fs::PermissionsExt;
+        if unsafe { libc::geteuid() } == 0 {
+            eprintln!("skipped as root: chmod 000 is ignored for root");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            // the file is there but cannot be READ. A trailing newline first: the
+            // mtime/length/inode cache must MISS or the cached owner answers and the file
+            // is never read at all.
+            let mut bytes = std::fs::read(&account_path).unwrap();
+            bytes.push(b'\n');
+            std::fs::write(&account_path, &bytes).unwrap();
+            std::fs::set_permissions(&account_path, std::fs::Permissions::from_mode(0o000))
+                .unwrap();
+            let error = client
+                .expect_ok(Op::Hello)
+                .expect_err("the batch is refused")
+                .to_string();
+            assert!(
+                error.contains("could not be read"),
+                "the refusal is the read error, got: {error}"
+            );
+            // restore: the daemon is still running and answers again — it did NOT exit
+            std::fs::set_permissions(&account_path, std::fs::Permissions::from_mode(0o600))
+                .unwrap();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "positive control failed: the daemon must keep running after a read error"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            let _ = client.expect_ok(Op::Shutdown);
+            // the shutdown is real: the serve thread ends, never a slept-for assumption
+            wait_for_serve_exit(&outcome);
+        });
+    }
+
+    /// #4: the account check compares the OwnerKey — the normalized origin — not the raw
+    /// server_url string: a trailing slash appearing or going in a same-account token refresh
+    /// is not an account change, and the daemon does not exit for nothing.
+    /// Positive control: a different user_id still errors.
+    #[test]
+    fn the_account_check_compares_the_owner_not_the_raw_url() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_var(
+            bir_core::cloud_account::ENV_ACCOUNT_FILE,
+            Some(path.to_str().unwrap()),
+            || {
+                let slashed = stored_for("http://localhost:3008/", "user-1");
+                bir_core::account_session::save_stored(&slashed).unwrap();
+                let owner = bir_core::account_session::OwnerKey::of(&slashed).unwrap();
+                // The expected tuple as a start under the unslashed spelling captured it.
+                let unslashed = stored_for("http://localhost:3008", "user-1");
+                let expected = Some((
+                    bir_core::account_session::OwnerKey::of(&unslashed).unwrap(),
+                    unslashed.server_url.clone(),
+                ));
+                assert_eq!(owner, expected.clone().unwrap().0, "the owner keys are one");
+                assert!(
+                    super::headless_account_error(&expected).is_ok(),
+                    "a trailing slash is not an account change"
+                );
+                // Positive control: another user really is a change.
+                let other = stored_for("http://localhost:3008", "user-2");
+                bir_core::account_session::save_stored(&other).unwrap();
+                assert!(
+                    super::headless_account_error(&expected).is_err(),
+                    "another account errors"
+                );
+            },
+        );
+    }
+
+    /// The ruling, test (a): a reader that sees ZERO BYTES — the torn read of the in-place
+    /// PermissionDenied fallback, common on Windows — gets a read error and the daemon keeps
+    /// running; it does not exit as if signed out. The empty file here is exactly what the
+    /// torn fallback write exposes mid-write.
+    #[test]
+    fn zero_bytes_is_a_read_error_and_the_daemon_keeps_running() {
+        use gpui_agent::Op;
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            // zero bytes — the torn read of the in-place fallback. The trailing-newline cache
+            // miss of the chmod test is not needed: empty differs in length from any save.
+            std::fs::write(&account_path, "").unwrap();
+            assert!(
+                client.expect_ok(Op::Hello).is_err(),
+                "the batch over a torn read is refused, not answered"
+            );
+            // restore: the daemon is still running and answers again — it did NOT exit
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "positive control failed: the daemon must keep running after a torn read"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            let _ = client.expect_ok(Op::Shutdown);
+            wait_for_serve_exit(&outcome);
+        });
+    }
+
+    /// The ruling, test (c): an old-format EMPTY file left by an earlier build is a read
+    /// error, and the backstop — ten consecutive read-error batches — ends the daemon, so it
+    /// is not held refusing for ever.
+    #[test]
+    fn an_old_empty_file_is_a_read_error_and_the_backstop_ends_it() {
+        use gpui_agent::Op;
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            // the old-format empty file: a read error now, every batch refused
+            std::fs::write(&account_path, "").unwrap();
+            for batch in 1..=10 {
+                assert!(
+                    client.expect_ok(Op::Hello).is_err(),
+                    "batch {batch} over the empty file is refused"
+                );
+            }
+            // the backstop ends the daemon — never a slept-for assumption
+            wait_for_serve_exit(&outcome);
+            let end = outcome.lock().unwrap();
+            assert!(
+                end.is_some(),
+                "the backstop ended the daemon after the consecutive read errors"
+            );
+        });
+    }
+
+    /// The daemon half of (b): the sentinel file — what a sign-out leaves when the remove
+    /// fails — is a definite nobody, and the daemon exits AT ONCE (no backstop count, no
+    /// refusal streak): one batch is enough.
+    #[test]
+    fn the_sentinel_file_exits_the_daemon_at_once() {
+        use gpui_agent::Op;
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            // the sign-out's sentinel: a definite nobody — one batch ends the daemon
+            // the sentinel literal pinned, not the constant: the format is a contract with
+            // every build that ever wrote it, so the test spells it out
+            std::fs::write(&account_path, "{\"signed_out\":true}\n").unwrap();
+            let _ = client.expect_ok(Op::Hello);
+            wait_for_serve_exit(&outcome);
+            let end = outcome.lock().unwrap();
+            assert!(
+                end.is_some(),
+                "the sentinel ended the daemon at once — one batch, no backstop count"
+            );
+        });
     }
 }
 

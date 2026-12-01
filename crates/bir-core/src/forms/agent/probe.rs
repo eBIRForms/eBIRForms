@@ -364,6 +364,15 @@ const EXCESS_MCIT_1702RT: &str = "1702RT Schedule IV column C (Excess MCIT over 
      normal income tax at zero, so probing saw the box echo the MCIT and bound \
      it to /schedule_4/rows/N/mcit";
 
+/// Runtime row families whose generated rows are filer-typed although the
+/// family's static corpus entry is marked computed. The official 2200A
+/// `computeOthers` never writes a dynamically added row's Due cell, and
+/// `sched1Fields` leaves it editable (`BIR-Form2200Av2020.hta` lines 7582-7589).
+const FILER_TYPED_FAMILIES: &[(&str, &str)] = &[(
+    "frm2200Av2020:txtSched1_xa_others{N>=4}_Due",
+    "2200A runtime Others rows: Due stays editable as on printed rows 1-3",
+)];
+
 /// Profile boxes the rules corpus marks computed: the official page fills
 /// them from the taxpayer's profile and shuts them at load, exactly as it
 /// does the profile boxes beside them that the corpus leaves uncomputed, so
@@ -1120,6 +1129,17 @@ const GATED_ENTRY: &[(&str, &str)] = &[
          the probe saw move with the spouse's sales",
     ),
 ];
+
+/// Gates whose dependent leaf cannot echo until the gate is opened, but
+/// whose first pass no longer moves an unresolved box. The probe opens these
+/// explicitly in its second pass; `(form code, draft path, evidence)`.
+const PROBE_OPEN_GATE: &[(&str, &str, &str)] = &[(
+    "1701A",
+    "/spouse/foreign_tax_credits",
+    "official BIR-Form1701A.hta processSpouseFTC enables txtSpouseFTN only \
+     when the spouse foreign-tax-credit answer is yes; the joint sample answers \
+     no, so no leaf can echo the foreign tax number until this gate is opened",
+)];
 
 /// Why each 1702Q schedule entry is in [`GATED_ENTRY`].
 const GATED_1702Q_SCHEDULE: &str = "1702Q schedule entry the filer types once its schedule is open \
@@ -1895,6 +1915,68 @@ const INDEXED_SELECTS: &[(&str, &str, &str, &str, usize, &str)] = &[(
      as the option's 1-based list position, never the code",
 )];
 
+/// Closed selects whose official option list is fixed but whose sample never
+/// exercises the meaningful choices, so echo probing cannot derive them:
+/// `(form code, key, draft path, [(official value, draft value)], evidence)`.
+/// The blank write is a binding-only empty choice: it clears the draft field
+/// while the page's own `Choose…` stays outside the schema's meaningful list.
+type ReviewedClosedSelect = (
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+    &'static str,
+);
+const REVIEWED_CLOSED_SELECTS: &[ReviewedClosedSelect] = &[(
+    "2551Q",
+    "frm2551Qv2018:txtTaxReliefSpecify",
+    "/tax_relief_specification",
+    &[("1", "1"), ("2", "2")],
+    "2551Q Item 12A: HTA v7.9.6 txtTaxReliefSpecify is a closed select whose only meaningful options are value 1 Special Rate and value 2 International Tax Treaty; the saved XML holds the numeric value (issue 717)",
+)];
+
+/// Bind [`REVIEWED_CLOSED_SELECTS`] after verifying that a typed draft value
+/// files as the official value. These are fixed runtime facts, not probed
+/// guesses; verification keeps the pinned list honest when a field map moves.
+fn bind_reviewed_closed_selects(kind: AgentFormKind, seeds: &[Value], def: &mut AgentFormDef) {
+    for (form, key, path, official, _evidence) in REVIEWED_CLOSED_SELECTS {
+        if *form != def.form_code || !def.boxes.iter().any(|entry| entry.key == *key) {
+            continue;
+        }
+        let Some(seed) = seeds.first() else {
+            continue;
+        };
+        let verified = official.iter().all(|(value, draft_value)| {
+            let mut draft = seed.clone();
+            if def.form_code == "2551Q" && *key == "frm2551Qv2018:txtTaxReliefSpecify" {
+                pointer_set(&mut draft, "/tax_relief", Value::Bool(true));
+            }
+            pointer_set(&mut draft, path, Value::from(*draft_value));
+            probe_eval(kind, &draft)
+                .is_some_and(|(_, map)| map.get(*key).map(String::as_str) == Some(*value))
+        });
+        if !verified {
+            continue;
+        }
+        let mut options = vec![ChoiceOption {
+            value: String::new(),
+            set: BTreeMap::from([((*path).to_string(), Value::from(""))]),
+        }];
+        options.extend(official.iter().map(|(value, draft_value)| ChoiceOption {
+            value: (*value).to_string(),
+            set: BTreeMap::from([((*path).to_string(), Value::from(*draft_value))]),
+        }));
+        def.bindings.insert(
+            (*key).to_string(),
+            BoundBox {
+                binding: Binding::Choice { options },
+                lock: None,
+            },
+        );
+        def.unmapped.remove(*key);
+    }
+}
+
 /// One pinned indexed select's official options: `(position, code)`.
 fn indexed_select_options(form: &str) -> Vec<(String, String)> {
     match form {
@@ -2034,6 +2116,17 @@ pub fn derive(
             }),
         })
         .collect();
+    for (_, path, _) in PROBE_OPEN_GATE
+        .iter()
+        .filter(|(form, ..)| *form == def.form_code)
+    {
+        evidence.gates.entry((*path).to_string()).or_default();
+    }
+    let forced = |path: &str| {
+        PROBE_OPEN_GATE
+            .iter()
+            .any(|(form, gate, _)| *form == def.form_code && *gate == path)
+    };
     let mut gates: Vec<((usize, usize), &String)> = evidence
         .gates
         .iter()
@@ -2043,19 +2136,21 @@ pub fn derive(
         })
         .collect();
     gates.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1)));
+    gates.sort_by_key(|gate| std::cmp::Reverse(forced(gate.1)));
     let mut variants = Vec::new();
     for ((open, _), path) in gates.into_iter().take(MAX_GATES) {
         // A flag that moved a box still unbound is opened on every real
         // sample; a merely busy one on the first sample that has it.
+        let opened_gate = open > 0 || forced(path);
         let reals = probed_seeds
             .iter()
             .filter(|(seed, grown)| !grown && seed.pointer(path).is_some())
-            .take(if open > 0 { usize::MAX } else { 1 });
+            .take(if opened_gate { usize::MAX } else { 1 });
         for (seed, _) in reals {
             let leaf = seed.pointer(path).expect("filtered above");
             for candidate in candidates(kind, seed, path, leaf)
                 .into_iter()
-                .take(if open > 0 { MAX_GATE_VALUES } else { 1 })
+                .take(if opened_gate { MAX_GATE_VALUES } else { 1 })
             {
                 if let Candidate::Choice(value) = candidate {
                     let mut variant = seed.clone();
@@ -2081,6 +2176,7 @@ pub fn derive(
         }
     }
     bind_indexed_selects(kind, seeds, &mut def);
+    bind_reviewed_closed_selects(kind, seeds, &mut def);
     extend_rows(&mut def);
     let real: Vec<&Value> = probed_seeds
         .iter()
@@ -3061,8 +3157,18 @@ pub fn supplement_row_families(
                 } else {
                     "checkbox".to_string()
                 },
-                computed: family.computed,
-                required: family.required.clone(),
+                computed: family.computed
+                    && !FILER_TYPED_FAMILIES
+                        .iter()
+                        .any(|(key, _)| *key == family.key),
+                required: if FILER_TYPED_FAMILIES
+                    .iter()
+                    .any(|(key, _)| *key == family.key)
+                {
+                    "optional".to_string()
+                } else {
+                    family.required.clone()
+                },
                 options: family.options.clone(),
                 layout_only: false,
                 group: None,

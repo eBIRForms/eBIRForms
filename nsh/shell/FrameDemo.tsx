@@ -2,8 +2,10 @@
 // shell/integration.test.tsx need on top of ShellDemo.tsx. open(entry, { host: { params } }):
 //   start    the dev route ("form=1601EQ/2025/3")
 //   removal  true: a stored 1601EQ 2025 period 3 with one ATC row (WI010, tax base 250.50), made through the form session
+//   removal2 true: the removal row has a second ATC row behind it (WI011, tax base 200.00)
 //   filed    true: a submitted 2550Q 2025 period 2 (a stored filed return with one Schedule 3 row, so it can be amended)
 //   amend    true: once the frame is up, open an amendment of that filed 2550Q (the form page, not saved yet)
+//   noforms  true: the year is added but no forms are chosen for it (the #783 state)
 //   show     "route" prints the view the frame shows and the mode of the form it names (live)
 // The Shell mounts after the seeding: a read made before it would keep its empty answer.
 import { effect, host, mount, signal, Text, untracked, View } from "nsh";
@@ -17,19 +19,21 @@ import { Shell } from "./Shell";
 interface Params {
   start?: string;
   removal?: boolean;
+  removal2?: boolean;
   filed?: boolean;
   amend?: boolean;
+  noforms?: boolean;
   show?: "route";
 }
 
-/** The demo taxpayer with the current tax year and the 1601C and 2551Q. */
-function seedPeople() {
+/** The demo taxpayer with the current tax year and the 1601C and 2551Q (none of them with noForms). */
+function seedPeople(noForms?: boolean) {
   const taxpayer = createDemoTaxpayer();
   const head = taxpayer.branches[0];
   if (bir.list_tax_years(head.tin).length === 0) {
     const year = new Date().getFullYear();
     bir.add_tax_year(head.tin, year, false);
-    bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
+    if (!noForms) bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
   }
 }
 
@@ -43,6 +47,11 @@ async function seedRemoval() {
   s.choose({ "frm1601EQ:txtAtcCd1": "WI010" });
   s.edit("frm1601EQ:txtTaxBase1", "250.5");
   await s.idle();
+  if ((host.params as Params).removal2) {
+    s.choose({ "frm1601EQ:txtAtcCd2": "WI011" });
+    s.edit("frm1601EQ:txtTaxBase2", "200");
+    await s.idle();
+  }
   s.dispose();
 }
 
@@ -66,7 +75,7 @@ async function seedFiled() {
 
 function Demo() {
   const p = host.params as Params;
-  seedPeople();
+  seedPeople(p.noforms);
   const ready = signal(!(p.removal || p.filed || p.amend));
   void (async () => {
     if (p.removal) await seedRemoval();

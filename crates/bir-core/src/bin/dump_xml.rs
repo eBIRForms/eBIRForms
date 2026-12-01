@@ -15,6 +15,12 @@ fn main() {
             let xml_string = String::from_utf8_lossy(&decrypted);
             println!("{}", xml_string);
         }
-        Err(e) => eprintln!("Failed to decrypt: {:?}", e),
+        Err(e) => {
+            let error_text = format!("{e:?}");
+            eprintln!(
+                "Failed to decrypt: {}",
+                bir_core::logging::redact_secrets(&error_text)
+            );
+        }
     }
 }

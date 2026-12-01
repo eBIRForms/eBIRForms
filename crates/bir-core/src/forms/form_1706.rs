@@ -251,7 +251,7 @@ pub struct Form1706Installment {
     pub date_year: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1706Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -371,6 +371,18 @@ pub struct Form1706Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1706Draft,
+    tin,
+    buyer_tin,
+    seller_name,
+    buyer_name,
+    seller_address,
+    buyer_address,
+    seller_residence_address,
+    email;
+    id
+);
 
 /// The four Item 29 sums `compareFMVLI` compares, blank fields as `NaN`.
 fn fmv_strict_max(a: Option<f64>, b: Option<f64>, c: Option<f64>, d: Option<f64>) -> Option<f64> {
@@ -563,6 +575,9 @@ impl Form1706Draft {
     pub fn recompute(&mut self) {
         if !self.is_amended {
             self.tax_paid_previous = 0.0;
+        }
+        if self.property_class != Some(Form1706PropertyClass::Others) {
+            self.property_class_other.clear();
         }
         if self.seller_type == Some(Form1706SellerType::Corporation) {
             self.principal_residence = None;
@@ -1720,6 +1735,12 @@ mod tests {
             .queue(crate::filing_queue::QueueAuthSource::Gui)
             .unwrap();
         assert!(draft.revalidate_queued_before_submission().is_ok());
+        draft.property_class_other = "LEGACY DETAIL".to_string();
+        assert!(
+            draft.revalidate_queued_before_submission().is_ok(),
+            "queue revalidation recomputes legacy gated detail before validating"
+        );
+        assert!(draft.property_class_other.is_empty());
         draft.surcharge = 99.0;
         draft.keep_entered_penalties();
         assert!(draft.revalidate_queued_before_submission().is_err());

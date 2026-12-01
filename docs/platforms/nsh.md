@@ -3,11 +3,23 @@
 The NSH (TSX) app in `nsh/`, updated 2026-11-24. Plan and hard rules: [docs/plans/nsh-tsx-migration.md](../plans/nsh-tsx-migration.md) (a dated migration plan, kept as a record). Working notes and commands:
 [nsh/AGENTS.md](../../nsh/AGENTS.md). The other pages here ([macos.md](macos.md), [windows.md](windows.md), [linux.md](linux.md)) describe this app.
 
+## Logging
+
+The app writes a daily log file, `ebirforms.YYYY-MM-DD.log`, inside the `logs` folder of its data
+directory, and only there: it never writes its log to stdout, so a `just nsh-run` terminal shows
+nothing of it. The file on each desktop platform:
+
+- macOS: `~/Library/Application Support/dev.goldcoders.bir/logs/` (a release build inside its group container uses the group container's `logs/` instead)
+- Windows: `%LOCALAPPDATA%\dev.goldcoders.bir\logs\`
+- Linux: `~/.local/share/dev.goldcoders.bir/logs/`
+
+The Logs screen in the app tails today's file.
+
 ## Status
 
 | Platform | Status |
 |---|---|
-| macOS | Built and tested (NSH 0.6.1, hexuria/nsh `buwiz-next` @ `8c78cfd6`, pinned by `NSH_PINNED_REF` in [.github/workflows/nsh.yml](../../.github/workflows/nsh.yml)): type check, build, headless tests, real-window screenshots; CI on `macos-15`. |
+| macOS | Built and tested (NSH 0.6.1, hexuria/nsh `buwiz-next` @ `c47f05ef`, pinned by `NSH_PINNED_REF` in [.github/workflows/nsh.yml](../../.github/workflows/nsh.yml)): type check, build, headless tests, real-window screenshots; CI on `macos-15`. |
 | Windows | Built and tested in CI on `windows-2025` (nsh.yml `NSH app (Windows)` jobs: `nsh check`, `nsh build`, crate tests, headless TSX tests). A real window has not been tried. |
 | Linux | Built and tested in CI on `ubuntu-24.04`, including a dev-host build and real-window screenshots (nsh.yml `NSH app (Linux)` jobs). |
 | iOS | Builds and runs in the iOS Simulator (`nsh run --target ios` from `nsh/`, iPhone 17, Xcode 26). Print preview is the system print sheet. Sending goes through the local mock relay ([docs/relay.md](../relay.md)). Store packaging is in progress. |
@@ -48,7 +60,7 @@ All systems:
 - Rust 1.99.0 with `rustfmt` and `clippy` (`rust-toolchain.toml`), and a C compiler (SQLite and `ring` are C; OpenSSL is built from source, which needs Perl).
 - [huacnlee/cargo](https://github.com/huacnlee/cargo): what the owner's Mac and NSH's own CI use (`curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh`). Building the app with stock cargo has not been tried.
 - `just` 1.45.0 (the recipes are `[unix]`: bash).
-- **The NSH checkout beside this repository**: `<parent>/buwiz-forms` and `<parent>/nsh`. `nsh/Cargo.toml` names the NSH crates as `../../nsh/crates/...`. The commit is `NSH_PINNED_REF` in `.github/workflows/nsh.yml` (hexuria/nsh branch `buwiz-next`, `8c78cfd6d8ffcef260728ad2503d43c3bc9e86bf`).
+- **The NSH checkout beside this repository**: `<parent>/buwiz-forms` and `<parent>/nsh`. `nsh/Cargo.toml` names the NSH crates as `../../nsh/crates/...`. The commit is `NSH_PINNED_REF` in `.github/workflows/nsh.yml` (hexuria/nsh branch `buwiz-next`, `c47f05efb2aa2f3f8e6028400a51a060d24e16a6`).
 - The `nsh` command line, built from that checkout: `cargo install --locked --path <parent>/nsh/crates/nsh-cli --root ~/BuwizNsh/tools` (10 minutes cold on the owner's Mac). The recipes call `~/BuwizNsh/tools/bin/nsh`.
 - Network on the first `nsh check`: it downloads the TypeScript 7.0.2 compiler from npm.
 

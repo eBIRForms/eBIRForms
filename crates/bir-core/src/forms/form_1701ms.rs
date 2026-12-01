@@ -156,7 +156,7 @@ pub enum Form1701MsDeduction {
 }
 
 /// Spouse identity (Items 6–10, spouse column).
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1701MsSpouseInfo {
     /// 14 digits: 9-digit TIN then the 5-digit branch code.
     pub tin: String,
@@ -165,6 +165,7 @@ pub struct Form1701MsSpouseInfo {
     pub email: String,
     pub contact_number: String,
 }
+impl_masked_format!(Form1701MsSpouseInfo, tin, name, email, contact_number);
 
 /// One row of a Schedule IV "View Details" popup (`sched410A`): a
 /// description and a whole-peso amount. The rows stay outside `frmMain`, so
@@ -759,9 +760,17 @@ impl Form1701MsColumn {
             )
     }
 
-    /// Items 8 and 10A–10C follow Itemized Deductions.
+    /// Items 8 and 10A–10C follow Itemized Deductions under graduated
+    /// rates. The exempt/special-rate branch opens them while Item 17 is
+    /// disabled, so they do not depend on an Item 17 answer there.
     pub fn itemized_open(&self) -> bool {
-        self.schedule_b1_open() && self.deduction == Form1701MsDeduction::Itemized
+        self.schedule_b1_open()
+            && (self.tax_option.is_exempt_or_special()
+                || self.deduction == Form1701MsDeduction::Itemized)
+    }
+
+    fn itemized_method(&self) -> bool {
+        self.tax_option.is_exempt_or_special() || self.deduction == Form1701MsDeduction::Itemized
     }
 
     /// Schedule B2 is open for business income under the 8% option.
@@ -795,7 +804,7 @@ impl Form1701MsColumn {
     }
 
     /// The radio rules: what each Item 11/12 click forces and clears.
-    fn normalize(&mut self, spouse: bool, previously_filed_open: bool) {
+    fn normalize(&mut self, spouse: bool) {
         if !spouse && self.source == Form1701MsSource::Compensation {
             self.source = Form1701MsSource::Unanswered;
         }
@@ -805,9 +814,13 @@ impl Form1701MsColumn {
             self.deduction = Form1701MsDeduction::Unanswered;
         }
         match self.tax_option {
+            // incomeIsSubjectToTP ticks Itemized and then disables Item 17
+            // (BIR-Form1701MS.hta L10287-10288; spouse L10539). The itemized
+            // boxes themselves open for exempt/special rates in `itemized_open`.
             Form1701MsTaxOption::Exempt | Form1701MsTaxOption::Special => {
-                // incomeIsSubjectTo* ticks Itemized and locks Item 17.
-                self.deduction = Form1701MsDeduction::Itemized;
+                if self.source.has_business() {
+                    self.deduction = Form1701MsDeduction::Itemized;
+                }
             }
             Form1701MsTaxOption::EightPercent | Form1701MsTaxOption::Unanswered => {
                 self.deduction = Form1701MsDeduction::Unanswered;
@@ -848,9 +861,6 @@ impl Form1701MsColumn {
         }
         if !self.form_2316_open() {
             self.cwt_2316 = 0.0;
-        }
-        if !previously_filed_open {
-            self.previously_filed = 0.0;
         }
     }
 
@@ -911,15 +921,18 @@ impl Form1701MsColumn {
         self.gross_income = self.net_sales - self.cost_of_sales;
         self.total_deductions =
             self.itemized_deductions + self.special_allowable_deductions + self.nolco;
-        self.osd = if self.deduction == Form1701MsDeduction::Osd {
+        self.osd = if self.tax_option == T::Graduated && self.deduction == Form1701MsDeduction::Osd
+        {
             js_round(self.net_sales * 0.40)
         } else {
             0.0
         };
-        self.net_income = match self.deduction {
-            Form1701MsDeduction::Itemized => self.gross_income - self.total_deductions,
-            Form1701MsDeduction::Osd => self.gross_income - self.osd,
-            Form1701MsDeduction::Unanswered => 0.0,
+        self.net_income = if self.itemized_method() {
+            self.gross_income - self.total_deductions
+        } else if self.tax_option == T::Graduated && self.deduction == Form1701MsDeduction::Osd {
+            self.gross_income - self.osd
+        } else {
+            0.0
         };
         self.taxable_business_income = self.net_income + self.non_operating_income;
         let positive = |v: f64| if v > 0.0 { v } else { 0.0 };
@@ -1025,7 +1038,7 @@ impl Form1701MsColumn {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1701MsDraft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -1094,6 +1107,17 @@ pub struct Form1701MsDraft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1701MsDraft,
+    tin,
+    taxpayer_name,
+    email,
+    contact_number,
+    signatory_name;
+    id,
+    taxable_year,
+    month
+);
 
 /// `(TIN1, TIN2, TIN3, branch)` from a stored TIN with or without dashes.
 fn split_tin(tin: &str) -> (String, String, String, String) {
@@ -1162,12 +1186,6 @@ impl Form1701MsDraft {
             && self.filing == Form1701MsFiling::Jointly
     }
 
-    /// Part V Item 6 opens for amended and short period returns; the spouse
-    /// column only on a joint return.
-    fn previously_filed_open(&self, spouse: bool) -> bool {
-        (self.is_amended || self.is_short_period) && (!spouse || self.is_joint())
-    }
-
     /// Item 31 is open only while Item 30 is negative.
     pub fn overpayment_open(&self) -> bool {
         self.aggregate_amount_payable < 0.0
@@ -1186,12 +1204,10 @@ impl Form1701MsDraft {
             self.spouse = Form1701MsColumn::default();
             self.spouse_info = Form1701MsSpouseInfo::default();
         }
-        let taxpayer_previous = self.previously_filed_open(false);
-        let spouse_previous = self.previously_filed_open(true);
         self.taxpayer.round_inputs();
         self.spouse.round_inputs();
-        self.taxpayer.normalize(false, taxpayer_previous);
-        self.spouse.normalize(true, spouse_previous);
+        self.taxpayer.normalize(false);
+        self.spouse.normalize(true);
         self.taxpayer.compute();
         self.spouse.compute();
         // Each column's penalty items file their override, else the
@@ -2282,7 +2298,11 @@ mod tests {
         };
         d.recompute();
         let tp = &d.taxpayer;
-        assert_eq!(tp.deduction, Form1701MsDeduction::Itemized);
+        assert_eq!(
+            tp.deduction,
+            Form1701MsDeduction::Itemized,
+            "incomeIsSubjectToTP ticks Itemized before disabling Item 17 (BIR-Form1701MS.hta L10287-10288)"
+        );
         assert_eq!(tp.gross_income, 1_500_000.0);
         assert_eq!(tp.special_tax_due, 75_000.0);
         assert_eq!(tp.income_tax_due, 75_000.0);
@@ -2746,5 +2766,42 @@ mod tests {
             !fields.contains_key("derived:sp_tin"),
             "empty spouse TIN must not format as ---00000"
         );
+    }
+    #[test]
+    fn disabled_short_period_item_6_is_kept_and_computed() {
+        let mut d = sample();
+        d.is_short_period = true;
+        d.taxpayer.previously_filed = 444.0;
+        d.spouse.previously_filed = 555.0;
+        d.recompute();
+        let taxpayer_before = d.taxpayer.total_credits - 444.0;
+        let spouse_before = d.spouse.total_credits - 555.0;
+        let reopened: Form1701MsDraft =
+            serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+        assert_eq!(reopened.taxpayer.previously_filed, 444.0);
+        assert_eq!(reopened.spouse.previously_filed, 555.0);
+        d.is_short_period = false;
+        d.recompute();
+        assert_eq!(d.taxpayer.previously_filed, 444.0);
+        assert_eq!(d.spouse.previously_filed, 555.0);
+        assert_eq!(d.taxpayer.total_credits, taxpayer_before + 444.0);
+        assert_eq!(d.spouse.total_credits, spouse_before + 555.0);
+        assert_eq!(
+            d.to_bir_field_map()["frm1701MS:txtTaxPaidPreviouslyFiledNo6a"],
+            "444"
+        );
+        assert_eq!(
+            d.to_bir_field_map()["frm1701MS:txtTaxPaidPreviouslyFiledNo6b"],
+            "555"
+        );
+        assert_eq!(d.to_print_field_map()["derived:tp_p5_6"].trim(), "444");
+        assert_eq!(d.to_print_field_map()["derived:sp_p5_6"].trim(), "555");
+        let payload = d.official_payload().unwrap();
+        assert!(payload.contains(
+            "frm1701MS:txtTaxPaidPreviouslyFiledNo6a=444frm1701MS:txtTaxPaidPreviouslyFiledNo6a="
+        ));
+        assert!(payload.contains(
+            "frm1701MS:txtTaxPaidPreviouslyFiledNo6b=555frm1701MS:txtTaxPaidPreviouslyFiledNo6b="
+        ));
     }
 }

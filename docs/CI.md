@@ -1,9 +1,12 @@
 # CI
 
-Pull requests run quick checks, on Linux. The test suites run when someone asks for them: with a `ci:suite*`
-label on the pull request, by pushing the commit to a `test/...` branch, by hand, and every night on `main`.
+Pull requests run nothing by themselves: every check is asked for. The quick checks start with a `ci:ok` label or
+when a draft is marked ready for review, chiefly on Linux; script-input changes also run the Python script tests on
+Windows. The test suites run when someone asks for them: with a `ci:suite*` label on the pull request, by pushing
+the commit to a `test/...` branch, by hand, and every night on `main`.
 The tests themselves are not slow. The GitHub queue is,
-and we were the ones filling it: about 20 jobs for each pull request, with macOS jobs waiting hours for a runner.
+and we were the ones filling it: about 20 jobs for each pull request, with macOS jobs waiting hours for a runner —
+so a push to a pull request plans nothing and only cancels its stale run.
 
 `scripts/ci_plan.py` decides what each run does, for both `.github/workflows/ci.yml` and
 `.github/workflows/nsh.yml`. `scripts/tests/test_ci_plan.py` tests those rules. This page says the same thing in
@@ -13,10 +16,11 @@ words.
 
 | Event | `ci.yml` | `nsh.yml` | Systems |
 | --- | --- | --- | --- |
-| Pull request opened or pushed to (into `main`, `feat/**`, `gol/**`, `codex/**`) | quick checks | nothing | Linux |
+| Pull request opened, reopened or pushed to (into `main`, `feat/**`, `gol/**`, `codex/**`) | nothing; a push cancels the stale run | nothing | none |
+| `ci:ok` label added to a pull request | quick checks | nothing | Linux |
 | `ci:suite*` label added to a pull request | quick checks and the chosen suites | the chosen app suites | from the label |
 | Any other label added | nothing | nothing | none |
-| Draft pull request (opened, or pushed to, as a draft) | nothing, except that a `ci:suite*` label still runs | nothing, except the same label | none, except the label systems |
+| Draft pull request (opened, or pushed to, as a draft) | nothing, except that a `ci:ok` or `ci:suite*` label still runs | nothing, except a `ci:suite*` label | none, except the label systems |
 | Draft marked ready for review | quick checks | nothing | Linux |
 | Pull request closed or merged | nothing; cancels its queued and running runs | nothing | none |
 | Push to `main` (a merge) | quick checks, never cancelled | nothing | Linux |
@@ -42,9 +46,22 @@ The quick checks are:
 - `NSH app agent compile check (Linux)`: on a pull request that moves `nsh/Cargo.toml`, `nsh/Cargo.lock` or an
   agent-only app file, compiles the app and Linux plug with `--features agent --no-run`; skipped otherwise.
   It compiles the Linux arm only; the other platforms stay covered by the complete suite.
-- `legacy-guard`.
+- `legacy-guard`; for a docs-only change the same two scans run inside `changes`, so the separate job plans nothing.
+  A file moved from code into `docs/` is not a docs-only change: the plan reads both its old and its new path.
+  The files that instruct agents (`AGENTS.md`, `CLAUDE.md`, `nsh/AGENTS.md`) are documentation to the planner and
+  no test reads them: what guards them is review, never CI and never an automatic merge. A change under `crew/`
+  is planned as app code and runs the quick checks.
 - The validation-rules audits on Linux, only when their paths change (see the table below).
 - `changes` decides all of this. `ci-ok` sums it up.
+
+Script changes also have Windows proof before merge: a pull request touching `scripts/`, `.githooks/`, `.github/workflows/` or the `justfile`
+plans `Python script tests (Windows)`, and `ci-ok` counts that job; the job is not itself a required check name. In the workspace test job
+the Python script tests and Rust tests are independent: `cargo test --locked --workspace` runs with `--no-fail-fast`, a failure in either
+does not stop the other from starting, the job stays red if either failed, and `Summarize failing tests` lists every failing test name found
+in the two captured logs.
+
+A pull request whose files are all plain docs costs two small Linux jobs (`changes`, then `ci-ok`) and one dependency wait.
+The legacy scans read Markdown and docs paths too, so `changes` runs them before `ci-ok`; `nsh.yml` starts no job.
 
 Every Linux `apt-get update` goes through `scripts/ci/apt_update.sh`: it sets aside the third-party source lists
 the runner image ships and we do not use, then retries Ubuntu's own sources, so their outage cannot fail the job.
@@ -67,8 +84,9 @@ checks list shows only skipped jobs, and none is red. A skipped job's name is st
 the first input to those names: a lane-`none` run names its quick gate `label-ignored` whatever spelling its label
 had, a draft's other empty quick gate is `not-ready`, and each workflow's separate suite-proof job is named
 `tests-ok` only in the suite lane. Neither `ci-ok` nor `tests-ok` is reported as a skipped success by an empty run.
-Marking the pull request ready for review starts the quick checks, and their `ci-ok` is the one that counts. After
-that, every push runs them as before.
+Marking the pull request ready for review starts the quick checks, and their `ci-ok` is the one that counts. The
+`ci:ok` label starts the same checks at any time, draft or ready. A push after that runs nothing itself: it only
+cancels the older run, so the next `ci-ok` comes from a label, a ready event, or the suite run — never from a push.
 
 Open a pull request as a draft while you are still pushing to it, and mark it ready when you want its checks
 (`gh pr create --draft`, then `gh pr ready`). Turning a ready pull request back into a draft does not stop the run
@@ -76,8 +94,11 @@ already going. The next push to it does: that push runs nothing, and it cancels 
 
 When a pull request closes or merges, its `closed` event cancels the pull request's runs that are still queued or
 running, and runs nothing itself. A pull request's runs share one concurrency group, keyed on its number, and a new
-run in that group cancels the older ones. A label that is not a suite label is the exception: its empty run gets a
-group of its own and cancels nothing. The `closed` run's skipped quick gate is named `closed`, and neither it nor a
+run in that group cancels the older ones. A label that is neither `ci:ok` nor a suite label is the exception: its
+empty run gets a group of its own and cancels nothing. So is `ci:ok` on a pull request that carries a `ci:suite*`
+label: the run in the group may be that label's suite run, so the `ci:ok` run takes a group of its own and runs the
+quick checks beside it, leaving the suites to finish. It never plans the suites again: a suite label asks once, with
+its own labeled event. The `closed` run's skipped quick gate is named `closed`, and neither it nor a
 cancelled run reports a check named `ci-ok`, so nothing turns red: the pull request keeps the `ci-ok` of its last
 finished run, if it had one.
 
@@ -105,6 +126,22 @@ A suite-label run plans the quick checks and the suites for the label's systems,
 files with the same planner code as a `test/**` push. Its `tests-ok` job in each workflow is the result to read. A
 machine's own run at the exact head is also proof and needs no label; keep the machine's result with the pull request
 as before. `just ci-test` and `just ci-test-pr` stay for machines and batch branches.
+
+Two things that surprise people:
+
+- A label run uses GitHub's merge of the pull request's branch with `main`, not the branch alone: the workflow file,
+  and so the label lanes, come from that merge. A branch cut before the label lanes existed still gets them, and needs
+  no update for that. A label starts nothing in two cases: the pull request conflicts with `main` (GitHub has no merge
+  to run, so no `pull_request` run starts at all), or the label does not exist in the repository (it is then never
+  added). A check can also run on an older merge than current `main`; marking the pull request draft and ready again
+  asks GitHub for a fresh run of the quick checks on a current merge without changing the commit. That does not run
+  the suites again: to refresh a suite-label run, remove the label and add it again.
+- A run started by hand (`workflow_dispatch`, or `gh workflow run`) is NOT among a pull request's checks, even at the
+  same commit. Nothing that waits on "the pull request's checks" waits for it. The batch gate reads the two workflows
+  differently: for `ci.yml` it accepts only a suite-label run or a `test/**` push as proof of `tests-ok`; for the NSH
+  app suite it also accepts a complete hand-started run or the nightly run at the pull request's head. So a
+  hand-started run can stand for the app suite and never for the workspace tests. If such a run matters to a merge,
+  name it and read its result by its id.
 
 ## Asking for tests on a branch
 
@@ -262,9 +299,15 @@ everything in its lane. For example `assets/linux/` (the desktop-entry test read
 start on a pull request just because the range is unknown. A `test/**` push compares against `main`, so it tests
 the pull request's whole change. A `ci:suite*` label event compares the same range and uses the same choosing code.
 
+Most of `docs/` is read by people only. The exceptions are inputs to Python scripts or their tests:
+`docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, and the local findings files under
+`docs/form-findings/` (`scripts/check_fix_order_goal.py` reads them). `scripts/ci_plan.py` holds the one list;
+`scripts/tests/test_ci_plan.py` scans the scripts and tests so another docs input cannot be added without joining it.
+
 | Changed files | Pull request | `test/**` push |
 | --- | --- | --- |
-| Docs: `docs/`, top-level `*.md`, `crates/<crate>/docs/`, `.github/*.md`, Markdown under `nsh/`, `assets/brand/`, `assets/badges/`, `assets/readme/` (the README's pictures) | `legacy-guard` only | nothing |
+| Docs, except the script inputs above: `docs/`, top-level `*.md`, `crates/<crate>/docs/`, `.github/*.md`, Markdown under `nsh/`, `assets/brand/`, `assets/badges/`, `assets/readme/` (the README's pictures) | `changes` (including the two legacy scans), then `ci-ok` only | nothing |
+| Script-input docs: `docs/platforms/devin-blueprint.yml`, `docs/CI.md`, `docs/platforms/devin-environment.md`, `docs/form-findings/` | Python script tests | nothing |
 | Screen tests only: `nsh/**/*.test.ts`, `nsh/**/*.test.tsx` | NSH type check | screen tests |
 | Other `nsh/` files, except `nsh/src/` and `nsh/Cargo.*` | NSH type check | app build, app Rust tests, screen tests |
 | `nsh/src/`, `nsh/Cargo.toml`, `nsh/Cargo.lock` | quick checks, NSH type check | workspace tests, app build, app Rust tests, screen tests |

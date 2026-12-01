@@ -7,7 +7,7 @@
 //! the desktop assistant read one implementation: the page draws them and
 //! [`super::fill`] refuses them.
 //!
-//! [`draft_locks`] applies ten layers, in this order, each named after the
+//! [`draft_locks`] applies eleven layers, in this order, each named after the
 //! page's row module it came from (the last after the rule it carries):
 //!
 //! 1. [`dst_pt_vat`] (PR 4): 2000's 15B and 15C, computed; 2553's
@@ -34,6 +34,8 @@
 //!    return, shut with its item's amended-return reason.
 //! 10. [`schedule1_1601fq`]: 1601FQ Schedule 1 rows, shut until item 13 is
 //!     Yes and cleared row by stable row id when it closes.
+//! 11. [`gated_rows`]: the schedule and specification boxes whose own
+//!     recompute clears a typed value while the gate is shut.
 //!
 //! [`live_locks`] are the locks a page fill reports back (`relocks`), so a
 //! box shuts or opens as soon as the answer that decides it is typed.
@@ -49,10 +51,12 @@
 
 use serde_json::{Map, Value};
 
+use super::gated_rows;
+
 use super::AgentFormKind;
 
 /// Lay the draft-dependent locks over `locks`, the base map
-/// ([`super::locks`]), the way the page's open does: the ten layers of this
+/// ([`super::locks`]), the way the page's open does: the eleven layers of this
 /// module's note, in that order, with their own reasons. A layer may replace
 /// a base reason with an exact one (2000's 15B, which the probe calls
 /// derived, is computed), and the last one takes 1701Q's spouse penalty
@@ -82,7 +86,7 @@ pub fn draft_lock(
     locks.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
-/// The ten layers; `only` limits the penalty layer to that key's group.
+/// The eleven layers; `only` limits the penalty layer to that key's group.
 fn layers(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>, only: Option<&str>) {
     dst_pt_vat::relock(kind, draft, locks);
     annual_corporate::relock(kind, draft, locks);
@@ -103,6 +107,7 @@ fn layers(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>, on
     // Previous payment applies only to an amended return.
     previous_payment::relock(kind, draft, locks);
     schedule1_1601fq::relock(kind, draft, locks);
+    gated_rows::relock(kind, draft, locks, only);
 }
 
 /// The locks a fill leaves, each key with its reason or `null` (open), for
@@ -118,6 +123,7 @@ pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
     relocks.extend(installment_1606::live_locks(kind, draft));
     relocks.extend(previous_payment::live_locks(kind, draft));
     relocks.extend(schedule1_1601fq::live_locks(kind, draft));
+    relocks.extend(gated_rows::live_locks(kind, draft));
     relocks
 }
 
@@ -1441,10 +1447,9 @@ pub mod installment_1606 {
 
 pub mod previous_payment {
     //! Previous-payment boxes the official pages open only for an amended
-    //! return. One table serves the forms whose in-repository runtime-control
-    //! inventory records the box disabled at load; 0619E, 0619F, 2550M and
-    //! 1602Q are deliberately absent because their captured pages leave the
-    //! surveyed box enabled on a new return.
+    //! return. One table serves the forms whose official runtime handlers
+    //! disable the box on an original return; 1602Q remains absent because it
+    //! has no such official gate in this repository's evidence.
 
     use serde_json::{Map, Value, json};
 
@@ -1461,7 +1466,33 @@ pub mod previous_payment {
         pub cleared: &'static str,
     }
 
-    pub const SPECS: [Spec; 6] = [
+    pub const SPECS: [Spec; 9] = [
+        // BIR-Form0619E.hta: optAmend:N onclick disables txtTax15, sets
+        // 0.00 and recomputes (:330); load/enableAllControl disable it
+        // unless Amended is Yes (:1309-1313, :2490-2494).
+        Spec {
+            form_code: "0619E",
+            key: "frm0619E:txtTax15",
+            item: "15",
+            path: "item_15_amount_remitted_previously",
+            yes_key: "frm0619E:optAmend:Y",
+            no_key: "frm0619E:optAmend:N",
+            lock: "Item 15 applies only to an amended return.",
+            cleared: "Item 15 was cleared: it applies only to an amended return.",
+        },
+        // BIR-Form0619F.hta: optAmend:N onclick disables txtTax16, sets
+        // 0.00 and recomputes (:330); load/enableAllControl disable it
+        // unless Amended is Yes (:1359-1362, :2565-2568).
+        Spec {
+            form_code: "0619F",
+            key: "frm0619F:txtTax16",
+            item: "16",
+            path: "item_16_remitted_previously",
+            yes_key: "frm0619F:optAmend:Y",
+            no_key: "frm0619F:optAmend:N",
+            lock: "Item 16 applies only to an amended return.",
+            cleared: "Item 16 was cleared: it applies only to an amended return.",
+        },
         Spec {
             form_code: "1600PT",
             key: "frm1600PT:txtPg1P2I19TaxRemittedInRtrn",
@@ -1522,6 +1553,19 @@ pub mod previous_payment {
             lock: "Item 33 applies only to an amended return.",
             cleared: "Item 33 was cleared: it applies only to an amended return.",
         },
+        // BIR-Form2550M.hta: optAmendFunc disables Item 23D and sets 0.00
+        // unless Amended is Yes (:2083-2090), called by the No radio (:342)
+        // and enableAllControl (:6937); init disables it (:2186).
+        Spec {
+            form_code: "2550M",
+            key: "frm2550m:txtTax23D",
+            item: "23D",
+            path: "vat_paid_previous",
+            yes_key: "frm2550m:OptAmendedYN1",
+            no_key: "frm2550m:OptAmendedYN2",
+            lock: "Item 23D applies only to an amended return.",
+            cleared: "Item 23D was cleared: it applies only to an amended return.",
+        },
     ];
 
     pub fn spec(kind: AgentFormKind) -> Option<&'static Spec> {
@@ -1579,6 +1623,31 @@ pub mod previous_payment {
     pub fn dormant_amount(spec: &Spec, draft: &Value) -> bool {
         lock_reason(spec, draft).is_some()
             && draft[spec.path].as_f64().unwrap_or(0.0).abs() >= 0.005
+    }
+
+    /// The No radio's own onclick clearing. Compute alone must not do it:
+    /// 0619E/F's load handlers disable the box without running that onclick,
+    /// so a dormant legacy amount survives opening there. Any write path that
+    /// moves Amended from Yes to No is the radio's choice, including a group
+    /// key or an untick of the Yes member; naming the No key itself is the
+    /// official click even when the draft was already No.
+    pub fn clear_on_no_radio(kind: AgentFormKind, draft: &mut Value, no_chosen: bool) {
+        if !no_chosen {
+            return;
+        }
+        let Some(spec) = spec(kind) else {
+            return;
+        };
+        if lock_reason(spec, draft).is_some()
+            && let Value::Object(object) = draft
+        {
+            object.insert(spec.path.to_string(), json!(0.0));
+        }
+    }
+
+    /// Whether this write moved the return out of Amended Yes.
+    pub fn moved_amended_yes_to_no(before: &Value, after: &Value) -> bool {
+        before["is_amended"] == true && after["is_amended"] != true
     }
 
     pub fn relock(kind: AgentFormKind, draft: &Value, locks: &mut Map<String, Value>) {
@@ -1709,9 +1778,6 @@ pub mod schedule1_1601fq {
     pub const LOCK: &str = "You are not availing of tax relief under Special Law or International Tax Treaty. There is no need to fill up schedule 1.";
     pub const CLEARED_NOTE: &str =
         "Schedule 1's rows were cleared: they apply only when item 13 is Yes.";
-    const ITEM4_CLEARED_NOTE: &str =
-        "Schedule 1's rows were cleared: changing item 4 clears all computation fields.";
-
     fn stem_keys(stems: &[&str]) -> Vec<String> {
         (0..ROWS)
             .flat_map(|row| stems.iter().map(move |stem| format!("{stem}{row}")))
@@ -1794,12 +1860,10 @@ pub mod schedule1_1601fq {
         pub event_text: String,
     }
 
-    /// Every typed Schedule 1 row a closing Item 13 gate or an Item 4 Yes→No
-    /// recompute cleared, keyed by stable id rather than transient vector index.
+    /// Every typed Schedule 1 row a closing Item 13 gate cleared, keyed by
+    /// stable id rather than transient vector index.
     pub fn row_clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<RowClearance> {
-        let item4_clearing =
-            before["any_tax_withheld"] == json!(true) && after["any_tax_withheld"] == json!(false);
-        if kind.form_code() != "1601FQ" || (!item4_clearing && lock_reason(after).is_none()) {
+        if kind.form_code() != "1601FQ" || lock_reason(after).is_none() {
             return Vec::new();
         }
         let empty_after = |id: &str| {
@@ -1824,14 +1888,7 @@ pub mod schedule1_1601fq {
                 }
                 let gate = format!("1601fq_schedule1:{id}");
                 let position = index + 1;
-                let (reason, event_text) = if item4_clearing {
-                    (
-                        "changing item 4 clears all computation fields",
-                        ITEM4_CLEARED_NOTE,
-                    )
-                } else {
-                    ("it applies only when item 13 is Yes", CLEARED_NOTE)
-                };
+                let (reason, event_text) = ("it applies only when item 13 is Yes", CLEARED_NOTE);
                 let text = format!("Schedule 1 row {position} was cleared: {reason}.");
                 Some(RowClearance {
                     id,
@@ -2522,7 +2579,7 @@ mod tests {
     }
 
     #[test]
-    fn item_4_no_clearing_1601fq_schedule_rows_is_noticed() {
+    fn item_4_no_does_not_notice_a_schedule1_clearing() {
         use super::schedule1_1601fq as gate;
         let row = json!({
             "instance_id": "row-00000000000000000001",
@@ -2541,12 +2598,7 @@ mod tests {
             "tax_relief": "special_rate",
             "schedule1": [],
         });
-        let clearances = gate::clearances(kind("1601FQ"), &before, &after);
-        assert_eq!(clearances.len(), 1, "{clearances:?}");
-        assert_eq!(
-            clearances[0].1,
-            "Schedule 1 row 1 was cleared: changing item 4 clears all computation fields."
-        );
+        assert_eq!(gate::clearances(kind("1601FQ"), &before, &after), vec![]);
     }
 
     #[test]
@@ -2668,6 +2720,7 @@ pub mod pending_notices {
                 installment_1606_clearance,
                 previous_payment_clearance,
                 schedule1_1601fq_clearance,
+                gated_rows_clearance,
             ],
         )
     }
@@ -2707,6 +2760,17 @@ pub mod pending_notices {
             return vec![("2551q_item16".to_string(), text.to_string())];
         }
         Vec::new()
+    }
+
+    fn gated_rows_clearance(
+        kind: AgentFormKind,
+        before: &Value,
+        after: &Value,
+    ) -> Vec<(String, String)> {
+        super::gated_rows::clearances(kind, before, after)
+            .into_iter()
+            .map(|clearance| (clearance.gate, clearance.text))
+            .collect()
     }
 
     fn installment_1606_clearance(
@@ -2799,6 +2863,57 @@ pub mod pending_notices {
         true
     }
 
+    /// Whether the stored before-image already had this gate shut while it
+    /// held the value. In that state the filer cannot have cleared the open
+    /// box first: the save is completing the same migration an open tried,
+    /// so a recomputed incoming draft must not suppress the notice when an
+    /// earlier migration save failed.
+    fn before_shut_and_held(
+        kind: AgentFormKind,
+        before: &Value,
+        after: &Value,
+        gate: &str,
+    ) -> bool {
+        if gate == "2551q_item16" {
+            return super::item16_2551q::lock_reason(before).is_some()
+                && before["tax_paid_previous"].as_f64().unwrap_or(0.0).abs() >= 0.005;
+        }
+        if gate == "1606_installment" {
+            return super::installment_1606::lock_reason(before).is_some()
+                && super::installment_1606::AMOUNT_FIELDS
+                    .iter()
+                    .any(|field| before[field].as_f64().unwrap_or(0.0).abs() >= 0.005);
+        }
+        if let Some(spec) = super::previous_payment::spec(kind)
+            && gate == super::previous_payment::gate_key(spec)
+        {
+            return super::previous_payment::lock_reason(spec, before).is_some()
+                && before[spec.path].as_f64().unwrap_or(0.0).abs() >= 0.005;
+        }
+        if let Some(ids) = gate.strip_prefix("1601fq_schedule1:") {
+            let ids: Vec<&str> = ids.split(',').collect();
+            return super::schedule1_1601fq::lock_reason(before).is_some()
+                && before["schedule1"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .enumerate()
+                    .any(|(index, row)| {
+                        ids.contains(&super::schedule1_1601fq::row_id(row, index).as_str())
+                            && super::schedule1_1601fq::typed_row(row)
+                    });
+        }
+        super::gated_rows::clearances(kind, before, after)
+            .iter()
+            .any(|clearance| {
+                clearance.gate == gate
+                    && clearance
+                        .keys
+                        .iter()
+                        .any(|key| super::gated_rows::lock_reason(kind, before, key).is_some())
+            })
+    }
+
     /// The settings rows one save writes for its clearings. One event names
     /// this save across every gate it cleared; a later clearing gets a later
     /// event, so an old seen key cannot acknowledge it.
@@ -2812,7 +2927,11 @@ pub mod pending_notices {
     ) -> Vec<(String, String)> {
         let clearances: Vec<(String, String)> = clearance(kind, before, after)
             .into_iter()
-            .filter(|(gate, _)| reported.contains(gate) || incoming_held(kind, incoming, gate))
+            .filter(|(gate, _)| {
+                reported.contains(gate)
+                    || incoming_held(kind, incoming, gate)
+                    || before_shut_and_held(kind, before, after, gate)
+            })
             .collect();
         if clearances.is_empty() {
             return Vec::new();
@@ -2927,6 +3046,62 @@ pub mod pending_notices {
                 super::pending_event_for_seen(&seen),
                 Some((super::pending_key("schedule1:row:7", 9), "E1".to_string()))
             );
+        }
+
+        #[test]
+        fn a_failed_open_migration_still_records_its_notice_on_a_later_save() {
+            use std::collections::BTreeSet;
+
+            let before = json!({
+                "tax_paid_previous": 42.0,
+                "is_amended": false,
+                "item_13_election": "graduated",
+            });
+            // The open's recompute cleared the in-memory draft but its save
+            // failed, so the later save's incoming bytes no longer hold the
+            // amount even though the stored row still does.
+            let incoming = json!({
+                "tax_paid_previous": 0.0,
+                "is_amended": false,
+                "item_13_election": "graduated",
+            });
+            let after = incoming.clone();
+            let writes = super::settings_writes(
+                AgentFormKind::Form2551Q,
+                &before,
+                &incoming,
+                &after,
+                7,
+                &BTreeSet::new(),
+            );
+            assert_eq!(writes.len(), 1);
+            assert!(writes[0].0.starts_with("notice_pending:2551q_item16:7"));
+        }
+
+        #[test]
+        fn previous_payment_specs_cover_the_nine_officially_gated_forms() {
+            use crate::forms::agent::draft_locks::previous_payment::SPECS;
+
+            let expected = [
+                ("0619E", "frm0619E:txtTax15", "15"),
+                ("0619F", "frm0619F:txtTax16", "16"),
+                ("1600PT", "frm1600PT:txtPg1P2I19TaxRemittedInRtrn", "19"),
+                ("1600VT", "frm1600VT:txtPg1P2I19TaxRemittedInRtrn", "19"),
+                ("1600WP", "frm1600WP:txtTax13", "13"),
+                ("1603Q", "frm1603Q:txtTax15", "15"),
+                ("1606", "frm1606:txtLess", "33"),
+                ("1706", "frm1706:txtLess", "33"),
+                ("2550M", "frm2550m:txtTax23D", "23D"),
+            ];
+            assert_eq!(SPECS.len(), expected.len());
+            for (form_code, key, item) in expected {
+                assert!(
+                    SPECS.iter().any(|spec| spec.form_code == form_code
+                        && spec.key == key
+                        && spec.item == item),
+                    "{form_code} item {item} is in the previous-payment table"
+                );
+            }
         }
 
         #[test]

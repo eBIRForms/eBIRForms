@@ -254,8 +254,46 @@ impl Layout {
     }
 
     /// Whether a `rooms/` folder is on disk: then a missing `device.db` was lost, not never made (L2).
+    /// This is ONLY the loss/set-aside question. It is deliberately not evidence that a real
+    /// account's room exists: a practice lookup or noise can create the folder.
     pub fn has_rooms(&self) -> bool {
         self.rooms_dir().is_dir()
+    }
+
+    /// Whether the device-store rows or the claim record prove a non-practice account's room.
+    /// This is the sign-in/locked-legacy question, never the store-loss or set-aside question:
+    /// directory entries do not count. An absent or unreadable store proves nothing here; the
+    /// store error path handles that case before this answer is used.
+    pub fn non_practice_rooms_exist(&self) -> bool {
+        let Ok(Some(store)) = DeviceStore::open_existing(self) else {
+            return false;
+        };
+        match store.rooms() {
+            Ok(rooms) if !rooms.is_empty() => return true,
+            Err(_) => return true,
+            _ => {}
+        }
+        // When no room row is there — before the row write, or because that write or a later
+        // close failed — the claim record is the evidence that a real account's room exists. The
+        // side effect is deliberate: even a Closed or pre-move record with `room` counts here.
+        // A lookup-created empty practice room writes neither it nor a row.
+        match store
+            .conn()
+            .query_row(
+                "SELECT value FROM migration WHERE key = ?1",
+                params![crate::legacy_claim::RECORD_KEY],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(DeviceStoreError::from)
+        {
+            Ok(Some(raw)) => serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .and_then(|record| record.get("room")?.as_str().map(str::to_owned))
+                .is_some(),
+            Ok(None) => false,
+            Err(_) => true,
+        }
     }
 
     /// Make the room's folder (and `rooms/`) inside the device folder, and answer it.
@@ -323,7 +361,11 @@ impl std::fmt::Display for DeviceStoreError {
                 "The device store {} was written by a newer version of eBIRForms (version {version}).",
                 path.display()
             ),
-            Self::Sqlite(error) => write!(f, "device store: {error}"),
+            Self::Sqlite(error) => write!(
+                f,
+                "device store: {}",
+                crate::logging::redact_external_text_for_log(&error.to_string())
+            ),
             Self::Io(error) => write!(f, "device store: {error}"),
         }
     }
@@ -355,7 +397,7 @@ impl From<std::io::Error> for DeviceStoreError {
 }
 
 /// One row of `rooms`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RoomRecord {
     pub room_id: RoomId,
     /// The normalised server origin ([`room_origin`]).
@@ -366,6 +408,7 @@ pub struct RoomRecord {
     /// The room is the claimed legacy file (A2).
     pub from_legacy: bool,
 }
+impl_pii_format!(RoomRecord, user_id, email);
 
 /// `device.db`: plain SQLite, device-wide, `journal_mode = WAL` and `synchronous = FULL` (its rows are markers
 /// and lock counts, which must survive a power loss). No exclusive owner lock: the app and `bir-headless` both
@@ -1076,6 +1119,65 @@ mod tests {
         }
     }
 
+    /// SQLite writes its own error text, so a device-store error can carry a
+    /// TIN written as 13 solid digits. Its display text is external text and
+    /// must use the TIN-aware masking rather than rely on the log writer.
+    #[test]
+    fn device_store_sqlite_error_display_is_masked_as_tin_bearing() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE t(x);
+             CREATE TRIGGER tin_guard BEFORE INSERT ON t BEGIN
+                 SELECT RAISE(ABORT, 'row refused for TIN 1234567890000');
+             END;",
+        )
+        .unwrap();
+        let error = conn.execute("INSERT INTO t VALUES (1)", []).unwrap_err();
+        let text = DeviceStoreError::from(error).to_string();
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+    }
+
+    #[test]
+    fn non_practice_rooms_exist_reads_the_claim_record_from_migration() {
+        let folder = tempfile::tempdir().unwrap();
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        let store = DeviceStore::open(&layout).unwrap();
+        assert!(
+            !layout.non_practice_rooms_exist(),
+            "negative control: no claim record and no room row is not a room"
+        );
+        store
+            .conn()
+            .execute(
+                "INSERT INTO migration (key, value) VALUES (?1, ?2)",
+                params![crate::legacy_claim::RECORD_KEY, r#"{"step":"Closed"}"#],
+            )
+            .unwrap();
+        assert!(
+            !layout.non_practice_rooms_exist(),
+            "negative control: a claim record without room is not a room"
+        );
+        for step in ["Closed", "Copied"] {
+            store
+                .conn()
+                .execute(
+                    "UPDATE migration SET value = ?2 WHERE key = ?1",
+                    params![
+                        crate::legacy_claim::RECORD_KEY,
+                        format!(r#"{{"room":"room-a","step":"{step}"}}"#)
+                    ],
+                )
+                .unwrap();
+            assert!(
+                layout.non_practice_rooms_exist(),
+                "a {step} or pre-move claim record with room counts as a room"
+            );
+        }
+        drop(store);
+    }
+
     #[test]
     fn room_id_normalises_the_origin() {
         let a = room_for(None, "https://api.buwiz.com/", "user-1").unwrap();
@@ -1465,6 +1567,7 @@ mod tests {
                 let layout = Layout::here();
                 let room = room_id_for("https://api.buwiz.com", "user-1");
                 layout.create_room_dir(&room).unwrap();
+                let _turn = crate::db::room_path_test_turn();
                 crate::db::set_open_room_database(Some(layout.room_database(&room)));
                 let opened = Database::open(crate::db::app_database_path()).unwrap();
                 let during = files();
