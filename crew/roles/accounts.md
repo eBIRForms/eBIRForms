@@ -4,7 +4,7 @@ title: Accounts and lock, sign-in, and the client side of relay filing
 engine: claude
 model:
 needs: linux,macos,windows
-repos: hexuria/buwiz-forms,buwiz-com/buwiz-com
+repos: eBIRForms/eBIRForms,buwiz-com/buwiz-com
 ---
 
 # Role: accounts

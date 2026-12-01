@@ -39,7 +39,7 @@ def write_bundle(path: Path, manifest: bytes, abis=("arm64-v8a",), updater=True,
             zf.writestr(f"base/lib/{abi}/libnsh.so", library or RELEASE_LIBRARY + abi.encode(),
                         compress_type=zipfile.ZIP_STORED)
         if updater:
-            zf.writestr(android_bundle.UPDATER_ASSET, b'{"github":"hexuria/buwiz-forms"}')
+            zf.writestr(android_bundle.UPDATER_ASSET, b'{"github":"eBIRForms/eBIRForms"}')
         if signed:
             zf.writestr("META-INF/MANIFEST.MF", b"Manifest-Version: 1.0\n")
             zf.writestr("META-INF/ANDROIDD.SF", b"Signature-Version: 1.0\n")

@@ -1,4 +1,4 @@
-// The account's TIN statuses on screen (D2: relay-filing, tracking hexuria/buwiz-forms#299): one owner of the list the
+// The account's TIN statuses on screen (D2: relay-filing, tracking eBIRForms/eBIRForms#299): one owner of the list the
 // host's account_tins answers, the refresh points the product sets, and the Activate flow. The chips themselves are in
 // TinChip.tsx. Never on a timer: the list is asked at start, when the app becomes active, at Queue (max_age 0), after
 // Activate or a return from the account site; screens otherwise read with max_age 60.

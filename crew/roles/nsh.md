@@ -4,7 +4,7 @@ title: The NSH runtime fork (hexuria/nsh) that the app is built on, and the app'
 engine: devin
 model: swe-2-1-max
 needs: linux,macos,windows
-repos: hexuria/nsh,hexuria/buwiz-forms
+repos: hexuria/nsh,eBIRForms/eBIRForms
 ---
 
 # Role: nsh

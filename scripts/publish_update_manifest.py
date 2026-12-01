@@ -50,6 +50,6 @@ def publish(tag: str, repo: str) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", required=True)
-    parser.add_argument("--repo", default=os.environ.get("GH_REPO", "hexuria/buwiz-forms"))
+    parser.add_argument("--repo", default=os.environ.get("GH_REPO", "eBIRForms/eBIRForms"))
     args = parser.parse_args()
     publish(args.tag, args.repo)

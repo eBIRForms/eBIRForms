@@ -44,7 +44,7 @@ def write_fixture_repo(temp, roles=None, rules="# Rules\n"):
     if rules is not None:
         (repo / "crew" / "RULES.md").write_text(rules, encoding="utf-8")
     (repo / "crew" / "REPOS.md").write_text(
-        "| Repository | What it is |\n| --- | --- |\n| hexuria/buwiz-forms | The app. |\n",
+        "| Repository | What it is |\n| --- | --- |\n| eBIRForms/eBIRForms | The app. |\n",
         encoding="utf-8")
     skill = repo / ".claude" / "skills" / "crew" / "SKILL.md"
     skill.parent.mkdir(parents=True)
@@ -361,13 +361,13 @@ class StatusTests(unittest.TestCase):
     def test_status_lists_open_pull_requests_with_no_verdict_or_a_stale_verdict_head(self):
         (self.repo / "crew" / "REPOS.md").write_text(
             "| Repository | What it is |\n| --- | --- |\n"
-            "| hexuria/buwiz-forms | The app. |\n| hexuria/nsh | The runtime. |\n",
+            "| eBIRForms/eBIRForms | The app. |\n| hexuria/nsh | The runtime. |\n",
             encoding="utf-8")
         bin_dir = Path(self.temp.name) / "bin"
         gh_data = write_fake_gh(bin_dir)
         gh_data.write_text(json.dumps({
             "list": {
-                "hexuria/buwiz-forms": [
+                "eBIRForms/eBIRForms": [
                     {"number": 7, "headRefOid": "head-seven"},
                     {"number": 8, "headRefOid": "head-eight"},
                 ],
@@ -379,7 +379,7 @@ class StatusTests(unittest.TestCase):
         }), encoding="utf-8")
         outbox = self.repo / ".crew" / "state" / "roles" / "reviewer" / "outbox"
         outbox.mkdir(parents=True, exist_ok=True)
-        (outbox / "hexuria-buwiz-forms-8.verdict").write_text(
+        (outbox / "eBIRForms-eBIRForms-8.verdict").write_text(
             "verdict: MERGE\nhead: head-eight\nengine: claude\nmodel: test\nnote: current\n",
             encoding="utf-8")
         (outbox / "hexuria-nsh-3.verdict").write_text(
@@ -393,9 +393,9 @@ class StatusTests(unittest.TestCase):
                           env={"PATH": str(bin_dir), "FAKE_GH_DATA": str(gh_data)})
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("needs a review: hexuria/buwiz-forms#7 head head-seven (no verdict)", result.stdout)
+        self.assertIn("needs a review: eBIRForms/eBIRForms#7 head head-seven (no verdict)", result.stdout)
         self.assertIn("needs a review: hexuria/nsh#3 head head-three (verdict head old-head)", result.stdout)
-        self.assertNotIn("hexuria/buwiz-forms#8", result.stdout)
+        self.assertNotIn("eBIRForms/eBIRForms#8", result.stdout)
         self.assertNotIn("hexuria/nsh#4", result.stdout)
 
 
@@ -623,7 +623,7 @@ class LintRuleTests(unittest.TestCase):
         self.assert_good("built on alice-machine2", config=config)
 
     def test_repository_name_rule_allows_repos_table_placeholders_and_public_additions(self):
-        self.assert_good("clone hexuria/buwiz-forms and owner/name and owner/repo")
+        self.assert_good("clone eBIRForms/eBIRForms and owner/name and owner/repo")
         self.assert_good("clone hexuria/buwiz-forms-html")
 
     def test_repository_name_rule_does_not_flag_repository_paths_or_branch_names(self):
@@ -636,8 +636,8 @@ class LintRuleTests(unittest.TestCase):
         self.assert_good("date 11/28")
         self.assert_good("and/or")
         self.assert_good("clone someone/private-repo")
-        self.assert_bad("hexuria/buwiz-forms is public; someone/private-repo is not")
-        self.assert_bad("unknown repository hexuria/private-repo")
+        self.assert_bad("eBIRForms/eBIRForms is public; someone/private-repo is not")
+        self.assert_bad("unknown repository eBIRForms/private-repo")
 
     def test_repository_name_rule_reads_known_owners_from_the_checkouts_remotes(self):
         fixture = Path(self.temp.name) / "remote-owner-case"
@@ -957,14 +957,14 @@ sys.exit(result.returncode)
 
     def test_state_push_checks_the_state_checkouts_real_origin_and_push_url_case_insensitively(self):
         init_git_repo(self.repo)
-        code_url = "https://github.com/hexuria/buwiz-forms.git"
+        code_url = "https://github.com/eBIRForms/eBIRForms.git"
         subprocess.run(["git", "remote", "add", "origin", code_url], cwd=str(self.repo), check=True)
         state = Path(self.temp.name) / "state-checkout"
         remote = Path(self.temp.name) / "state-remote.git"
         subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
         self.write_state_config(state, str(remote), "crew-state")
         self.assertEqual(run_crew(self.repo, "state", "init").returncode, 0)
-        subprocess.run(["git", "remote", "set-url", "--push", "origin", "https://github.com/HEXURIA/BUWIZ-FORMS.git"],
+        subprocess.run(["git", "remote", "set-url", "--push", "origin", "https://github.com/EBIRFORMS/EBIRFORMS.git"],
                        cwd=str(state), check=True)
 
         result = run_crew(self.repo, "state", "push")
