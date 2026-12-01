@@ -3454,13 +3454,17 @@ fn prune_safety_copies(folder: &std::path::Path, protect: Option<&std::path::Pat
             })
             .unwrap_or(0)
     });
+    let recorded = read_safety_copy_record(folder);
     while copies.len() > 3 {
         // A backward clock can give the copy just taken the oldest stamp. That copy is the
         // one proof of what this call replaced, so pruning skips it and takes the next eldest.
-        let index = copies
-            .iter()
-            .position(|path| Some(path.as_path()) != protect)
-            .unwrap_or(0);
+        // The recorded copy is still the way back for the newest import or undo; it is never
+        // pruned either, whatever its stamp.
+        let Some(index) = copies.iter().position(|path| {
+            Some(path.as_path()) != protect && Some(path.as_path()) != recorded.as_deref()
+        }) else {
+            break;
+        };
         let eldest = copies.remove(index);
         // F13: a failed remove is warned, never recorded as deleted — the copy is still there.
         if let Err(error) = std::fs::remove_file(&eldest) {
@@ -3512,8 +3516,24 @@ fn write_safety_copy_record(
         ".bir_data.last-safety-copy.tmp-{}",
         std::process::id()
     ));
-    std::fs::write(&temp, format!("{}\n", name.to_string_lossy()))?;
-    std::fs::rename(&temp, &record)
+    let write = (|| {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(format!("{}\n", name.to_string_lossy()).as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temp, &record)?;
+        if let Some(parent) = record.parent()
+            && let Ok(folder) = std::fs::File::open(parent)
+        {
+            let _ = folder.sync_all();
+        }
+        Ok(())
+    })();
+    if write.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    write
 }
 
 fn restore_safety_copy_record(folder: &std::path::Path, previous: Option<String>) {
@@ -3673,6 +3693,9 @@ static FAIL_NEXT_UNDO_INSTALL_COPY: std::sync::atomic::AtomicBool =
 #[cfg(test)]
 static FAIL_COMPLETED_COPY_AFTER_WRITE: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_RESTORE_MARK_WRITE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// #523: Undo this import. The newest safety copy of the open room's folder is the
 /// database as it was before the last import that touched it; undoing is putting that
@@ -3765,6 +3788,24 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
                 "Could not record the safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
             )));
         }
+        #[cfg(test)]
+        let mark_write =
+            if FAIL_NEXT_RESTORE_MARK_WRITE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                Err(std::io::Error::other(
+                    "the test's injected mark-write failure",
+                ))
+            } else {
+                bir_core::restore_guard::mark_restored_rows_pending(&db_path)
+            };
+        #[cfg(not(test))]
+        let mark_write = bir_core::restore_guard::mark_restored_rows_pending(&db_path);
+        if let Err(error) = mark_write {
+            let _ = std::fs::remove_file(&copy);
+            restore_safety_copy_record(&parent, previous_copy_record.clone());
+            return Err(HostError::new(format!(
+                "Could not mark the restored database as unchecked ({error}), so nothing was undone. The current database was left as it is."
+            )));
+        }
         undo_copy = Some(copy);
         crate::legacy_import_module::forget_scan();
         drop_reader();
@@ -3778,13 +3819,6 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         let _ = std::fs::remove_file(&undo_copy);
         restore_safety_copy_record(&parent, previous_copy_record.clone());
     };
-
-    if let Err(error) = bir_core::restore_guard::mark_restored_rows_pending(&db_path) {
-        remove_failed_copy();
-        return Err(HostError::new(format!(
-            "Could not mark the restored database as unchecked ({error}), so nothing was undone. The current database was left as it is."
-        )));
-    }
 
     // The swap itself: the way-back copy goes where the live file was, its -wal and
     // -shm retired first — they belong to the file being replaced, never to the copy.
@@ -3921,6 +3955,8 @@ fn restore_staged_database(
     }
     #[cfg(test)]
     AFTER_ACTIVE_JOBS_CHECK.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
+    let mut restore_safety_copy: Option<(std::path::PathBuf, std::path::PathBuf, Option<String>)> =
+        None;
     if db_path.exists()
         && let Some(parent) = db_path.parent()
     {
@@ -3968,7 +4004,14 @@ fn restore_staged_database(
                 "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
             )));
         }
-        prune_safety_copies(parent, Some(&copy));
+        let previous_copy_record = std::fs::read_to_string(safety_copy_record_path(parent)).ok();
+        if let Err(error) = write_safety_copy_record(parent, &copy) {
+            let _ = std::fs::remove_file(&copy);
+            return Err(HostError::new(format!(
+                "Could not record the safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+            )));
+        }
+        restore_safety_copy = Some((parent.to_path_buf(), copy, previous_copy_record));
         // What `reset_database` does, under the lock already held: the
         // database a folder was scanned against for the eBIRForms import
         // goes away here, so that scan is let go and never imported into the
@@ -3982,6 +4025,9 @@ fn restore_staged_database(
     }
     match staged.install() {
         Ok(()) => {
+            if let Some((parent, copy, _)) = &restore_safety_copy {
+                prune_safety_copies(parent, Some(copy));
+            }
             // F1: in rooms mode nothing may serve the ephemeral placeholder past the install —
             // the room reopens on the restored file at once, a new Arc and a new generation,
             // reinstalled into the machine. §5.8's wider boundary — the importing flag, the
@@ -4019,6 +4065,10 @@ fn restore_staged_database(
             Ok(HostObject::new().field("kind", "database").into())
         }
         Err(error) => {
+            if let Some((parent, copy, previous_copy_record)) = restore_safety_copy {
+                let _ = std::fs::remove_file(copy);
+                restore_safety_copy_record(&parent, previous_copy_record);
+            }
             // Back on the file that is still there, now rather than at the next call. In rooms
             // mode the session's handle itself is reopened: open_database_slot would only answer
             // the same Arc, still holding the ephemeral placeholder.
@@ -7720,6 +7770,167 @@ mod tests {
         );
     }
 
+    /// Final review cut 1: a database import's own safety copy is the copy Undo uses,
+    /// even when an earlier profile import wrote the record first.
+    #[test]
+    fn final_cut_database_import_records_the_copy_undo_uses() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let inputs = ScratchDir::new("cut1-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("111222333", "Edited Before Database Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            import_archive_from(&archive).unwrap();
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            undo_last_import(&args(vec![])).unwrap();
+            let names = profile_names();
+            assert!(
+                names.contains(&"Edited Before Database Corp".to_string()),
+                "the edit just before the database import is back: {names:?}"
+            );
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "the earlier profile import is part of that state: {names:?}"
+            );
+            assert!(
+                !names.contains(&"Restored Holdings Inc".to_string()),
+                "the database archive itself is undone: {names:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut_database_import_records_the_copy_undo_uses",
+            &ScratchDir::new("cut1-record"),
+        );
+    }
+
+    /// Final review cut 2: a failed database restore does not leave its own copy behind,
+    /// and pruning can never delete the copy the record still names.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn final_cut_failed_database_restore_removes_its_copy_and_protects_the_record() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let data = scratch.join("data");
+            let db_path = db::app_database_path();
+            with_database(|db| db.checkpoint().map_err(db_error)).unwrap();
+            for stamp in 1..=3 {
+                std::fs::copy(&db_path, data.join(format!("bir_data.safety-{stamp}.db"))).unwrap();
+            }
+            std::fs::write(
+                data.join(".bir_data.last-safety-copy"),
+                "bir_data.safety-1.db\n",
+            )
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+            std::fs::remove_file(staged.path()).unwrap();
+
+            assert!(restore_staged_database(staged, &db_path, 9).is_err());
+            assert!(
+                data.join("bir_data.safety-1.db").is_file(),
+                "the recorded copy survives pruning"
+            );
+            assert!(
+                !data.join("bir_data.safety-9.db").exists(),
+                "the failed restore's own copy is removed"
+            );
+            assert_eq!(
+                std::fs::read_to_string(data.join(".bir_data.last-safety-copy")).unwrap(),
+                "bir_data.safety-1.db\n",
+                "the earlier record is restored"
+            );
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut_failed_database_restore_removes_its_copy_and_protects_the_record",
+            &ScratchDir::new("cut2-failed-restore"),
+        );
+    }
+
+    /// Final review cut 3: the durable mark is written before the live connection is
+    /// swapped away; when that write fails, rooms mode is still open on the data it had.
+    #[test]
+    fn final_cut_mark_write_failure_leaves_the_room_open_on_live_data() {
+        const SCRATCH: &str = "BIR_SHELL_MARK_WRITE_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("cut3-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            FAIL_NEXT_RESTORE_MARK_WRITE.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("Could not mark"),
+                "{}",
+                error.message()
+            );
+            let names = profile_names();
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "the live post-import data is still open: {names:?}"
+            );
+            assert!(
+                names.contains(&"Kept Trading Corp".to_string()),
+                "the original profile is still open too: {names:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("cut3-mark-write");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::final_cut_mark_write_failure_leaves_the_room_open_on_live_data",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the mark-write-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
     /// #523: only a send that started its PUT survives a restore byte for byte. A claim that
     /// never started is not evidence at the BIR, so it is demoted with every unclaimed row.
     #[test]
@@ -8790,7 +9001,10 @@ mod tests {
                 "the connection was reopened by the failure"
             );
             assert_eq!(profile_names(), ["Kept Trading Corp"]);
-            assert_eq!(import_leftovers(&scratch), ["bir_data.safety-9.db"]);
+            assert!(
+                import_leftovers(&scratch).is_empty(),
+                "a failed restore does not leave the copy it created"
+            );
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;
         }
