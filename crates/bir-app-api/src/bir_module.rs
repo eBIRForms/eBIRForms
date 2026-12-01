@@ -957,6 +957,40 @@ fn ensure_client_scope_allows_tin(tin: &str) -> Result<(), HostError> {
     }
 }
 
+/// Whether the open room already has its owner PIN in this device's lock store.
+pub(crate) fn open_room_owner_pin_exists() -> Result<bool, HostError> {
+    let Some(room) = bir_core::db::open_room_id() else {
+        return Ok(false);
+    };
+    let store = bir_core::rooms::device_store_here();
+    Ok(bir_core::owner_lock::owner_lock(&store, &room)
+        .map_err(|error| HostError::new(error.to_string()))?
+        .is_some_and(|lock| lock.pin_phc.is_some()))
+}
+
+/// Retire the legacy administrator PIN once an owner PIN exists. The old solo credential is the
+/// root taxpayer row; the old help-desk credential is its setting. The owner PIN replaces both.
+pub(crate) fn retire_legacy_admin_pin() -> Result<(), HostError> {
+    with_lock_database(|db| {
+        match access_mode(db)? {
+            Some(AccessMode::Solo(root)) => {
+                db.set_taxpayer_pin_hash(&root, None).map_err(db_error)?
+            }
+            Some(AccessMode::Helpdesk) => db.delete_setting(ADMIN_PIN_HASH).map_err(db_error)?,
+            None => {}
+        }
+        Ok(())
+    })
+}
+
+/// Whether `tin_root` is the solo administrator whose legacy PIN is retired by an owner PIN.
+fn retired_solo_admin_pin(db: &Database, tin_root: &str) -> Result<bool, HostError> {
+    Ok(
+        matches!(access_mode(db)?, Some(AccessMode::Solo(root)) if root == tin_root)
+            && open_room_owner_pin_exists()?,
+    )
+}
+
 /// The filing file's administrator PIN hash, readable by the lock page while the room is locked.
 pub(crate) fn filing_admin_pin_hash() -> Result<Option<String>, HostError> {
     Ok(filing_admin_lock_kinds()?.0)
@@ -1793,6 +1827,12 @@ fn auth_state() -> HostResult {
 
 fn taxpayer_auth(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    if room_is_open()
+        && !crate::account_gate::room_unlocked()
+        && !open_room_has_no_lock_configured()?
+    {
+        return Err(HostError::new(crate::account_gate::LOCKED_MESSAGE));
+    }
     with_lock_database(|db| {
         let credentials = taxpayer_credentials(db, &tin_root)?;
         Ok(HostObject::new()
@@ -1850,6 +1890,9 @@ fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
+            if retired_solo_admin_pin(db, &tin_root)? {
+                return Ok(false);
+            }
             let (matched, upgrade) =
                 client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
             rehash = upgrade;
@@ -1899,6 +1942,9 @@ fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let ok = auth_limiter::guarded_client(&tin_root, || {
         with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
+            if retired_solo_admin_pin(db, &tin_root)? {
+                return Ok(false);
+            }
             let (matched, upgrade) =
                 client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
             rehash = upgrade;
@@ -2049,12 +2095,16 @@ fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
         with_lock_database(|db| {
             Ok(match access_mode(db)? {
                 Some(mode) => {
-                    let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
-                    rehash = upgrade;
-                    if matched {
-                        crate::client_session::clear_taxpayer_sign_in(db)?;
+                    if open_room_owner_pin_exists()? {
+                        false
+                    } else {
+                        let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
+                        rehash = upgrade;
+                        if matched {
+                            crate::client_session::clear_taxpayer_sign_in(db)?;
+                        }
+                        matched
                     }
-                    matched
                 }
                 None => false,
             })
@@ -2355,13 +2405,9 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
             Ok(matches)
         })
     })?;
-    if matches {
-        let _ = crate::account_gate::unlock_room(
-            locks_then,
-            crate::account_gate::UnlockSubject::Owner,
-        )?;
-    }
-    Ok(HostValue::Bool(matches))
+    let unlocked = matches
+        && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
+    Ok(HostValue::Bool(unlocked))
 }
 
 fn mac_login_available() -> bool {
@@ -2398,13 +2444,12 @@ fn mac_login(
     }
     Ok(async move {
         let matched = receiver.await.unwrap_or(false);
-        if matched {
-            crate::account_gate::unlock_room(
+        let unlocked = matched
+            && crate::account_gate::unlock_room(
                 locks_then,
                 crate::account_gate::UnlockSubject::Owner,
             )?;
-        }
-        Ok(HostValue::Bool(matched))
+        Ok(HostValue::Bool(unlocked))
     })
 }
 
@@ -6390,6 +6435,63 @@ mod tests {
             .unwrap();
         assert!(stored.starts_with("$argon2id$"), "{stored}");
         assert_ne!(stored, bir_core::crypto::hash_pin("0817"));
+    }
+
+    /// Route-3 device filing pickup is owner-only: in a client session the exported verb is
+    /// refused by the host table before any network or filing-row work can start.
+    #[test]
+    fn device_filing_pull_is_owner_only_in_a_client_session() {
+        setup();
+        client_sign_in();
+        let error = module()
+            .call("pull_device_filings", &args(vec![]))
+            .unwrap_err();
+        assert_eq!(error.message(), crate::client_scope::CLIENT_WRITE_REFUSED);
+    }
+
+    /// A client sees no owner setup facts: not the mode, not whether an admin PIN exists,
+    /// not the recovery-key or authenticator facts, and not the owner root.
+    #[test]
+    fn client_auth_state_hides_every_owner_credential_fact() {
+        setup();
+        add_second_taxpayer();
+        module().call("setup_solo", &args(vec![s(ROOT)])).unwrap();
+        module()
+            .call("set_taxpayer_pin", &args(vec![s(ROOT), s("0817")]))
+            .unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "987654321"))
+            .unwrap();
+        let answer =
+            crate::bir_module::to_json(&module().call("auth_state", &args(vec![])).unwrap());
+        for key in [
+            "mode",
+            "admin_root",
+            "has_admin_pin",
+            "has_admin_totp",
+            "has_recovery_key",
+        ] {
+            assert!(answer[key].is_null(), "{key} leaked owner state: {answer}");
+        }
+    }
+
+    /// The biometric/device-owner proofs are owner proofs even while locked, so the client
+    /// table refuses them before their bodies run.
+    #[test]
+    fn device_owner_proofs_are_owner_only_in_a_client_session() {
+        setup();
+        client_sign_in();
+        let host = module();
+        for name in ["unlock_owner_biometric", "prove_device_owner"] {
+            let error = match host.begin(name, &args(vec![])) {
+                Err(error) => error,
+                Ok(_) => panic!("{name} started inside a client session"),
+            };
+            assert_eq!(
+                error.message(),
+                crate::client_scope::CLIENT_WRITE_REFUSED,
+                "{name}"
+            );
+        }
     }
 
     fn profile_credentials(tin: &str) -> (Option<String>, Option<String>) {
