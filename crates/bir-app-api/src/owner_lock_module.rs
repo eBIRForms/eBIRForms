@@ -216,7 +216,7 @@ fn off_the_engine_on_own_thread(
             let _ = sender.send(work());
         })
         .map_err(|error| {
-            tracing::error!("{thread_name} did not start: {error}");
+            tracing::error!("the device proof did not start");
             HostError::new("the device proof could not start")
         })?;
     Ok(Box::pin(async move {
@@ -412,7 +412,7 @@ fn biometric_state_object(check: &crate::hooks::BiometricCheck, enabled: bool) -
         .into()
 }
 
-/// The biometric offer for the open room. Blocking OS availability runs on the owner worker; the answer never
+/// The biometric offer for the open room. Blocking OS availability runs on its own thread; the answer never
 /// includes the account, TIN or enrolled-state bytes.
 fn owner_biometric_state_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostError> {
     crate::account_gate::ensure_signed_in()?;
