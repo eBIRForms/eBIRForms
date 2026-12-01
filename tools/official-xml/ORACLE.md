@@ -87,8 +87,13 @@ is ever uploaded anywhere.
 ## The real-mshta evidence store
 
 `crates/bir-core/tests/mshta-oracle/` holds the authoritative pre-encryption
-artifacts captured on real Windows mshta for all 79 fixtures (LF-normalized),
-with provenance and known-capture-anomaly notes in its `PROVENANCE.md`.
+artifacts captured on real Windows mshta for 77 of the 79 fixtures
+(LF-normalized); the remaining two (1702RT-122025, 1702RT-122025-more) have
+no clean capture because the official page reproducibly crashes in real
+mshta, and are named in the test's UNPROVEN table. Provenance, per-capture
+harness and validation notes are in its `PROVENANCE.md`; nine captures were
+driven with steps altered to legacy-mshta-equivalent mechanisms, listed
+there.
 `crates/bir-core/tests/mshta_oracle_test.rs` is the gate: key sequences must
 match exactly; values may diverge only for explicitly allowlisted keys, and
 the allowlist only ever shrinks.

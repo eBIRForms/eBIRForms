@@ -14,13 +14,15 @@ then classifies each key that diverges between the mshta capture and buwiz:
 Usage: python3 arbitrate_sweep.py <buwiz-validation dir> <stem> [<stem>...]
        python3 arbitrate_sweep.py <buwiz-validation dir> --all-diverging
 
-Writes /tmp/arbitrate/<stem>.xml per fixture and prints the classification.
-The evidence standard: runtime.js executes BIR's own code, so agreement
-between runtime.js and buwiz is independent confirmation; beware the one
-shared blind spot - flow-dependent keys (validation-marked bookkeeping such
+Writes the runtime output to a temporary directory per fixture and prints
+the classification. Note on evidence weight: runtime.js executes BIR's own
+scripts, but it executes them under jsdom emulation driven by buwiz's own
+fixture steps, so agreement between runtime.js and buwiz is NOT independent
+confirmation of correctness - only the real-mshta captures are. Beware the
+shared blind spot: flow-dependent keys (validation-marked bookkeeping such
 as txtDisabledOnSave) that neither the steps nor buwiz drive.
 """
-import json, re, os, subprocess, sys
+import json, re, os, subprocess, sys, tempfile
 
 W = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 
@@ -48,11 +50,14 @@ def classify(rt, oracle, buwiz):
     in the runtime is RUNTIME-ONLY (a difference), and a missing capture key
     is an error, not silence."""
     counts = {'MSHTA-ARTIFACT': 0, 'REAL-DEFECT': 0, 'AMBIGUOUS': 0, 'AGREE': 0,
-              'CAPTURE-ONLY': 0, 'RUNTIME-ONLY': 0, 'CAPTURE-MISSING-KEY': 0}
+              'CAPTURE-ONLY': 0, 'RUNTIME-ONLY': 0, 'CAPTURE-MISSING-KEY': 0, 'BUWIZ-ONLY': 0}
     detail = []
     for k in sorted(set(oracle) | set(rt) | set(buwiz)):
         rv, mv, bv = rt.get(k), oracle.get(k), buwiz.get(k)
-        if mv is None and rv is not None:
+        if mv is None and rv is None and bv is not None:
+            counts['BUWIZ-ONLY'] += 1
+            detail.append(f'{k}: BUWIZ-ONLY buwiz={bv!r}')
+        elif mv is None and rv is not None:
             counts['RUNTIME-ONLY'] += 1
             detail.append(f'{k}: RUNTIME-ONLY runtime={rv!r}')
         elif rv is None and mv is not None:
@@ -84,17 +89,17 @@ def main():
             for fn in os.listdir(oracle_dir)
             if fn.endswith('.mshta.xml')
         )
-    os.makedirs('/tmp/arbitrate', exist_ok=True)
+    outdir = tempfile.mkdtemp(prefix='arbitrate-')
     for stem in stems:
         steps = f'{W}/crates/bir-core/tests/sample-payloads/{stem}.steps.json'
         hta = hta_for(vdir, stem)
         if not hta or not os.path.exists(hta) or not os.path.exists(steps):
-            print(f'{stem}: ERROR no hta/steps'); continue
+            print(f'{stem}: ERROR no hta/steps'); global_errors.append(stem + ':no-hta-steps'); continue
         r = subprocess.run(['node', f'{W}/tools/official-xml/runtime.js', hta, steps],
                            capture_output=True, timeout=300, cwd=f'{W}/tools/official-xml')
         if r.returncode != 0:
-            print(f'{stem}: ERROR {r.stderr.decode()[:200]}'); continue
-        open(f'/tmp/arbitrate/{stem}.xml', 'wb').write(r.stdout)
+            print(f'{stem}: ERROR {r.stderr.decode()[:200]}'); global_errors.append(stem + ':runtime-error'); continue
+        open(os.path.join(outdir, stem + '.xml'), 'wb').write(r.stdout)
         rt = dict(parse(r.stdout))
         mshta_path = f'{W}/crates/bir-core/tests/mshta-oracle/{stem}.mshta.xml'
         oracle = dict(parse(open(mshta_path, 'rb').read())) if os.path.exists(mshta_path) else {}
