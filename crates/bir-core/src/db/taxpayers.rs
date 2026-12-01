@@ -1032,8 +1032,7 @@ fn parse_stored_timestamp_shape(ts: &str) -> Option<chrono::NaiveDateTime> {
 }
 
 pub(crate) fn canonical_stored_timestamp(ts: &str) -> Option<String> {
-    parse_stored_timestamp_shape(ts)
-        .map(|time| time.format("%Y-%m-%d %H:%M:%S").to_string())
+    parse_stored_timestamp_shape(ts).map(|time| time.format("%Y-%m-%d %H:%M:%S").to_string())
 }
 
 pub(crate) fn parse_stored_timestamp(ts: &str) -> Option<chrono::NaiveDateTime> {

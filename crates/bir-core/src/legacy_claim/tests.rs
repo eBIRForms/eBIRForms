@@ -871,6 +871,47 @@ fn empty_room_aside_window_moves_it_then_links() {
     }
 }
 
+/// #521 (2): a move cut off after the empty room's file was set aside still records the file
+/// it set aside — the resume's move answers no aside (the file is already aside), so the
+/// record's name comes from the room folder.
+#[test]
+fn a_cut_after_the_empty_aside_still_records_the_aside_file() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("b");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    install.layout.create_room_dir(&room).unwrap();
+    close(Database::open(install.room_file(&room)).unwrap());
+    claim_cut_at(&install, &who, Cut::AfterEmptyAside);
+    // The cut-off run's record never named the aside.
+    let claim = install.claim();
+    match claim.start(&who) {
+        Start::Ready(ready) => done_room(&ready.claim(&claim)),
+        Start::Finished(outcome) => done_room(&outcome),
+        other => panic!("{other:?}"),
+    };
+    let record = claim.record().unwrap().unwrap();
+    let aside = record
+        .empty_room_file
+        .as_deref()
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        aside.starts_with("bir_data.empty-"),
+        "the record names the set-aside file: {aside:?}"
+    );
+    assert!(
+        install
+            .room_file(&room)
+            .parent()
+            .unwrap()
+            .join(&aside)
+            .exists(),
+        "the named file is there"
+    );
+}
+
 // ---------------------------------------------------------------------------------------------- run-time checks
 
 /// Ruling 2: a room file whose hash is not the raw one is "moved, not opened": it is kept as it is (no fixups), the
