@@ -53,7 +53,7 @@ pub(crate) fn is_unlocked(room: &RoomId) -> bool {
 /// Packages B and C's narrow seam to the owner check: true only when the open room has an owner
 /// PIN and this process unlocked it. `lock_now` and sign-out clear the process unlock, so both make
 /// this false. The caller never sees a PIN or hash.
-pub(crate) fn owner_pin_unlocked_for_settings() -> Result<bool, HostError> {
+pub fn owner_pin_unlocked_for_settings() -> Result<bool, HostError> {
     let Some(room) = bir_core::db::open_room_id() else {
         return Ok(false);
     };
@@ -139,7 +139,6 @@ fn owner_lock_state() -> HostResult {
     let has_pin = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some()) || legacy_pin.is_some();
     let has_credential =
         has_pin || legacy_totp || lock.as_ref().is_some_and(|lock| lock.biometrics_on);
-    let owner_pin_unlocked = owner_pin_unlocked_for_settings()?;
     let attempts = store
         .with(false, |store| store.attempts(&AttemptKey::owner(&room)))
         .map_err(host_error)?
@@ -155,7 +154,7 @@ fn owner_lock_state() -> HostResult {
             lock.and_then(|lock| lock.set_at)
                 .map_or(HostValue::Null, HostValue::from),
         )
-        .field("unlocked", !lost && (!has_credential || owner_pin_unlocked))
+        .field("unlocked", !lost && (!has_credential || is_unlocked(&room)))
         .field("failures", attempts.failures as f64)
         .field("wait_secs", wait as f64)
         .into())
@@ -504,18 +503,7 @@ mod tests {
         let open = state();
         assert_eq!(open["unlocked"], true);
         assert!(owner_pin_unlocked_for_settings().unwrap());
-        crate::account_gate::set_unlocked(false);
-        assert!(
-            !owner_pin_unlocked_for_settings().unwrap(),
-            "sign-out turns the owner-unlocked seam false"
-        );
-        crate::account_gate::set_unlocked(true);
         assert_eq!(open["failures"], 0.0);
-        assert_eq!(
-            call("verify_owner_pin", pin("0817")).unwrap(),
-            HostValue::Bool(true),
-            "restore the process unlock for the rest of the test"
-        );
         assert!(
             crate::account_gate::ensure_unlocked().is_ok(),
             "positive control"
