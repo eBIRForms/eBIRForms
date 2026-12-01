@@ -394,7 +394,7 @@ function Demo() {
     });
   }
   if (p.recent) {
-    let pushedVersion = 0;
+    let pushedVersion = -1;
     effect(() => {
       const version = roomVersion();
       if (!app.booted() || app.cloudLocked() || pushedVersion === version) return;
