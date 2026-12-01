@@ -622,6 +622,19 @@ pub async fn call_async(name: String, args: Vec<JsonValue>) -> Result<JsonValue,
         .map_err(|error| said(error.message()))
 }
 
+/// Opens the folder holding `path` in the platform file manager. The path names the file rather than its folder so a
+/// mistake in the caller cannot open whatever folder it is given; a missing saved file is reported instead.
+pub(crate) fn reveal_in_folder(path: String) -> Result<(), String> {
+    let file = PathBuf::from(path);
+    if !file.is_file() {
+        return Err("The saved file is not there anymore.".to_owned());
+    }
+    let folder = file
+        .parent()
+        .ok_or_else(|| "The saved file has no folder.".to_owned())?;
+    open::that(folder).map_err(|error| format!("The folder could not be opened: {error}"))
+}
+
 /// Every host function with its kind, sorted by name. Needs no database.
 pub fn functions() -> Vec<(String, FunctionKind)> {
     bir_app_api::module()
