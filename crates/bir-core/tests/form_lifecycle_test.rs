@@ -57,6 +57,7 @@ fn test_full_form_lifecycle() {
             email_tracking_enabled: false,
             email_auth_method: bir_core::profile::EmailAuthMethod::AppPassword,
             imap_email: None,
+            imap_port: None,
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
