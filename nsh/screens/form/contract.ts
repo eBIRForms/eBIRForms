@@ -155,6 +155,8 @@ export interface BoxState {
   options: Accessor<ChoiceOption[]>;
   /** The box holds an error the user should see now (touched-only rule applied): a red border. */
   invalid: Accessor<boolean>;
+  /** The focused box holds an edit that differs from the value this focus began with but has not reported yet (an amount writes on leave). */
+  edited?: Accessor<boolean>;
   /** The box's own sentence (a refused edit or a one-box validation error), "" none (B3/B4). */
   message?: Accessor<string>;
   /** The refusal the box carries, wherever it is drawn: `message` is blanked for the kinds whose sentence
@@ -192,6 +194,8 @@ export interface FieldControlProps {
   leaveRef?(leave: (() => void) | null): void;
   /** Whether a zero amount in this box is stored content (a schedule row that exists), rather than a host zero shown for a row nothing stores yet. */
   amountStored?(): boolean;
+  /** The control's focused edit state changed: true when its unreported text differs from the value this focus began with. */
+  onEditedChange?(edited: boolean): void;
   /** An amount box was left with text that is not an amount (`typed`) and shows `kept`, the return's amount, again. The session says so under it. */
   onLeftUnreadable?(typed: string, kept: string): void;
   /** An amount box was left with one comma read as its decimal point (`typed` "1500,50", `shown` "1,500.50"). The session says so under it. */
