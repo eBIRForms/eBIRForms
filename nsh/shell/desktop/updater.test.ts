@@ -248,7 +248,7 @@ test("the banner: Install now and Later for a ready release, Later alone for a f
   expect(promptFor(status("ready", "0.3.0", null))).toEqual({ message: "Version 0.3.0 is ready.", install: true });
   expect(promptFor(status("ready", null, null))).toBeNull();
   expect(promptFor(status("external", "0.3.0", null))).toEqual({
-    message: "Version 0.3.0 is available.", install: false, releasePage: "https://github.com/hexuria/buwiz-forms/releases/latest",
+    message: "Version 0.3.0 is available.", install: false, releasePage: "https://github.com/eBIRForms/eBIRForms/releases/latest",
   });
   expect(promptFor(status("failed", "0.3.0", "It broke."))).toEqual({ message: "It broke.", install: false });
   expect(promptFor(status("failed", null, null))).toEqual({ message: VERIFY_REJECTED, install: false });

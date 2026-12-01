@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "Shared eBIRForms models, database, and form XML."
-repository = "https://github.com/hexuria/buwiz-forms"
+repository = "https://github.com/eBIRForms/eBIRForms"
 build = "build.rs"
 
 [lints.rust]

@@ -6,7 +6,7 @@ A crew role session takes its instructions from this file, its role file, its ta
 
 ## The maintainer
 
-The maintainer is the person named in the repository's ownership (`crew/README.md` says who that is). For this repository it is the owner of the hexuria organisation. A person who starts the crew on their own fork is the maintainer of that fork's crew only: that crew never merges into or tags this repository.
+The maintainer is the person named in the repository's ownership (`crew/README.md` says who that is). For this repository it is the owner of the eBIRForms organisation; the kit repositories stay under hexuria. A person who starts the crew on their own fork is the maintainer of that fork's crew only: that crew never merges into or tags this repository.
 
 - Keep the maintainer out of the loop. Decide, act and verify yourself: no questions, no manual tests to hand over, no progress reports.
 - The maintainer hears of only three things:

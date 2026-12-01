@@ -4,7 +4,7 @@ title: The Microsoft Store package and the Windows installers
 engine: devin
 model: swe-2-1-max
 needs: windows
-repos: hexuria/buwiz-forms
+repos: eBIRForms/eBIRForms
 ---
 
 # Role: windows-store
