@@ -101,7 +101,7 @@ test("desktop: an authenticator code signs a taxpayer in; Lock app and Log out b
   // A taxpayer with no PIN cannot sign in with one.
   await app.type("id:auth-tin", "000111225");
   await app.type("id:auth-tp-pin", "1111");
-  await app.waitFor("text:That taxpayer has no PIN yet. Ask the admin to open it.");
+  await app.waitFor("text:No taxpayer has that TIN on this computer.");
   // The help desk admin.
   await app.clear("id:auth-tin");
   await app.type("id:auth-tin", "000000000");

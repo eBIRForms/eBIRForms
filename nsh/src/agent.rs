@@ -146,22 +146,27 @@ pub fn admission(
     locked: bool,
     taxpayer_session: bool,
 ) -> Result<(), bir_app_api::host_lock::HostLock> {
-    if taxpayer_session {
+    if locked {
+        Err(bir_app_api::host_lock::HostLock::Locked(LOCKED.to_owned()))
+    } else if taxpayer_session {
         Err(bir_app_api::host_lock::HostLock::TaxpayerSession(
             TAXPAYER_SESSION_REFUSED.to_owned(),
         ))
-    } else if locked {
-        Err(bir_app_api::host_lock::HostLock::Locked(LOCKED.to_owned()))
     } else {
         Ok(())
     }
 }
 
 /// `admission` for what the engine thread knows now.
-#[cfg(feature = "agent")]
+#[cfg(any(test, feature = "agent"))]
 fn admission_now() -> Result<(), bir_app_api::host_lock::HostLock> {
     let access = ACCESS.with(Cell::get);
-    admission(access.locked, access.taxpayer_session)
+    // The client fact is the data host's sign-in record, not the boolean the
+    // frame pushed: one source with the profile-creation and headless guards.
+    admission(
+        access.locked,
+        bir_app_api::client_session::client_session_active_here(),
+    )
 }
 
 #[cfg(not(feature = "agent"))]
@@ -551,8 +556,8 @@ mod tests {
         );
         assert_eq!(
             admission(true, true),
-            Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned())),
-            "a taxpayer session is refused even when the frame is also locked"
+            Err(HostLock::Locked(LOCKED.to_owned())),
+            "a locked frame answers Locked before the client rank"
         );
         assert_eq!(
             admission(false, true),
@@ -562,12 +567,21 @@ mod tests {
     }
 
     #[test]
-    fn a_taxpayer_session_wins_over_a_locked_frame() {
+    fn admission_now_locks_before_a_client_session() {
         use bir_app_api::host_lock::HostLock;
+        Agent::set_access(false, false);
         assert_eq!(
-            admission(true, true),
-            Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned()))
+            admission_now(),
+            Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned())),
+            "with no readable owner room the client fact fails closed"
         );
+        Agent::set_access(true, false);
+        assert_eq!(
+            admission_now(),
+            Err(HostLock::Locked(LOCKED.to_owned())),
+            "a locked account answers Locked before the client rank"
+        );
+        Agent::set_access(true, false);
     }
 
     #[test]

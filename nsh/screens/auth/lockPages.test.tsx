@@ -14,6 +14,15 @@ test("phone: empty lock shows the account, PIN, links and no biometric slot", as
   expect(app.texts()).toContain("Client sign-in");
 });
 
+test("phone: the interface's client switch decides whether Client sign-in is offered", async () => {
+  const off = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", client: false } } });
+  expect(off.texts()).not.toContain("Client sign-in");
+  expect(off.shows("id:lock-client-sign-in")).toBe(false);
+  const on = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", client: true } } });
+  expect(on.texts()).toContain("Client sign-in");
+  expect(on.shows("id:lock-client-sign-in")).toBe(true);
+});
+
 test("desktop: wrong PIN, wait and lost store states come only from the interface", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", wrong: true, biometric: "face_id" } } });
   expect(app.texts()).toContain("Unlock with Face ID");

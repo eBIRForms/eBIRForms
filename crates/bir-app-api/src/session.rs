@@ -458,6 +458,7 @@ pub fn close(reason: Reason) {
         }
         close_locked(&mut session, &CloseKind::OwnerEnds, None)
     };
+    crate::owner_lock_module::owner_session_finished();
     tracing::info!("session closed: {reason:?}");
     finish_close(&outcome, ForgetMode::Now);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader

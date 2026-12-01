@@ -68,6 +68,12 @@ pub fn owner_pin_unlocked_for_settings() -> Result<bool, HostError> {
     Ok(has_pin && is_unlocked(&room))
 }
 
+/// Forget this process's owner unlock when a local session finishes. Locking already forgets it
+/// through `lock_now`; sign-out must not leave it behind.
+pub(crate) fn owner_session_finished() {
+    crate::account_gate::lock_room_unlocked();
+}
+
 fn host_error(error: impl std::fmt::Display) -> HostError {
     HostError::new(error.to_string())
 }

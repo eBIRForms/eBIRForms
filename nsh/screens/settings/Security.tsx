@@ -1,15 +1,15 @@
 // Settings > Account > Security (old SecurityCard): My PIN (four cells, Set PIN or Change, Remove), My authenticator (Add, the key
 // and six cells with Confirm and Cancel, Remove) and, for the admin, the Recovery key. One place for every lock; the Tax profile
 // page has none. The lock screens that use these codes are D2's.
-import { AppButton, Card, Code, deviceCopy, PinCells, SettingRow } from "../../ui";
+import { AppButton, Card, Code, deviceCopy, PinCells, SettingRow, Switch } from "../../ui";
 import { app } from "../../shell";
 import { StackRow } from "./parts";
-import { cancelTotp, clearPin, clearTotp, confirmTotp, newRecoveryKey, security, securityTarget, setPin, startTotp } from "./securityState";
+import { askClientHandoffOff, cancelClientHandoffOff, cancelTotp, clearPin, clearTotp, clientHandoffEnabled, confirmTotp, newRecoveryKey, security, securityTarget, setPin, startTotp, turnClientHandoffWithOwnerPin, askClientHandoffOn } from "./securityState";
 
 export function SecurityCard() {
   const t = () => securityTarget();
   const helpdeskAdmin = () => t().admin && app.isHelpdesk();
-  const pinLabel = () => (helpdeskAdmin() ? "Admin PIN" : "My PIN");
+  const pinLabel = () => (helpdeskAdmin() ? "Admin PIN" : clientHandoffEnabled() && !t().admin ? "Client PIN" : "My PIN");
   const totpLabel = () => (helpdeskAdmin() ? "Admin authenticator" : "My authenticator");
   const pinHint = () => {
     if (!t().has_pin) return deviceCopy("Not set. Anyone using this computer can open this account");
@@ -30,6 +30,21 @@ export function SecurityCard() {
   };
   return (
     <Card testID="settings-security">
+      <StackRow testID="settings-client-handoff" title="I hand this device to clients" hint="Clients sign in with their own tax profile PIN">
+        <Switch
+          testID="settings-client-handoff-switch"
+          label="I hand this device to clients"
+          checked={clientHandoffEnabled()}
+          onChange={(on) => (on ? askClientHandoffOn() : askClientHandoffOff())}
+        />
+      </StackRow>
+      <If when={security.ownerPinAsked()}>
+        <StackRow testID="settings-client-handoff-owner" title="Owner PIN" hint={security.ownerPinAsked() === "on" ? "Turning this on needs the owner\'s PIN" : "Turning this off needs the owner\'s PIN"}>
+          <PinCells testID="settings-client-handoff-owner-cells" length={4} masked label="Owner PIN" value={security.ownerPin()} onChange={security.setOwnerPin} />
+          <AppButton testID="settings-client-handoff-off" label={security.ownerPinAsked() === "on" ? "Turn on" : "Turn off"} size="sm" onPress={() => void turnClientHandoffWithOwnerPin()} />
+          <AppButton testID="settings-client-handoff-cancel" label="Cancel" variant="ghost" size="sm" onPress={cancelClientHandoffOff} />
+        </StackRow>
+      </If>
       <StackRow testID="settings-pin" title={pinLabel()} hint={pinHint()}>
         <PinCells testID="settings-pin-cells" length={4} masked label={pinLabel()} value={security.pin()} onChange={security.setPin} />
         <AppButton testID="settings-pin-save" label={t().has_pin ? "Change" : "Set PIN"} size="sm" onPress={setPin} />

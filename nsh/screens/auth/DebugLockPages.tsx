@@ -13,6 +13,7 @@ export interface DebugLockParams {
   lost?: boolean;
   refuseSet?: boolean;
   account?: string;
+  client?: boolean;
 }
 
 const calls = signal<string[]>([]);
@@ -35,6 +36,7 @@ const state = signal<DebugLockState>({
   account_masked: maskAccount("an@example.com"),
   biometric: "face_id",
   returns_waiting: 0,
+  client_sign_in: true,
 });
 
 export function resetDebugLock(params: DebugLockParams): void {
@@ -55,6 +57,7 @@ export function resetDebugLock(params: DebugLockParams): void {
     account_masked: maskAccount(params.account ?? "an@example.com"),
     biometric: params.biometric ?? "face_id",
     returns_waiting: 0,
+    client_sign_in: params.client !== false,
   });
   version.set(version() + 1);
 }

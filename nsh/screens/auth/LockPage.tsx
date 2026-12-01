@@ -89,7 +89,9 @@ export function LockPage(props: { face: LockInterface }) {
           <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">PIN reset is not available yet. Try again later.</Text>
         </If>
         <TextLink testID="lock-sign-out" label="Not you? Sign out" onPress={signOutPressed} />
-        <TextLink testID="lock-client-sign-in" label="Client sign-in" onPress={props.face.clientSignIn} />
+        <If when={state().client_sign_in}>
+          <TextLink testID="lock-client-sign-in" label="Client sign-in" onPress={props.face.clientSignIn} />
+        </If>
       </View>
       <Dialog testID="lock-sign-out-ask" width={420} open={signOutAsk()} onOpenChange={(open) => !open && signOutAsk.set(false)}>
         <View class="gap-4 p-5">

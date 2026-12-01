@@ -23,6 +23,8 @@ export interface LockPresentation {
   biometric: BiometricKind;
   /** Queued or sending returns that a sign-out would leave waiting. */
   returns_waiting: number;
+  /** Whether the client-handoff switch is on. Package C owns this fact; package A supplies it to the page. */
+  client_sign_in: boolean;
 }
 
 export type VerifyResult =
