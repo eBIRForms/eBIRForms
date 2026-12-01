@@ -23,6 +23,11 @@ from pathlib import Path, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
 
+try:
+    from shell_util import script_bash
+except ModuleNotFoundError:
+    from scripts.tests.shell_util import script_bash
+
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("e2e_runner", ROOT / "scripts" / "e2e" / "runner.py")
 E2E = importlib.util.module_from_spec(SPEC)
@@ -1166,6 +1171,21 @@ class AccountsMockTests(unittest.TestCase):
             launch.assert_not_called()
             start_mock.assert_not_called()
 
+    def test_mock_parse_refusals_are_one_e2e_line_and_exit_2(self):
+        cases = (
+            ["macos", "smoke", "--accounts", "mock", "--db", "x"],
+            ["android", "smoke", "--accounts", "mock"],
+        )
+        for argv in cases:
+            with self.subTest(argv=argv):
+                err = io.StringIO()
+                with mock.patch.object(sys, "stderr", err):
+                    self.assertEqual(E2E.main(argv), 2)
+                lines = err.getvalue().strip().splitlines()
+                self.assertEqual(len(lines), 1, err.getvalue())
+                self.assertTrue(lines[0].startswith("e2e: "), err.getvalue())
+                self.assertNotIn("Traceback", err.getvalue())
+
     def run_fake_mock_suite(self, folder, recipes, events, database="test", info_override=None):
         folder = Path(folder)
         for name in {entry["file"] for entry in recipes}:
@@ -1661,6 +1681,62 @@ class AccountsMockTests(unittest.TestCase):
         context["rooms_database_proven"] = True
         self.assertIsNone(E2E.plan_entry(entry, {}, context)[2])
 
+    @mock.patch.dict(os.environ, clean_env(), clear=True)
+    def test_a_mock_send_recipe_is_feature_checked_after_the_rooms_proof(self):
+        recipe = {"v": 1, "name": "queue", "steps": [
+            {"id": "send", "op": "press", "target": "fp-queue", "within": {"x": 1, "y": 1}},
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            write(folder, "queue.json", json.dumps(recipe))
+            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [
+                {"name": "queue", "file": "queue.json", "send": True}]}))
+            args = E2E.parse_args(["macos", str(suite), "--accounts", "mock", "--allow-send",
+                                   "--out", str(folder / "out")])
+
+            class AliveProcess:
+                def poll(self):
+                    return None
+
+            class FakeAgent:
+                def __init__(self, *args, **kwargs):
+                    pass
+
+                def hello(self):
+                    return {"ready": True, "platform": "desktop", "features": ["press"]}
+
+                def snapshot(self):
+                    return {"tree": {"nodes": [{"id": "gate-root", "role": "group"}]}}
+
+            real_database = E2E.default_database
+
+            def database(target, stamp, accounts="bypass"):
+                return real_database(target, stamp, accounts=accounts, home=folder / "home", unique="test")
+
+            def launch(target, db, env, out, log, just):
+                device = Path(env["BIR_DEVICE_DIR"])
+                marker = {"device_dir": str(device.resolve()), "rooms": True, "pid": os.getpid(), "seam": 1}
+                (device / E2E.DEVICE_MARKER_NAME).write_text(json.dumps(marker), encoding="utf-8")
+                room = device / "rooms" / "room"
+                room.mkdir(parents=True, exist_ok=True)
+                (room / "bir_data.db").write_text("db", encoding="utf-8")
+                return AliveProcess()
+
+            with mock.patch.object(E2E, "port_answers", return_value=False), \
+                    mock.patch.object(E2E, "default_database", side_effect=database), \
+                    mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "launch", side_effect=launch), \
+                    mock.patch.object(E2E, "Agent", FakeAgent), \
+                    mock.patch.object(E2E, "installed_cli_version", return_value="0.5.0"), \
+                    mock.patch.object(E2E, "git_head", return_value="test"), \
+                    mock.patch.object(E2E, "mock_layout_is_proven", return_value=True), \
+                    mock.patch.object(E2E, "run_entry", return_value={"name": "queue", "status": "pass", "ms": 0}) as run_entry, \
+                    mock.patch.object(E2E, "stop"), mock.patch.object(E2E, "stop_mock_account"):
+                with self.assertRaises(E2E.SuiteError) as raised:
+                    E2E.run(args)
+            self.assertIn("press_within", str(raised.exception))
+            run_entry.assert_not_called()
+
     def test_mock_launch_env_sets_both_device_dir_and_a_database_inside_it(self):
         with tempfile.TemporaryDirectory() as folder:
             device = Path(folder).resolve() / "device"
@@ -1797,6 +1873,23 @@ class AccountsMockTests(unittest.TestCase):
                     self.assertRaises(E2E.SuiteError) as timed_out:
                 E2E.plant_legacy_fixture("just", folder, log, run=slow)
             self.assertIn("120", str(timed_out.exception))
+
+    def test_a_failing_plants_message_is_runlog_redacted(self):
+        secret_path = "/private/plant-output"
+        secret_tin = "12345678800000"
+
+        def failing(command, **kwargs):
+            return subprocess.CompletedProcess(command, 1, "", f"TIN {secret_tin} at {secret_path}/bir_data.db")
+
+        with tempfile.TemporaryDirectory() as folder:
+            log = E2E.RunLog(None, secrets_=[secret_path, secret_tin], echo=False)
+            with mock.patch.object(E2E, "just_has_recipe", return_value=True), \
+                    self.assertRaises(E2E.SuiteError) as failed:
+                E2E.plant_legacy_fixture("just", Path(folder), log, run=failing)
+        message = str(failed.exception)
+        self.assertNotIn(secret_path, message)
+        self.assertNotIn(secret_tin, message)
+        self.assertIn("••••••••", message)
 
     def test_windows_commands_are_printed_with_windows_quoting(self):
         command = ["C:\\Android SDK\\platform-tools\\adb.exe", "-s", "emulator-5554", "shell", "run-as",
@@ -2405,6 +2498,12 @@ class SuiteTests(unittest.TestCase):
         self.assertGreater(first_use, 3)
 
     def test_queue_recipes_open_their_own_fresh_period_before_setup(self):
+        # The period pick names the quarter by its VALUE, never by list index: the option testID is
+        # `new-return-period-opt-<value>` where the value is the quarter number itself (the dropdown passes each
+        # option's own value into the testID, so `-opt-2` is Q2 whatever the list holds or however it is ordered).
+        # The suite's fixed tax year keeps every quarter of the year offered, so the same value picks the same
+        # quarter on every date. queue and its after-send variant are the same recipe at two points of one run
+        # (never both in one run), so they share quarter 2, while queue-send takes the distinct quarter 3.
         def json_open(path, opener, period):
             steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / path)
             opening = [(step.get("op"), step.get("target")) for step in steps[:8]]
@@ -3380,22 +3479,42 @@ class TestAccountsTestMode(unittest.TestCase):
 
     def test_a_dotenv_cannot_supply_the_test_account_marker(self):
         script = ROOT / "scripts" / "e2e-test-account-marker.sh"
+        bash = script_bash()
+        self.assertIsNotNone(bash, "on Windows only Git Bash can run this check; WSL bash cannot see the checkout")
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             run = folder / "run"
             run.mkdir()
             marker = run / "marker"
-            marker.write_text("token\n", encoding="utf-8")
+            marker.write_bytes(b"token\r\n")
             env = clean_env(E2E_ACCOUNTS_TEST_RUN_DIR=str(run), E2E_ACCOUNTS_TEST_RUNNER_FILE=str(marker),
                             E2E_ACCOUNTS_TEST_RUNNER_TOKEN="token")
-            good = subprocess.run(["bash", str(script)], cwd=folder, env=env, capture_output=True, text=True)
+            good = subprocess.run([bash, str(script)], cwd=folder, env=env, capture_output=True, text=True)
             self.assertEqual(good.returncode, 0, good.stderr)
             (folder / ".env").write_text("E2E_ACCOUNTS_TEST_RUN_DIR=run\n"
                                          "E2E_ACCOUNTS_TEST_RUNNER_FILE=marker\n"
                                          "E2E_ACCOUNTS_TEST_RUNNER_TOKEN=token\n", encoding="utf-8")
-            bad = subprocess.run(["bash", str(script)], cwd=folder, env=env, capture_output=True, text=True)
+            bad = subprocess.run([bash, str(script)], cwd=folder, env=env, capture_output=True, text=True)
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("only the e2e runner's per-run marker", bad.stderr)
+            (folder / ".env").unlink()
+
+            wrong = subprocess.run([bash, str(script)], cwd=folder,
+                                   env={**env, E2E.TEST_RUNNER_TOKEN_ENV: "wrong"}, capture_output=True, text=True)
+            self.assertNotEqual(wrong.returncode, 0)
+            self.assertIn("does not match", wrong.stderr)
+            missing = subprocess.run([bash, str(script)], cwd=folder,
+                                     env={**env, E2E.TEST_RUNNER_FILE_ENV: str(run / "missing")},
+                                     capture_output=True, text=True)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("does not exist", missing.stderr)
+            outside = folder / "outside-marker"
+            outside.write_bytes(b"token\r\n")
+            outside_run = subprocess.run([bash, str(script)], cwd=folder,
+                                         env={**env, E2E.TEST_RUNNER_FILE_ENV: str(outside)},
+                                         capture_output=True, text=True)
+            self.assertNotEqual(outside_run.returncode, 0)
+            self.assertIn("outside its run folder", outside_run.stderr)
 
     def test_test_account_sign_in_uses_stdin_and_no_screenshot_or_command_line_secret(self):
         calls = []
@@ -3788,7 +3907,8 @@ class TestAccountsTestMode(unittest.TestCase):
     def test_the_marker_is_owner_only_when_written_and_deleted_after_the_run(self):
         with tempfile.TemporaryDirectory() as folder:
             path, token = E2E.write_test_runner_marker(folder)
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
+            if os.name != "nt":
+                self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
         class FakeAgent:
             def __init__(self, *args, **kwargs):
                 pass
