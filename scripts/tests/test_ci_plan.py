@@ -528,6 +528,14 @@ class TestLaneTests(unittest.TestCase):
         self.assertEqual(plan["validation_systems"], [])
         self.assertEqual((plan["shards"], plan["shard_count"]), ([0, 1, 2, 3], 4))
 
+    def test_the_shard_cut_and_timing_table_run_the_nsh_suite(self):
+        for path in ("scripts/nsh_screen_shards.py", "scripts/nsh_screen_test_times.json"):
+            with self.subTest(path=path):
+                plan = push_to("test/linux-windows/x", path)
+                self.assertEqual(plan["nsh_systems"], ["linux", "windows"])
+                self.assertTrue(plan["screens"])
+                self.assertTrue(ci_plan.NSH_INPUTS.match(path))
+
     def test_only_screen_tests_run_only_the_screen_tests(self):
         plan = push_to("test/linux/x", "nsh/screens/form/Form.test.tsx", "nsh/lib/dates.test.ts", "docs/x.md")
         self.assertEqual(plan["check_systems"], [])
@@ -675,6 +683,23 @@ class OutputTests(unittest.TestCase):
                                     capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 1)
             self.assertIn("::error::unknown suite", result.stdout)
+
+    def test_main_reports_a_bad_timing_table_as_one_error_line(self):
+        timing = ROOT / "scripts" / "nsh_screen_test_times.json"
+        original = timing.read_bytes()
+        with tempfile.TemporaryDirectory() as temp:
+            env = {**os.environ, "EVENT": "workflow_dispatch", "REF": "refs/heads/feat/x",
+                   "IN_SYSTEMS": "linux", "IN_SUITES": "screens", "IN_SCREENS": "", "IN_SHARD": "",
+                   "GITHUB_OUTPUT": str(Path(temp) / "out"), "GITHUB_STEP_SUMMARY": ""}
+            try:
+                timing.write_text('{"files": {}}', encoding="utf-8")
+                result = subprocess.run([sys.executable, "-I", str(ROOT / "scripts/ci_plan.py")], env=env,
+                                        capture_output=True, text=True, check=False)
+            finally:
+                timing.write_bytes(original)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("::error::invalid scripts/nsh_screen_test_times.json:", result.stdout)
+            self.assertNotIn("Traceback", result.stdout + result.stderr)
 
     @unittest.skipIf(shutil.which("git") is None, "needs git")
     def test_a_code_file_moved_into_docs_is_not_a_docs_only_change(self):
@@ -1096,6 +1121,43 @@ class MeasuredScreenShardTests(unittest.TestCase):
                          for index, shard in enumerate(shards)]
                 self.assertLessEqual(max(loads), min(loads) * 1.3)
 
+    def test_the_helper_entry_point_covers_the_full_list_exactly_once_per_platform(self):
+        files = subprocess.check_output(
+            ["git", "ls-files", "--", "*.test.ts", "*.test.tsx"], cwd=ROOT / "nsh", text=True).splitlines()
+        files = sorted(name for name in files if not name.startswith("verify/"))
+        helper = ROOT / "scripts" / "nsh_screen_shards.py"
+        count = 4
+        for platform in ("windows", "linux"):
+            shards = []
+            for shard in range(count):
+                env = dict(os.environ, RUNNER_OS=platform, SHARDS=str(count), SHARD=str(shard))
+                if platform == "windows":
+                    env["LEAD_COST_SECONDS"] = "0"
+                else:
+                    env.pop("LEAD_COST_SECONDS", None)
+                result = subprocess.run([sys.executable, str(helper)], input="\n".join(files) + "\n",
+                                        env=env, capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                shards.append(set(result.stdout.splitlines()))
+            union = set().union(*shards)
+            self.assertEqual(sorted(union), files)
+            for left in range(count):
+                for right in range(left + 1, count):
+                    self.assertFalse(shards[left] & shards[right], f"{platform} shards {left}/{right} overlap")
+
+    def test_the_helper_rejects_nan_zero_and_negative_times(self):
+        original = nsh_screen_shards.table
+        data = json.loads(json.dumps(original()))
+        try:
+            for bad in (0, -1, float("nan")):
+                broken = json.loads(json.dumps(data))
+                broken["files"]["bad.test.ts"] = {"windows": bad, "linux": 1.0}
+                nsh_screen_shards.table = lambda broken=broken: broken
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "positive finite"):
+                    nsh_screen_shards.weights(["bad.test.ts"], "windows")
+        finally:
+            nsh_screen_shards.table = original
+
 
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "the shard script runs on macOS and Linux")
 class ScreenShardTests(unittest.TestCase):
@@ -1158,7 +1220,7 @@ class ScreenShardTests(unittest.TestCase):
         # Two files over three shards: without a filter an empty shard is an error, with one it is not.
         result, _ = self.run_shard(0, 3, files=["a.test.ts", "b.test.ts"])
         self.assertEqual(result.returncode, 1)
-        result, _ = self.run_shard(0, 3, "*.test.ts", files=["a.test.ts", "b.test.ts"])
+        result, _ = self.run_shard(2, 3, "*.test.ts", files=["a.test.ts", "b.test.ts"])
         self.assertEqual(result.returncode, 0, result.stdout)
     def test_print_proofs_run_explicitly_on_the_linux_test_lane_with_safety_env(self):
         check = job(CI, "check")

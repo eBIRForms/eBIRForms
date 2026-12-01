@@ -141,7 +141,7 @@ jobs:
 
   # The suites, in every job below: `build` is the bundle, the agent build, the other targets' compiles, the
   # development host and the real-window test; `rust` the app crate's Rust tests (and core-plain-test); `screens` the
-  # headless TSX tests. On macOS and Linux the lead shard (shard 0 unless a manual run names another) runs `nsh check`
+  # headless TSX tests. On macOS and Linux the lead shard (shard 0) runs `nsh check`
   # and the build and Rust suites; on Windows those steps are the parallel nsh-windows-build job. Every shard runs its
   # part of the screen tests. A branch's run splits the screen tests over four runners per system; main's runs use
   # one runner per system, so the dependency cache main saves holds what every shard needs.
@@ -544,7 +544,6 @@ jobs:
       BIR_SFTP_DRY_RUN: "1"
       SHARD: ${{ matrix.shard }}
       SHARDS: ${{ needs.plan.outputs.shard_count }}
-      LEAD_SHARD: ${{ matrix.shard == fromJSON(needs.plan.outputs.lead_shard) }}
       # The parallel nsh-windows-build job pays the build-once cost, so the screen-test cut does not reserve it here.
       LEAD_COST_SECONDS: "0"
       SUITE_BUILD: ${{ needs.plan.outputs.build }}
@@ -697,7 +696,7 @@ jobs:
       - name: Install huacnlee/cargo
         uses: ./buwiz-forms/.github/actions/cargo
         with:
-          cache: buwiz-nsh-app-windows
+          cache: buwiz-nsh-app-windows-build
           lockfiles: buwiz-forms/nsh/Cargo.lock
 
       # bir-core builds OpenSSL from source (openssl "vendored"), whose Configure needs Strawberry Perl: Git's perl,

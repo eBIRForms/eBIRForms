@@ -28,6 +28,7 @@ $GITHUB_STEP_SUMMARY.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
@@ -104,7 +105,7 @@ SCREEN_TEST = re.compile(r"^nsh/.*\.test\.tsx?$")
 # workspace it builds in, and the files that run it.
 NSH_INPUTS = re.compile(
     r"^(nsh/|forms/|crates/bir-(app-api|core|host-shim|print|rules)/|Cargo\.(toml|lock)$|justfile$"
-    r"|rust-toolchain\.toml$|\.github/workflows/nsh\.yml$|scripts/(ci_plan\.py|nsh_screen_tests\.sh)$)"
+    r"|rust-toolchain\.toml$|\.github/workflows/nsh\.yml$|scripts/(ci_plan\.py|nsh_screen_tests\.sh|nsh_screen_shards\.py|nsh_screen_test_times\.json)$)"
 )
 # The quick NSH type check lives in ci.yml.
 NSH_CHECK_INPUTS = re.compile(NSH_INPUTS.pattern + r"|^\.github/workflows/ci\.yml$")
@@ -362,14 +363,22 @@ def screen_timing_data() -> dict:
             data = json.load(stream)
         if not isinstance(data["files"], dict) or not data["files"]:
             raise ValueError("empty files table")
-        float(data["fallback_seconds"])
+        def positive(value: object, name: str) -> None:
+            number = float(value)
+            if not math.isfinite(number) or number <= 0:
+                raise ValueError(f"{name} is not a positive finite number")
+
+        positive(data["fallback_seconds"], "fallback_seconds")
         for times in data["files"].values():
             if not isinstance(times, dict):
                 raise ValueError("a file entry is not a platform table")
             for value in times.values():
-                float(value)
+                positive(value, "a file time")
         for platform in ("linux", "windows"):
-            float(data["measured_overhead"][platform]["lead_steps_seconds"])
+            overhead = data["measured_overhead"][platform]
+            positive(overhead["lead_steps_seconds"], f"{platform} lead_steps_seconds")
+            for value in overhead["first_headless_runner_build_seconds"]:
+                positive(value, f"{platform} first_headless_runner_build_seconds")
         return data
     except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
         raise PlanError(f"invalid scripts/nsh_screen_test_times.json: {error}") from error
@@ -469,10 +478,10 @@ def main() -> int:
             screens=env.get("IN_SCREENS", ""),
             shard=env.get("IN_SHARD", "") or "all",
         )
+        values = outputs(plan)
     except PlanError as error:
         print(f"::error::{error}")
         return 1
-    values = outputs(plan)
     with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
         for name, value in values.items():
             out.write(f"{name}={value}\n")

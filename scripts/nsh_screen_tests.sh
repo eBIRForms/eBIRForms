@@ -4,8 +4,8 @@
 # .github/workflows/nsh.yml run it; the Windows job has the same rules in PowerShell (docs/CI.md).
 #
 # SHARD and SHARDS: scripts/nsh_screen_shards.py cuts the sorted list by the measured times in
-# scripts/nsh_screen_test_times.json, so every file is in exactly one shard and the shards together run the whole
-# list. LC_ALL=C makes the input order the same on every runner.
+# scripts/nsh_screen_test_times.json, so every selected file is in exactly one shard. LC_ALL=C makes the sort order
+# deterministic before the helper orders the files by cost.
 # SCREENS_FILTER (optional, applied before sharding): a glob such as `screens/form/**`, where * also crosses folders,
 # or a plain file or folder path such as `screens/form`.
 set -euo pipefail
@@ -48,10 +48,12 @@ fi
 
 failed=()
 ran=0
-for file in "${mine[@]}"; do
-  ran=$((ran + 1))
-  just test "$file" || failed+=("$file")
-done
+if [ "${#mine[@]}" -gt 0 ]; then
+  for file in "${mine[@]}"; do
+    ran=$((ran + 1))
+    just test "$file" || failed+=("$file")
+  done
+fi
 echo "shard $shard of $shards ran $ran of ${#files[@]} test files${filter:+ matching $filter}"
 if [ "$ran" -eq 0 ]; then
   # Without a filter every shard has files; with one, a short list can leave a shard empty.

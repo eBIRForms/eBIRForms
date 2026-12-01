@@ -8,26 +8,79 @@ fallback time; ties and unknown files are ordered by ordinal path, so the cut is
 from __future__ import annotations
 
 import json
+import math
 import os
 import sys
 from pathlib import Path
+
+TABLE_NAME = "scripts/nsh_screen_test_times.json"
 
 
 def clean(path: str) -> str:
     return path.strip().removeprefix("./").replace("\\", "/")
 
 
+def table_error(message: object) -> ValueError:
+    return ValueError(f"{TABLE_NAME}: {message}")
+
+
+def positive(value: object, name: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as error:
+        raise table_error(f"{name} is not a number") from error
+    if not math.isfinite(number) or number <= 0:
+        raise table_error(f"{name} is not a positive finite number")
+    return number
+
+
 def table() -> dict:
-    return json.loads((Path(__file__).with_name("nsh_screen_test_times.json")).read_text(encoding="utf-8"))
+    path = Path(__file__).with_name("nsh_screen_test_times.json")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, TypeError, ValueError, json.JSONDecodeError) as error:
+        raise table_error(error) from error
 
 
 def weights(files: list[str], platform: str) -> dict[str, float]:
     data = table()
+    if not isinstance(data, dict) or not isinstance(data.get("files"), dict) or not data["files"]:
+        raise table_error("missing a nonempty files table")
+    if "fallback_seconds" not in data:
+        raise table_error("missing fallback_seconds")
     measured = data["files"]
-    fallback = float(data["fallback_seconds"])
+    fallback = positive(data["fallback_seconds"], "fallback_seconds")
     key = "windows" if platform.lower().startswith("win") else "linux"
-    return {name: float(measured.get(name, {}).get(key) or measured.get(name, {}).get("linux")
-                    or measured.get(name, {}).get("windows") or fallback) for name in files}
+    for file_name, times in measured.items():
+        if not isinstance(times, dict):
+            raise table_error(f"{file_name} is not a platform table")
+        for platform_name, value in times.items():
+            positive(value, f"{file_name} {platform_name}")
+    result = {}
+    for name in files:
+        times = measured.get(name, {})
+        value = times.get(key)
+        if value is None:
+            value = times.get("linux")
+        if value is None:
+            value = times.get("windows")
+        result[name] = positive(value if value is not None else fallback, name)
+    return result
+
+
+def fixed_lead_cost(data: dict, platform: str) -> float:
+    override = os.environ.get("LEAD_COST_SECONDS")
+    if override:
+        try:
+            value = float(override)
+        except ValueError as error:
+            raise ValueError("LEAD_COST_SECONDS is not a number") from error
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("LEAD_COST_SECONDS is not a finite nonnegative number")
+        return value
+    key = "windows" if platform.lower().startswith("win") else "linux"
+    return positive(data.get("measured_overhead", {}).get(key, {}).get("lead_steps_seconds", 0),
+                    f"{key} lead_steps_seconds")
 
 
 def assign(files: list[str], count: int, platform: str, lead: int = 0) -> list[list[str]]:
@@ -38,9 +91,7 @@ def assign(files: list[str], count: int, platform: str, lead: int = 0) -> list[l
         raise ValueError(f"lead shard must be between 0 and {count - 1}")
     cost = weights(files, platform)
     data = table()
-    key = "windows" if platform.lower().startswith("win") else "linux"
-    lead_cost = float(os.environ.get("LEAD_COST_SECONDS") or
-                      data.get("measured_overhead", {}).get(key, {}).get("lead_steps_seconds", 0))
+    lead_cost = fixed_lead_cost(data, platform)
     shards: list[list[str]] = [[] for _ in range(count)]
     loads = [0.0] * count
     loads[lead] = lead_cost
@@ -70,8 +121,7 @@ def main() -> int:
         count = int(os.environ.get("SHARDS", "1"))
         shard = int(os.environ.get("SHARD", "0"))
         platform = os.environ.get("RUNNER_OS") or sys.platform
-        lead = int(os.environ.get("LEAD_SHARD_INDEX", "0"))
-        shards = assign(sys.stdin.read().splitlines(), count, platform, lead)
+        shards = assign(sys.stdin.read().splitlines(), count, platform, 0)
         if not 0 <= shard < len(shards):
             raise ValueError(f"shard must be between 0 and {len(shards) - 1}")
         for name in shards[shard]:
