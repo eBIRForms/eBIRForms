@@ -997,7 +997,7 @@ export interface OwnerLockState {
     has_credential: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
-    /** This app's own check unlocked the room since its last lock, or the room has no PIN (nothing to unlock). */
+    /** This app's own check unlocked the room since its last lock, or the room has no credential (nothing to unlock). */
     unlocked: boolean;
     /** Wrong owner PINs in a row. */
     failures: number;
