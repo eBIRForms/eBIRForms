@@ -56,6 +56,7 @@ fn base_profile(
         email_tracking_enabled: false,
         email_auth_method: Default::default(),
         imap_email: None,
+        imap_port: None,
         imap_host: None,
         test_notification_enabled: false,
         imap_app_password: None,

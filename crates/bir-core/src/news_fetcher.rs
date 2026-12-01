@@ -11,6 +11,14 @@ pub trait NoticeProvider: Send + Sync {
     fn fetch(&self, client: &reqwest::blocking::Client) -> Result<Vec<BirNotice>>;
 }
 
+fn log_provider_fetch_error(kind: NoticeSourceKind, error: &anyhow::Error) {
+    error!(
+        "Failed to fetch from {:?}: {}",
+        kind,
+        crate::logging::redact_external_text_for_log(&error.to_string())
+    );
+}
+
 pub struct NoticeFetcher {
     db: Arc<Mutex<Database>>,
     client: reqwest::blocking::Client,
@@ -77,7 +85,7 @@ impl NoticeFetcher {
                         }
                     }
                     Err(e) => {
-                        error!("Failed to fetch from {:?}: {}", provider.source_kind(), e);
+                        log_provider_fetch_error(provider.source_kind(), &e);
                     }
                 }
             }
@@ -332,5 +340,19 @@ mod tests {
         normalize_notice(&mut notice);
         assert_eq!(notice.notice_type, NoticeType::Deadline);
         assert_eq!(notice.form_code, Some("2551Q".into()));
+    }
+
+    /// A fetch error from a notice feed is external HTTP text and is masked in the daily file.
+    #[test]
+    fn notice_fetch_error_text_is_masked_in_the_log_file() {
+        let error =
+            anyhow::anyhow!("feed refused TIN 1234567890000; write payroll.team@example.com");
+        let text = crate::logging::log_text_after(|| {
+            log_provider_fetch_error(NoticeSourceKind::Rss, &error);
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+        assert!(text.contains("***-***-789-0000"), "{text}");
+        assert!(text.contains("pa•••@example.com"), "{text}");
     }
 }
