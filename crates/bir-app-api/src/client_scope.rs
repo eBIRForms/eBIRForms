@@ -2,7 +2,6 @@
 //! sign-in record scopes the host to that TIN; a read error is not "no
 //! client", it is a client whose scope cannot be proven, so guarded calls refuse.
 
-use bir_core::db::Database;
 use gpui_shell::{HostArguments, HostError, HostResult, HostValue};
 
 pub const CLIENT_WRITE_REFUSED: &str =
@@ -247,12 +246,8 @@ fn value_tin_root(value: &HostValue) -> Option<String> {
     }
 }
 
-fn same_or_unknown_client(db: &Database) -> Result<Option<String>, HostError> {
-    crate::client_session::client_scope(db)
-}
-
 fn scope_here() -> Result<Option<String>, HostError> {
-    crate::bir_module::with_reader_ungated(same_or_unknown_client)
+    crate::account_gate::client_scope()
 }
 
 fn live_database_in_use(error: &HostError) -> bool {

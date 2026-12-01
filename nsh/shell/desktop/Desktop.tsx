@@ -14,6 +14,7 @@ import type { JSX } from "nsh";
 import { cleanup, computed, effect, keymap, signal, untracked, View } from "nsh";
 import { currentWindow, GlobalShortcut, Menu, type MenuItem, Tray } from "nsh/desktop";
 import { menuOs } from "../chrome";
+import { screenLockLocks } from "../lockEvents";
 import { store } from "../store";
 import { app } from "../app";
 import { errorText } from "../../lib/errors";
@@ -252,6 +253,7 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   // What Rust has for us: a second launch, the menu refresh counter, the updater's commands.
   updates.announce();
   let seenRevision = 0;
+  let screenLocksWere: number | null = null;
   let chromeWasOpen = false;
   cleanup(
     startPolls(
@@ -262,6 +264,8 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
           first: TICK_MS,
           run: () => {
             const seen = native.poll();
+            if (screenLockLocks(screenLocksWere, seen.screenLocks)) app.lockOwnerNow();
+            screenLocksWere = seen.screenLocks;
             if (seen.activate) showMain();
             if (seen.chromeOpen) chromeWasOpen = true;
             // A server-ended sign-in closes the shell chrome without a Settings/menu sign-out. Reflect that
