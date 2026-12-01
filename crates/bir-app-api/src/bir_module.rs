@@ -4138,6 +4138,7 @@ fn reopen_restore_in_place(
 /// #523: whether the open room's folder holds a safety copy an undo can put back —
 /// the Settings row's visibility, nothing more. Answers `copies` (their count).
 fn import_safety_copy_status(_arguments: &gpui_shell::HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let db_path = db::app_database_path();
     let copies = db_path
         .parent()

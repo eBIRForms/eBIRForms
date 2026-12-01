@@ -47,8 +47,8 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("set_taxpayer_totp", Rule::OwnTin(0)),
     ("verify_taxpayer_pin", Rule::OwnTin(0)),
     ("verify_taxpayer_totp", Rule::OwnTin(0)),
-    ("sign_in_taxpayer_pin", Rule::OwnTin(0)),
-    ("sign_in_taxpayer_totp", Rule::OwnTin(0)),
+    ("sign_in_taxpayer_pin", Rule::Always),
+    ("sign_in_taxpayer_totp", Rule::Always),
     ("open_taxpayer_with_admin_pin", Rule::Always),
     ("open_taxpayer_with_admin_totp", Rule::Always),
     ("verify_admin_pin", Rule::Always),
@@ -352,11 +352,14 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
     if let Ok(Some(_client)) = scope_here() {
         result = match (name, result) {
             ("auth_state", Ok(HostValue::Object(fields))) => {
+                let helpdesk = fields.iter().any(|(key, value)| {
+                    key == "mode" && matches!(value, HostValue::Str(mode) if mode == "helpdesk")
+                });
                 return Ok(HostValue::Object(
                     fields
                         .into_iter()
                         .map(|(key, value)| {
-                            if key == "admin_root" {
+                            if key == "admin_root" && !helpdesk {
                                 (key, HostValue::Null)
                             } else {
                                 (key, value)

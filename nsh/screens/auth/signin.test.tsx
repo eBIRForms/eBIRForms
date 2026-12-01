@@ -19,7 +19,7 @@ test("phone: the owner's TIN and PIN sign in; wrong ones say why and clear the c
   await app.type("id:auth-tin", "000111225");
   await app.waitFor("text:Type all 9 digits of the TIN.", { state: "gone" });
   await app.type("id:auth-tp-pin", "1234");
-  await app.waitFor("text:No taxpayer has that TIN on this device.");
+  await app.waitFor("text:Client sign-in is off.");
   await app.clear("id:auth-tin");
   await app.type("id:auth-tin", "000123453");
   await app.press("id:auth-submit");
@@ -98,8 +98,12 @@ test("desktop: an authenticator code signs a taxpayer in; Lock app and Log out b
   await app.waitFor("id:auth-card");
   expect(app.shows("id:auth-tp-pin")).toBe(true);
   expect(app.texts()).toContain("session: open");
-  // A taxpayer with no PIN cannot sign in with one.
+  // A taxpayer with no PIN cannot sign in with one; a TIN no taxpayer has says so once the host checks it.
   await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "1111");
+  await app.waitFor("text:That taxpayer has no PIN yet. Ask the admin to open it.");
+  await app.clear("id:auth-tin");
+  await app.type("id:auth-tin", "000111226");
   await app.type("id:auth-tp-pin", "1111");
   await app.waitFor("text:No taxpayer has that TIN on this computer.");
   // The help desk admin.

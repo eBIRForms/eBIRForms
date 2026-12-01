@@ -5,6 +5,7 @@ import { batch, signal } from "nsh";
 import { errorText } from "../../lib/errors";
 import { app, go, store, toast, type Session } from "../../shell";
 import { dismissWaitingNotice } from "../settings/cloud";
+import { deviceCopy } from "../../ui/look";
 import { codeLengthError, signInTarget, wrongCode } from "./logic";
 
 // ---------------------------------------------------------------- sign-in
@@ -54,11 +55,7 @@ function begin(session: Session): boolean {
 }
 
 function target() {
-  return signInTarget(
-    tin(),
-    app.authState().admin_root ?? null,
-    store.taxpayers().map((t) => t.tin_root),
-  );
+  return signInTarget(tin(), app.authState().admin_root ?? null);
 }
 
 /** The switch's live host value, read at the decision itself. False when it cannot be read: client sign-in fails closed. */
@@ -85,14 +82,22 @@ function submitSignIn(): void {
     if (t.admin) ok = totp ? store.call("verify_admin_totp", code) : store.call("verify_admin_pin", code);
     else ok = totp ? store.call("sign_in_taxpayer_totp", t.root, code) : store.call("sign_in_taxpayer_pin", t.root, code);
   } catch (e) {
+    const message = errorText(e);
+    if (!t.admin && message.startsWith("No taxpayer with TIN ")) {
+      return fail(deviceCopy("No taxpayer has that TIN on this computer."));
+    }
     // Too many wrong tries (the host's limiter), or the check itself failed: say which.
-    return fail(errorText(e));
+    return fail(message);
   }
   if (!ok) {
     let none = false;
     if (!t.admin) {
-      const c = store.taxpayerCreds(t.root);
-      none = !c.has_pin && !c.has_totp;
+      try {
+        const c = store.taxpayerCreds(t.root);
+        none = !c.has_pin && !c.has_totp;
+      } catch {
+        // A client scope being replaced cannot read another taxpayer's credential bits; the wrong-code answer is enough.
+      }
     }
     return fail(wrongCode(totp, none));
   }
