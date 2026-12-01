@@ -2858,7 +2858,7 @@ fn fourth(tin: String) {
     #[test]
     fn console_and_file_writers_have_no_colour_codes_before_masking() {
         let source = include_str!("logging.rs")
-            .split("#[cfg(test)]")
+            .split("#[cfg(test)]\nmod tests {")
             .next()
             .expect("production source");
         assert!(
