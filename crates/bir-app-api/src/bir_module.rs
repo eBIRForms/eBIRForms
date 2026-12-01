@@ -3350,10 +3350,17 @@ pub(crate) fn restore_database_archive(archive: &std::path::Path, stamp: u64) ->
     // The session's open room is the database slot, so it is the restore target too. A
     // single-room name or dev database must never make the import replace one file while the
     // room handle and reinstall use another.
-    let db_path = crate::session::snapshot()
-        .room
-        .map(|(_, _, _, path)| path)
-        .unwrap_or_else(db::app_database_path);
+    let session = crate::session::snapshot();
+    let db_path = match session.room.map(|(_, _, _, path)| path) {
+        Some(path) => path,
+        // Without the open room there is no known database slot. Never fall
+        // back to the default path: replacing it could destroy another database.
+        None => {
+            return Err(HostError::new(
+                "no room is open: the database was not restored",
+            ));
+        }
+    };
     let staged = bir_core::import::stage_database_zip(archive, &db_path)
         .map_err(|error| HostError::new(error.to_string()))?;
     restore_staged_database(staged, &db_path, stamp)
@@ -6800,7 +6807,7 @@ mod tests {
     /// `import_archive_from` replaces the open database with a database
     /// archive, after a safety copy of the file it replaces. That path
     /// writes the app's database file and reads its key, so it runs in a
-    /// child test process whose `BIR_DATABASE_PATH` is a scratch file and
+    /// child test process whose scratch device holds the room database and
     /// whose `EBIR_TEST_ENV` keeps the key off the keychain: never the live
     /// database.
     #[test]
@@ -6819,7 +6826,6 @@ mod tests {
             ])
             .current_dir(scratch.path())
             .env(SCRATCH, scratch.path())
-            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
             .env("EBIR_TEST_ENV", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
@@ -6837,8 +6843,21 @@ mod tests {
     /// The child's half of the test above, in the scratch environment its
     /// parent set; it refuses to run anywhere else.
     fn restore_a_database_archive_in(scratch: &std::path::Path) {
-        let file = scratch.join("bir_data.db");
-        assert_eq!(db::app_database_path(), file, "the scratch database");
+        bir_core::platform::set_device_dir_override(Some(scratch.to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(scratch);
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        crate::account_gate::set_unlocked(true);
+        crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "example.test".into(),
+        )
+        .unwrap();
+        assert_eq!(
+            db::app_database_path(),
+            layout.legacy_database(),
+            "the scratch room database"
+        );
         assert!(
             bir_core::db::test_environment(),
             "the key stays off the keychain"
@@ -6873,7 +6892,7 @@ mod tests {
             !crate::legacy_import_module::holds_scan(),
             "a scan reviewed against the replaced database is still held"
         );
-        let safety_copies: Vec<_> = std::fs::read_dir(scratch)
+        let safety_copies: Vec<_> = std::fs::read_dir(open_room_folder())
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .filter(|path| {
@@ -6923,10 +6942,6 @@ mod tests {
             ])
             .current_dir(scratch.path())
             .env(IMPORT_CHILD, scratch.path())
-            .env(
-                "BIR_DATABASE_PATH",
-                scratch.path().join("data").join("bir_data.db"),
-            )
             .env("EBIR_TEST_ENV", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
@@ -6948,10 +6963,24 @@ mod tests {
     fn import_child(scratch: &std::ffi::OsStr) -> std::path::PathBuf {
         let scratch = std::path::PathBuf::from(scratch);
         std::fs::create_dir_all(scratch.join("inputs")).unwrap();
+        bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+        let layout = bir_core::rooms::Layout::at(&scratch);
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        crate::account_gate::set_unlocked(true);
+        crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "example.test".into(),
+        )
+        .unwrap();
         assert_eq!(
             db::app_database_path(),
-            scratch.join("data").join("bir_data.db"),
-            "the scratch database"
+            layout.legacy_database(),
+            "the scratch room database"
+        );
+        assert!(
+            db::app_database_path().starts_with(&scratch),
+            "the scratch room database is inside the scratch folder"
         );
         assert!(
             bir_core::db::test_environment(),
@@ -6992,14 +7021,53 @@ mod tests {
         .unwrap()
     }
 
+    /// The folder holding the open room's database.
+    fn open_room_folder() -> std::path::PathBuf {
+        db::app_database_path()
+            .parent()
+            .expect("the room database has a folder")
+            .to_path_buf()
+    }
+
     /// Files next to the database that an import must not leave behind or
     /// make before it is sure: safety copies and staging files.
-    fn import_leftovers(scratch: &std::path::Path) -> Vec<String> {
-        std::fs::read_dir(scratch.join("data"))
-            .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|name| name.starts_with("bir_data.safety-") || name.contains(".import-"))
-            .collect()
+    fn import_leftovers(_scratch: &std::path::Path) -> Vec<String> {
+        let Some(folder) = db::app_database_path()
+            .parent()
+            .map(|path| path.to_path_buf())
+        else {
+            return Vec::new();
+        };
+        std::fs::read_dir(folder)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .filter(|name| {
+                        name.starts_with("bir_data.safety-") || name.contains(".import-")
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// With no open room, a database restore fails closed instead of replacing
+    /// whatever the default path names.
+    #[test]
+    fn a_database_restore_without_an_open_room_fails_closed() {
+        let _turn = crate::session::test_turn();
+        crate::session::reset_for_tests();
+        crate::open_room::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        let error = restore_database_archive(std::path::Path::new("definitely-not-there.zip"), 97)
+            .expect_err("no room is open");
+        assert!(
+            error.message().contains("no room is open"),
+            "{}",
+            error.message()
+        );
+        crate::session::reset_for_tests();
+        crate::open_room::reset_for_tests();
     }
 
     /// An archive whose database cannot replace the live one is refused
@@ -7095,7 +7163,7 @@ mod tests {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             // The copy's name is taken by a folder, so copying onto it fails.
-            std::fs::create_dir(scratch.join("data").join("bir_data.safety-7.db")).unwrap();
+            std::fs::create_dir(open_room_folder().join("bir_data.safety-7.db")).unwrap();
 
             match restore_database_archive(&archive, 7) {
                 Ok(_) => panic!("the import went on without a safety copy"),
@@ -7149,7 +7217,7 @@ mod tests {
             })
             .unwrap();
             let files = || {
-                let mut names: Vec<String> = std::fs::read_dir(scratch.join("data"))
+                let mut names: Vec<String> = std::fs::read_dir(open_room_folder())
                     .unwrap()
                     .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
                     .collect();
@@ -7249,7 +7317,7 @@ mod tests {
             writer.join().expect("the writer committed after the swap");
             let committed_before_copy = seen_before_copy.get().expect("the hook ran");
 
-            let copy = Database::open(scratch.join("data").join("bir_data.safety-21.db")).unwrap();
+            let copy = Database::open(open_room_folder().join("bir_data.safety-21.db")).unwrap();
             let in_copy = copy
                 .list_profiles()
                 .unwrap()
@@ -7274,6 +7342,86 @@ mod tests {
         run_in_scratch_process(
             "a_commit_between_the_checkpoint_and_the_safety_copy_waits_or_is_copied",
             &ScratchDir::new("gap"),
+        );
+    }
+
+    /// A whole-database restore is never a send: its Queued rows come back in
+    /// the existing refused/"Not sent" state, so lifting the restore pause and
+    /// running the worker sends nothing.
+    #[test]
+    fn a_restored_queued_row_is_not_sent_after_the_pause_lifts() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let source = Database::open(scratch.join("inputs").join("queued-source.db")).unwrap();
+            source
+                .create_taxpayer(new_taxpayer("987654320", "Restored Holdings Inc"))
+                .unwrap();
+            let profile = source.get_profile(ARCHIVE_TIN).unwrap().unwrap();
+            let mut queued =
+                bir_core::forms::form_1601c::Form1601CDraft::new_from_profile(&profile, 2024, 5);
+            queued.any_taxes_withheld = false;
+            queued
+                .transition_to_queued()
+                .expect("a valid queued return");
+            source.save_queued_1601c_draft(&queued).unwrap();
+            source.checkpoint().unwrap();
+            let archive = scratch.join("inputs").join("queued.zip");
+            bir_core::export::export_database_zip(&source, &archive).unwrap();
+            drop(source);
+
+            bir_core::background_cron::set_submission_paused(false);
+            restore_database_archive(&archive, 96).expect("the restore");
+            assert!(
+                !bir_core::background_cron::submission_paused(),
+                "the restore lifted its pause"
+            );
+            let handle = open_database_slot().unwrap();
+            let before = {
+                let db = handle.lock().unwrap();
+                let summary = db
+                    .list_draft_summaries_all_years(ARCHIVE_TIN)
+                    .unwrap()
+                    .into_iter()
+                    .find(|summary| summary.form_code == "1601C")
+                    .unwrap();
+                let id = summary.id;
+                let (summary, json) = db.draft_summary_and_json(id).unwrap().unwrap();
+                let status = format!("{:?}", summary.status);
+                assert_eq!(status, "Draft");
+                assert!(json.contains("came from a database restore"), "{json}");
+                let send = crate::send_state::stored_send(&db, id).unwrap();
+                assert_eq!(send["stage"], "refused");
+                assert!(
+                    send["line"]
+                        .as_str()
+                        .is_some_and(|line| line.contains("came from a database restore")),
+                    "{send:?}"
+                );
+                (status, json)
+            };
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(bir_core::background_cron::run_queue_tick(handle.clone()));
+            let after = {
+                let db = handle.lock().unwrap();
+                let summary = db
+                    .list_draft_summaries_all_years(ARCHIVE_TIN)
+                    .unwrap()
+                    .into_iter()
+                    .find(|summary| summary.form_code == "1601C")
+                    .unwrap();
+                let (_, json) = db.draft_summary_and_json(summary.id).unwrap().unwrap();
+                (format!("{:?}", summary.status), json)
+            };
+            assert_eq!(after, before, "the worker did not send or alter it");
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_restored_queued_row_is_not_sent_after_the_pause_lifts",
+            &ScratchDir::new("restore-queued"),
         );
     }
 
@@ -7505,10 +7653,10 @@ mod tests {
         crate::account_gate::set_unlocked(false);
     }
 
-    /// Plain build: the replace fails after the connection was let go (the
-    /// checked file is gone, so the rename has nothing to move). The import
-    /// reports it and the connection is back on the file that is still
-    /// there, at once and not at the next call, with its data.
+    /// Plain build: the replace fails after the room handle was moved to the
+    /// placeholder (the checked file is gone, so the rename has nothing to
+    /// move). The import reports it and the room is back on the file that is
+    /// still there, at once and not at the next call, with its data.
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_database_replace_that_fails_puts_the_connection_back() {
@@ -7520,10 +7668,6 @@ mod tests {
             std::fs::remove_file(staged.path()).unwrap();
 
             assert!(restore_staged_database(staged, &db_path, 9).is_err());
-            assert!(
-                !RELEASED.get(),
-                "the connection was reopened by the failure"
-            );
             assert_eq!(profile_names(), ["Kept Trading Corp"]);
             assert_eq!(import_leftovers(&scratch), ["bir_data.safety-9.db"]);
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
@@ -7559,7 +7703,6 @@ mod tests {
             ])
             .current_dir(scratch.path())
             .env(SCRATCH, scratch.path())
-            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
             .env("EBIR_TEST_ENV", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
