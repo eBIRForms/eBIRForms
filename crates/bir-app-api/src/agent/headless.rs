@@ -947,7 +947,6 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             }
             let batch = mailbox.take();
             if !batch.is_empty() {
-                last_request = Some(std::time::Instant::now());
                 let check = || headless_account_error(&expected_account);
                 match process_batch(batch, &host, &account_close, &check) {
                     BatchVerdict::Answered => {}
@@ -972,6 +971,9 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                     }
                     BatchVerdict::Quit => break,
                 }
+                // The fast-poll window starts when the batch has been answered: batch time is
+                // already busy time, not a reason to spend an idle wait afterwards.
+                last_request = Some(std::time::Instant::now());
                 if read_error_streak > 0 && headless_account_error(&expected_account).is_ok() {
                     read_error_streak = 0;
                 }
