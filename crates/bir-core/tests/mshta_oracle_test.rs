@@ -41,7 +41,9 @@ fn parse_records(xml: &str) -> Result<Vec<(String, String)>, String> {
     let mut rest = xml;
     while let Some(open) = rest.find("<div>") {
         rest = &rest[open + 5..];
-        let Some(close) = rest.find("</div>") else { break };
+        let Some(close) = rest.find("</div>") else {
+            break;
+        };
         let body = &rest[..close];
         rest = &rest[close + 6..];
         let Some(eq) = body.find('=') else {
@@ -95,8 +97,10 @@ fn plaintext_matches_mshta_capture_beyond_the_allowlist() {
         UNPROVEN.iter().map(|(s, _)| *s).collect();
     for stem in &capture_stems {
         if !sample_stems.contains(stem) {
-            failures.push_str(&format!("{stem}: capture has no sample plaintext
-"));
+            failures.push_str(&format!(
+                "{stem}: capture has no sample plaintext
+"
+            ));
         }
         if unproven_stems.contains(stem.as_str()) {
             failures.push_str(&format!(
@@ -124,11 +128,15 @@ fn plaintext_matches_mshta_capture_beyond_the_allowlist() {
     );
 
     if !UNPROVEN.is_empty() {
-        let mut report = String::from("fixtures without a clean real-mshta capture (UNPROVEN):
-");
+        let mut report = String::from(
+            "fixtures without a clean real-mshta capture (UNPROVEN):
+",
+        );
         for (stem, reason) in UNPROVEN {
-            report.push_str(&format!("  {stem}: {reason}
-"));
+            report.push_str(&format!(
+                "  {stem}: {reason}
+"
+            ));
         }
         eprintln!("{report}");
     }
@@ -151,8 +159,10 @@ fn plaintext_matches_mshta_capture_beyond_the_allowlist() {
         let okeys: Vec<_> = oracle.iter().map(|(k, _)| k).collect();
         let pkeys: Vec<_> = plain.iter().map(|(k, _)| k).collect();
         if okeys != pkeys {
-            failures.push_str(&format!("{stem}: key sequence differs from mshta capture
-"));
+            failures.push_str(&format!(
+                "{stem}: key sequence differs from mshta capture
+"
+            ));
             continue;
         }
         for ((k, ov), (_, pv)) in oracle.iter().zip(plain.iter()) {
