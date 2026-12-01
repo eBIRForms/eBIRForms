@@ -141,6 +141,7 @@ TEST_RUN_DIR_ENV = "E2E_ACCOUNTS_TEST_RUN_DIR"
 TEST_RUNNER_FILE_ENV = "E2E_ACCOUNTS_TEST_RUNNER_FILE"
 TEST_RUNNER_TOKEN_ENV = "E2E_ACCOUNTS_TEST_RUNNER_TOKEN"
 TEST_RUNNER_ENVS = (TEST_RUN_DIR_ENV, TEST_RUNNER_FILE_ENV, TEST_RUNNER_TOKEN_ENV)
+TEST_RUNNER_MARKER_NAME = ".e2e-accounts-test-runner"
 
 
 def child_env(env=None):
@@ -940,14 +941,19 @@ def write_test_runner_marker(out):
     inside this run's evidence folder. The recipe must read back the same token before it opens the account gate."""
     out = Path(out).expanduser().resolve()
     token = secrets.token_urlsafe(32)
-    path = out / ".e2e-accounts-test-runner"
+    path = out / TEST_RUNNER_MARKER_NAME
     try:
         path.unlink()
     except FileNotFoundError:
         pass
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as marker:
-        marker.write(token.encode("ascii") + b"\n")
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as marker:
+            marker.write(token.encode("ascii") + b"\n")
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
     return path, token
 
 
@@ -2370,6 +2376,7 @@ def run(args):
     out = out.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
     test_marker = None
+    test_marker_path = out / TEST_RUNNER_MARKER_NAME if args.accounts == "test" else None
     token = os.environ.get("GPUI_AGENT_TOKEN") or secrets.token_hex(16)
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
     mock_db = mock_device_dir = None
@@ -2560,59 +2567,65 @@ def run(args):
         raise SuiteError(log.redact(str(error))) from None
     finally:
         try:
+            if test_signin_done and window is not None:
+                header["test_sign_out"] = sign_out_test_account(window, log)
+            stop(proc, log)
+            if proc is not None:
+                close_device(args.target, addr, env, log)
+            restore_android_dev_env(android_dev_env_state, log)
+            if mock_reverse:
+                remove_android_mock_reverse(mock_reverse, log)
+            stop_mock_account(mock_proc, log)
+        finally:
             try:
-                if test_signin_done and window is not None:
-                    header["test_sign_out"] = sign_out_test_account(window, log)
-                stop(proc, log)
-                if proc is not None:
-                    close_device(args.target, addr, env, log)
-                restore_android_dev_env(android_dev_env_state, log)
-                if mock_reverse:
-                    remove_android_mock_reverse(mock_reverse, log)
-                stop_mock_account(mock_proc, log)
                 redact_file(out / "app.log", log)
                 redact_file(out / "mock-account.log", log)
-                if args.accounts == "test" and test_signin_pending:
-                    header["test_sign_in_pending"] = report_pending_test_sign_in(env, log)
             finally:
                 try:
-                    header = redact_evidence_value(header, log)
-                    results = redact_evidence_value(results, log)
-                    write_report(out, header, results)
+                    if args.accounts == "test" and test_signin_pending:
+                        header["test_sign_in_pending"] = report_pending_test_sign_in(env, log)
                 finally:
-                    if mock_db_folder:
-                        remove_mock_scratch(mock_db_folder, log)
-                    elif made_db:
-                        remove_scratch(made_db, log)
-                    if account_state and not mock_db_folder and remove_files(account_state, log):
-                        log.line("clean", account_state[0], "mock sign-in state removed", 0)
-        finally:
-            if test_marker is not None:
-                try:
-                    test_marker[0].unlink(missing_ok=True)
-                except OSError as error:
-                    print(f"e2e: the test-account runner marker could not be deleted: {log.redact(error)}", file=sys.stderr)
-            if args.accounts == "test":
-                leaking_files = evidence_files_with_secret(out, verification_code or "")
-                if leaking_files:
-                    removals = []
-                    for leaking in leaking_files:
-                        display = log.redact(str(leaking))
+                    try:
+                        header = redact_evidence_value(header, log)
+                        results = redact_evidence_value(results, log)
+                        write_report(out, header, results)
+                    finally:
                         try:
-                            leaking.unlink()
-                            removal = "deleted"
-                        except OSError as error:
-                            removal = f"could not be deleted: {log.redact(error)}"
+                            if mock_db_folder:
+                                remove_mock_scratch(mock_db_folder, log)
+                            elif made_db:
+                                remove_scratch(made_db, log)
+                            if account_state and not mock_db_folder and remove_files(account_state, log):
+                                log.line("clean", account_state[0], "mock sign-in state removed", 0)
+                        finally:
                             try:
-                                leaking.write_bytes(b"")
-                                removal += "; truncated"
-                            except OSError as truncate_error:
-                                removal += f"; truncation failed: {log.redact(truncate_error)}"
-                        removals.append(f"{display} ({removal})")
-                    evidence_secret_leak = ", ".join(removals)
-                    if sys.exc_info()[1] is not None:
-                        print(f"e2e: --accounts test evidence file contains the verification code: "
-                              f"{evidence_secret_leak}", file=sys.stderr)
+                                if test_marker_path is not None:
+                                    try:
+                                        test_marker_path.unlink(missing_ok=True)
+                                    except OSError as error:
+                                        print(f"e2e: the test-account runner marker could not be deleted: {log.redact(error)}", file=sys.stderr)
+                            finally:
+                                if args.accounts == "test":
+                                    leaking_files = evidence_files_with_secret(out, verification_code or "")
+                                    if leaking_files:
+                                        removals = []
+                                        for leaking in leaking_files:
+                                            display = log.redact(str(leaking))
+                                            try:
+                                                leaking.unlink()
+                                                removal = "deleted"
+                                            except OSError as error:
+                                                removal = f"could not be deleted: {log.redact(error)}"
+                                                try:
+                                                    leaking.write_bytes(b"")
+                                                    removal += "; truncated"
+                                                except OSError as truncate_error:
+                                                    removal += f"; truncation failed: {log.redact(truncate_error)}"
+                                            removals.append(f"{display} ({removal})")
+                                        evidence_secret_leak = ", ".join(removals)
+                                        if sys.exc_info()[1] is not None:
+                                            print(f"e2e: --accounts test evidence file contains the verification code: "
+                                                  f"{evidence_secret_leak}", file=sys.stderr)
     if evidence_secret_leak:
         raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
     print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")

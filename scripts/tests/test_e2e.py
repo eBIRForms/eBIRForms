@@ -3830,12 +3830,21 @@ class TestAccountsTestMode(unittest.TestCase):
             found = E2E.evidence_files_with_secret(folder, "135790\n")
             self.assertEqual(found, [big, little])
 
-    def test_the_evidence_scan_runs_when_an_earlier_finally_step_raises(self):
+    def test_redaction_pending_report_and_scan_survive_a_raising_stop(self):
         class FakeAgent:
-            def __init__(self, *args, **kwargs):
-                pass
+            def __init__(self, cli, addr, env, *args, **kwargs):
+                self.calls = 0
+                self.env = env
 
             def run(self, *args, timeout=600, input_text=None):
+                self.calls += 1
+                if self.calls == 5:
+                    out = Path(self.env[E2E.TEST_RUN_DIR_ENV])
+                    (out / "app.log").write_text("the code is 135790", encoding="utf-8")
+                    pending = Path(self.env[E2E.PENDING_FILE_VAR])
+                    pending.parent.mkdir(parents=True, exist_ok=True)
+                    pending.write_text('{"request_id":"fake","secret":"fake"}', encoding="utf-8")
+                    return 1, "", "the code page never opened"
                 return 0, "{}", ""
 
         with tempfile.TemporaryDirectory() as folder:
@@ -3846,7 +3855,10 @@ class TestAccountsTestMode(unittest.TestCase):
             status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent, stop_side_effect=E2E.SuiteError("stop boom"))
             self.assertEqual(status, 2)
             self.assertIn("stop boom", stderr)
-            self.assertTrue((out / "report.json").exists())
+            self.assertTrue((out / "app.log").exists())
+            self.assertNotIn("135790", (out / "app.log").read_text(encoding="utf-8"))
+            report = json.loads((out / "report.json").read_text(encoding="utf-8"))
+            self.assertIn("pending, not cancelled", str(report.get("test_sign_in_pending", "")).lower())
             self.assertIn("evidence file contains the verification code", stderr)
             self.assertFalse(leaking.exists())
 
@@ -3878,7 +3890,7 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertIn("could not be deleted", stderr)
             self.assertIn("truncated", stderr)
 
-    def test_a_pending_sign_in_before_the_code_page_is_cancelled_and_reported(self):
+    def test_a_pending_sign_in_before_the_code_page_is_reported_as_pending_not_cancelled(self):
         class FakeAgent:
             def __init__(self, cli, addr, env, *args, **kwargs):
                 self.calls = 0
@@ -3950,6 +3962,26 @@ class TestAccountsTestMode(unittest.TestCase):
                 status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
             self.assertEqual(status, 2)
             self.assertIn("launch boom", stderr)
+            self.assertFalse((out / ".e2e-accounts-test-runner").exists())
+
+    def test_a_marker_write_failure_still_deletes_the_partial_token_file(self):
+        class FakeAgent:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            def run(self, *args, timeout=600, input_text=None):
+                return 0, "{}", ""
+
+        def broken_marker(folder):
+            path = Path(folder) / ".e2e-accounts-test-runner"
+            path.write_text("partial-token\n", encoding="utf-8")
+            raise E2E.SuiteError("write boom")
+
+        with tempfile.TemporaryDirectory() as folder:
+            with mock.patch.object(E2E, "write_test_runner_marker", side_effect=broken_marker):
+                status, out, stdout, stderr = self.run_fake_test_mode(folder, FakeAgent)
+            self.assertEqual(status, 2)
+            self.assertIn("write boom", stderr)
             self.assertFalse((out / ".e2e-accounts-test-runner").exists())
 
     def test_test_mode_refuses_a_cli_without_type_stdin_before_launching(self):
