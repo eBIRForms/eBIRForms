@@ -871,6 +871,18 @@ mod tests {
     }
 
     #[test]
+    fn a_verified_biometric_without_the_switch_unlocks_nothing() {
+        let _room = Room::open("user-biometric-switch-off");
+        call("set_owner_pin", pin("0817")).unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        let os = FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified);
+        let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
+        let answer = crate::bir_module::to_json(&answer);
+        assert_eq!(answer["unlocked"], false);
+        assert_eq!(state()["unlocked"], false);
+    }
+
+    #[test]
     fn a_changed_apple_enrolment_refuses_and_turns_the_switch_off() {
         let room = Room::open("user-biometric-enrolment");
         call("set_owner_pin", pin("0817")).unwrap();
