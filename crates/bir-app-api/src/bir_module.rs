@@ -6183,19 +6183,19 @@ mod tests {
                 .unwrap_or_default()
         };
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
-        join_last_rehash();
-        assert!(stored_pin().starts_with("$argon2id$"));
+        assert!(
+            stored_pin().starts_with("$argon2id$"),
+            "a new PIN is never written in the old unsalted form, even before the old rehash pass"
+        );
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
         crate::account_gate::clear_client_scope();
 
         setup_helpdesk(&args(vec![s("2468")])).unwrap();
-        join_last_rehash();
         let admin = stored_setting(ADMIN_PIN_HASH).unwrap_or_default();
         assert!(admin.starts_with("$argon2id$"), "setup_helpdesk");
         assert!(truthy(verify_admin_pin(&args(vec![s("2468")]))));
 
         set_admin_pin(&args(vec![s("1357")])).unwrap();
-        join_last_rehash();
         assert!(
             stored_setting(ADMIN_PIN_HASH)
                 .unwrap_or_default()
