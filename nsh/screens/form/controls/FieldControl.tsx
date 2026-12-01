@@ -292,6 +292,7 @@ function TypedBox(props: { p: FieldInput }) {
         onFocus={() => p.onFocus()}
         onBlur={() => p.onBlur()}
         amountStored={p.amountStored}
+        onEditedChange={(edited) => p.onEditedChange?.(edited)}
         onLeftUnreadable={(typed, kept) => p.onLeftUnreadable?.(typed, kept)}
         onCommaRead={(typed, shown) => p.onCommaRead?.(typed, shown)}
         hint={p.box.note?.() || undefined}
