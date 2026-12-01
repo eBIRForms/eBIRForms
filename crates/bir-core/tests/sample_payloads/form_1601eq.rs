@@ -60,6 +60,11 @@ fn form_1601eq_penalty_items_follow_the_shared_model() {
     penalty_items::check(sample_1601eq, Deadline::Calendar(day(2025, 4, 30)));
 }
 
+#[test]
+fn pre_whitespace_fix_queue_is_refused_before_any_send() {
+    crate::assert_pre_whitespace_fix_queue_is_refused(sample_1601eq());
+}
+
 /// Every sample draft above, for the agent-form probe (`agent_forms`).
 pub(crate) fn agent_seeds() -> Vec<serde_json::Value> {
     // Overpaid (Item 30 below zero): the only state in which the Item 30

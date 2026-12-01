@@ -73,6 +73,22 @@ async function schedule1(year: number, period: number, probeKey: string) {
   return app;
 }
 
+test("phone: a row amount typed while focused enables Delete row, and the press deletes the row", async () => {
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "ios", host: { params: { formCode: "2551Q", year: 2023, period: 1, openParts: [4] } } });
+  await app.waitFor("text:BIR Form 2551Q");
+  await app.waitFor(`id:${ATC_TABLE}-add`, { timeout: 10_000 });
+  await app.press(`id:${ATC_TABLE}-add`);
+  await app.waitFor("id:fp-txtATCAmt2", { timeout: 5000 });
+  expect(app.enabled(`id:${ATC_TABLE}-delete`)).toBe(false);
+  await app.press("id:fp-txtATCAmt2");
+  await app.type("id:fp-txtATCAmt2", "1000");
+  // No leaving step: the phone sheet's Delete row is pressable while the amount still has the keys.
+  expect(app.enabled(`id:${ATC_TABLE}-delete`)).toBe(true);
+  await app.press(`id:${ATC_TABLE}-delete`);
+  await app.waitUntil(() => !app.shows("id:fp-txtATCAmt2"), { timeout: 5000 });
+  await app.waitUntil(() => !app.shows("id:fp-row-drpATC1-1"), { timeout: 5000 });
+}, 40_000);
+
 for (const [period, r] of [[1, 1], [2, 2]] as const) {
   test(`2551Q Schedule 1: Delete row ${r + 1} with its amount cell still holding typed keys moves the row below up intact`, async () => {
     const amt = `txtATCAmt${r + 1}`;

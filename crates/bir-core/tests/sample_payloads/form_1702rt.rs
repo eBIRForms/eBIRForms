@@ -128,9 +128,9 @@ fn special(description: &str, legal_basis: &str, amount: i64) -> Form1702RTSpeci
 /// Every "(Add more...)" modal of the page with more rows than the page
 /// shows: the item's own entry becomes row 1 and Add Row adds the rest
 /// (`addRowModalTable` has no limit). The steps start by giving the page
-/// the IE7 document mode of its HTA host (case-insensitive
-/// `getElementById`, no whitespace-only text nodes in the item rows), which
-/// `saveModalTable` and `loadModalTable` rely on.
+/// the document mode its HTA host declares (`IE=edge`; the modal steps still
+/// depend on the host's case-insensitive `getElementById` and whitespace-only
+/// text-node behavior), which `saveModalTable` and `loadModalTable` rely on.
 pub(crate) fn sample_1702rt_more_rows() -> Form1702RTDraft {
     let mut draft = sample_1702rt();
     draft.part_iv.tax_credits.item_54_other = named("Other credit 2", 1_000);
@@ -258,12 +258,29 @@ fn form_1702rt_small_loss_is_dropped_as_the_official_page_drops_it() {
     if std::env::var_os("UPDATE_SAMPLE_PAYLOADS").is_some() {
         std::fs::write(&plain_path, &payload).unwrap();
     }
-    let official =
-        std::fs::read_to_string(dir.join(format!("{stem}.official.xml"))).unwrap();
+    let official = std::fs::read_to_string(dir.join(format!("{stem}.official.xml"))).unwrap();
     assert_eq!(
         payload, official,
         "{stem}: differs from the official saveXMLsubmit() output"
     );
+    // The behavioral point of this edge case: the official page's text comparison
+    // drops the small loss from Schedule III even though the Schedule I deduction
+    // and its unapplied balance are still serialized.
+    for key in [
+        "frm1702RT:txtPg4Sc3I1GrossIncome",
+        "frm1702RT:txtPg4Sc3I2TotalDeductions",
+        "frm1702RT:txtPg4Sc3I3NetOperatingLoss",
+    ] {
+        assert!(
+            payload.contains(&format!("<div>{key}=0{key}=</div>")),
+            "{stem}: {key} is not the dropped zero loss"
+        );
+    }
+    assert!(
+        payload
+            .contains("<div>frm1702RT:txtPg3Sc1I11Rental=150frm1702RT:txtPg3Sc1I11Rental=</div>")
+    );
+    assert!(payload.contains("<div>frm1702RT:txtPg4Sc3AI4C6=150frm1702RT:txtPg4Sc3AI4C6=</div>"));
     let plain = std::fs::read_to_string(&plain_path)
         .unwrap_or_else(|e| panic!("missing {}: {e}", plain_path.display()));
     assert_eq!(

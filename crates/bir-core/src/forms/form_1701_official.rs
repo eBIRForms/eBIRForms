@@ -29,6 +29,7 @@ use super::form_1701::{
     Form1701DeductionMethod, Form1701Draft, Form1701JointFilingStatus, Form1701NolcoRow,
     Form1701OverpaymentDisposition, Form1701Party, Form1701TaxRate,
 };
+use super::official_inputs::to_fixed_number;
 use super::penalty_items::{PenaltyItems, PenaltyRounding};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
@@ -80,7 +81,7 @@ fn tax_due(year: u16, taxable: f64) -> f64 {
             t => (t - 8_000_000.0) * 0.35 + 2_410_000.0,
         }
     };
-    peso(cents(tax))
+    to_fixed_number(cents(tax), 0)
 }
 
 /// The income regime an ATC selects (`TPATCeffect` / `SPATCeffect`).

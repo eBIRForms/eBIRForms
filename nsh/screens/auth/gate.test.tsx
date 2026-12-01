@@ -653,19 +653,39 @@ test("desktop: signed out as the menu's Sign Out does, the gate opens on its fir
 }, 60_000);
 
 test("desktop: a second sign-in in one run reloads the kept values of the new room", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { gate: true, demo: true, years: true, mode: "solo", firstRun: false, signOut: true, readout: true } } });
+  const roomA = "/device/rooms/user-a/bir_data.db";
+  const roomB = "/device/rooms/user-b/bir_data.db";
+  const year = new Date().getFullYear();
+  const recent = (tin: string) => JSON.stringify([{ tin, code: "1601C", year, period: 1, returnKey: null }]);
+  const notificationA = "return:9101:submitted";
+  const app = await open(ENTRY, {
+    ...WIDE,
+    storage: {
+      [`redesign.selection@${roomA}`]: JSON.stringify({ root: "000111225", code: "00000" }),
+      [`redesign.recent@${roomA}`]: recent("00011122500000"),
+      [`redesign.read_notifications@${roomA}`]: JSON.stringify([notificationA]),
+      [`redesign.selection@${roomB}`]: JSON.stringify({ root: "123456788", code: "00000" }),
+      [`redesign.recent@${roomB}`]: recent("12345678800000"),
+      [`redesign.read_notifications@${roomB}`]: JSON.stringify([]),
+    },
+    host: { params: { gate: true, demo: true, second: true, twoRooms: true, years: true, mode: "solo", firstRun: false, signOut: true, readout: true } },
+  });
   await toCode(app);
   await app.type("id:gate-code-boxes", "246810");
   await app.waitFor("id:frame", { timeout: 15000 });
+  expect(app.texts()).toContain("kept: selection=000111225 recent=000111225 unread=0");
+  expect(app.texts().some((t) => t.includes("000111233") || t.includes("123456788"))).toBe(false);
+
   await app.press("id:demo-sign-out");
   await app.waitFor("id:gate-start", { timeout: 15000 });
-
   await toEmail(app);
   await app.clear("id:gate-email");
-  await app.type("id:gate-email", "juana@example.com");
+  await app.type("id:gate-email", "maria@example.com");
   await app.press("id:gate-continue");
   await app.waitFor("id:gate-code-page", { timeout: 15000 });
   await app.type("id:gate-code-boxes", "246810");
   await app.waitFor("id:frame", { timeout: 15000 });
-  expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
+
+  expect(app.texts()).toContain("kept: selection=123456788 recent=123456788 unread=1");
+  expect(app.texts().some((t) => t.includes("000123453") || t.includes("000111225"))).toBe(false);
 }, 60_000);

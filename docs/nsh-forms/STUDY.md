@@ -11,12 +11,12 @@ Scope: study and porting plan only. No forms were built and no app code was chan
 ```text
 bir-app-api print_sheet::prepare_html_for + static_html::staticize
   -> the same per-form static HTML string the WebView path loads
-  -> nsh/src/sheetdoc.rs :: parse_with_writers
+  -> nsh/src/sheetdoc.rs (in #718, not on main) :: parse_with_writers
   -> SheetDoc { sheets: Vec<SheetPaper> }, in points end to end
   -> nsh/src/print.rs SheetDocument / SheetPaper / SheetFormPage / SheetRule / SheetText / SheetCell
   -> Print.sheet_doc(key) across the NSH native bridge
   -> nsh/screens/print/PreviewWindow.tsx, revision-tracked
-  -> nsh/screens/print/SheetCanvas.tsx
+  -> nsh/screens/print/SheetCanvas.tsx (in #718, not on main)
   -> NSH <Canvas> fillRect / drawImage / fillText
 ```
 
@@ -26,13 +26,13 @@ The important boundary is that HTML remains an input serialization, not a render
 
 The parser understands the frozen sheet structure: `.sheet`, `.page`, the SVG `.rl` rule layer, `<rect fill>`, `<image href>` data URLs, caption runs `.t`, field-value runs `.fi.fs`, inline and stylesheet CSS, transforms and transform origins, font family/size/weight/italic/color, exact baselines, letter spacing, comb `.s` slots, and `data-overflow-of` insets.
 
-Everything is represented in sheet points (1/72 inch). `SheetCanvas.tsx` converts those points to canvas display units with `SHEET_PT = 4 / 3` (canvas units are 1/96 inch). At 100% zoom the canvas scale is exactly `4/3`; Fit width and zoom rescale the same drawing rather than rasterizing a fixed bitmap.
+Everything is represented in sheet points (1/72 inch). `SheetCanvas.tsx` (in #718, not on main) converts those points to canvas display units with `SHEET_PT = 4 / 3` (canvas units are 1/96 inch). At 100% zoom the canvas scale is exactly `4/3`; Fit width and zoom rescale the same drawing rather than rasterizing a fixed bitmap.
 
 Paint order matches the frozen HTML: white paper, rule layer/images, captions, then field values. That ordering matters because field values can cover guide lines or captions exactly as the current sheet does.
 
 ### Fonts and sizes
 
-2551Q is the font model. `nsh/theme/sheet-fonts.ts` registers the frozen sheet fonts as native assets: Arimo variable normal/italic and Tinos regular/bold, the same Open Font License files carried by `html-frozen/fonts/`. The canvas uses the sheet CSS family names (`Arimo`, `Tinos`) and the parsed point sizes. Text drawing uses the parser's resolved baseline and horizontal scale for letter spacing. This is why 2551Q is the reference implementation for typography: the sheet does not use the app UI's Inter font or theme type scale.
+2551Q is the font model. `nsh/theme/sheet-fonts.ts` (in #718, not on main) registers the frozen sheet fonts as native assets: Arimo variable normal/italic and Tinos regular/bold, the same Open Font License files carried by `html-frozen/fonts/`. The canvas uses the sheet CSS family names (`Arimo`, `Tinos`) and the parsed point sizes. Text drawing uses the parser's resolved baseline and horizontal scale for letter spacing. This is why 2551Q is the reference implementation for typography: the sheet does not use the app UI's Inter font or theme type scale.
 
 ### Comb slots, checkboxes, rules and images
 
@@ -68,7 +68,7 @@ Checkbox/radio marks, lines and shaded regions come through the same rule/text/i
 
 #784 layers the interactive form guide on top of #718. It is desktop-only and off by default. The preview toolbar becomes icon buttons with zoom (`Fit width`, 10–400%, keyboard shortcuts), a popover summary, print/save actions, and a **Form guide** switch shown only for the native desktop path.
 
-The parser/bridge now carries `SheetCell` hit boxes: cell id, writer key and rectangle in form-page points. `SheetCanvas` converts pointer coordinates back through sheet scale and the page affine transform. `hitCell` picks the smallest overlapping cell with a writer key. `focusBridge.ts` is the contract between preview and form page:
+The parser/bridge now carries `SheetCell` hit boxes: cell id, writer key and rectangle in form-page points. `SheetCanvas` converts pointer coordinates back through sheet scale and the page affine transform. `hitCell` picks the smallest overlapping cell with a writer key. `focusBridge.ts` (in #784, not on main) is the contract between preview and form page:
 
 - `union`: one box around a grouped target, such as a schedule row or peso+cent money join;
 - `multi`: simultaneous boxes around related cells, such as TIN `[3]-[3]-[3]-[5]`, multi-line address, Rule 6 specify+band, or Year Ended MM/YYYY;
@@ -84,16 +84,16 @@ Owner decision **D3**: deletion happens in **one clean-up PR after all nine grou
 
 | Path | Rough size | Disposition after all proofs |
 |---|---:|---|
-| `nsh/screens/print/PreviewWindow.tsx` | 182 lines now; larger after #718/#784 | Remove the WebView/image fallback render branches, keep toolbar, zoom, native sheet canvas and form guide. |
+| `nsh/screens/print/PreviewWindow.tsx` | 186 lines now; larger after #718/#784 | Remove the WebView/image fallback render branches, keep toolbar, zoom, native sheet canvas and form guide. |
 | `nsh/screens/print/host.tsx` | 100 lines | Remove preview WebView host wiring if present after the base lands; keep window lifecycle. |
-| `nsh/screens/print/native.ts` | 38 lines | Remove obsolete print-preview bridge entry points only if the shared base supersedes them. |
+| `nsh/screens/print/native.ts` | 44 lines | Remove obsolete print-preview bridge entry points only if the shared base supersedes them. |
 | `nsh/screens/print/store.ts` | 69 lines | Remove state used only by the HTML/image fallback. |
-| `nsh/src/print.rs` | 4,168 lines | Remove the preview HTML/image wire path and legacy preview-only endpoints; retain PDF/printing orchestration and `sheet_doc` native types. |
-| `crates/bir-app-api/src/print_sheet.rs` | 397 lines | Keep static-sheet preparation while PDF/printing consumes it; remove only preview-only HTML serving branches after replacement. |
+| `nsh/src/print.rs` | 4,447 lines | Remove the preview HTML/image wire path and legacy preview-only endpoints; retain PDF/printing orchestration and `sheet_doc` native types. |
+| `crates/bir-app-api/src/print_sheet.rs` | 475 lines | Keep static-sheet preparation while PDF/printing consumes it; remove only preview-only HTML serving branches after replacement. |
 | `crates/bir-app-api/src/static_html.rs` | 11 lines | Likely remains because static HTML is still the common sheet serialization unless PDF/printing is also rebuilt. |
 | `crates/bir-print/src/html_output.rs` | 1,692 lines | Do **not** assume deletion: PDF/printing may still depend on it. Decide in the cleanup PR after tracing real callers. |
-| `crates/bir-print/src/print_html.rs` | 403 lines | Same: delete only if no PDF/printing caller remains. |
-| `crates/bir-print/src/frozen_html.rs` | 18,788 lines | Mostly remains as the sheet generator/staticizer. Remove only preview-only branches and dead helpers after caller analysis. |
+| `crates/bir-print/src/print_html.rs` | 423 lines | Same: delete only if no PDF/printing caller remains. |
+| `crates/bir-print/src/frozen_html.rs` | 19,318 lines | Mostly remains as the sheet generator/staticizer. Remove only preview-only branches and dead helpers after caller analysis. |
 | `crates/bir-print/src/continuation.rs` and `band_continuation.rs` | 5,196 + 2,193 lines | Remain while continuation semantics are shared by print/PDF; not automatically removable. |
 
 The safe expectation is deletion of hundreds of lines of preview fallback/window plumbing, not deletion of `bir-print` wholesale. The exact cleanup PR must trace callers rather than use these counts as a deletion list.
@@ -106,16 +106,16 @@ Owner decision **D1** makes this the first implementation task. No group starts 
 
 From #718:
 
-- `nsh/src/sheetdoc.rs`: parser and geometry model, kept form-agnostic. Move any remaining 2551Q writer-key special case behind a data-driven writer map.
+- `nsh/src/sheetdoc.rs` (in #718, not on main): parser and geometry model, kept form-agnostic. Move any remaining 2551Q writer-key special case behind a data-driven writer map.
 - `nsh/src/print.rs`: `SheetDocument` wire types and `Print.sheet_doc(key)` bridge.
-- `nsh/screens/print/SheetCanvas.tsx`: generic drawing, scaling and hit testing.
-- `nsh/theme/sheet-fonts.ts` and font assets: one registration point.
+- `nsh/screens/print/SheetCanvas.tsx` (in #718, not on main): generic drawing, scaling and hit testing.
+- `nsh/theme/sheet-fonts.ts` (in #718, not on main) and font assets: one registration point.
 - writer-cell extraction and cell writer map plumbing in `crates/bir-print`/`bir-app-api`.
 
 From #784:
 
-- `nsh/screens/print/focusBridge.ts`: preview/form bridge contract.
-- Preview hit-box types and hover/click drawing in `SheetCanvas.tsx`.
+- `nsh/screens/print/focusBridge.ts` (in #784, not on main): preview/form bridge contract.
+- Preview hit-box types and hover/click drawing in `SheetCanvas.tsx` (in #718, not on main).
 - Form-page bridge registration/resolution/focus implementation.
 - Toolbar/icon/popover/zoom keyboard behavior in `PreviewWindow.tsx`.
 
@@ -127,7 +127,7 @@ From #784:
 - Form-guide headless tests for union, multi, single, dynamic-row targets and no-open-form/no-writer-key cases.
 - Canvas draw smoke/shot test proving paint order, font registration, comb slots, images, transform/letter spacing and white paper in dark theme.
 - Real-window proof for 2551Q on a supported fleet machine, because the repo's `nsh-shots` recipe is `[macos]` and does not run on this Linux VM.
-- Merge-ref gates on the exact base: `cargo test -p nsh-app-ebirforms sheetdoc`, `just nsh-check`, `just nsh-build`, `just nsh-test`, plus the repo's Rust workspace gates requested by the owner.
+- Merge-ref gates on the exact base: `cargo test --manifest-path nsh/Cargo.toml -p nsh-app-ebirforms sheetdoc`, `just nsh-check`, `just nsh-build`, `just nsh-test`, plus the repo's Rust workspace gates requested by the owner.
 
 ### Expected conflicts with current main
 

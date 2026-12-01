@@ -22,9 +22,9 @@ pub fn within_round_limit(value: f64) -> bool {
     value.is_finite() && value.abs() < MAX_ROUNDED_AMOUNT
 }
 
-/// `Number.prototype.toFixed(digits)` as the official forms' runtime executes
-/// it. The form HTAs carry no X-UA-Compatible document mode, so mshta runs
-/// them with the legacy JScript engine, whose `toFixed` rounds the number's
+/// `Number.prototype.toFixed(digits)` as the legacy official forms' runtime
+/// executes it. Those forms' HTAs carry no X-UA-Compatible document mode, so
+/// mshta runs them with the legacy JScript engine, whose `toFixed` rounds the number's
 /// shortest decimal representation half up instead of comparing the exact
 /// binary value: a typed `1005.005` is stored as 1005.0049999999999954525…,
 /// its shortest round-trip text is `"1005.005"`, and the legacy engine rounds
@@ -33,9 +33,41 @@ pub fn within_round_limit(value: f64) -> bool {
 /// rows and totals, 1707v2021 share counts). Rust's `{}` prints the same
 /// shortest round-trip representation, so rounding that text half up
 /// reproduces the runtime exactly.
+/// The document mode mshta declares for an official HTA. Rounding is the
+/// same in both modes; only the ECMAScript `1e21` passthrough differs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MshtaDocumentMode {
+    Legacy,
+    Edge,
+}
+
+/// [`to_fixed_text`] in the mode an `IE=edge` HTA declares.
+pub fn to_fixed_text_edge(value: f64, digits: usize) -> String {
+    to_fixed_text_mode(value, digits, MshtaDocumentMode::Edge)
+}
+
+/// [`to_fixed_text`] in the mode an HTA with no X-UA-Compatible meta declares.
+pub fn to_fixed_text_legacy(value: f64, digits: usize) -> String {
+    to_fixed_text_mode(value, digits, MshtaDocumentMode::Legacy)
+}
+
 pub fn to_fixed_text(value: f64, digits: usize) -> String {
-    if !value.is_finite() {
+    to_fixed_text_legacy(value, digits)
+}
+
+fn to_fixed_text_mode(value: f64, digits: usize, mode: MshtaDocumentMode) -> String {
+    if value.is_nan() {
         return "NaN".to_string();
+    }
+    if value.is_infinite() {
+        return if value.is_sign_negative() {
+            "-Infinity".to_string()
+        } else {
+            "Infinity".to_string()
+        };
+    }
+    if mode == MshtaDocumentMode::Edge && value.abs() >= 1e21 {
+        return js_number_string(value);
     }
     let shortest = format!("{}", value.abs());
     let (whole, frac) = shortest.split_once('.').unwrap_or((&shortest, ""));
@@ -70,12 +102,41 @@ pub fn to_fixed_text(value: f64, digits: usize) -> String {
     }
 }
 
-/// [`to_fixed_text`] with two digits, as a number.
-pub fn to_fixed_2(value: f64) -> f64 {
+/// JavaScript's `Number::toString` for the values `toFixed` passes through
+/// unchanged. Rust's debug representation uses the same shortest digits; its
+/// positive exponent only lacks JavaScript's explicit `+`.
+fn js_number_string(value: f64) -> String {
+    if value == 0.0 {
+        return "0".to_string();
+    }
+    let negative = value.is_sign_negative();
+    let absolute = value.abs();
+    let mut text = if !(1e-6..1e21).contains(&absolute) {
+        format!("{:?}", absolute)
+    } else {
+        format!("{}", absolute)
+    };
+    if let Some(exponent) = text.find('e') {
+        if !text[exponent + 1..].starts_with('-') {
+            text.insert(exponent + 1, '+');
+        }
+    } else if let Some(integer) = text.strip_suffix(".0") {
+        text = integer.to_string();
+    }
+    if negative { format!("-{text}") } else { text }
+}
+
+/// [`to_fixed_text`] as a number.
+pub fn to_fixed_number(value: f64, digits: usize) -> f64 {
     if !value.is_finite() {
         return 0.0;
     }
-    to_fixed_text(value, 2).parse().unwrap_or(0.0)
+    to_fixed_text(value, digits).parse().unwrap_or(0.0)
+}
+
+/// [`to_fixed_text`] with two digits, as a number.
+pub fn to_fixed_2(value: f64) -> f64 {
+    to_fixed_number(value, 2)
 }
 
 /// `formatCurrency(x.toFixed(2))`, the pattern most handlers use.
@@ -212,6 +273,150 @@ mod tests {
         assert_eq!(to_fixed_text(1234.5, 3), "1234.500");
         assert_eq!(group_thousands("1234567.125"), "1,234,567.125");
         assert_eq!(format_fixed(f64::NAN), 0.0);
+    }
+
+    fn oracle_expression(line: &str) -> (&str, usize) {
+        let bytes = line.as_bytes();
+        assert_eq!(bytes[0], b'(', "{line}");
+        let mut depth = 0usize;
+        let mut close = 0usize;
+        for (i, byte) in bytes.iter().enumerate() {
+            match byte {
+                b'(' => depth += 1,
+                b')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = i;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert!(close > 0, "{line}");
+        (&line[1..close], close)
+    }
+
+    fn eval_oracle_expression(input: &str) -> f64 {
+        struct Parser<'a> {
+            bytes: &'a [u8],
+            pos: usize,
+        }
+        impl<'a> Parser<'a> {
+            fn peek(&self) -> Option<u8> {
+                self.bytes.get(self.pos).copied()
+            }
+            fn take(&mut self, byte: u8) -> bool {
+                if self.peek() == Some(byte) {
+                    self.pos += 1;
+                    true
+                } else {
+                    false
+                }
+            }
+            fn expression(&mut self) -> f64 {
+                let mut value = self.term();
+                loop {
+                    if self.take(b'+') {
+                        value += self.term();
+                    } else if self.take(b'-') {
+                        value -= self.term();
+                    } else {
+                        return value;
+                    }
+                }
+            }
+            fn term(&mut self) -> f64 {
+                let mut value = self.factor();
+                loop {
+                    if self.take(b'*') {
+                        value *= self.factor();
+                    } else if self.take(b'/') {
+                        value /= self.factor();
+                    } else {
+                        return value;
+                    }
+                }
+            }
+            fn factor(&mut self) -> f64 {
+                if self.take(b'-') {
+                    -self.factor()
+                } else if self.take(b'+') {
+                    self.factor()
+                } else if self.take(b'(') {
+                    let value = self.expression();
+                    assert!(self.take(b')'));
+                    value
+                } else {
+                    self.number()
+                }
+            }
+            fn number(&mut self) -> f64 {
+                let start = self.pos;
+                while matches!(self.peek(), Some(b'0'..=b'9') | Some(b'.')) {
+                    self.pos += 1;
+                }
+                if matches!(self.peek(), Some(b'e') | Some(b'E')) {
+                    self.pos += 1;
+                    if matches!(self.peek(), Some(b'+') | Some(b'-')) {
+                        self.pos += 1;
+                    }
+                    while matches!(self.peek(), Some(b'0'..=b'9')) {
+                        self.pos += 1;
+                    }
+                }
+                std::str::from_utf8(&self.bytes[start..self.pos])
+                    .unwrap()
+                    .parse()
+                    .unwrap()
+            }
+        }
+        let mut parser = Parser {
+            bytes: input.as_bytes(),
+            pos: 0,
+        };
+        let value = parser.expression();
+        assert_eq!(parser.pos, input.len(), "{input}");
+        value
+    }
+
+    #[test]
+    fn every_mshta_oracle_line_matches() {
+        let raw = include_str!("../../../../docs/proof/814/mshta-rounding.md");
+        let mut fixed_count = 0usize;
+        let mut string_count = 0usize;
+        for line in raw.lines().filter(|line| line.starts_with('(')) {
+            let (expression, close) = oracle_expression(line);
+            let value = eval_oracle_expression(expression);
+            let rest = &line[close + 1..];
+            let expected = rest.split_once(" = ").unwrap().1;
+            if let Some(call) = rest.strip_prefix(".toFixed(") {
+                fixed_count += 1;
+                let digits: usize = call[..call.find(')').unwrap()].parse().unwrap();
+                assert_eq!(to_fixed_text(value, digits), expected, "legacy {line}");
+                let edge_expected = if expression == "1e21" && digits == 2 {
+                    "1e+21"
+                } else {
+                    expected
+                };
+                assert_eq!(
+                    to_fixed_text_edge(value, digits),
+                    edge_expected,
+                    "edge {line}"
+                );
+            } else if rest.starts_with(".toString()") {
+                string_count += 1;
+                assert_eq!(js_number_string(value), expected, "{line}");
+            } else {
+                panic!("unparsed oracle line: {line}");
+            }
+        }
+        assert_eq!(fixed_count, 22);
+        assert_eq!(string_count, 6);
+        assert!(raw.contains("except (1e21).toFixed(2) = 1e+21"));
+        assert_eq!(to_fixed_text(f64::INFINITY, 2), "Infinity");
+        assert_eq!(to_fixed_text(f64::NEG_INFINITY, 2), "-Infinity");
+        assert_eq!(to_fixed_text(f64::NAN, 2), "NaN");
     }
 
     #[test]

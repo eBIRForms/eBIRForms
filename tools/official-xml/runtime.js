@@ -20,6 +20,7 @@ const { load, setValue, ieXmpText } = require('./official');
 const [htaPath, inputsPath] = process.argv.slice(2);
 const steps = JSON.parse(fs.readFileSync(inputsPath, 'utf8'));
 const { html, loop } = load(htaPath);
+const edgeDocumentMode = /<meta[^>]*IE=edge/i.test(html);
 const alerts = [];
 // Files the page writes (path -> content), to capture the upload file.
 const written = new Map();
@@ -141,8 +142,10 @@ const dom = new JSDOM(html, {
     // semantics. Evidence: oracle-parity sweep, forms without X-UA-Compatible.
     window.Number.prototype.toFixed = function legacyToFixed(digits) {
       const v = this.valueOf();
-      if (!isFinite(v)) return 'NaN';
-      const neg = v < 0 || Object.is(v, -0);
+      if (Number.isNaN(v)) return 'NaN';
+      if (!isFinite(v)) return (v < 0 ? '-' : '') + 'Infinity';
+      if (edgeDocumentMode && Math.abs(v) >= 1e21) return String(v);
+      const neg = v < 0;
       let s = String(Math.abs(v));
       // normalize exponent notation into plain decimal digits
       if (/e/i.test(s)) {

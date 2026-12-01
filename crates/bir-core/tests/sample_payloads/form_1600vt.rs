@@ -158,6 +158,11 @@ fn form_1600vt_penalty_items_follow_the_shared_model() {
     penalty_items::check(sample_1600vt, Deadline::Calendar(day(2025, 7, 10)));
 }
 
+#[test]
+fn pre_whitespace_fix_queue_is_refused_before_any_send() {
+    crate::assert_pre_whitespace_fix_queue_is_refused(sample_1600vt());
+}
+
 /// Every sample draft above, for the agent-form probe (`agent_forms`).
 pub(crate) fn agent_seeds() -> Vec<serde_json::Value> {
     vec![

@@ -825,21 +825,7 @@ fn insert_money(fields: &mut BTreeMap<String, String>, key: &str, value: f64) {
 }
 
 fn format_money(value: f64) -> String {
-    let formatted = format!("{value:.2}");
-    let (integer, decimal) = formatted.split_once('.').unwrap_or((&formatted, "00"));
-    let (sign, digits) = integer
-        .strip_prefix('-')
-        .map(|digits| ("-", digits))
-        .unwrap_or(("", integer));
-    let mut grouped_reversed = String::new();
-    for (index, character) in digits.chars().rev().enumerate() {
-        if index > 0 && index % 3 == 0 {
-            grouped_reversed.push(',');
-        }
-        grouped_reversed.push(character);
-    }
-    let grouped: String = grouped_reversed.chars().rev().collect();
-    format!("{sign}{grouped}.{decimal}")
+    super::official_inputs::group_thousands(&super::official_inputs::to_fixed_text(value, 2))
 }
 
 #[cfg(test)]

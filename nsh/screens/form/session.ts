@@ -596,6 +596,7 @@ export class FormSession {
   private sBoxMsg = new SignalMap<string>("");
   private sBoxNote = new SignalMap<string>("");
   private sRefusal = new SignalMap<string>("");
+  private sEdited = new SignalMap<boolean>(false);
   private sPenaltyComputed = new SignalMap<boolean>(false);
   private sGuessed = signal(0);
   private sRow = new SignalMap<RowInfo>(null as unknown as RowInfo, sameJson);
@@ -724,8 +725,10 @@ export class FormSession {
       const boxMsg = this.sBoxMsg.get(k);
       const boxNote = this.sBoxNote.get(k);
       const refusal = this.sRefusal.get(k);
+      const edited = this.sEdited.get(k);
       b = {
         value: () => value(),
+        edited: () => edited(),
         locked: () => locked(),
         hint: () => hint(),
         off: () => off(),
@@ -942,6 +945,11 @@ export class FormSession {
   /** A control registers how to put the keyboard in its box (a pill step uses it). Radio groups: "radio:<row id>". */
   registerFocus(k: string, focus: () => void) {
     this.focusers.set(k, focus);
+  }
+
+  /** An amount control's focused text now differs from what this focus began with, or that edit session ended. */
+  setBoxEdited(k: string, edited: boolean) {
+    this.sEdited.get(k).set(edited);
   }
 
   /** How to take the keyboard out of box k (Queue leaves a focused amount box first). */
