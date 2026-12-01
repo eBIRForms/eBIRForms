@@ -81,10 +81,10 @@ fn connect(addr: SocketAddr) -> AgentClient {
         .with_token(TOKEN)
 }
 
-fn invoke(client: &mut AgentClient, name: &str, args: Value) -> Value {
+fn invoke(client: &mut AgentClient, command: &str, args: Value) -> Value {
     client
-        .invoke(name, args)
-        .unwrap_or_else(|error| panic!("invoke {name} failed: {error}"))
+        .invoke(command, args)
+        .unwrap_or_else(|error| panic!("invoke {command} failed: {}", bir_core::logging::redact_secrets(&error.to_string())))
         .result
         .unwrap_or(Value::Null)
 }

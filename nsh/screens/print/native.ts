@@ -2,11 +2,11 @@
 // The preview is not a door function (it is not in `nsh/bir`): a window, a PDF and the system print panel are the
 // desktop glue's, so its host (host.tsx) and its window (PreviewWindow.tsx) import `Print` from here and nowhere else.
 import { Print } from "ebirforms/native";
-import type { PdfProbe, PrintEvent, SheetDocument, SheetFormPage, SheetImage, SheetPaper, SheetRule, SheetText } from "ebirforms/native";
+import type { PdfProbe, PrintEvent, SheetCell, SheetDocument, SheetFormPage, SheetImage, SheetPaper, SheetRule, SheetText } from "ebirforms/native";
 
 export { Print };
 export const hasNativePreview = Print.nativePreview();
-export type { PdfProbe, PrintEvent, SheetDocument, SheetFormPage, SheetImage, SheetPaper, SheetRule, SheetText };
+export type { PdfProbe, PrintEvent, SheetCell, SheetDocument, SheetFormPage, SheetImage, SheetPaper, SheetRule, SheetText };
 
 /**
  * A path for Save as PDF that stands in for the save panel. Only a test sets it (a fixture); the Rust side ignores
@@ -42,3 +42,9 @@ export const REAL_ACTIONS: PrintActions = {
   sheetDoc: (key) => Print.sheetDoc(key),
   ...(Print.drawsSheets() ? { sheets: (key: string) => Print.sheets(key) } : {}),
 };
+
+/**
+ * What Print and Save as PDF run first, so nothing prints values still staged in a form session: the live sessions
+ * flush and sync their previews synchronously. The form session module registers it; null where no session ever loaded.
+ */
+export const printFlush: { run: (() => void) | null } = { run: null };

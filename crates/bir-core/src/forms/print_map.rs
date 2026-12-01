@@ -207,6 +207,17 @@ pub fn tax_relief_label(code: &str) -> &'static str {
     }
 }
 
+/// The same relief as the print line's mixed-case source text. The frozen
+/// sheet uppercases it when it joins a writer cell.
+pub fn tax_relief_print_label(code: &str) -> &'static str {
+    match code.trim() {
+        "1" => "Special Rate",
+        "2" => "International Tax Treaty",
+        "3" => "Special Rate and Tax Treaty",
+        _ => "",
+    }
+}
+
 /// Apply the same upper-casing the upload applies to each key on `form_id`:
 /// every key marked `uppercase: true` in `official_xml::layout(form_id)`, plus
 /// any key whose `official` upload map holds the same text in a different case.

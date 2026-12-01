@@ -678,6 +678,7 @@ dependencies = [
  "hpke",
  "keyring",
  "rand 0.10.3",
+ "regex",
  "reqwest",
  "security-framework-sys",
  "serde",
@@ -785,7 +786,7 @@ dependencies = [
  "stylo_taffy",
  "stylo_traits",
  "svgtypes",
- "taffy",
+ "taffy 0.15.1",
  "thin-vec",
  "thread_local",
  "url",
@@ -826,7 +827,7 @@ dependencies = [
  "skrifa",
  "smallvec",
  "stylo",
- "taffy",
+ "taffy 0.15.1",
  "usvg 0.48.1",
 ]
 
@@ -4830,7 +4831,7 @@ dependencies = [
 [[package]]
 name = "nsh-agent-actions"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=0291f9094b99903686046d3c6e3966a6e8c69586#0291f9094b99903686046d3c6e3966a6e8c69586"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
 dependencies = [
  "log",
  "nsh-core",
@@ -4855,6 +4856,7 @@ dependencies = [
  "blitz-paint",
  "blitz-traits",
  "block2 0.6.2",
+ "ctor",
  "dispatch2",
  "futures",
  "gpui-agent",
@@ -4869,6 +4871,7 @@ dependencies = [
  "nsh-gpui-agent-linux",
  "nsh-gpui-agent-macos",
  "nsh-gpui-agent-windows",
+ "nsh-platform-apple",
  "objc2 0.6.5",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
@@ -4881,7 +4884,9 @@ dependencies = [
  "temp-env",
  "tempfile",
  "tracing",
+ "tracing-core",
  "tracing-log",
+ "tracing-subscriber",
  "uuid",
  "webkit6",
  "webview2-com",
@@ -4947,7 +4952,7 @@ dependencies = [
  "sha2 0.10.9",
  "simplecss",
  "slab",
- "taffy",
+ "taffy 0.16.0",
  "tokio",
  "tokio-tungstenite",
  "ttf-parser",
@@ -5002,7 +5007,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=0291f9094b99903686046d3c6e3966a6e8c69586#0291f9094b99903686046d3c6e3966a6e8c69586"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
 dependencies = [
  "gpui-agent",
  "log",
@@ -5019,7 +5024,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-android"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=0291f9094b99903686046d3c6e3966a6e8c69586#0291f9094b99903686046d3c6e3966a6e8c69586"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
 dependencies = [
  "ctor",
  "jni 0.21.1",
@@ -5034,7 +5039,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-linux"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=0291f9094b99903686046d3c6e3966a6e8c69586#0291f9094b99903686046d3c6e3966a6e8c69586"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
 dependencies = [
  "log",
  "nsh-agent-actions",
@@ -5049,7 +5054,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-macos"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=0291f9094b99903686046d3c6e3966a6e8c69586#0291f9094b99903686046d3c6e3966a6e8c69586"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -5075,7 +5080,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-windows"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=0291f9094b99903686046d3c6e3966a6e8c69586#0291f9094b99903686046d3c6e3966a6e8c69586"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
 dependencies = [
  "log",
  "nsh-agent-actions",
@@ -8531,7 +8536,7 @@ dependencies = [
  "bitflags 2.13.2",
  "stylo",
  "stylo_atoms",
- "taffy",
+ "taffy 0.15.1",
 ]
 
 [[package]]
@@ -8705,6 +8710,17 @@ name = "taffy"
 version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d"
+dependencies = [
+ "serde",
+ "slotmap",
+ "smallvec",
+]
+
+[[package]]
+name = "taffy"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cae92eb1b204bfd239b5c463e1bd2c3ce4913d2d3abfb5c64f5cfee9d65e5c68"
 dependencies = [
  "serde",
  "slotmap",

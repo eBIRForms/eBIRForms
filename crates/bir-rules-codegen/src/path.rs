@@ -9,48 +9,50 @@ pub const DEFAULT_SCHEMA_DIR: &str = "rules/schema/v2";
 pub const DEFAULT_OUTPUT_DIR: &str = "crates/bir-rules/src/generated";
 
 pub(crate) fn is_symlink_or_reparse_point(metadata: &fs::Metadata) -> bool {
-    if metadata.file_type().is_symlink() {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt as _;
+    metadata.file_type().is_symlink() || is_reparse_point(metadata)
+}
 
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
-        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+#[cfg(windows)]
+fn is_reparse_point(metadata: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt as _;
+
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+    metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+fn is_reparse_point(_metadata: &fs::Metadata) -> bool {
+    false
 }
 
 pub(crate) fn is_same_path(left: &Path, right: &Path) -> bool {
-    if left == right {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        windows_comparison_path(left) == windows_comparison_path(right)
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    left == right || is_same_platform_path(left, right)
+}
+
+#[cfg(windows)]
+fn is_same_platform_path(left: &Path, right: &Path) -> bool {
+    windows_comparison_path(left) == windows_comparison_path(right)
+}
+
+#[cfg(not(windows))]
+fn is_same_platform_path(_left: &Path, _right: &Path) -> bool {
+    false
 }
 
 pub(crate) fn is_same_or_below(root: &Path, candidate: &Path) -> bool {
-    if is_same_path(root, candidate) || candidate.starts_with(root) {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        windows_comparison_path(candidate).starts_with(windows_comparison_path(root))
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
+    is_same_path(root, candidate)
+        || candidate.starts_with(root)
+        || is_platform_below(root, candidate)
+}
+
+#[cfg(windows)]
+fn is_platform_below(root: &Path, candidate: &Path) -> bool {
+    windows_comparison_path(candidate).starts_with(windows_comparison_path(root))
+}
+
+#[cfg(not(windows))]
+fn is_platform_below(_root: &Path, _candidate: &Path) -> bool {
+    false
 }
 
 #[cfg(windows)]

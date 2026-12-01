@@ -107,7 +107,7 @@ class FakeGitHub(ci_batch.GitHub):
 
     def pull(self, number: int) -> dict:
         data = dict(number=number, headRefOid=self.sha(f"refs/pull/{number}/head"), baseRefName="main",
-                    isDraft=False, state="OPEN", title=f"Change {number}")
+                    isDraft=False, state="OPEN", title=f"Change {number}", body=f"Body for change {number}")
         data.update(self.overrides.get(number, {}))
         return data
 
@@ -1112,8 +1112,21 @@ class AfterTheBuildTests(BatchTestCase):
         commands = self.merge()
         self.assertEqual(commands, [
             f"gh pr merge {p.number} --repo hexuria/buwiz-forms --squash --match-head-commit {p.head}"
+            f" --subject 'Change {p.number} (#{p.number})' --body 'Body for change {p.number}'"
             for p in self.record.pulls])
         self.assertEqual([c.split()[3] for c in commands], ["1", "2", "3"])
+
+    def test_merge_refuses_a_pull_title_with_a_local_path(self):
+        self.runs()
+        self.github.overrides = {1: {"title": "built in /Users/" + "alice/project"}}
+        with self.assertRaisesRegex(ci_batch.BatchError, "absolute local path"):
+            self.merge()
+
+    def test_merge_refuses_a_pull_body_with_a_local_path(self):
+        self.runs()
+        self.github.overrides = {1: {"body": "built in /Users/" + "alice/project"}}
+        with self.assertRaisesRegex(ci_batch.BatchError, "absolute local path"):
+            self.merge()
 
     def test_merge_refuses_unless_green(self):
         self.runs(ci="failure")

@@ -10,6 +10,11 @@
 //! name with the taxpayer's box, so its probe also checks the row owner.
 
 use serde_json::{Map, Value, json};
+use std::cell::Cell;
+
+thread_local! {
+    static PROBE_COMPUTES: Cell<usize> = const { Cell::new(0) };
+}
 
 use crate::forms::agent::{self, AgentFormKind, Binding};
 use crate::forms::form_1701::{Form1701Atc, Form1701Draft, Form1701Party};
@@ -518,17 +523,19 @@ fn probe_closed(kind: AgentFormKind, draft: &Value, key: &str) -> bool {
         ProbeKind::Whole => json!(42),
     };
     if !set_path(&mut copy, path, probe) {
-        return false;
+        false
+    } else {
+        PROBE_COMPUTES.with(|count| count.set(count.get() + 1));
+        if agent::compute(kind, &mut copy).is_err() {
+            false
+        } else {
+            copy.pointer(path)
+                .is_none_or(|value| empty_for_kind(value, probe_kind))
+        }
     }
-    if agent::compute(kind, &mut copy).is_err() {
-        return false;
-    }
-    copy.pointer(path)
-        .is_none_or(|value| empty_for_kind(value, probe_kind))
 }
 
-/// The reviewed lock reason for a shut gated row box.
-pub fn lock_reason(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'static str> {
+fn lock_reason_cached(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'static str> {
     let gate = gate_of(kind.form_code(), key)?;
     if gate.gate == G1701_SPOUSE_NAME.gate {
         return employer_name_lock_reason(draft, key);
@@ -536,6 +543,11 @@ pub fn lock_reason(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'st
     let closed =
         explicit_closed(gate, draft, key).unwrap_or_else(|| probe_closed(kind, draft, key));
     closed.then_some(gate.lock)
+}
+
+/// The reviewed lock reason for a shut gated row box.
+pub fn lock_reason(kind: AgentFormKind, draft: &Value, key: &str) -> Option<&'static str> {
+    lock_reason_cached(kind, draft, key)
 }
 
 /// Every gated row key of `form`, for the page's locks.
@@ -561,7 +573,7 @@ pub fn relock(
         // Open is silence here, never removal: another layer may own a lock
         // on the same key (a computed total, for example). This layer only
         // adds the gate's reason while the gate is shut.
-        if let Some(reason) = lock_reason(kind, draft, key) {
+        if let Some(reason) = lock_reason_cached(kind, draft, key) {
             locks.insert(key.to_string(), json!(reason));
         }
     }
@@ -573,7 +585,7 @@ pub fn live_locks(kind: AgentFormKind, draft: &Value) -> Map<String, Value> {
     for key in keys(kind) {
         locks.insert(
             key.to_string(),
-            lock_reason(kind, draft, key).map_or(Value::Null, |reason| json!(reason)),
+            lock_reason_cached(kind, draft, key).map_or(Value::Null, |reason| json!(reason)),
         );
     }
     locks
@@ -775,7 +787,9 @@ pub fn clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<Cle
                     } else {
                         employer_row(after, index).is_none_or(|row| !employer_row_content(row))
                     };
-                    return held && gone && (switched || lock_reason(kind, after, key).is_some());
+                    return held
+                        && gone
+                        && (switched || lock_reason_cached(kind, after, key).is_some());
                 }
                 let Some(bound) = kind.definition().bindings.get(*key) else {
                     return false;
@@ -789,7 +803,7 @@ pub fn clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<Cle
                 let gone = after
                     .pointer(path)
                     .is_none_or(|value| empty_for_kind(value, probe_kind));
-                held && gone && lock_reason(kind, after, key).is_some()
+                held && gone && lock_reason_cached(kind, after, key).is_some()
             })
             .collect();
         if !cleared_keys.is_empty() {
@@ -819,4 +833,23 @@ pub fn clearances(kind: AgentFormKind, before: &Value, after: &Value) -> Vec<Cle
         }
     }
     cleared
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lock_probe_recomputes_for_each_lookup() {
+        let draft = json!({});
+        PROBE_COMPUTES.with(|count| count.set(0));
+        for _ in 0..2 {
+            let _ = lock_reason(
+                AgentFormKind::Queueable(crate::forms::queueable::QueueableKind::Form1701A),
+                &draft,
+                "frm1701A:txtForeignTaxNumber",
+            );
+        }
+        assert_eq!(PROBE_COMPUTES.with(Cell::get), 2);
+    }
 }

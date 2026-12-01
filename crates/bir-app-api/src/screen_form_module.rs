@@ -241,8 +241,8 @@ export interface ScreenFormFilled {
     pools: Record<string, string>;
     /** A sample's boxes still blank (null for a return). */
     blank?: string[] | null;
-    /** Rows the filer typed that this edit removed (an answer that closes a section, a cleared ATC): the page asks `message` first and offers Undo with `done`. */
-    removes?: { message: string; done: string; rows: number } | null;
+    /** Rows the filer typed that this edit removed (an answer that closes a section, a cleared ATC): the page asks `message` first and offers Undo with `done`. `inline_clearances` and `clearance_generation` identify this preview's clearance report, so Cancel can forget exactly it. */
+    removes?: { message: string; done: string; rows: number; inline_clearances?: string[]; clearance_generation?: number } | null;
     /** Delete row removed a backing row object. False means the drawer held only tentative input and there is no draft row to Undo. */
     row_removed?: boolean;
     /** Locks this fill opened or shut (a folded item, a box an answer shuts): the reason, or null to open the box; `relock_notes` holds each one's note. */
@@ -303,9 +303,9 @@ export function screen_form_validate(form_code: string, draft: object): Promise<
 /** Save a draft. A Form library sample saves only once its period is set, never over a stored return of that period (answering the offer instead); an entry-numbered form takes its next free entry. */
 export function screen_form_save(form_code: string, draft: object, expected?: object | null): ScreenFormSaved;
 /** Print preview of a saved draft (opens the filled official sheet in the in-app preview window). */
-export function screen_form_print(form_code: string, draft: object): { path: string };
+export function screen_form_print(form_code: string, draft: object): { path: string; preview_key: string };
 /** Print preview of a Form library sample as the page holds it, staged edits included and its held boxes blank. Nothing is saved and no period is needed; the preview then follows `screen_form_preview_sync`. */
-export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string };
+export function screen_form_print_sample(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): { path: string; preview_key: string };
 /** Live sync: re-fill the open print preview for this form from the draft plus staged edits (in memory). No-op when no preview is open. */
 export function screen_form_preview_sync(form_code: string, draft: object, edits: Record<string, string | number | boolean | null>, unlocked?: string[]): boolean;
 /** What Queue does with the tax facts this return reads that are not set: `blocks` stop it (validation messages on the row of the fact's card), `warns` are said once in the Queue confirmation. Queue itself refuses while anything blocks. */
@@ -322,6 +322,8 @@ export function screen_form_cancel_queue(form_code: string, draft: object): null
 export function screen_form_notes_seen(keys: string[]): string[];
 /** Mark a notice (`ScreenFormError.dismiss`) of a saved draft checked; the return is not changed. */
 export function screen_form_check_notice(form_code: string, draft: object, token: string): null;
+/** Forget exactly one preview's inline-clearance report after the filer cancels its removal question. */
+export function screen_form_forget_inline_clearances(draft: object, generation: number, gates: string[]): null;
 "#;
 
 pub fn register(module: HostModule) -> HostModule {
@@ -348,6 +350,10 @@ pub fn register(module: HostModule) -> HostModule {
         .function("screen_form_cancel_queue", screen_form_cancel_queue)
         .function("screen_form_notes_seen", screen_form_notes_seen)
         .function("screen_form_check_notice", screen_form_check_notice)
+        .function(
+            "screen_form_forget_inline_clearances",
+            screen_form_forget_inline_clearances,
+        )
 }
 
 /// Record the one-time notes an opening offered as seen (D3), each by an
@@ -414,6 +420,15 @@ fn screen_form_check_notice(arguments: &HostArguments) -> HostResult {
     let draft = draft_argument(arguments, 1)?;
     let token = arguments.string(2)?.to_owned();
     with_database(|db| rows_1604::check_notice(db, kind, &draft, &token).map_err(host_error))?;
+    Ok(HostValue::Null)
+}
+
+fn screen_form_forget_inline_clearances(arguments: &HostArguments) -> HostResult {
+    let draft = draft_argument(arguments, 0)?;
+    let generation = arguments.integer(1)? as u64;
+    let gates: BTreeSet<String> = serde_json::from_value(to_json(arguments.value(2)?))
+        .map_err(|error| host_error(format!("gates must be strings: {error}")))?;
+    forget_inline_clearances(clearance_report_id(&draft), generation, &gates);
     Ok(HostValue::Null)
 }
 
@@ -596,7 +611,11 @@ fn extend_dynamic_schedule_rows(form: &mut Value, code: &str) {
             .flatten()
             .flat_map(|part| part["items"].as_array_mut().into_iter().flatten())
         {
-            if item.get("keys").and_then(|k| k.get(0)).and_then(|r| r.get(0)).and_then(Value::as_str)
+            if item
+                .get("keys")
+                .and_then(|k| k.get(0))
+                .and_then(|r| r.get(0))
+                .and_then(Value::as_str)
                 != Some("drpATC1")
             {
                 continue;
@@ -1390,9 +1409,10 @@ fn apply_layout(form: &mut Value, layout: &Value) {
                 // silently missing table (its keys are claimed already).
                 let table = grid_table(entry, &grid_fields).unwrap_or_else(|error| {
                     panic!(
-                        "{}: schema-overrides.json layout grid {}: {error}",
+                        "{}: schema-overrides.json layout grid {}: {}",
                         form["c"].as_str().unwrap_or("?"),
-                        entry["l"]
+                        entry["l"],
+                        bir_core::logging::redact_secrets(&error.to_string())
                     )
                 });
                 items.push(table);
@@ -3134,8 +3154,7 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
     // rows 1..=6, but the page repeats the row family for every draft row, so
     // each shows its ATC, amount, rate and due exactly as the print does.
     if kind == AgentFormKind::Form2551Q
-        && let Ok(typed) =
-            serde_json::from_value::<bir_core::forms::Form2551QDraft>(draft.clone())
+        && let Ok(typed) = serde_json::from_value::<bir_core::forms::Form2551QDraft>(draft.clone())
     {
         for (i, row) in typed.schedule_1.iter().enumerate().skip(6).take(16) {
             let n = i + 1;
@@ -3145,13 +3164,6 @@ fn values_json(kind: AgentFormKind, draft: &Value) -> Result<Value, String> {
             map.insert(format!("txtATCRate{n}"), atc_rate.to_string());
             map.insert(format!("txtATCDue{n}"), atc_due);
         }
-    }
-    // The upload writes a shut previous-payment box as zero through the
-    // model's map; the page draws the same zero with the gate's sentence.
-    if let Some(spec) = bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
-        && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, draft).is_some()
-    {
-        map.insert(spec.key.to_string(), "0.00".to_string());
     }
     // PR 9's forms: what the draft keeps where the field map cuts it.
     rows_as_needed::values(kind, draft, &mut map);
@@ -3419,6 +3431,32 @@ fn draft_argument(arguments: &HostArguments, index: usize) -> Result<Value, Host
     Ok(draft)
 }
 
+/// The dry-run fact the host read when the page opened, captured before [`draft_argument`] strips client facts.
+/// This is the one deliberate exception to `draft_argument`'s rule that a dry run is never the page's to say: printing
+/// trusts the page-open fact — which the host itself read from the stored row when it built the page's draft — and does
+/// not look the row up again on every live-preview edit. A historical filed original keeps its own facts (no re-keying
+/// by period, the fault this fixes), and a row that cannot be read again never stops its draft from printing. A page
+/// can only ever weaken its own print this way; it can never make a real filing print as a test send for anyone else.
+fn opened_dry_run_argument(arguments: &HostArguments, index: usize) -> Result<bool, HostError> {
+    Ok(lifecycle_flag(
+        &to_json(arguments.value(index)?),
+        "submitted_dry_run",
+    ))
+}
+
+fn print_draft_with_opened_dry_run(draft: &Value, opened_dry_run: bool) -> Value {
+    let mut print_draft = draft.clone();
+    if !opened_dry_run {
+        return print_draft;
+    }
+    if print_draft["lifecycle"].is_object() {
+        print_draft["lifecycle"]["submitted_dry_run"] = json!(true);
+    } else {
+        print_draft["submitted_dry_run"] = json!(true);
+    }
+    print_draft
+}
+
 /// The optional list of profile boxes the page has open (see `apply_screen_edits`).
 fn unlocked_argument(arguments: &HostArguments, index: usize) -> BTreeSet<String> {
     match arguments.get(index).map(to_json) {
@@ -3498,38 +3536,148 @@ fn put_sample_mark(draft: &mut Value, mark: Option<&SampleMark>) {
 // keeping the map thread-local also keeps independent editing sessions and
 // test databases apart. A fresh open replaces the page's editing session
 // and clears any report its closed predecessor never saved.
+#[derive(Default)]
+struct InlineClearanceReport {
+    generation: u64,
+    // Each gate remembers which report generations showed it. A window preview
+    // reports the same gate again; forgetting one generation must not erase
+    // another report of the same clearing.
+    gates: BTreeMap<String, BTreeSet<u64>>,
+}
+
 thread_local! {
-    static INLINE_CLEARANCE_REPORTS: RefCell<BTreeMap<i64, BTreeSet<String>>> =
+    static INLINE_CLEARANCE_REPORTS: RefCell<BTreeMap<i64, InlineClearanceReport>> =
         const { RefCell::new(BTreeMap::new()) };
 }
 
-fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) {
+pub(crate) fn remember_inline_clearances(id: Option<i64>, gates: &BTreeSet<String>) -> Option<u64> {
     if gates.is_empty() {
-        return;
+        return None;
     }
-    let Some(id) = id else {
-        return;
-    };
+    let id = id?;
     INLINE_CLEARANCE_REPORTS.with(|reports| {
-        reports
-            .borrow_mut()
-            .entry(id)
-            .or_default()
-            .extend(gates.iter().cloned());
-    });
+        let mut reports = reports.borrow_mut();
+        let report = reports.entry(id).or_default();
+        report.generation += 1;
+        let generation = report.generation;
+        for gate in gates {
+            report
+                .gates
+                .entry(gate.clone())
+                .or_default()
+                .insert(generation);
+        }
+        Some(generation)
+    })
 }
 
-fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
+pub(crate) fn reported_inline_clearances(id: Option<i64>) -> BTreeSet<String> {
     let Some(id) = id else {
         return BTreeSet::new();
     };
     INLINE_CLEARANCE_REPORTS
-        .with(|reports| reports.borrow().get(&id).cloned())
+        .with(|reports| {
+            reports
+                .borrow()
+                .get(&id)
+                .map(|report| report.gates.keys().cloned().collect())
+        })
         .unwrap_or_default()
 }
 
 fn clear_inline_clearances(draft_id: i64) {
     INLINE_CLEARANCE_REPORTS.with(|reports| reports.borrow_mut().remove(&draft_id));
+}
+
+/// The saved row a clearance report belongs to: the draft itself, or the
+/// filed original an unsaved amendment was copied from (the page keeps the
+/// amendment's mark outside the typed draft while it edits).
+pub(crate) fn clearance_report_id(draft: &Value) -> Option<i64> {
+    draft["id"].as_i64().or_else(|| {
+        draft
+            .get(AMENDMENT_MARK)
+            .and_then(|mark| mark["id"].as_i64())
+    })
+}
+
+pub(crate) fn forget_inline_clearances(id: Option<i64>, generation: u64, gates: &BTreeSet<String>) {
+    let Some(id) = id else {
+        return;
+    };
+    INLINE_CLEARANCE_REPORTS.with(|reports| {
+        let mut reports = reports.borrow_mut();
+        let Some(reported) = reports.get_mut(&id) else {
+            return;
+        };
+        for gate in gates {
+            if let Some(shown) = reported.gates.get_mut(gate) {
+                shown.remove(&generation);
+                if shown.is_empty() {
+                    reported.gates.remove(gate);
+                }
+            }
+        }
+        if reported.gates.is_empty() {
+            reports.remove(&id);
+        }
+    });
+}
+
+/// The pending-notice gates whose clearing `before -> after` shows inline.
+/// This is the same host-side report a page fill makes; the assistant uses
+/// it when a shown window is already asking the filer to approve that same
+/// clearing, so the later save does not say it again.
+pub(crate) fn inline_clearances_between(
+    kind: AgentFormKind,
+    before: &Value,
+    after: &Value,
+) -> BTreeSet<String> {
+    let mut gates = BTreeSet::new();
+    if kind == AgentFormKind::Form2551Q {
+        let was = before["tax_paid_previous"].as_f64().unwrap_or(0.0);
+        let now = after["tax_paid_previous"].as_f64().unwrap_or(0.0);
+        if was.abs() >= 0.005
+            && now.abs() < 0.005
+            && bir_core::forms::agent::draft_locks::item16_2551q::cleared_note(after).is_some()
+        {
+            gates.insert("2551q_item16".to_string());
+        }
+    }
+    if kind.form_code() == "1606" {
+        let cleared = bir_core::forms::agent::draft_locks::installment_1606::AMOUNT_FIELDS
+            .iter()
+            .any(|field| {
+                before[field].as_f64().unwrap_or(0.0).abs() >= 0.005
+                    && after[field].as_f64().unwrap_or(0.0).abs() < 0.005
+            });
+        if cleared
+            && bir_core::forms::agent::draft_locks::installment_1606::lock_reason(after).is_some()
+        {
+            gates.insert("1606_installment".to_string());
+        }
+    }
+    if let Some(spec) = bir_core::forms::agent::draft_locks::previous_payment::spec(kind) {
+        let was = before[spec.path].as_f64().unwrap_or(0.0);
+        let now = after[spec.path].as_f64().unwrap_or(0.0);
+        if was.abs() >= 0.005
+            && now.abs() < 0.005
+            && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, after)
+                .is_some()
+        {
+            gates.insert(bir_core::forms::agent::draft_locks::previous_payment::gate_key(spec));
+        }
+    }
+    if kind.form_code() == "1601FQ" {
+        use bir_core::forms::agent::draft_locks::schedule1_1601fq as gate;
+        let clearances = gate::row_clearances(kind, before, after);
+        if let Some((event_gate, _)) = gate::clearance_event(&clearances) {
+            gates.insert(event_gate);
+        }
+    }
+    for clearance in bir_core::forms::agent::gated_rows::clearances(kind, before, after) {
+        gates.insert(clearance.gate);
+    }
+    gates
 }
 
 /// Queue and print take a return, never a Form library sample: the page
@@ -3623,11 +3771,25 @@ fn open_screen_form(
             };
             let clearance_on_open = stored_on_open.as_ref().is_some_and(|stored| {
                 let mut computed = stored.clone();
-                agent::compute(kind, &mut computed).is_ok()
-                    && !bir_core::forms::agent::draft_locks::pending_notices::clearance(
+                if agent::compute(kind, &mut computed).is_err() {
+                    return false;
+                }
+                let mut clearances =
+                    bir_core::forms::agent::draft_locks::pending_notices::clearance(
                         kind, stored, &computed,
-                    )
-                    .is_empty()
+                    );
+                // 0619E/F's official load keeps that dormant amount; it is
+                // not an open-time clearing and must not create a migration
+                // save or a notice.
+                if matches!(kind.form_code(), "0619E" | "0619F")
+                    && let Some(spec) =
+                        bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
+                {
+                    let gate =
+                        bir_core::forms::agent::draft_locks::previous_payment::gate_key(spec);
+                    clearances.retain(|(clearance, _)| clearance != &gate);
+                }
+                !clearances.is_empty()
             });
             // The migration is a normal guarded draft save before any profile
             // follow can hide the transition: recompute clears the dormant
@@ -5471,17 +5633,16 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     let kind = kind_of(arguments.string(0)?)?;
     let mut draft = draft_argument(arguments, 1)?;
     let sample = take_sample_mark(&mut draft);
+    let clearance_report_id = clearance_report_id(&draft);
     let amendment = take_amendment_mark(&mut draft);
-    let clearance_report_id = draft["id"]
-        .as_i64()
-        .or_else(|| amendment.as_ref().and_then(|mark| mark["id"].as_i64()));
-    let mut inline_clearances = BTreeSet::new();
     let edits = arguments
         .value(2)?
         .as_object()
         .ok_or_else(|| host_error("edits must be an object of key -> value"))?;
     let editable = agent::identity(kind, &draft).map_err(host_error)?.status == FilingStatus::Draft;
     let edits: Map<String, Value> = edits.iter().map(|(k, v)| (k.clone(), to_json(v))).collect();
+    let no_key_written = bir_core::forms::agent::draft_locks::previous_payment::spec(kind)
+        .is_some_and(|spec| edits.contains_key(spec.no_key));
     let unlocked = unlocked_argument(arguments, 3);
     // A sample's period is set with `screen_form_sample_period`, never by a
     // fill: every writer here keeps the period locked.
@@ -5518,6 +5679,17 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
                 reapply_penalty_context(db, kind, &mut draft).map_err(HostError::new)
             })?;
         }
+        if bir_core::forms::agent::draft_locks::previous_payment::spec(kind).is_some() {
+            let closes_previous_payment =
+                bir_core::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no(
+                    &before, &draft,
+                ) || no_key_written;
+            bir_core::forms::agent::draft_locks::previous_payment::clear_on_no_radio(
+                kind,
+                &mut draft,
+                closes_previous_payment,
+            );
+        }
         agent::compute(kind, &mut draft).map_err(host_error)?;
     }
     let mut values = values_json(kind, &draft).map_err(host_error)?;
@@ -5537,7 +5709,7 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     // 4's, PR 5's, PR 6's, PR 7's, PR 8's, PR 9's, PR 10's and PR 11's forms;
     // the integration merge chains PR 2's and
     // PR 3's below).
-    let removes = removes(kind, &before, &draft, &edits);
+    let mut removes = removes(kind, &before, &draft, &edits);
     // Locks this fill opened or shut (PR 8: a folded 1702RT item, item 42;
     // PR 11: an excise return's penalties kept as entered, then computed),
     // each with its note; `null` opens the box. bir-core's, as the open's.
@@ -5564,7 +5736,6 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
                 bir_core::forms::agent::draft_locks::item16_2551q::cleared_note(&draft)
         {
             relock_notes.insert(item16.to_string(), json!(note));
-            inline_clearances.insert("2551q_item16".to_string());
         }
     }
     // When 1606's installment gate closes with installment-only values
@@ -5581,7 +5752,6 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
         if cleared
             && bir_core::forms::agent::draft_locks::installment_1606::lock_reason(&draft).is_some()
         {
-            inline_clearances.insert("1606_installment".to_string());
             for key in bir_core::forms::agent::draft_locks::installment_1606::KEYS {
                 relock_notes.insert(
                     key.to_string(),
@@ -5593,26 +5763,27 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
     if let Some(spec) = bir_core::forms::agent::draft_locks::previous_payment::spec(kind) {
         let was = before[spec.path].as_f64().unwrap_or(0.0);
         let now = draft[spec.path].as_f64().unwrap_or(0.0);
+        // A removal question that already names this exact clearing is the
+        // one announcement. It is still marked as reported below, so no
+        // pending copy appears later; only the duplicate inline note is
+        // suppressed. Judge the state transition rather than one key shape.
+        let removal_already_says_it = removes.is_some()
+            && bir_core::forms::agent::draft_locks::previous_payment::moved_amended_yes_to_no(
+                &before, &draft,
+            );
         if was.abs() >= 0.005
             && now.abs() < 0.005
+            && !removal_already_says_it
             && bir_core::forms::agent::draft_locks::previous_payment::lock_reason(spec, &draft)
                 .is_some()
         {
             relock_notes.insert(spec.key.to_string(), json!(spec.cleared));
-            inline_clearances
-                .insert(bir_core::forms::agent::draft_locks::previous_payment::gate_key(spec));
         }
     }
     if kind.form_code() == "1601FQ" {
         use bir_core::forms::agent::draft_locks::schedule1_1601fq as gate;
         let clearances = gate::row_clearances(kind, &before, &draft);
-        // The page shows this clearing inline, so its one pending notice (the
-        // event's gate, as `clearance_event` keys it) is reported as shown.
-        let event = gate::clearance_event(&clearances);
-        if let Some((event_gate, _)) = event.as_ref() {
-            inline_clearances.insert(event_gate.clone());
-        }
-        let event_text = event.map(|(_, text)| text);
+        let event_text = gate::clearance_event(&clearances).map(|(_, text)| text);
         for clearance in clearances {
             if let (Some(row), Some(text)) =
                 (gate::row_index(&before, &clearance.id), event_text.as_ref())
@@ -5623,15 +5794,31 @@ fn screen_form_fill(arguments: &HostArguments) -> HostResult {
             }
         }
     }
+    let other_party_removal_acknowledged =
+        removes.is_some() && edits.keys().any(|key| key.starts_with("frm2000:optParty_"));
     for clearance in bir_core::forms::agent::gated_rows::clearances(kind, &before, &draft) {
-        inline_clearances.insert(clearance.gate.clone());
+        // Item 10's removal question and its Undo toast already name this
+        // exact clearing. The gate stays in inline_clearances below so the
+        // transactional save marks that one showing seen; only this duplicate
+        // inline note is suppressed.
+        if other_party_removal_acknowledged && clearance.gate == "2000_other_party_name" {
+            continue;
+        }
         for key in clearance.keys {
             if relocks.contains_key(key) {
                 relock_notes.insert(key.to_string(), json!(clearance.text.clone()));
             }
         }
     }
-    remember_inline_clearances(clearance_report_id, &inline_clearances);
+    let inline_clearances = inline_clearances_between(kind, &before, &draft);
+    let clearance_generation = remember_inline_clearances(clearance_report_id, &inline_clearances);
+    if let (Some(removal), Some(generation)) = (
+        removes.as_mut().and_then(Value::as_object_mut),
+        clearance_generation,
+    ) {
+        removal.insert("clearance_generation".to_string(), json!(generation));
+        removal.insert("inline_clearances".to_string(), json!(inline_clearances));
+    }
     put_sample_mark(&mut draft, sample.as_ref());
     put_amendment_mark(&mut draft, amendment);
     Ok(json(json!({
@@ -5676,6 +5863,7 @@ pub(crate) fn removes(
 /// shut on `draft` (corpus `enabled_when` conditions and host module gates).
 /// Blank and untick writes are clears and are never refused by a gate,
 /// except shut Item 21 of a 1606 (it writes Item 28A through their shared amount).
+#[cfg(feature = "agent")]
 pub(crate) fn page_gate_refusal(
     kind: AgentFormKind,
     draft: &Value,
@@ -5915,11 +6103,25 @@ fn apply_screen_edits_here(
         .any(|(key, _)| recompute_gated.contains(key.as_str()))
     {
         let def = kind.definition();
-        planned.sort_by_key(|(key, _)| {
-            usize::from(!matches!(
+        planned.sort_by_key(|(key, step)| {
+            let sent_date = matches!(
+                step,
+                ChoiceStep::Fill(value)
+                    if value.as_str().is_some_and(|text| {
+                        let parts: Vec<&str> = text.split('/').collect();
+                        parts.len() == 3
+                            && parts[..2].iter().all(|part| part.len() == 2)
+                            && parts[2].len() == 4
+                            && parts.iter().all(|part| part.bytes().all(|b| b.is_ascii_digit()))
+                    })
+            );
+            let opening_answer = matches!(
                 def.bindings.get(key).map(|bound| &bound.binding),
                 Some(bir_core::forms::agent::Binding::Choice { .. })
-            ))
+                    | Some(bir_core::forms::agent::Binding::Text { date: Some(_), .. })
+            ) || (!recompute_gated.contains(key.as_str())
+                && (matches!(step, ChoiceStep::Set(_) | ChoiceStep::Untick) || sent_date));
+            usize::from(!opening_answer)
         });
     }
     // The draft paths this batch's picks write — a member's pick, a group
@@ -6909,6 +7111,17 @@ fn plan_choice_edits(
                     plain.push((key, ChoiceStep::Fill(value)));
                     continue;
                 }
+                // 1606 and 1706 item 18 are one official radio pair that never
+                // unticks: rows_as_needed writes the false step as a no-op.
+                if unticked
+                    && matches!(
+                        rows_as_needed::cell(kind, &key),
+                        Some(rows_as_needed::Cell::Gate(rows_as_needed::Gate::Overpaid))
+                    )
+                {
+                    plain.push((key, ChoiceStep::Fill(value)));
+                    continue;
+                }
                 // Decision P4-18, judged when the step runs. A box with no
                 // tick of its own to undo (0605's quarter, written by the
                 // host) takes its "false" as the host writes it.
@@ -7010,7 +7223,10 @@ fn pending_notice_values(
         .collect())
 }
 
-fn pending_notices_before_save(db: &Database, draft: &Value) -> Option<BTreeMap<String, String>> {
+pub(crate) fn pending_notices_before_save(
+    db: &Database,
+    draft: &Value,
+) -> Option<BTreeMap<String, String>> {
     let Some(id) = draft["id"].as_i64() else {
         return Some(BTreeMap::new());
     };
@@ -7028,7 +7244,7 @@ fn pending_notices_before_save(db: &Database, draft: &Value) -> Option<BTreeMap<
 /// by the assistant or by another page remains pending. Deleting the pending
 /// row after the seen write is cleanup: if cleanup fails the seen key still
 /// keeps it off later openings.
-fn mark_inline_clearances_seen(
+pub(crate) fn mark_inline_clearances_seen(
     db: &Database,
     draft_id: i64,
     before: Option<BTreeMap<String, String>>,
@@ -7089,10 +7305,8 @@ fn screen_form_save(arguments: &HostArguments) -> HostResult {
         Some(expected) if expected.is_object() => Some(expected),
         Some(_) => return Err(host_error("expected must be a draft or null")),
     };
+    let clearance_report_id = clearance_report_id(&draft);
     let amendment = take_amendment_mark(&mut draft);
-    let clearance_report_id = draft["id"]
-        .as_i64()
-        .or_else(|| amendment.as_ref().and_then(|mark| mark["id"].as_i64()));
     let inline_clearances = reported_inline_clearances(clearance_report_id);
     let id = with_database(|db| {
         if amendment.is_none()
@@ -7493,6 +7707,11 @@ fn save_amendment(
             .ok_or("this amendment does not say which filed return it amends; amend it again")?,
         updated_at: mark["updated_at"].as_str().unwrap_or("").to_string(),
     };
+    // N3 trade-off on this first save: the only pre-image is the filed
+    // original. If it still holds a gated value, the pending-notice layer
+    // treats the recompute as the clearer even when the filer had already
+    // blanked that open box before closing the gate; the copying amendment
+    // has no separate pre-edit draft with which to tell those apart.
     let incoming = mark["id"]
         .as_i64()
         .and_then(|id| db.draft_summary_and_json(id).ok().flatten())
@@ -7705,37 +7924,56 @@ fn screen_form_filed_original(
     })
 }
 
+/// A generic lifecycle may be nested under `lifecycle`; serde's flattened form structs read those facts at the
+/// top level. Copy the nested keys there for printing without dropping the shape the page handed us.
+fn flattened_lifecycle_for_print(draft: &Value) -> Value {
+    let mut normalized = draft.clone();
+    let Some(lifecycle) = draft["lifecycle"].as_object() else {
+        return normalized;
+    };
+    let Some(out) = normalized.as_object_mut() else {
+        return normalized;
+    };
+    for (key, value) in lifecycle {
+        out.entry(key.clone()).or_insert_with(|| value.clone());
+    }
+    normalized
+}
+
 /// The print sheet's field map and receipt page for a draft as saved.
-pub(crate) fn print_map(
-    db: &Database,
-    kind: AgentFormKind,
-    draft: &Value,
-) -> Result<
+type PrintMapResult = Result<
     (
         BTreeMap<String, String>,
         Option<bir_print::frozen_html::ReceiptPage>,
+        bool,
     ),
     HostError,
-> {
+>;
+
+pub(crate) fn print_map(db: &Database, kind: AgentFormKind, draft: &Value) -> PrintMapResult {
     fn typed<F: serde::de::DeserializeOwned>(draft: &Value) -> Result<F, HostError> {
         serde_json::from_value(draft.clone()).map_err(|error| host_error(error.to_string()))
     }
-    let res: Result<
-        (
-            BTreeMap<String, String>,
-            Option<bir_print::frozen_html::ReceiptPage>,
-        ),
-        HostError,
-    > = match kind {
+    use bir_core::forms::dry_run::is_dry_run;
+    let draft = &flattened_lifecycle_for_print(draft);
+    let res: PrintMapResult = match kind {
         AgentFormKind::Form1601C => out_of_line(|| {
             let d: bir_core::forms::Form1601CDraft = typed(draft)?;
             let page = crate::bir_module::receipt_page(db, d.receipt_id, &d.email_address);
-            Ok((d.to_print_field_map(), page))
+            Ok((
+                d.to_print_field_map(),
+                page,
+                is_dry_run(&d.status, d.submitted_dry_run),
+            ))
         }),
         AgentFormKind::Form2551Q => out_of_line(|| {
             let d: bir_core::forms::Form2551QDraft = typed(draft)?;
             let page = crate::bir_module::receipt_page(db, d.receipt_id, &d.email);
-            Ok((d.to_print_field_map(), page))
+            Ok((
+                d.to_print_field_map(),
+                page,
+                is_dry_run(&d.status, d.submitted_dry_run),
+            ))
         }),
         AgentFormKind::Queueable(queueable) => {
             bir_core::with_queueable_kind!(queueable, F => out_of_line(|| {
@@ -7745,11 +7983,11 @@ pub(crate) fn print_map(
                     d.lifecycle().receipt_id,
                     d.submission_email(),
                 );
-                Ok((d.print_field_map(), page))
+                Ok((d.print_field_map(), page, is_dry_run(&d.lifecycle().status, d.lifecycle().submitted_dry_run)))
             }))
         }
     };
-    let (mut fields, page) = res?;
+    let (mut fields, page, test_send) = res?;
     if let Some(slug) = crate::bir_module::print_slug_for(kind.form_code()) {
         let printed_keys = bir_print::frozen_html::printed_writer_keys(slug);
         bir_core::official_xml::apply_print_zero_defaults(
@@ -7758,7 +7996,51 @@ pub(crate) fn print_map(
             &mut fields,
         );
     }
-    Ok((fields, page))
+    Ok((fields, page, test_send))
+}
+
+/// One stable random key for an unsaved sample or draft copy. The random id, not taxpayer
+/// text, is what the window map sees; keeping it by form lets live edits find the sample window.
+fn unsaved_preview_key(form_code: &str) -> String {
+    thread_local! {
+        static KEYS: RefCell<BTreeMap<String, String>> = const { RefCell::new(BTreeMap::new()) };
+    }
+    KEYS.with(|keys| {
+        keys.borrow_mut()
+            .entry(form_code.to_string())
+            .or_insert_with(|| crate::bir_module::print_preview_key(form_code, None))
+            .clone()
+    })
+}
+
+/// The preview window key for the draft the page holds: its saved row id when it has one
+/// (including the filed original an unsaved amendment was copied from), otherwise a random id.
+fn print_preview_key_for_draft(form_code: &str, draft: &Value) -> String {
+    clearance_report_id(draft).map_or_else(
+        || unsaved_preview_key(form_code),
+        |id| crate::bir_module::print_preview_key(form_code, Some(id)),
+    )
+}
+
+fn host_integer(value: &HostValue) -> Option<i64> {
+    let number = value.as_number()?;
+    (number.fract() == 0.0 && number >= i64::MIN as f64 && number <= i64::MAX as f64)
+        .then_some(number as i64)
+}
+
+/// The same key read straight from the host argument, before the draft is converted or recomputed.
+/// A malformed draft has no saved id, so it looks up only the unsaved key and can still answer false cheaply.
+fn print_preview_key_for_host_draft(form_code: &str, draft: &HostValue) -> String {
+    let id = draft.get("id").and_then(host_integer).or_else(|| {
+        draft
+            .get(AMENDMENT_MARK)
+            .and_then(|mark| mark.get("id"))
+            .and_then(host_integer)
+    });
+    id.map_or_else(
+        || unsaved_preview_key(form_code),
+        |id| crate::bir_module::print_preview_key(form_code, Some(id)),
+    )
 }
 
 /// Print preview of the draft the page holds (save it first). Works from the
@@ -7766,21 +8048,26 @@ pub(crate) fn print_map(
 fn screen_form_print(arguments: &HostArguments) -> HostResult {
     let code = arguments.string(0)?.to_owned();
     let kind = kind_of(&code)?;
-    let mut draft = draft_argument(arguments, 1)?;
+    let opened_dry_run = opened_dry_run_argument(arguments, 1)?;
+    let mut draft = flattened_lifecycle_for_print(&draft_argument(arguments, 1)?);
     refuse_sample(&mut draft, "printed")?;
+    let preview_key = print_preview_key_for_draft(kind.form_code(), &draft);
     take_amendment_mark(&mut draft);
     let slug = crate::bir_module::print_slug_for(kind.form_code())
         .ok_or_else(|| host_error(format!("Form {code} has no print sheet")))?;
     let identity = agent::identity(kind, &draft).map_err(host_error)?;
     let year = identity.taxable_year;
     with_database(|db| {
-        let (fields, receipt) = print_map(db, kind, &draft)?;
+        let print_draft = print_draft_with_opened_dry_run(&draft, opened_dry_run);
+        let (fields, receipt, test_send) = print_map(db, kind, &print_draft)?;
         crate::bir_module::open_print_preview(
             slug,
             kind.form_code(),
             year,
+            &preview_key,
             &fields,
             receipt.as_ref(),
+            test_send,
         )
     })
 }
@@ -7792,8 +8079,10 @@ fn screen_form_print(arguments: &HostArguments) -> HostResult {
 fn draft_with_staged_edits(
     kind: AgentFormKind,
     arguments: &HostArguments,
-) -> Result<(Value, Option<SampleMark>), HostError> {
+) -> Result<(Value, Option<SampleMark>, bool, String), HostError> {
+    let opened_dry_run = opened_dry_run_argument(arguments, 1)?;
     let mut draft = draft_argument(arguments, 1)?;
+    let preview_key = print_preview_key_for_draft(kind.form_code(), &draft);
     let mut sample = take_sample_mark(&mut draft);
     take_amendment_mark(&mut draft);
     if let Some(edits) = arguments.value(2).ok().and_then(|v| v.as_object()) {
@@ -7810,7 +8099,7 @@ fn draft_with_staged_edits(
             }
         }
     }
-    Ok((draft, sample))
+    Ok((draft, sample, opened_dry_run, preview_key))
 }
 
 /// The print sheet's fields for `draft`; a sample's held boxes print blank.
@@ -7819,14 +8108,16 @@ fn page_print_map(
     kind: AgentFormKind,
     draft: &Value,
     sample: Option<&SampleMark>,
-) -> Result<
-    (
-        BTreeMap<String, String>,
-        Option<bir_print::frozen_html::ReceiptPage>,
-    ),
-    HostError,
-> {
-    let (mut fields, receipt) = print_map(db, kind, draft)?;
+    opened_dry_run: bool,
+) -> PrintMapResult {
+    // A Form library sample is unsaved and cannot be a worker's test send. A return uses the fact its page read
+    // when it opened; a filed original keeps its own earlier facts.
+    let print_draft = if sample.is_some() {
+        draft.clone()
+    } else {
+        print_draft_with_opened_dry_run(draft, opened_dry_run)
+    };
+    let (mut fields, receipt, test_send) = print_map(db, kind, &print_draft)?;
     if let Some(mark) = sample {
         for key in &mark.blank {
             if let Some(value) = fields.get_mut(key) {
@@ -7834,7 +8125,7 @@ fn page_print_map(
             }
         }
     }
-    Ok((fields, receipt))
+    Ok((fields, receipt, test_send))
 }
 
 /// Print preview of a Form library sample as the page holds it (decided
@@ -7844,7 +8135,7 @@ fn page_print_map(
 fn screen_form_print_sample(arguments: &HostArguments) -> HostResult {
     let code = arguments.string(0)?.to_owned();
     let kind = kind_of(&code)?;
-    let (draft, sample) = draft_with_staged_edits(kind, arguments)?;
+    let (draft, sample, opened_dry_run, preview_key) = draft_with_staged_edits(kind, arguments)?;
     if sample.is_none() {
         return Err(host_error(format!(
             "Form {code}: only a Form library sample previews unsaved; print a return with screen_form_print"
@@ -7854,13 +8145,16 @@ fn screen_form_print_sample(arguments: &HostArguments) -> HostResult {
         .ok_or_else(|| host_error(format!("Form {code} has no print sheet")))?;
     let identity = agent::identity(kind, &draft).map_err(host_error)?;
     with_database(|db| {
-        let (fields, receipt) = page_print_map(db, kind, &draft, sample.as_ref())?;
+        let (fields, receipt, test_send) =
+            page_print_map(db, kind, &draft, sample.as_ref(), opened_dry_run)?;
         crate::bir_module::open_print_preview(
             slug,
             kind.form_code(),
             identity.taxable_year,
+            &preview_key,
             &fields,
             receipt.as_ref(),
+            test_send,
         )
     })
 }
@@ -7873,26 +8167,25 @@ fn screen_form_preview_sync(arguments: &HostArguments) -> HostResult {
     let started = std::time::Instant::now();
     let code = arguments.string(0)?.to_owned();
     let kind = kind_of(&code)?;
-    if !crate::hooks::hooks().print_preview_has_live(kind.form_code()) {
+    let preview_key = print_preview_key_for_host_draft(kind.form_code(), arguments.value(1)?);
+    if !crate::hooks::hooks().print_preview_has_live(&preview_key) {
         return Ok(HostValue::Bool(false));
     }
-    let (draft, sample) = draft_with_staged_edits(kind, arguments)?;
+    let (draft, sample, opened_dry_run, parsed_preview_key) =
+        draft_with_staged_edits(kind, arguments)?;
+    debug_assert_eq!(parsed_preview_key, preview_key);
     let slug = crate::bir_module::print_slug_for(kind.form_code())
         .ok_or_else(|| host_error(format!("Form {code} has no print sheet")))?;
     with_database(|db| {
-        let (fields, receipt) = page_print_map(db, kind, &draft, sample.as_ref())?;
+        let (fields, receipt, test_send) =
+            page_print_map(db, kind, &draft, sample.as_ref(), opened_dry_run)?;
         let slug = slug.to_string();
         // Template fill + prepare + staticize run off the UI thread.
         let produce = Box::new(move || {
-            let html = bir_print::frozen_html::filled_document_with_receipt(
-                &slug,
-                &fields,
-                receipt.as_ref(),
-            )
-            .unwrap_or_default();
-            crate::static_html::staticize(&crate::print_sheet::prepare_html_for(&slug, &html, true))
+            crate::bir_module::preview_document(&slug, &fields, receipt.as_ref(), test_send)
+                .unwrap_or_default()
         });
-        crate::hooks::hooks().print_preview_live_update(kind.form_code(), produce, started);
+        crate::hooks::hooks().print_preview_live_update(&preview_key, produce, started);
         Ok(HostValue::Bool(true))
     })
 }
@@ -9829,6 +10122,18 @@ mod tests {
     }
 
     #[test]
+    fn a_clearance_report_uses_an_unsaved_amendments_original_id() {
+        assert_eq!(
+            clearance_report_id(&json!({AMENDMENT_MARK: {"id": 42}})),
+            Some(42)
+        );
+        assert_eq!(
+            clearance_report_id(&json!({"id": 7, AMENDMENT_MARK: {"id": 42}})),
+            Some(7)
+        );
+    }
+
+    #[test]
     fn declarations_match_the_registered_functions() {
         use_ephemeral_database();
         module().validate().expect("bir module declarations agree");
@@ -10730,10 +11035,12 @@ mod tests {
         setup();
         let opened = open("2551Q", 3);
         let rows = opened["options"]["drpATC2"].as_array().unwrap();
-        assert_eq!(rows.len(), 23);
+        assert_eq!(rows.len(), 21);
         for value in ["1", "23"] {
-            let row = rows.iter().find(|o| o["value"] == value).unwrap();
-            assert!(row["label"].as_str().unwrap().contains("PT010"));
+            assert!(
+                rows.iter().all(|o| o["value"] != value),
+                "PT010 is already used in row 1, in both its official rates"
+            );
         }
         // A row other than PT010's takes any official ATC, and a blank
         // choice clears it again.
@@ -10817,7 +11124,9 @@ mod tests {
         // The pickers dedupe across all rows: row 10's list excludes every
         // ATC picked in rows 1-9, while row 7's own list keeps its own ATC
         // and excludes the other eight.
-        let picked = ["PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT105", "PT113", "PT114"];
+        let picked = [
+            "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT105", "PT113", "PT114",
+        ];
         let row10_options = filled["options"]["drpATC10"].as_array().unwrap();
         for code in picked {
             assert!(
@@ -10834,7 +11143,9 @@ mod tests {
                 .any(|o| o["label"].as_str().unwrap_or_default().contains("PT105")),
             "drpATC7 keeps its own PT105"
         );
-        for code in ["PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT113", "PT114"] {
+        for code in [
+            "PT010", "PT040", "PT041", "PT060", "PT070", "PT090", "PT113", "PT114",
+        ] {
             assert!(
                 !row7_options
                     .iter()
@@ -10862,10 +11173,7 @@ mod tests {
         // dedupe sentence, and the row keeps its own ATC.
         let dup = fill("2551Q", &with10["draft"], json!({"drpATC10": "11"}));
         let refusal = dup["rejected"]["drpATC10"].as_str().unwrap_or_default();
-        assert!(
-            refusal.contains("already added in another row"),
-            "{dup}"
-        );
+        assert!(refusal.contains("already added in another row"), "{dup}");
         assert_eq!(dup["draft"]["schedule_1"][9]["atc"], "PT104", "{dup}");
 
         // An amount typed on a fresh row never assumes PT010: the row
@@ -10874,7 +11182,11 @@ mod tests {
         assert_eq!(amount_first["rejected"], json!({}), "{amount_first}");
         let row11 = &amount_first["draft"]["schedule_1"][10];
         assert_eq!(row11["atc"], "", "{row11}");
-        assert_eq!(row11["taxable_amount"].as_f64().unwrap(), 11000.0, "{row11}");
+        assert_eq!(
+            row11["taxable_amount"].as_f64().unwrap(),
+            11000.0,
+            "{row11}"
+        );
 
         // Deleting row 7 moves every row below up whole, and the deleted
         // row's ATC (PT105) is back on the pickers' lists.
@@ -11130,6 +11442,68 @@ mod tests {
                     })
             }),
             "Check must emit unified limit wording for -1e12, got {errs:?}"
+        );
+    }
+
+    #[test]
+    fn empty_item15_fill_validates_and_files_zero_as_the_official_form_does() {
+        setup();
+        let opened = open("2551Q", 3);
+        // Clearing Item 15 writes without a refusal, the way the official
+        // box accepts an empty value (its onblur only rounds and recomputes).
+        let cleared = fill(
+            "2551Q",
+            &opened["draft"],
+            json!({"frm2551Qv2018:txt15": ""}),
+        );
+        assert_eq!(
+            cleared["rejected"],
+            json!({}),
+            "clearing Item 15 must not be refused at entry: {cleared}"
+        );
+        // Item 18 computes with zero: the schedule's whole tax due stays payable.
+        let draft = cleared["draft"].clone();
+        let checked = validated("2551Q", &draft);
+        assert!(
+            !checked["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["field"] == "creditable_withheld"),
+            "an empty Item 15 must validate with no error, got {:?}",
+            checked["errors"]
+        );
+        // The upload writes "0.00" as the official save does.
+        let map = agent::field_map(AgentFormKind::Form2551Q, &draft).unwrap();
+        assert_eq!(map["frm2551Qv2018:txt15"], "0.00", "txt15 upload: {map:?}");
+        // Item 18/19 still compute: with nothing withheld, Item 18 is zero.
+        assert_eq!(
+            draft["total_tax_credits"].as_f64(),
+            Some(0.0),
+            "Item 18 computes with zero: {draft}"
+        );
+        // Items 16 and 17 clear the same way.
+        let mut amended = opened["draft"].clone();
+        set_draft_path(&mut amended, "/is_amended", json!(true));
+        let cleared16 = fill(
+            "2551Q",
+            &amended,
+            json!({"frm2551Qv2018:txt16": "", "frm2551Qv2018:txt17": ""}),
+        );
+        assert_eq!(
+            cleared16["rejected"],
+            json!({}),
+            "clearing Items 16/17 must not be refused at entry: {cleared16}"
+        );
+        let checked16 = validated("2551Q", &cleared16["draft"]);
+        assert!(
+            !checked16["errors"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|e| e["field"] == "tax_paid_previous" || e["field"] == "other_tax_credit"),
+            "empty Items 16/17 must validate with no error, got {:?}",
+            checked16["errors"]
         );
     }
 
@@ -13115,9 +13489,9 @@ mod tests {
         assert_eq!(no["draft"]["schedule1"], json!([]));
         assert_eq!(
             no["removes"]["message"],
-            "Changing item 13 to No removes the 1 Schedule 1 row you typed. Continue?"
+            "Warning: pressing OK will clear all values in Schedule 1."
         );
-        assert_eq!(no["removes"]["done"], "Removed 1 row");
+        assert_eq!(no["removes"]["done"], "Cleared all values in Schedule 1");
         // With nothing typed, No asks nothing.
         let untyped = fill(
             "1601FQ",
@@ -13572,7 +13946,7 @@ mod tests {
                 json!({"frm1601FQ:TaxWithheld_2": "true", "frm1601FQ:TaxWithheld_1": "false"}),
                 &based["draft"]
             ),
-            "Changing item 4 to No removes the 1 Part II ATC row you typed. Continue?"
+            "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II."
         );
         assert_eq!(
             message(
@@ -13597,6 +13971,14 @@ mod tests {
                 &answered["draft"]
             ),
             Value::Null
+        );
+        assert_eq!(
+            message(
+                json!({"frm1601FQ:TaxWithheld_2": "true", "frm1601FQ:TaxWithheld_1": "false"}),
+                &answered["draft"]
+            ),
+            Value::Null,
+            "Item 4 No asks only when Part II has rows"
         );
         let eq = open("1601EQ", 3);
         let eq = fill(
@@ -13640,7 +14022,71 @@ mod tests {
         );
         assert_eq!(
             batch["removes"]["message"],
-            "Changing item 4 to No removes the 1 Part II ATC row you typed. Continue?"
+            "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II."
+        );
+    }
+
+    #[test]
+    fn fq_item_4_no_asks_the_official_sentence_and_leaves_schedule_1() {
+        setup();
+        let answered = fill(
+            "1601FQ",
+            &open("1601FQ", 3)["draft"],
+            json!({"frm1601FQ:TaxWithheld_1": "true", "frm1601FQ:CatAgent_P": "true", "frm1601FQ:SpecialTax_1": "true"}),
+        );
+        let chosen = fill(
+            "1601FQ",
+            &answered["draft"],
+            json!({"frm1601FQ:txtAtcCode1": "catalog:0", "frm1601FQ:txtTaxBase1": "1000", "txtAmtIncomePay0": "42", "txtRate0": "10"}),
+        );
+        assert_eq!(chosen["rejected"], json!({}), "{chosen}");
+        let saved = save("1601FQ", &chosen["draft"]);
+        let id = stored_id(&saved);
+
+        // An imported/unanswered draft can hold rows its current answers did
+        // not type. Exercise that shape directly in the stored bytes.
+        let mut imported: Value = serde_json::from_str(&raw_row(id).1).unwrap();
+        imported["any_tax_withheld"] = Value::Null;
+        raw_exec(
+            "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+            &[&serde_json::to_string(&imported).unwrap(), &id.to_string()],
+        );
+        let folder = tempfile::tempdir().unwrap();
+        let archive = folder.path().join("profile.zip");
+        with_database(|db| {
+            bir_core::export::export_profile_data(db, TIN, &archive, None)
+                .map_err(|error| host_error(error.to_string()))
+        })
+        .unwrap();
+        setup();
+        with_database(|db| {
+            bir_core::import::import_profile_data(db, &archive)
+                .map_err(|error| host_error(error.to_string()))
+        })
+        .unwrap();
+        let opened = open("1601FQ", 3);
+        assert_eq!(opened["draft"]["any_tax_withheld"], Value::Null);
+        assert_eq!(opened["draft"]["schedule"].as_array().unwrap().len(), 1);
+
+        let closed = fill(
+            "1601FQ",
+            &opened["draft"],
+            json!({"frm1601FQ:TaxWithheld_2": "true", "frm1601FQ:TaxWithheld_1": "false"}),
+        );
+        assert_eq!(
+            closed["removes"]["message"],
+            "You are about to change the value to 'No'. Doing this will clear the entries in Part II and Schedule II."
+        );
+        assert_eq!(closed["draft"]["schedule"], json!([]), "ATCs untick");
+        assert_eq!(
+            closed["draft"]["schedule1"][0]["income_payment"], 42.0,
+            "Schedule 1 is untouched"
+        );
+        save("1601FQ", &closed["draft"]);
+        assert_eq!(
+            open("1601FQ", 3)["notes"],
+            json!([]),
+            "the ask-first prompt is the one announcement"
         );
     }
 
@@ -13983,7 +14429,7 @@ mod tests {
     /// six Schedule 1 ATCs (PR 1), 1600PT's 31 and 1600VT's 13 Part II ATC
     /// rows (PR 3), and 2000's three Schedule 1 ATCs and 2553's five row
     /// ATCs, items 14B to 18B (PR 4).
-    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 6 + 31 + 13 + 3 + 5;
+    const CATALOG_TABLE_CELLS: usize = 51 + 36 + 30 + 7 + 2 + 22 + 31 + 13 + 3 + 5;
 
     #[test]
     fn catalog_lists_have_unique_values_across_the_schema() {
@@ -14065,11 +14511,11 @@ mod tests {
         // 82 - 6 - 10 - 2 - 3 + 1 + 3 + 4 + 4 - 1 + 1 - 3 + 2.
         // Table cells are counted apart: the 36 2550M Schedule 1 ATC lists
         // (N03), 1601EQ's 30 and 1601FQ's 41 Part II ATC rows, 1601FQ
-        // Schedule 1's ten lists, 2551Q's six, and the other forms' tables.
+        // Schedule 1's ten lists, 2551Q's twenty-two, and the other forms' tables.
         assert_eq!(supplied, 72);
         assert_eq!(cells, CATALOG_TABLE_CELLS);
         let atc = catalogs::options(AgentFormKind::Form2551Q, &Value::Null);
-        for row in 1..=6 {
+        for row in 1..=22 {
             assert!(
                 atc[format!("drpATC{row}")]
                     .as_array()
@@ -15632,7 +16078,7 @@ mod tests {
                         ),
                     };
                     let slug = crate::bir_module::print_slug_for(code).expect("a print sheet");
-                    let (fields, _) =
+                    let (fields, _, _) =
                         with_database(|db| print_map(db, kind, &saved["draft"])).unwrap();
                     bir_print::frozen_html::filled_document(slug, &fields).expect("prints");
                     done.push(code);
@@ -16750,7 +17196,7 @@ mod tests {
     /// `submitted_dry_run`, which the screens read as not filed).
     #[test]
     fn a_relay_dry_run_result_never_reads_as_filed() {
-        use crate::send_state::{SENT_LINE, TEST_SENT_LINE};
+        use crate::send_state::TEST_SENT_LINE;
         let report = bir_core::relay::dry_run_result_fixture_report();
         let codes = [("1601C", 6i64), ("2551Q", 2), ("0619E", 5)];
         setup_taxpayer_filing(&codes.map(|(code, _)| code));
@@ -16777,6 +17223,13 @@ mod tests {
             assert_eq!(open["submitted_dry_run"], true, "{code}");
             assert_eq!(open["send"]["stage"], "test_sent", "{code}");
             assert_eq!(open["send"]["line"], TEST_SENT_LINE, "{code}");
+
+            let (_, _, print_test_send) =
+                with_database(|db| print_map(db, kind_of(code).unwrap(), &sent)).unwrap();
+            assert!(
+                print_test_send,
+                "{code}: the print path knows it is a test send"
+            );
 
             let rows = call("list_returns", vec!["all".into()]).unwrap();
             let row = rows
@@ -16809,13 +17262,272 @@ mod tests {
 
             for send in [&open["send"], &row["send"]] {
                 assert_ne!(send["stage"], "sent", "{code}");
-                assert_ne!(send["line"], SENT_LINE, "{code}");
-                let line = send["line"].as_str().unwrap().to_lowercase();
-                for word in ["sent", "filed", "submitted"] {
-                    assert!(!line.contains(word), "{code}: {word:?} in {line:?}");
-                }
+                assert_eq!(send["line"], TEST_SENT_LINE, "{code}");
             }
         }
+    }
+
+    /// The document the real `open_print_preview` path just wrote, captured under `cfg(test)` before the transient
+    /// source file is removed. The test never re-derives the print pipeline.
+    fn captured_preview_html() -> String {
+        crate::bir_module::take_print_preview_captures()
+            .pop()
+            .expect("screen_form_print wrote a print-preview document")
+    }
+
+    /// The window key is the saved draft's id, never the form-and-period or taxpayer identity: two
+    /// periods of one form cannot overwrite each other and no TIN-shaped value reaches the host map.
+    /// The print call hands that privacy-safe key back to the page, which registers it with its guide bridge.
+    #[test]
+    fn a_print_preview_window_is_keyed_by_the_draft_id() {
+        setup_taxpayer_filing(&["1601C"]);
+        let fresh = open_for(TIN, "1601C", 2026, 6);
+        let saved = save("1601C", &fresh["draft"]);
+        let id = saved["id"].as_i64().expect("saved draft id");
+        let open = open_for(TIN, "1601C", 2026, 6);
+        assert_eq!(open["draft"]["id"], saved["id"]);
+        let printed = call(
+            "screen_form_print",
+            vec!["1601C".into(), json(open["draft"].clone())],
+        )
+        .unwrap();
+        assert_eq!(
+            printed["preview_key"],
+            serde_json::json!(format!("draft-{id}"))
+        );
+        assert!(
+            crate::hooks::hooks().print_preview_has_live(&format!("draft-{id}")),
+            "the live preview key is the draft id"
+        );
+        assert!(
+            !crate::hooks::hooks().print_preview_has_live("1601C"),
+            "the form code alone is not the key"
+        );
+        assert!(
+            !crate::hooks::hooks().print_preview_has_live(TIN),
+            "the TIN is never the key"
+        );
+    }
+
+    #[test]
+    fn a_test_send_print_preview_is_marked_from_the_opened_fact() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let id = store_filed("1601C", &opened["draft"], "Submitted");
+        let (_, raw) = raw_row(id);
+        let mut sent: Value = serde_json::from_str(&raw).unwrap();
+        sent["submitted_dry_run"] = json!(true);
+        raw_exec(
+            &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
+            &[&serde_json::to_string(&sent).unwrap()],
+        );
+
+        let open = open_for(TIN, "1601C", 2026, 6);
+        let printed = call(
+            "screen_form_print",
+            vec!["1601C".into(), json(open["draft"].clone())],
+        )
+        .unwrap();
+        assert!(
+            !std::path::PathBuf::from(printed["path"].as_str().unwrap()).exists(),
+            "the preview source is deleted once read"
+        );
+        let html = captured_preview_html();
+        assert!(
+            html.contains("Test send: not filed. Nothing reached the BIR."),
+            "the preview itself says the test send is not filed"
+        );
+    }
+
+    /// A real Submitted return is exactly a filed print: no test-send warning and the unchanged paper CSS.
+    #[test]
+    fn a_real_submitted_filing_prints_without_the_test_send_warning() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        store_filed("1601C", &opened["draft"], "Submitted");
+        let open = open_for(TIN, "1601C", 2026, 6);
+        assert_eq!(open["draft"]["status"], "Submitted");
+        assert_ne!(open["draft"]["submitted_dry_run"], true);
+
+        call(
+            "screen_form_print",
+            vec!["1601C".into(), json(open["draft"].clone())],
+        )
+        .unwrap();
+        let html = captured_preview_html();
+        assert!(!html.contains("Test send: not filed"));
+        assert!(!html.contains("test-send-warning"));
+        assert!(html.contains("body>:not(.sheet){display:none !important}"));
+        assert!(!html.contains("body>:not(.sheet):not"));
+    }
+
+    /// A test send later Confirmed is a real filing on paper: the status decides together with the mark, so the
+    /// warning goes away and the receipt page stays. Dev Mode's confirmation intentionally reaches this state.
+    #[test]
+    fn a_confirmed_return_with_the_test_send_mark_prints_as_filed_with_its_receipt() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let id = store_filed("1601C", &opened["draft"], "Submitted");
+        let (_, raw) = raw_row(id);
+        let mut sent: Value = serde_json::from_str(&raw).unwrap();
+        sent["submitted_dry_run"] = json!(true);
+        sent["submission_filename"] = json!("12345678800000-1601Cv2018-062026.xml");
+        raw_exec(
+            &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
+            &[&serde_json::to_string(&sent).unwrap()],
+        );
+
+        let outcome = with_database(|db| {
+            bir_core::dev_mode::simulate_bir_confirmation(
+                db,
+                "12345678800000-1601Cv2018-062026.xml",
+            )
+            .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        assert_eq!(outcome, bir_core::db::ReceiptConfirmationOutcome::Confirmed);
+
+        let (_, confirmed_raw) = raw_row(id);
+        let confirmed: Value = serde_json::from_str(&confirmed_raw).unwrap();
+        assert_eq!(confirmed["status"], "Confirmed");
+        assert_eq!(
+            confirmed["submitted_dry_run"], true,
+            "the historical mark is not rewritten"
+        );
+        let (_, receipt, test_send) =
+            with_database(|db| print_map(db, kind_of("1601C").unwrap(), &confirmed)).unwrap();
+        assert!(
+            !test_send,
+            "Confirmed plus the old mark is not a test-send print"
+        );
+        assert!(receipt.is_some(), "the proof of filing stays on the print");
+
+        call(
+            "screen_form_print",
+            vec!["1601C".into(), json(confirmed.clone())],
+        )
+        .unwrap();
+        let html = captured_preview_html();
+        assert!(!html.contains("Test send: not filed"));
+        assert!(
+            html.contains("page-receipt"),
+            "the printed filing keeps its receipt page"
+        );
+    }
+
+    /// A live preview does not look the row up again: the fact read when the page opened is enough, and a row
+    /// that cannot be read again never stops that opened draft from printing.
+    #[test]
+    fn a_return_whose_row_cannot_be_read_again_still_prints_from_the_opened_facts() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let id = store_filed("1601C", &opened["draft"], "Submitted");
+        let (_, raw) = raw_row(id);
+        let mut sent: Value = serde_json::from_str(&raw).unwrap();
+        sent["submitted_dry_run"] = json!(true);
+        raw_exec(
+            &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
+            &[&serde_json::to_string(&sent).unwrap()],
+        );
+        let open = open_for(TIN, "1601C", 2026, 6);
+        assert_eq!(open["draft"]["submitted_dry_run"], true);
+        raw_exec(&format!("DELETE FROM form_drafts WHERE id = {id}"), &[]);
+
+        call(
+            "screen_form_print",
+            vec!["1601C".into(), json(open["draft"].clone())],
+        )
+        .unwrap();
+        let html = captured_preview_html();
+        assert!(html.contains("Test send: not filed. Nothing reached the BIR."));
+    }
+
+    /// The generic lifecycle shape (`lifecycle.submitted_dry_run`) reaches the same print decision through the
+    /// page's print call, not only through the typed helper.
+    #[test]
+    fn a_generic_lifecycle_test_send_print_carries_the_warning() {
+        setup_taxpayer_filing(&["0619E"]);
+        let opened = open_for(TIN, "0619E", 2026, 5);
+        let mut sent = opened["draft"].clone();
+        sent["status"] = json!("Submitted");
+        let mut lifecycle = serde_json::Map::new();
+        for key in [
+            "status",
+            "created_at",
+            "updated_at",
+            "queued_at",
+            "submitted_at",
+            "submission_attempts",
+            "submission_error",
+            "next_retry_at",
+            "submitted_dry_run",
+            "submitted_via_relay",
+            "receipt_id",
+        ] {
+            if let Some(value) = sent.as_object_mut().unwrap().remove(key) {
+                lifecycle.insert(key.to_string(), value);
+            }
+        }
+        lifecycle.insert("submitted_dry_run".to_string(), json!(true));
+        sent["lifecycle"] = Value::Object(lifecycle);
+        assert!(
+            sent["lifecycle"].is_object(),
+            "the synthetic draft has the generic lifecycle shape"
+        );
+        assert_eq!(sent["lifecycle"]["submitted_dry_run"], true);
+        call(
+            "screen_form_print",
+            vec!["0619E".into(), json(sent.clone())],
+        )
+        .unwrap();
+        let html = captured_preview_html();
+        assert!(html.contains("Test send: not filed. Nothing reached the BIR."));
+    }
+
+    #[test]
+    fn a_filed_original_does_not_take_the_current_amendments_test_send_fact() {
+        setup_taxpayer_filing(&["1601C"]);
+        let opened = open_for(TIN, "1601C", 2026, 6);
+        let id = store_filed("1601C", &opened["draft"], "Submitted");
+        let (_, original_raw) = raw_row(id);
+        let original: Value = serde_json::from_str(&original_raw).unwrap();
+        let mut current = original.clone();
+        current["submitted_dry_run"] = json!(true);
+        current["updated_at"] = json!("2030-01-01T00:00:00Z");
+        raw_exec(
+            &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
+            &[&serde_json::to_string(&current).unwrap()],
+        );
+
+        // Able to fail end to end: printing the original as its page holds it (the open fact
+        // false) carries no warning though the CURRENT row for the period is a test send; printing
+        // the current amendment (fact true) carries it. A print path that re-keyed the fact by
+        // period would warn on both.
+        let print_original = print_draft_with_opened_dry_run(&original, false);
+        assert_ne!(
+            print_original["submitted_dry_run"], true,
+            "a historical original keeps its own send facts"
+        );
+        call(
+            "screen_form_print",
+            vec!["1601C".into(), json(original.clone())],
+        )
+        .unwrap();
+        let html = captured_preview_html();
+        assert!(
+            !html.contains("Test send: not filed"),
+            "the original prints as the real filing it is"
+        );
+        call(
+            "screen_form_print",
+            vec!["1601C".into(), json(current.clone())],
+        )
+        .unwrap();
+        let html = captured_preview_html();
+        assert!(
+            html.contains("Test send: not filed"),
+            "the test-sent amendment warns on every page"
+        );
     }
 
     /// `send` in the open's answer is the stored return's send state
@@ -17080,6 +17792,27 @@ mod tests {
                 numbers_as_f64(&original_value),
                 "{code}: the filed version as filed"
             );
+
+            if code == "1601C" {
+                // The current amendment can be a test send; the original being printed still keeps its own facts.
+                let (_, current_raw) = raw_row(id);
+                let mut current: Value = serde_json::from_str(&current_raw).unwrap();
+                current["submitted_dry_run"] = json!(true);
+                raw_exec(
+                    &format!("UPDATE form_drafts SET data_json = ?1 WHERE id = {id}"),
+                    &[&serde_json::to_string(&current).unwrap()],
+                );
+                call(
+                    "screen_form_print",
+                    vec![code.into(), json(view["draft"].clone())],
+                )
+                .unwrap();
+                let html = captured_preview_html();
+                assert!(
+                    !html.contains("Test send: not filed"),
+                    "a real filed original never takes the amendment's test-send mark"
+                );
+            }
         }
     }
 
@@ -17363,6 +18096,53 @@ mod tests {
         assert!(refused.is_err(), "screen_form_print takes a return");
     }
 
+    /// An unsaved sample keeps one random preview key on this thread: the live update is handed to the
+    /// same privacy-safe window the print call opened, never a form/TIN key.
+    #[test]
+    fn an_unsaved_sample_preview_live_update_uses_its_random_window_key() {
+        setup();
+        crate::hooks::take_default_print_preview_updates();
+        let shown = sample("2551Q");
+        call(
+            "screen_form_print_sample",
+            vec![
+                "2551Q".into(),
+                json(shown["draft"].clone()),
+                json(json!({})),
+            ],
+        )
+        .expect("the unsaved sample preview opens");
+        let synced = call(
+            "screen_form_preview_sync",
+            vec![
+                "2551Q".into(),
+                json(shown["draft"].clone()),
+                json(json!({"frm2551Qv2018:txtSheets": "4"})),
+            ],
+        )
+        .expect("the open unsaved sample preview syncs");
+        assert_eq!(synced, Value::Bool(true));
+        let updates = crate::hooks::take_default_print_preview_updates();
+        assert_eq!(updates.len(), 1, "{updates:?}");
+        let key = &updates[0];
+        assert!(key.starts_with("2551Q-preview-"), "{key}");
+        assert!(crate::hooks::hooks().print_preview_has_live(key), "{key}");
+        assert!(!key.contains(TIN), "{key}");
+    }
+
+    /// With no live preview window, sync is a cheap false even when the draft argument is malformed:
+    /// the window check comes before the draft is parsed or recomputed.
+    #[test]
+    fn preview_sync_without_a_live_window_is_false_before_parsing_the_draft() {
+        setup();
+        let synced = call(
+            "screen_form_preview_sync",
+            vec!["2551Q".into(), HostValue::Null, json(json!({}))],
+        )
+        .expect("no open preview is false, not an error");
+        assert_eq!(synced, Value::Bool(false));
+    }
+
     /// What a sample's preview prints: the page's staged edits, and its held
     /// boxes blank as the page shows them.
     #[test]
@@ -17379,9 +18159,10 @@ mod tests {
                 json(shown["draft"].clone()),
                 json(edits),
             ]);
-            let (draft, mark) = draft_with_staged_edits(kind, &arguments).unwrap();
+            let (draft, mark, opened_dry_run, _) =
+                draft_with_staged_edits(kind, &arguments).unwrap();
             assert!(mark.is_some(), "the sample's mark");
-            with_database(|db| page_print_map(db, kind, &draft, mark.as_ref()))
+            with_database(|db| page_print_map(db, kind, &draft, mark.as_ref(), opened_dry_run))
                 .unwrap()
                 .0
         };
@@ -19561,7 +20342,7 @@ mod tests {
                 draft["registered_address"] = json!(text);
                 draft
             };
-            let (fields, _) = with_database(|db| print_map(db, kind, &draft)).unwrap();
+            let (fields, _, _) = with_database(|db| print_map(db, kind, &draft)).unwrap();
             let document = bir_print::frozen_html::filled_document(slug, &fields).unwrap();
             let printed = bir_print::frozen_html::printed_cells(&document);
             let parts: Vec<&(String, Option<f64>)> =
@@ -20208,7 +20989,7 @@ mod tests {
                     continue;
                 }
                 assert_eq!(filled["rejected"], json!({}), "{code} {key}");
-                let (fields, _) =
+                let (fields, _, _) =
                     with_database(|db| print_map(db, kind, &filled["draft"])).unwrap();
                 let document = bir_print::frozen_html::filled_document(slug, &fields).unwrap();
                 let printed = squeezed(&printed_cells_in_order(slug, &document));
@@ -20284,7 +21065,7 @@ mod tests {
                     assert_eq!(filled["rejected"], json!({}), "{code} {len}");
                     let draft = &filled["draft"];
                     let kept = squeezed(&xml_pool(kind, draft, &pool.keys));
-                    let (fields, _) = with_database(|db| print_map(db, kind, draft)).unwrap();
+                    let (fields, _, _) = with_database(|db| print_map(db, kind, draft)).unwrap();
                     let document = bir_print::frozen_html::filled_document(slug, &fields).unwrap();
                     let printed: Vec<(String, Option<f64>)> = cells
                         .iter()
@@ -22598,11 +23379,11 @@ mod tests {
                 );
             }
         }
-        // Schedule 1: its six rows, open in one table.
+        // Schedule 1: its twenty-two rows, open in one table.
         let table = &items[item_index(&items, "drpATC1")];
         assert!(table.table);
-        assert_eq!(table.keys.len(), 24);
-        for row in 1..=6 {
+        assert_eq!(table.keys.len(), 88);
+        for row in 1..=22 {
             for stem in ["drpATC", "txtATCAmt", "txtATCRate", "txtATCDue"] {
                 assert!(table.keys.contains(&format!("{stem}{row}")), "{stem}{row}");
             }

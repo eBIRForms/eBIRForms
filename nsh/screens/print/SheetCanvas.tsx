@@ -1,9 +1,9 @@
 // One preview sheet drawn natively: the Rust side's `sheetdoc` parse of the static sheet HTML, painted with a
 // canvas instead of a web view (the HTML->NSH spike).
-import { Canvas, type CanvasRenderingContext2D, type PressEvent } from "nsh";
+import { Canvas, effect, signal, View, type CanvasRenderingContext2D, type MouseEvent, type PressEvent } from "nsh";
 import "../../theme/sheet-fonts";
-import { focusFromPreview } from "./focusBridge";
-import type { SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
+import { focusPreviewTarget, resolvePreviewCell, type PreviewTarget } from "./focusBridge";
+import type { SheetCell, SheetFormPage, SheetPaper, SheetRule, SheetText } from "./native";
 
 /** Sheet points (1/72in) to canvas units (1/96in, 1pt = 4/3 units on screen at 100%). */
 export const SHEET_PT = 4 / 3;
@@ -97,11 +97,47 @@ function drawSheet(cx: CanvasRenderingContext2D, sheet: SheetPaper, size: { widt
   cx.restore();
 }
 
-function handleCanvasPress(e: PressEvent, sheet: SheetPaper, size: { width: number; height: number }) {
+/** One rectangle of the hover overlay, in the canvas's display units (window points). */
+export interface HoverRect {
+  key: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** The field under the pointer: its target on the form page and the rectangles it lights up. */
+export interface HoveredHighlight {
+  groupId: string;
+  target: PreviewTarget;
+  rects: HoverRect[];
+}
+
+/** The cell of `page` under the form-page point, or null: the smallest box wins where cells overlap. */
+function hitCell(page: SheetFormPage, formX: number, formY: number, previewKey: string): { cell: SheetCell; target: PreviewTarget } | null {
+  let best: { cell: SheetCell; target: PreviewTarget; area: number } | null = null;
+  for (const cell of page.cells ?? []) {
+    if (!cell.writerKey) continue;
+    if (formX < cell.x - 2 || formX > cell.x + cell.w + 2 || formY < cell.y - 2 || formY > cell.y + cell.h + 2) continue;
+    const target = resolvePreviewCell(previewKey, cell.id, cell.writerKey);
+    if (!target) continue;
+    const area = cell.w * cell.h;
+    if (!best || area < best.area) best = { cell, target, area };
+  }
+  return best;
+}
+
+/** What the pointer at `pos` (canvas display units) hovers on `sheet`, or null: nothing mapped, or no cell. */
+export function computeHit(
+  pos: { x: number; y: number },
+  sheet: SheetPaper,
+  size: { width: number; height: number },
+  previewKey: string,
+): HoveredHighlight | null {
   const scale = size.width / sheet.width;
-  if (!scale || scale <= 0) return;
-  const ptX = e.position.x / scale;
-  const ptY = e.position.y / scale;
+  if (!scale || scale <= 0) return null;
+  const ptX = pos.x / scale;
+  const ptY = pos.y / scale;
 
   for (const page of sheet.pages) {
     const sx = page.transform[0] || 1;
@@ -111,31 +147,116 @@ function handleCanvasPress(e: PressEvent, sheet: SheetPaper, size: { width: numb
     const formX = (ptX - tx) / sx;
     const formY = (ptY - ty) / sy;
 
-    for (const f of page.fields) {
-      if (formX >= f.x - 4 && formX <= f.x + f.w + 4 && formY >= f.y - 4 && formY <= f.y + f.h + 4) {
-        focusFromPreview(f.id);
-        return;
-      }
+    const hit = hitCell(page, formX, formY, previewKey);
+    if (!hit) continue;
+
+    // A cell's display rectangle: form-page points through the page's affine, then the sheet's scale.
+    const toDisplay = (c: SheetCell): HoverRect => ({
+      key: c.id,
+      x: (c.x * sx + tx) * scale,
+      y: (c.y * sy + ty) * scale,
+      w: c.w * sx * scale,
+      h: c.h * sy * scale,
+    });
+
+    const target = hit.target;
+    if (target.mode === "single") {
+      return { groupId: target.groupId, target, rects: [toDisplay(hit.cell)] };
     }
+    // The group's cells: every cell of this page resolving to the same group.
+    const group = (page.cells ?? []).filter((cell) => {
+      const resolved = resolvePreviewCell(previewKey, cell.id, cell.writerKey);
+      return resolved?.groupId === target.groupId;
+    });
+    const cells = group.length > 0 ? group : [hit.cell];
+    if (target.mode === "multi") {
+      // The index keeps the key unique: a Rule 6 cell and its continuation band share the cell id.
+      return { groupId: target.groupId, target, rects: cells.map((c, idx) => ({ ...toDisplay(c), key: `${c.id}-${idx}` })) };
+    }
+    // "union": one bounding box around the whole group (a schedule row, a money join's peso and cents).
+    const rects = cells.map((c) => toDisplay(c));
+    const minX = Math.min(...rects.map((r) => r.x));
+    const minY = Math.min(...rects.map((r) => r.y));
+    const maxX = Math.max(...rects.map((r) => r.x + r.w));
+    const maxY = Math.max(...rects.map((r) => r.y + r.h));
+    return { groupId: target.groupId, target, rects: [{ key: `${target.groupId}-union`, x: minX, y: minY, w: maxX - minX, h: maxY - minY }] };
   }
+  return null;
 }
 
 /**
  * A sheet of the preview as a canvas. `sheet` is the row's accessor (it re-reads when the document changes);
  * `width`/`height` are the shown size in window points, as `PreviewWindow.shown` computes for the pictures.
+ * `interactive` (the desktop's Field links toggle) turns on the hover bounding boxes and the click-to-focus.
  */
-export function SheetCanvas(props: { sheet: () => SheetPaper; width: number; height: number; testID?: string }) {
+export function SheetCanvas(props: {
+  sheet: () => SheetPaper;
+  width: number;
+  height: number;
+  testID?: string;
+  previewKey?: string;
+  interactive?: () => boolean;
+}) {
+  /** The hover highlight; the static canvas never repaints for it (the overlay is a sibling, not the canvas). */
+  const hovered = signal<HoveredHighlight | null>(null);
+  // Toggled off: the boxes go at once, wherever the pointer is.
+  effect(() => {
+    if (!props.interactive?.() && hovered() !== null) hovered.set(null);
+  });
+  const hitAt = (pos: { x: number; y: number }): HoveredHighlight | null => {
+    if (!props.interactive?.() || !props.previewKey) return null;
+    return computeHit(pos, props.sheet(), { width: props.width, height: props.height }, props.previewKey);
+  };
+  const move = (e: MouseEvent) => {
+    if (!props.interactive?.()) {
+      if (hovered() !== null) hovered.set(null);
+      return;
+    }
+    const hit = hitAt(e.position);
+    // No churn while the pointer moves inside the same field: the overlay only redraws across group borders.
+    if ((hit?.groupId ?? null) !== (hovered()?.groupId ?? null)) hovered.set(hit);
+  };
+  // Field links off (or a mobile preview): a press on the sheet does nothing at all.
+  const press = (e: PressEvent) => {
+    if (!props.interactive?.() || !props.previewKey) return;
+    const hit = hitAt(e.position);
+    if (hit) focusPreviewTarget(props.previewKey, hit.target);
+  };
   return (
-    <Canvas
-      testID={props.testID}
-      style={{
-        width: props.width,
-        height: props.height,
-        backgroundColor: "#ffffff",
-        boxShadow: "0 2px 10px rgba(0,0,0,0.25)",
-      }}
-      draw={(cx, size) => drawSheet(cx, props.sheet(), size)}
-      onPress={(e) => handleCanvasPress(e, props.sheet(), { width: props.width, height: props.height })}
-    />
+    <View style={{ position: "relative", width: props.width, height: props.height }}>
+      <Canvas
+        testID={props.testID}
+        style={{
+          width: props.width,
+          height: props.height,
+          backgroundColor: "#ffffff",
+          boxShadow: "0 2px 10px rgba(0,0,0,0.25)",
+        }}
+        draw={(cx, size) => drawSheet(cx, props.sheet(), size)}
+        onMouseMove={move}
+        onMouseLeave={() => hovered.set(null)}
+        onPress={press}
+      />
+      <If when={hovered() !== null}>
+        <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, pointerEvents: "none" }}>
+          <Each of={hovered()?.rects ?? []} key={(r) => r.key}>
+            {(r) => (
+              <View
+                testID="print-hover-box"
+                class="rounded-[3px] border-2 border-accent-blue bg-accent-blue/15"
+                style={{
+                  position: "absolute",
+                  left: r().x,
+                  top: r().y,
+                  width: r().w,
+                  height: r().h,
+                  pointerEvents: "none",
+                }}
+              />
+            )}
+          </Each>
+        </View>
+      </If>
+    </View>
   );
 }

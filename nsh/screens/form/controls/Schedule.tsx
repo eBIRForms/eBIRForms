@@ -2,7 +2,7 @@
 // number and the first meaningful cells), a press on a line opens that row in the kit Sheet (a drawer from the right when wide,
 // a bottom sheet when narrow) with the row's boxes stacked, Delete row and Done. "Add row" opens the first empty row. Computed
 // total rows (every drawn column computed) are not rows to open: they stay visible under the list.
-import { View } from "nsh";
+import { createAnimatedValue, Easing, effect, token, View } from "nsh";
 import { AppButton, Code, Icon, ListGroup, ListRow, Sheet, Text } from "../../../ui";
 import type { FieldControlProps } from "../contract";
 import { FieldControl } from "./FieldControl";
@@ -81,8 +81,8 @@ export function ScheduleControl(props: ScheduleInput) {
   const open = () => props.openRow();
   const openRows = () => (open() === null ? [] : [open() as number]);
   // A row whose typed text the host refused (no ATC chosen, a value the box cannot hold) can never be
-  // saved: the drawer must not close over it and list the row as if it existed. Done stays shut with
-  // the reason until the row is fixed or cleared.
+  // saved: the drawer must not close over it and list the row as if it existed. The close stays blocked with
+  // the reason until the row is fixed or deleted.
   const unfinished = () => {
     const r = open();
     if (r === null) return "";
@@ -109,24 +109,52 @@ export function ScheduleControl(props: ScheduleInput) {
       >
         <ListGroup testID={`${props.testID}-rows`}>
           <Each of={lines()} key={(r) => r}>
-            {(r) => (
-              <ListRow
-                testID={rowId(props.testID, r())}
-                accessibilityLabel={`Row ${rowParts(props.item, r()).n}, ${props.summary(r())()}. Open`}
-                onPress={() => props.onOpenRow(r())}
-              >
-                <View class="h-5.5 min-w-7.5 items-center justify-center rounded-(--radius-ctl) bg-hover px-1.5">
-                  <Code tone="fg2">{String(rowParts(props.item, r()).n)}</Code>
+            {(r) => {
+              /** The preview-click highlight: the row's border fades out over 5 seconds, restarting on a new click. */
+              const rowOpacity = createAnimatedValue(0);
+              effect(() => {
+                const h = props.highlightedRow?.();
+                if (h && h.row === r() && h.seq > 0) {
+                  rowOpacity.set(1);
+                  void rowOpacity.timing(0, { duration: 5000, easing: Easing.out(Easing.cubic) });
+                }
+              });
+              return (
+                <View class="relative">
+                  <ListRow
+                    testID={rowId(props.testID, r())}
+                    accessibilityLabel={`Row ${rowParts(props.item, r()).n}, ${props.summary(r())()}. Open`}
+                    onPress={() => props.onOpenRow(r())}
+                  >
+                    <View class="h-5.5 min-w-7.5 items-center justify-center rounded-(--radius-ctl) bg-hover px-1.5">
+                      <Code tone="fg2">{String(rowParts(props.item, r()).n)}</Code>
+                    </View>
+                    <View class="min-w-0 flex-1">
+                      <If when={rowParts(props.item, r()).caption}>
+                        <Text variant="meta" tone="fg3" lines={1}>{rowParts(props.item, r()).caption}</Text>
+                      </If>
+                      <Text lines={2}>{props.summary(r())()}</Text>
+                    </View>
+                    <Icon name="chevron-right" tone="fg3" />
+                  </ListRow>
+                  <View
+                    testID={`${rowId(props.testID, r())}-highlight`}
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      right: 0,
+                      bottom: 0,
+                      left: 0,
+                      borderWidth: 2,
+                      borderColor: token("accent-blue"),
+                      borderRadius: 8,
+                      opacity: rowOpacity,
+                      pointerEvents: "none",
+                    }}
+                  />
                 </View>
-                <View class="min-w-0 flex-1">
-                  <If when={rowParts(props.item, r()).caption}>
-                    <Text variant="meta" tone="fg3" lines={1}>{rowParts(props.item, r()).caption}</Text>
-                  </If>
-                  <Text lines={2}>{props.summary(r())()}</Text>
-                </View>
-                <Icon name="chevron-right" tone="fg3" />
-              </ListRow>
-            )}
+              );
+            }}
           </Each>
         </ListGroup>
       </If>
@@ -180,7 +208,6 @@ export function ScheduleControl(props: ScheduleInput) {
               testID={`${props.testID}-done`}
               variant="primary"
               label="Done"
-              disabled={unfinished() !== ""}
               onPress={() => props.onOpenRow(null)}
             />
           </>

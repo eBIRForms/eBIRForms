@@ -90,7 +90,7 @@ test("phone: a dry-run send's notification says it was a test send; a real send'
   await app.waitFor("id:nb-menu-notifications");
   await app.press("id:nb-menu-notifications");
   await app.waitFor("id:notifications-list");
-  await app.waitFor("text:2551Q for Q2 2025: Test send. Nothing reached the BIR.");
+  await app.waitFor("text:2551Q for Q2 2025: Test send: not filed. Nothing reached the BIR.");
   expect(app.texts()).not.toContain("2551Q for Q2 2025: dry run finished");
   expect(app.texts()).not.toContain("2551Q for Q2 2025 was submitted");
   expect(app.texts()).toContain("2551Q for Q1 2025 was submitted");
@@ -162,4 +162,22 @@ test("a narrow macOS window has no ☰: the menu stays in the menu bar at the to
   const app = await open(ENTRY, { width: 520, height: 800, platform: "macos", ...asking() });
   await app.waitFor("id:nb-avatar");
   expect(app.shows("id:nb-menu")).toBe(false);
+});
+
+test("phone: the header's New return button opens the Start a return dialog (#783)", async () => {
+  const app = await open("./FrameDemo.tsx", { width: 390, height: 844, platform: "ios", ...asking() });
+  await app.waitFor("id:nb-new");
+  await app.press("id:nb-new");
+  await app.waitFor("id:new-return", { timeout: 5000 });
+  await app.waitFor("id:new-return-2551Q", { timeout: 5000 });
+});
+
+test("phone: with no forms for the year, New return says why and opens no dialog (#783)", async () => {
+  const app = await open("./FrameDemo.tsx", { width: 390, height: 844, platform: "ios", ...asking({ noforms: true }) });
+  await app.waitFor("id:nb-new");
+  await app.press("id:nb-new");
+  const year = new Date().getFullYear();
+  await app.waitUntil(() => app.texts().some((t) => t.includes(`No forms for ${year} yet`)), { timeout: 5000 });
+  expect(app.shows("id:new-return")).toBe(false);
+  expect(app.shows("id:new-return-list")).toBe(false);
 });

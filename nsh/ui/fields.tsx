@@ -1,10 +1,10 @@
-// Text entry: TextField (the one wrapper of nsh/base's Input), Field and FieldGrid, FormActions, PinCells (OtpInput),
+// Text entry: TextField (the one wrapper of nsh/base's Input), Field and FieldGrid, FormActions, PinCells/DigitCells (a text input over drawn cells; OtpInput in a terminal),
 // and the masked fields on TextField: TinInput, MoneyInput, PercentInput, IntInput, DateField. The masks' rules are in
 // mask.ts (pure, tested); here they meet the input: the text is controlled, the caret is put back after a reformat, and
 // the selection the input reported before each edit goes to the mask so the edit is read exactly (NSH: onKeyPress comes
 // before the text changes, onSelectionChange has the selection; nsh/.nsh/types/nsh/types.d.ts InputHostProps).
 import type { InputRef, JSX, ViewRef } from "nsh";
-import { cleanup, effect, platform, signal, Text as NText, untracked, View } from "nsh";
+import { cleanup, effect, platform, reduceMotion, signal, Text as NText, untracked, View } from "nsh";
 import { Calendar, type CalendarEntry, DatePicker, Input, OtpInput, type OtpInputRef } from "nsh/base";
 import { AppButton } from "./buttons";
 import type { IconName } from "./icons";
@@ -211,6 +211,8 @@ interface MaskedProps {
   commaStates?: boolean;
   /** Money comma reading allows a negative. */
   commaNegative?: boolean;
+  /** Leave reports the typed reading without the settle rounding (an opt-in host-refusal surface). */
+  reportUnrounded?: boolean;
   /** The zero rendering an untouched zero amount carries as its placeholder instead of text. */
   zeroPlaceholder?: string;
   /** Defaults where the caller sets none. */
@@ -245,6 +247,11 @@ export function isRecomputeCollapse(selection: TextSelection, length: number, si
  * what was reported: an edit the mask refuses is taken back out of the native box, and leaving a box the filer edited
  * reports the value it settled on (a typed 1.255 shown as 1.26 is 1.26 in the draft too) when that is not the one last
  * reported. A box left unedited never reports: a stored value is shown, not changed.
+ *
+ * A noLiveFormat box (the money boxes) reports NOTHING while it has the keys: the typed text is the filer's own, there is
+ * no race with answers and nothing to debounce. The leave — Tab, Shift+Tab, Enter, a click or tap elsewhere, the page's
+ * own forced leave before Check, Queue, Save, Print or navigation — reads what the box holds and reports once, as the
+ * official program does. A masked box (percent, whole numbers) still reports as the mask answers each edit.
  *
  * Every way the native text changes comes to `change` as one edit of the text the box showed: typing, Backspace or Delete over
  * a caret or a selection (Cmd+A and Backspace, a drag and Delete), Cut, a paste, a digit over a selection. NSH reports each as a
@@ -286,14 +293,16 @@ function MaskedField(props: MaskedProps) {
   // The text the box last reported while it has the keys. Keys that come faster than the answers (a burst, an agent's
   // typing) are typed on this text, not on the answer: NSH drops an answer the box has typed past.
   let boxText: string | undefined;
+  // The full value of an edit the mask shortened at its length limit: reported once on leaving so the host can refuse it whole.
+  let overLimitValue: string | undefined;
   // A value that arrives while the box has the keys: applied on blur only when the filer made no edit of their own.
   let outsideValue: string | undefined;
   // The sentence this box draws itself when no form session does it for it; null while focused or readable.
   const leftUnreadable = signal<string | null>(null);
-  // The value shown when this focus began: an unreadable edit rolls the report back to it once.
+  // The value held outside when this focus began: an unreadable edit rolls the report back to it once.
   let focusValue = props.value ?? "";
-  let invalidActive = false;
-  let rollbackReported = false;
+  // Whether this box held stored content when the current edit session began; a tentative schedule row does not.
+  let storedAtFocus = props.field.amountStored?.() ?? true;
   // F6 (Windows and Linux): an outside write into the unfocused box, followed closely by keyboard focus, can collapse select-all.
   let outsideWriteAt = 0;
   let armWindowsReselect = false;
@@ -342,50 +351,46 @@ function MaskedField(props: MaskedProps) {
     last = value;
     const now = untracked(text);
     const emptyIsZero = now === "" && zeroAmount(value);
-    if (!same(props.valueOf(now), value) && !emptyIsZero) {
+    // An empty or zero rollback of a schedule row that never stored is not content to put over the filer's
+    // refused text: the text stays visible so clearing it is the row's documented way out.
+    const unstoredRollback = (value.trim() === "" || zeroAmount(value)) && !storedAtFocus;
+    if (!unstoredRollback && !same(props.valueOf(now), value) && !emptyIsZero) {
       if (RECOMPUTE_RESELECT) outsideWriteAt = Date.now();
       writeText(shownUnfocused(value));
-      invalidActive = false;
-      rollbackReported = false;
     }
   });
   const change = (raw: string) => {
     armWindowsReselect = false;
-    typedThisFocus = true;
     const prev = untracked(text);
+    if (!untracked(focused)) {
+      // A forced leave can blur away the logical edit session while the platform keeps or restores the keys without
+      // another focus event. The next edit is a new session measured from the text it actually starts from.
+      focused.set(true);
+      boxText = undefined;
+      overLimitValue = undefined;
+      edited = false;
+      focusValue = props.value ?? "";
+      storedAtFocus = props.field.amountStored?.() ?? true;
+      leftUnreadable.set(null);
+      lastReportEmpty = false;
+      outsideAfterEmpty = false;
+      commaState = initialCommaState(prev);
+      props.field.onFocus?.();
+    }
+    typedThisFocus = true;
     if (outsideAfterEmpty) outsideAfterEmpty = false;
     const from = editFrom;
     const typed = editTyped;
     editFrom = undefined;
     editTyped = false;
     if (props.noLiveFormat) {
-      // Focused text is authoritative: strict reading decides the report; no mask rewrite or refusal answer is computed for it.
-      boxText = raw;
+      // Focused text is authoritative and nothing is reported while the box has the keys: the leave reads what the
+      // box holds and reports once. No mask rewrite or refusal answer is computed for focused text.
       text.set(raw);
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
-      const reading = raw;
-      const valid = commaValid(reading, false);
-      if (!valid) {
-        invalidActive = true;
-        if (!rollbackReported) {
-          rollbackReported = true;
-          // A newer value held for this focus is the fallback, not the older value the box had when focus began.
-          const fallback = untracked(focused) ? (outsideValue ?? focusValue) : last;
-          if (!same(fallback, last)) {
-            report(fallback);
-          }
-        }
-        return;
-      }
-      if (invalidActive) {
-        invalidActive = false;
-        rollbackReported = false;
-      }
-      const value = commaValueOf(reading, false);
-      // A key and its Backspace are no edit: a value held from outside still wins on leaving.
-      edited = !same(value, focusValue);
-      if (sameLiveReport(value, last)) return;
-      report(value);
+      // A key and its Backspace are no edit: the amount the focus began with still wins on leaving. Decimal
+      // commas are read with the leaving rule here so an amount only knowable on the leave still counts as typed.
+      edited = !same(commaValueOf(raw, true), focusValue);
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -399,6 +404,13 @@ function MaskedField(props: MaskedProps) {
     // The box puts the caret at the end of a text it takes, so a caret that belongs there is not sent: sent, it would
     // arrive after the keys typed since this edit and put the next ones inside the number.
     if (next.rejected || (next.text !== raw && next.caret !== next.text.length)) writeCaret(next.caret);
+    if (next.overLimit) {
+      let sig = "";
+      for (const ch of raw) if (props.mask.significant(ch)) sig += ch;
+      overLimitValue = props.valueOf(sig);
+    } else if (!next.rejected) {
+      overLimitValue = undefined;
+    }
     if (next.rejected) return;
     const value = props.valueOf(next.text);
     edited = !same(value, focusValue);
@@ -425,21 +437,23 @@ function MaskedField(props: MaskedProps) {
           const hint = held.includes(",") ? " Use a point for centavos, and commas only between thousands." : "";
           if (props.field.onLeftUnreadable) props.field.onLeftUnreadable(held, kept);
           else leftUnreadable.set(`${held} is not an amount. ${kept === "" ? "The box was left blank." : `The box kept ${kept}.`}${hint}`);
-          invalidActive = false;
-          rollbackReported = false;
         } else {
           const refillWins = outsideAfterEmpty && reading.trim() === "";
           const filerEdited = edited && !refillWins;
           if (write && !filerEdited && outsideValue !== undefined) writeText(shownUnfocused(outsideValue));
-          const heldZero = reading.trim() === "" && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
+          const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+          const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
           const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
-          const semanticShown = filerEdited && props.settle ? props.settle(laidOut) : laidOut;
+          const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
           // Blank is what nullable amounts hold; a zero amount is its placeholder outside focus.
           const shownText = displayShown(semanticShown);
           if (write && shownText !== text()) writeText(shownText);
-          const value = commaValueOf(semanticShown, true);
-          if (!sameReported(value, last)) {
-            report(value);
+          const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
+          const unstoredBlank = typedThisFocus && reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+          if (overLimitValue !== undefined) {
+            if (!sameReported(overLimitValue, last)) report(overLimitValue);
+          } else if (!sameReported(parsed, last) || (props.noLiveFormat && (filerEdited || unstoredBlank))) {
+            report(parsed);
           }
           // A lone comma of the filer's read as the decimal point only now (strictly it is no amount), and the box shows that
           // reading (no outside value won): the caller may say so under the box.
@@ -455,6 +469,7 @@ function MaskedField(props: MaskedProps) {
         outsideValue = undefined;
         focused.set(false);
         editFrom = undefined;
+        overLimitValue = undefined;
         editTyped = false;
         edited = false;
         typedThisFocus = false;
@@ -551,11 +566,11 @@ function MaskedField(props: MaskedProps) {
         focused.set(true);
         keySeen = false;
         boxText = undefined;
+        overLimitValue = undefined;
         edited = false;
         typedThisFocus = false;
         focusValue = props.value ?? "";
-        rollbackReported = false;
-        invalidActive = false;
+        storedAtFocus = props.field.amountStored?.() ?? true;
         leftUnreadable.set(null);
         lastReportEmpty = false;
         outsideAfterEmpty = false;
@@ -611,10 +626,9 @@ export interface MoneyInputProps extends MaskedFieldProps {
   /** The plain number as text: "1250000.50", "-250", "" for none. A negative value is shown negative whatever `negative` says. */
   value: string;
   /**
-   * The plain number as text after each edit: digits, one "." and a leading "-", no separators or ₱ ("1250000.5", "-250",
-   * ".5" while typing, "" for none; whatever else arrives is shown as it is and reported unchanged). Leaving the box
-   * reports again only when its formatting changed the number (a typed 1.255 shown as 1.26 reports "1.26"; 1250000.5
-   * shown as 1,250,000.50 reports nothing).
+   * Nothing is reported while the box has the keys. Leaving it reports the plain number once: digits, one "." and a
+   * leading "-", no separators or ₱ ("1250000.50", "-250", "" for none). The leave reads what the box holds; settling
+   * centavos is reported as settled ("1.255" reports "1.26") unless unroundedOnLeave is set.
    */
   onChange: (plain: string) => void;
   /** Whole pesos: leaving the box shows "1,234" rather than "1,234.00". */
@@ -623,12 +637,15 @@ export interface MoneyInputProps extends MaskedFieldProps {
   prefix?: string;
   /** A minus may be typed or pasted; unset, a pasted negative is refused and a typed minus does nothing (a negative value that is there stays negative). */
   negative?: boolean;
+  /** Leave reports the typed reading without centavo rounding (for a host that must refuse it itself). */
+  unroundedOnLeave?: boolean;
 }
 
 /**
  * An amount: digits and one decimal point, plain digits while it has the keys, thousands separators when left, right-aligned in tabular figures, a ₱
  * before it; leaving the box writes two decimals (formatMoney, on the digits: decimal rounding half up, any length). The
  * value out is the plain numeric string, and the box never shows a number other than the one reported.
+ * Nothing is reported while the box has the keys: the value is written once, when the box is left.
  */
 export function MoneyInput(props: MoneyInputProps) {
   return (
@@ -649,6 +666,7 @@ export function MoneyInput(props: MoneyInputProps) {
       noLiveFormat
       commaStates
       commaNegative={props.negative}
+      reportUnrounded={props.unroundedOnLeave}
     />
   );
 }
@@ -841,12 +859,15 @@ export interface DateFieldProps extends MaskedFieldProps {
   calendarStart?: string;
   hideCalendar?: boolean;
   numericDisplay?: boolean;
+  /** Typed text is reported once when the box is left, never key by key; a calendar pick still reports at once. */
+  commitOnBlur?: boolean;
   onPick?: (iso: string) => void;
 }
 
 /**
  * A date typed as text or picked from a calendar: the draft gets MM/DD/YYYY as soon as the text reads as a date,
  * leaving the box shows it as "Dec 10, 2020", and a text that is no date shows its message only after leaving the box.
+ * With commitOnBlur the draft hears the typing once, on that leave; a calendar pick still reports at once.
  */
 export function DateField(props: DateFieldProps) {
   const focused = signal(false);
@@ -854,6 +875,11 @@ export function DateField(props: DateFieldProps) {
   const open = signal(false);
   let box: InputRef | undefined;
   let programmaticFocus = false;
+  let changedWhileFocused = false;
+  const typedAnswer = (v: string) => {
+    const d = parseTypedDate(v);
+    return d ? formatMDY(d) : v;
+  };
   const long = (v: string) => {
     const d = parseTypedDate(v);
     return d ? props.numericDisplay ? formatMDY(d) : formatLongDate(d) : v;
@@ -863,7 +889,11 @@ export function DateField(props: DateFieldProps) {
     const v = props.value ?? "";
     const now = untracked(text);
     const d = parseTypedDate(now);
-    if ((d ? formatMDY(d) : now) !== v) text.set(untracked(focused) ? v : long(v));
+    // With commitOnBlur, while the box holds the keys its text stays in the box; a host write or a refusal is picked up on leave.
+    if ((d ? formatMDY(d) : now) !== v) {
+      if (!untracked(focused)) text.set(long(v));
+      else if (!props.commitOnBlur) text.set(v);
+    }
   });
   const iso = () => {
     const d = parseTypedDate(text());
@@ -906,6 +936,7 @@ export function DateField(props: DateFieldProps) {
       keyboardType="numbers-and-punctuation"
       onChange={(raw) => {
         edited.set(true);
+        changedWhileFocused = true;
         text.set(raw);
         const d = parseTypedDate(raw);
         const answer = d ? formatMDY(d) : raw;
@@ -915,10 +946,11 @@ export function DateField(props: DateFieldProps) {
           text.set(answer);
           box?.setSelection(answer.length, answer.length);
         }
-        props.onChange(answer);
+        if (!props.commitOnBlur) props.onChange(answer);
       }}
       onFocus={() => {
         focused.set(true);
+        changedWhileFocused = false;
         // The long form becomes the numeric date while the box has the keys.
         const d = parseTypedDate(text());
         if (d) text.set(formatMDY(d));
@@ -930,10 +962,20 @@ export function DateField(props: DateFieldProps) {
         props.onFocus?.();
       }}
       onBlur={() => {
+        const raw = text();
+        const answer = typedAnswer(raw);
+        if (props.commitOnBlur && changedWhileFocused) props.onChange(answer);
+        changedWhileFocused = false;
         programmaticFocus = false;
         focused.set(false);
-        text.set(long(text()));
+        text.set(long(raw));
         props.onBlur?.();
+        if (props.commitOnBlur) {
+          const held = props.value ?? "";
+          // A local one-date refusal has already rolled the draft and its box value back; a later host refusal
+          // reaches the unfocused value sync above. This copy follows the synchronous rollback even when blank.
+          if (typedAnswer(held) !== answer) text.set(long(held));
+        }
       }}
       trailing={
         <If when={!props.hideCalendar && !props.locked && !props.disabled}>
@@ -951,6 +993,7 @@ export function DateField(props: DateFieldProps) {
               if (!v) return;
               text.set(focused() || props.numericDisplay ? formatMDY(v) : formatLongDate(v));
               edited.set(true);
+              changedWhileFocused = false;
               if (props.onPick) props.onPick(iso);
               else props.onChange(formatMDY(v));
             }}
@@ -989,30 +1032,312 @@ export interface PinCellsProps {
   large?: { width: number };
 }
 
+type DigitCellEditProps = {
+  length: number;
+  value: string;
+  onChange: (value: string) => void;
+  onComplete?: (value: string) => void;
+  masked?: boolean;
+  error?: boolean;
+  disabled?: boolean;
+  label: string;
+  testID?: string;
+  focusRef?: (focus: () => void) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  groups: number;
+  outerClass?: string;
+  outerStyle?: { gap: number };
+  groupClass: string;
+  cellBaseClass: string;
+  cellSizeClass?: string;
+  cellStyle?: { width: number; height: number };
+  digitClass: string;
+  caretClass: string;
+};
+
+/** `ch` as an ASCII digit: itself, or a full-width digit's (an East Asian input method's), as the kit's digit mapping. */
+function cellDigit(ch: string): string | null {
+  if (ch >= "0" && ch <= "9") return ch;
+  const full = (ch.codePointAt(0) ?? 0) - 0xff10;
+  return full >= 0 && full <= 9 ? String(full) : null;
+}
+
+/** What the field lost at its end and what it gained, from `before` to `after` (the kit's diff). */
+function cellDiff(before: string, after: string): [number, string] {
+  const b = [...before];
+  const a = [...after];
+  let prefix = 0;
+  while (prefix < b.length && prefix < a.length && b[prefix] === a[prefix]) prefix++;
+  return [b.length - prefix, a.slice(prefix).join("")];
+}
+
+/** The kit's edit: digits append while the code is short; `length` digits at once replace the code when they are a whole-code gesture — a paste or autofill (`pasted`, wherever the caret sits: its diff carries the digit after the caret as a deletion), a pure insertion with nothing deleted — or when nothing of the code is kept. Otherwise the edit keeps the prefix it started from and caps at the length: a digit typed inside a full code inserts where the caret sits and the tail gives way, it is not the paste's replace. */
+export function cellEdit(shown: string, deleted: number, inserted: string, length: number, pasted = false): string {
+  const digits = [...inserted].map(cellDigit).filter((d): d is string => d !== null);
+  const chars = [...shown];
+  chars.length = Math.max(0, chars.length - deleted);
+  if (length > 0 && digits.length >= length && (chars.length === 0 || deleted === 0 || pasted)) return digits.slice(0, length).join("");
+  for (const d of digits) {
+    if (chars.length >= length) break;
+    chars.push(d);
+  }
+  return chars.join("");
+}
+
+/** The rows of cell indexes for `length` cells in `count` groups, rebuilt whenever either input changes. */
+function cellRows(length: number, count: number): number[][] {
+  const groups = Math.max(1, Math.min(count, Math.max(1, length)));
+  const per = Math.ceil(length / groups);
+  const rows: number[][] = [];
+  for (let g = 0; g < groups; g++) {
+    const row: number[] = [];
+    for (let ix = g * per; ix < Math.min((g + 1) * per, length); ix++) row.push(ix);
+    if (row.length) rows.push(row);
+  }
+  return rows;
+}
+
+/**
+ * One transparent text input over digit cells, for graphical platforms. The input carries the testID and owns the keys;
+ * the cells under it are the drawing. A terminal uses nsh/base's OtpInput instead, keeping its text-only layout.
+ */
+function DigitCellInput(props: DigitCellEditProps) {
+  const len = () => Math.max(1, props.length);
+  const focused = signal(false);
+  const caretOn = signal(true);
+  const initial = digitsOnly(props.value ?? "").slice(0, len());
+  const field = signal(initial);
+  // The code as the user edited it: edits build on this, not on the controlled `value`, which can come back a JS turn late.
+  let typed = initial;
+  let echoes: string[] = [];
+  let input: InputRef | undefined;
+  // A key or paste edit reports its caret before its text: that report is the edit's own, not a user-placed caret.
+  let editSelection = false;
+  // The change a paste announced is the paste's own: a whole-code one replaces wherever the caret sat.
+  // Cleared as editSelection is, and by a key press of one's own: the edit after it is no paste's.
+  let pasteEdit = false;
+  let blink: ReturnType<typeof setInterval> | undefined;
+  let hold: ReturnType<typeof setTimeout> | undefined;
+  let correct: ReturnType<typeof setTimeout> | undefined;
+  let editArm: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => {
+    if (blink) clearInterval(blink);
+    if (hold) clearTimeout(hold);
+    if (correct) clearTimeout(correct);
+    if (editArm) clearTimeout(editArm);
+  });
+  // Arm the swallow for an edit's own selection report — and disarm it when the turn ends. A key that
+  // changes no text (a forward Delete at the end, a Backspace at caret 0, a Cmd/Ctrl+letter shortcut)
+  // must not leave it armed: the next user-placed caret — the focus report of the way back in — is not
+  // an edit's, and swallowing it leaves a selection typing replaces wholesale.
+  const armEditSelection = () => {
+    editSelection = true;
+    if (editArm) clearTimeout(editArm);
+    editArm = setTimeout(() => {
+      editArm = undefined;
+      editSelection = false;
+    }, 0);
+  };
+  const startBlink = (holdMs: number) => {
+    if (blink) clearInterval(blink);
+    if (hold) clearTimeout(hold);
+    blink = undefined;
+    hold = undefined;
+    caretOn.set(true);
+    if (reduceMotion()) return;
+    hold = setTimeout(() => {
+      blink = setInterval(() => caretOn.set(!untracked(caretOn)), 500);
+    }, holdMs);
+  };
+  // A value or length set from outside is the code edits apply to and the field's text, unless it is the user's own edit echoing back.
+  effect(() => {
+    const value = digitsOnly(props.value ?? "").slice(0, len());
+    const at = echoes.indexOf(value);
+    if (at >= 0) {
+      echoes = echoes.slice(at + 1);
+      return;
+    }
+    echoes = [];
+    typed = value;
+    if (correct) clearTimeout(correct);
+    correct = undefined;
+    if (untracked(field) !== value) field.set(value);
+  });
+  const change = (raw: string) => {
+    editSelection = false;
+    const pasted = pasteEdit;
+    pasteEdit = false;
+    if (correct) clearTimeout(correct);
+    correct = undefined;
+    const before = untracked(field);
+    const [deleted, inserted] = cellDiff(before, raw);
+    const shown = typed;
+    const next = cellEdit(shown, deleted, inserted, len(), pasted);
+    // Correct the native field before the page hears the edit, so a page that clears a complete code cannot have it restored after that answer.
+    if (next === raw) {
+      if (untracked(field) !== next) field.set(next);
+    } else if (next !== before) {
+      field.set(next);
+      input?.setSelection(next.length, next.length);
+    } else {
+      field.set(raw);
+      correct = setTimeout(() => {
+        correct = undefined;
+        field.set(next);
+        input?.setSelection(next.length, next.length);
+      }, 0);
+    }
+    if (next !== shown) {
+      typed = next;
+      if (echoes.length === 16) echoes.shift();
+      echoes.push(next);
+      startBlink(300);
+      props.onChange(next);
+      if ([...next].length === len()) props.onComplete?.(next);
+    }
+  };
+  const rows = () => cellRows(len(), props.groups);
+  const code = () => digitsOnly(props.value ?? "").slice(0, len());
+  const active = () => Math.min(code().length, len() - 1);
+  const cellClass = (ix: number) =>
+    cx(
+      props.cellBaseClass,
+      focused() && !props.disabled && active() === ix ? "border-accent-blue" : props.error ? "border-danger" : "border-border-strong",
+      props.cellSizeClass,
+    );
+  return (
+    <View class={cx("relative flex-row", props.outerClass, props.disabled && "opacity-50")} style={props.outerStyle}>
+      <View testID={props.testID ? `${props.testID}-cells` : undefined} class={cx("flex-row", props.outerClass)} style={props.outerStyle} accessibilityElementsHidden>
+        <Each of={rows()} key={(row) => row[0]}>
+          {(row) => (
+            <View class={props.groupClass}>
+              <Each of={row()} key={(ix) => ix}>
+                {(ix) => (
+                  <View testID={props.testID ? `${props.testID}-cell-${ix()}` : undefined} class={cellClass(ix())} style={props.cellStyle}>
+                    <Text class={props.digitClass}>{code().charAt(ix()) ? (props.masked ? "\u{2022}" : code().charAt(ix())) : ""}</Text>
+                    <If when={focused() && !props.disabled && !code().charAt(ix()) && active() === ix()}>
+                      <View testID={props.testID ? `${props.testID}-caret` : undefined} class={props.caretClass} style={{ opacity: caretOn() ? 1 : 0 }} />
+                    </If>
+                  </View>
+                )}
+              </Each>
+            </View>
+          )}
+        </Each>
+      </View>
+      <Input
+        ref={(r: InputRef) => {
+          input = r;
+          props.focusRef?.(() => r.focus());
+        }}
+        testID={props.testID}
+        value={field()}
+        onChange={(e) => change(e.value)}
+        onKeyPress={(e) => {
+          const erases = (e.key === "Backspace" || e.key === "Delete") && untracked(field).length > 0;
+          if ([...e.key].length === 1 || erases) {
+            pasteEdit = false;
+            armEditSelection();
+          }
+        }}
+        onPaste={(e) => {
+          if (e.text) {
+            pasteEdit = true;
+            armEditSelection();
+          }
+        }}
+        onSelectionChange={(e) => {
+          if (editSelection) {
+            editSelection = false;
+            return;
+          }
+          // The caret stays at the end: nothing is edited in the middle.
+          const end = untracked(field).length;
+          if (e.start !== end || e.end !== end) input?.setSelection(end, end);
+        }}
+        onFocus={() => {
+          editSelection = false;
+          pasteEdit = false;
+          focused.set(true);
+          startBlink(0);
+          props.onFocus?.();
+        }}
+        onBlur={() => {
+          editSelection = false;
+          pasteEdit = false;
+          focused.set(false);
+          if (blink) clearInterval(blink);
+          if (hold) clearTimeout(hold);
+          blink = undefined;
+          hold = undefined;
+          props.onBlur?.();
+        }}
+        masked={props.masked}
+        disabled={props.disabled}
+        keyboardType="number-pad"
+        autoComplete={"one-time-code" as never}
+        autoCorrect={false}
+        autoCapitalize="none"
+        caret={false}
+        accessibilityLabel={`${props.label}, ${len()} digits`}
+        class="absolute inset-0 border-0 bg-transparent p-0 text-transparent selection:bg-transparent"
+      />
+    </View>
+  );
+}
+
 /** PIN and one-time-code cells: 32-point boxes (44 on touch), radius 8, the accent on the cell that takes the next digit. */
 export function PinCells(props: PinCellsProps) {
+  // A terminal keeps the kit OtpInput's text-only layout. Elsewhere the app's composition puts the testID on the text input itself.
+  if (platform.idiom === "terminal") {
+    return (
+      <OtpInput
+        testID={props.testID}
+        ref={(r: OtpInputRef) => props.focusRef?.(() => r.focus())}
+        onFocus={() => props.onFocus?.()}
+        onBlur={() => props.onBlur?.()}
+        length={props.length}
+        value={props.value}
+        onChange={(e) => props.onChange(digitsOnly(e.value))}
+        onComplete={(e) => props.onComplete?.(digitsOnly(e.value))}
+        masked={props.masked}
+        disabled={props.disabled}
+        groups={props.length === 6 ? 2 : 1}
+        accessibilityLabel={`${props.label}, ${props.length} digits`}
+        class={cx("flex-row disabled:opacity-50", props.large ? "gap-3.5" : "gap-3")}
+        groupClass="flex-row gap-1.5"
+        cellClass={cx(
+          "items-center justify-center rounded-(--radius-row) border bg-card font-semibold tabular-nums text-foreground focus:border-accent-blue",
+          props.error ? "border-danger" : "border-border-strong",
+          props.large ? undefined : cx("text-emph", TOUCH ? "h-12 w-11" : "size-8"),
+        )}
+        cellStyle={props.large ? { width: props.large.width, height: 56, fontSize: 23 } : undefined}
+        caretClass={props.large ? "h-6 w-0.5 rounded-full bg-foreground" : "h-4 w-0.5 rounded-full bg-foreground"}
+      />
+    );
+  }
   return (
-    <OtpInput
-      testID={props.testID}
-      ref={(r: OtpInputRef) => props.focusRef?.(() => r.focus())}
-      onFocus={() => props.onFocus?.()}
-      onBlur={() => props.onBlur?.()}
+    <DigitCellInput
       length={props.length}
       value={props.value}
-      onChange={(e) => props.onChange(digitsOnly(e.value))}
-      onComplete={(e) => props.onComplete?.(digitsOnly(e.value))}
+      onChange={props.onChange}
+      onComplete={props.onComplete}
       masked={props.masked}
+      error={props.error}
       disabled={props.disabled}
+      label={props.label}
+      testID={props.testID}
+      focusRef={props.focusRef}
+      onFocus={props.onFocus}
+      onBlur={props.onBlur}
       groups={props.length === 6 ? 2 : 1}
-      accessibilityLabel={`${props.label}, ${props.length} digits`}
-      class={cx("flex-row disabled:opacity-50", props.large ? "gap-3.5" : "gap-3")}
+      outerClass={props.large ? "gap-3.5" : "gap-3"}
       groupClass="flex-row gap-1.5"
-      cellClass={cx(
-        "items-center justify-center rounded-(--radius-row) border bg-card font-semibold tabular-nums text-foreground focus:border-accent-blue",
-        props.error ? "border-danger" : "border-border-strong",
-        props.large ? undefined : cx("text-emph", TOUCH ? "h-12 w-11" : "size-8"),
-      )}
-      cellStyle={props.large ? { width: props.large.width, height: 56, fontSize: 23 } : undefined}
+      cellBaseClass="items-center justify-center rounded-(--radius-row) border bg-card"
+      cellSizeClass={props.large ? undefined : cx(TOUCH ? "h-12 w-11" : "size-8")}
+      cellStyle={props.large ? { width: props.large.width, height: 56 } : undefined}
+      digitClass={cx("font-semibold tabular-nums text-foreground", props.large ? "text-[23px]" : "text-emph")}
       caretClass={props.large ? "h-6 w-0.5 rounded-full bg-foreground" : "h-4 w-0.5 rounded-full bg-foreground"}
     />
   );
@@ -1046,37 +1371,74 @@ const DIGIT_CELL_GAP = 3;
 const DIGIT_GROUP_GAP = 17;
 
 /**
- * The digits of a TIN or a branch code as one cell each (the old DigitCells): one OtpInput of `length` cells, drawn in `groups`
+ * The digits of a TIN or a branch code as one cell each (the old DigitCells): one input of `length` cells, drawn in `groups`
  * groups with a dash between them, so 000-123-453 is nine cells in three groups. The last digit calls onComplete (the screen moves
- * the keys on, see focusRef). nsh/base's OtpInput draws the gap between its groups but not a mark in it: the dashes are texts laid
- * over those gaps (the groups' widths are fixed, so their places are known) that take no press.
+ * the keys on, see focusRef). In a terminal nsh/base's OtpInput keeps its text-only layout; elsewhere the input itself carries the
+ * testID so a real-window driver can type into it. The dashes are texts laid over the group gaps and take no press.
  */
 export function DigitCells(props: DigitCellsProps) {
   const groups = () => Math.max(1, props.groups ?? 1);
   const per = () => Math.ceil(props.length / groups());
   const groupWidth = () => per() * DIGIT_CELL.w + (per() - 1) * DIGIT_CELL_GAP;
   const dashes = () => Array.from({ length: groups() - 1 }, (_, i) => i);
+  if (platform.idiom === "terminal") {
+    return (
+      <View class="relative self-start">
+        <OtpInput
+          testID={props.testID}
+          ref={(r: OtpInputRef) => props.focusRef?.(() => r.focus())}
+          length={props.length}
+          value={props.value}
+          onChange={(e) => props.onChange(digitsOnly(e.value).slice(0, props.length))}
+          onComplete={(e) => props.onComplete?.(digitsOnly(e.value).slice(0, props.length))}
+          onBlur={() => props.onBlur?.()}
+          disabled={props.disabled}
+          groups={groups()}
+          accessibilityLabel={`${props.label}, ${props.length} digits`}
+          class="flex-row disabled:opacity-50"
+          style={{ gap: DIGIT_GROUP_GAP }}
+          groupClass="flex-row gap-0.75"
+          cellClass={cx(
+            "items-center justify-center rounded-(--radius-ctl) border bg-card text-emph font-semibold tabular-nums text-foreground focus:border-accent-blue",
+            props.error ? "border-danger" : "border-border-strong",
+          )}
+          cellStyle={{ width: DIGIT_CELL.w, height: DIGIT_CELL.h }}
+          caretClass="h-3.5 w-0.5 rounded-full bg-foreground"
+        />
+        <Each of={dashes()}>
+          {(i) => (
+            <View
+              testID={props.testID ? `${props.testID}-dash-${i() + 1}` : undefined}
+              class="absolute top-0 bottom-0 items-center justify-center"
+              style={{ left: (i() + 1) * groupWidth() + i() * DIGIT_GROUP_GAP, width: DIGIT_GROUP_GAP, pointerEvents: "none" }}
+            >
+              <Text tone="fg3">-</Text>
+            </View>
+          )}
+        </Each>
+      </View>
+    );
+  }
   return (
     <View class="relative self-start">
-      <OtpInput
-        testID={props.testID}
-        ref={(r: OtpInputRef) => props.focusRef?.(() => r.focus())}
+      <DigitCellInput
         length={props.length}
         value={props.value}
-        onChange={(e) => props.onChange(digitsOnly(e.value).slice(0, props.length))}
-        onComplete={(e) => props.onComplete?.(digitsOnly(e.value).slice(0, props.length))}
-        onBlur={() => props.onBlur?.()}
+        onChange={(v) => props.onChange(v.slice(0, props.length))}
+        onComplete={(v) => props.onComplete?.(v.slice(0, props.length))}
+        onBlur={props.onBlur}
+        error={props.error}
         disabled={props.disabled}
+        label={props.label}
+        testID={props.testID}
+        focusRef={props.focusRef}
         groups={groups()}
-        accessibilityLabel={`${props.label}, ${props.length} digits`}
-        class="flex-row disabled:opacity-50"
-        style={{ gap: DIGIT_GROUP_GAP }}
+        outerClass=""
+        outerStyle={{ gap: DIGIT_GROUP_GAP }}
         groupClass="flex-row gap-0.75"
-        cellClass={cx(
-          "items-center justify-center rounded-(--radius-ctl) border bg-card text-emph font-semibold tabular-nums text-foreground focus:border-accent-blue",
-          props.error ? "border-danger" : "border-border-strong",
-        )}
+        cellBaseClass="items-center justify-center rounded-(--radius-ctl) border bg-card"
         cellStyle={{ width: DIGIT_CELL.w, height: DIGIT_CELL.h }}
+        digitClass="text-emph font-semibold tabular-nums text-foreground"
         caretClass="h-3.5 w-0.5 rounded-full bg-foreground"
       />
       <Each of={dashes()}>

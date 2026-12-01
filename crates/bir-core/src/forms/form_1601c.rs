@@ -107,7 +107,7 @@ pub fn resolved_due_date(
 }
 
 /// Complete draft or filed return for Form 1601C.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Form1601CDraft {
     /// Database row ID (None before first save)
     pub id: Option<i64>,
@@ -345,6 +345,21 @@ pub struct Form1601CDraft {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auto_stops: Vec<String>,
 }
+impl_masked_format!(
+    Form1601CDraft,
+    tin,
+    line_of_business,
+    taxpayer_name,
+    contact_number,
+    registered_address,
+    zip_code,
+    email_address,
+    tax_20_other_name,
+    tax_29_other_remittances_name;
+    id,
+    taxable_year,
+    month
+);
 
 impl Form1601CDraft {
     /// A new return as the official page opens it: pre-filled from the
@@ -390,13 +405,11 @@ impl Form1601CDraft {
             .collect::<Vec<_>>()
             .join(" ");
         let specify = if self.tax_relief {
-            let code = crate::validation::official_tax_relief_code(
-                &self.tax_relief_specification,
-                true,
-            );
+            let code =
+                crate::validation::official_tax_relief_code(&self.tax_relief_specification, true);
             match code.as_deref() {
-                Some(c) => super::print_map::tax_relief_label(c).to_string(),
-                None => self.tax_relief_specification.trim().to_uppercase(),
+                Some(c) => super::print_map::tax_relief_print_label(c).to_string(),
+                None => self.tax_relief_specification.trim().to_string(),
             }
         } else {
             String::new()
@@ -2429,19 +2442,19 @@ mod tests {
         draft.tax_relief_specification = "1".into();
         assert_eq!(
             draft.to_print_field_map()["derived:line:tax_relief_specify"],
-            "SPECIAL RATE"
+            "Special Rate"
         );
 
         draft.tax_relief_specification = "2".into();
         assert_eq!(
             draft.to_print_field_map()["derived:line:tax_relief_specify"],
-            "INTERNATIONAL TAX TREATY"
+            "International Tax Treaty"
         );
 
         draft.tax_relief_specification = "3".into();
         assert_eq!(
             draft.to_print_field_map()["derived:line:tax_relief_specify"],
-            "SPECIAL RATE AND TAX TREATY"
+            "Special Rate and Tax Treaty"
         );
 
         draft.tax_relief = false;

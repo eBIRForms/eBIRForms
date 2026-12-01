@@ -5,8 +5,9 @@
 // no longer renew, so it says to disconnect, and Disconnect stays.
 import { View } from "nsh";
 import { app, store } from "../../shell";
-import { AppButton, Card, SettingRow, Switch, Text } from "../../ui";
+import { AppButton, Card, SettingRow, Switch } from "../../ui";
 import { connectInbox, disconnectInbox, setTracking, shared } from "../taxpayer/actions";
+import { InboxMessage } from "../taxpayer/InboxMessage";
 import { GOOGLE_UNAVAILABLE, GOOGLE_UNAVAILABLE_CONNECTED } from "../taxpayer/logic";
 import { Labeled, NoteRow } from "./parts";
 
@@ -87,9 +88,7 @@ export function GoogleBlock() {
               </SettingRow>
             </Card>
           </If>
-          <If when={shared.inboxMsg()}>
-            <Text testID="settings-google-message" variant="meta" tone={shared.inboxMsg()?.ok ? "success" : "danger"}>{shared.inboxMsg()?.text ?? ""}</Text>
-          </If>
+          <InboxMessage testID="settings-google-message" />
         </View>
       </If>
     </If>

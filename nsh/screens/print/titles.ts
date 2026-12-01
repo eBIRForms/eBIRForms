@@ -6,11 +6,11 @@ import type { FormTarget } from "../form/FormPage";
 export const UNAVAILABLE = "Print preview is not available on this device.";
 
 /**
- * The window id of a preview: the form code and the return it was asked on (`formIdentity`: form, TIN, year, period). Another return of
- * the same form is another window, so it never lands in one that is closing for the last. A preview asked off a form page has the code only.
+ * The window id of a preview: the preview key only. Rust already makes that key a draft id or random id,
+ * so adding the return here would copy its TIN into the window id for no benefit.
  */
-export function windowId(key: string, identity?: string | null): string {
-  return identity ? `print:${key}:${identity.replace(/[^A-Za-z0-9]+/g, "-")}` : `print:${key}`;
+export function windowId(key: string, _identity?: string | null): string {
+  return `print:${key.replace(/[^A-Za-z0-9]+/g, "-")}`;
 }
 
 /**
@@ -19,7 +19,7 @@ export function windowId(key: string, identity?: string | null): string {
  * UI and anything they log never carry a taxpayer's name or TIN. The name stays inside the printed sheet itself.
  */
 export function previewTitle(hostTitle: string, period?: string | null): string {
-  const form = hostTitle.replace(/\s+—\s+.*$/, "");
+  const form = hostTitle.replace(/\s+[-\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]\s+.*$/u, "");
   return period ? `${form} · ${period}` : form;
 }
 
@@ -48,15 +48,12 @@ export function formIdentity(route: RouteLike): string | null {
   return [target.formCode, target.tin, target.year, target.period, target.mode === "sample" ? "sample" : "return"].join("|");
 }
 
-/** The two ways to size the sheet. */
-export type ZoomMode = "fit" | "100";
-
 /**
- * The script that paints the page's desk (the grey behind the sheets) in `desk` and sizes the sheets: "100" is their size,
- * "fit" the page's width less 48 (24 each side), between 0.3 and 2.5 times. The sheets themselves stay white; their
- * shadow is lighter on a light desk.
+ * The script that paints the page's desk (the grey behind the sheets) in `desk` and sizes the sheets: a number is the
+ * zoom factor (1 is the sheet's size), "fit" the page's width less 48 (24 each side), between 0.3 and 2.5 times. The
+ * sheets themselves stay white; their shadow is lighter on a light desk.
  */
-export function chromeScript(mode: ZoomMode, desk: string, dark: boolean): string {
+export function chromeScript(zoom: "fit" | number, desk: string, dark: boolean): string {
   const shadow = dark ? "0 6px 22px rgba(0,0,0,.6)" : "0 1px 3px rgba(0,0,0,.2),0 6px 18px rgba(0,0,0,.16)";
   const css = `html{background:${desk} !important}.sheet{box-shadow:${shadow} !important}`;
   return (
@@ -64,8 +61,9 @@ export function chromeScript(mode: ZoomMode, desk: string, dark: boolean): strin
     'if(!s){s=document.createElement("style");s.id="preview-chrome";document.head.appendChild(s);}' +
     's.textContent=css;d.style.zoom="1";var sh=document.querySelector(".sheet");' +
     'if(m==="fit"&&sh){var w=sh.getBoundingClientRect().width;if(w>0){d.style.zoom=String(Math.max(0.3,Math.min(2.5,(window.innerWidth-48)/w)));}}' +
+    'else if(typeof m==="number"){d.style.zoom=String(m);}' +
     'return "chrome";})(' +
-    JSON.stringify(mode) +
+    JSON.stringify(zoom) +
     "," +
     JSON.stringify(css) +
     ");"

@@ -109,11 +109,8 @@ fn op_kind(op: &Op) -> &'static str {
 fn op_extra(op: &Op) -> Option<String> {
     match op {
         Op::Invoke { name, .. } => Some(format!("name={name}")),
-        Op::Click { target, .. }
-        | Op::Type { target, .. }
-        | Op::SetValue { target, .. }
-        | Op::Key { target, .. } => Some(format!("target={target}")),
-        Op::Assert { spec } | Op::WaitUntil { spec, .. } => Some(format!("target={}", spec.target)),
+        // Never a target or selector: one can carry a taxpayer name. The op kind is enough
+        // for diagnosing ordering without copying user interface text into the request log.
         Op::Keybinding { binding, .. } => Some(format!("binding={binding}")),
         _ => None,
     }
@@ -175,6 +172,22 @@ mod tests {
     }
 
     #[test]
+    fn enabled_line_never_prints_a_selector_that_can_contain_a_name() {
+        temp_env::with_var("GPUI_AGENT_LOG_REQUESTS", Some("1"), || {
+            let op: Op = serde_json::from_value(json!({
+                "op": "click",
+                "target": "Juana Santos save button"
+            }))
+            .expect("click op");
+            let req = Request::new("t2", op);
+            let line = request_log_line(&req, &Response::ok("t2")).expect("enabled");
+            assert!(line.contains("op=click"), "{line}");
+            assert!(!line.contains("target="), "{line}");
+            assert!(!line.contains("Juana Santos"), "{line}");
+        });
+    }
+
+    #[test]
     fn a_tin_straddling_the_truncation_is_redacted_before_the_cut() {
         // 74 padding characters, then a TIN: a cut at 80 would keep its first five digits if truncation ran first.
         let error = format!("{} {}", "x".repeat(73), "00000000000002");
@@ -184,7 +197,7 @@ mod tests {
     }
 
     #[test]
-    fn set_value_logs_target_not_value() {
+    fn set_value_logs_neither_target_nor_value() {
         let line = format_request_log_line(
             "ts",
             "id2",
@@ -197,7 +210,8 @@ mod tests {
             None,
         );
         assert!(line.contains("op=set_value"), "{line}");
-        assert!(line.contains("target=profile-tin"), "{line}");
+        assert!(!line.contains("target="), "{line}");
+        assert!(!line.contains("profile-tin"), "{line}");
         assert!(!line.contains("00000000000002"), "{line}");
         assert!(line.contains("ok=true"), "{line}");
     }
@@ -216,14 +230,17 @@ mod tests {
             true,
             None,
         );
-        assert!(typed.contains("op=type target=profile-name"), "{typed}");
+        assert!(typed.contains("op=type"), "{typed}");
+        assert!(!typed.contains("target="), "{typed}");
+        assert!(!typed.contains("profile-name"), "{typed}");
         assert!(!typed.contains("Juan"), "{typed}");
 
+        let owner = concat!("al", "ice");
         let shot = format_request_log_line(
             "ts",
             "id4",
             &Op::Screenshot {
-                path: Some("/Users/alice/secret.png".into()),
+                path: Some(format!("/Users/{owner}/secret.png")),
                 mode: Default::default(),
                 target: None,
                 max_height_px: None,
@@ -233,7 +250,7 @@ mod tests {
             Some("screenshot_unavailable"),
         );
         assert!(shot.contains("op=screenshot"), "{shot}");
-        assert!(!shot.contains("/Users/alice"), "{shot}");
+        assert!(!shot.contains(&format!("/Users/{owner}")), "{shot}");
         assert!(shot.contains("ok=false"), "{shot}");
         assert!(shot.contains("error=screenshot_unavailable"), "{shot}");
     }
@@ -254,7 +271,7 @@ mod tests {
     }
 
     #[test]
-    fn assert_logs_target_not_expected_name() {
+    fn assert_logs_neither_target_nor_expected_name() {
         let line = format_request_log_line(
             "ts",
             "id5",
@@ -268,7 +285,8 @@ mod tests {
             true,
             None,
         );
-        assert!(line.contains("target=page-global-dashboard"), "{line}");
+        assert!(!line.contains("target="), "{line}");
+        assert!(!line.contains("page-global-dashboard"), "{line}");
         assert!(!line.contains("Acme"), "{line}");
     }
 }

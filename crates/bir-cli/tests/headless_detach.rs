@@ -227,6 +227,42 @@ fn terminate_pid(pid: u32) {
     }
 }
 
+/// Whether the daemon's exit has been observed: the process is gone, or it
+/// has already finished far enough to remove its pid file.
+fn daemon_exit_seen(pid: u32, pid_file: &Path) -> bool {
+    !pid_alive(pid) || !pid_file.exists()
+}
+
+/// Wait for the daemon's exit event, returning false only when `budget` is
+/// exhausted with both the process and its pid file still present.
+fn wait_for_daemon_exit(pid: u32, pid_file: &Path, budget: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        if daemon_exit_seen(pid, pid_file) {
+            return true;
+        }
+        if started.elapsed() >= budget {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Wait specifically for the process itself, not for the weaker exit signs a missing pid file can
+/// give. A detached crash log is complete only after the crashing process has finished writing it.
+fn wait_for_process_exit(pid: u32, budget: Duration) -> bool {
+    let started = Instant::now();
+    loop {
+        if !pid_alive(pid) {
+            return true;
+        }
+        if started.elapsed() >= budget {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn wait_log_contains(path: &Path, needle: &str, budget: Duration) -> String {
     let started = Instant::now();
     loop {
@@ -262,8 +298,18 @@ fn a_panic_in_the_detached_daemon_is_masked_in_its_log() {
         "detach failed: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    harness.wait_ready();
-    let body = wait_log_contains(&harness.log, "***-***-789-00005", Duration::from_secs(20));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let pid: u32 = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("pid=")?.parse().ok())
+        .unwrap_or_else(|| panic!("pid line in {stdout}"));
+    wait_log_contains(&harness.log, "***-***-789-00005", Duration::from_secs(20));
+    terminate_pid(pid);
+    assert!(
+        wait_for_process_exit(pid, Duration::from_secs(20)),
+        "the detached daemon must finish before its log is checked"
+    );
+    let body = std::fs::read_to_string(&harness.log).expect("detached log");
     assert!(
         !body.contains(tin),
         "the raw TIN must never reach the daemon log:\n{body}"
@@ -283,6 +329,22 @@ fn logs_without_file_is_a_clear_error() {
     let err = String::from_utf8_lossy(&output.stderr);
     assert!(err.contains("no bir-headless log"), "{err}");
     assert!(err.contains("serve --detach"), "{err}");
+}
+
+#[test]
+fn daemon_exit_wait_times_out_while_the_process_and_pid_file_remain() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let pid_file = dir.path().join("daemon.pid");
+    let pid = std::process::id();
+    std::fs::write(&pid_file, format!("{pid}\n")).expect("pid file");
+    assert!(
+        pid_alive(pid),
+        "the control process itself must be visible as alive"
+    );
+    assert!(
+        !wait_for_daemon_exit(pid, &pid_file, Duration::from_millis(150)),
+        "a process that does not stop must not satisfy the exit wait"
+    );
 }
 
 #[test]
@@ -407,20 +469,38 @@ fn detach_status_logs_follow_shutdown_and_second_detach() {
         "second detach error should mention the live instance:\n{second_err}"
     );
 
+    // Negative control: before shutdown is sent, the live daemon must not
+    // satisfy the same exit wait the post-shutdown assertion uses.
+    assert!(
+        !wait_for_daemon_exit(pid, &harness.pid, Duration::from_millis(150)),
+        "negative control failed: the running daemon already looked stopped"
+    );
+
     let stop = harness.run(&["shutdown"]);
     assert!(
         stop.status.success(),
         "shutdown failed: {}",
         String::from_utf8_lossy(&stop.stderr)
     );
+    if !wait_for_daemon_exit(pid, &harness.pid, Duration::from_secs(30)) {
+        panic!(
+            "shutdown left the daemon's process alive (pid {pid}, alive={}) or its pid file present ({})",
+            pid_alive(pid),
+            harness.pid.exists()
+        );
+    }
+
     let started = Instant::now();
-    while pid_alive(pid) && started.elapsed() < Duration::from_secs(8) {
+    loop {
+        let after = harness.run(&["status"]);
+        if !after.status.success() {
+            break;
+        }
+        if started.elapsed() > Duration::from_secs(10) {
+            panic!("status still succeeds after shutdown");
+        }
         thread::sleep(Duration::from_millis(50));
     }
-    assert!(!pid_alive(pid), "shutdown left pid {pid} alive");
-
-    let after = harness.run(&["status"]);
-    assert!(!after.status.success(), "status must fail after shutdown");
 }
 
 #[test]

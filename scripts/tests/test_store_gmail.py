@@ -8,6 +8,8 @@ Mac App Store entitlements carry network.server only when something in the build
 import os
 import plistlib
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import store_gmail  # noqa: E402
+from shell_util import bash_path, script_bash
 
 JUSTFILE = (ROOT / "justfile").read_text(encoding="utf-8")
 # Made-up values in Google's shapes, put together at run time so no secret scanner reads one in this file; no real id
@@ -42,6 +45,8 @@ def fake_app(root: Path, *payloads: bytes) -> Path:
     return app
 
 
+
+
 class SwitchTests(unittest.TestCase):
     def test_only_one_turns_it_on(self):
         for value, on in (("1", True), ("", False), ("0", False), ("true", False), ("yes", False)):
@@ -49,28 +54,36 @@ class SwitchTests(unittest.TestCase):
                 self.assertEqual(store_gmail.gmail_on({"STORE_GMAIL": value}), on)
         self.assertFalse(store_gmail.gmail_on({}))
 
-    @unittest.skipIf(
-        sys.platform == "win32",
-        "the recipes that eval this line run only on macOS (Mac App Store and iPhone packages); on Windows bash would "
-        "also get print's \\r\\n line endings",
-    )
     def test_off_drops_both_variables_in_the_shell(self):
         env = {**os.environ, "GOOGLE_CLIENT_ID": "x", "GOOGLE_CLIENT_SECRET": "y", "STORE_GMAIL": ""}
-        script = f'eval "$({sys.executable} {ROOT / "scripts/store_gmail.py"} env)"; echo "id=${{GOOGLE_CLIENT_ID-unset}} secret=${{GOOGLE_CLIENT_SECRET-unset}}"'
-        out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True)
+        command = " ".join((bash_path(sys.executable), bash_path(ROOT / "scripts/store_gmail.py"), "env"))
+        script = f'eval "$({command})"; echo "id=${{GOOGLE_CLIENT_ID-unset}} secret=${{GOOGLE_CLIENT_SECRET-unset}}"'
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("Git Bash is required to exercise the recipe shell lines on Windows")
+        out = subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True, check=True)
         self.assertEqual(out.stdout.strip(), "id=unset secret=unset")
         self.assertIn("without Gmail Connect", out.stderr)
 
-    @unittest.skipIf(
-        sys.platform == "win32",
-        "the recipes that eval this line run only on macOS (Mac App Store and iPhone packages); on Windows bash would "
-        "also get print's \\r\\n line endings",
-    )
     def test_on_keeps_both_variables(self):
         env = {**os.environ, "GOOGLE_CLIENT_ID": "x", "GOOGLE_CLIENT_SECRET": "y", "STORE_GMAIL": "1"}
-        script = f'eval "$({sys.executable} {ROOT / "scripts/store_gmail.py"} env)"; echo "id=${{GOOGLE_CLIENT_ID-unset}} secret=${{GOOGLE_CLIENT_SECRET-unset}}"'
-        out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True)
+        command = " ".join((bash_path(sys.executable), bash_path(ROOT / "scripts/store_gmail.py"), "env"))
+        echo = 'echo "id=${GOOGLE_CLIENT_ID-unset} secret=${GOOGLE_CLIENT_SECRET-unset}"'
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("Git Bash is required to exercise the recipe shell lines on Windows")
+
+        def run(switch):
+            script = f'set -euo pipefail\ndrop="$({switch})"\neval "$drop"\n{echo}'
+            return subprocess.run([bash, "-c", script], env=env, capture_output=True, text=True)
+
+        out = run(command)
+        self.assertEqual(out.returncode, 0, out.stderr)
         self.assertEqual(out.stdout.strip(), "id=x secret=y")
+
+        failed = run("false")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertEqual(failed.stdout, "")
 
     def test_a_value_that_is_not_one_says_it_is_off(self):
         line, note = store_gmail.env_lines({"STORE_GMAIL": "true"})
@@ -171,7 +184,10 @@ class RecipeTests(unittest.TestCase):
         lines = [line.strip() for line in body.splitlines() if "store_gmail.py env" in line or line.strip() == 'eval "$drop"']
         self.assertEqual(len(lines), 2, lines)
         script = "set -euo pipefail\nGOOGLE_CLIENT_ID=x\n" + "\n".join(lines).replace("{{PYTHON}}", "false &&") + "\necho went-on\n"
-        out = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("Git Bash is required to exercise the recipe shell lines on Windows")
+        out = subprocess.run([bash, "-c", script], capture_output=True, text=True)
         self.assertNotEqual(out.returncode, 0)
         self.assertNotIn("went-on", out.stdout)
 

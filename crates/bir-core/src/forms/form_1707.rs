@@ -98,13 +98,14 @@ impl Form1707TransactionType {
 }
 
 /// One seller (Item 6) or buyer (Item 7) row.
-#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Form1707Party {
     pub name: String,
     pub address: String,
     /// 12–14 digits (TIN and branch code), as typed.
     pub tin: String,
 }
+impl_masked_format!(Form1707Party, name, address, tin);
 
 impl Form1707Party {
     fn is_blank(&self) -> bool {
@@ -148,7 +149,7 @@ pub struct Form1707Expense {
     pub amount: f64,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct Form1707Draft {
     #[serde(default)]
     pub id: Option<i64>,
@@ -252,6 +253,17 @@ pub struct Form1707Draft {
     #[serde(flatten)]
     pub lifecycle: SubmissionLifecycle,
 }
+impl_masked_format!(
+    Form1707Draft,
+    tin,
+    taxpayer_name,
+    registered_address,
+    zip_code,
+    contact_number,
+    email,
+    line_of_business;
+    id
+);
 
 impl Form1707Draft {
     pub const FORM_CODE: &'static str = "1707";

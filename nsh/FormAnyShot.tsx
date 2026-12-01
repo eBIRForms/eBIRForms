@@ -23,6 +23,11 @@ interface Params {
   openParts?: number[] | "all";
   /** Edits applied once the page opened (a refused write on a gated box keeps it drawn with its sentence). */
   edits?: Record<string, string>;
+  /** Radio picks applied once the page opened, in order (Item 12's Yes, which draws 12A's specify box). */
+  picks?: string[];
+  /** A print-preview click to play once the page is ready and set up: the cell id and writer key, resolved and
+   *  focused through the session exactly as a SheetCanvas press does it. */
+  previewClick?: { cell: string; key: string };
 }
 
 function Preview() {
@@ -43,10 +48,18 @@ function Preview() {
         period={p.period ?? 1}
         mode={p.mode ?? "return"}
         onSession={(s) =>
-          void s.ready().then(() => {
+          void s.ready().then(async () => {
             const openAll = p.openParts === "all" ? s.schema!.parts.map((_x, i) => i) : p.openParts || [];
             for (const pi of openAll) if (!s.part(pi)().open) s.togglePart(pi);
             for (const [k, v] of Object.entries(p.edits || {})) s.edit(k, v);
+            for (const pick of p.picks || []) {
+              s.pickRadio(pick);
+              await s.idle();
+            }
+            if (p.previewClick) {
+              const target = s.resolvePreviewCell(p.previewClick.cell, p.previewClick.key);
+              if (target) s.focusPreviewTarget(target);
+            }
           })
         }
       />

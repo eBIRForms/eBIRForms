@@ -10,6 +10,7 @@ use std::cell::RefCell;
 
 use bir_core::db::{self, Database};
 use bir_core::forms::FORM_REGISTRY;
+use bir_core::forms::dry_run::is_dry_run;
 use bir_core::forms::queueable::QueueableForm as _;
 use gpui_shell::{HostError, HostModule, HostObject, HostResult, HostValue};
 
@@ -25,6 +26,8 @@ thread_local! {
     /// writer and dropped with it. Only this thread reads through it, so it
     /// needs no mutex: that is what keeps its reads off the worker's lock.
     static READER: RefCell<Option<std::rc::Rc<Database>>> = const { RefCell::new(None) };
+    /// The open room's generation the reader belongs to (A3a): a new generation reinstalls it.
+    static READER_GENERATION: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// The shared handle behind [`with_database`], exposed for host functions
@@ -41,7 +44,53 @@ thread_local! {
 /// does not start the submission worker, except to finish a launch that found
 /// the database held ([`open_database_at_launch`]) once the gate is open.
 /// Cloud-account settings use this while the filing UI is still locked.
-fn open_database_slot() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, HostError> {
+pub(crate) fn open_database_slot() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, HostError>
+{
+    open_database_slot_for(&crate::session::snapshot())
+}
+
+/// P3: the one-snapshot open. The caller's OWN session snapshot decides the room — a verb that
+/// already snapshotted the machine passes it in, so an Opening→Open racing the read can never
+/// pair the old owner and epoch with the new room.
+pub(crate) fn open_database_slot_for(
+    session: &crate::session::Snap,
+) -> Result<std::sync::Arc<std::sync::Mutex<Database>>, HostError> {
+    // A test's ephemeral injection, or this thread's already-open single-room handle, first: rooms
+    // mode never populates the thread-local slot, so a filled one is never a room's stale twin.
+    if let Some(handle) = DATABASE.with(|slot| slot.borrow().clone()) {
+        if RELEASED.get() {
+            let (mut database, _path, _recovered) =
+                db::open_live_database().map_err(|error| HostError::new(error.to_string()))?;
+            install_reader(&mut database);
+            *bir_core::lock_timing::lock(&handle)
+                .map_err(|_| HostError::new("database lock poisoned"))? = database;
+            RELEASED.set(false);
+        }
+        return Ok(handle);
+    }
+    // A3a (§A.4): the open room is the slot, read from the machine. The handle is never replaced
+    // inside an old Arc; a new room is a new Arc with a new generation, and the reader follows it.
+    if let Some((handle, generation, _, _)) = &session.room {
+        let (handle, generation) = (handle.clone(), *generation);
+        if READER_GENERATION.with(std::cell::Cell::get) != generation {
+            // F15: a poisoned room mutex must not keep the old reader — recover the guard and
+            // reinstall; the database behind a poisoned lock is still the room's one connection.
+            let mut guard = handle
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            install_reader(&mut guard);
+            READER_GENERATION.with(|slot| slot.set(generation));
+        }
+        return Ok(handle);
+    }
+    // Rooms mode (every real install): the room is the only slot — nothing opens the legacy file
+    // off the slot, before the claim or behind the gate's back. Single-room mode (a named database
+    // in a debug or test run) keeps the file path open of before.
+    if bir_core::db::single_room_database().is_none() {
+        return Err(HostError::new(
+            "no room is open: the filing UI is behind a migration page or the gate",
+        ));
+    }
     let mut opened = false;
     let handle = DATABASE.with(|slot| {
         let mut slot = slot.borrow_mut();
@@ -75,7 +124,12 @@ fn open_database_slot() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, Ho
     if opened {
         // A new handle: its own end, its own owner lock.
         ENGINE_SHUT_DOWN.with(|done| done.set(false));
-        if LAUNCH_PENDING.with(std::cell::Cell::get) && crate::account_gate::is_unlocked() {
+        // LAUNCH_PENDING is single-room mode's (§9): in rooms mode the machine's commit starts
+        // the worker, and a launch that found the room held is begin_open's retry, not this.
+        if bir_core::db::single_room_database().is_some()
+            && LAUNCH_PENDING.with(std::cell::Cell::get)
+            && crate::account_gate::is_unlocked()
+        {
             launch_on(handle.clone());
         }
     }
@@ -106,6 +160,21 @@ fn drop_reader() {
 pub fn database_handle() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, HostError> {
     crate::account_gate::ensure_unlocked()?;
     open_database_slot()
+}
+
+/// The calling thread's own slot when one is filled — a test's ephemeral
+/// database, or single-room mode's handle — re-opened through
+/// [`open_database_slot`] when the worker's end released it. Rooms mode never
+/// fills the thread-local slot, so a filled one is never a room's stale twin
+/// and verb resolution must prefer it over the process-wide room: a test's
+/// ephemeral database has to win off the room even while another test's
+/// session holds one open.
+pub(crate) fn thread_slot_handle()
+-> Result<Option<std::sync::Arc<std::sync::Mutex<Database>>>, HostError> {
+    if DATABASE.with(|slot| slot.borrow().is_some()) {
+        return open_database_slot().map(Some);
+    }
+    Ok(None)
 }
 
 /// The submission worker that runs now: at most one per process, owned by
@@ -148,7 +217,7 @@ thread_local! {
     static LAUNCH_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-fn this_engine() -> u64 {
+pub(crate) fn this_engine() -> u64 {
     ENGINE.with(|engine| {
         if engine.get() == 0 {
             engine.set(NEXT_ENGINE.fetch_add(1, std::sync::atomic::Ordering::SeqCst));
@@ -251,6 +320,77 @@ pub fn submission_worker_refused() -> bool {
     SUBMISSION_WORKER_REFUSED.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// The process's worker in rooms mode (§6): started at the first commit into Open or Legacy,
+/// only woken at every later one — this is idempotent. The engine that asks is recorded, but the
+/// worker no longer ends with it: shutdown_at_engine_end leaves it in rooms mode, and only quit
+/// stops it (§8).
+/// How often the commit's log maintenance ran — the item-9 test's evidence.
+#[cfg(test)]
+pub(crate) static LOG_MAINTENANCE_RUNS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn ensure_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
+    start_submission_worker(db.clone());
+    // Item 9: launch log maintenance runs here, at the machine's commit, not only at the
+    // launch's open — in rooms mode the launch's is_unlocked check is false until the commit,
+    // so the maintenance never started. Same shape as launch_on's.
+    let days = bir_core::lock_timing::lock(&db)
+        .ok()
+        .map(|guard| bir_core::log_files::retention_days(&guard));
+    if let Some(days) = days {
+        bir_core::log_files::remember_retention(days);
+        let _ = bir_core::log_files::maintain(&bir_core::log_files::log_dir(), days);
+        #[cfg(test)]
+        LOG_MAINTENANCE_RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    // E3: the six-hour round too, once per process (spawn_retention's own Once) — launch_on
+    // starts it in single-room mode; in rooms mode the commit is the only place it can start.
+    #[cfg(not(test))]
+    bir_core::log_files::spawn_retention();
+}
+
+#[cfg(test)]
+static ROOM_SOURCE_AFTER_SNAPSHOT: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<u64, Box<dyn FnOnce() + Send>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+/// The submission worker's rooms-mode source. Every tick's room Arc, owner and epoch are read
+/// from ONE machine snapshot; nothing is re-read from the newer session afterwards.
+fn session_room_source() -> bir_core::background_cron::RoomSource {
+    std::sync::Arc::new(|| {
+        let snap = crate::session::snapshot();
+        #[cfg(test)]
+        ROOM_SOURCE_AFTER_SNAPSHOT
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&snap.epoch)
+            .map(|hook| hook());
+        if !matches!(
+            snap.phase_kind,
+            crate::session::PhaseKind::Open | crate::session::PhaseKind::Legacy
+        ) {
+            return None;
+        }
+        let owner = snap.owner.map(|owner| bir_core::account_session::OwnerKey {
+            origin: owner.origin,
+            user_id: owner.user_id,
+        });
+        let epoch = snap.epoch;
+        snap.room.map(|(handle, _generation, room_id, _path)| {
+            let key = match room_id {
+                Some(room) => format!("room:{}", room.as_str()),
+                None => "legacy".to_owned(),
+            };
+            bir_core::background_cron::RoomTick {
+                db: handle,
+                key,
+                owner,
+                epoch,
+            }
+        })
+    })
+}
+
 /// Start `bir_core::background_cron` — queued submissions, their retries,
 /// confirmation-inbox polls and scheduled jobs — on a Tokio runtime of its
 /// own, owned by this engine. Nothing happens while a worker runs already
@@ -305,7 +445,16 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
     }
     let stop = bir_core::background_cron::CronStop::new();
     let (done, finished) = std::sync::mpsc::channel();
-    let cron = bir_core::background_cron::run_cron_jobs(db, stop.clone());
+    // §A.4: the worker takes a room source, not the handle. In rooms mode each tick asks the open
+    // room (None — a migration page, the gate, a sign-out — skips the tick); in single-room mode the
+    // launch handle is the one room, as before.
+    let source: bir_core::background_cron::RoomSource =
+        if bir_core::db::single_room_database().is_some() {
+            bir_core::background_cron::fixed_room_source(db)
+        } else {
+            session_room_source()
+        };
+    let cron = bir_core::background_cron::run_cron_jobs(source, stop.clone());
     runtime.spawn(async move {
         cron.await;
         let _ = done.send(());
@@ -398,6 +547,9 @@ pub fn shutdown_for_quit() {
     LAUNCH_PENDING.with(|pending| pending.set(false));
     finish_worker(take_worker(None), this_engine());
     release_taken(take_database_slot());
+    // F9: the rooms-mode slot and the device guard go too — an update relaunch must not meet
+    // this process's device guard or room lock.
+    crate::open_room::release_all_for_quit();
 }
 
 /// [`shutdown_for_quit`] at an engine thread's end (the NSH door's guard,
@@ -413,6 +565,12 @@ pub fn shutdown_at_engine_end() {
         return;
     }
     LAUNCH_PENDING.with(|pending| pending.set(false));
+    // §6: in rooms mode the worker is the process's, stopped only at quit — an engine's end
+    // releases only that engine's thread-local reader. Single-room mode keeps the old path (§9).
+    if bir_core::db::single_room_database().is_none() {
+        drop_reader();
+        return;
+    }
     let engine = this_engine();
     // Taken and told to stop here, before anything can fail: a loop told to
     // stop ends at its next check, and its tasks end with their sends.
@@ -722,6 +880,12 @@ pub(crate) fn with_reader<R>(
             f(&guard)
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) fn thread_database_slot_for_tests() -> Option<std::sync::Arc<std::sync::Mutex<Database>>>
+{
+    DATABASE.with(|slot| slot.borrow().clone())
 }
 
 /// Tests install a fresh ephemeral database in this thread's slot, so each
@@ -1108,8 +1272,10 @@ fn profile_detail(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// Save the page's profile. Its credentials are settled from the stored row
 /// ([`keep_stored_credentials`]); the answer is the saved profile without
-/// them.
+/// them. A taxpayer client never calls it: this legacy upsert can create a
+/// profile as well as edit one.
 fn save_profile(arguments: &gpui_shell::HostArguments) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     let mut profile: bir_core::profile::TaxpayerProfile =
         serde_json::from_value(to_json(arguments.value(0)?))
             .map_err(|error| HostError::new(format!("profile payload: {error}")))?;
@@ -2649,7 +2815,7 @@ pub(crate) fn job_log_tail() -> HostResult {
 }
 
 /// The frozen print-sheet slug each form's painted `PRINT_SLUG` names.
-pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
+pub fn print_slug_for(form_code: &str) -> Option<&'static str> {
     Some(match form_code {
         "0605" => "0605-1999",
         "0619E" => "0619e-2018",
@@ -2734,19 +2900,23 @@ pub(crate) fn receipt_page(
 /// The stored draft's print field map (writer key -> value) and, for a
 /// confirmed return, its receipt page: what `form_print_html` fills the
 /// frozen sheet with.
+type PrintFieldsResult = Result<
+    (
+        std::collections::BTreeMap<String, String>,
+        Option<bir_print::frozen_html::ReceiptPage>,
+        bool,
+        Option<i64>,
+    ),
+    HostError,
+>;
+
 pub(crate) fn print_fields(
     db: &Database,
     tin: &str,
     form_code: &str,
     year: u16,
     quarter: Option<u8>,
-) -> Result<
-    (
-        std::collections::BTreeMap<String, String>,
-        Option<bir_print::frozen_html::ReceiptPage>,
-    ),
-    HostError,
-> {
+) -> PrintFieldsResult {
     match form_code {
         "2551Q" => crate::screen_form_module::out_of_line(|| {
             let q = quarter.ok_or_else(|| HostError::new("2551Q drafts are quarterly"))?;
@@ -2755,7 +2925,12 @@ pub(crate) fn print_fields(
                 .map_err(|error| HostError::new(error.to_string()))?
                 .ok_or_else(|| HostError::new("No saved 2551Q draft for that period"))?;
             let page = receipt_page(db, draft.receipt_id, &draft.email);
-            Ok((draft.to_print_field_map(), page))
+            Ok((
+                draft.to_print_field_map(),
+                page,
+                is_dry_run(&draft.status, draft.submitted_dry_run),
+                draft.id,
+            ))
         }),
         "1601C" => crate::screen_form_module::out_of_line(|| {
             let month = quarter.ok_or_else(|| HostError::new("1601C drafts are monthly"))?;
@@ -2764,7 +2939,12 @@ pub(crate) fn print_fields(
                 .map_err(|error| HostError::new(error.to_string()))?
                 .ok_or_else(|| HostError::new("No saved 1601C draft for that period"))?;
             let page = receipt_page(db, draft.receipt_id, &draft.email_address);
-            Ok((draft.to_print_field_map(), page))
+            Ok((
+                draft.to_print_field_map(),
+                page,
+                is_dry_run(&draft.status, draft.submitted_dry_run),
+                draft.id,
+            ))
         }),
         _ => {
             use bir_core::forms::queueable::QueueableKind;
@@ -2782,7 +2962,7 @@ pub(crate) fn print_fields(
                     draft.lifecycle().receipt_id,
                     draft.submission_email(),
                 );
-                Ok((draft.print_field_map(), page))
+                Ok((draft.print_field_map(), page, is_dry_run(&draft.lifecycle().status, draft.lifecycle().submitted_dry_run), draft.draft_id()))
             }))
         }
     }
@@ -2800,9 +2980,52 @@ fn form_print_html(arguments: &gpui_shell::HostArguments) -> HostResult {
     let slug = print_slug_for(&form_code)
         .ok_or_else(|| HostError::new(format!("Form {form_code} has no print sheet")))?;
     with_database(|db| {
-        let (fields, receipt) = print_fields(db, &tin, &form_code, year, quarter)?;
-        open_print_preview(slug, &form_code, year, &fields, receipt.as_ref())
+        let (fields, receipt, test_send, draft_id) =
+            print_fields(db, &tin, &form_code, year, quarter)?;
+        let preview_key = print_preview_key(&form_code, draft_id);
+        open_print_preview(
+            slug,
+            &form_code,
+            year,
+            &preview_key,
+            &fields,
+            receipt.as_ref(),
+            test_send,
+        )
     })
+}
+
+/// The static print-preview document for `slug`'s filled sheet. A test send is never confirmed and never carries a
+/// receipt; the sheet itself says nothing reached the BIR.
+pub(crate) fn preview_document(
+    slug: &str,
+    fields: &std::collections::BTreeMap<String, String>,
+    receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    test_send: bool,
+) -> Result<String, String> {
+    let html = if test_send {
+        bir_print::frozen_html::filled_document_test_send(slug, fields)
+    } else {
+        bir_print::frozen_html::filled_document_with_receipt(slug, fields, receipt)
+    }?;
+    Ok(crate::static_html::staticize(
+        &crate::print_sheet::prepare_html_for(slug, &html, true),
+    ))
+}
+
+#[cfg(test)]
+thread_local! {
+    static PRINT_PREVIEW_CAPTURES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+fn capture_print_preview_document(html: &str) {
+    PRINT_PREVIEW_CAPTURES.with(|captures| captures.borrow_mut().push(html.to_owned()));
+}
+
+#[cfg(test)]
+pub(crate) fn take_print_preview_captures() -> Vec<String> {
+    PRINT_PREVIEW_CAPTURES.with(|captures| std::mem::take(&mut *captures.borrow_mut()))
 }
 
 /// Fill `slug`'s frozen sheet with `fields`, write it to the app's own
@@ -2821,7 +3044,16 @@ fn profile_export_name() -> String {
     format!("BIR_Profile_{}_{}.zip", preview_unique_name(), date)
 }
 
-fn preview_unique_name() -> String {
+/// The live preview window key: the saved draft row when there is one, otherwise a random
+/// process-local id. Form, period and TIN-shaped values are never used as the key.
+pub(crate) fn print_preview_key(form_code: &str, draft_id: Option<i64>) -> String {
+    draft_id.map_or_else(
+        || format!("{form_code}-preview-{}", preview_unique_name()),
+        |id| format!("draft-{id}"),
+    )
+}
+
+pub(crate) fn preview_unique_name() -> String {
     use std::sync::atomic::{AtomicU32, Ordering};
     static SEQUENCE: AtomicU32 = AtomicU32::new(0);
     let nanos = std::time::SystemTime::now()
@@ -2876,21 +3108,23 @@ fn write_preview_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Resul
     options.open(path)?.write_all(bytes)
 }
 
-/// `{ path }`. The file is transient: the host reads it synchronously and this
-/// function removes anything still left when the host returns.
+/// `{ path, preview_key }`. The file is transient: the host reads it synchronously and this
+/// function removes anything still left when the host returns. The privacy-safe key lets the
+/// form page recognize the preview window it just opened without putting taxpayer identity in it.
 pub(crate) fn open_print_preview(
     slug: &str,
     form_code: &str,
     year: u16,
+    preview_key: &str,
     fields: &std::collections::BTreeMap<String, String>,
     receipt: Option<&bir_print::frozen_html::ReceiptPage>,
+    test_send: bool,
 ) -> HostResult {
-    let html = bir_print::frozen_html::filled_document_with_receipt(slug, fields, receipt)
-        .map_err(HostError::new)?;
     // A4 layout + static markup (no scripts, values as text): prints one A4
     // page per form page from any engine; `print-overrides/<slug>.css` on top.
-    let html =
-        crate::static_html::staticize(&crate::print_sheet::prepare_html_for(slug, &html, true));
+    let html = preview_document(slug, fields, receipt, test_send).map_err(HostError::new)?;
+    #[cfg(test)]
+    capture_print_preview_document(&html);
     let root = bir_core::platform::print_previews_dir();
     preview_private_dir(&root).map_err(|error| HostError::new(error.to_string()))?;
     // A random name, created exclusively at 0600: nothing predictable to pre-plant a link at, no two prints in one
@@ -2900,11 +3134,11 @@ pub(crate) fn open_print_preview(
     write_preview_private(&path, html.as_bytes())
         .map_err(|error| HostError::new(error.to_string()))?;
     // In-app preview window (Blitz view + hidden WebKit PDF for Print/Share);
-    // one window per form, re-opening refreshes it in place. The title is the
+    // one window per draft/random preview key, re-opening refreshes it in place. The title is the
     // form number only: a taxpayer's name stays inside the sheet, never in a
     // window or print string that can reach a log.
     let title = print_preview_title(form_code);
-    crate::hooks::hooks().print_preview_request(path.clone(), title, form_code.to_string());
+    crate::hooks::hooks().print_preview_request(path.clone(), title, preview_key.to_string());
     if let Err(error) = std::fs::remove_file(&path)
         && error.kind() != std::io::ErrorKind::NotFound
     {
@@ -2912,6 +3146,7 @@ pub(crate) fn open_print_preview(
     }
     Ok(HostObject::new()
         .field("path", path.display().to_string())
+        .field("preview_key", preview_key)
         .into())
 }
 
@@ -3024,6 +3259,7 @@ pub(crate) fn after_path_prompt(
 fn import_archive(
     arguments: &gpui_shell::HostArguments,
 ) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
+    crate::client_session::ensure_profile_creation_allowed()?;
     if !arguments.is_empty() {
         return Err(HostError::new(
             "import_archive takes no path; the host opens the file dialog",
@@ -3041,6 +3277,7 @@ fn import_archive(
 /// `Profiles/<TIN>/` in a Settings all-profiles backup — is a profile
 /// export, anything else is invalid.
 fn import_archive_from(path: &std::path::Path) -> HostResult {
+    crate::client_session::ensure_profile_creation_allowed()?;
     // What `import_profile_data` accepts: any `profile.json` — top-level
     // (one profile) or under `Profiles/<TIN>/` (the Settings all-profiles
     // backup). A database backup's marker is a top-level `bir_data.db`.
@@ -3068,7 +3305,13 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
 
     if is_profile {
         return with_database(|db| match bir_core::import::import_profile_data(db, path) {
-            Ok(()) => Ok(HostObject::new().field("kind", "profile").into()),
+            Ok(counts) => Ok(HostObject::new()
+                .field("kind", "profile")
+                .field("restored", counts.restored as i64)
+                .field("kept_newer", counts.kept_newer as i64)
+                .field("unmatched", counts.unmatched as i64)
+                .field("skipped_mid_send", counts.skipped_mid_send as i64)
+                .into()),
             Err(error) => Err(HostError::new(error.to_string())),
         });
     }
@@ -3089,7 +3332,7 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
 /// 3. drop the cached connection (it holds the owner lock and an open handle
 ///    on the file being replaced) and put the checked file in its place; if
 ///    that fails, the connection is reopened on the file that is still there.
-fn restore_database_archive(archive: &std::path::Path, stamp: u64) -> HostResult {
+pub(crate) fn restore_database_archive(archive: &std::path::Path, stamp: u64) -> HostResult {
     let db_path = db::app_database_path();
     let staged = bir_core::import::stage_database_zip(archive, &db_path)
         .map_err(|error| HostError::new(error.to_string()))?;
@@ -3102,6 +3345,102 @@ thread_local! {
     /// copy, with the database lock held: a test's writer tries to commit there.
     static AFTER_RESTORE_CHECKPOINT: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
         const { std::cell::RefCell::new(None) };
+    /// Runs once on the restoring thread after the first active-jobs check and before the room
+    /// lock: a test registers a send in exactly the race window R1 closes.
+    static AFTER_ACTIVE_JOBS_CHECK: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+static FAIL_NEXT_RESTORE_REOPEN: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// §A.3.8: the newest 3 import safety copies per room are kept; the older ones go. The copies are
+/// `bir_data.safety-<stamp>.db` of the one folder — the room's own in rooms mode — so pruning the
+/// folder is pruning the room.
+fn prune_safety_copies(folder: &std::path::Path) {
+    let mut copies: Vec<std::path::PathBuf> = std::fs::read_dir(folder)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| {
+                    path.file_name()
+                        .is_some_and(|name| name.to_string_lossy().starts_with("bir_data.safety-"))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    // F14: by the stamp's number, not the string — string order breaks across digit lengths.
+    copies.sort_by_key(|path| {
+        path.file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .and_then(|name| {
+                name.strip_prefix("bir_data.safety-")
+                    .and_then(|rest| rest.strip_suffix(".db"))
+                    .and_then(|stamp| stamp.parse::<u64>().ok())
+            })
+            .unwrap_or(0)
+    });
+    while copies.len() > 3 {
+        let eldest = copies.remove(0);
+        // F13: a failed remove is warned, never recorded as deleted — the copy is still there.
+        if let Err(error) = std::fs::remove_file(&eldest) {
+            tracing::warn!(?eldest, "old import safety copy not pruned: {error}");
+        }
+    }
+}
+
+/// R1: sending pauses for the import's check-to-swap span and unpauses on every exit — success,
+/// refusal or failure — restoring the state it found (the sign-in flow pauses too, and that one
+/// is not this one's to lift).
+struct UnpauseOnDrop {
+    was_paused: bool,
+}
+
+impl UnpauseOnDrop {
+    fn new() -> Self {
+        let was_paused = bir_core::background_cron::submission_paused();
+        bir_core::background_cron::set_submission_paused(true);
+        Self { was_paused }
+    }
+}
+
+impl Drop for UnpauseOnDrop {
+    fn drop(&mut self) {
+        bir_core::background_cron::set_submission_paused(self.was_paused);
+    }
+}
+
+/// Whether the open room has a send in flight, by the worker's room-scoped active-job keys.
+fn open_room_busy(open_prefix: &str) -> bool {
+    bir_core::background_cron::get_active_jobs()
+        .lock()
+        .map(|jobs| {
+            jobs.iter()
+                .any(|key| bir_core::background_cron::room_of_job_key(key) == open_prefix)
+        })
+        .unwrap_or(false)
+}
+
+type RestoreRoomTarget = (
+    u64,
+    std::sync::Arc<std::sync::Mutex<Database>>,
+    std::path::PathBuf,
+);
+
+/// The session's open room as a restore-recovery target: its installed handle and the live file
+/// that handle must be put back on after the import swap. Legacy mode restores the legacy file
+/// rather than a room-id path.
+fn restore_room_target() -> Option<RestoreRoomTarget> {
+    let snap = crate::session::snapshot();
+    let (handle, _, _, room_path) = snap.room?;
+    let path = if matches!(snap.phase_kind, crate::session::PhaseKind::Legacy) {
+        bir_core::rooms::Layout::here().legacy_database()
+    } else {
+        room_path
+    };
+    Some((snap.epoch, handle, path))
 }
 
 /// Steps 2 and 3 of [`restore_database_archive`] for a database already
@@ -3111,6 +3450,21 @@ fn restore_staged_database(
     db_path: &std::path::Path,
     stamp: u64,
 ) -> HostResult {
+    // F1' + R1: pause first, so no send can start in the gap between the check and the swap; then
+    // refuse while a send is in flight — it holds the old Arc, and were the install to swap the file
+    // under it, its receipt and status would land in the placeholder and be lost. The pause lifts
+    // on every exit, the refusal's included: a failed import never leaves sending paused.
+    let _unpause = UnpauseOnDrop::new();
+    // Narrowed to the open room's jobs once keys carry the room (F6): another account's send in
+    // flight writes into its own room's file, never into the one this import replaces.
+    let open_prefix = crate::open_room::job_key_prefix();
+    if open_room_busy(&open_prefix) {
+        return Err(HostError::new(
+            "A return is being sent. Try the import again when it has finished.",
+        ));
+    }
+    #[cfg(test)]
+    AFTER_ACTIVE_JOBS_CHECK.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
     if db_path.exists()
         && let Some(parent) = db_path.parent()
     {
@@ -3125,6 +3479,13 @@ fn restore_staged_database(
         // and the connection let go is the one it was copied from.
         let mut db = bir_core::lock_timing::lock(&handle)
             .map_err(|_| HostError::new("database lock poisoned"))?;
+        // R1: re-check under the room lock. A send that registered after the first check cannot
+        // pass this one and then write into the file being swapped out.
+        if open_room_busy(&open_prefix) {
+            return Err(HostError::new(
+                "A return is being sent. Try the import again when it has finished.",
+            ));
+        }
         // Flush the WAL first: a raw copy of bir_data.db alone can miss
         // commits still living in -wal, and this copy is the restore
         // point if the replace goes wrong. A checkpoint a reader keeps from
@@ -3152,6 +3513,7 @@ fn restore_staged_database(
                 "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
             )));
         }
+        prune_safety_copies(parent);
         // What `reset_database` does, under the lock already held: the
         // database a folder was scanned against for the eBIRForms import
         // goes away here, so that scan is let go and never imported into the
@@ -3164,11 +3526,62 @@ fn restore_staged_database(
         reset_database()?;
     }
     match staged.install() {
-        Ok(()) => Ok(HostObject::new().field("kind", "database").into()),
+        Ok(()) => {
+            // F1: in rooms mode nothing may serve the ephemeral placeholder past the install —
+            // the room reopens on the restored file at once, a new Arc and a new generation,
+            // reinstalled into the machine. §5.8's wider boundary — the importing flag, the
+            // epoch CAS and the room-lock re-check — remains the send worker's concern.
+            if let Some((epoch, room_handle, path)) = restore_room_target() {
+                #[cfg(test)]
+                let reopen =
+                    if FAIL_NEXT_RESTORE_REOPEN.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                        Err("the test's injected reopen failure".to_string())
+                    } else {
+                        crate::open_room::reopen_fresh(&path)
+                    };
+                #[cfg(not(test))]
+                let reopen = crate::open_room::reopen_fresh(&path);
+                match reopen {
+                    Ok(handle) => {
+                        if !crate::session::reinstall_room(epoch, handle, path.clone()) {
+                            tracing::warn!(
+                                "the room did not reinstall on the restored file: the session moved on"
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!("the room did not reopen on the restored file: {error}");
+                        if let Err(recovery) =
+                            crate::open_room::reopen_in_place(&path, &room_handle)
+                        {
+                            return Err(HostError::new(format!(
+                                "The database was restored, but the open room could not be reopened ({error}); recovery also failed ({recovery})."
+                            )));
+                        }
+                    }
+                }
+            }
+            Ok(HostObject::new().field("kind", "database").into())
+        }
         Err(error) => {
-            // Back on the file that is still there, now rather than at the next call.
-            let _ = open_database_slot();
-            Err(HostError::new(error.to_string()))
+            // Back on the file that is still there, now rather than at the next call. In rooms
+            // mode the session's handle itself is reopened: open_database_slot would only answer
+            // the same Arc, still holding the ephemeral placeholder.
+            let recovery = match restore_room_target() {
+                Some((_, room_handle, path)) => {
+                    crate::open_room::reopen_in_place(&path, &room_handle)
+                }
+                None => open_database_slot()
+                    .map(|_| ())
+                    .map_err(|slot_error| slot_error.to_string()),
+            };
+            let message = match recovery {
+                Ok(()) => error.to_string(),
+                Err(recovery) => format!(
+                    "{error}; the open room could not be put back on its database ({recovery})"
+                ),
+            };
+            Err(HostError::new(message))
         }
     }
 }
@@ -3469,6 +3882,9 @@ fn agent_take() -> HostResult {
 
 /// The module the app's JavaScript imports as `"bir"`.
 pub fn module() -> HostModule {
+    // F11: the door's dispatch choke point drains the machine's menu-and-chrome notice onto
+    // whatever engine thread the dispatch arrived on (the shim runs it at every call).
+    gpui_shell::host_modules::set_dispatch_hook(Box::new(crate::session::drain_menu_notice));
     let module = HostModule::new("bir")
         .function("system_info", |_| system_info())
         .function("set_global_hotkey", set_global_hotkey)
@@ -3531,21 +3947,25 @@ pub fn module() -> HostModule {
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
+    let module = crate::client_session::register(module);
     let module = crate::tax_profile_module::register(module);
     let module = crate::screen_form_module::register(module);
     let module = crate::dashboard_module::register(module);
     let module = crate::legacy_import_module::register(module);
     let module = crate::owner_lock_module::register(module);
+    let module = crate::room_session::register(module);
     // bir-shell appends its scroll exports (GPUI elements) after these.
     module.declarations(format!(
-        "{BASE_DECLARATIONS}{}{}{}{}{}{}{}",
+        "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}",
         crate::cloud_account::DECLARATIONS,
         crate::cloud_email::DECLARATIONS,
+        crate::client_session::DECLARATIONS,
         crate::tax_profile_module::DECLARATIONS,
         crate::screen_form_module::DECLARATIONS,
         crate::dashboard_module::DECLARATIONS,
         crate::legacy_import_module::DECLARATIONS,
         crate::owner_lock_module::DECLARATIONS,
+        crate::room_session::DECLARATIONS,
     ))
 }
 
@@ -3719,6 +4139,10 @@ export interface TaxDeadline {
 export function list_deadlines(): TaxDeadline[];
 export interface ImportResult {
     kind: "database" | "profile" | "invalid" | "cancelled";
+    restored?: number;
+    kept_newer?: number;
+    unmatched?: number;
+    skipped_mid_send?: number;
 }
 export function import_archive(): Promise<ImportResult>;
 export interface ExportResult {
@@ -3777,6 +4201,43 @@ mod tests {
     use gpui_shell::HostArguments;
 
     const TIN: &str = "12345678800000";
+
+    /// AL1/e: the production rooms-mode RoomSource carries the owner and epoch of the same
+    /// snapshot as the room Arc. A session change immediately after that snapshot changes nothing
+    /// in the tick; if owner or epoch were read again afterwards this test turns red.
+    #[test]
+    fn room_source_carries_one_snapshots_owner_and_epoch() {
+        let _turn = crate::session::test_turn();
+        crate::session::reset_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "example.test".into(),
+        )
+        .unwrap();
+        let before = crate::session::snapshot();
+        let source = session_room_source();
+        ROOM_SOURCE_AFTER_SNAPSHOT.lock().unwrap().insert(
+            before.epoch,
+            Box::new(|| {
+                crate::session::reset_for_tests();
+            }),
+        );
+        let tick = source().expect("the snapshot's open room makes a tick");
+        assert_eq!(tick.epoch, before.epoch, "the epoch was read again");
+        assert_eq!(
+            tick.owner.map(|owner| owner.user_id).as_deref(),
+            Some("user-a"),
+            "the owner was read again"
+        );
+        assert_eq!(tick.key, "legacy");
+        crate::session::reset_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
 
     #[test]
     fn locked_state_refuses_data_verbs() {
@@ -3845,16 +4306,20 @@ mod tests {
             slug,
             "2551Q",
             2026,
+            "draft-test",
             &std::collections::BTreeMap::new(),
             None,
+            false,
         )
         .expect("preview one");
         let two = open_print_preview(
             slug,
             "2551Q",
             2026,
+            "draft-test",
             &std::collections::BTreeMap::new(),
             None,
+            false,
         )
         .expect("preview two");
         let path_of = |opened: &HostValue| {
@@ -3902,8 +4367,10 @@ mod tests {
             slug,
             "2551Q",
             2026,
+            "draft-test",
             &std::collections::BTreeMap::new(),
             None,
+            false,
         )
         .expect("preview");
         let path = std::path::PathBuf::from(
@@ -4163,6 +4630,7 @@ mod tests {
 
     #[test]
     fn an_answer_is_refused_unless_the_return_waits_for_one() {
+        let _turn = crate::open_room::room_test_turn();
         setup();
         for (code, period, reason_key) in SHAPES {
             // Not saved at all.
@@ -4229,6 +4697,10 @@ mod tests {
                 format!("form:{code}:{TIN}:{RESOLVE_YEAR}:{period}"),
                 "the worker's key"
             );
+            // Production keys carry the room (F6): the same prefix send_of reads through
+            // job_key_prefix, whether this test process currently has a room open or not.
+            let key =
+                bir_core::background_cron::room_job_key(&crate::open_room::job_key_prefix(), &key);
             bir_core::background_cron::get_active_jobs()
                 .lock()
                 .unwrap()
@@ -5156,12 +5628,8 @@ mod tests {
         assert_credentials_kept(TIN, "a save with null credentials");
     }
 
-    /// A save for a TIN with no stored row stores no credential, whatever
-    /// the payload carries.
-    #[test]
-    fn save_profile_for_a_new_tin_stores_no_credential() {
-        setup();
-        let mut page = serde_json::json!({
+    fn new_profile_payload() -> serde_json::Value {
+        serde_json::json!({
             "id": null,
             "full_name": "Sample Holdings Inc",
             "tin": {"segment1": "987", "segment2": "654", "segment3": "320", "branch": "00000"},
@@ -5173,7 +5641,36 @@ mod tests {
             "email": "books@example.com",
             "default_form_type": "1702Q",
             "taxpayer_type": "Corporation",
-        });
+        })
+    }
+
+    #[test]
+    fn save_profile_refuses_to_create_in_a_client_session() {
+        setup();
+        crate::client_session::set_client_session(true);
+        let error = save_profile(&args(vec![json(new_profile_payload())])).unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+        let profile_exists = with_database(|db| {
+            Ok(db
+                .get_profile("98765432000000")
+                .map_err(db_error)?
+                .is_some())
+        })
+        .unwrap();
+        assert!(!profile_exists, "a refused save added the profile");
+        let taxpayer_exists =
+            with_database(|db| Ok(db.get_taxpayer("987654320").map_err(db_error)?.is_some()))
+                .unwrap();
+        assert!(!taxpayer_exists, "a refused save added the taxpayer");
+    }
+
+    /// A save for a TIN with no stored row stores no credential, whatever
+    /// the payload carries.
+    #[test]
+    fn save_profile_for_a_new_tin_stores_no_credential() {
+        setup();
+        let mut page = new_profile_payload();
         for (key, value) in PROFILE_CREDENTIAL_KEYS.into_iter().zip(FORGED_CREDENTIALS) {
             page[key] = serde_json::json!(value);
         }
@@ -5702,19 +6199,17 @@ mod tests {
                 ),
             ],
             || {
-                bir_core::cloud_account::save_stored_account(
-                    &bir_core::cloud_account::StoredAccount {
-                        server_url: WELCOME_SERVER.into(),
-                        access_token: "access".into(),
-                        refresh_token: "refresh".into(),
-                        access_expires_at_unix: i64::MAX / 2,
-                        user_id: user_id.into(),
-                        email: Some(email.into()),
-                        offline: false,
-                        last_refresh_unix: 1_000,
-                        practice: false,
-                    },
-                )
+                bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+                    server_url: WELCOME_SERVER.into(),
+                    access_token: "access".into(),
+                    refresh_token: "refresh".into(),
+                    access_expires_at_unix: i64::MAX / 2,
+                    user_id: user_id.into(),
+                    email: Some(email.into()),
+                    offline: false,
+                    last_refresh_unix: 1_000,
+                    practice: false,
+                })
                 .unwrap();
                 body()
             },
@@ -6136,6 +6631,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn import_archive_refuses_a_client_session_before_the_dialog() {
+        setup();
+        crate::client_session::set_client_session(true);
+        let error = match module().begin("import_archive", &args(vec![])) {
+            Ok(_) => panic!("a client session opened the import dialog"),
+            Err(error) => error,
+        };
+        crate::client_session::set_client_session(false);
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+    }
+
+    #[test]
+    fn import_archive_from_refuses_a_client_session() {
+        setup();
+        let scratch = ScratchDir::new("client-refused");
+        let archive = profile_archive(&scratch);
+        crate::client_session::set_client_session(true);
+        let error = import_archive_from(&archive).unwrap_err();
+        crate::client_session::set_client_session(false);
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+        assert!(!archive_imported(), "a refused import added the profile");
+    }
+
     /// `import_archive_from` imports a profile archive into the open
     /// database, and answers `invalid` for a zip that is neither export.
     #[test]
@@ -6144,8 +6663,8 @@ mod tests {
         let scratch = ScratchDir::new("profile");
         let archive = profile_archive(&scratch);
         assert_eq!(
-            to_json(&import_archive_from(&archive).unwrap()),
-            serde_json::json!({ "kind": "profile" })
+            to_json(&import_archive_from(&archive).unwrap())["kind"],
+            serde_json::json!("profile")
         );
         with_database(|db| {
             let profile = db
@@ -6190,8 +6709,8 @@ mod tests {
         bir_core::export::export_all_profiles_data(&source, &archive).unwrap();
         drop(source);
         assert_eq!(
-            to_json(&import_archive_from(&archive).unwrap()),
-            serde_json::json!({ "kind": "profile" })
+            to_json(&import_archive_from(&archive).unwrap())["kind"],
+            serde_json::json!("profile")
         );
         with_database(|db| {
             for (tin, name) in [
@@ -6233,6 +6752,8 @@ mod tests {
             .env(SCRATCH, scratch.path())
             .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
             .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
             .unwrap();
@@ -6340,6 +6861,8 @@ mod tests {
                 scratch.path().join("data").join("bir_data.db"),
             )
             .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
             .unwrap();
@@ -6448,6 +6971,53 @@ mod tests {
         run_in_scratch_process(
             "a_database_archive_that_fails_its_checks_changes_nothing",
             &ScratchDir::new("unfit"),
+        );
+    }
+
+    /// R1: a send whose job key lands after the first active-jobs check is still seen before the
+    /// swap. The first import is refused; with the send finished the same archive imports — the
+    /// positive control that the refusal really is the registered send.
+    #[test]
+    fn r1_a_send_registering_before_the_import_swap_is_seen() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let archive = good_database_archive(&scratch);
+            let key = bir_core::background_cron::room_job_key(
+                &crate::open_room::job_key_prefix(),
+                "job:import-race",
+            );
+            {
+                let key = key.clone();
+                AFTER_ACTIVE_JOBS_CHECK.with(|hook| {
+                    *hook.borrow_mut() = Some(Box::new(move || {
+                        bir_core::background_cron::get_active_jobs()
+                            .lock()
+                            .unwrap()
+                            .insert(key);
+                    }));
+                });
+            }
+            match restore_database_archive(&archive, 31) {
+                Ok(_) => panic!("the import swapped under a send that registered after the check"),
+                Err(error) => assert!(
+                    error.message().contains("A return is being sent"),
+                    "{}",
+                    error.message()
+                ),
+            }
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .remove(&key);
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            restore_database_archive(&archive, 32).expect("the positive control imports");
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "r1_a_send_registering_before_the_import_swap_is_seen",
+            &ScratchDir::new("import-race"),
         );
     }
 
@@ -6642,6 +7212,92 @@ mod tests {
         );
     }
 
+    /// A3a/D2: a successful install whose fresh room reopen fails still cannot leave the room's
+    /// handle on the placeholder. The live restored file is opened back into that handle, so the
+    /// next read sees the restored data.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = std::path::PathBuf::from(scratch);
+            std::fs::create_dir_all(scratch.join("data")).unwrap();
+            std::fs::create_dir_all(scratch.join("inputs")).unwrap();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.join("data")));
+            let layout = bir_core::rooms::Layout::at(scratch.join("data"));
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+
+            restore_database_archive(&archive, 92).expect("the install itself succeeded");
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle",
+            &ScratchDir::new("failed-reopen"),
+        );
+    }
+
+    /// A3a/D2: in rooms mode the session's room handle is the slot. A failed install must put
+    /// that same handle back on the live file at once — not leave the in-memory placeholder
+    /// the swap installed — so the next read still sees the room's data.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_failed_install_reopens_the_rooms_live_file() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = std::path::PathBuf::from(scratch);
+            std::fs::create_dir_all(scratch.join("data")).unwrap();
+            std::fs::create_dir_all(scratch.join("inputs")).unwrap();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.join("data")));
+            let layout = bir_core::rooms::Layout::at(scratch.join("data"));
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            let db_path = layout.legacy_database();
+            let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+            std::fs::remove_file(staged.path()).unwrap();
+
+            assert!(restore_staged_database(staged, &db_path, 91).is_err());
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_failed_install_reopens_the_rooms_live_file",
+            &ScratchDir::new("failed-install-room"),
+        );
+    }
+
     /// Plain build: the replace fails after the connection was let go (the
     /// checked file is gone, so the rename has nothing to move). The import
     /// reports it and the connection is back on the file that is still
@@ -6698,6 +7354,8 @@ mod tests {
             .env(SCRATCH, scratch.path())
             .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
             .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
             .status()
             .unwrap();
@@ -6952,12 +7610,16 @@ mod tests {
     }
 
     fn job_key_1601c(month: u8) -> String {
-        bir_core::background_cron::submission_job_key(
-            "1601C",
-            &demo_profile().tin.full(),
-            ENGINE_YEAR,
-            Some(month),
-            None,
+        // The worker files keys under the fixed room's prefix in single-room and test mode (F6).
+        bir_core::background_cron::room_job_key(
+            &bir_core::background_cron::fixed_room_key(),
+            &bir_core::background_cron::submission_job_key(
+                "1601C",
+                &demo_profile().tin.full(),
+                ENGINE_YEAR,
+                Some(month),
+                None,
+            ),
         )
     }
 
@@ -7552,6 +8214,793 @@ mod tests {
                 .message()
                 .contains("Too many wrong tries"),
             "the right PIN waits too"
+        );
+    }
+
+    // ---------- import: never a send, never a duplicate (issue #643) ----------
+
+    /// A copy of `base` with the named entries replaced or added.
+    fn tampered_archive(
+        base: &std::path::Path,
+        scratch: &ScratchDir,
+        name: &str,
+        replacements: &[(&str, String)],
+    ) -> std::path::PathBuf {
+        let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+        {
+            let file = std::fs::File::open(base).unwrap();
+            let mut zip = zip::ZipArchive::new(file).unwrap();
+            for i in 0..zip.len() {
+                let mut entry = zip.by_index(i).unwrap();
+                let entry_name = entry.name().to_string();
+                let mut bytes = Vec::new();
+                std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
+                entries.push((entry_name, bytes));
+            }
+        }
+        for (key, value) in replacements {
+            entries.retain(|(entry_name, _)| entry_name != key);
+            entries.push((key.to_string(), value.clone().into_bytes()));
+        }
+        let out = scratch.path().join(name);
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&out).unwrap());
+        for (entry_name, bytes) in entries {
+            writer
+                .start_file(entry_name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut writer, &bytes).unwrap();
+        }
+        writer.finish().unwrap();
+        out
+    }
+
+    /// `drafts.json` content holding one return row.
+    fn drafts_json(
+        form_code: &str,
+        taxable_year: i64,
+        quarter: Option<i64>,
+        status: &str,
+        data_json: &str,
+        updated_at: &str,
+    ) -> String {
+        serde_json::json!([{
+            "form_code": form_code,
+            "taxable_year": taxable_year,
+            "quarter": quarter,
+            "status": status,
+            "data_json": data_json,
+            "updated_at": updated_at,
+        }])
+        .to_string()
+    }
+
+    fn insert_draft(
+        form_code: &str,
+        taxable_year: i64,
+        quarter: Option<i64>,
+        status: &str,
+        data_json: &str,
+        updated_at: &str,
+    ) {
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, status, data_json, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    (
+                        ARCHIVE_TIN,
+                        form_code,
+                        taxable_year,
+                        quarter,
+                        status,
+                        data_json,
+                        updated_at,
+                    ),
+                )
+                .map_err(|error| db_error(error))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// Every (id, status, data_json) of the return, in id order.
+    fn draft_rows(form_code: &str, taxable_year: i64) -> Vec<(i64, String, String)> {
+        with_database(|db| {
+            let mut statement = db
+                .conn_for_tests()
+                .prepare(
+                    "SELECT id, status, data_json FROM form_drafts
+                     WHERE tin = ?1 AND form_code = ?2 AND taxable_year = ?3 ORDER BY id",
+                )
+                .map_err(|error| db_error(error))?;
+            let rows = statement
+                .query_map((ARCHIVE_TIN, form_code, taxable_year), |row| {
+                    Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                })
+                .map_err(|error| db_error(error))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| db_error(error))?;
+            Ok(rows)
+        })
+        .unwrap()
+    }
+
+    /// A profile archive of ARCHIVE_TIN whose `drafts.json` is `drafts`.
+    fn archive_with_drafts(scratch: &ScratchDir, name: &str, drafts: String) -> std::path::PathBuf {
+        let base = profile_archive(scratch);
+        tampered_archive(&base, scratch, name, &[("drafts.json", drafts)])
+    }
+
+    /// Fault 1: a backup holding an older copy of a return already further
+    /// along never puts its status or data back.
+    #[test]
+    fn an_import_never_lowers_a_returns_status() {
+        setup();
+        let scratch = ScratchDir::new("never-lowers");
+        insert_draft(
+            "2551Q",
+            2026,
+            Some(1),
+            "Submitted",
+            "{\"current\":true}",
+            "2026-06-01 00:00:00",
+        );
+        let archive = archive_with_drafts(
+            &scratch,
+            "never-lowers.zip",
+            drafts_json(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                "{\"stale\":true}",
+                "2026-01-01 00:00:00",
+            ),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            (rows[0].1.as_str(), rows[0].2.as_str()),
+            ("Submitted", "{\"current\":true}"),
+            "an import never lowers a status or overwrites its data: {rows:?}"
+        );
+    }
+
+    /// Fault 2: a return Queued in the file is a send nobody pressed; it
+    /// comes in as a Draft.
+    #[test]
+    fn a_queued_return_in_the_file_comes_in_as_a_draft() {
+        setup();
+        let scratch = ScratchDir::new("queued-as-draft");
+        let archive = archive_with_drafts(
+            &scratch,
+            "queued.zip",
+            drafts_json(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                "{\"data\":true}",
+                "2026-01-01 00:00:00",
+            ),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            rows[0].1, "Draft",
+            "an import is never a send: the file's Queued comes in as Draft"
+        );
+    }
+
+    /// Fault 3: an annual return's NULL quarter never conflicts, so the file's
+    /// row must be matched by its period and updated in place, never inserted
+    /// as a second row.
+    #[test]
+    fn an_import_updates_a_null_quarter_return_in_place_never_a_second_row() {
+        setup();
+        let scratch = ScratchDir::new("null-quarter");
+        insert_draft(
+            "1700",
+            2025,
+            None,
+            "Draft",
+            "{\"current\":true}",
+            "2026-06-01 00:00:00",
+        );
+        let before = draft_rows("1700", 2025);
+        assert_eq!(before.len(), 1);
+        let archive = archive_with_drafts(
+            &scratch,
+            "null-quarter.zip",
+            drafts_json(
+                "1700",
+                2025,
+                None,
+                "Draft",
+                "{\"file\":true}",
+                "2026-07-01 00:00:00",
+            ),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("1700", 2025);
+        assert_eq!(rows.len(), 1, "a second row for the same return: {rows:?}");
+        assert_eq!(rows[0].0, before[0].0, "updated in place by id");
+    }
+
+    /// Fault 4: an older file never overwrites the year's facts or the year's
+    /// forms list.
+    #[test]
+    fn year_facts_and_the_yearly_forms_list_survive_an_older_file() {
+        setup();
+        let scratch = ScratchDir::new("older-file");
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO year_facts (tin, taxable_year, facts_json, updated_at)
+                     VALUES (?1, 2025, '{\"line_of_business\":\"NEW\"}', '2026-06-01 00:00:00')",
+                    (ARCHIVE_TIN,),
+                )
+                .map_err(|error| db_error(error))?;
+            Ok(())
+        })
+        .unwrap();
+        let base = profile_archive(&scratch);
+        let archive = tampered_archive(
+            &base,
+            &scratch,
+            "older.zip",
+            &[
+                (
+                    "year_facts.json",
+                    serde_json::json!({
+                        "2025": {
+                            "line_of_business": "OLD",
+                            "updated_at": "2026-01-01 00:00:00"
+                        }
+                    })
+                    .to_string(),
+                ),
+                (
+                    "yearly_forms.json",
+                    serde_json::json!({ "2025": ["2551Q"] }).to_string(),
+                ),
+            ],
+        );
+        // The database's own forms list for the year, written now.
+        with_database(|db| {
+            let set = bir_core::forms::PerYearFormsSet::from_codes(
+                2025,
+                ["2551Q", "1701Q"],
+                bir_core::forms::FormSetSource::Manual,
+            );
+            db.save_per_year_forms(ARCHIVE_TIN, 2025, &set)
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        import_archive_from(&archive).unwrap();
+        with_database(|db| {
+            let facts: String = db
+                .conn_for_tests()
+                .query_row(
+                    "SELECT facts_json FROM year_facts WHERE tin = ?1 AND taxable_year = 2025",
+                    (ARCHIVE_TIN,),
+                    |row| row.get(0),
+                )
+                .map_err(|error| db_error(error))?;
+            assert!(
+                facts.contains("NEW"),
+                "an older file overwrote the year facts: {facts}"
+            );
+            let forms = db
+                .active_form_codes_for_year(ARCHIVE_TIN, 2025)
+                .map_err(db_error)?;
+            assert!(
+                forms.iter().any(|code| code == "1701Q"),
+                "an older file overwrote the year's forms list: {forms:?}"
+            );
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// The claim protection is what does it: the same file row over the same
+    /// return without a claim replaces, rank and time both for it.
+    #[test]
+    fn a_row_without_a_claim_is_replaced_by_a_newer_submitted() {
+        setup();
+        let scratch = ScratchDir::new("no-claim-control");
+        insert_draft(
+            "2551Q",
+            2026,
+            Some(1),
+            "Draft",
+            "{\"current\":true}",
+            "2026-06-01 00:00:00",
+        );
+        let archive = archive_with_drafts(
+            &scratch,
+            "no-claim.zip",
+            drafts_json(
+                "2551Q",
+                2026,
+                Some(1),
+                "Submitted",
+                "{\"file\":true}",
+                "2026-07-01 00:00:00",
+            ),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(
+            (rows.len(), rows[0].1.as_str(), rows[0].2.as_str()),
+            (1, "Submitted", "{\"file\":true}"),
+            "the positive control: {rows:?}"
+        );
+    }
+
+    /// Fault 5: a row in the middle of being sent — it holds a claim token —
+    /// is never replaced.
+    #[test]
+    fn a_row_holding_a_claim_token_is_never_replaced() {
+        setup();
+        let scratch = ScratchDir::new("claim-token");
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, status, data_json, updated_at)
+                     VALUES (?1, '2551Q', 2026, 1, 'Queued',
+                             '{\"current\":true,\"submission_claim_token\":\"claim-token-1\",\"submission_claimed_at\":\"2026-06-01 00:00:00\"}',
+                             '2026-06-01 00:00:00')",
+                    (ARCHIVE_TIN,),
+                )
+                .map_err(|error| db_error(error))?;
+            Ok(())
+        })
+        .unwrap();
+        let archive = archive_with_drafts(
+            &scratch,
+            "claim.zip",
+            drafts_json(
+                "2551Q",
+                2026,
+                Some(1),
+                "Submitted",
+                "{\"file\":true}",
+                "2026-07-01 00:00:00",
+            ),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            rows[0].2,
+            "{\"current\":true,\"submission_claim_token\":\"claim-token-1\",\"submission_claimed_at\":\"2026-06-01 00:00:00\"}",
+            "a row mid-send was replaced: {rows:?}"
+        );
+    }
+
+    /// An old-format archive without any `updated_at` still imports. Where
+    /// the database has nothing yet it comes in whole; over an existing row
+    /// the undated copy counts as older than any existing row, so nothing is
+    /// lowered and no newer work is overwritten.
+    #[test]
+    fn an_old_format_archive_without_updated_at_still_imports() {
+        setup();
+        let scratch = ScratchDir::new("old-format");
+        let legacy_drafts = serde_json::json!([{
+            "form_code": "2551Q",
+            "taxable_year": 2026,
+            "quarter": 1,
+            "status": "Queued",
+            "data_json": "{\"legacy\":true}"
+        }])
+        .to_string();
+        let archive = archive_with_drafts(&scratch, "old-format.zip", legacy_drafts.clone());
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            rows[0].1, "Draft",
+            "a legacy Queued still comes in as a Draft"
+        );
+        let stored: serde_json::Value = serde_json::from_str(&rows[0].2).unwrap();
+        assert_eq!(stored["legacy"], true, "{stored}");
+        assert_eq!(stored["status"], "Draft", "{stored}");
+
+        // A same-status undated copy never replaces the row that is here.
+        setup();
+        let scratch = ScratchDir::new("old-format-older");
+        insert_draft(
+            "2551Q",
+            2026,
+            Some(1),
+            "Draft",
+            "{\"current\":true}",
+            "2026-06-01 00:00:00",
+        );
+        let archive = archive_with_drafts(&scratch, "old-format-older.zip", legacy_drafts.clone());
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            rows[0].2, "{\"current\":true}",
+            "an undated copy counts as older than any existing row: {rows:?}"
+        );
+
+        // And a row further along is never overwritten by an undated copy.
+        setup();
+        let scratch = ScratchDir::new("old-format-submitted");
+        insert_draft(
+            "2551Q",
+            2026,
+            Some(1),
+            "Submitted",
+            "{\"current\":true}",
+            "2026-06-01 00:00:00",
+        );
+        let archive = archive_with_drafts(&scratch, "old-format-submitted.zip", legacy_drafts);
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(
+            (rows.len(), rows[0].1.as_str(), rows[0].2.as_str()),
+            (1, "Submitted", "{\"current\":true}"),
+            "{rows:?}"
+        );
+    }
+
+    /// Two open-ended returns of one year — told apart by period_key —
+    /// survive their own backup: a re-import into the same database updates
+    /// in place, and an import into an empty one brings both in.
+    #[test]
+    fn two_open_ended_returns_never_collapse_on_import() {
+        setup();
+        let scratch = ScratchDir::new("open-ended");
+        // A source database holding two 0605 returns of one year.
+        let source = Database::open_ephemeral().unwrap();
+        source
+            .create_taxpayer(new_taxpayer("987654320", "Archived Holdings Inc"))
+            .unwrap();
+        for (period_key, amount) in [("O1", 100), ("O2", 200)] {
+            source
+                .conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                     VALUES (?1, '0605', 2025, NULL, ?2, 'Draft', ?3, '2026-06-01 00:00:00')",
+                    (
+                        ARCHIVE_TIN,
+                        period_key,
+                        format!("{{\"period\":\"{period_key}\",\"amount\":{amount}}}"),
+                    ),
+                )
+                .unwrap();
+        }
+        let archive = scratch.path().join("open-ended.zip");
+        bir_core::export::export_profile_data(&source, ARCHIVE_TIN, &archive, None).unwrap();
+        drop(source);
+
+        // The same two rows in the open database, one edited since.
+        with_database(|db| {
+            for (period_key, amount) in [("O1", 100), ("O2", 200)] {
+                db.conn_for_tests()
+                    .execute(
+                        "INSERT INTO form_drafts
+                            (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                         VALUES (?1, '0605', 2025, NULL, ?2, 'Draft', ?3, '2026-06-01 00:00:00')",
+                        (
+                            ARCHIVE_TIN,
+                            period_key,
+                            format!("{{\"period\":\"{period_key}\",\"amount\":{amount}}}"),
+                        ),
+                    )
+                    .map_err(|error| db_error(error))?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        import_archive_from(&archive).unwrap();
+        let rows = with_database(|db| {
+            let mut statement = db
+                .conn_for_tests()
+                .prepare(
+                    "SELECT period_key, data_json FROM form_drafts
+                     WHERE tin = ?1 AND form_code = '0605' AND taxable_year = 2025 ORDER BY period_key",
+                )
+                .map_err(|error| db_error(error))?;
+            let rows = statement
+                .query_map((ARCHIVE_TIN,), |row| {
+                    Ok((row.get::<_, Option<String>>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(|error| db_error(error))?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| db_error(error))?;
+            Ok(rows)
+        })
+        .unwrap();
+        assert_eq!(rows.len(), 2, "one row per open-ended period: {rows:?}");
+        assert!(
+            rows.iter().any(|(key, _)| key.as_deref() == Some("O1"))
+                && rows.iter().any(|(key, _)| key.as_deref() == Some("O2")),
+            "O1 and O2 both survive: {rows:?}"
+        );
+
+        // Into an empty database both come in.
+        setup();
+        import_archive_from(&archive).unwrap();
+        let count = with_database(|db| {
+            let count: i64 = db
+                .conn_for_tests()
+                .query_row(
+                    "SELECT COUNT(*) FROM form_drafts WHERE tin = ?1 AND form_code = '0605' AND taxable_year = 2025",
+                    (ARCHIVE_TIN,),
+                    |row| row.get(0),
+                )
+                .map_err(|error| db_error(error))?;
+            Ok(count)
+        })
+        .unwrap();
+        assert_eq!(count, 2, "both open-ended returns imported");
+    }
+
+    /// An old archive without period_key over more than one candidate inserts
+    /// nothing and replaces nothing: the row counts as unmatched.
+    #[test]
+    fn an_old_archive_row_over_several_candidates_is_never_guessed() {
+        setup();
+        let scratch = ScratchDir::new("no-key-multi");
+        with_database(|db| {
+            for period_key in ["O1", "O2"] {
+                db.conn_for_tests()
+                    .execute(
+                        "INSERT INTO form_drafts
+                            (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                         VALUES (?1, '0605', 2025, NULL, ?2, 'Draft', ?3, '2026-06-01 00:00:00')",
+                        (
+                            ARCHIVE_TIN,
+                            period_key,
+                            format!("{{\"period\":\"{period_key}\"}}"),
+                        ),
+                    )
+                    .map_err(|error| db_error(error))?;
+            }
+            Ok(())
+        })
+        .unwrap();
+        // A legacy archive row: no period_key, no updated_at.
+        let base = profile_archive(&scratch);
+        let archive = tampered_archive(
+            &base,
+            &scratch,
+            "legacy-multi.zip",
+            &[(
+                "drafts.json",
+                serde_json::json!([{
+                    "form_code": "0605",
+                    "taxable_year": 2025,
+                    "quarter": null,
+                    "status": "Draft",
+                    "data_json": "{\"stale\":true}"
+                }])
+                .to_string(),
+            )],
+        );
+        let result = import_archive_from(&archive).unwrap();
+        let json = to_json(&result);
+        let rows = draft_rows("0605", 2025);
+        assert_eq!(rows.len(), 2, "nothing inserted: {rows:?}");
+        assert!(
+            rows.iter().all(|(_, _, data)| !data.contains("stale")),
+            "nothing replaced: {rows:?}"
+        );
+        assert_eq!(
+            json["unmatched"],
+            serde_json::json!(1),
+            "counted as could not be matched: {json}"
+        );
+    }
+
+    /// A queued return comes in editable: the stored data is back to Draft
+    /// with the send's claim, retry and filing fields cleared, the way the
+    /// app's own revert puts a send back.
+    #[test]
+    fn a_queued_return_comes_in_editable_not_stuck() {
+        setup();
+        let scratch = ScratchDir::new("not-stuck");
+        let lifecycle = serde_json::json!({
+            "status": "Queued",
+            "tin": "98765432000000",
+            "taxable_year": 2026,
+            "quarter": 1,
+            "item15_total": 1000.0,
+            "profile_baseline": {"/zip_code": "1200"},
+            "submitted_at": "2026-05-01 00:00:00",
+            "submitted_dry_run": false,
+            "submitted_via_relay": true,
+            "relay_receipt": "r1",
+            "confirmed_at": null,
+            "receipt_id": null,
+            "submission_filename": "f.iaf",
+            "submitted_payload": "payload",
+            "queued_submission_fingerprint": "fp",
+            "queue_authorization": {"pin": true},
+            "submission_claim_lease_until": "2026-05-01 00:30:00",
+            "submission_put_started_at": "2026-05-01 00:05:00",
+            "submission_attempts": 2,
+            "submission_error": "boom",
+            "next_retry_at": "2026-05-01 01:00:00"
+        })
+        .to_string();
+        let archive = archive_with_drafts(
+            &scratch,
+            "not-stuck.zip",
+            serde_json::json!([{
+                "form_code": "2551Q",
+                "taxable_year": 2026,
+                "quarter": 1,
+                "status": "Queued",
+                "data_json": lifecycle,
+                "updated_at": "2026-05-01 00:00:00"
+            }])
+            .to_string(),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].1, "Draft");
+        let stored: serde_json::Value = serde_json::from_str(&rows[0].2).unwrap();
+        assert_eq!(stored["status"], "Draft", "the stored status: {stored}");
+        for key in [
+            "submission_claim_token",
+            "submission_claimed_at",
+            "submission_error",
+            "next_retry_at",
+            "queued_submission_fingerprint",
+            "submitted_at",
+        ] {
+            assert!(
+                stored.get(key).is_none_or(|v| v.is_null()),
+                "{key} survives the revert: {stored}"
+            );
+        }
+        assert_eq!(stored["submission_attempts"], 0, "{stored}");
+        assert_eq!(
+            stored["item15_total"], 1000.0,
+            "the return itself stays: {stored}"
+        );
+    }
+
+    /// Rank does not beat time across an amendment: the file's Submitted
+    /// original never replaces a newer in-place amendment of the return.
+    #[test]
+    fn a_submitted_original_never_replaces_a_newer_amendment() {
+        setup();
+        let scratch = ScratchDir::new("amendment");
+        insert_draft(
+            "2551Q",
+            2026,
+            Some(1),
+            "Draft",
+            "{\"is_amended\":true,\"item15_total\":2000.0}",
+            "2026-06-01 00:00:00",
+        );
+        let archive = archive_with_drafts(
+            &scratch,
+            "amendment.zip",
+            drafts_json(
+                "2551Q",
+                2026,
+                Some(1),
+                "Submitted",
+                "{\"item15_total\":1000.0}",
+                "2026-05-01 00:00:00",
+            ),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            rows[0].2, "{\"is_amended\":true,\"item15_total\":2000.0}",
+            "the amendment was silently lost: {rows:?}"
+        );
+        assert_eq!(rows[0].1, "Draft", "{rows:?}");
+    }
+
+    /// A timestamp written with a zone compares as its instant: the newer
+    /// file applies.
+    #[test]
+    fn a_zoned_timestamp_compares_as_its_instant() {
+        setup();
+        let scratch = ScratchDir::new("zoned");
+        insert_draft(
+            "2551Q",
+            2026,
+            Some(1),
+            "Draft",
+            "{\"old\":true}",
+            "2026-06-01 00:00:00",
+        );
+        let archive = archive_with_drafts(
+            &scratch,
+            "zoned.zip",
+            drafts_json(
+                "2551Q",
+                2026,
+                Some(1),
+                "Draft",
+                "{\"new\":true}",
+                "2026-07-01T00:00:00Z",
+            ),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(
+            rows[0].2, "{\"new\":true}",
+            "a zoned timestamp parses: {rows:?}"
+        );
+    }
+
+    /// The verb answers what the import did.
+    #[test]
+    fn the_import_answers_its_counts() {
+        setup();
+        let scratch = ScratchDir::new("counts");
+        let archive = archive_with_drafts(
+            &scratch,
+            "counts.zip",
+            drafts_json(
+                "2551Q",
+                2026,
+                Some(1),
+                "Draft",
+                "{\"a\":1}",
+                "2026-01-01 00:00:00",
+            ),
+        );
+        let json = to_json(&import_archive_from(&archive).unwrap());
+        // The draft and the base archive's submission both come in, and the
+        // profile counts too: a restore that wrote the profile must never
+        // say nothing was restored.
+        assert_eq!(json["restored"], serde_json::json!(3), "{json}");
+        assert_eq!(json["kept_newer"], serde_json::json!(0), "{json}");
+    }
+
+    /// The import still imports: a strictly newer file at the same status
+    /// replaces the row's data in place.
+    #[test]
+    fn a_newer_file_at_the_same_status_still_imports() {
+        setup();
+        let scratch = ScratchDir::new("newer-imports");
+        insert_draft(
+            "2551Q",
+            2026,
+            Some(1),
+            "Draft",
+            "{\"old\":true}",
+            "2026-06-01 00:00:00",
+        );
+        let archive = archive_with_drafts(
+            &scratch,
+            "newer.zip",
+            drafts_json(
+                "2551Q",
+                2026,
+                Some(1),
+                "Draft",
+                "{\"new\":true}",
+                "2026-07-01 00:00:00",
+            ),
+        );
+        import_archive_from(&archive).unwrap();
+        let rows = draft_rows("2551Q", 2026);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(
+            rows[0].2, "{\"new\":true}",
+            "a strictly newer file no longer imports: {rows:?}"
         );
     }
 }

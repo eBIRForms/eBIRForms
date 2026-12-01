@@ -202,14 +202,14 @@ pub fn resolve_install_id(
     let Some(keychain) = keychain else {
         return from_file(file, in_file.clone(), candidate);
     };
-    let name = INSTALL_ID.name;
+    let key = INSTALL_ID.name;
     match keychain.read(&INSTALL_ID) {
         Ok(bytes) => match String::from_utf8(bytes)
             .ok()
             .filter(|id| is_valid_install_id(id))
         {
             Some(value) => {
-                tracing::info!("Keychain {name}: read, stored");
+                tracing::info!("Keychain {key}: read, stored");
                 mirror(file, in_file.as_deref(), &value);
                 InstallId {
                     value,
@@ -218,17 +218,17 @@ pub fn resolve_install_id(
             }
             None => {
                 tracing::warn!(
-                    "Keychain {name}: read, not a valid install id; using the install id in its file"
+                    "Keychain {key}: read, not a valid install id; using the install id in its file"
                 );
                 from_file(file, in_file.clone(), candidate)
             }
         },
         Err(KeychainError::NotFound) => {
-            tracing::info!("Keychain {name}: read, absent");
+            tracing::info!("Keychain {key}: read, absent");
             let value = candidate();
             match keychain.add(&INSTALL_ID, value.as_bytes()) {
                 Ok(()) => {
-                    tracing::info!("Keychain {name}: saved");
+                    tracing::info!("Keychain {key}: saved");
                     mirror(file, in_file.as_deref(), &value);
                     InstallId {
                         value,
@@ -237,7 +237,7 @@ pub fn resolve_install_id(
                 }
                 Err(error) => {
                     tracing::warn!(
-                        "Keychain {name}: save failed, {error}; using the install id in its file"
+                        "Keychain {key}: save failed, {error}; using the install id in its file"
                     );
                     from_file(file, in_file.clone(), || value)
                 }
@@ -245,7 +245,7 @@ pub fn resolve_install_id(
         }
         Err(error) => {
             tracing::warn!(
-                "Keychain {name}: read failed, {error}; using the install id in its file"
+                "Keychain {key}: read failed, {error}; using the install id in its file"
             );
             from_file(file, in_file.clone(), candidate)
         }
@@ -361,8 +361,11 @@ pub fn remove_old_items(keychain: Option<&dyn Backend>, marker: &Path) -> OldIte
 pub fn protect_file(file: &Path) {
     #[cfg(target_os = "ios")]
     if let Err(error) = set_file_protection(file, false) {
-        let name = file.file_name().unwrap_or_default().to_string_lossy();
-        tracing::warn!("file protection not set on {name}: {error}");
+        let file_name = file.file_name().unwrap_or_default().to_string_lossy();
+        tracing::warn!(
+            "file protection not set on {}: {error}",
+            crate::logging::submission_filename_for_log(&file_name)
+        );
     }
     #[cfg(not(target_os = "ios"))]
     let _ = file;

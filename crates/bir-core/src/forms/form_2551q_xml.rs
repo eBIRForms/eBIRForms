@@ -212,14 +212,8 @@ impl Form2551QDraft {
         for i in 0..6 {
             let (atc, atc_rate, atc_amt, atc_due) = match self.schedule_1.get(i) {
                 Some(row) => {
-                    let (atc, atc_rate, atc_amt, atc_due) =
-                        self.schedule_1_row_field_values(row);
-                    (
-                        atc.to_string(),
-                        atc_rate.to_string(),
-                        atc_amt,
-                        atc_due,
-                    )
+                    let (atc, atc_rate, atc_amt, atc_due) = self.schedule_1_row_field_values(row);
+                    (atc.to_string(), atc_rate.to_string(), atc_amt, atc_due)
                 }
                 None => (
                     "0".to_string(),
