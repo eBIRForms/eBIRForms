@@ -78,13 +78,12 @@ pub fn ensure_signed_in() -> Result<(), HostError> {
     ensure_unlocked()
 }
 
-/// Clear any client-scoped session when an owner proof opens the room. Package A's fuller client scope replaces this
-/// shim when the packages join; in this base the client-session bit is the scope that must not survive owner unlock.
+/// Clear any client-scoped session when an owner proof opens the room. Package A owns the real client scope and
+/// replaces this additive shim when the packages join; this base has no process-wide client scope for it to clear.
 pub fn clear_client_scope() {
     *CLIENT_SCOPE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-    crate::client_session::set_client_session(false);
 }
 
 #[cfg(test)]
