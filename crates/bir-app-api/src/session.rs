@@ -974,8 +974,16 @@ pub fn server_ended(
             .unwrap_or(false);
         if matches {
             // F16: the file AND the keychain, as sign-out does — a keychain-only survivor would
-            // sign the ended account back in at the next launch on desktop.
-            if let Err(error) = bir_core::account_session::forget_stored() {
+            // sign the ended account back in at the next launch on desktop. #799/D1: a transient
+            // storage failure is retried here, inside the same exact-credential account-lock section.
+            let mut forgotten = bir_core::account_session::forget_stored();
+            for _ in 0..2 {
+                if forgotten.is_ok() {
+                    break;
+                }
+                forgotten = bir_core::account_session::forget_stored();
+            }
+            if let Err(error) = forgotten {
                 tracing::warn!("server-ended left the saved sign-in on this device: {error}");
             }
         }
@@ -1838,6 +1846,53 @@ pub fn open_legacy_in_place_for_test(
     Ok((handle, generation))
 }
 
+/// Test door: a rooms-mode open installed directly into the phase, as
+/// [`open_legacy_in_place_for_test`] installs the legacy-in-place phase.
+#[cfg(test)]
+pub fn open_room_in_place_for_test(
+    layout: &bir_core::rooms::Layout,
+    room_id: bir_core::rooms::RoomId,
+    user_id: String,
+    origin: String,
+) -> Result<(Arc<Mutex<Database>>, u64), String> {
+    let path = layout.room_database(&room_id);
+    let owner = Owner {
+        origin,
+        user_id,
+        practice: false,
+    };
+    {
+        let mut session = locked();
+        session.epoch += 1;
+        mirror(session.epoch);
+        session.phase = Phase::Opening {
+            owner: owner.clone(),
+            engine: 0,
+            why: OpenWhy::SignIn,
+        };
+    }
+    let handle = crate::open_room::open_path(&path, None)?;
+    let generation = next_generation();
+    {
+        let mut session = locked();
+        session.epoch += 1;
+        mirror(session.epoch);
+        session.phase = Phase::Open {
+            owner,
+            room: OpenRoom {
+                room_id: Some(room_id),
+                path: path.clone(),
+                generation,
+                handle: handle.clone(),
+            },
+            note: Note::None,
+            importing: false,
+        };
+    }
+    bir_core::db::set_open_room_database(Some(path));
+    Ok((handle, generation))
+}
+
 /// quit (§8's state part): the epoch bumps, the phase is terminal, the gate locks. The full
 /// release order — worker, Arc holders, checkpoint, registry, guards — is still pending.
 pub fn quit() {
@@ -1879,6 +1934,46 @@ pub fn reinstall_room(epoch: u64, handle: Arc<Mutex<Database>>, path: PathBuf) -
         }
         _ => false,
     }
+}
+
+/// #799/C: make the open room unavailable after the restore's double reopen failure. This is
+/// not an owner-ending close: the sign-in stays stored, but the gate locks and the machine shows
+/// a blocked/open-again state. The room handle drops outside SESSION, so nothing can keep
+/// writing to the in-memory placeholder the import installed.
+pub fn block_open_room(epoch: u64, detail: String) -> bool {
+    let dropped = {
+        let mut session = locked();
+        if session.epoch != epoch {
+            return false;
+        }
+        let current = std::mem::replace(&mut session.phase, Phase::SignedOut);
+        let (owner, room) = match current {
+            Phase::Open { owner, room, .. } | Phase::Legacy { owner, room, .. } => (owner, room),
+            other => {
+                session.phase = other;
+                return false;
+            }
+        };
+        session.epoch += 1;
+        mirror(session.epoch);
+        crate::account_gate::set_unlocked(false);
+        bir_core::transport::set_practice_account(false);
+        bir_core::db::set_open_room_database(None);
+        crate::legacy_import_module::forget_scan();
+        session.phase = Phase::Blocked {
+            owner,
+            reason: Blocked::Transient {
+                copy_saved: false,
+                detail,
+            },
+        };
+        room
+    };
+    drop(dropped);
+    crate::open_room::sweep_registry();
+    post_menu_notice();
+    report_invariants();
+    true
 }
 
 /// The migration state the page reads (§1): computed from the phase, never a state of its own.
@@ -2017,6 +2112,15 @@ fn ensure_device_guard() -> Result<(), String> {
 /// every scripted step; debug builds log a breach at the end of every transition
 /// ([`report_invariants`]). It never claims the per-operation rules I3 and I5: those are enforced
 /// and tested at their own check points (§2 [D3]).
+#[cfg(test)]
+pub(crate) fn assert_invariants() {
+    assert!(
+        check_invariants().is_ok(),
+        "invariants: {:?}",
+        check_invariants()
+    );
+}
+
 pub fn check_invariants() -> Result<(), String> {
     if BYPASSED.load(std::sync::atomic::Ordering::SeqCst) {
         // Outside the machine (§9): the bypass unlocks with no owner. Tests never set BYPASSED,
@@ -5607,6 +5711,38 @@ mod tests {
         );
         assert_eq!(bir_core::account_session::stored_owner(), None);
         assert_invariants();
+    }
+
+    /// #799/D1: the credential-matched clear is retried once storage reports a failure, so the
+    /// revoked sign-in is not left for the next serve start when the failure is transient.
+    #[test]
+    fn a_failed_server_ended_forget_is_retried() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let _ = &scratch;
+        let owner_a = seed_stored("user-a", false);
+        let failed = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("a sign-in")
+            .refresh_token;
+        bir_core::account_session::fail_next_forget_for_test();
+
+        let cleared = server_ended(
+            bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            },
+            snapshot().epoch,
+            failed,
+        );
+
+        assert!(cleared, "the exact failed credential still clears");
+        assert!(
+            bir_core::cloud_account::load_stored_account()
+                .unwrap()
+                .is_none(),
+            "the retried forget removed the revoked sign-in"
+        );
     }
 
     /// The crash window (F8'): the disk cleared, the cache still set — a relaunch reads signed
