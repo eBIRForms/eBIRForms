@@ -2324,6 +2324,128 @@ mod tests {
             wait_for_serve_exit(&outcome);
         });
     }
+
+    /// #648: the request loop itself keeps the fast polling interval right after a request
+    /// and falls back to the quiet interval only after a quiet spell — the loop wiring, not
+    /// only the interval arithmetic. Proven against the intervals the running loop chose.
+    #[test]
+    fn the_loop_polls_fast_after_a_request_and_quietly_after_a_quiet_spell() {
+        use gpui_agent::Op;
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let start = std::time::Instant::now();
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            let first_at = std::time::Instant::now();
+            // A quiet spell well past the loop's 500 ms fast window, then one more request.
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            assert!(
+                client.expect_ok(Op::Hello).is_ok(),
+                "positive control: the second request is answered"
+            );
+            let second_at = std::time::Instant::now();
+            // Let the fast window run before the shutdown ends the loop, or there is nothing
+            // to measure in it.
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let _ = client.expect_ok(Op::Shutdown);
+            wait_for_serve_exit(&outcome);
+
+            let fast = std::time::Duration::from_millis(1);
+            let quiet = std::time::Duration::from_millis(50);
+            let entries: Vec<(std::time::Instant, Option<std::time::Duration>, std::time::Duration)> = {
+                let all = super::drain_intervals_for_test()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                all.iter()
+                    .filter(|(at, _, _)| *at >= start)
+                    .cloned()
+                    .collect()
+            };
+            assert!(
+                entries.iter().any(|entry| entry.2 == fast
+                    && entry.0 >= first_at
+                    && entry.0 <= first_at + std::time::Duration::from_millis(300)),
+                "fast polling right after the first request"
+            );
+            assert!(
+                entries.iter().any(|entry| entry.2 == fast
+                    && entry.0 >= second_at
+                    && entry.0 <= second_at + std::time::Duration::from_millis(300)),
+                "fast polling right after the second request"
+            );
+            let deep_quiet_start = first_at + std::time::Duration::from_millis(600);
+            let deep_quiet: Vec<_> = entries
+                .iter()
+                .filter(|(at, _, _)| {
+                    *at >= deep_quiet_start
+                        && *at <= first_at + std::time::Duration::from_millis(790)
+                })
+                .collect();
+            assert!(
+                !deep_quiet.is_empty(),
+                "the loop kept polling through the quiet spell"
+            );
+            assert!(
+                deep_quiet.iter().all(|(_, _, answer)| *answer == quiet),
+                "deep in the quiet spell every interval is the quiet one: {deep_quiet:?}"
+            );
+        });
+    }
 }
 
 /// How long the serve loop sleeps between mailbox drains, given the time
@@ -2333,7 +2455,24 @@ mod tests {
 /// answered one at a time, in arrival order, on the one thread that owns the
 /// database, so the system model is unaffected.
 fn drain_interval(since_last_request: Option<Duration>) -> Duration {
-    super::drain_interval(since_last_request, Duration::from_millis(50))
+    let answer = super::drain_interval(since_last_request, Duration::from_millis(50));
+    #[cfg(test)]
+    drain_intervals_for_test()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push((std::time::Instant::now(), since_last_request, answer));
+    answer
+}
+
+/// #648 test instrumentation: every interval the serve loop chose, with when it chose it,
+/// so a test of the request loop can prove the fast polling right after a request and the
+/// fall back to the quiet interval only after a quiet spell.
+#[cfg(test)]
+fn drain_intervals_for_test(
+) -> &'static Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> {
+    static INTERVALS: Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> =
+        Mutex::new(Vec::new());
+    &INTERVALS
 }
 
 #[cfg(test)]
