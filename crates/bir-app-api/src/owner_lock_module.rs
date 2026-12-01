@@ -104,6 +104,7 @@ fn owner_lock_state() -> HostResult {
             .field("room_open", false)
             .field("store_lost", false)
             .field("has_pin", false)
+            .field("has_credential", false)
             .field("set_at", HostValue::Null)
             .field("unlocked", false)
             .field("failures", 0.0)
@@ -117,7 +118,10 @@ fn owner_lock_state() -> HostResult {
     } else {
         owner_lock::owner_lock(&store, &room).map_err(host_error)?
     };
-    let has_pin = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some());
+    let (legacy_pin, legacy_totp) = crate::bir_module::filing_admin_lock_kinds()?;
+    let has_pin = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some()) || legacy_pin.is_some();
+    let has_credential =
+        has_pin || legacy_totp || lock.as_ref().is_some_and(|lock| lock.biometrics_on);
     let attempts = store
         .with(false, |store| store.attempts(&AttemptKey::owner(&room)))
         .map_err(host_error)?
@@ -127,12 +131,13 @@ fn owner_lock_state() -> HostResult {
         .field("room_open", true)
         .field("store_lost", lost)
         .field("has_pin", has_pin)
+        .field("has_credential", has_credential)
         .field(
             "set_at",
             lock.and_then(|lock| lock.set_at)
                 .map_or(HostValue::Null, HostValue::from),
         )
-        .field("unlocked", !lost && (!has_pin || is_unlocked(&room)))
+        .field("unlocked", !lost && (!has_credential || is_unlocked(&room)))
         .field("failures", attempts.failures as f64)
         .field("wait_secs", wait as f64)
         .into())
@@ -213,10 +218,16 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
     if owner_lock::store_lost(&store, &room).map_err(host_error)? {
         return Err(host_error(OwnerPinError::StoreLost));
     }
-    let has_pin = owner_lock::owner_lock(&store, &room)
+    let owner_pin = owner_lock::owner_lock(&store, &room)
         .map_err(host_error)?
-        .is_some_and(|lock| lock.pin_phc.is_some());
-    if has_pin && !is_unlocked(&room) {
+        .and_then(|lock| lock.pin_phc);
+    let (legacy_pin, legacy_totp) = if owner_pin.is_none() {
+        crate::bir_module::filing_admin_lock_kinds()?
+    } else {
+        (None, false)
+    };
+    let has_credential = owner_pin.is_some() || legacy_pin.is_some() || legacy_totp;
+    if has_credential && !is_unlocked(&room) {
         return Err(HostError::new("Unlock with your current PIN first."));
     }
     let locks_then = locks_so_far();
@@ -247,11 +258,46 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
     let typed = pin_text(arguments)?;
     let room = open_room()?;
     let store = bir_core::rooms::device_store_here();
+    let owner_pin = owner_lock::owner_lock(&store, &room)
+        .map_err(host_error)?
+        .and_then(|lock| lock.pin_phc);
+    let legacy_pin = if owner_pin.is_none() {
+        crate::bir_module::filing_admin_pin_hash()?
+    } else {
+        None
+    };
     let locks_then = locks_so_far();
     off_the_engine(move || {
         let now = bir_core::boot_clock::read();
-        let attempt =
-            owner_lock::verify_owner_pin(&store, &room, &typed, &now).map_err(host_error)?;
+        let attempt = if owner_pin.is_some() {
+            owner_lock::verify_owner_pin(&store, &room, &typed, &now).map_err(host_error)?
+        } else if let Some(stored) = legacy_pin.clone() {
+            let mut legacy_match = false;
+            let guarded = owner_lock::guarded(&store, &AttemptKey::owner(&room), &now, || {
+                legacy_match = bir_core::pin::check(&stored, &typed)
+                    .map(|check| check.matched())
+                    .map_err(OwnerPinError::from)?;
+                Ok::<bool, OwnerPinError>(legacy_match)
+            });
+            let attempt = match guarded {
+                Ok(attempt) => attempt,
+                Err(owner_lock::GuardError::Store(error)) => {
+                    return Err(host_error(OwnerPinError::Store(error)));
+                }
+                Err(owner_lock::GuardError::Check(error)) => return Err(host_error(error)),
+            };
+            let adopted = if attempt == owner_lock::Attempt::Matched && legacy_match {
+                owner_lock::adopt_legacy_pin(&store, &room, &typed, &stored).map_err(host_error)?
+            } else {
+                false
+            };
+            if attempt == owner_lock::Attempt::Matched && legacy_match && !adopted {
+                return Ok(HostValue::Bool(false));
+            }
+            attempt
+        } else {
+            owner_lock::verify_owner_pin(&store, &room, &typed, &now).map_err(host_error)?
+        };
         let matched = crate::auth_limiter::answer(attempt)?;
         if matched && unlock_unless_locked_since(room, locks_then) {
             crate::account_gate::clear_client_scope();
@@ -265,10 +311,8 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
 /// room open. B2 makes the host enforce it.
 fn lock_now() -> HostResult {
     crate::account_gate::ensure_signed_in()?;
-    if !crate::bir_module::room_is_open() || crate::bir_module::open_room_has_no_lock_configured()?
-    {
-        return Ok(HostValue::Bool(false));
-    }
+    // Fail closed first: even when the device store or filing file cannot be read below, nothing stays
+    // unlocked behind the lock page.
     if let Some(room) = bir_core::db::open_room_id() {
         let mut state = unlock_state();
         state.locks += 1;
@@ -277,6 +321,10 @@ fn lock_now() -> HostResult {
         }
     }
     crate::account_gate::clear_room_unlocked();
+    if !crate::bir_module::room_is_open() || crate::bir_module::open_room_has_no_lock_configured()?
+    {
+        return Ok(HostValue::Bool(false));
+    }
     Ok(HostValue::Bool(true))
 }
 
@@ -294,8 +342,10 @@ export interface OwnerLockState {
     room_open: boolean;
     /** This device's lock store was lost (device.db missing or made again): never unlocked, and no PIN may be set until the emailed reset. */
     store_lost: boolean;
-    /** The room has an owner PIN. */
+    /** The room has an owner PIN, or the filing-file PIN that becomes it on first match. */
     has_pin: boolean;
+    /** Any credential guards the room (a PIN, an authenticator, or biometrics): Set PIN is never a bypass. */
+    has_credential: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
     /** This app's own check unlocked the room since its last lock, or the room has no PIN (nothing to unlock). */
@@ -309,7 +359,7 @@ export interface OwnerLockState {
 export function owner_lock_state(): OwnerLockState;
 /** Set the owner PIN (exactly 4 digits) of the open room: one with no PIN yet, or one unlocked with its current PIN; refused while the store is lost. Hashed off the engine thread. */
 export function set_owner_pin(pin: string): Promise<null>;
-/** Check the owner PIN under the persisted limit, hashed off the engine thread: true on a match, false on a miss; a running wait (or the miss that starts one) is an error that says how long. */
+/** Check the owner PIN under the persisted limit, hashed off the engine thread. A filing-file PIN not yet adopted is checked first and becomes the owner PIN on its match. */
 export function verify_owner_pin(pin: string): Promise<boolean>;
 /** Lock the open room now. False, and nothing done, in a room with no owner PIN. */
 export function lock_now(): boolean;

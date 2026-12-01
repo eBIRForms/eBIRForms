@@ -18,3 +18,30 @@ export function wakeLocks(before: number, now: number): boolean {
 export function desktopActionLocks(action: LockDesktopAction): boolean {
   return action === "hide" || action === "quit" || action === "close";
 }
+
+/** The owner-lock decision and the PIN state exposed to packages B/C, from the host's lock state. */
+export function ownerGateForLockState(state: {
+  room_open: boolean;
+  store_lost: boolean;
+  has_pin: boolean;
+  has_credential: boolean;
+  unlocked: boolean;
+}): { gate: "open" | "set" | "locked"; pinIsSet: boolean } {
+  const pinIsSet = state.room_open && state.has_pin;
+  if (!state.room_open) return { gate: "open", pinIsSet };
+  if (state.store_lost) return { gate: "locked", pinIsSet };
+  if (!state.has_pin) return { gate: state.has_credential ? "locked" : "set", pinIsSet };
+  return { gate: state.unlocked ? "open" : "locked", pinIsSet };
+}
+
+/** The agent is closed whenever any lock is up, including the owner-room lock. */
+export function agentLockActive(state: { booted: boolean; cloudLocked: boolean; appLocked: boolean; ownerGate: string }): boolean {
+  return !state.booted || state.cloudLocked || state.appLocked || state.ownerGate === "locked";
+}
+
+/** A successful owner lock always resets session screens before the caller answers true. */
+export function lockWithSessionReset(lock: () => boolean, resetSession: () => void): boolean {
+  if (!lock()) return false;
+  resetSession();
+  return true;
+}

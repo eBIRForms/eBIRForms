@@ -47,8 +47,6 @@ thread_local! {
     static LIMITERS: RefCell<HashMap<String, Limiter>> = RefCell::new(HashMap::new());
 }
 
-/// The admin's PIN and authenticator code share one count.
-pub(crate) const ADMIN: &str = "admin";
 /// The recovery key keeps its own count, so wrong admin PINs cannot lock out
 /// the way back in.
 pub(crate) const RECOVERY_KEY: &str = "recovery-key";
@@ -93,6 +91,20 @@ pub(crate) fn guarded_client(
                 None => Err(HostError::new(error.to_string())),
             }
         }
+    }
+}
+
+/// Runs `check` for the room's administrator under the same persisted count in `device.db` as the owner PIN
+/// uses. Quitting or crashing the process cannot reset it, and a store error gives no answer.
+pub(crate) fn guarded_admin(
+    check: impl FnOnce() -> Result<bool, HostError>,
+) -> Result<bool, HostError> {
+    let store = bir_core::rooms::device_store_here();
+    let key = AttemptKey::admin(bir_core::db::open_room_id().as_ref());
+    match owner_lock::guarded(&store, &key, &bir_core::boot_clock::read(), check) {
+        Ok(attempt) => answer(attempt),
+        Err(GuardError::Check(error)) => Err(error),
+        Err(GuardError::Store(error)) => Err(HostError::new(error.to_string())),
     }
 }
 

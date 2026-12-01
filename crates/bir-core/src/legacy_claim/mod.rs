@@ -250,8 +250,9 @@ pub enum LegacyCredential<'a> {
     /// The OS confirmed the computer's owner (LocalAuthentication / Windows Hello, A3a-2). Accepted once per
     /// unlock offer: every use is a fresh OS check, and the used mark is cleared when the claim ends (at Done,
     /// at Closed, in `clear_permanent`, on any failure before the move) and whenever `start()` will offer an
-    /// unlock again, so the fallback is never spent forever.
-    ComputerLogin,
+    /// unlock again, so the fallback is never spent forever. `proven` is the host's fresh OS-owner answer; a false
+    /// try is counted like any other wrong credential.
+    ComputerLogin { proven: bool },
 }
 
 // ------------------------------------------------------------------------------------------------ the record
@@ -1679,11 +1680,6 @@ impl Gate {
         claim: &LegacyClaim,
         credential: &LegacyCredential<'_>,
     ) -> Result<UnlockedBy, RefusedReason> {
-        if matches!(credential, LegacyCredential::ComputerLogin) {
-            return self
-                .check(claim, credential)
-                .ok_or(RefusedReason::Wrong { wait_started: None });
-        }
         let store = crate::rooms::DeviceStoreRef::File(claim.layout.clone());
         let mut unlocked_by = None;
         let attempt = crate::owner_lock::guarded(
@@ -1721,9 +1717,10 @@ impl Gate {
                 .probe
                 .recovery_key_matches(key)
                 .then_some(UnlockedBy::RecoveryKey),
-            LegacyCredential::ComputerLogin => {
+            LegacyCredential::ComputerLogin { proven } => {
                 let unused = !claim.os_login_used().unwrap_or(true);
-                if unused
+                if *proven
+                    && unused
                     && claim
                         .set_migration_value(OS_LOGIN_USED_KEY, &now_text())
                         .is_ok()

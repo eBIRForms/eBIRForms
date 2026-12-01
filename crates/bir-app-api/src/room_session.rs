@@ -186,7 +186,9 @@ fn legacy_unlock_try(arguments: &HostArguments) -> HostResult {
         "pin" => bir_core::legacy_claim::LegacyCredential::Pin(secret),
         "authenticator" => bir_core::legacy_claim::LegacyCredential::AuthenticatorCode(secret),
         "recovery_key" => bir_core::legacy_claim::LegacyCredential::RecoveryKey(secret),
-        "computer_login" => bir_core::legacy_claim::LegacyCredential::ComputerLogin,
+        "computer_login" => bir_core::legacy_claim::LegacyCredential::ComputerLogin {
+            proven: crate::hooks::hooks().os_authenticate("open the older eBIRForms data"),
+        },
         _ => {
             return Err(HostError::new(
                 "the legacy credential kind is pin, authenticator, recovery_key or computer_login",

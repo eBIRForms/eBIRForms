@@ -30,6 +30,7 @@ import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
 import { lockPagesDebugCompiled } from "./lockDebug";
 import { isViewName, ROUTES, type Route, type ViewName, type ViewParams } from "./routes";
 import { allowedStart, parseStart, parseStartForm } from "./start";
@@ -152,6 +153,10 @@ const ownerLockApplies = signal(false);
 /** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
 const ownerUnlockOffered = signal(0);
 const ownerUnlockSucceeded = signal(0);
+/** Whether the open room has an owner PIN, beside the two counted signals packages B/C subscribe to. */
+const pinIsSet = signal(false);
+/** The biometric unlock the OS currently offers. Package B replaces this one owner; the lock pages never hard-code it. */
+const biometricKind = signal<import("../screens/auth/lockInterface").BiometricKind>("none");
 const setup = signal<{ pending: string | null; step: string }>({ pending: null, step: "choose" });
 const updateStatus = signal<UpdateStatus | null>(null);
 /** Why the access state (does the admin have a PIN or an authenticator?) could not be read; set, the app stays locked and the lock screen shows it. */
@@ -248,10 +253,9 @@ function readOwnerGate(): OwnerGate {
     return "locked";
   }
   ownerLockApplies.set(state.room_open);
-  if (!state.room_open) return "open";
-  if (state.store_lost) return "locked";
-  if (!state.has_pin) return "set";
-  return state.unlocked ? "open" : "locked";
+  const decision = ownerGateForLockState(state);
+  pinIsSet.set(decision.pinIsSet);
+  return decision.gate;
 }
 
 /** The signed-in account's address, only for the lock page's masked rendering. */
@@ -269,6 +273,7 @@ function ownerLockPageState() {
     room_open: true,
     store_lost: true,
     has_pin: true,
+    has_credential: true,
     set_at: null,
     unlocked: false,
     failures: 0,
@@ -280,7 +285,7 @@ function ownerLockPageState() {
   } catch {
     waiting = 0;
   }
-  return { ...state, account_masked: ownerAccountMasked(), biometric: "none" as const, returns_waiting: waiting };
+  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting };
 }
 
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
@@ -328,16 +333,19 @@ function lockOwnerNow(): boolean {
     locked = true;
   }
   if (!locked) return false;
-  formUi.leaveFocused();
-  store.cancelRereads();
-  dismissToast();
-  batch(() => {
-    panel.set(null);
-    overlay.set(null);
-    ownerGate.set("locked");
-    ownerUnlockOffered.update((n) => n + 1);
-  });
-  return true;
+  return lockWithSessionReset(() => {
+    if (!locked) return false;
+    formUi.leaveFocused();
+    store.cancelRereads();
+    dismissToast();
+    batch(() => {
+      panel.set(null);
+      overlay.set(null);
+      ownerGate.set("locked");
+      ownerUnlockOffered.update((n) => n + 1);
+    });
+    return true;
+  }, sessionChanged);
 }
 
 /** Toolbar, sidebar, taxpayer picker and filing menus: false on the account gate, first launch and the sign-in screen. */
@@ -391,7 +399,7 @@ function retryAccess(): void {
 }
 
 /** The agent host must refuse while the app is locked: the Buwiz gate, the sign-in lock, or not booted yet (first-run setup is not a lock). */
-const agentLocked = () => !booted() || cloudLocked() || appLocked();
+const agentLocked = () => agentLockActive({ booted: booted(), cloudLocked: cloudLocked(), appLocked: appLocked(), ownerGate: ownerGate() });
 
 let agentAccessSent: string | null = null;
 
@@ -1774,6 +1782,7 @@ function lockCloud(): void {
   databasePath = "";
   ownerLockApplies.set(false);
   ownerGate.set("checking");
+  pinIsSet.set(false);
   sessionChanged();
 }
 
@@ -1826,6 +1835,7 @@ export const app = {
   ownerLockApplies: readOnly(ownerLockApplies),
   ownerUnlockOffered: readOnly(ownerUnlockOffered),
   ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
+  pinIsSet: readOnly(pinIsSet),
   ownerLockFace,
   lockOwnerNow,
   /** Why the access state could not be read (the lock screen shows it with Retry), or null. */

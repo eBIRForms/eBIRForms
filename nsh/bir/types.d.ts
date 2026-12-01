@@ -991,8 +991,10 @@ export interface OwnerLockState {
     room_open: boolean;
     /** This device's lock store was lost (device.db missing or made again): never unlocked, and no PIN may be set until the emailed reset. */
     store_lost: boolean;
-    /** The room has an owner PIN. */
+    /** The room has an owner PIN, or the filing-file PIN that becomes it on first match. */
     has_pin: boolean;
+    /** Any credential guards the room (a PIN, an authenticator, or biometrics): Set PIN is never a bypass. */
+    has_credential: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
     /** This app's own check unlocked the room since its last lock, or the room has no PIN (nothing to unlock). */
@@ -1006,7 +1008,7 @@ export interface OwnerLockState {
 export function owner_lock_state(): OwnerLockState;
 /** Set the owner PIN (exactly 4 digits) of the open room: one with no PIN yet, or one unlocked with its current PIN; refused while the store is lost. Hashed off the engine thread. */
 export function set_owner_pin(pin: string): Promise<null>;
-/** Check the owner PIN under the persisted limit, hashed off the engine thread: true on a match, false on a miss; a running wait (or the miss that starts one) is an error that says how long. */
+/** Check the owner PIN under the persisted limit, hashed off the engine thread. A filing-file PIN not yet adopted is checked first and becomes the owner PIN on its match. */
 export function verify_owner_pin(pin: string): Promise<boolean>;
 /** Lock the open room now. False, and nothing done, in a room with no owner PIN. */
 export function lock_now(): boolean;

@@ -1777,6 +1777,16 @@ pub fn swap_room_for_test(handle: Arc<Mutex<Database>>, path: std::path::PathBuf
     bir_core::db::set_open_room_database(Some(path));
 }
 
+#[cfg(test)]
+pub fn set_open_room_id_for_test(room_id: Option<bir_core::rooms::RoomId>) {
+    let mut session = locked();
+    match &mut session.phase {
+        Phase::Open { room, .. } | Phase::Legacy { room, .. } => room.room_id = room_id,
+        _ => panic!("no open room to mark"),
+    }
+}
+
+#[cfg(test)]
 pub fn open_legacy_in_place_for_test(
     layout: &bir_core::rooms::Layout,
     user_id: String,

@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { desktopActionLocks, lifecycleLocks, wakeLocks } from "./lockEvents";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
 
 test("mobile background locks; desktop minimising or other background does not", () => {
   expect(lifecycleLocks("background", "ios")).toBe(true);
@@ -20,4 +20,23 @@ test("close, hide and quit lock; minimise alone does not", () => {
   expect(desktopActionLocks("hide")).toBe(true);
   expect(desktopActionLocks("quit")).toBe(true);
   expect(desktopActionLocks("minimize")).toBe(false);
+});
+
+test("a filing-file credential never maps to Set PIN, and pinIsSet follows the owner PIN", () => {
+  expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: true, has_credential: true, unlocked: false })).toEqual({ gate: "locked", pinIsSet: true });
+  expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: false, has_credential: true, unlocked: false })).toEqual({ gate: "locked", pinIsSet: false });
+  expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: false, has_credential: false, unlocked: false })).toEqual({ gate: "set", pinIsSet: false });
+});
+
+test("the agent is locked during an owner lock", () => {
+  expect(agentLockActive({ booted: true, cloudLocked: false, appLocked: false, ownerGate: "locked" })).toBe(true);
+  expect(agentLockActive({ booted: true, cloudLocked: false, appLocked: false, ownerGate: "open" })).toBe(false);
+});
+
+test("a successful owner lock resets session screens; no lock does not", () => {
+  let resets = 0;
+  expect(lockWithSessionReset(() => false, () => resets++)).toBe(false);
+  expect(resets).toBe(0);
+  expect(lockWithSessionReset(() => true, () => resets++)).toBe(true);
+  expect(resets).toBe(1);
 });

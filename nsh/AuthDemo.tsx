@@ -225,6 +225,7 @@ function fakeAccount(p: Params): void {
       room_open: p.ownerRoom === true,
       store_lost: false,
       has_pin: p.ownerPinSet === true,
+      has_credential: p.ownerPinSet === true,
       set_at: null,
       unlocked: p.ownerLocked !== true,
       failures: 0,
@@ -234,6 +235,7 @@ function fakeAccount(p: Params): void {
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
       owner.has_pin = true;
+      owner.has_credential = true;
       owner.unlocked = true;
       return null;
     };

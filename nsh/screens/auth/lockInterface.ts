@@ -8,6 +8,7 @@ export interface LockState {
   room_open: boolean;
   store_lost: boolean;
   has_pin: boolean;
+  has_credential: boolean;
   set_at: string | null;
   unlocked: boolean;
   failures: number;
