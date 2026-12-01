@@ -2489,6 +2489,12 @@ class SuiteTests(unittest.TestCase):
         self.assertGreater(first_use, 3)
 
     def test_queue_recipes_open_their_own_fresh_period_before_setup(self):
+        # The period pick names the quarter by its VALUE, never by list index: the option testID is
+        # `new-return-period-opt-<value>` where the value is the quarter number itself (the dropdown passes each
+        # option's own value into the testID, so `-opt-2` is Q2 whatever the list holds or however it is ordered).
+        # The suite's fixed tax year keeps every quarter of the year offered, so the same value picks the same
+        # quarter on every date. queue and its after-send variant are the same recipe at two points of one run
+        # (never both in one run), so they share quarter 2, while queue-send takes the distinct quarter 3.
         def json_open(path, opener, period):
             steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / path)
             opening = [(step.get("op"), step.get("target")) for step in steps[:8]]
