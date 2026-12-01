@@ -52,12 +52,47 @@ SUITE_LABEL_SYSTEMS_BY_UPPER = {name.upper(): systems for name, systems in SUITE
 # Like a suite label it is an explicit request, so it runs even on a draft.
 QUICK_LABEL = "ci:ok"
 
-# The `check` job's runner and toolchain target for each system, in the matrix order ci.yml has always used.
+# The `check` job's runners and toolchain target for each system, in the matrix order ci.yml has always used.
+# The GitHub values are the default. The Windows workspace test lane and the Windows NSH shards are the only
+# jobs moved when the repository variable HEAVY_RUNNERS is "blacksmith".
 CHECK_OS = {
-    "macos": {"os": "macos-15", "target": "aarch64-apple-darwin"},
-    "linux": {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu"},
-    "windows": {"os": "windows-latest", "target": "x86_64-pc-windows-msvc"},
+    "macos": {"quick_os": "macos-15", "test_os": "macos-15", "validation_os": "macos-15",
+              "target": "aarch64-apple-darwin"},
+    "linux": {"quick_os": "ubuntu-22.04", "test_os": "ubuntu-22.04", "validation_os": "ubuntu-22.04",
+              "target": "x86_64-unknown-linux-gnu"},
+    "windows": {"quick_os": "windows-latest", "test_os": "windows-latest", "validation_os": "windows-latest",
+                "test_os_blacksmith": "blacksmith-8vcpu-windows-2025", "target": "x86_64-pc-windows-msvc"},
 }
+HEAVY_RUNNER_MODES = ("github", "blacksmith")
+NSH_WINDOWS_RUNNERS = {
+    "github": "windows-2025",
+    "blacksmith": "blacksmith-8vcpu-windows-2025",
+}
+
+
+def heavy_runner_mode(value: str) -> str:
+    """The repository variable's value; unset means GitHub-hosted runners, as before this migration."""
+    mode = (value or "github").strip().lower()
+    if mode not in HEAVY_RUNNER_MODES:
+        raise PlanError(f"unknown HEAVY_RUNNERS value {value!r}: use github or blacksmith")
+    return mode
+
+
+def check_test_runner(system: str, heavy_runners: str) -> str:
+    spec = CHECK_OS[system]
+    if heavy_runners == "blacksmith" and system == "windows":
+        return spec["test_os_blacksmith"]
+    return spec["test_os"]
+
+
+def check_test_runner_names(system: str) -> tuple[str, ...]:
+    """Every test-lane runner label a system's workspace job can have, GitHub first."""
+    spec = CHECK_OS[system]
+    return tuple(label for label in (spec.get("test_os"), spec.get("test_os_blacksmith")) if label)
+
+
+def nsh_windows_runner(heavy_runners: str) -> str:
+    return NSH_WINDOWS_RUNNERS[heavy_runners]
 
 # Docs a Python script or script test reads are inputs to those tests, not plain docs. One list owns the rule;
 # scripts/tests/test_ci_plan.py scans the scripts and fails when one reads a docs path missing here. A trailing
@@ -248,8 +283,10 @@ def decide(
     suites: str = "",
     screens: str = "",
     shard: str = "all",
+    heavy_runners: str = "github",
 ) -> dict:
     """The whole decision. Returns the outputs (Python values) plus `reasons`, lines for the run summary."""
+    heavy_runners = heavy_runner_mode(heavy_runners)
     on_main = ref == "refs/heads/main"
     reasons: list[str] = []
     test_push = event == "push" and ref.startswith("refs/heads/test/")
@@ -293,7 +330,8 @@ def decide(
     plan = dict(lane=lane, chosen_systems=[], check_systems=[], check_tests=False, nsh_check=False,
                 nsh_agent_check=False, scripts=False, scripts_windows=False, installer=False, validation_systems=[],
                 nsh_systems=[], screens=False, build=False, nsh_rust=False, core_plain=False, shards=[0], shard_count=1,
-                screens_filter="", docs_only=False, legacy_in_changes=False, legacy_guard=False)
+                screens_filter="", docs_only=False, legacy_in_changes=False, legacy_guard=False,
+                heavy_runners=heavy_runners)
 
     if lane in ("quick", "suite"):
         seen = what_changed(changed)
@@ -359,8 +397,14 @@ def outputs(plan: dict) -> dict[str, str]:
     def flag(value: bool) -> str:
         return "true" if value else "false"
 
-    check = [dict(CHECK_OS[name], tests=plan["check_tests"]) for name in SYSTEMS if name in plan["check_systems"]]
-    validation = [CHECK_OS[name]["os"] for name in SYSTEMS if name in plan["validation_systems"]]
+    check = []
+    for name in SYSTEMS:
+        if name not in plan["check_systems"]:
+            continue
+        spec = CHECK_OS[name]
+        runner = check_test_runner(name, plan["heavy_runners"]) if plan["check_tests"] else spec["quick_os"]
+        check.append({"os": runner, "target": spec["target"], "tests": plan["check_tests"]})
+    validation = [CHECK_OS[name]["validation_os"] for name in SYSTEMS if name in plan["validation_systems"]]
     nsh = plan["nsh_systems"]
     shards = plan["shards"]
     return {
@@ -381,6 +425,8 @@ def outputs(plan: dict) -> dict[str, str]:
         "nsh_macos": flag("macos" in nsh),
         "nsh_linux": flag("linux" in nsh),
         "nsh_windows": flag("windows" in nsh),
+        "nsh_windows_runner": nsh_windows_runner(plan["heavy_runners"]),
+        "heavy_runners": plan["heavy_runners"],
         "screens": flag(plan["screens"]),
         "build": flag(plan["build"]),
         "nsh_rust": flag(plan["nsh_rust"]),
@@ -445,6 +491,7 @@ def main() -> int:
             suites=env.get("IN_SUITES", ""),
             screens=env.get("IN_SCREENS", ""),
             shard=env.get("IN_SHARD", "") or "all",
+            heavy_runners=env.get("HEAVY_RUNNERS", ""),
         )
     except PlanError as error:
         print(f"::error::{error}")

@@ -6,14 +6,12 @@ name: NSH app
 #
 # The app depends on NSH 0.5.1 by relative path (nsh/Cargo.toml, ../../nsh/crates/...), so CI checks NSH out next to
 # this repository. The commit it needs is the hexuria/nsh fork with upstream v0.5.1 merged and two Windows fixes:
-# 87e0a4ea4, the tip of the `buwiz` branch since hexuria/nsh#13. It runs on GitHub's hosted runners (macos-15 for the
-# app, windows-2025 for the app on Windows, ubuntu-24.04 for the plain-SQLite tests) and has run and passed there; its
-# steps are the ones that pass on the owner's Mac (nsh/AGENTS.md "Commands"), and the Windows job's those that pass by
-# hand on Windows Server 2022.
+# 87e0a4ea4, the tip of the `buwiz` branch since hexuria/nsh#13. It runs on GitHub's hosted runners by default
+# (macos-15 for the app, windows-2025 for the app on Windows, ubuntu-24.04 for the plain-SQLite tests). The repository
+# variable HEAVY_RUNNERS=blacksmith moves only the Windows app shards to Blacksmith's Server 2025 beta image.
 #
-# hexuria/nsh is public, so no secret is needed today: the checkout falls back to the job's own token. If it ever turns
-# private, create NSH_REPO_TOKEN, a token that can read hexuria/nsh (a fine-grained personal access token with
-# "Contents: read" on that one repository); without it the step then fails. Pull requests from forks never get it.
+# hexuria/nsh is public, so the checkout needs no token or secret. If it ever turns private, the checkout fails until
+# access is arranged; no repository secret may be exposed to a third-party runner.
 
 # The test lanes (docs/CI.md): an ordinary pull request does not start these jobs. ci.yml's quick lane runs the app's
 # type check (`nsh check`) on every pull request that touches the app; the builds and tests here run on
@@ -106,6 +104,8 @@ jobs:
       nsh_rust: ${{ steps.decide.outputs.nsh_rust }}
       core_plain: ${{ steps.decide.outputs.core_plain }}
       linux_packages: ${{ steps.decide.outputs.linux_packages }}
+      nsh_windows_runner: ${{ steps.decide.outputs.nsh_windows_runner }}
+      heavy_runners: ${{ steps.decide.outputs.heavy_runners }}
       shards: ${{ steps.decide.outputs.shards }}
       shard_count: ${{ steps.decide.outputs.shard_count }}
       lead_shard: ${{ steps.decide.outputs.lead_shard }}
@@ -137,6 +137,7 @@ jobs:
           IN_SUITES: ${{ inputs.suites }}
           IN_SCREENS: ${{ inputs.screens }}
           IN_SHARD: ${{ inputs.shard }}
+          HEAVY_RUNNERS: ${{ vars.HEAVY_RUNNERS }}
         run: python3 -I scripts/ci_plan.py
 
   # The suites, in every job below: `build` is the bundle, the agent build, the other targets' compiles, the
@@ -180,7 +181,6 @@ jobs:
         with:
           repository: ${{ env.NSH_REPOSITORY }}
           ref: ${{ env.NSH_PINNED_REF }}
-          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
 
@@ -325,7 +325,6 @@ jobs:
         with:
           repository: ${{ env.NSH_REPOSITORY }}
           ref: ${{ env.NSH_PINNED_REF }}
-          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
 
@@ -520,9 +519,9 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
-    # Pinned, as the other jobs are: the steps below name paths of this image (Strawberry Perl, LLVM). windows-2025 is
-    # Windows Server 2025 with Visual Studio 2026, the image the job was first verified on.
-    runs-on: windows-2025
+    # windows-2025 is the pinned GitHub image; HEAVY_RUNNERS=blacksmith selects Blacksmith's documented
+    # blacksmith-8vcpu-windows-2025 beta image instead. Both are Windows Server 2025 images with MSVC build tools.
+    runs-on: ${{ needs.plan.outputs.nsh_windows_runner }}
     # Cold: the nsh command line took 31 minutes on a 2-vCPU Windows machine; the host is a further debug build.
     timeout-minutes: 150
     env:
@@ -558,7 +557,6 @@ jobs:
         with:
           repository: ${{ env.NSH_REPOSITORY }}
           ref: ${{ env.NSH_PINNED_REF }}
-          token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
 
@@ -579,6 +577,7 @@ jobs:
         uses: ./buwiz-forms/.github/actions/cargo
         with:
           cache: buwiz-nsh-app-windows
+          image: ${{ needs.plan.outputs.nsh_windows_runner }}
           lockfiles: buwiz-forms/nsh/Cargo.lock
 
       # bir-core builds OpenSSL from source (openssl "vendored"), whose Configure needs Strawberry Perl: Git's perl,
@@ -594,7 +593,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ needs.plan.outputs.nsh_windows_runner }}-${{ env.NSH_PINNED_REF }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -739,12 +738,31 @@ jobs:
     with:
       tag: ""
 
+  # A wrong Blacksmith label or runner outage must fail red; job-level timeouts do not run while a job is queued.
+  blacksmith-watchdog:
+    name: Blacksmith runner watchdog
+    needs: plan
+    if: needs.plan.outputs.heavy_runners == 'blacksmith' && needs.plan.outputs.nsh_windows == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fail if a Blacksmith job is still queued
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: python3 -I scripts/ci_blacksmith_watchdog.py
+
   # The suite-label proof the batch gate reads. `always()` is deliberate: tests-ok is not a required status, so a run
   # whose planned suite job failed or was cancelled reports red rather than vanishing. Its skipped job is still named,
   # so the name first reads the plan: only the suite lane may call it `tests-ok`.
   tests-ok:
     name: ${{ needs.plan.outputs.lane != 'suite' && 'tests-not-requested' || (github.event_name == 'pull_request' && github.event.action == 'labeled' && (github.event.label.name == 'ci:suite' || github.event.label.name == 'ci:suite-linux' || github.event.label.name == 'ci:suite-windows' || github.event.label.name == 'ci:suite-macos' || github.event.label.name == 'ci:suite-all')) && 'tests-ok' || 'tests-not-requested' }}
-    needs: [ plan, nsh-macos, nsh-linux, nsh-windows, core-plain-test, linux-packages ]
+    needs: [ plan, nsh-macos, nsh-linux, nsh-windows, core-plain-test, linux-packages, blacksmith-watchdog ]
     if: ${{ always() && github.event_name == 'pull_request' && needs.plan.outputs.lane == 'suite' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -764,9 +782,10 @@ jobs:
           WANT_CORE_PLAIN: ${{ needs.plan.outputs.core_plain }}
           LINUX_PACKAGES: ${{ needs.linux-packages.result }}
           WANT_LINUX_PACKAGES: ${{ needs.plan.outputs.linux_packages }}
+          WATCHDOG: ${{ needs.blacksmith-watchdog.result }}
         run: |
           set -euo pipefail
-          echo "plan=$PLAN nsh-macos=$NSH_MACOS nsh-linux=$NSH_LINUX nsh-windows=$NSH_WINDOWS core-plain-test=$CORE_PLAIN linux-packages=$LINUX_PACKAGES"
+          echo "plan=$PLAN nsh-macos=$NSH_MACOS nsh-linux=$NSH_LINUX nsh-windows=$NSH_WINDOWS core-plain-test=$CORE_PLAIN linux-packages=$LINUX_PACKAGES watchdog=$WATCHDOG"
           fail() { echo "::error::$1"; exit 1; }
           [[ "$PLAN" == success ]] || fail "could not decide what to test (plan: $PLAN)"
           expect() {
@@ -781,3 +800,4 @@ jobs:
           expect nsh-windows "$NSH_WINDOWS" "$WANT_NSH_WINDOWS"
           expect core-plain-test "$CORE_PLAIN" "$WANT_CORE_PLAIN"
           expect linux-packages "$LINUX_PACKAGES" "$WANT_LINUX_PACKAGES"
+          [[ "$WATCHDOG" == success || "$WATCHDOG" == skipped ]] || fail "blacksmith watchdog finished: $WATCHDOG"

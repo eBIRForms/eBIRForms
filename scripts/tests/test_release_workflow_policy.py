@@ -421,9 +421,9 @@ class ReleaseWorkflowPolicyTests(unittest.TestCase):
         check = self.job("check", self.ci_workflow)
         # `changes` picks the systems (scripts/ci_plan.py); the test lane can run all three.
         plan = (REPOSITORY_ROOT / "scripts/ci_plan.py").read_text()
-        self.assertIn('"macos": {"os": "macos-15", "target": "aarch64-apple-darwin"}', plan)
-        self.assertIn('"linux": {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu"}', plan)
-        self.assertIn('"windows": {"os": "windows-latest", "target": "x86_64-pc-windows-msvc"}', plan)
+        for system, runner in (("macos", "macos-15"), ("linux", "ubuntu-22.04"), ("windows", "windows-latest")):
+            self.assertIn(f'"{system}":', plan)
+            self.assertIn(f'"test_os": "{runner}"', plan)
         self.assertEqual(
             check.count("cargo install just --version 1.45.0 --locked"),
             1,

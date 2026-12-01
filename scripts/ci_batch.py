@@ -450,8 +450,16 @@ def suite_run_context(github, run: dict, jobs: Sequence[dict], changed: Sequence
     return {"systems": [], "shard_count": ci_plan.SHARDS, "partial": False}
 
 
+def blacksmith_watchdog_failed(jobs: Sequence[dict]) -> bool:
+    """The watchdog's failure means a queued Blacksmith runner outage even while the rest of the run still waits."""
+    return any(job.get("name") == "Blacksmith runner watchdog" and job.get("conclusion") in ("failure", "timed_out")
+               for job in jobs)
+
+
 def classify_suite_run(run: dict, system: str, jobs: Sequence[dict], context: dict) -> str:
     """success, failed, running, missing or partial for one system in one run."""
+    if blacksmith_watchdog_failed(jobs):
+        return "failed"
     if run.get("status") != "completed":
         return "running"
     conclusion = run.get("conclusion")
@@ -584,7 +592,7 @@ def required_from_ci_values(values: Dict[str, str]) -> Optional[Dict[str, List[s
         return None
     if not isinstance(entries, list):
         return None
-    os_to_system = {settings["os"]: system for system, settings in ci_plan.CHECK_OS.items()}
+    os_to_system = {label: system for system in ci_plan.SYSTEMS for label in ci_plan.check_test_runner_names(system)}
     required = {system: [] for system in ci_plan.SYSTEMS}
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("os") not in os_to_system:
@@ -622,10 +630,10 @@ def ci_run_context(github, run: dict, jobs: Sequence[dict], changed: Sequence[st
 
 def ci_system_job(jobs: Sequence[dict], system: str, kind: str) -> Optional[dict]:
     if kind == "check":
-        name = f"workspace tests ({ci_plan.CHECK_OS[system]['os']})"
+        names = {f"workspace tests ({label})" for label in ci_plan.check_test_runner_names(system)}
     else:
-        name = "Build and audit unsigned Windows Setup"
-    return next((job for job in jobs if job.get("name") == name), None)
+        names = {"Build and audit unsigned Windows Setup"}
+    return next((job for job in jobs if job.get("name") in names), None)
 
 
 def ci_run_covers(run: dict, jobs: Sequence[dict], context: dict, system: str) -> bool:
@@ -634,6 +642,8 @@ def ci_run_covers(run: dict, jobs: Sequence[dict], context: dict, system: str) -
 
 def classify_ci_run(run: dict, system: str, jobs: Sequence[dict], context: dict) -> str:
     """success, failed, running or missing for one system in one ci.yml test run."""
+    if blacksmith_watchdog_failed(jobs):
+        return "failed"
     if run.get("status") != "completed":
         return "running"
     conclusion = run.get("conclusion")
