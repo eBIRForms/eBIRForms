@@ -219,16 +219,16 @@ pub fn admit(batch: Vec<MailboxRequest>) -> Option<Vec<MailboxRequest>> {
     let (dataless, rest): (Vec<_>, Vec<_>) = batch
         .into_iter()
         .partition(|posted| dataless_while_locked(&posted.request.op));
+    if let Err(error) = crate::account_gate::ensure_unlocked() {
+        refuse(rest, &error.to_string());
+        return (!dataless.is_empty()).then_some(dataless);
+    }
     let client_scoped = match crate::account_gate::client_scope() {
         Ok(scope) => scope.is_some(),
         Err(_) => true, // fail closed: an unreadable sign-in scope never widens the agent
     };
     if client_scoped {
         refuse(rest, "The agent is not available in a taxpayer session.");
-        return (!dataless.is_empty()).then_some(dataless);
-    }
-    if let Err(error) = crate::account_gate::ensure_unlocked() {
-        refuse(rest, &error.to_string());
         return (!dataless.is_empty()).then_some(dataless);
     }
     let mut batch = dataless;

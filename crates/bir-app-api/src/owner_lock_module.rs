@@ -554,7 +554,7 @@ fn set_owner_biometrics_with(
     arguments: &HostArguments,
     os: Arc<dyn BiometricOs>,
 ) -> Result<HostFuture, HostError> {
-    crate::account_gate::ensure_unlocked()?;
+    crate::account_gate::ensure_signed_in()?;
     let enabled = arguments.boolean(0)?;
     let room = open_room()?;
     let store = bir_core::rooms::device_store_here();
@@ -1029,7 +1029,7 @@ mod tests {
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
         assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
-        crate::bir_module::with_database(|db| {
+        crate::bir_module::with_lock_database(|db| {
             crate::client_session::record_taxpayer_sign_in(db, "000123453")
         })
         .unwrap();

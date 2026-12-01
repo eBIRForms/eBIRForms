@@ -919,6 +919,15 @@ fn ensure_not_client_scoped() -> Result<(), HostError> {
     }
 }
 
+/// While a client session is unlocked, computer-wide admin overrides stay refused; the new owner PIN proof is the way back.
+fn ensure_owner_proof_allowed() -> Result<(), HostError> {
+    if crate::account_gate::client_scope()?.is_some() && crate::account_gate::room_unlocked() {
+        Err(HostError::new(CLIENT_SETTINGS_REFUSED))
+    } else {
+        Ok(())
+    }
+}
+
 /// The 9-digit taxpayer root of `tin`, by characters rather than bytes. Anything but ASCII digits is no root.
 fn tin_root_chars(tin: &str) -> Option<String> {
     let root: String = tin.chars().filter(|ch| *ch != '-').take(9).collect();
@@ -969,7 +978,7 @@ pub(crate) fn filing_admin_totp_matches(token: &str) -> Result<bool, HostError> 
 }
 
 /// The lock page's database access: signed in, but deliberately not the room unlock it is itself opening.
-fn with_lock_database<R>(
+pub(crate) fn with_lock_database<R>(
     f: impl FnOnce(&Database) -> Result<R, HostError>,
 ) -> Result<R, HostError> {
     crate::account_gate::ensure_signed_in()?;
@@ -1933,6 +1942,7 @@ fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// The admin's PIN opens one taxpayer client: check the admin credential and
 /// write that taxpayer's sign-in record in the same host decision.
 fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let pin = arguments.string(1)?;
     let locks_then = crate::account_gate::room_lock_generation();
@@ -1967,6 +1977,7 @@ fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostRe
 /// The admin's authenticator code opens one taxpayer client: the same host
 /// decision as [`open_taxpayer_with_admin_pin`].
 fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
     let tin_root = tin_root_argument(arguments.string(0)?)?;
     let token = arguments.string(1)?;
     let locks_then = crate::account_gate::room_lock_generation();
@@ -2024,6 +2035,7 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 }
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
     let locks_then = crate::account_gate::room_lock_generation();
     let pin = arguments.string(0)?;
     let mut rehash = None;
@@ -2053,6 +2065,7 @@ fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 }
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
     let locks_then = crate::account_gate::room_lock_generation();
     let token = arguments.string(0)?;
     let ok = auth_limiter::guarded_admin(|| {
