@@ -67,7 +67,7 @@ var ComputeSched2_11 = formatCurrency((NumWithComma(d.getElementById("frm1702q:S
 d.getElementById('frm1702q:Sched2:txtTax11').value = formatCurrency(Math.round(NumWithComma(ComputeSched2_11).toFixed(2).toString()));
 ```
 
-The port is exactly this chain: proven `toFixed(5)`, official `formatCurrency`, proven `toFixed(2)`, then JavaScript `Math.round`. For taxable income `99` and typed rate `0.5`, the raw product is `0.495`; `toFixed(5)` writes `0.49500`, official `formatCurrency` writes `0.50` because line 346 adds `0.50000000001`, and the final `Math.round` therefore receives `0.50` and yields `1`. The exact official chain contradicts the review's expected `0`; the unit test asserts the official-chain result `1`.
+The real-mshta sweep in `mshta-sweep-after.md` B1 settles the behavior: taxable income/rate products `0.495`, `2.495` and `2.5` file `1.00`, `3.00` and `3.00`. The port keeps the proven `toFixed(5)`/`toFixed(2)` chain ending in JavaScript `Math.round`; the unit test cites those three real-run cases.
 
 ### 1706 typed FMV inputs
 
@@ -85,7 +85,7 @@ var number = parseFloat(e.value).toFixed(2);
 e.value = '' + number;
 ```
 
-Thus typed FMV values really do pass through legacy `toFixed(2)` before `round(this,2)` and `computeFMVLI`. Typed `1234567.005` is `.01`, not `.00`; the Rust `cents(to_fixed_2(v))` normalization and the three 1706 golden moves stay.
+Thus typed FMV values really do pass through legacy `toFixed(2)` before `round(this,2)` and `computeFMVLI`. `mshta-sweep-after.md` B2/C proves real-mshta results `1234567.005 -> 1,234,567.01`, `0.125 -> 0.13` and `1005.005 -> 1,005.01`; the Rust normalization and the three 1706 golden moves stay.
 
 ### 2550Q computed output VAT
 
@@ -96,7 +96,7 @@ d.getElementById('frm2550qv2024:outputVatSales').value = formatCurrency(NumWithC
 d.getElementById('frm2550qv2024:outputTaxDue').value = formatCurrency(NumWithComma(d.getElementById('frm2550qv2024:vatableSales').value) * 0.12);
 ```
 
-There is no `.toFixed(2)` in this computed-money chain. The Rust `money()` helper matches the quoted `formatCurrency` behavior. The rules JSON now says the same and distinguishes the popup input-normalization `.toFixed(2)` calls from these computed totals.
+There is no `.toFixed(2)` in this computed-money chain. `mshta-sweep-after.md` B3 shows input-side half-cases rounding up (`8.375 -> 8.38`, output `1.01`; `33.375 -> 33.38`, output `4.01`). The Rust `money()` helper matches the quoted `formatCurrency` behavior; the rules JSON and this audit agree.
 
 ### 2550M Schedule 3B balance
 
