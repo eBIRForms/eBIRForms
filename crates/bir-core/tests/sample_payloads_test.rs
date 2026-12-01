@@ -16,6 +16,9 @@
 //! `UPDATE_SAMPLE_PAYLOADS=1 cargo test -p bir-core --test sample_payloads_test`.
 
 use bir_core::crypto::{BIR_IAF_PASSPHRASE, compress_and_encrypt, decrypt_and_decompress};
+use bir_core::filing_queue::QueueAuthSource;
+use bir_core::forms::FilingStatus;
+use bir_core::forms::queueable::QueueableForm;
 use bir_core::official_xml;
 use bir_core::profile::TaxpayerProfile;
 use sha2::{Digest, Sha256};
@@ -52,6 +55,55 @@ pub(crate) fn dummy_profile(default_form_type: &str, taxpayer_type: &str) -> Tax
         }]
     }))
     .expect("dummy profile must deserialize")
+}
+
+/// Revalidate a current draft as though it had been queued before the ATC
+/// rate whitespace fix. The pre-fix fingerprint is recomputed honestly: the
+/// same field map, but every non-empty official `*TaxRate*` control carries
+/// the leading space the picker previously serialized. The cron worker's
+/// first boundary is `revalidate_queued_before_submission`; an error there
+/// returns before XML generation or any transport call.
+pub(crate) fn assert_pre_whitespace_fix_queue_is_refused<F: QueueableForm>(mut draft: F) {
+    draft
+        .queue(QueueAuthSource::Gui)
+        .unwrap_or_else(|errors| panic!("sample must queue: {errors:?}"));
+    let mut old_map = draft.field_map();
+    let mut spaced = 0;
+    for (key, value) in old_map.iter_mut() {
+        if key.contains("TaxRate") && !value.is_empty() {
+            *value = format!(" {value}");
+            spaced += 1;
+        }
+    }
+    assert!(spaced > 0, "sample must serialize at least one ATC rate");
+    let mut hasher = Sha256::new();
+    hasher.update(format!("ebirforms:{}:queued-submission:v1\0", F::FORM_TYPE).as_bytes());
+    hasher.update(serde_json::to_vec(&old_map).unwrap());
+    draft.lifecycle_mut().queued_submission_fingerprint = Some(hex::encode(hasher.finalize()));
+
+    let errors = draft
+        .revalidate_queued_before_submission()
+        .expect_err("a pre-fix queued fingerprint must not match the fixed serializer");
+    assert!(
+        errors.iter().any(|(field, message)| field == "queued_submission_fingerprint"
+            && message == "Submission fields changed after the return was queued; review the return and queue it again"),
+        "{errors:?}"
+    );
+    assert_eq!(draft.lifecycle().status, FilingStatus::Draft);
+    let visible = draft
+        .lifecycle()
+        .submission_error
+        .as_deref()
+        .unwrap_or_default();
+    assert!(
+        visible.contains("Submission blocked by queue revalidation")
+            && visible.contains("review the return and queue it again"),
+        "{visible}"
+    );
+    assert!(
+        draft.lifecycle().submission_claim_token.is_none(),
+        "the refusal happens before a submission claim or transport send"
+    );
 }
 
 pub(crate) fn samples_dir() -> PathBuf {

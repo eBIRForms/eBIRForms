@@ -263,6 +263,24 @@ fn form_1702rt_small_loss_is_dropped_as_the_official_page_drops_it() {
         payload, official,
         "{stem}: differs from the official saveXMLsubmit() output"
     );
+    // The behavioral point of this edge case: the official page's text comparison
+    // drops the small loss from Schedule III even though the Schedule I deduction
+    // and its unapplied balance are still serialized.
+    for key in [
+        "frm1702RT:txtPg4Sc3I1GrossIncome",
+        "frm1702RT:txtPg4Sc3I2TotalDeductions",
+        "frm1702RT:txtPg4Sc3I3NetOperatingLoss",
+    ] {
+        assert!(
+            payload.contains(&format!("<div>{key}=0{key}=</div>")),
+            "{stem}: {key} is not the dropped zero loss"
+        );
+    }
+    assert!(
+        payload
+            .contains("<div>frm1702RT:txtPg3Sc1I11Rental=150frm1702RT:txtPg3Sc1I11Rental=</div>")
+    );
+    assert!(payload.contains("<div>frm1702RT:txtPg4Sc3AI4C6=150frm1702RT:txtPg4Sc3AI4C6=</div>"));
     let plain = std::fs::read_to_string(&plain_path)
         .unwrap_or_else(|e| panic!("missing {}: {e}", plain_path.display()));
     assert_eq!(
