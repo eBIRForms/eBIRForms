@@ -233,11 +233,11 @@ export const move_branch_code = (...args: Parameters<typeof Host.move_branch_cod
 export const move_taxpayer_tin = (...args: Parameters<typeof Host.move_taxpayer_tin>): ReturnType<typeof Host.move_taxpayer_tin> =>
   Door.call("move_taxpayer_tin", args) as ReturnType<typeof Host.move_taxpayer_tin>;
 
-export const open_taxpayer_with_admin_pin = (...args: Parameters<typeof Host.open_taxpayer_with_admin_pin>): ReturnType<typeof Host.open_taxpayer_with_admin_pin> =>
-  Door.call("open_taxpayer_with_admin_pin", args) as ReturnType<typeof Host.open_taxpayer_with_admin_pin>;
+export const owner_biometric_state = (...args: Parameters<typeof Host.owner_biometric_state>): ReturnType<typeof Host.owner_biometric_state> =>
+  Door.callAsync("owner_biometric_state", args) as ReturnType<typeof Host.owner_biometric_state>;
 
-export const open_taxpayer_with_admin_totp = (...args: Parameters<typeof Host.open_taxpayer_with_admin_totp>): ReturnType<typeof Host.open_taxpayer_with_admin_totp> =>
-  Door.call("open_taxpayer_with_admin_totp", args) as ReturnType<typeof Host.open_taxpayer_with_admin_totp>;
+export const prove_device_owner = (...args: Parameters<typeof Host.prove_device_owner>): ReturnType<typeof Host.prove_device_owner> =>
+  Door.callAsync("prove_device_owner", args) as ReturnType<typeof Host.prove_device_owner>;
 
 export const pull_device_filings = (...args: Parameters<typeof Host.pull_device_filings>): ReturnType<typeof Host.pull_device_filings> =>
   Door.call("pull_device_filings", args) as ReturnType<typeof Host.pull_device_filings>;
@@ -365,8 +365,8 @@ export const set_inbox_tracking = (...args: Parameters<typeof Host.set_inbox_tra
 export const set_log_retention = (...args: Parameters<typeof Host.set_log_retention>): ReturnType<typeof Host.set_log_retention> =>
   Door.call("set_log_retention", args) as ReturnType<typeof Host.set_log_retention>;
 
-export const set_owner_pin = (...args: Parameters<typeof Host.set_owner_pin>): ReturnType<typeof Host.set_owner_pin> =>
-  Door.callAsync("set_owner_pin", args) as unknown as ReturnType<typeof Host.set_owner_pin>;
+export const set_owner_biometrics = (...args: Parameters<typeof Host.set_owner_biometrics>): ReturnType<typeof Host.set_owner_biometrics> =>
+  Door.callAsync("set_owner_biometrics", args) as ReturnType<typeof Host.set_owner_biometrics>;
 
 export const set_setting = (...args: Parameters<typeof Host.set_setting>): ReturnType<typeof Host.set_setting> =>
   Door.call("set_setting", args) as ReturnType<typeof Host.set_setting>;
@@ -424,6 +424,9 @@ export const test_inbox_connection = (...args: Parameters<typeof Host.test_inbox
 
 export const undo_last_import = (...args: Parameters<typeof Host.undo_last_import>): ReturnType<typeof Host.undo_last_import> =>
   Door.call("undo_last_import", args) as ReturnType<typeof Host.undo_last_import>;
+
+export const unlock_owner_biometric = (...args: Parameters<typeof Host.unlock_owner_biometric>): ReturnType<typeof Host.unlock_owner_biometric> =>
+  Door.callAsync("unlock_owner_biometric", args) as ReturnType<typeof Host.unlock_owner_biometric>;
 
 export const update_branch = (...args: Parameters<typeof Host.update_branch>): ReturnType<typeof Host.update_branch> =>
   Door.call("update_branch", args) as ReturnType<typeof Host.update_branch>;
@@ -541,6 +544,12 @@ export type {
   LegacyImportReport,
   LegacyFiledReturn,
   OwnerLockState,
+  BiometricKind,
+  OwnerProof,
+  OwnerBiometricState,
+  OwnerBiometricAnswer,
+  OwnerBiometricUnlock,
+  DeviceOwnerProof,
 } from "./types";
 
 /** Every wrapper above, for bir.system_info()-style calls. */
@@ -621,8 +630,8 @@ export const bir = {
   migration_try_again,
   move_branch_code,
   move_taxpayer_tin,
-  open_taxpayer_with_admin_pin,
-  open_taxpayer_with_admin_totp,
+  owner_biometric_state,
+  prove_device_owner,
   pull_device_filings,
   purge_archived_jobs,
   queue_form_draft,
@@ -665,7 +674,7 @@ export const bir = {
   set_inbox_app_password,
   set_inbox_tracking,
   set_log_retention,
-  set_owner_pin,
+  set_owner_biometrics,
   set_setting,
   set_taxpayer_archived,
   set_taxpayer_pin,
@@ -684,7 +693,7 @@ export const bir = {
   tax_year_bounds,
   taxpayer_auth,
   test_inbox_connection,
-  undo_last_import,
+  unlock_owner_biometric,
   update_branch,
   update_status,
   update_taxpayer,
@@ -777,8 +786,8 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "migration_try_again", kind: "sync" },
   { name: "move_branch_code", kind: "sync" },
   { name: "move_taxpayer_tin", kind: "sync" },
-  { name: "open_taxpayer_with_admin_pin", kind: "sync" },
-  { name: "open_taxpayer_with_admin_totp", kind: "sync" },
+  { name: "owner_biometric_state", kind: "async" },
+  { name: "prove_device_owner", kind: "async" },
   { name: "pull_device_filings", kind: "sync" },
   { name: "purge_archived_jobs", kind: "sync" },
   { name: "queue_form_draft", kind: "sync" },
@@ -821,7 +830,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "set_inbox_app_password", kind: "sync" },
   { name: "set_inbox_tracking", kind: "sync" },
   { name: "set_log_retention", kind: "sync" },
-  { name: "set_owner_pin", kind: "async" },
+  { name: "set_owner_biometrics", kind: "async" },
   { name: "set_setting", kind: "sync" },
   { name: "set_taxpayer_archived", kind: "sync" },
   { name: "set_taxpayer_pin", kind: "sync" },
@@ -840,7 +849,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "tax_year_bounds", kind: "sync" },
   { name: "taxpayer_auth", kind: "sync" },
   { name: "test_inbox_connection", kind: "async" },
-  { name: "undo_last_import", kind: "sync" },
+  { name: "unlock_owner_biometric", kind: "async" },
   { name: "update_branch", kind: "sync" },
   { name: "update_status", kind: "sync" },
   { name: "update_taxpayer", kind: "sync" },

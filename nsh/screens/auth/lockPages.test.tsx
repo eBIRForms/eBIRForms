@@ -36,7 +36,7 @@ test("desktop: wrong PIN, wait and lost store states come only from the interfac
 });
 
 test("desktop: every lock action calls the interface", async () => {
-  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "touch_id" } } });
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "touch_id", auto: false } } });
   expect(app.texts()).toContain("Unlock with Touch ID");
   await app.press("id:lock-biometric");
   await app.press("id:lock-forgot");
@@ -68,6 +68,31 @@ test("desktop: a refused set clears both entries and shows the store's sentence"
   expect(app.texts()).toContain("Unlock with your current PIN first.");
   expect(app.value("id:set-pin-first")).toBe("");
   expect(app.value("id:set-pin-again")).toBe("");
+});
+
+
+test("desktop: the biometric offer uses the issue's warning and answers Yes or Not now", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "offer", biometric: "touch_id" } } });
+  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock eBIRForms.");
+  expect(app.texts()).not.toContain("000-123-453");
+  expect(app.texts()).not.toContain("an@example.com");
+  await app.press("id:biometric-offer-yes");
+  await app.waitFor("text:calls: biometricYes");
+  await app.press("id:biometric-offer-not-now");
+  await app.waitFor("text:calls: biometricYes,biometricNotNow");
+});
+
+
+test("desktop: the Windows Hello offer says Hello may accept its own PIN", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "offer", biometric: "windows_hello" } } });
+  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. Windows Hello may accept its own PIN.");
+});
+
+test("desktop: the lock page asks for an available biometric once by itself, with the PIN still shown", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "windows_hello" } } });
+  await app.waitFor("text:calls: biometric");
+  expect(app.shows("id:owner-lock-pin")).toBe(true);
+  expect(app.texts()).toContain("Unlock with Windows Hello");
 });
 
 test("desktop: windows hello label is the interface's label", async () => {

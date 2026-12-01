@@ -45,13 +45,11 @@ welcome_first_time
 # Removal questions: Cancel forgets exactly the preview's inline-clearance report.
 screen_form_forget_inline_clearances
 
-# A client session never adds a tax profile: the host derives it from the taxpayer sign-in record.
-# begin_taxpayer_session and end_taxpayer_session are deliberately not wrapped: only shell/app.ts may use them.
+# A client session never adds a tax profile: the frame tells the data host who signed in.
+# Deliberately not wrapped: only shell/app.ts may write the bit, through its own helper.
 
-client_handoff_state
-set_client_handoff
-sign_in_taxpayer_pin
-sign_in_taxpayer_totp
-open_taxpayer_with_admin_pin
-open_taxpayer_with_admin_totp
-verify_owner_pin
+# Accounts and lock package B: biometric availability, the Settings switch, unlock and Forgot-PIN owner proof.
+owner_biometric_state
+set_owner_biometrics
+unlock_owner_biometric
+prove_device_owner

@@ -17,8 +17,9 @@
 //! - These verbs read `device.db` only. They check the account gate as every verb does today; B2 moves them to its
 //!   `ensure_signed_in`, so they answer while the room is locked.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use crate::hooks::{BiometricKind, OwnerProofResult};
 use bir_core::owner_lock::{self, AttemptKey, OwnerPinError};
 use bir_core::pin::Zeroizing;
 use bir_core::rooms::RoomId;
@@ -107,6 +108,7 @@ fn owner_lock_state() -> HostResult {
             .field("has_credential", false)
             .field("needs_totp", false)
             .field("totp_proven", false)
+            .field("biometrics_on", false)
             .field("set_at", HostValue::Null)
             .field("unlocked", false)
             .field("failures", 0.0)
@@ -138,6 +140,10 @@ fn owner_lock_state() -> HostResult {
         .field("has_credential", has_credential)
         .field("needs_totp", needs_totp)
         .field("totp_proven", proven_totp)
+        .field(
+            "biometrics_on",
+            lock.as_ref().is_some_and(|lock| lock.biometrics_on),
+        )
         .field(
             "set_at",
             lock.and_then(|lock| lock.set_at)
@@ -210,6 +216,31 @@ fn off_the_engine(
         receiver
             .await
             .unwrap_or_else(|_| Err(HostError::new("the PIN check ended without an answer")))
+    }))
+}
+
+/// Run `work` on a new thread and answer its result to the page when it ends. Biometric prompts use this rather
+/// than the one PIN worker: a sheet that stalls or never returns can never queue in front of PIN verify/set.
+fn off_the_engine_on_own_thread(
+    thread_name: &'static str,
+    work: impl FnOnce() -> HostResult + Send + 'static,
+) -> Result<HostFuture, HostError> {
+    let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
+    std::thread::Builder::new()
+        .name(thread_name.into())
+        .spawn(move || {
+            #[cfg(test)]
+            hold::before_the_hash();
+            let _ = sender.send(work());
+        })
+        .map_err(|error| {
+            tracing::error!(error = %error, "the device proof did not start");
+            HostError::new("the device proof could not start")
+        })?;
+    Ok(Box::pin(async move {
+        receiver
+            .await
+            .unwrap_or_else(|_| Err(HostError::new("the device proof ended without an answer")))
     }))
 }
 
@@ -352,6 +383,257 @@ fn lock_now() -> HostResult {
     Ok(HostValue::Bool(true))
 }
 
+fn biometric_kind_name(kind: BiometricKind) -> &'static str {
+    match kind {
+        BiometricKind::FaceId => "face_id",
+        BiometricKind::TouchId => "touch_id",
+        BiometricKind::WindowsHello => "windows_hello",
+        BiometricKind::None => "none",
+    }
+}
+
+fn proof_name(result: OwnerProofResult) -> &'static str {
+    match result {
+        OwnerProofResult::Verified => "verified",
+        OwnerProofResult::Cancelled => "cancelled",
+        OwnerProofResult::LockedOut => "locked_out",
+        OwnerProofResult::Unavailable => "unavailable",
+    }
+}
+
+fn effective_biometrics_enabled(
+    lock: Option<&owner_lock::OwnerLock>,
+    check: &crate::hooks::BiometricCheck,
+) -> bool {
+    let apple_without_state = matches!(check.kind, BiometricKind::FaceId | BiometricKind::TouchId)
+        && check.apple_domain_state.is_none();
+    !apple_without_state
+        && lock.is_some_and(|lock| {
+            owner_lock::biometrics_state_matches(lock, check.apple_domain_state.as_deref())
+        })
+}
+
+/// The small part of the OS the biometric verbs use. Tests double it; production delegates to the installed hooks.
+trait BiometricOs: Send + Sync {
+    fn check(&self) -> crate::hooks::BiometricCheck;
+    fn prove_biometric(&self, reason: &str) -> OwnerProofResult;
+    fn prove_device_owner(&self, reason: &str) -> OwnerProofResult;
+}
+
+struct HookBiometricOs;
+
+impl BiometricOs for HookBiometricOs {
+    fn check(&self) -> crate::hooks::BiometricCheck {
+        crate::hooks::hooks().biometric_check()
+    }
+
+    fn prove_biometric(&self, reason: &str) -> OwnerProofResult {
+        crate::hooks::hooks().prove_biometric(reason, "")
+    }
+
+    fn prove_device_owner(&self, reason: &str) -> OwnerProofResult {
+        crate::hooks::hooks().prove_device_owner(reason, "")
+    }
+}
+
+#[cfg(not(test))]
+const OS_PROMPT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+#[cfg(test)]
+const OS_PROMPT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// Run one OS prompt on its own thread and stop waiting for it after a bound. A prompt that never answers is
+/// abandoned rather than allowed to hold the PIN worker or this verb open forever; the worker thread itself is
+/// detached because the platform APIs expose no common cancel handle.
+fn proof_with_timeout(
+    work: impl FnOnce() -> OwnerProofResult + Send + 'static,
+) -> OwnerProofResult {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let started = std::thread::Builder::new()
+        .name("owner-biometric-os-prompt".into())
+        .spawn(move || {
+            let _ = sender.send(work());
+        });
+    if started.is_err() {
+        return OwnerProofResult::Unavailable;
+    }
+    receiver
+        .recv_timeout(OS_PROMPT_TIMEOUT)
+        .unwrap_or(OwnerProofResult::Unavailable)
+}
+
+/// Whether the stored switch is still effective. A changed or missing Apple enrolment state turns the persisted
+/// switch off at once, so a later enrolment change cannot keep widening who may unlock.
+fn effective_biometrics_and_disable_stale(
+    store: &bir_core::rooms::DeviceStoreRef,
+    room: &RoomId,
+    lock: Option<&owner_lock::OwnerLock>,
+    check: &crate::hooks::BiometricCheck,
+) -> Result<bool, OwnerPinError> {
+    let enabled = effective_biometrics_enabled(lock, check);
+    if lock.is_some_and(|lock| lock.biometrics_on) && !enabled {
+        owner_lock::set_owner_biometrics(store, room, false, None)?;
+    }
+    Ok(enabled)
+}
+
+/// Whether this is still the same signed-in account/room the prompt was started for.
+fn same_signed_in_room(room: &RoomId) -> bool {
+    crate::account_gate::ensure_signed_in().is_ok()
+        && bir_core::db::open_room_id().as_ref() == Some(room)
+}
+
+fn biometric_state_object(check: &crate::hooks::BiometricCheck, enabled: bool) -> HostValue {
+    HostObject::new()
+        .field("kind", biometric_kind_name(check.kind))
+        .field("enabled", enabled)
+        .into()
+}
+
+/// The biometric offer for the open room. Blocking OS availability runs on its own thread; the answer never
+/// includes the account, TIN or enrolled-state bytes.
+fn owner_biometric_state_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostError> {
+    crate::account_gate::ensure_signed_in()?;
+    let room = open_room()?;
+    let store = bir_core::rooms::device_store_here();
+    off_the_engine_on_own_thread("owner-biometric-state", move || {
+        let check = os.check();
+        let lock = owner_lock::owner_lock(&store, &room).map_err(host_error)?;
+        let enabled = effective_biometrics_and_disable_stale(&store, &room, lock.as_ref(), &check)
+            .map_err(host_error)?;
+        Ok(biometric_state_object(&check, enabled))
+    })
+}
+
+fn owner_biometric_state() -> Result<HostFuture, HostError> {
+    owner_biometric_state_with(Arc::new(HookBiometricOs))
+}
+
+/// Turn biometric unlock on or off for the open room. Turning it on first proves the device owner with that same
+/// biometry; the PIN stays the fallback and no PIN is ever read or written here.
+fn set_owner_biometrics_with(
+    arguments: &HostArguments,
+    os: Arc<dyn BiometricOs>,
+) -> Result<HostFuture, HostError> {
+    crate::account_gate::ensure_unlocked()?;
+    let enabled = arguments.boolean(0)?;
+    let room = open_room()?;
+    let store = bir_core::rooms::device_store_here();
+    let locks_then = crate::account_gate::room_lock_generation();
+    off_the_engine_on_own_thread("owner-biometric-set", move || {
+        if !owner_lock::owner_lock(&store, &room)
+            .map_err(host_error)?
+            .is_some_and(|lock| lock.pin_phc.is_some())
+        {
+            return Err(host_error(OwnerPinError::NoPin));
+        }
+        if !is_unlocked(&room) {
+            return Err(HostError::new("Unlock with your PIN first."));
+        }
+        let check = os.check();
+        if enabled {
+            if matches!(check.kind, BiometricKind::None) {
+                return Err(HostError::new(
+                    "Biometric unlock is not set up on this device.",
+                ));
+            }
+            let proof = proof_with_timeout(move || {
+                os.prove_biometric("Turn on biometric unlock for eBIRForms")
+            });
+            if proof != OwnerProofResult::Verified {
+                return Ok(HostObject::new()
+                    .field("kind", biometric_kind_name(check.kind))
+                    .field("enabled", false)
+                    .field("proof", proof_name(proof))
+                    .into());
+            }
+            // The prompt can outlive the page state that started it. Before writing the switch, prove this is
+            // still the same signed-in room, still PIN-unlocked, and no newer lock won meanwhile.
+            if !same_signed_in_room(&room)
+                || !is_unlocked(&room)
+                || crate::account_gate::room_lock_generation() != locks_then
+            {
+                return Ok(HostObject::new()
+                    .field("kind", biometric_kind_name(check.kind))
+                    .field("enabled", false)
+                    .field("proof", "cancelled")
+                    .into());
+            }
+        }
+        owner_lock::set_owner_biometrics(
+            &store,
+            &room,
+            enabled,
+            check.apple_domain_state.as_deref(),
+        )
+        .map_err(host_error)?;
+        Ok(HostObject::new()
+            .field("kind", biometric_kind_name(check.kind))
+            .field("enabled", enabled)
+            .field("proof", if enabled { "verified" } else { "not_needed" })
+            .into())
+    })
+}
+
+fn set_owner_biometrics(arguments: &HostArguments) -> Result<HostFuture, HostError> {
+    set_owner_biometrics_with(arguments, Arc::new(HookBiometricOs))
+}
+
+/// Unlock the open room with the device's enrolled biometry. This releases exactly what a correct owner PIN would
+/// release: this process's owner unlock. A cancelled, unavailable or mismatched prompt changes nothing.
+fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostError> {
+    crate::account_gate::ensure_signed_in()?;
+    let room = open_room()?;
+    let store = bir_core::rooms::device_store_here();
+    let locks_then = crate::account_gate::room_lock_generation();
+    off_the_engine_on_own_thread("owner-biometric-unlock", move || {
+        let check = os.check();
+        let lock = owner_lock::owner_lock(&store, &room).map_err(host_error)?;
+        let enabled = lock.as_ref().is_some_and(|lock| lock.pin_phc.is_some())
+            && effective_biometrics_and_disable_stale(&store, &room, lock.as_ref(), &check)
+                .map_err(host_error)?;
+        if matches!(check.kind, BiometricKind::None) || !enabled {
+            return Ok(HostObject::new()
+                .field("kind", biometric_kind_name(check.kind))
+                .field("proof", "unavailable")
+                .field("unlocked", false)
+                .into());
+        }
+        let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
+        let unlocked = proof == OwnerProofResult::Verified
+            && same_signed_in_room(&room)
+            && crate::account_gate::unlock_room(
+                locks_then,
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .map_err(host_error)?;
+        Ok(HostObject::new()
+            .field("kind", biometric_kind_name(check.kind))
+            .field("proof", proof_name(proof))
+            .field("unlocked", unlocked)
+            .into())
+    })
+}
+
+fn unlock_owner_biometric() -> Result<HostFuture, HostError> {
+    unlock_owner_biometric_with(Arc::new(HookBiometricOs))
+}
+
+/// Prove the device owner for Forgot PIN, allowing the device passcode where the OS offers it. This proof does not
+/// unlock the room and does not reset anything by itself; package A's reset flow decides what a verified proof may do.
+fn prove_device_owner_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostError> {
+    crate::account_gate::ensure_signed_in()?;
+    off_the_engine_on_own_thread("owner-device-proof", move || {
+        let proof = proof_with_timeout(move || {
+            os.prove_device_owner("Confirm it is you to reset the eBIRForms PIN")
+        });
+        Ok(HostObject::new().field("proof", proof_name(proof)).into())
+    })
+}
+
+fn prove_device_owner() -> Result<HostFuture, HostError> {
+    prove_device_owner_with(Arc::new(HookBiometricOs))
+}
+
 pub fn register(module: HostModule) -> HostModule {
     module
         .function("owner_lock_state", |_| owner_lock_state())
@@ -359,6 +641,10 @@ pub fn register(module: HostModule) -> HostModule {
         .async_function("verify_owner_pin", verify_owner_pin)
         .function("verify_owner_totp", verify_owner_totp)
         .function("lock_now", |_| lock_now())
+        .async_function("owner_biometric_state", |_| owner_biometric_state())
+        .async_function("set_owner_biometrics", set_owner_biometrics)
+        .async_function("unlock_owner_biometric", |_| unlock_owner_biometric())
+        .async_function("prove_device_owner", |_| prove_device_owner())
 }
 
 pub const DECLARATIONS: &str = r#"
@@ -375,6 +661,8 @@ export interface OwnerLockState {
     needs_totp: boolean;
     /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
     totp_proven: boolean;
+    /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
+    biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
     /** This app's own check unlocked the room since its last lock, or the room has no credential (nothing to unlock). */
@@ -394,6 +682,39 @@ export function verify_owner_pin(pin: string): Promise<boolean>;
 export function verify_owner_totp(token: string): boolean;
 /** Lock the open room now. False, and nothing done, in a room with no owner PIN. */
 export function lock_now(): boolean;
+
+export type BiometricKind = "none" | "face_id" | "touch_id" | "windows_hello";
+export type OwnerProof = "verified" | "cancelled" | "locked_out" | "unavailable" | "not_needed";
+
+export interface OwnerBiometricState {
+    /** The biometric this device can offer, or none. Never an account, taxpayer or TIN. */
+    kind: BiometricKind;
+    /** The room's switch is on and its stored Apple enrolled-biometry state still matches. */
+    enabled: boolean;
+}
+/** The biometric unlock offer of the open room, checked off the engine thread. */
+export function owner_biometric_state(): Promise<OwnerBiometricState>;
+
+export interface OwnerBiometricAnswer extends OwnerBiometricState {
+    /** How enabling ended; not_needed when the switch was turned off. */
+    proof: OwnerProof;
+}
+/** Turn biometric unlock on or off for the open, PIN-unlocked room. Turning it on first proves the device owner. */
+export function set_owner_biometrics(enabled: boolean): Promise<OwnerBiometricAnswer>;
+
+export interface OwnerBiometricUnlock extends OwnerBiometricState {
+    proof: OwnerProof;
+    /** True only after the OS verified the enrolled biometry; exactly what a correct owner PIN would release. */
+    unlocked: boolean;
+}
+/** Unlock the open room with its enrolled biometry; cancelled or unavailable changes nothing. */
+export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
+
+export interface DeviceOwnerProof {
+    proof: OwnerProof;
+}
+/** Prove the device owner for Forgot PIN, allowing the device passcode where the OS offers it; does not unlock the room. */
+export function prove_device_owner(): Promise<DeviceOwnerProof>;
 "#;
 
 #[cfg(test)]
@@ -411,6 +732,9 @@ mod tests {
     impl Room {
         fn open(user: &str) -> Self {
             let turn = crate::open_room::room_test_turn();
+            // These verbs sit behind the signed-in account gate as production does. The process-wide test
+            // bypass is deliberately not assumed here: parallel suites may hide it with a config override.
+            crate::account_gate::set_unlocked(true);
             let folder = tempfile::tempdir().unwrap();
             bir_core::rooms::forget_ephemeral_device_store();
             // Single-room mode names the device folder; the room is open beside it.
@@ -462,6 +786,333 @@ mod tests {
 
     fn pin(value: &str) -> Vec<HostValue> {
         vec![HostValue::Str(value.into())]
+    }
+
+    #[test]
+    fn biometric_checks_run_off_the_calling_thread() {
+        let _room = Room::open("user-biometric-thread");
+        hold::HASHED_ON.lock().unwrap().clear();
+        call("owner_biometric_state", vec![]).unwrap();
+        let ran_on = hold::HASHED_ON.lock().unwrap().clone();
+        assert_eq!(ran_on.len(), 1);
+        assert_ne!(ran_on[0], std::thread::current().id());
+    }
+
+    #[test]
+    fn biometric_verbs_fail_closed_without_a_platform_biometric() {
+        let _room = Room::open("user-biometric-none");
+        assert_eq!(
+            call("set_owner_biometrics", vec![HostValue::Bool(true)])
+                .unwrap_err()
+                .message(),
+            owner_lock::OwnerPinError::NoPin.to_string()
+        );
+        call("set_owner_pin", pin("0817")).unwrap();
+
+        let state = crate::bir_module::to_json(&call("owner_biometric_state", vec![]).unwrap());
+        assert_eq!(state["kind"], "none");
+        assert_eq!(state["enabled"], false);
+        assert_eq!(
+            call("set_owner_biometrics", vec![HostValue::Bool(true)])
+                .unwrap_err()
+                .message(),
+            "Biometric unlock is not set up on this device."
+        );
+        let unlock = crate::bir_module::to_json(&call("unlock_owner_biometric", vec![]).unwrap());
+        assert_eq!(unlock["proof"], "unavailable");
+        assert_eq!(unlock["unlocked"], false);
+        let proof = crate::bir_module::to_json(&call("prove_device_owner", vec![]).unwrap());
+        assert_eq!(proof["proof"], "unavailable");
+    }
+
+    struct FakeBiometricOs {
+        check: crate::hooks::BiometricCheck,
+        proof: OwnerProofResult,
+        held: Option<std::sync::Arc<(Mutex<bool>, std::sync::Condvar)>>,
+        entered: Option<std::sync::mpsc::Sender<()>>,
+        park: bool,
+    }
+
+    impl FakeBiometricOs {
+        fn face(state: &[u8], proof: OwnerProofResult) -> std::sync::Arc<Self> {
+            std::sync::Arc::new(Self {
+                check: crate::hooks::BiometricCheck {
+                    kind: BiometricKind::FaceId,
+                    apple_domain_state: Some(state.to_vec()),
+                },
+                proof,
+                held: None,
+                entered: None,
+                park: false,
+            })
+        }
+
+        fn held(
+            self: std::sync::Arc<Self>,
+        ) -> (
+            std::sync::Arc<Self>,
+            std::sync::Arc<(Mutex<bool>, std::sync::Condvar)>,
+            std::sync::mpsc::Receiver<()>,
+        ) {
+            let hold = std::sync::Arc::new((Mutex::new(true), std::sync::Condvar::new()));
+            let (entered, entered_rx) = std::sync::mpsc::channel();
+            let fake = std::sync::Arc::new(Self {
+                check: self.check.clone(),
+                proof: self.proof,
+                held: Some(hold.clone()),
+                entered: Some(entered),
+                park: false,
+            });
+            (fake, hold, entered_rx)
+        }
+
+        fn parked(self: std::sync::Arc<Self>) -> std::sync::Arc<Self> {
+            let fake = std::sync::Arc::new(Self {
+                check: self.check.clone(),
+                proof: self.proof,
+                held: None,
+                entered: None,
+                park: true,
+            });
+            fake
+        }
+    }
+
+    impl BiometricOs for FakeBiometricOs {
+        fn check(&self) -> crate::hooks::BiometricCheck {
+            self.check.clone()
+        }
+
+        fn prove_biometric(&self, _reason: &str) -> OwnerProofResult {
+            if self.park {
+                loop {
+                    std::thread::park();
+                }
+            }
+            if let Some(entered) = &self.entered {
+                let _ = entered.send(());
+            }
+            if let Some(held_pair) = &self.held {
+                let (held, released) = &**held_pair;
+                let mut held = held.lock().unwrap();
+                while *held {
+                    held = released.wait(held).unwrap();
+                }
+            }
+            self.proof
+        }
+
+        fn prove_device_owner(&self, _reason: &str) -> OwnerProofResult {
+            self.proof
+        }
+    }
+
+    fn release_hold(hold: &std::sync::Arc<(Mutex<bool>, std::sync::Condvar)>) {
+        *hold.0.lock().unwrap() = false;
+        hold.1.notify_all();
+    }
+
+    fn enable_face_biometrics(room: &RoomId) {
+        owner_lock::set_owner_biometrics(
+            &bir_core::rooms::device_store_here(),
+            room,
+            true,
+            Some(b"face-state"),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_verified_biometric_unlocks_the_same_account_when_switched_on() {
+        let room = Room::open("user-biometric-verified");
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_face_biometrics(&room.id);
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        crate::account_gate::set_client_scope_for_test("000123453");
+        let os = FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified);
+        let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
+        let answer = crate::bir_module::to_json(&answer);
+        assert_eq!(answer["proof"], "verified");
+        assert_eq!(answer["unlocked"], true);
+        assert_eq!(state()["unlocked"], true);
+        assert_eq!(crate::account_gate::client_scope_for_test(), None);
+    }
+
+    #[test]
+    fn lock_screen_biometric_verbs_need_sign_in_not_room_unlock() {
+        let _room = Room::open("user-biometric-lock-screen-gate");
+        call("set_owner_pin", pin("0817")).unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        let os: Arc<dyn BiometricOs> =
+            FakeBiometricOs::face(b"face-state", OwnerProofResult::Unavailable);
+        let state_answer =
+            futures::executor::block_on(owner_biometric_state_with(os.clone()).unwrap()).unwrap();
+        assert_eq!(crate::bir_module::to_json(&state_answer)["kind"], "face_id");
+        let proof = futures::executor::block_on(prove_device_owner_with(os).unwrap()).unwrap();
+        assert_eq!(crate::bir_module::to_json(&proof)["proof"], "unavailable");
+        let set = set_owner_biometrics_with(
+            &HostArguments::new(vec![HostValue::Bool(true)]),
+            FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified),
+        )
+        .and_then(|future| futures::executor::block_on(future))
+        .unwrap_err();
+        assert_eq!(set.message(), "Unlock with your PIN first.");
+    }
+
+    #[test]
+    fn a_verified_biometric_without_the_switch_unlocks_nothing() {
+        let _room = Room::open("user-biometric-switch-off");
+        call("set_owner_pin", pin("0817")).unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        let os = FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified);
+        let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
+        let answer = crate::bir_module::to_json(&answer);
+        assert_eq!(answer["unlocked"], false);
+        assert_eq!(state()["unlocked"], false);
+    }
+
+    #[test]
+    fn a_changed_apple_enrolment_refuses_and_turns_the_switch_off() {
+        let room = Room::open("user-biometric-enrolment");
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_face_biometrics(&room.id);
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        let os = FakeBiometricOs::face(b"other-face", OwnerProofResult::Verified);
+        let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
+        let answer = crate::bir_module::to_json(&answer);
+        assert_eq!(answer["unlocked"], false);
+        let lock = owner_lock::owner_lock(&bir_core::rooms::device_store_here(), &room.id)
+            .unwrap()
+            .unwrap();
+        assert!(!lock.biometrics_on);
+        assert_eq!(state()["unlocked"], false);
+    }
+
+    #[test]
+    fn an_unavailable_biometric_proof_refuses_the_unlock() {
+        let room = Room::open("user-biometric-unavailable");
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_face_biometrics(&room.id);
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        let os = FakeBiometricOs::face(b"face-state", OwnerProofResult::Unavailable);
+        let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
+        let answer = crate::bir_module::to_json(&answer);
+        assert_eq!(answer["proof"], "unavailable");
+        assert_eq!(answer["unlocked"], false);
+        assert_eq!(state()["unlocked"], false);
+    }
+
+    #[test]
+    fn a_biometric_proof_after_a_new_lock_unlocks_nothing() {
+        let room = Room::open("user-biometric-lock-race");
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_face_biometrics(&room.id);
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        let (os, hold, entered) =
+            FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified).held();
+        let answer = unlock_owner_biometric_with(os).unwrap();
+        entered
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        release_hold(&hold);
+        let answer = crate::bir_module::to_json(&futures::executor::block_on(answer).unwrap());
+        assert_eq!(answer["proof"], "verified");
+        assert_eq!(answer["unlocked"], false);
+        assert_eq!(state()["unlocked"], false);
+    }
+
+    #[test]
+    fn a_biometric_proof_after_another_account_opens_unlocks_nothing() {
+        let room = Room::open("user-biometric-account-race");
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_face_biometrics(&room.id);
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        let (os, hold, entered) =
+            FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified).held();
+        let answer = unlock_owner_biometric_with(os).unwrap();
+        entered
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
+        bir_core::db::set_open_room_database(Some(
+            room._folder
+                .path()
+                .join("rooms")
+                .join("another-room")
+                .join("bir_data.db"),
+        ));
+        release_hold(&hold);
+        let answer = crate::bir_module::to_json(&futures::executor::block_on(answer).unwrap());
+        assert_eq!(answer["proof"], "verified");
+        assert_eq!(answer["unlocked"], false);
+        assert!(!is_unlocked(&room.id));
+    }
+
+    #[test]
+    fn a_stuck_biometric_prompt_never_stalls_the_pin_worker() {
+        let room = Room::open("user-biometric-stuck");
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_face_biometrics(&room.id);
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        let os = FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified).parked();
+        let answer = unlock_owner_biometric_with(os).unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(true)
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        drop(answer);
+    }
+
+    #[test]
+    fn set_biometrics_rechecks_the_lock_and_account_after_the_prompt() {
+        let room = Room::open("user-biometric-set-race");
+        call("set_owner_pin", pin("0817")).unwrap();
+        let (os, hold, entered) =
+            FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified).held();
+        let answer =
+            set_owner_biometrics_with(&HostArguments::new(vec![HostValue::Bool(true)]), os)
+                .unwrap();
+        entered
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        release_hold(&hold);
+        let answer = crate::bir_module::to_json(&futures::executor::block_on(answer).unwrap());
+        assert_eq!(answer["enabled"], false);
+        let lock = owner_lock::owner_lock(&bir_core::rooms::device_store_here(), &room.id)
+            .unwrap()
+            .unwrap();
+        assert!(!lock.biometrics_on);
+    }
+
+    #[test]
+    fn set_biometrics_rechecks_the_account_after_the_prompt() {
+        let room = Room::open("user-biometric-set-account-race");
+        call("set_owner_pin", pin("0817")).unwrap();
+        let (os, hold, entered) =
+            FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified).held();
+        let answer =
+            set_owner_biometrics_with(&HostArguments::new(vec![HostValue::Bool(true)]), os)
+                .unwrap();
+        entered
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
+        bir_core::db::set_open_room_database(Some(
+            room._folder
+                .path()
+                .join("rooms")
+                .join("another-room")
+                .join("bir_data.db"),
+        ));
+        release_hold(&hold);
+        let answer = crate::bir_module::to_json(&futures::executor::block_on(answer).unwrap());
+        assert_eq!(answer["enabled"], false);
+        let lock = owner_lock::owner_lock(&bir_core::rooms::device_store_here(), &room.id)
+            .unwrap()
+            .unwrap();
+        assert!(!lock.biometrics_on);
     }
 
     #[test]

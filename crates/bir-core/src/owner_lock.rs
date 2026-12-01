@@ -277,13 +277,14 @@ impl DeviceStore {
         Ok(self
             .conn
             .query_row(
-                "SELECT pin_phc, set_at, biometrics_on FROM owner_lock WHERE room_id = ?1",
+                "SELECT pin_phc, set_at, biometrics_on, apple_domain_state FROM owner_lock WHERE room_id = ?1",
                 params![room.as_str()],
                 |row| {
                     Ok(OwnerLock {
                         pin_phc: row.get(0)?,
                         set_at: row.get(1)?,
                         biometrics_on: row.get::<_, i64>(2)? != 0,
+                        apple_domain_state: row.get(3)?,
                     })
                 },
             )
@@ -304,6 +305,23 @@ impl DeviceStore {
             params![room.as_str(), Subject::Owner.key()],
         )?;
         transaction.commit()?;
+        Ok(())
+    }
+
+    /// Store `room`'s biometric switch and the Apple policy-domain state it was enabled with.
+    fn store_owner_biometrics(
+        &self,
+        room: &RoomId,
+        enabled: bool,
+        apple_domain_state: Option<&[u8]>,
+    ) -> Result<(), DeviceStoreError> {
+        self.conn.execute(
+            "INSERT INTO owner_lock (room_id, biometrics_on, apple_domain_state) VALUES (?1, ?2, ?3)
+             ON CONFLICT(room_id) DO UPDATE SET
+                 biometrics_on = excluded.biometrics_on,
+                 apple_domain_state = excluded.apple_domain_state",
+            params![room.as_str(), i64::from(enabled), apple_domain_state],
+        )?;
         Ok(())
     }
 
@@ -498,6 +516,8 @@ pub struct OwnerLock {
     pub pin_phc: Option<String>,
     pub set_at: Option<String>,
     pub biometrics_on: bool,
+    /// Apple's evaluated policy domain state when biometrics were turned on; a change means the enrolled faces or fingers changed.
+    pub apple_domain_state: Option<Vec<u8>>,
 }
 
 /// Why the owner PIN store did not answer.
@@ -590,6 +610,46 @@ pub fn store_lost(store: &DeviceStoreRef, room: &RoomId) -> Result<bool, OwnerPi
             .flatten()
             .is_some()),
     }
+}
+
+/// Turn `room`'s biometric unlock on or off. Turning it on requires an owner PIN and stores Apple's current
+/// policy-domain state, so adding or removing a face or fingerprint turns the offer off instead of widening it.
+pub fn set_owner_biometrics(
+    store: &DeviceStoreRef,
+    room: &RoomId,
+    enabled: bool,
+    apple_domain_state: Option<&[u8]>,
+) -> Result<(), OwnerPinError> {
+    if store_lost(store, room)? {
+        return Err(OwnerPinError::StoreLost);
+    }
+    if found(store.with(false, |store| store.room(room))?)?.is_none() {
+        return Err(OwnerPinError::NoRoom);
+    }
+    let lock = owner_lock(store, room)?;
+    if enabled && lock.and_then(|lock| lock.pin_phc).is_none() {
+        return Err(OwnerPinError::NoPin);
+    }
+    if !enabled && owner_lock(store, room)?.is_none() {
+        return Ok(());
+    }
+    store.with(true, |store| {
+        store.store_owner_biometrics(
+            room,
+            enabled,
+            if enabled { apple_domain_state } else { None },
+        )
+    })?;
+    Ok(())
+}
+
+/// Whether the stored biometric switch still matches the device's current Apple policy-domain state. A platform
+/// without such a state passes `None`; a stored state then proves nothing new and still matches.
+pub fn biometrics_state_matches(
+    lock: &OwnerLock,
+    current_apple_domain_state: Option<&[u8]>,
+) -> bool {
+    lock.biometrics_on && lock.apple_domain_state.as_deref() == current_apple_domain_state
 }
 
 /// Set `room`'s owner PIN: Argon2id with its own salt, hashed on the caller's thread (run it off the engine
@@ -769,6 +829,38 @@ mod tests {
             Attempt::Missed { wait: Some(wait) } => wait,
             other => panic!("the sixth miss starts a wait: {other:?}"),
         }
+    }
+
+    #[test]
+    fn biometrics_need_a_pin_and_keep_their_apple_domain_state() {
+        let store = memory_store();
+        let room = with_room(&store);
+        assert!(matches!(
+            set_owner_biometrics(&store, &room, true, Some(b"face-state")),
+            Err(OwnerPinError::NoPin)
+        ));
+        set_owner_pin(&store, &room, "0817").unwrap();
+        set_owner_biometrics(&store, &room, true, Some(b"face-state")).unwrap();
+        let lock = owner_lock(&store, &room).unwrap().unwrap();
+        assert!(lock.biometrics_on);
+        assert_eq!(
+            lock.apple_domain_state.as_deref(),
+            Some(b"face-state".as_slice())
+        );
+        assert!(biometrics_state_matches(&lock, Some(b"face-state")));
+        assert!(!biometrics_state_matches(&lock, Some(b"other-face")));
+        assert!(!biometrics_state_matches(&lock, None));
+        let mut without_state = lock.clone();
+        without_state.apple_domain_state = None;
+        assert!(!biometrics_state_matches(
+            &without_state,
+            Some(b"face-state")
+        ));
+        assert!(biometrics_state_matches(&without_state, None));
+        set_owner_biometrics(&store, &room, false, None).unwrap();
+        let off = owner_lock(&store, &room).unwrap().unwrap();
+        assert!(!off.biometrics_on);
+        assert_eq!(off.apple_domain_state, None);
     }
 
     #[test]

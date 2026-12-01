@@ -2,6 +2,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { maskAccount, type BiometricKind, type LockInterface, type LockPresentation, type LockState, type VerifyResult } from "./lockInterface";
+import { BiometricOffer } from "./BiometricOffer";
 import { LockPage } from "./LockPage";
 import { SetPinPage } from "./SetPinPage";
 
@@ -14,6 +15,7 @@ export interface DebugLockParams {
   refuseSet?: boolean;
   account?: string;
   client?: boolean;
+  auto?: boolean;
 }
 
 const calls = signal<string[]>([]);
@@ -91,10 +93,30 @@ export function DebugLockPages(props: DebugLockParams & { controls?: boolean }) 
     <View testID="debug-lock-pages" class="flex-1 bg-background">
       <View class="flex-1">
         <If when={version() % 2 === 0}>
-          {page() === "set" ? <SetPinPage face={stub} /> : <LockPage face={stub} />}
+          {page() === "set" ? (
+            <SetPinPage face={stub} />
+          ) : page() === "offer" ? (
+            <BiometricOffer
+              kind={state().biometric}
+              yes={() => calls.set([...calls(), "biometricYes"])}
+              notNow={() => calls.set([...calls(), "biometricNotNow"])}
+            />
+          ) : (
+            <LockPage face={stub} automatic={props.auto !== false} />
+          )}
         </If>
         <If when={version() % 2 === 1}>
-          {page() === "set" ? <SetPinPage face={stub} /> : <LockPage face={stub} />}
+          {page() === "set" ? (
+            <SetPinPage face={stub} />
+          ) : page() === "offer" ? (
+            <BiometricOffer
+              kind={state().biometric}
+              yes={() => calls.set([...calls(), "biometricYes"])}
+              notNow={() => calls.set([...calls(), "biometricNotNow"])}
+            />
+          ) : (
+            <LockPage face={stub} automatic={props.auto !== false} />
+          )}
         </If>
       </View>
       <If when={props.controls !== false}>

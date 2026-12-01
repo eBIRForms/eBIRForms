@@ -1018,12 +1018,8 @@ export interface OwnerLockState {
     store_lost: boolean;
     /** The room has an owner PIN, or the filing-file PIN that becomes it on first match. */
     has_pin: boolean;
-    /** Any credential guards the room (a PIN, an authenticator, or biometrics): Set PIN is never a bypass. */
-    has_credential: boolean;
-    /** No PIN guards the room but the filing file's authenticator does: prove it, then Set PIN adopts ownership. */
-    needs_totp: boolean;
-    /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
-    totp_proven: boolean;
+    /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
+    biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
     set_at: string | null;
     /** This app's own check unlocked the room since its last lock, or the room has no credential (nothing to unlock). */
@@ -1043,6 +1039,39 @@ export function verify_owner_pin(pin: string): Promise<boolean>;
 export function verify_owner_totp(token: string): boolean;
 /** Lock the open room now. False, and nothing done, in a room with no owner PIN. */
 export function lock_now(): boolean;
+
+export type BiometricKind = "none" | "face_id" | "touch_id" | "windows_hello";
+export type OwnerProof = "verified" | "cancelled" | "locked_out" | "unavailable" | "not_needed";
+
+export interface OwnerBiometricState {
+    /** The biometric this device can offer, or none. Never an account, taxpayer or TIN. */
+    kind: BiometricKind;
+    /** The room's switch is on and its stored Apple enrolled-biometry state still matches. */
+    enabled: boolean;
+}
+/** The biometric unlock offer of the open room, checked off the engine thread. */
+export function owner_biometric_state(): Promise<OwnerBiometricState>;
+
+export interface OwnerBiometricAnswer extends OwnerBiometricState {
+    /** How enabling ended; not_needed when the switch was turned off. */
+    proof: OwnerProof;
+}
+/** Turn biometric unlock on or off for the open, PIN-unlocked room. Turning it on first proves the device owner. */
+export function set_owner_biometrics(enabled: boolean): Promise<OwnerBiometricAnswer>;
+
+export interface OwnerBiometricUnlock extends OwnerBiometricState {
+    proof: OwnerProof;
+    /** True only after the OS verified the enrolled biometry; exactly what a correct owner PIN would release. */
+    unlocked: boolean;
+}
+/** Unlock the open room with its enrolled biometry; cancelled or unavailable changes nothing. */
+export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
+
+export interface DeviceOwnerProof {
+    proof: OwnerProof;
+}
+/** Prove the device owner for Forgot PIN, allowing the device passcode where the OS offers it; does not unlock the room. */
+export function prove_device_owner(): Promise<DeviceOwnerProof>;
 
 /** The migration state the sign-in flow shows a page for after session_opened. */
 export function migration_state(): {

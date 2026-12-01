@@ -4,9 +4,10 @@
 import { AppButton, Card, Code, deviceCopy, PinCells, SettingRow, Switch } from "../../ui";
 import { app } from "../../shell";
 import { StackRow } from "./parts";
-import { askClientHandoffOff, cancelClientHandoffOff, cancelTotp, clearPin, clearTotp, clientHandoffEnabled, confirmTotp, newRecoveryKey, security, securityTarget, setPin, startTotp, turnClientHandoffWithOwnerPin, askClientHandoffOn } from "./securityState";
+import { askClientHandoffOff, askClientHandoffOn, biometricSecurity, biometricSecurityBusy, cancelClientHandoffOff, cancelTotp, clearPin, clearTotp, clientHandoffEnabled, confirmTotp, loadBiometricSecurity, newRecoveryKey, security, securityTarget, setBiometricSecurity, setPin, startTotp, turnClientHandoffWithOwnerPin } from "./securityState";
 
 export function SecurityCard() {
+  loadBiometricSecurity();
   const t = () => securityTarget();
   const helpdeskAdmin = () => t().admin && app.isHelpdesk();
   const pinLabel = () => (helpdeskAdmin() ? "Admin PIN" : clientHandoffEnabled() && !t().admin ? "Client PIN" : "My PIN");
@@ -52,6 +53,21 @@ export function SecurityCard() {
           <AppButton testID="settings-pin-clear" label="Remove" variant="ghost" size="sm" onPress={clearPin} />
         </If>
       </StackRow>
+      <If when={biometricSecurity() !== null}>
+        <StackRow
+          testID="settings-biometric"
+          title={biometricSecurity()?.kind === "face_id" ? "Face ID" : biometricSecurity()?.kind === "touch_id" ? "Touch ID" : "Windows Hello"}
+          hint="Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. The PIN stays as the fallback."
+        >
+          <Switch
+            testID="settings-biometric-switch"
+            label="Biometric unlock"
+            checked={biometricSecurity()?.enabled === true}
+            disabled={biometricSecurityBusy()}
+            onChange={setBiometricSecurity}
+          />
+        </StackRow>
+      </If>
       <StackRow testID="settings-totp" title={totpLabel()} hint={totpHint()}>
         <If
           when={security.totpSecret()}
