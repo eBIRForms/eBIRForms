@@ -98,11 +98,6 @@
    "text": "e2e@example.com"
   },
   {
-   "id": "s22h",
-   "op": "system",
-   "action": "keyboard_hide"
-  },
-  {
    "id": "s23",
    "op": "click",
    "target": "fp-frm2551Qv2018:taxTreaty_2",
@@ -165,11 +160,6 @@
    "id": "eopt1",
    "op": "click",
    "target": "fp-ask-eopt_tier-choices-\"Micro\""
-  },
-  {
-   "id": "i15h",
-   "op": "system",
-   "action": "keyboard_hide"
   },
   {
    "id": "eoptr0",

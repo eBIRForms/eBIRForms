@@ -29,8 +29,14 @@ interface Params {
   openParts?: number[] | "all";
   /** A form key whose host-held value the fixture republishes as `probe <value>`. */
   probeKey?: string;
+  /** Once the probe reads this, flush the page now without moving the keys (a quit/navigation flush). */
+  flushWhenProbe?: string;
+  /** Wait this long after the probe first matches before flushing (typing can finish first). */
+  flushDelayMs?: number;
   /** The TIN the page runs on (default the demo taxpayer's); tests pass a legacy 12-digit row through this. */
   tin?: string;
+  /** Only the leave tests turn on the blur/probe-sample readouts; every other page stays exactly as it was. */
+  observeLeave?: boolean;
   /** The account's TIN list faked for the queue gate (D2); the calls are published as `tinscalls ...` lines. */
   tins?: FakeTinsKind;
   /** After this many account_tins reads the fake throws. */
@@ -69,6 +75,8 @@ async function seedParity(tin: string) {
 const toasts = signal<string[]>([]);
 const sessionFields = signal("");
 const probeValue = signal("");
+const probeSamples = signal(0);
+const blurKeys = signal<string[]>([]);
 let count = 0;
 
 const tinsCalls = signal<string[]>([]);
@@ -106,6 +114,13 @@ function Fixture() {
           }}
           dismissToast={(id) => toasts.set([...toasts(), `dismissed ${id}`])}
           onSession={(s) => {
+            if (p.observeLeave) {
+              const realBlur = s.blur.bind(s);
+              s.blur = (key) => {
+                blurKeys.set([...blurKeys(), key]);
+                realBlur(key);
+              };
+            }
             if (p.reopenOnTinsRead || p.swapFiledOriginalOnTinsRead || p.swapTargetOnTinsRead || p.pickOnTinsRead || p.typeOnTinsRead) {
               let done = false;
               const timer = setInterval(() => {
@@ -137,8 +152,17 @@ function Fixture() {
               }
               for (const [k, v] of Object.entries(p.edits || {})) s.edit(k, v);
               if (p.stepRow) s.jumpTo(Number(p.stepRow.split(":")[0]), p.stepRow);
+              let flushed = false;
               probeTimer = setInterval(() => {
-              if (p.probeKey) probeValue.set(s.valueOf(p.probeKey!) || "");
+              if (p.probeKey) {
+                if (p.observeLeave) probeSamples.set(probeSamples() + 1);
+                const value = s.valueOf(p.probeKey!) || "";
+                probeValue.set(value);
+                if (!flushed && value === p.flushWhenProbe) {
+                  flushed = true;
+                  setTimeout(() => void s.flushNow(), p.flushDelayMs ?? 0);
+                }
+              }
               pollBoxFrames();
             }, 100);
             })
@@ -149,6 +173,10 @@ function Fixture() {
         <Text>{`saved returns ${store.savedReturns().length}`}</Text>
         <Text testID="fx-session-fields">{`session fields ${sessionFields()}`}</Text>
         <Text>{`probe ${probeValue()}`}</Text>
+        <If when={p.observeLeave === true}>
+          <Text>{`probe-samples ${probeSamples()}`}</Text>
+          <Text>{`blurs ${blurKeys().join(",")}`}</Text>
+        </If>
         <Text testID="fx-box-xs">{`boxx ${JSON.stringify(boxFrames())}`}</Text>
         <Each of={toasts()}>{(t) => <Text>{t()}</Text>}</Each>
         <Each of={tinsCalls()}>{(t) => <Text>{`tins ${t()}`}</Text>}</Each>

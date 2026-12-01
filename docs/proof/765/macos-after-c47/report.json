@@ -1,0 +1,45 @@
+{
+ "suite": "smoke",
+ "target": "macos",
+ "started": "20261129-183817",
+ "out": "~/repos/e2e-765-after-macos-c47",
+ "cli_version": "0.5.0",
+ "app_commit": "ddb7e5de",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": true,
+ "database": "test",
+ "recipes": [
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 724,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": null
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7612,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants",
+   "video": null
+  }
+ ]
+}
