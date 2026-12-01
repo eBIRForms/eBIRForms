@@ -2,7 +2,7 @@
 import { expect, test } from "nsh/test";
 import { goSection, openSettings } from "./testing";
 
-test("phone: the switch is off by default; turning it on shows the tax profile's Client PIN row", async () => {
+test("phone: the switch is off by default; turning it on asks for the owner's PIN first", async () => {
   const app = await openSettings({}, { solo: true, pin: "1234", signin: "taxpayer" }, "account");
   await app.waitFor("id:settings-security");
   expect(app.texts()).toContain("I hand this device to clients");
@@ -11,9 +11,11 @@ test("phone: the switch is off by default; turning it on shows the tax profile's
   expect(app.texts()).not.toContain("Client PIN");
 
   await app.press("id:settings-client-handoff-switch");
-  await app.waitFor("text:Client PIN");
-  expect(app.shows("id:settings-pin")).toBe(true);
-  expect(app.texts()).not.toContain("My PIN");
+  await app.waitFor("id:settings-client-handoff-owner");
+  expect(app.texts()).toContain("Turning this on needs the owner's PIN");
+  await app.press("id:settings-client-handoff-cancel");
+  await app.waitFor("id:settings-client-handoff-owner", { state: "gone" });
+  expect(app.texts()).not.toContain("Client PIN");
 }, 60_000);
 
 test("desktop: a help-desk install comes up with the switch on, and turning it off asks for the owner's PIN first", async () => {

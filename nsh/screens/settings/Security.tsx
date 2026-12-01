@@ -4,7 +4,7 @@
 import { AppButton, Card, Code, deviceCopy, PinCells, SettingRow, Switch } from "../../ui";
 import { app } from "../../shell";
 import { StackRow } from "./parts";
-import { askClientHandoffOff, cancelClientHandoffOff, cancelTotp, clearPin, clearTotp, clientHandoffEnabled, confirmTotp, newRecoveryKey, security, securityTarget, setPin, startTotp, turnClientHandoffOff, turnClientHandoffOn } from "./securityState";
+import { askClientHandoffOff, cancelClientHandoffOff, cancelTotp, clearPin, clearTotp, clientHandoffEnabled, confirmTotp, newRecoveryKey, security, securityTarget, setPin, startTotp, turnClientHandoffWithOwnerPin, askClientHandoffOn } from "./securityState";
 
 export function SecurityCard() {
   const t = () => securityTarget();
@@ -35,13 +35,13 @@ export function SecurityCard() {
           testID="settings-client-handoff-switch"
           label="I hand this device to clients"
           checked={clientHandoffEnabled()}
-          onChange={(on) => (on ? turnClientHandoffOn() : askClientHandoffOff())}
+          onChange={(on) => (on ? askClientHandoffOn() : askClientHandoffOff())}
         />
       </StackRow>
       <If when={security.ownerPinAsked()}>
-        <StackRow testID="settings-client-handoff-owner" title="Owner PIN" hint="Turning this off needs the owner's PIN">
+        <StackRow testID="settings-client-handoff-owner" title="Owner PIN" hint={security.ownerPinAsked() === "on" ? "Turning this on needs the owner\'s PIN" : "Turning this off needs the owner\'s PIN"}>
           <PinCells testID="settings-client-handoff-owner-cells" length={4} masked label="Owner PIN" value={security.ownerPin()} onChange={security.setOwnerPin} />
-          <AppButton testID="settings-client-handoff-off" label="Turn off" size="sm" onPress={() => void turnClientHandoffOff()} />
+          <AppButton testID="settings-client-handoff-off" label={security.ownerPinAsked() === "on" ? "Turn on" : "Turn off"} size="sm" onPress={() => void turnClientHandoffWithOwnerPin()} />
           <AppButton testID="settings-client-handoff-cancel" label="Cancel" variant="ghost" size="sm" onPress={cancelClientHandoffOff} />
         </StackRow>
       </If>
