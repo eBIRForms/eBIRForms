@@ -74,7 +74,7 @@ export function LockPage(props: { face: LockInterface }) {
             <Text variant="emph" tone="danger" class="text-center" testID="owner-lock-wait">Try again in {clock(state().wait_secs)}</Text>
           </If>
           <If when={wrong()}>
-            <ErrorLine message="Wrong PIN or code." testID="owner-lock-error" />
+            <ErrorLine message={state().needs_totp && !state().totp_proven ? "Wrong PIN or code." : "Wrong PIN."} testID="owner-lock-error" />
           </If>
           <If when={biometric() !== "none"}>
             <PageButton testID="lock-biometric" label={BIOMETRIC_LABEL[biometric() as keyof typeof BIOMETRIC_LABEL]} icon="lock" onPress={props.face.biometric} />
