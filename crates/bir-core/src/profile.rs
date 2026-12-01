@@ -547,6 +547,9 @@ pub struct TaxpayerProfile {
     /// IMAP server hostname (only needed for App Password mode; defaults to imap.gmail.com).
     #[serde(default)]
     pub imap_host: Option<String>,
+    /// IMAP SSL/TLS-on-connect port (only needed for App Password mode; defaults to 993).
+    #[serde(default)]
+    pub imap_port: Option<u16>,
 
     /// Toggle to enable/disable test OS notifications every minute.
     #[serde(default)]

@@ -74,9 +74,9 @@ fn resolve_inbox_fetch_profile_from(
     db: &Database,
     inbox_email: &str,
     profiles: &[TaxpayerProfile],
-    google: bool,
+    _google: bool,
 ) -> Result<Option<TaxpayerProfile>, crate::db::DbError> {
-    if !google && let Some(chosen) = select_app_password_profile(profiles, inbox_email) {
+    if let Some(chosen) = select_app_password_profile(profiles, inbox_email) {
         return Ok(Some(chosen));
     }
     let selected = select_imap_auth_profile(profiles, inbox_email);
@@ -213,9 +213,9 @@ mod tests {
         db.save_profile(profile).expect("profile saves")
     }
 
-    /// #504 review: a mailbox connected to Google in an earlier build, switched to an app password without pressing
-    /// Disconnect. In a build without Google's sign-in the grant cannot be renewed, so the app password the person
-    /// chose reads the inbox (the same credential Verify used); with Google available the grant still wins.
+    /// #504/#549 review: a mailbox connected to Google in an earlier build, switched to an app password without pressing
+    /// Disconnect. The app password the person chose reads the inbox (the same credential Verify used), whether or not
+    /// this build has Google's sign-in.
     #[test]
     fn a_chosen_app_password_wins_over_a_grant_this_build_cannot_renew() {
         let db = Database::open_ephemeral().unwrap();
@@ -227,6 +227,8 @@ mod tests {
         let mut switched = db.get_profile(&juan.tin.full()).unwrap().unwrap();
         switched.email_auth_method = EmailAuthMethod::AppPassword;
         switched.imap_app_password = Some("abcdabcdabcdabcd".to_string());
+        switched.imap_host = Some("imap.chosen.test".to_string());
+        switched.imap_port = Some(993);
         save(&db, switched);
         let profiles = db.list_profiles().unwrap();
 
@@ -242,7 +244,10 @@ mod tests {
         let with = resolve_inbox_fetch_profile_from(&db, SHARED_INBOX, &profiles, true)
             .unwrap()
             .expect("a profile reads the inbox");
-        assert_eq!(with.email_auth_method, EmailAuthMethod::GoogleOAuth);
+        assert_eq!(with.email_auth_method, EmailAuthMethod::AppPassword);
+        assert_eq!(with.imap_app_password.as_deref(), Some("abcdabcdabcdabcd"));
+        assert_eq!(with.imap_host.as_deref(), Some("imap.chosen.test"));
+        assert_eq!(with.imap_port, Some(993));
     }
 
     #[test]
