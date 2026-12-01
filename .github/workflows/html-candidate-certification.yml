@@ -74,7 +74,7 @@ jobs:
   macos-candidate:
     name: Build macOS non-dev candidate
     needs: policy
-    runs-on: macos-15
+    runs-on: blacksmith-12vcpu-macos-15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -256,7 +256,7 @@ jobs:
   windows-candidate:
     name: Build Windows non-dev candidate
     needs: policy
-    runs-on: windows-latest
+    runs-on: blacksmith-8vcpu-windows-2025
     steps:
       - uses: actions/checkout@v4
         with:
@@ -348,7 +348,7 @@ jobs:
   linux-candidate:
     name: Build Linux non-dev candidate
     needs: policy
-    runs-on: ubuntu-22.04
+    runs-on: blacksmith-8vcpu-ubuntu-2204
     steps:
       - uses: actions/checkout@v4
         with:

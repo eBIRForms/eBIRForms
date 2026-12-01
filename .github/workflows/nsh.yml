@@ -106,6 +106,7 @@ jobs:
       nsh_rust: ${{ steps.decide.outputs.nsh_rust }}
       core_plain: ${{ steps.decide.outputs.core_plain }}
       linux_packages: ${{ steps.decide.outputs.linux_packages }}
+      nsh_windows_runner: ${{ steps.decide.outputs.nsh_windows_runner }}
       shards: ${{ steps.decide.outputs.shards }}
       shard_count: ${{ steps.decide.outputs.shard_count }}
       lead_shard: ${{ steps.decide.outputs.lead_shard }}
@@ -152,7 +153,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
-    runs-on: macos-15
+    runs-on: blacksmith-12vcpu-macos-15
     # Cold: the nsh command line alone is 10 minutes on an M-series Mac, and every test file opens a headless runner.
     timeout-minutes: 120
     env:
@@ -302,7 +303,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 120
     env:
       RUSTUP_TOOLCHAIN: "1.99.0"
@@ -522,7 +523,7 @@ jobs:
         shard: ${{ fromJSON(needs.plan.outputs.shards) }}
     # Pinned, as the other jobs are: the steps below name paths of this image (Strawberry Perl, LLVM). windows-2025 is
     # Windows Server 2025 with Visual Studio 2026, the image the job was first verified on.
-    runs-on: windows-2025
+    runs-on: ${{ needs.plan.outputs.nsh_windows_runner }}
     # Cold: the nsh command line took 31 minutes on a 2-vCPU Windows machine; the host is a further debug build.
     timeout-minutes: 150
     env:
@@ -699,7 +700,7 @@ jobs:
     name: bir-core and bir-app-api, plain SQLite
     needs: plan
     if: needs.plan.outputs.core_plain == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-8vcpu-ubuntu-2404
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

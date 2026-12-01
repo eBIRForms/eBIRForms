@@ -32,7 +32,7 @@ jobs:
   # A successful branch workflow is not accepted as a substitute because the
   # tag may point at a different SHA.
   preflight:
-    runs-on: ubuntu-22.04
+    runs-on: blacksmith-8vcpu-ubuntu-2204
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:

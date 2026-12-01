@@ -52,12 +52,21 @@ SUITE_LABEL_SYSTEMS_BY_UPPER = {name.upper(): systems for name, systems in SUITE
 # Like a suite label it is an explicit request, so it runs even on a draft.
 QUICK_LABEL = "ci:ok"
 
-# The `check` job's runner and toolchain target for each system, in the matrix order ci.yml has always used.
+# The `check` job's runners and toolchain target for each system, in the matrix order ci.yml has always used.
+# Quick checks stay on GitHub's small runners; the workspace-test lane keeps the same operating systems on
+# Blacksmith's heavier runners. ubuntu-2204 is deprecated by Blacksmith but still offered, and these jobs keep
+# ubuntu-22.04 because the GTK/webkit print proof and release-compatible glibc baseline are pinned there.
 CHECK_OS = {
-    "macos": {"os": "macos-15", "target": "aarch64-apple-darwin"},
-    "linux": {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu"},
-    "windows": {"os": "windows-latest", "target": "x86_64-pc-windows-msvc"},
+    "macos": {"quick_os": "macos-15", "test_os": "blacksmith-12vcpu-macos-15", "validation_os": "macos-15",
+              "target": "aarch64-apple-darwin"},
+    "linux": {"quick_os": "ubuntu-22.04", "test_os": "blacksmith-8vcpu-ubuntu-2204", "validation_os": "ubuntu-22.04",
+              "target": "x86_64-unknown-linux-gnu"},
+    "windows": {"quick_os": "windows-latest", "test_os": "blacksmith-8vcpu-windows-2025", "validation_os": "windows-latest",
+                "target": "x86_64-pc-windows-msvc"},
 }
+# The Windows NSH shards run on Blacksmith's public-beta Server 2025 image. This one value flips them back to
+# windows-2025 if the beta image lacks something the job needs.
+NSH_WINDOWS_RUNNER = "blacksmith-8vcpu-windows-2025"
 
 # Docs a Python script or script test reads are inputs to those tests, not plain docs. One list owns the rule;
 # scripts/tests/test_ci_plan.py scans the scripts and fails when one reads a docs path missing here. A trailing
@@ -359,8 +368,14 @@ def outputs(plan: dict) -> dict[str, str]:
     def flag(value: bool) -> str:
         return "true" if value else "false"
 
-    check = [dict(CHECK_OS[name], tests=plan["check_tests"]) for name in SYSTEMS if name in plan["check_systems"]]
-    validation = [CHECK_OS[name]["os"] for name in SYSTEMS if name in plan["validation_systems"]]
+    check = []
+    for name in SYSTEMS:
+        if name not in plan["check_systems"]:
+            continue
+        spec = CHECK_OS[name]
+        check.append({"os": spec["test_os"] if plan["check_tests"] else spec["quick_os"],
+                      "target": spec["target"], "tests": plan["check_tests"]})
+    validation = [CHECK_OS[name]["validation_os"] for name in SYSTEMS if name in plan["validation_systems"]]
     nsh = plan["nsh_systems"]
     shards = plan["shards"]
     return {
@@ -381,6 +396,7 @@ def outputs(plan: dict) -> dict[str, str]:
         "nsh_macos": flag("macos" in nsh),
         "nsh_linux": flag("linux" in nsh),
         "nsh_windows": flag("windows" in nsh),
+        "nsh_windows_runner": NSH_WINDOWS_RUNNER,
         "screens": flag(plan["screens"]),
         "build": flag(plan["build"]),
         "nsh_rust": flag(plan["nsh_rust"]),

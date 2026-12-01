@@ -415,8 +415,8 @@ class SuiteLabelTests(unittest.TestCase):
         out = ci_plan.outputs(plan)
         self.assertEqual(out["chosen_systems"], "linux,windows")
         self.assertEqual(json.loads(out["check_matrix"])["include"], [
-            {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu", "tests": True},
-            {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "tests": True},
+            {"os": "blacksmith-8vcpu-ubuntu-2204", "target": "x86_64-unknown-linux-gnu", "tests": True},
+            {"os": "blacksmith-8vcpu-windows-2025", "target": "x86_64-pc-windows-msvc", "tests": True},
         ])
 
     def test_one_system_and_all_system_labels_pick_their_systems(self):
@@ -637,11 +637,12 @@ class OutputTests(unittest.TestCase):
     def test_check_matrix_keeps_each_host_triple_and_lane(self):
         out = ci_plan.outputs(ci_plan.decide(event="schedule", ref="refs/heads/main"))
         self.assertEqual(json.loads(out["check_matrix"]), {"include": [
-            {"os": "macos-15", "target": "aarch64-apple-darwin", "tests": True},
-            {"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu", "tests": True},
-            {"os": "windows-latest", "target": "x86_64-pc-windows-msvc", "tests": True},
+            {"os": "blacksmith-12vcpu-macos-15", "target": "aarch64-apple-darwin", "tests": True},
+            {"os": "blacksmith-8vcpu-ubuntu-2204", "target": "x86_64-unknown-linux-gnu", "tests": True},
+            {"os": "blacksmith-8vcpu-windows-2025", "target": "x86_64-pc-windows-msvc", "tests": True},
         ]})
         self.assertEqual(json.loads(out["validation_matrix"]), ["macos-15", "ubuntu-22.04", "windows-latest"])
+        self.assertEqual(out["nsh_windows_runner"], ci_plan.NSH_WINDOWS_RUNNER)
         quick = ci_plan.outputs(pr("crates/bir-core/src/lib.rs"))
         self.assertEqual(json.loads(quick["check_matrix"])["include"],
                          [{"os": "ubuntu-22.04", "target": "x86_64-unknown-linux-gnu", "tests": False}])
@@ -821,6 +822,20 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('  pull_request:\n    branches: [ "main", "gol/**", "codex/**", "feat/**" ]\n', NSH)
         self.assertIn('    types: [ labeled, synchronize ]\n', NSH)
         self.assertNotIn("paths:", NSH)
+
+    def test_blacksmith_heavy_runner_pins_match_the_workflows(self):
+        self.assertEqual(ci_plan.NSH_WINDOWS_RUNNER, "blacksmith-8vcpu-windows-2025")
+        plan = job(NSH, "plan")
+        self.assertIn("      nsh_windows_runner: ${{ steps.decide.outputs.nsh_windows_runner }}\n", plan)
+        self.assertIn("    runs-on: ${{ needs.plan.outputs.nsh_windows_runner }}\n", job(NSH, "nsh-windows"))
+        self.assertIn("    runs-on: blacksmith-8vcpu-ubuntu-2404\n", job(NSH, "nsh-linux"))
+        self.assertIn("    runs-on: blacksmith-12vcpu-macos-15\n", job(NSH, "nsh-macos"))
+        self.assertIn("    runs-on: blacksmith-8vcpu-ubuntu-2404\n", job(NSH, "core-plain-test"))
+        linux = (ROOT / ".github/workflows/release-linux.yml").read_text(encoding="utf-8")
+        self.assertIn("runner: blacksmith-8vcpu-ubuntu-2404\n", linux)
+        self.assertIn("runner: blacksmith-8vcpu-ubuntu-2404-arm\n", linux)
+        windows = (ROOT / ".github/workflows/release-windows.yml").read_text(encoding="utf-8")
+        self.assertIn("    runs-on: blacksmith-8vcpu-windows-2025\n", windows)
 
     def test_nsh_synchronize_and_non_suite_label_runs_have_no_jobs(self):
         plan = job(NSH, "plan")

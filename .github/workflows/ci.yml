@@ -377,7 +377,7 @@ jobs:
       run: cargo test --locked -p bir-app-api --lib -- --ignored audit_all_screen_forms
 
     - name: Upload the page-versus-print audit
-      if: always() && matrix.tests && matrix.os == 'ubuntu-22.04'
+      if: always() && matrix.tests && runner.os == 'Linux'
       uses: actions/upload-artifact@v4
       with:
         name: screen-form-audit
