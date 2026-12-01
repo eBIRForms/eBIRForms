@@ -28,7 +28,8 @@ fn main() {
         .pointer("/ios/infoPlist/NSFaceIDUsageDescription")
         .and_then(serde_json::Value::as_str)
         .filter(|sentence| !sentence.trim().is_empty() && !sentence.contains(['\n', '\r']));
-    if face_id.is_none() {
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os == "ios" && face_id.is_none() {
         panic!(
             "{} needs ios.infoPlist.NSFaceIDUsageDescription: a non-empty, one-line Face ID usage sentence",
             path.display()

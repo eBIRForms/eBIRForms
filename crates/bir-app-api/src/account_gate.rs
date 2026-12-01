@@ -6,11 +6,13 @@
 //! a scratch database; release builds compile that check out.
 
 use std::cell::Cell;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use gpui_shell::HostError;
 
 static UNLOCKED: AtomicBool = AtomicBool::new(false);
+static CLIENT_SCOPE: Mutex<Option<String>> = Mutex::new(None);
 
 thread_local! {
     static FORCE_LOCKED: Cell<bool> = const { Cell::new(false) };
@@ -68,6 +70,36 @@ pub fn set_unlocked(unlocked: bool) {
     // shutdown flag, so a later sign-in can file again.
     let paused = !is_unlocked();
     bir_core::background_cron::set_submission_paused(paused);
+}
+
+/// The account gate as it was before the room lock: the Buwiz account is signed in, whether or not this process
+/// has unlocked the room. Package A owns the room-lock half; this additive spelling lets lock-screen verbs target it.
+pub fn ensure_signed_in() -> Result<(), HostError> {
+    ensure_unlocked()
+}
+
+/// Clear any client-scoped session when an owner proof opens the room. Package A's fuller client scope replaces this
+/// shim when the packages join; in this base the client-session bit is the scope that must not survive owner unlock.
+pub fn clear_client_scope() {
+    *CLIENT_SCOPE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    crate::client_session::set_client_session(false);
+}
+
+#[cfg(test)]
+pub(crate) fn set_client_scope_for_test(scope: &str) {
+    *CLIENT_SCOPE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(scope.to_string());
+}
+
+#[cfg(test)]
+pub(crate) fn client_scope_for_test() -> Option<String> {
+    CLIENT_SCOPE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
 }
 
 pub fn ensure_unlocked() -> Result<(), HostError> {

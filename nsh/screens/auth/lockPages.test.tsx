@@ -74,6 +74,11 @@ test("desktop: the biometric offer uses the issue's warning and answers Yes or N
 });
 
 
+test("desktop: the Windows Hello offer says Hello may accept its own PIN", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "offer", biometric: "windows_hello" } } });
+  expect(app.texts()).toContain("Anyone whose face or fingerprint is set up on this device can unlock eBIRForms. Windows Hello may accept its own PIN.");
+});
+
 test("desktop: the lock page asks for an available biometric once by itself, with the PIN still shown", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "windows_hello" } } });
   await app.waitFor("text:calls: biometric");

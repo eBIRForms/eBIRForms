@@ -24,7 +24,7 @@ export function BiometricOffer(props: {
     <OpenPage testID="biometric-offer-page">
       <PageHeading testID="biometric-offer-heading">Unlock faster next time</PageHeading>
       <Text testID="biometric-offer-warning" class="text-body text-muted-foreground">
-        {BIOMETRIC_OFFER_WARNING}
+        {props.kind === "windows_hello" ? `${BIOMETRIC_OFFER_WARNING} Windows Hello may accept its own PIN.` : BIOMETRIC_OFFER_WARNING}
       </Text>
       <View class="w-full gap-2.5">
         <PageButton testID="biometric-offer-yes" label={label()} busy={props.busy === true} onPress={props.yes} />
