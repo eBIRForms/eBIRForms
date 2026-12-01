@@ -59,7 +59,7 @@ pub(crate) fn dummy_profile(default_form_type: &str, taxpayer_type: &str) -> Tax
 
 /// Revalidate a current draft as though it had been queued before the ATC
 /// rate whitespace fix. The pre-fix fingerprint is recomputed honestly: the
-/// same field map, but every non-empty official `*TaxRate*` control carries
+/// same field map, but every non-empty official rate control (`*TaxRate*`/`*RatePercent*`) carries
 /// the leading space the picker previously serialized. The cron worker's
 /// first boundary is `revalidate_queued_before_submission`; an error there
 /// returns before XML generation or any transport call.
@@ -70,7 +70,7 @@ pub(crate) fn assert_pre_whitespace_fix_queue_is_refused<F: QueueableForm>(mut d
     let mut old_map = draft.field_map();
     let mut spaced = 0;
     for (key, value) in old_map.iter_mut() {
-        if key.contains("TaxRate") && !value.is_empty() {
+        if (key.contains("TaxRate") || key.contains("RatePercent")) && !value.is_empty() {
             *value = format!(" {value}");
             spaced += 1;
         }

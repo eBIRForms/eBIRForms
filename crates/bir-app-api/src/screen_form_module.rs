@@ -13063,10 +13063,7 @@ mod tests {
         assert_eq!(values["frm1601FQ:txtAtcCode1"], PRIVATE[0].code);
         assert_eq!(values["frm1601FQ:txtAtcCode2"], PRIVATE[3].code);
         assert_eq!(values["frm1601FQ:txtTaxBase2"], "1,000.00");
-        assert_eq!(
-            values["frm1601FQ:txtTaxRate2"],
-            format!(" {}", PRIVATE[3].rate_text)
-        );
+        assert_eq!(values["frm1601FQ:txtTaxRate2"], PRIVATE[3].rate_text);
         let withheld = (1000.0 * PRIVATE[3].rate() / 100.0 * 100.0).round() / 100.0;
         assert_eq!(amount(values, "frm1601FQ:txtTaxbeWithHeld2"), withheld);
         assert_eq!(amount(values, "frm1601FQ:txtTax20"), withheld);
