@@ -36,6 +36,7 @@ use std::collections::BTreeMap;
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
+use super::official_inputs::to_fixed_number;
 use super::print_map::{whole_peso_comb_figure, whole_peso_comb_text};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
@@ -312,13 +313,9 @@ impl_masked_format!(
     month
 );
 
-/// `toFixed(0)` (half away from zero on the exact value).
+/// `toFixed(0)` in the proven mshta runtime.
 fn fixed0(value: f64) -> f64 {
-    if value.is_finite() {
-        value.round()
-    } else {
-        0.0
-    }
+    to_fixed_number(value, 0)
 }
 
 /// `computePartIV<A|B>Modal`: each step adds the next row and keeps

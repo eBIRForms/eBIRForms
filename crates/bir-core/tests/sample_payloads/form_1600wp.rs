@@ -82,7 +82,7 @@ fn form_1600wp_two_atc_sample_payload_is_current() {
         sample_two_atcs(),
         "1600WP-06152025",
         "1600wp-v2010-atc2",
-        "360c19135e45008260922f62faf88b9053e4f08483f3cb20f09c9f56d1c27006",
+        "16de9aeb5bb1596de3836d16b3e56f6d26b2e96692b826419fc8bcf91744c8bf",
     );
 }
 
@@ -92,7 +92,7 @@ fn form_1600wp_one_atc_sample_payload_is_current() {
         sample_one_atc(),
         "1600WP-07012025",
         "1600wp-v2010-atc1",
-        "6b221aded987f55a89510528392d2b5ccc22afadad816591a670a067ac9713dd",
+        "2a60cff889ba8f0dc3d2e9fd91f72a6490ee62aa43bd9ea990de1430129943f4",
     );
 }
 
@@ -159,6 +159,11 @@ fn form_1600wp_a_cancelled_queue_is_undated_again() {
         None,
         "cancelled: a Draft again, undated"
     );
+}
+
+#[test]
+fn pre_whitespace_fix_queue_is_refused_before_any_send() {
+    crate::assert_pre_whitespace_fix_queue_is_refused(sample_two_atcs());
 }
 
 /// Every sample draft above, for the agent-form probe (`agent_forms`).

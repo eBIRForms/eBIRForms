@@ -2228,7 +2228,7 @@ impl Form2550QDraft {
 }
 
 fn money(value: f64) -> f64 {
-    (value * 100.0).round() / 100.0
+    format_currency_cents(value)
 }
 
 fn sum_money(values: &[Option<f64>]) -> Option<f64> {

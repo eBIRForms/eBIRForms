@@ -18,6 +18,7 @@ use super::form_1701q::{
     Form1701QAtc, Form1701QDeductionMethod, Form1701QDraft, Form1701QFilerType, Form1701QParty,
     Form1701QSpouseType, Form1701QTaxRate,
 };
+use super::official_inputs::to_fixed_2;
 use super::penalty_items::{PenaltyItems, PenaltyRounding};
 use super::queueable::{QueueableForm, SubmissionLifecycle};
 use super::{FilingPeriod, FormValidator};
@@ -45,19 +46,6 @@ fn cents(value: f64) -> f64 {
     parse_official_amount(&official_amount(value)).unwrap_or(0.0)
 }
 
-/// JavaScript `x.toFixed(2)`, read back as a number. JavaScript picks the
-/// larger candidate on an exact tie, where Rust formatting picks the even one.
-fn to_fixed2(value: f64) -> f64 {
-    if !value.is_finite() {
-        return 0.0;
-    }
-    let scaled = value * 100.0;
-    if (scaled - scaled.trunc()).abs() == 0.5 && scaled / 100.0 == value {
-        return scaled.ceil() / 100.0;
-    }
-    format!("{value:.2}").parse().unwrap_or(0.0)
-}
-
 /// JavaScript `Math.round`: halves go toward +∞.
 fn js_round(value: f64) -> f64 {
     if !value.is_finite() {
@@ -68,7 +56,7 @@ fn js_round(value: f64) -> f64 {
 
 /// `Math.round((x).toFixed(2))`, the pattern of most derived items.
 fn jsr(value: f64) -> f64 {
-    js_round(to_fixed2(value))
+    js_round(to_fixed_2(value))
 }
 
 /// `computetxt46`: the table the page applies for `txtYear`.
@@ -297,7 +285,7 @@ impl Form1701QDraft {
             self.recompute_official_party(party);
         }
         // computetxt31
-        let item_31 = to_fixed2(
+        let item_31 = to_fixed_2(
             self.input(30, Form1701QParty::Taxpayer) + self.input(30, Form1701QParty::Spouse),
         );
         self.item_31_aggregate_amount_payable = Some(item_31);
@@ -398,15 +386,15 @@ impl Form1701QDraft {
         set(self, 63, i63);
         set(self, 67, i67);
         set(self, 68, i68);
-        let i26 = to_fixed2(tax_due);
-        let i27 = to_fixed2(i62);
-        let i28 = to_fixed2(i26 - i27);
-        let i29 = to_fixed2(i67);
+        let i26 = to_fixed_2(tax_due);
+        let i27 = to_fixed_2(i62);
+        let i28 = to_fixed_2(i26 - i27);
+        let i29 = to_fixed_2(i67);
         set(self, 26, i26);
         set(self, 27, i27);
         set(self, 28, i28);
         set(self, 29, i29);
-        set(self, 30, to_fixed2(i28 + i29));
+        set(self, 30, to_fixed_2(i28 + i29));
     }
 
     /// `validate()` and `initialValidateBeforeSave()` in order with their
@@ -1094,7 +1082,7 @@ mod tests {
     fn javascript_rounding_helpers() {
         assert_eq!(js_round(2.5), 3.0);
         assert_eq!(js_round(-2.5), -2.0);
-        assert_eq!(to_fixed2(0.125), 0.13);
+        assert_eq!(to_fixed_2(0.125), 0.13);
         assert_eq!(jsr(-0.5), 0.0);
     }
 
