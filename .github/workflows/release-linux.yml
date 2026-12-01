@@ -82,7 +82,7 @@ jobs:
         with:
           toolchain: 1.99.0
       - name: Install huacnlee/cargo
-        uses: ./nsh/.github/actions/cargo
+        uses: ./.github/actions/cargo
         with:
           cache: buwiz-nsh-release-linux
           lockfiles: buwiz-forms/nsh/Cargo.lock
