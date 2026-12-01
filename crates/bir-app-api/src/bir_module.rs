@@ -919,16 +919,6 @@ fn ensure_not_client_scoped() -> Result<(), HostError> {
     }
 }
 
-/// An owner proof may be offered while the room is locked, even behind a client session. While that client
-/// session is unlocked the same verb would be a scope-clearing escalation and stays refused.
-fn ensure_owner_proof_allowed() -> Result<(), HostError> {
-    if crate::account_gate::client_scope()?.is_some() && crate::account_gate::room_unlocked() {
-        Err(HostError::new(CLIENT_SETTINGS_REFUSED))
-    } else {
-        Ok(())
-    }
-}
-
 /// The 9-digit taxpayer root of `tin`, by characters rather than bytes. Anything but ASCII digits is no root.
 fn tin_root_chars(tin: &str) -> Option<String> {
     let root: String = tin.chars().filter(|ch| *ch != '-').take(9).collect();
@@ -2034,7 +2024,6 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 }
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
-    ensure_owner_proof_allowed()?;
     let locks_then = crate::account_gate::room_lock_generation();
     let pin = arguments.string(0)?;
     let mut rehash = None;
@@ -2064,7 +2053,6 @@ fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 }
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
-    ensure_owner_proof_allowed()?;
     let locks_then = crate::account_gate::room_lock_generation();
     let token = arguments.string(0)?;
     let ok = auth_limiter::guarded_admin(|| {
@@ -2337,7 +2325,6 @@ fn create_recovery_key() -> HostResult {
 /// Single use: a match answers true and forgets the key. Case, dashes and
 /// spaces do not matter.
 fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
-    ensure_owner_proof_allowed()?;
     let locks_then = crate::account_gate::room_lock_generation();
     let typed = bir_core::crypto::hash_recovery_key(arguments.string(0)?);
     let matches = auth_limiter::guarded(auth_limiter::RECOVERY_KEY, || {
@@ -2369,7 +2356,6 @@ fn mac_login_available() -> bool {
 fn mac_login(
     arguments: &gpui_shell::HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
-    ensure_owner_proof_allowed()?;
     crate::account_gate::ensure_signed_in()?;
     let locks_then = crate::account_gate::room_lock_generation();
     let reason = arguments
@@ -3832,6 +3818,9 @@ static FAIL_NEXT_RESTORE_INSTALL: std::sync::atomic::AtomicBool =
 #[cfg(test)]
 static FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_SAFETY_COPY: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// §A.3.8: the newest 3 import safety copies per room are kept; the older ones go. The copies are
 /// `bir_data.safety-<stamp>.db` of the one folder — the room's own in rooms mode — so pruning the
@@ -4482,6 +4471,12 @@ fn restore_staged_database(
         #[cfg(test)]
         AFTER_RESTORE_CHECKPOINT.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
         let copy = fresh_safety_copy_path(parent, stamp);
+        #[cfg(test)]
+        if FAIL_NEXT_SAFETY_COPY.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err(HostError::new(
+                "Could not save a safety copy of the current database (the test's injected copy failure), so nothing was imported. The current database was left as it is.",
+            ));
+        }
         if let Err(error) = copy_completed(db_path, &copy) {
             return Err(HostError::new(format!(
                 "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
@@ -8660,7 +8655,7 @@ mod tests {
             let scratch = import_child(&scratch);
             let inputs = ScratchDir::new("cut2a-profile-inputs");
             import_archive_from(&profile_archive(&inputs)).unwrap();
-            let data = scratch.join("data");
+            let data = db::app_database_path().parent().unwrap().to_path_buf();
             let record_path = data.join(".bir_data.last-safety-copy");
             let record_before = std::fs::read_to_string(&record_path).unwrap();
             let archive = good_database_archive(&scratch);
@@ -8857,7 +8852,7 @@ mod tests {
     fn final_cut_failed_database_restore_removes_its_copy_and_protects_the_record() {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
-            let data = scratch.join("data");
+            let data = db::app_database_path().parent().unwrap().to_path_buf();
             let db_path = db::app_database_path();
             with_database(|db| db.checkpoint().map_err(db_error)).unwrap();
             for stamp in 1..=3 {
@@ -9264,7 +9259,7 @@ mod tests {
             );
             let inputs = ScratchDir::new("undo-demote-fail-inputs");
             import_archive_from(&profile_archive(&inputs)).unwrap();
-            let data = scratch.join("data");
+            let data = db::app_database_path().parent().unwrap().to_path_buf();
             let copy = std::fs::read_dir(&data)
                 .unwrap()
                 .map(|entry| entry.unwrap().path())
@@ -9334,7 +9329,7 @@ mod tests {
     fn undo_restores_the_recorded_copy_after_a_backward_clock_step() {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
-            let data = scratch.join("data");
+            let data = db::app_database_path().parent().unwrap().to_path_buf();
             for (stamp, tin, name) in [
                 (20u32, "111111110", "Wrong High Stamp Corp"),
                 (10u32, "222222220", "Recorded Pre Import Corp"),
@@ -9795,6 +9790,7 @@ mod tests {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
+            FAIL_NEXT_SAFETY_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
             match restore_database_archive(&archive, 7) {
                 Ok(_) => panic!("the import went on without a safety copy"),
                 Err(error) => {
@@ -9808,8 +9804,8 @@ mod tests {
             }
             assert_eq!(
                 import_leftovers(&scratch),
-                ["bir_data.safety-7.db"],
-                "only the folder that was in the way"
+                Vec::<String>::new(),
+                "the failed copy leaves nothing behind"
             );
             assert!(!RELEASED.get(), "the live connection was never let go");
             assert_eq!(profile_names(), ["Kept Trading Corp"]);

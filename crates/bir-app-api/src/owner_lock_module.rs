@@ -29,6 +29,40 @@ use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, H
 /// A TOTP proof of the filing file's owner, bound to the session epoch by the same one-writer rule when Set PIN adopts ownership.
 static TOTP_PROVEN: Mutex<Option<(String, u64)>> = Mutex::new(None);
 
+/// A verified Forgot-PIN device-owner proof, bound to the room, sign-in epoch and lock count.
+/// It permits exactly the next Set PIN; it is not a room unlock.
+static DEVICE_OWNER_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
+
+fn prove_device_owner_for_reset(room: &RoomId) {
+    let snapshot = crate::session::snapshot();
+    *DEVICE_OWNER_PROVEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+        room.as_str().to_owned(),
+        snapshot.epoch,
+        crate::account_gate::room_lock_generation(),
+    ));
+}
+
+fn device_owner_proven_for_reset(room: &RoomId) -> bool {
+    let snapshot = crate::session::snapshot();
+    DEVICE_OWNER_PROVEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+        .is_some_and(|(proven_room, epoch, locks)| {
+            proven_room == room.as_str()
+                && *epoch == snapshot.epoch
+                && *locks == crate::account_gate::room_lock_generation()
+        })
+}
+
+fn clear_device_owner_proof() {
+    *DEVICE_OWNER_PROVEN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
 fn totp_proven(room: &RoomId) -> bool {
     let snapshot = crate::session::snapshot();
     TOTP_PROVEN
@@ -266,7 +300,12 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
     let has_credential = owner_pin.is_some() || legacy_pin.is_some() || legacy_totp;
     let adopting_after_totp =
         owner_pin.is_none() && legacy_pin.is_none() && legacy_totp && totp_proven(&room);
-    if has_credential && !is_unlocked(&room) && !adopting_after_totp {
+    let resetting_after_device_proof = device_owner_proven_for_reset(&room);
+    if has_credential
+        && !is_unlocked(&room)
+        && !adopting_after_totp
+        && !resetting_after_device_proof
+    {
         return Err(HostError::new("Unlock with your current PIN first."));
     }
     let replacing_existing_pin = owner_pin.is_some() || legacy_pin.is_some();
@@ -279,6 +318,7 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
                 return Err(OwnerPinError::LockedMeanwhile);
             }
             write()?;
+            clear_device_owner_proof();
             if replacing_existing_pin {
                 crate::account_gate::lock_room_unlocked();
             } else {
@@ -622,10 +662,18 @@ fn unlock_owner_biometric() -> Result<HostFuture, HostError> {
 /// unlock the room and does not reset anything by itself; package A's reset flow decides what a verified proof may do.
 fn prove_device_owner_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostError> {
     crate::account_gate::ensure_signed_in()?;
+    let room = open_room()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     off_the_engine_on_own_thread("owner-device-proof", move || {
         let proof = proof_with_timeout(move || {
             os.prove_device_owner("Confirm it is you to reset the eBIRForms PIN")
         });
+        if proof == OwnerProofResult::Verified
+            && same_signed_in_room(&room)
+            && crate::account_gate::room_lock_generation() == locks_then
+        {
+            prove_device_owner_for_reset(&room);
+        }
         Ok(HostObject::new().field("proof", proof_name(proof)).into())
     })
 }
@@ -736,6 +784,7 @@ mod tests {
             // bypass is deliberately not assumed here: parallel suites may hide it with a config override.
             crate::account_gate::set_unlocked(true);
             let folder = tempfile::tempdir().unwrap();
+            bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
             bir_core::rooms::forget_ephemeral_device_store();
             // Single-room mode names the device folder; the room is open beside it.
             bir_core::db::set_database_path_override(Some(folder.path().join("bir_data.db")));
@@ -754,7 +803,22 @@ mod tests {
                 })
                 .unwrap();
             layout.create_room_dir(&id).unwrap();
-            bir_core::db::set_open_room_database(Some(layout.room_database(&id)));
+            let claimant = bir_core::legacy_claim::Claimant {
+                server_url: "https://api.buwiz.com".into(),
+                user_id: user.into(),
+                email: None,
+                practice: false,
+            };
+            let _ = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+                .unwrap()
+                .start(&claimant);
+            crate::session::open_room_in_place_for_test(
+                &layout,
+                id.clone(),
+                user.into(),
+                "https://api.buwiz.com".into(),
+            )
+            .unwrap();
             Self {
                 _folder: folder,
                 id,
@@ -765,8 +829,10 @@ mod tests {
 
     impl Drop for Room {
         fn drop(&mut self) {
+            crate::session::close(crate::session::Reason::SignOut);
             bir_core::db::set_open_room_database(None);
             bir_core::db::set_database_path_override(None);
+            bir_core::platform::set_device_dir_override(None);
             crate::account_gate::lock_room_unlocked();
         }
     }
@@ -823,6 +889,41 @@ mod tests {
         assert_eq!(unlock["unlocked"], false);
         let proof = crate::bir_module::to_json(&call("prove_device_owner", vec![]).unwrap());
         assert_eq!(proof["proof"], "unavailable");
+    }
+
+    #[test]
+    fn a_verified_device_owner_proof_permits_forgot_pin_reset_without_unlocking() {
+        let _room = Room::open("user-device-proof-reset");
+        call("set_owner_pin", pin("0817")).unwrap();
+        call("lock_now", vec![]).unwrap();
+        assert_eq!(
+            call("set_owner_pin", pin("2468")).unwrap_err().message(),
+            "Unlock with your current PIN first."
+        );
+        let proof = futures::executor::block_on(
+            prove_device_owner_with(FakeBiometricOs::face(
+                b"enrolled",
+                OwnerProofResult::Verified,
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(crate::bir_module::to_json(&proof)["proof"], "verified");
+        assert_eq!(
+            state()["unlocked"],
+            false,
+            "the proof itself never opens the room"
+        );
+        call("set_owner_pin", pin("2468")).unwrap();
+        assert_eq!(
+            state()["unlocked"],
+            false,
+            "replacing the forgotten PIN still does not reuse the old unlock"
+        );
+        assert_eq!(
+            call("verify_owner_pin", pin("2468")).unwrap(),
+            HostValue::Bool(true)
+        );
     }
 
     struct FakeBiometricOs {

@@ -216,26 +216,23 @@ pub fn say(line: &str) {
 /// While the account gate is locked, answer everything but the redacted launch-guard probe with
 /// the sign-in error. The probe does no host work. `Some` is the batch to run.
 pub fn admit(batch: Vec<MailboxRequest>) -> Option<Vec<MailboxRequest>> {
+    let (dataless, rest): (Vec<_>, Vec<_>) = batch
+        .into_iter()
+        .partition(|posted| dataless_while_locked(&posted.request.op));
     let client_scoped = match crate::account_gate::client_scope() {
         Ok(scope) => scope.is_some(),
         Err(_) => true, // fail closed: an unreadable sign-in scope never widens the agent
     };
     if client_scoped {
-        let message = "The agent is not available in a taxpayer session.".to_owned();
-        for posted in batch {
-            let id = posted.request.id.clone();
-            posted.reply(gpui_agent::Response::err(id, message.clone()));
-        }
-        return None;
+        refuse(rest, "The agent is not available in a taxpayer session.");
+        return (!dataless.is_empty()).then_some(dataless);
     }
     if let Err(error) = crate::account_gate::ensure_unlocked() {
-        let message = error.to_string();
-        let (allowed, refused): (Vec<_>, Vec<_>) = batch
-            .into_iter()
-            .partition(|posted| dataless_while_locked(&posted.request.op));
-        refuse(refused, &message);
-        return (!allowed.is_empty()).then_some(allowed);
+        refuse(rest, &error.to_string());
+        return (!dataless.is_empty()).then_some(dataless);
     }
+    let mut batch = dataless;
+    batch.extend(rest);
     Some(batch)
 }
 

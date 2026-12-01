@@ -145,6 +145,7 @@ mod tests {
             use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
             let turn = crate::open_room::room_test_turn();
             let folder = tempfile::tempdir().unwrap();
+            bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
             bir_core::rooms::forget_ephemeral_device_store();
             bir_core::db::set_database_path_override(Some(folder.path().join("bir_data.db")));
             let layout = Layout::at(folder.path());
@@ -161,7 +162,22 @@ mod tests {
                 })
                 .unwrap();
             layout.create_room_dir(&id).unwrap();
-            bir_core::db::set_open_room_database(Some(layout.room_database(&id)));
+            let claimant = bir_core::legacy_claim::Claimant {
+                server_url: "https://api.buwiz.com".into(),
+                user_id: user.into(),
+                email: None,
+                practice: false,
+            };
+            let _ = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+                .unwrap()
+                .start(&claimant);
+            crate::session::open_room_in_place_for_test(
+                &layout,
+                id.clone(),
+                user.into(),
+                "https://api.buwiz.com".into(),
+            )
+            .unwrap();
             Self {
                 _folder: folder,
                 _turn: turn,
@@ -172,8 +188,10 @@ mod tests {
     #[cfg(test)]
     impl Drop for OwnerRoom {
         fn drop(&mut self) {
+            crate::session::close(crate::session::Reason::SignOut);
             bir_core::db::set_open_room_database(None);
             bir_core::db::set_database_path_override(None);
+            bir_core::platform::set_device_dir_override(None);
         }
     }
 
