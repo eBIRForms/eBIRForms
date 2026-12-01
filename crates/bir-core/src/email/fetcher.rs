@@ -154,6 +154,15 @@ fn fetch_with_resolved_profile(
     stop: &dyn Fn() -> bool,
     since: chrono::NaiveDate,
 ) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
+    super::masked_external_result(fetch_with_resolved_profile_inner(profile, db, stop, since))
+}
+
+fn fetch_with_resolved_profile_inner(
+    profile: &TaxpayerProfile,
+    db: std::sync::Arc<std::sync::Mutex<Database>>,
+    stop: &dyn Fn() -> bool,
+    since: chrono::NaiveDate,
+) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
     let email = profile.inbox_email();
 
     // Build the right authenticator
@@ -185,6 +194,10 @@ fn fetch_with_resolved_profile(
 /// Test that a connection can be established and authenticated.
 /// Returns `Ok(())` on success or an error describing the failure.
 pub fn test_connection(profile: &TaxpayerProfile) -> Result<Option<String>, anyhow::Error> {
+    super::masked_external_result(test_connection_inner(profile))
+}
+
+fn test_connection_inner(profile: &TaxpayerProfile) -> Result<Option<String>, anyhow::Error> {
     let email = profile.inbox_email();
 
     let (authenticator, host): (Box<dyn ImapAuthenticator>, String) = match profile
@@ -396,8 +409,8 @@ fn fetch_with_auth(
                             tracing::error!(
                                 body_len,
                                 body_sha256 = %body_sha256,
-                                "Failed to parse BIR receipt email. Error: {:?}",
-                                e
+                                "Failed to parse BIR receipt email. Error: {}",
+                                receipt_parse_error_for_log(&format!("{e:?}"))
                             );
                         }
                     }
@@ -408,6 +421,14 @@ fn fetch_with_auth(
 
     session.logout()?;
     Ok(processed)
+}
+
+fn receipt_parse_error_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
+}
+
+fn poll_failure_error_for_log(error_text: &str) -> String {
+    crate::logging::redact_external_text_for_log(error_text)
 }
 
 /// Fetch emails for a specific email address, across all profiles.
@@ -493,16 +514,14 @@ fn poll_inbox(
                 (true, remaining_pending, None)
             }
             Err(e) => {
-                // The redaction is composed at the print site itself: the
-                // bound err_msg copy is for the failure record, and a binding
-                // through redact_secrets never reads as name-safe to the log
-                // scanner (it masks TINs and secrets, not names).
+                // The failure record uses the narrow person-facing copy; the
+                // log line applies the full external mask to it.
+                let err_msg = super::masked_external_error_text(&e);
                 tracing::warn!(
                     "Email polling failed for {}: {}",
                     crate::logging::mask_emails(email_address),
-                    crate::logging::redact_secrets(&format!("{}", e))
+                    poll_failure_error_for_log(&err_msg)
                 );
-                let err_msg = crate::logging::redact_secrets(&format!("{}", e));
 
                 // A missing refresh is "not connected", not a failed refresh.
                 // Reconnect nags belong to a grant Google actually rejected.
@@ -825,5 +844,32 @@ mod tests {
         assert_eq!(stream.read_timeout().unwrap(), Some(IMAP_IO_TIMEOUT));
         assert_eq!(stream.write_timeout().unwrap(), Some(IMAP_IO_TIMEOUT));
         assert_eq!(IMAP_IO_TIMEOUT, std::time::Duration::from_secs(30));
+    }
+}
+
+#[cfg(test)]
+mod external_log_tests {
+    #[test]
+    fn receipt_parse_error_text_never_reaches_the_log_raw() {
+        let detail = super::receipt_parse_error_for_log(
+            "parse failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::error!("Failed to parse BIR receipt email. Error: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    #[test]
+    fn poll_failure_error_text_never_reaches_the_log_raw() {
+        let detail = super::poll_failure_error_for_log(
+            "poll failed for TIN 1234567890000; write payroll.team@example.com",
+        );
+        let text = crate::logging::log_text_after(|| {
+            tracing::warn!("Email polling failed: {detail}");
+        });
+        assert!(!text.contains("1234567890000"), "{text}");
+        assert!(!text.contains("payroll.team@example.com"), "{text}");
     }
 }
