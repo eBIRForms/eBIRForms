@@ -92,7 +92,7 @@ pub enum OwnerCheckResult {
 /// Blocking, and not cheap on Windows: `CheckAvailabilityAsync` loads the credential providers (tens of ms, over a
 /// second when cold). The caller runs it on a fresh thread and reads it once per page visit, never per render.
 pub fn owner_check() -> OwnerCheck {
-    let answer = owner_check_with(crate::door::test_environment(), platform_owner_check);
+    let answer = owner_check_with(!os_prompts_allowed(), platform_owner_check);
     tracing::info!(?answer, "os_login owner_check");
     answer
 }
@@ -103,7 +103,7 @@ pub fn owner_check() -> OwnerCheck {
 /// `window_title` is the exact title of the window that owns the sheet: the app's main window, [`APP_WINDOW_TITLE`]. Windows: `RequestVerificationForWindowAsync`, owned by our NSH window with that title, never the print
 /// preview (`windows.rs`); no such window, no prompt. Other targets ignore it.
 pub fn prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult {
-    let answer = prove_owner_with(crate::door::test_environment(), || {
+    let answer = prove_owner_with(!os_prompts_allowed(), || {
         platform_prove_owner(reason, window_title)
     });
     tracing::info!(?answer, "os_login prove_owner");
@@ -113,7 +113,7 @@ pub fn prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult {
 /// What biometric unlock this device can offer, with no prompt. Blocking, as `owner_check` is; never call it on
 /// the engine thread.
 pub fn biometric_check() -> BiometricCheck {
-    let answer = if crate::door::test_environment() {
+    let answer = if !os_prompts_allowed() {
         BiometricCheck::none()
     } else {
         platform_biometric_check()
@@ -125,13 +125,25 @@ pub fn biometric_check() -> BiometricCheck {
 /// Ask only for the device's enrolled biometry, never its passcode. This is the unlock path; Forgot PIN uses
 /// [`prove_owner`], which may use the passcode where the OS offers it.
 pub fn prove_biometric(reason: &str, window_title: &str) -> OwnerCheckResult {
-    let answer = if crate::door::test_environment() {
+    let answer = if !os_prompts_allowed() {
         OwnerCheckResult::Unavailable
     } else {
         platform_prove_biometric(reason, window_title)
     };
     tracing::info!(?answer, "os_login prove_biometric");
     answer
+}
+
+/// Explicit proof-only opt-in inside the otherwise safe test environment. Without it every OS prompt is inert;
+/// with `EBIR_TEST_OS_LOGIN=1` a simulator/device proof can exercise the real OS sheet while every filing safety
+/// setting stays on. This is never read as permission outside `EBIR_TEST_ENV`.
+fn test_os_prompts_enabled(value: Option<&str>) -> bool {
+    matches!(value, Some("1" | "true" | "yes" | "on"))
+}
+
+fn os_prompts_allowed() -> bool {
+    !crate::door::test_environment()
+        || test_os_prompts_enabled(std::env::var("EBIR_TEST_OS_LOGIN").ok().as_deref())
 }
 
 /// The test-environment rule, apart from the OS: a test environment never reaches `ask`.
@@ -245,6 +257,17 @@ mod tests {
             OwnerCheckResult::Unavailable
         );
         assert!(!asked);
+    }
+
+    #[test]
+    fn the_test_prompt_override_is_exact_and_off_by_default() {
+        assert!(!test_os_prompts_enabled(None));
+        for yes in ["1", "true", "yes", "on"] {
+            assert!(test_os_prompts_enabled(Some(yes)), "{yes}");
+        }
+        for no in ["", "0", "false", "TRUE", "2"] {
+            assert!(!test_os_prompts_enabled(Some(no)), "{no:?}");
+        }
     }
 
     #[test]

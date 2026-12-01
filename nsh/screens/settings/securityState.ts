@@ -79,6 +79,8 @@ export function leaveSecurity(): void {
   totpCode.set("");
   totpSecret.set(null);
   recoveryKey.set(null);
+  biometric.set(null);
+  biometricAsked = false;
 }
 // Nor does it outlive the session (a lock, a sign-out or another taxpayer signing in): the next person never sees a half-typed code.
 app.onSessionChange(leaveSecurity);

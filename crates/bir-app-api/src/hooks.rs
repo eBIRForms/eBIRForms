@@ -72,11 +72,12 @@ pub enum OwnerProofResult {
 }
 
 /// The biometric this device can offer for app unlock.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BiometricKind {
     FaceId,
     TouchId,
     WindowsHello,
+    #[default]
     None,
 }
 
@@ -85,12 +86,6 @@ pub enum BiometricKind {
 pub struct BiometricCheck {
     pub kind: BiometricKind,
     pub apple_domain_state: Option<Vec<u8>>,
-}
-
-impl Default for BiometricKind {
-    fn default() -> Self {
-        Self::None
-    }
 }
 
 /// Everything the host functions ask of a UI. Every method has a default
