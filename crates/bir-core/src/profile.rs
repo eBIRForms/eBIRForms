@@ -229,7 +229,7 @@ pub fn classify_vat_registration_text(text: &str) -> VatRegistrationTextClassifi
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct CorRegistrationFacts {
     #[serde(default)]
     pub tin: Option<String>,
@@ -248,6 +248,14 @@ pub struct CorRegistrationFacts {
     #[serde(default)]
     pub line_of_business_description: String,
 }
+impl_pii_format!(
+    CorRegistrationFacts,
+    tin,
+    registered_name,
+    trade_name,
+    registered_address,
+    line_of_business_description
+);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CorDocumentRef {
@@ -617,7 +625,7 @@ impl std::fmt::Debug for TaxpayerProfile {
         f.debug_struct("TaxpayerProfile")
             .field("id", &self.id)
             .field("full_name", &"•••")
-            .field("tin", &self.tin)
+            .field("tin", &"•••")
             .field("rdo_code", &self.rdo_code)
             .field("line_of_business", &"•••")
             .field("registered_address", &"•••")
@@ -1535,7 +1543,7 @@ mod tests {
             assert!(!debug.contains(secret), "{secret} in {debug}");
         }
         assert!(debug.contains("full_name: \"•••\""), "{debug}");
-        assert!(debug.contains("***-***-789"), "{debug}");
+        assert!(debug.contains("tin: \"•••\""), "{debug}");
     }
 
     #[test]
@@ -2180,11 +2188,11 @@ mod tests {
         profile.imap_email = None;
         assert_eq!(profile.inbox_email(), "jane@example.com");
 
-        profile.imap_email = Some("  codeitlikemiley@gmail.com  ".to_string());
-        assert_eq!(profile.inbox_email(), "codeitlikemiley@gmail.com");
+        profile.imap_email = Some("  filer@example.com  ".to_string());
+        assert_eq!(profile.inbox_email(), "filer@example.com");
         assert!(inbox_emails_match(
             profile.inbox_email(),
-            "CodeItLikeMiley@gmail.com"
+            "Filer@Example.com"
         ));
         assert!(!profile.has_usable_oauth_refresh());
         profile.oauth_refresh_token = Some("   ".to_string());

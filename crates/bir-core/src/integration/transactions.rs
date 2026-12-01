@@ -9,7 +9,7 @@ pub enum InvoiceStatus {
     Recovered(NaiveDate), // Previously lapsed, now collected
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Invoice {
     pub invoice_no: String,
     pub issue_date: NaiveDate,

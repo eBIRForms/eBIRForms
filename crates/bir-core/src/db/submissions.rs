@@ -10,7 +10,7 @@ use super::{Database, DbError, Submission};
 /// The agent control plane lists submissions on the GPUI UI thread. Decoding
 /// every row's JSON blob there cost more than the rest of the frame put
 /// together, so listings that only need identity read these columns instead.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct SubmissionSummary {
     pub id: i64,
     pub tin: String,

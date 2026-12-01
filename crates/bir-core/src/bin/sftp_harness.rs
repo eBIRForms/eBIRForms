@@ -25,7 +25,7 @@ use std::process::ExitCode;
 const DUMMY_TIN: &str = "00000000000000";
 const DUMMY_FORM: &str = "1601Cv2018";
 const DUMMY_IAF: &str =
-    r"C:\eBIRForms\IAF_RDO_Copy\00000000000000-1601Cv2018-092026#codeitlikemiley@gmail.com#.xml";
+    r"C:\eBIRForms\IAF_RDO_Copy\00000000000000-1601Cv2018-092026#filer@example.com#.xml";
 
 fn placeholder_filename() -> String {
     let tin = Tin {
@@ -87,7 +87,7 @@ async fn live_put() -> Result<String, String> {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    dotenvy::dotenv().ok();
+    bir_core::env_file::load_dotenv().ok();
     let args: Vec<String> = env::args().collect();
     let dry_run = args.iter().any(|arg| arg == "--dry-run") || args.len() == 1;
     let live_connect_flag = args.iter().any(|arg| arg == "--live-connect");
@@ -102,7 +102,10 @@ async fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             Err(error) => {
-                eprintln!("live-connect failed: {error}");
+                eprintln!(
+                    "live-connect failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(1);
             }
         }
@@ -119,7 +122,10 @@ async fn main() -> ExitCode {
                 return ExitCode::SUCCESS;
             }
             Err(error) => {
-                eprintln!("live-put failed: {error}");
+                eprintln!(
+                    "live-put failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(1);
             }
         }
@@ -137,12 +143,18 @@ async fn main() -> ExitCode {
         Ok(wrapped) => match unwrap_dispatcher_field(&wrapped) {
             Ok(plain) => println!("dispatcher_wrap_roundtrip={plain}"),
             Err(error) => {
-                eprintln!("dispatcher unwrap failed: {error}");
+                eprintln!(
+                    "dispatcher unwrap failed: {}",
+                    bir_core::logging::redact_secrets(&error.to_string())
+                );
                 return ExitCode::from(2);
             }
         },
         Err(error) => {
-            eprintln!("dispatcher wrap failed: {error}");
+            eprintln!(
+                "dispatcher wrap failed: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             return ExitCode::from(2);
         }
     }
@@ -161,13 +173,19 @@ async fn main() -> ExitCode {
                     ExitCode::SUCCESS
                 }
                 Err(error) => {
-                    eprintln!("upload failed: {error}");
+                    eprintln!(
+                        "upload failed: {}",
+                        bir_core::logging::redact_secrets(&error.to_string())
+                    );
                     ExitCode::from(1)
                 }
             }
         }
         Err(error) => {
-            eprintln!("resolve failed: {error}");
+            eprintln!(
+                "resolve failed: {}",
+                bir_core::logging::redact_secrets(&error.to_string())
+            );
             ExitCode::from(1)
         }
     }

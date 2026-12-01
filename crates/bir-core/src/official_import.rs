@@ -46,7 +46,6 @@ pub enum OfficialImportError {
     Transport(#[from] TransportError),
 }
 
-#[derive(Debug)]
 pub struct OfficialSavefile {
     pub tin: String,
     pub form_type: String,
@@ -56,6 +55,7 @@ pub struct OfficialSavefile {
     pub quarter: Option<u8>,
     pub month: Option<u8>,
 }
+impl_pii_format!(OfficialSavefile, tin, email);
 
 trait ImportedSubmissionClient {
     fn submit<'a>(
@@ -575,7 +575,7 @@ mod tests {
     #[test]
     fn imported_filename_parser_matches_split_bir_filename_for_savefile_and_iaf() {
         let savefile = "00000000000000-1601Cv2018-092026.xml";
-        let iaf = "00000000000000-1601Cv2018-092026#codeitlikemiley@gmail.com#.xml";
+        let iaf = "00000000000000-1601Cv2018-092026#filer@example.com#.xml";
         let expected = (
             "00000000000000".to_string(),
             "1601Cv2018".to_string(),

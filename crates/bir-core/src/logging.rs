@@ -49,7 +49,7 @@ pub fn log_line_level(line: &str) -> LogLineLevel {
 /// `DEVELOPER_MODE=true`, or the Dev Mode "Verbose logs" switch (read here,
 /// before the database is open, so it takes effect at startup).
 pub fn developer_mode_enabled() -> bool {
-    let _ = dotenvy::dotenv();
+    let _ = crate::env_file::load_dotenv();
     std::env::var("DEVELOPER_MODE")
         .map(|value| value.eq_ignore_ascii_case("true"))
         .unwrap_or(false)
@@ -109,7 +109,10 @@ pub fn install(options: InstallOptions) -> bool {
                 true
             }
             Err(error) => {
-                eprintln!("logging subscriber not installed: {error}");
+                eprintln!(
+                    "logging subscriber not installed: {}",
+                    redact_secrets(&error.to_string())
+                );
                 false
             }
         },
@@ -132,7 +135,7 @@ pub fn with_thread_subscriber<T>(options: InstallOptions, body: impl FnOnce() ->
 }
 
 fn subscriber(options: InstallOptions) -> impl tracing::Subscriber + Send + Sync {
-    let _ = dotenvy::dotenv();
+    let _ = crate::env_file::load_dotenv();
     let env_filter = EnvFilter::try_from_default_env()
         .or_else(|_| EnvFilter::try_new(options.default_filter))
         .unwrap_or_else(|_| EnvFilter::new("error"));
@@ -162,7 +165,12 @@ fn file_appender(dir: &Path) -> Option<tracing_appender::rolling::RollingFileApp
         .filename_prefix(LOG_FILE_PREFIX)
         .filename_suffix(LOG_FILE_SUFFIX)
         .build(dir)
-        .map_err(|error| eprintln!("log file appender unavailable: {error}"))
+        .map_err(|error| {
+            eprintln!(
+                "log file appender unavailable: {}",
+                redact_secrets(&error.to_string())
+            )
+        })
         .ok()
 }
 
@@ -245,6 +253,14 @@ fn panic_payload(info: &std::panic::PanicHookInfo<'_>) -> String {
 /// word "TIN"; dashed root groups are specific enough on their own. Numbers
 /// with decimals are not TINs, nor are punctuated ISO dates/times.
 pub fn redact_secrets(input: &str) -> String {
+    mask_tins(&redact_secrets_except_tins(input))
+}
+
+/// The bearer, labeled-secret, key and email masking of [`redact_secrets`]
+/// without the TIN passes. TIN shapes all carry an ASCII digit, so long
+/// external text without one cannot hold a TIN and does not need the
+/// normalizing copies.
+fn redact_secrets_except_tins(input: &str) -> String {
     let mut text = input.to_string();
     // Bearer and token shapes first. A labeled `Authorization: Bearer …`
     // would otherwise keep only the first word and leave the token behind.
@@ -257,9 +273,7 @@ pub fn redact_secrets(input: &str) -> String {
     text = google_refresh_token()
         .replace_all(&text, "[redacted]")
         .into_owned();
-    text = labeled_secret()
-        .replace_all(&text, "$1[redacted]")
-        .into_owned();
+    text = mask_labeled_secrets(&text);
     // Dev start routes print `recovery key XXXX-XXXX-XXXX-XXXX` with a space,
     // which the labeled form (it wants `=` or `:`) does not catch.
     text = recovery_key_phrase()
@@ -269,8 +283,7 @@ pub fn redact_secrets(input: &str) -> String {
     text = labeled_hex_key()
         .replace_all(&text, "$1[redacted]")
         .into_owned();
-    let text = mask_emails(&text);
-    mask_tins(&text)
+    mask_emails(&text)
 }
 
 /// Mask a value the caller has already typed as a TIN. Unlike the generic
@@ -355,6 +368,22 @@ pub fn redact_external_text_for_log(input: &str) -> String {
     }
     out.push_str(&redacted[copied..]);
     out
+}
+
+/// The secret and email masking of [`redact_external_text_for_log`] without
+/// the TIN passes, for external text that holds no ASCII digit: no TIN shape
+/// can match there, and skipping the normalizing copies keeps long captured
+/// output cheap. Secret values do not need digits, so those passes still run.
+pub(crate) fn redact_secret_text_without_tins_for_log(input: &str) -> String {
+    redact_secrets_except_tins(input)
+}
+
+/// Redact another program's stderr bytes before they are carried in an error
+/// or log line. Kept outside the macOS keychain module so the behavior is
+/// testable on every platform.
+pub fn redact_external_stderr_bytes_for_log(stderr: &[u8]) -> String {
+    let text = String::from_utf8_lossy(stderr);
+    redact_external_text_for_log(text.trim())
 }
 
 /// Mask every TIN candidate in `text`. The regex names the official shapes;
@@ -444,7 +473,7 @@ impl TinNormalized {
 /// Mask the local part of an email address, keeping the domain for
 /// operational diagnosis. The regex is compiled once and the regex crate's
 /// search is linear in the input size.
-fn mask_emails(text: &str) -> String {
+pub(crate) fn mask_emails(text: &str) -> String {
     email_candidate()
         .replace_all(text, |captures: &regex::Captures<'_>| {
             let local = &captures[1];
@@ -537,23 +566,15 @@ fn tin_word_near(text: &str, start: usize, end: usize) -> bool {
         || (end..after).any(|at| ascii_word(bytes, at, b"tin"))
 }
 
-fn is_ipv4_token(token: &str) -> bool {
-    let parts: Vec<&str> = token.split('.').collect();
-    parts.len() == 4
-        && parts.iter().all(|part| {
-            (1..=3).contains(&part.len())
-                && part.bytes().all(|byte| byte.is_ascii_digit())
-                && part.parse::<u8>().is_ok()
-        })
-}
-
-/// The masked spelling of one token, or `None` when it is not a TIN. Dashes
+/// The masked spelling of one token, or `None` when it is not a TIN. Separators
 /// are either absent everywhere or in the official grouping (`3-3-3`, plus a
-/// 3-, 4- or 5-digit branch); partial or differently placed separators are not TINs.
+/// 3-, 4- or 5-digit branch); dash, space, dot, slash and underscore kinds may
+/// be mixed, while partial or differently placed separators are not TINs.
+/// There is no IPv4 exemption: only an address with at least one group shorter
+/// than three digits stays visible, because the official grouping never has
+/// one. An all-three-digit dotted quad is genuinely ambiguous with a dotted
+/// TIN — even when it really is an address, the safe side is to mask it (#639).
 fn masked_tin(token: &str) -> Option<String> {
-    if is_ipv4_token(token) {
-        return None;
-    }
     if token.starts_with('-') || token.ends_with('-') || token.contains("--") {
         return None;
     }
@@ -591,11 +612,76 @@ fn masked_tin(token: &str) -> Option<String> {
 /// the database key and must not land in a log a person might attach to a report.
 const TEST_MASTER_KEY: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+/// A token that is itself a secret label (`api_key:`): never a value.
+fn secret_label_token() -> &'static Regex {
+    static PATTERN: OnceLock<Regex> = OnceLock::new();
+    PATTERN.get_or_init(|| {
+        Regex::new(
+            r#"(?i)^(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)["']?[=:]$"#,
+        )
+        .expect("secret label token pattern")
+    })
+}
+
+/// A labeled value is never the next line's `label:` token. The whitespace after the
+/// separator may cross a newline so `password:\nhunter2` is caught, but when what it
+/// lands on is itself a secret label the first label has no value: the token is left for
+/// its own match, so `password:\napi_key: X` still masks X. The scan position strictly
+/// advances — a match never starts before it — so the re-scan cannot loop.
+/// A quoted key (`"api_key"` or `'api_key'`) is a label, not a value, when a
+/// separator follows the closing quote: leaving it to its own match keeps the
+/// key visible and masks its value, instead of masking the key itself.
+fn quoted_key_label(input: &str, token: &str, token_end: usize) -> bool {
+    let unquoted = token
+        .strip_prefix('"')
+        .and_then(|inner| inner.strip_suffix('"'))
+        .or_else(|| {
+            token
+                .strip_prefix('\'')
+                .and_then(|inner| inner.strip_suffix('\''))
+        });
+    let Some(word) = unquoted else {
+        return false;
+    };
+    let after = input[token_end..].trim_start();
+    (after.starts_with(':') || after.starts_with('='))
+        && secret_label_token().is_match(&format!("{word}:"))
+}
+
+fn mask_labeled_secrets(input: &str) -> String {
+    let pattern = labeled_secret();
+    let mut out = String::with_capacity(input.len());
+    let mut pos = 0;
+    while pos < input.len() {
+        let Some(captures) = pattern.captures_at(input, pos) else {
+            break;
+        };
+        let whole = captures.get(0).unwrap();
+        let value = captures.get(2).unwrap();
+        let label_like = secret_label_token().is_match(value.as_str())
+            || quoted_key_label(input, value.as_str(), value.end());
+        // A label-looking token is re-scanned as the next label only when a
+        // value follows it there; with nothing after it, it is the value
+        // itself (a password that happens to spell a label) and is masked.
+        if label_like && !input[whole.end()..].trim().is_empty() {
+            out.push_str(&input[pos..value.start()]);
+            pos = value.start();
+        } else {
+            out.push_str(&input[pos..whole.start()]);
+            out.push_str(captures.get(1).unwrap().as_str());
+            out.push_str("[redacted]");
+            pos = whole.end();
+        }
+    }
+    out.push_str(&input[pos..]);
+    out
+}
+
 fn labeled_secret() -> &'static Regex {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN.get_or_init(|| {
         Regex::new(
-            r#"(?i)(\b(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)\b["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|\S+)"#,
+            r#"(?i)(\b(?:password|passwd|pwd|secret|access_token|refresh_token|id_token|client_secret|api_key|master_key|db_key|encryption_key|app_password|imap_app_password|oauth_access_token|oauth_refresh_token|authorization|recovery_key)\b["']?\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)"#,
         )
         .expect("secret redaction pattern")
     })
@@ -707,6 +793,63 @@ where
 
 #[cfg(test)]
 mod tests {
+
+    /// A labeled value is never the next line's `label:` token: in "password:\napi_key: X"
+    /// the newline-crossing whitespace must not swallow `api_key:` as the password's value —
+    /// X is masked, and the one-line and value-on-next-line forms keep working.
+    /// Invented values only.
+    #[test]
+    fn a_labeled_value_is_never_the_next_lines_label() {
+        let cross = redact_external_text_for_log("password:\napi_key: X");
+        assert!(!cross.contains('X'), "the value is masked: {cross}");
+        assert!(
+            cross.contains("api_key:"),
+            "the next line's label survives: {cross}"
+        );
+        let newline_value = redact_external_text_for_log("password:\nhunter2");
+        assert!(
+            !newline_value.contains("hunter2"),
+            "newline value masked: {newline_value}"
+        );
+        let one_line = redact_external_text_for_log("password: hunter2");
+        assert!(
+            !one_line.contains("hunter2"),
+            "one-line value masked: {one_line}"
+        );
+    }
+
+    /// A value that itself spells a secret label is still the value: in
+    /// `password: secret:` the password is the literal `secret:`. Masking it
+    /// can never re-expose it as a label, and whatever follows is scanned too.
+    #[test]
+    fn a_value_spelling_a_label_is_masked() {
+        let masked = redact_external_text_for_log("password: secret:");
+        assert!(
+            !masked.contains("secret:"),
+            "the label-looking value is masked: {masked}"
+        );
+        // With a value after it the empty-label reading governs: the token is
+        // the next label and what follows it is masked instead.
+        let spaced = redact_external_text_for_log("password: secret: hunter3");
+        assert!(
+            !spaced.contains("hunter3"),
+            "the value after the empty labels is masked: {spaced}"
+        );
+    }
+
+    /// Back-to-back empty labels with a quoted key: the scan must mask the
+    /// value, never the quoted key of the next label. Invented values only.
+    #[test]
+    fn empty_labels_never_mask_a_quoted_key() {
+        let masked = redact_external_text_for_log("password: api_key: 'hunter4'");
+        assert!(!masked.contains("hunter4"), "the value is masked: {masked}");
+        let quoted = redact_external_text_for_log("password: \"api_key\": hunter5");
+        assert!(
+            !quoted.contains("hunter5"),
+            "the value after a quoted key is masked: {quoted}"
+        );
+    }
+
     use super::*;
 
     #[derive(Debug, PartialEq, Eq)]
@@ -872,12 +1015,79 @@ mod tests {
         index
     }
 
-    fn remove_safe_call(mut text: String, needle: &str) -> String {
-        while let Some(start) = text.find(needle) {
-            let Some(open_relative) = text[start..].find('(') else {
-                break;
-            };
-            let open = start + open_relative;
+    /// The tree's own masking helpers, by exact name: the suffix alone is no
+    /// proof of masking — a format-only helper called `something_for_log`
+    /// must not whitewash what it prints. `redact_secret_text_without_tins`
+    /// is absent on purpose: it does not mask TINs.
+    const MASKING_HELPERS: &[&str] = &[
+        "tin_for_log",
+        "submission_filename_for_log",
+        "submission_path_for_log",
+        "redact_external_text_for_log",
+        "redact_external_stderr_bytes_for_log",
+        "redact_shell_output_for_log",
+    ];
+
+    /// The regex fragment matching a call to a trusted masking helper, with
+    /// no leading boundary: the caller anchors it as its pattern needs. For
+    /// the NAME scan only tin_for_log counts: redact_secrets never masks a
+    /// taxpayer name, and the echo helpers (submission_*_for_log,
+    /// redact_external_*_for_log, redact_shell_output_for_log) pass most of
+    /// their input through, so they mask TINs but never names.
+    fn masking_helper_call_pattern(kind: ScanKind) -> String {
+        let names = match kind {
+            ScanKind::Tin => format!("{}|redact_secrets", MASKING_HELPERS.join("|")),
+            ScanKind::Name => "tin_for_log".to_string(),
+        };
+        format!(r"(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*(?:{names})\s*\(")
+    }
+
+    fn safe_call_ranges(code: &str, kind: ScanKind) -> Vec<(usize, usize)> {
+        // redact_secrets masks TINs (and secrets) but never taxpayer names,
+        // so its calls are safe output for the TIN scan only.
+        let helper_call = Regex::new(&format!("\\b{}", masking_helper_call_pattern(kind)))
+            .expect("static safe helper call regex");
+        let mut ranges = Vec::new();
+        for found in helper_call.find_iter(code) {
+            let open = found.end() - 1;
+            let bytes = code.as_bytes();
+            let mut depth = 1usize;
+            let mut end = open + 1;
+            while end < bytes.len() && depth > 0 {
+                if bytes[end] == b'(' {
+                    depth += 1;
+                } else if bytes[end] == b')' {
+                    depth -= 1;
+                }
+                end += 1;
+            }
+            ranges.push((found.start(), end));
+        }
+        ranges
+    }
+
+    fn remove_safe_calls(mut text: String, kind: ScanKind) -> String {
+        for (start, end) in safe_call_ranges(&text, kind) {
+            text.replace_range(start..end, &" ".repeat(end - start));
+        }
+        if kind == ScanKind::Name {
+            text = unwrap_transparent_secret_calls(&text);
+        }
+        text
+    }
+
+    /// redact_secrets masks TINs and secrets but is transparent for taxpayer
+    /// names: for the NAME scan the call wrapper comes off (the name, the
+    /// opening and the closing parenthesis blank out, the arguments stay), so
+    /// a name passed through it still taints. Replacements are same-length,
+    /// so every range is found before any is applied.
+    fn unwrap_transparent_secret_calls(text: &str) -> String {
+        let wrapper = Regex::new(r"\b(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*redact_secrets\s*\(")
+            .expect("static redact_secrets wrapper regex");
+        let mut out = text.to_string();
+        let mut spans = Vec::new();
+        for found in wrapper.find_iter(text) {
+            let open = found.end() - 1;
             let bytes = text.as_bytes();
             let mut depth = 1usize;
             let mut end = open + 1;
@@ -889,22 +1099,15 @@ mod tests {
                 }
                 end += 1;
             }
-            text.replace_range(start..end, &" ".repeat(end - start));
+            if depth == 0 {
+                spans.push((found.start(), open + 1));
+                spans.push((end - 1, end));
+            }
         }
-        text
-    }
-
-    fn remove_safe_calls(mut text: String) -> String {
-        for helper in [
-            "tin_for_log",
-            "submission_filename_for_log",
-            "submission_path_for_log",
-            "redact_secrets",
-            "redact_external_text_for_log",
-        ] {
-            text = remove_safe_call(text, helper);
+        for (start, end) in spans {
+            out.replace_range(start..end, &" ".repeat(end - start));
         }
-        text
+        out
     }
 
     fn identifier_occurrences(body: &str) -> Vec<(usize, &str)> {
@@ -926,16 +1129,67 @@ mod tests {
         occurrences
     }
 
-    fn sensitive_identifier(identifier: &str) -> bool {
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum ScanKind {
+        Tin,
+        Name,
+    }
+
+    fn identifier_words(identifier: &str) -> Vec<String> {
+        let mut words = Vec::new();
+        for segment in identifier.split('_') {
+            if segment.is_empty() {
+                continue;
+            }
+            let chars: Vec<char> = segment.chars().collect();
+            let mut start = 0usize;
+            for at in 1..chars.len() {
+                let previous = chars[at - 1];
+                let current = chars[at];
+                let next_lower = chars.get(at + 1).is_some_and(|next| next.is_lowercase());
+                let camel_boundary = current.is_uppercase()
+                    && (previous.is_lowercase()
+                        || previous.is_ascii_digit()
+                        || (previous.is_uppercase() && next_lower && at > start));
+                if camel_boundary {
+                    words.push(
+                        chars[start..at]
+                            .iter()
+                            .collect::<String>()
+                            .to_ascii_lowercase(),
+                    );
+                    start = at;
+                }
+            }
+            words.push(
+                chars[start..]
+                    .iter()
+                    .collect::<String>()
+                    .to_ascii_lowercase(),
+            );
+        }
+        words
+    }
+
+    fn screaming_case(identifier: &str) -> bool {
+        identifier.chars().any(|ch| ch.is_ascii_alphabetic())
+            && identifier
+                .chars()
+                .filter(|ch| ch.is_ascii_alphabetic())
+                .all(|ch| ch.is_ascii_uppercase())
+    }
+
+    fn sensitive_tin_identifier(identifier: &str) -> bool {
         let lower = identifier.to_ascii_lowercase();
         if identifier
             .chars()
             .next()
             .is_some_and(|ch| ch.is_ascii_uppercase())
+            && !screaming_case(identifier)
         {
             return false;
         }
-        lower == "tin"
+        if lower == "tin"
             || lower == "root"
             || lower == "tin_root"
             || lower.ends_with("_tin")
@@ -949,60 +1203,411 @@ mod tests {
             || lower == "relay_error"
             || lower == "server_text"
             || lower == "relay_text"
+        {
+            return true;
+        }
+        let words = identifier_words(identifier);
+        let has_sequence = |sequence: &[&str]| {
+            words.windows(sequence.len()).any(|window| {
+                window
+                    .iter()
+                    .map(String::as_str)
+                    .eq(sequence.iter().copied())
+            })
+        };
+        words.iter().enumerate().any(|(at, word)| {
+            word == "tin"
+                && (at + 1 == words.len()
+                    || matches!(
+                        words.get(at + 1).map(String::as_str),
+                        Some(
+                            "number"
+                                | "no"
+                                | "num"
+                                | "id"
+                                | "value"
+                                | "str"
+                                | "text"
+                                | "digits"
+                                | "raw"
+                                | "root"
+                                | "full"
+                                | "identifier"
+                        )
+                    ))
+        }) || has_sequence(&["tax", "identification", "number"])
+            || has_sequence(&["taxpayer", "identification", "number"])
+            || words == ["tax", "id"]
+            || words == ["taxpayer", "id"]
     }
 
-    fn redacted_variables(code: &str) -> Vec<String> {
-        let assignment = Regex::new(
-            r"\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:crate::logging::|bir_core::logging::)?(?:redact_secrets|redact_external_text_for_log|tin_for_log|submission_filename_for_log|submission_path_for_log)\s*\(",
+    fn operational_name_identifier(lower: &str) -> bool {
+        matches!(
+            lower,
+            "form_name"
+                | "file_name"
+                | "filename"
+                | "calendar_name"
+                | "job_name"
+                | "host_name"
+                | "function_name"
+                | "rule_name"
+                | "kind_name"
+                | "dataset_name"
+                | "zip_name"
         )
+    }
+
+    fn sensitive_name_identifier(identifier: &str) -> bool {
+        let lower = identifier.to_ascii_lowercase();
+        if identifier
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_uppercase())
+        {
+            return false;
+        }
+        let words = identifier_words(identifier);
+        let operational = words.iter().any(|word| {
+            matches!(
+                word.as_str(),
+                "sheet" | "table" | "column" | "key" | "field" | "device" | "service" | "file"
+            )
+        });
+        (words
+            .last()
+            .is_some_and(|word| word == "name" || word == "surname")
+            || lower.ends_with("_name")
+            || lower.ends_with("_surname"))
+            && !operational
+            && !operational_name_identifier(&lower)
+    }
+
+    fn sensitive_identifier(identifier: &str, kind: ScanKind) -> bool {
+        match kind {
+            ScanKind::Tin => sensitive_tin_identifier(identifier),
+            ScanKind::Name => sensitive_name_identifier(identifier),
+        }
+    }
+
+    fn error_identifier(identifier: &str) -> bool {
+        if identifier
+            .chars()
+            .next()
+            .is_some_and(|ch| ch.is_ascii_uppercase())
+        {
+            return false;
+        }
+        let lower = identifier.to_ascii_lowercase();
+        matches!(lower.as_str(), "error" | "err" | "e")
+            || lower.ends_with("_error")
+            || (lower.ends_with("_err") && lower != "map_err")
+    }
+
+    fn taxpayer_name_member_access(body: &str) -> bool {
+        Regex::new(
+            r"\b(?:profile|taxpayer|branch|draft|payee|payor|employer|employee|spouse|seller|buyer|donor|estate|administrator|signatory)(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*\s*\.\s*(?:full_name|registered_name|name)\b",
+        )
+        .expect("static taxpayer-name member regex")
+        .is_match(body)
+    }
+
+    fn scalar_conversion_tail(rest: &str) -> bool {
+        let compact: String = rest.chars().filter(|ch| !ch.is_whitespace()).collect();
+        let compact = compact.trim_end_matches('?');
+        compact.is_empty()
+            || matches!(
+                compact,
+                ".clone()"
+                    | ".to_string()"
+                    | ".as_str()"
+                    | ".as_deref()"
+                    | ".clone().to_string()"
+                    | ".as_deref().unwrap_or_default()"
+                    | ".unwrap_or_default()"
+            )
+    }
+
+    fn expression_is_sensitive(
+        expression: &str,
+        kind: ScanKind,
+        tainted: &[String],
+        _debug_variables: &[String],
+    ) -> bool {
+        let identifiers = identifier_occurrences(expression);
+        let has_sensitive = identifiers.iter().any(|(_, ident)| {
+            sensitive_identifier(ident, kind) || tainted.iter().any(|name| name.as_str() == *ident)
+        });
+        let trimmed = expression.trim_start().trim_start_matches('&').trim_start();
+        if has_sensitive && (trimmed.starts_with("format!") || trimmed.contains('+')) {
+            return true;
+        }
+        if identifiers.iter().any(|(_, ident)| {
+            (sensitive_identifier(ident, kind)
+                || tainted.iter().any(|name| name.as_str() == *ident))
+                && trimmed
+                    .strip_prefix(*ident)
+                    .is_some_and(scalar_conversion_tail)
+        }) {
+            return true;
+        }
+        // The echo helpers pass their input through, so a sensitive value
+        // inside one of their calls reaches the output unmasked. They are
+        // blanked as safe for the TIN scan before this point, so this arm
+        // only ever fires where they are not trusted (the NAME scan).
+        if has_sensitive
+            && Regex::new(
+                r"^\s*&?\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*::\s*)*(?:submission_filename_for_log|submission_path_for_log|redact_external_text_for_log|redact_external_stderr_bytes_for_log|redact_shell_output_for_log)\s*\(",
+            )
+            .expect("static echo helper regex")
+            .is_match(trimmed)
+        {
+            return true;
+        }
+        match kind {
+            ScanKind::Tin => Regex::new(
+                r"^\s*&?\s*[A-Za-z_][A-Za-z0-9_]*(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*)*\s*\.\s*(?:tin|tin_root)(?:\s*\(\s*\))?(?:\s*\.\s*[A-Za-z_][A-Za-z0-9_]*\s*\([^;]*?\))*\s*\??\s*$",
+            )
+            .expect("static TIN member-chain regex")
+            .is_match(trimmed),
+            ScanKind::Name => taxpayer_name_member_access(trimmed),
+        }
+    }
+
+    fn error_text_expression(expression: &str) -> bool {
+        let identifiers = identifier_occurrences(expression);
+        let error = identifiers.iter().any(|(_, ident)| error_identifier(ident));
+        if !error {
+            return false;
+        }
+        let trimmed = expression.trim_start().trim_start_matches('&').trim_start();
+        trimmed.starts_with("format!")
+            || identifiers.iter().any(|(_, ident)| {
+                error_identifier(ident)
+                    && (trimmed == *ident
+                        || trimmed
+                            .strip_prefix(*ident)
+                            .is_some_and(|rest| rest.trim_start().starts_with(".to_string")))
+            })
+    }
+
+    fn binding_visible_at(code: &str, binding_start: usize, use_start: usize) -> bool {
+        let bytes = code.as_bytes();
+        let mut open_braces = Vec::new();
+        for (index, byte) in bytes.iter().enumerate().take(binding_start) {
+            if *byte == b'{' {
+                open_braces.push(index);
+            } else if *byte == b'}' {
+                open_braces.pop();
+            }
+        }
+        let Some(open) = open_braces.last().copied() else {
+            return true;
+        };
+        let mut depth = 1usize;
+        let mut close = code.len();
+        for (index, byte) in bytes.iter().enumerate().skip(open + 1) {
+            if *byte == b'{' {
+                depth += 1;
+            } else if *byte == b'}' {
+                depth -= 1;
+                if depth == 0 {
+                    close = index;
+                    break;
+                }
+            }
+        }
+        use_start <= close
+    }
+
+    fn redacted_variables(code: &str, kind: ScanKind) -> Vec<String> {
+        // redact_secrets masks TINs (and secrets) but never taxpayer names,
+        // so its bindings count as redacted for the TIN scan only.
+        let assignment = Regex::new(&format!(
+            r"\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*{}",
+            masking_helper_call_pattern(kind)
+        ))
         .expect("static redacted assignment regex");
         assignment
             .captures_iter(code)
-            .map(|captures| captures[1].to_string())
+            .filter_map(|captures| {
+                let start = captures.get(0).expect("assignment match").start();
+                binding_visible_at(code, start, code.len()).then(|| captures[1].to_string())
+            })
             .collect()
     }
 
-    fn format_macro_ranges(code: &str) -> Vec<(usize, usize)> {
-        let format_start = Regex::new(r"\bformat!\s*\(").expect("static format macro regex");
-        format_start
-            .find_iter(code)
-            .map(|found| (found.end(), macro_end(code, found.end())))
+    fn binding_identifiers(pattern: &str) -> Vec<String> {
+        identifier_occurrences(pattern)
+            .into_iter()
+            .filter_map(|(_, ident)| {
+                if ident
+                    .chars()
+                    .next()
+                    .is_some_and(|ch| ch.is_ascii_lowercase() || ch == '_')
+                    && !matches!(ident, "mut" | "ref" | "in" | "let" | "if" | "while" | "for")
+                {
+                    Some(ident.to_string())
+                } else {
+                    None
+                }
+            })
             .collect()
     }
 
-    fn tainted_variables(code: &str) -> Vec<String> {
-        let mut tainted = Vec::new();
-        let display_assignment = Regex::new(
-            r"(?s)\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*([^;]{0,240})\.to_string\s*\(\s*\)\s*;",
-        )
-        .expect("static display assignment regex");
-        for found in display_assignment.captures_iter(code) {
-            let rhs = &found[2];
-            if rhs.trim_start().starts_with('|') {
-                continue;
-            }
-            if identifier_occurrences(rhs)
-                .into_iter()
-                .any(|(_, ident)| sensitive_identifier(ident) || matches!(ident, "error" | "err"))
-            {
-                tainted.push(found[1].to_string());
-            }
+    fn should_taint_expression(
+        name: &str,
+        expression: &str,
+        kind: ScanKind,
+        tainted: &[String],
+        debug_variables: &[String],
+    ) -> bool {
+        if tainted.iter().any(|item| item == name)
+            || error_identifier(name)
+            || expression.trim_start().starts_with('|')
+        {
+            return false;
         }
-        for (body_start, end) in format_macro_ranges(code) {
-            let body = remove_safe_calls(code[body_start..end.saturating_sub(1)].to_string());
-            let risky = identifier_occurrences(&body).into_iter().any(|(_, ident)| {
-                sensitive_identifier(ident) || ident == "error" || ident == "err"
-            }) || body.contains(".to_string()");
-            if !risky {
-                continue;
+        let expression = remove_safe_calls(expression.to_string(), kind);
+        expression_is_sensitive(&expression, kind, tainted, debug_variables)
+            || error_text_expression(&expression)
+    }
+
+    fn tainted_variables(
+        code: &str,
+        kind: ScanKind,
+        debug_variables: &[String],
+        lexed: &LexedSource,
+        scope_start: usize,
+    ) -> Vec<String> {
+        let assignment = Regex::new(
+            r"(?s)\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)(?:\s*:\s*[^=;]{0,120})?\s*=\s*([^;]{0,400})\s*;",
+        )
+        .expect("static assignment regex");
+        let push_str = Regex::new(
+            r"(?s)\b([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*push_str\s*\(\s*([^;]{0,400}?)\s*\)",
+        )
+        .expect("static push_str regex");
+        let append = Regex::new(r"(?s)\b([A-Za-z_][A-Za-z0-9_]*)\s*\+=\s*([^;]{0,400})\s*;")
+            .expect("static append regex");
+        let write_into = Regex::new(
+            r"(?s)\b(?:write|writeln)!\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,\s*([^;]{0,400})",
+        )
+        .expect("static write macro regex");
+        let conditional_binding =
+            Regex::new(r"(?s)\b(?:if|while)\s+let\s+([^=;{]{1,200})=\s*([^;{]{0,400})")
+                .expect("static conditional binding regex");
+        let for_binding = Regex::new(r"(?s)\bfor\s+(.{1,160}?)\s+in\s+([^;{]{0,400})")
+            .expect("static for binding regex");
+        let match_scrutinee =
+            Regex::new(r"(?s)\bmatch\s+([^;{]{0,400})\s*\{").expect("static match scrutinee regex");
+        let redacted = redacted_variables(code, kind);
+        let mut tainted: Vec<String> = Vec::new();
+        loop {
+            let before = tainted.len();
+            for found in assignment.captures_iter(code) {
+                if should_taint_expression(&found[1], &found[2], kind, &tainted, debug_variables) {
+                    tainted.push(found[1].to_string());
+                }
+                let rhs = found.get(2).expect("assignment rhs");
+                let rhs_start = scope_start + rhs.start();
+                let rhs_end = scope_start + rhs.end();
+                let inline_taint = found[2].trim_start().starts_with("format!")
+                    && lexed
+                        .strings
+                        .iter()
+                        .any(|(string_start, string_end, contents)| {
+                            *string_start >= rhs_start
+                                && *string_end <= rhs_end
+                                && inline_sensitive_capture(
+                                    std::iter::once(contents.as_str()),
+                                    kind,
+                                    &tainted,
+                                    debug_variables,
+                                    &redacted,
+                                    true,
+                                )
+                        });
+                if inline_taint && !tainted.iter().any(|item| item == &found[1]) {
+                    tainted.push(found[1].to_string());
+                }
             }
-            let before_start = body_start.saturating_sub(140);
-            let before = &code[before_start..body_start];
-            let assignment =
-                Regex::new(r"let\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*format!\s*\(\s*$")
-                    .expect("static format assignment regex");
-            if let Some(captures) = assignment.captures(before.trim_end()) {
-                tainted.push(captures[1].to_string());
+            for found in push_str.captures_iter(code) {
+                if should_taint_expression(&found[1], &found[2], kind, &tainted, debug_variables) {
+                    tainted.push(found[1].to_string());
+                }
+            }
+            for found in append.captures_iter(code) {
+                if should_taint_expression(&found[1], &found[2], kind, &tainted, debug_variables) {
+                    tainted.push(found[1].to_string());
+                }
+            }
+            for found in write_into.captures_iter(code) {
+                let expression = remove_safe_calls(found[2].to_string(), kind);
+                let argument_is_sensitive =
+                    identifier_occurrences(&expression)
+                        .iter()
+                        .any(|(_, ident)| {
+                            sensitive_identifier(ident, kind)
+                                || error_identifier(ident)
+                                || tainted.iter().any(|name| name.as_str() == *ident)
+                        });
+                if (argument_is_sensitive
+                    || should_taint_expression(
+                        &found[1],
+                        &found[2],
+                        kind,
+                        &tainted,
+                        debug_variables,
+                    ))
+                    && !tainted.iter().any(|item| item == &found[1])
+                {
+                    tainted.push(found[1].to_string());
+                }
+            }
+            for found in conditional_binding.captures_iter(code) {
+                if expression_is_sensitive(&found[2], kind, &tainted, debug_variables) {
+                    for name in binding_identifiers(&found[1]) {
+                        if !tainted.contains(&name) {
+                            tainted.push(name);
+                        }
+                    }
+                }
+            }
+            for found in for_binding.captures_iter(code) {
+                if expression_is_sensitive(&found[2], kind, &tainted, debug_variables) {
+                    for name in binding_identifiers(&found[1]) {
+                        if !tainted.contains(&name) {
+                            tainted.push(name);
+                        }
+                    }
+                }
+            }
+            for found in match_scrutinee.captures_iter(code) {
+                if expression_is_sensitive(&found[1], kind, &tainted, debug_variables) {
+                    let after = &code[found.get(0).expect("match").end()..];
+                    let mut arm_start = 0usize;
+                    while let Some(relative) = after[arm_start..].find("=>") {
+                        let pattern_start = arm_start
+                            + after[arm_start..arm_start + relative]
+                                .rfind(['{', ',', '\n'])
+                                .map(|at| at + 1)
+                                .unwrap_or(0);
+                        let pattern = &after[pattern_start..arm_start + relative];
+                        for name in binding_identifiers(pattern) {
+                            if !tainted.contains(&name) {
+                                tainted.push(name);
+                            }
+                        }
+                        arm_start += relative + 2;
+                        if arm_start > 1200 {
+                            break;
+                        }
+                    }
+                }
+            }
+            if tainted.len() == before {
+                break;
             }
         }
         tainted
@@ -1062,31 +1667,70 @@ mod tests {
         variables
     }
 
+    fn debug_variables_in_scope(code: &str, type_names: &[String]) -> Vec<String> {
+        let assignment = Regex::new(
+            r"(?s)\blet\s+(?:mut\s+)?([A-Za-z_][A-Za-z0-9_]*)(?:\s*:\s*[^=;]{0,120})?\s*=\s*([^;]{0,400})\s*;",
+        )
+        .expect("static assignment regex");
+        let mut variables = variables_of_tin_bearing_types(code, type_names);
+        loop {
+            let before = variables.len();
+            for found in assignment.captures_iter(code) {
+                let name = &found[1];
+                if variables.iter().any(|item| item == name) {
+                    continue;
+                }
+                if identifier_occurrences(&found[2])
+                    .into_iter()
+                    .any(|(_, ident)| variables.iter().any(|item| item == ident))
+                {
+                    variables.push(name.to_string());
+                }
+            }
+            if variables.len() == before {
+                break;
+            }
+        }
+        variables
+    }
+
     fn macro_strings<'a>(
         lexed: &'a LexedSource,
         start: usize,
         end: usize,
+        safe_ranges: &'a [(usize, usize)],
     ) -> impl Iterator<Item = &'a str> {
         lexed
             .strings
             .iter()
             .filter(move |(string_start, string_end, _)| {
-                *string_start >= start && *string_end <= end
+                *string_start >= start
+                    && *string_end <= end
+                    && !safe_ranges.iter().any(|(safe_start, safe_end)| {
+                        string_start >= safe_start && string_end <= safe_end
+                    })
             })
             .map(|(_, _, contents)| contents.as_str())
     }
 
     fn inline_sensitive_capture<'a>(
         mut strings: impl Iterator<Item = &'a str>,
+        kind: ScanKind,
         tainted: &[String],
         debug_variables: &[String],
+        redacted: &[String],
+        print_macro: bool,
     ) -> bool {
         let capture = Regex::new(r"\{\s*([A-Za-z_][A-Za-z0-9_]*)(?:\?|:[^}]*)?\}")
             .expect("static inline capture regex");
         strings.any(|format| {
             capture.captures_iter(format).any(|found| {
                 let identifier = &found[1];
-                sensitive_identifier(identifier)
+                if redacted.iter().any(|name| name.as_str() == identifier) {
+                    return false;
+                }
+                sensitive_identifier(identifier, kind)
+                    || (kind == ScanKind::Tin && print_macro && error_identifier(identifier))
                     || tainted.iter().any(|name| name.as_str() == identifier)
                     || (matches!(identifier, "profile" | "draft" | "queued" | "taxpayer")
                         || debug_variables
@@ -1100,12 +1744,14 @@ mod tests {
     fn risky_debug_value<'a>(
         body: &str,
         mut strings: impl Iterator<Item = &'a str>,
+        tainted: &[String],
         debug_variables: &[String],
     ) -> bool {
         let direct =
             Regex::new(r"\?([A-Za-z_][A-Za-z0-9_]*)\b").expect("static debug shorthand regex");
         if direct.captures_iter(body).any(|found| {
             matches!(&found[1], "profile" | "draft" | "queued" | "taxpayer")
+                || tainted.iter().any(|name| name.as_str() == &found[1])
                 || debug_variables
                     .iter()
                     .any(|name| name.as_str() == &found[1])
@@ -1116,6 +1762,7 @@ mod tests {
             (format.contains("{:?}") || format.contains("{:#?}"))
                 && identifier_occurrences(body).into_iter().any(|(_, ident)| {
                     matches!(ident, "profile" | "draft" | "queued" | "taxpayer")
+                        || tainted.iter().any(|name| name.as_str() == ident)
                         || debug_variables.iter().any(|name| name.as_str() == ident)
                 })
         })
@@ -1147,41 +1794,172 @@ mod tests {
         code
     }
 
-    fn raw_tin_interpolations(source: &str) -> Vec<RawTinHit> {
-        let type_names = tin_bearing_struct_names(&production_code(source));
-        raw_tin_interpolations_with_types(source, &type_names)
+    fn field_value(body: &str, equals: usize) -> &str {
+        let bytes = body.as_bytes();
+        let mut depth = 0usize;
+        let mut end = body.len();
+        for (at, byte) in bytes.iter().enumerate().skip(equals + 1) {
+            match byte {
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+                b',' if depth == 0 => {
+                    end = at;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        &body[equals + 1..end]
     }
 
-    fn raw_tin_interpolations_with_types(source: &str, type_names: &[String]) -> Vec<RawTinHit> {
+    fn unsafe_sensitive_field_label(body: &str, kind: ScanKind, redacted: &[String]) -> bool {
+        identifier_occurrences(body).into_iter().any(|(at, ident)| {
+            if !sensitive_identifier(ident, kind) {
+                return false;
+            }
+            let mut after = at + ident.len();
+            while after < body.len() && body.as_bytes()[after].is_ascii_whitespace() {
+                after += 1;
+            }
+            if after >= body.len()
+                || body.as_bytes()[after] != b'='
+                || body.as_bytes().get(after + 1) == Some(&b'=')
+            {
+                return false;
+            }
+            let value = field_value(body, after);
+            let without_sigil = value.trim_start().trim_start_matches(['%', '?']).trim();
+            if without_sigil.is_empty() {
+                return false;
+            }
+            let identifiers = identifier_occurrences(without_sigil);
+            if let Some((value_at, value_ident)) = identifiers.first() {
+                let redacted_base = redacted.iter().any(|name| name == value_ident)
+                    && without_sigil[*value_at + value_ident.len()..]
+                        .trim_start()
+                        .strip_prefix('.')
+                        .is_some_and(|method| {
+                            method.trim_start().starts_with("as_str")
+                                || method.trim_start().starts_with("to_string")
+                        });
+                if redacted_base {
+                    return false;
+                }
+            }
+            if !identifiers.is_empty()
+                && identifiers
+                    .iter()
+                    .all(|(_, value_ident)| redacted.iter().any(|name| name == value_ident))
+                && !without_sigil.bytes().any(|byte| byte.is_ascii_digit())
+            {
+                return false;
+            }
+            true
+        })
+    }
+
+    fn raw_tin_interpolations(source: &str) -> Vec<RawTinHit> {
+        let type_names = tin_bearing_struct_names(&production_code(source));
+        raw_interpolations_with_types(source, &type_names, ScanKind::Tin)
+    }
+
+    fn raw_name_interpolations(source: &str) -> Vec<RawTinHit> {
+        raw_interpolations_with_types(source, &[], ScanKind::Name)
+    }
+
+    fn raw_interpolations_with_types(
+        source: &str,
+        type_names: &[String],
+        kind: ScanKind,
+    ) -> Vec<RawTinHit> {
         let mut lexed = lex_source(source);
         lexed.code = production_code(source);
-        let macro_start = Regex::new(r"\b(?:info|warn|error|debug|trace|println|eprintln)!\s*\(")
-            .expect("static output macro regex");
+        // String literals inside a helper call are never the macro's format
+        // string, whichever scan runs: the exclusion is lexical, so every
+        // helper shape counts here — including redact_secrets.
+        let safe_ranges = safe_call_ranges(&lexed.code, ScanKind::Tin);
+        let macro_start = Regex::new(
+            r"\b((?:info|warn|error|debug|trace|println|eprintln|print|eprint|redacted_eprintln|write|writeln|dbg|panic|log|event))!\s*\(",
+        )
+        .expect("static output macro regex");
+        let agent_say = Regex::new(r"\b(?:[A-Za-z_][A-Za-z0-9_]*::)*agent::say\s*\(")
+            .expect("static agent say regex");
         let dot_tin = Regex::new(r"\.(?:tin|tin_root)\b|\.(?:tin|tin_root)\s*\(")
             .expect("static dot-TIN regex");
-        let redacted = redacted_variables(&lexed.code);
-        let tainted = tainted_variables(&lexed.code);
-        let debug_variables = variables_of_tin_bearing_types(&lexed.code, type_names);
-        let mut hits = Vec::new();
-        for macro_match in macro_start.find_iter(&lexed.code) {
-            let end = macro_end(&lexed.code, macro_match.end());
-            let body_range = macro_match.end()..end.saturating_sub(1);
-            let body = remove_safe_calls(lexed.code[body_range.clone()].to_string());
-            let strings = macro_strings(&lexed, macro_match.end(), end);
-            let inline_capture = inline_sensitive_capture(strings, &tainted, &debug_variables);
-            let strings = macro_strings(&lexed, macro_match.end(), end);
-            let debug_value = risky_debug_value(&body, strings, &debug_variables);
-            let mut found = dot_tin.find(&body).is_some() || inline_capture || debug_value;
+
+        let scan_body = |body_source: &str,
+                         strings_source: &LexedSource,
+                         body_start: usize,
+                         body_end: usize,
+                         invocation_start: usize,
+                         print_macro: bool,
+                         redacted_output: bool| {
+            if redacted_output && kind == ScanKind::Tin {
+                return false;
+            }
+            let scope_start = lexed.code[..invocation_start]
+                .rfind("fn ")
+                .map(|at| at + 3)
+                .unwrap_or(0);
+            let scope = &lexed.code[scope_start..invocation_start];
+            let debug_variables = debug_variables_in_scope(scope, type_names);
+            let tainted = tainted_variables(scope, kind, &debug_variables, &lexed, scope_start);
+            let redacted = redacted_variables(scope, kind);
+            let body = remove_safe_calls(body_source.to_string(), kind);
+            let strings = macro_strings(strings_source, body_start, body_end, &safe_ranges);
+            let inline_capture = inline_sensitive_capture(
+                strings,
+                kind,
+                &tainted,
+                &debug_variables,
+                &redacted,
+                print_macro,
+            );
+            let strings = macro_strings(strings_source, body_start, body_end, &safe_ranges);
+            let debug_value = risky_debug_value(&body, strings, &tainted, &debug_variables);
+            let mut found = inline_capture || debug_value;
+            if kind == ScanKind::Tin {
+                found = found || dot_tin.find(&body).is_some();
+            } else {
+                found = found || taxpayer_name_member_access(&body);
+            }
+            found = found || unsafe_sensitive_field_label(&body, kind, &redacted);
             if !found {
                 for (at, ident) in identifier_occurrences(&body) {
-                    if ident == "tin_for_log" || ident == "submission_filename_for_log" {
-                        continue;
-                    }
-                    let after = body[at + ident.len()..].chars().next().unwrap_or('\0');
                     let before_two = at >= 2 && &body[at - 2..at] == "::";
                     let after_two = body[at + ident.len()..].starts_with("::");
                     if before_two || after_two {
                         continue;
+                    }
+                    if kind == ScanKind::Name && matches!(ident, "name" | "surname") {
+                        let member_root = Regex::new(r"([A-Za-z_][A-Za-z0-9_]*)\s*\.\s*$")
+                            .expect("static member root regex")
+                            .captures(&body[..at])
+                            .map(|found| found[1].to_ascii_lowercase());
+                        if member_root.is_some_and(|root| {
+                            matches!(
+                                root.as_str(),
+                                "sheet"
+                                    | "table"
+                                    | "column"
+                                    | "key"
+                                    | "field"
+                                    | "device"
+                                    | "service"
+                                    | "file"
+                                    | "job"
+                                    | "form"
+                                    | "host"
+                                    | "function"
+                                    | "rule"
+                                    | "kind"
+                                    | "dataset"
+                                    | "zip"
+                                    | "calendar"
+                            )
+                        }) {
+                            continue;
+                        }
                     }
                     if redacted.iter().any(|name| name.as_str() == ident) {
                         continue;
@@ -1199,30 +1977,311 @@ mod tests {
                     if field_label {
                         continue;
                     }
-                    let path_method_use =
-                        body[at + ident.len()..].trim_start().starts_with(".join")
-                            || body[at + ident.len()..]
-                                .trim_start()
-                                .starts_with(".display");
-                    if (sensitive_identifier(ident) || tainted_hit) && !path_method_use {
-                        found = true;
-                        break;
+                    let after_ident = body[at + ident.len()..].trim_start();
+                    let helper_call =
+                        MASKING_HELPERS.contains(&ident) && after_ident.starts_with('(');
+                    if helper_call {
+                        continue;
                     }
-                    let _ = after;
+                    let path_method_use =
+                        after_ident.starts_with(".join") || after_ident.starts_with(".display");
+                    let safe_tainted_member_use = tainted_hit
+                        && after_ident.starts_with('.')
+                        && !after_ident.starts_with(".clone")
+                        && !after_ident.starts_with(".to_string")
+                        && !after_ident.starts_with(".as_str");
+                    if safe_tainted_member_use {
+                        continue;
+                    }
+                    if (sensitive_identifier(ident, kind)
+                        || (kind == ScanKind::Tin && print_macro && error_identifier(ident))
+                        || tainted_hit)
+                        && !path_method_use
+                    {
+                        return true;
+                    }
                 }
             }
-            if found {
+            found
+        };
+
+        let mut hits = Vec::new();
+        for captures in macro_start.captures_iter(&lexed.code) {
+            let macro_match = captures.get(0).expect("the whole macro match");
+            let macro_name = &captures[1];
+            let end = macro_end(&lexed.code, macro_match.end());
+            let body_range = macro_match.end()..end.saturating_sub(1);
+            let raw_body = &lexed.code[body_range.clone()];
+            let stdio_write = matches!(macro_name, "write" | "writeln")
+                && (raw_body.trim_start().starts_with("std::io::stderr()")
+                    || raw_body.trim_start().starts_with("std::io::stdout()"));
+            if matches!(macro_name, "write" | "writeln") && !stdio_write {
+                continue;
+            }
+            let print_macro = matches!(
+                macro_name,
+                "print"
+                    | "eprint"
+                    | "println"
+                    | "eprintln"
+                    | "redacted_eprintln"
+                    | "write"
+                    | "writeln"
+                    | "dbg"
+                    | "panic"
+                    | "log"
+                    | "event"
+            );
+            let redacted_output = macro_name == "redacted_eprintln";
+            if scan_body(
+                raw_body,
+                &lexed,
+                macro_match.end(),
+                end,
+                macro_match.start(),
+                print_macro,
+                redacted_output,
+            ) {
                 let line = source[..macro_match.start()].matches('\n').count() + 1;
-                hits.push(RawTinHit {
-                    line,
-                    excerpt: source[macro_match.start()..end.min(source.len())]
-                        .split_whitespace()
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                });
+                let excerpt = source[macro_match.start()..end.min(source.len())]
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                hits.push(RawTinHit { line, excerpt });
             }
         }
+        for found in agent_say.find_iter(&lexed.code) {
+            let end = macro_end(&lexed.code, found.end());
+            let body_range = found.end()..end.saturating_sub(1);
+            if scan_body(
+                &lexed.code[body_range.clone()],
+                &lexed,
+                found.end(),
+                end,
+                found.start(),
+                true,
+                true,
+            ) {
+                let line = source[..found.start()].matches('\n').count() + 1;
+                let excerpt = source[found.start()..end.min(source.len())]
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                hits.push(RawTinHit { line, excerpt });
+            }
+        }
+        hits.sort_by_key(|hit| hit.line);
         hits
+    }
+
+    fn policy_exempt_path(path: &Path) -> bool {
+        // This operator tool reads only the public form-evidence corpus, never
+        // taxpayer records; its stderr is command output rather than app logs.
+        path.ends_with("crates/bir-rules-codegen/src/main.rs")
+    }
+
+    fn crates_test_path(repo_root: &Path, path: &Path) -> bool {
+        // Only the path relative to the repository root decides: the
+        // checkout's own parent folders (a `tests` or `crates` folder above
+        // it, say) are not part of the match at all. Both sides normalize
+        // separators as strings first, because a Windows-spelled root is a
+        // single component on platforms where `\` is not a separator.
+        let root = repo_root.to_string_lossy().replace('\\', "/");
+        let text = path.to_string_lossy().replace('\\', "/");
+        let root_prefix = format!("{}/", root.trim_end_matches('/'));
+        let text = text.strip_prefix(&root_prefix).unwrap_or(&text).to_string();
+        if !text.starts_with("crates/") {
+            return false;
+        }
+        let inside = &text;
+        inside.contains("/tests/")
+            || inside.ends_with("_test.rs")
+            || inside.ends_with("_tests.rs")
+            || inside.ends_with("/tests.rs")
+            || inside.ends_with("/testkit.rs")
+            || inside.ends_with("/screen_form_audit.rs")
+            || inside.ends_with("/print_bounds_proof.rs")
+    }
+
+    #[test]
+    fn crates_test_path_accepts_windows_separators() {
+        let root = Path::new(r"C:\repo");
+        assert!(crates_test_path(
+            root,
+            Path::new(r"C:\repo\crates\bir-submit\tests\tax_profiles_fixture.rs")
+        ));
+        assert!(crates_test_path(
+            root,
+            Path::new(r"C:\repo\crates\bir-print\src\print_bounds_proof.rs")
+        ));
+    }
+
+    /// The exemption matches the path inside the repository, not every folder
+    /// on the way to it: a checkout under a folder named `tests` does not make
+    /// crate production files test fixtures. Invented paths only.
+    #[test]
+    fn crates_test_path_matches_inside_the_checkout() {
+        let root = Path::new("C:\\tests\\buwiz-forms");
+        assert!(
+            !crates_test_path(
+                root,
+                Path::new("C:\\tests\\buwiz-forms\\crates\\bir-submit\\src\\job.rs")
+            ),
+            "a production file stays scanned under a tests-named parent"
+        );
+        assert!(crates_test_path(
+            root,
+            Path::new("C:\\tests\\buwiz-forms\\crates\\bir-submit\\tests\\fixture.rs")
+        ));
+    }
+
+    /// The match is the path relative to the repository root, so parent
+    /// folders named like source folders never decide: a checkout at
+    /// /work/crates/tests/buwiz-forms still scans production files and still
+    /// exempts real test fixtures. Invented paths only.
+    #[test]
+    fn crates_test_path_is_relative_to_the_repository_root() {
+        let root = Path::new("/work/crates/tests/buwiz-forms");
+        assert!(
+            !crates_test_path(
+                root,
+                Path::new("/work/crates/tests/buwiz-forms/crates/bir-submit/src/job.rs")
+            ),
+            "a production file stays scanned under crates/tests parents"
+        );
+        assert!(crates_test_path(
+            root,
+            Path::new("/work/crates/tests/buwiz-forms/crates/bir-submit/tests/fixture.rs")
+        ));
+    }
+
+    /// Only the two direct children of nsh/ are skipped: a folder named
+    /// target at any other depth is scanned like any other source folder.
+    /// The check runs over a temporary tree, never the live checkout, so a
+    /// leftover probe can never flake a later run.
+    #[test]
+    fn policy_sources_scan_nested_target_dirs() {
+        let root = tempfile::tempdir().expect("temp tree");
+        let plant = |relative: &str| {
+            let path = root.path().join(relative);
+            std::fs::create_dir_all(path.parent().expect("probe parent")).expect("probe dir");
+            std::fs::write(&path, "// probe").expect("probe write");
+        };
+        plant("crates/bir-core/src/policy_probe_real.rs");
+        plant("nsh/shell/policy_probe_shell.rs");
+        plant("nsh/.nsh/rust/policy_probe_generated.rs");
+        plant("nsh/target/policy_probe_target.rs");
+        plant("nsh/screens/target/policy_probe_nested.rs");
+        let scanned: Vec<String> = policy_sources(root.path())
+            .iter()
+            .map(|(path, _)| path.to_string_lossy().replace('\\', "/"))
+            .collect();
+        assert!(
+            scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_real")),
+            "a crate source is scanned"
+        );
+        assert!(
+            scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_shell")),
+            "an nsh source is scanned"
+        );
+        assert!(
+            scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_nested")),
+            "a nested target folder is still scanned"
+        );
+        assert!(
+            !scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_generated")),
+            "nsh/.nsh is skipped"
+        );
+        assert!(
+            !scanned
+                .iter()
+                .any(|path| path.contains("policy_probe_target")),
+            "nsh/target is skipped"
+        );
+    }
+
+    fn policy_repo_root() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("crates/bir-core has the crates directory as its parent")
+            .parent()
+            .expect("crates has the repository root as its parent")
+            .to_path_buf()
+    }
+
+    fn policy_sources(repo_dir: &Path) -> Vec<(std::path::PathBuf, String)> {
+        let crates_dir = repo_dir.join("crates");
+        let crates_dir = crates_dir.as_path();
+        let mut files = Vec::new();
+        let mut stack = vec![crates_dir.to_path_buf(), repo_dir.join("nsh")];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).expect("read policy directory") {
+                let path = entry.expect("read policy entry").path();
+                if path.is_dir() {
+                    // Build output is not a policy source: only the generated
+                    // rust under nsh/.nsh and the nsh/target build folder are
+                    // skipped; a folder merely named target deeper in the tree
+                    // is scanned like any other source folder.
+                    if path != repo_dir.join("nsh/.nsh") && path != repo_dir.join("nsh/target") {
+                        stack.push(path);
+                    }
+                } else if path.extension().is_some_and(|extension| extension == "rs") {
+                    files.push(path);
+                }
+            }
+        }
+        files.sort();
+        files
+            .into_iter()
+            .map(|path| {
+                let source = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                (path, source)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn policy_allows_masked_filename_and_tin_helpers() {
+        let source = r#"fn demo(receipt: Receipt, root: String) {
+    info!(
+        "receipt {}",
+        crate::logging::submission_filename_for_log(&receipt.filename)
+    );
+    info!(tin_root = %crate::logging::tin_for_log(&root), "safe");
+}
+"#;
+        assert!(
+            raw_tin_interpolations(source).is_empty(),
+            "masked helper calls are safe"
+        );
+    }
+
+    /// A helper merely NAMED `*_for_log` is not proof of masking: only the
+    /// tree's own masking helpers are trusted, and a format-only helper with
+    /// the suffix leaves the raw interpolation flagged.
+    #[test]
+    fn a_format_only_for_log_name_is_not_trusted() {
+        let source = r#"fn tin_pretty_for_log(tin: &str) -> String {
+    tin.to_string()
+}
+
+fn demo(tin: String) {
+    info!("{}", tin_pretty_for_log(&tin));
+}
+"#;
+        assert!(
+            !raw_tin_interpolations(source).is_empty(),
+            "the format-only helper does not hide the raw TIN"
+        );
     }
 
     #[test]
@@ -1269,31 +2328,7 @@ fn demo(
             "the planted raw call sites must be found: {positive:?}"
         );
 
-        let crates_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .expect("crates/bir-core has the crates directory as its parent");
-        let repo_dir = crates_dir
-            .parent()
-            .expect("crates has the repository root as its parent");
-        let mut files = Vec::new();
-        let mut stack = vec![crates_dir.to_path_buf(), repo_dir.join("nsh/src")];
-        while let Some(dir) = stack.pop() {
-            for entry in std::fs::read_dir(&dir).expect("read policy directory") {
-                let path = entry.expect("read policy entry").path();
-                if path.is_dir() {
-                    stack.push(path);
-                } else if path.extension().is_some_and(|extension| extension == "rs") {
-                    files.push(path);
-                }
-            }
-        }
-        files.sort();
-        let mut sources = Vec::new();
-        for path in files {
-            let source = std::fs::read_to_string(&path)
-                .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
-            sources.push((path, source));
-        }
+        let sources = policy_sources(&policy_repo_root());
         let mut type_names = Vec::new();
         for (_, source) in &sources {
             for name in tin_bearing_struct_names(&production_code(source)) {
@@ -1302,9 +2337,16 @@ fn demo(
                 }
             }
         }
+        let repo_root = policy_repo_root();
         let mut failures = Vec::new();
         for (path, source) in &sources {
-            for hit in raw_tin_interpolations_with_types(source, &type_names) {
+            if crates_test_path(&repo_root, path) {
+                continue;
+            }
+            for hit in raw_interpolations_with_types(source, &type_names, ScanKind::Tin) {
+                if policy_exempt_path(path) {
+                    continue;
+                }
                 failures.push(format!("{}:{}: {}", path.display(), hit.line, hit.excerpt));
             }
         }
@@ -1312,6 +2354,376 @@ fn demo(
             failures.is_empty(),
             "raw taxpayer interpolation in output macros:\n{}",
             failures.join("\n")
+        );
+    }
+
+    #[test]
+    fn policy_catches_widened_tin_print_paths() {
+        let planted = r#####"struct Draft {
+    tin: String,
+}
+
+fn demo(
+    draft: Draft,
+    tinNumber: String,
+    tax_identification_number: String,
+    error: Error,
+) {
+    let alias = draft.tin.clone();
+    info!("{alias}");
+    let id_number = alias;
+    warn!("{id_number}");
+    let display = String::new();
+    warn!(tin = %display, "bad");
+    info!("{tinNumber}");
+    warn!("{tax_identification_number}");
+    let wrapped = Some(draft);
+    debug!("{wrapped:?}");
+    let mut built = String::new();
+    built.push_str(&alias);
+    info!("{built}");
+    let mut pieces = format!("safe");
+    pieces.push_str("prefix ");
+    pieces.push_str(&id_number);
+    warn!("{}", pieces);
+    eprintln!("failure {error}");
+    print!("{alias}");
+    eprint!("{alias}");
+}
+"#####;
+        let hits = raw_tin_interpolations(planted);
+        assert_eq!(
+            hits.iter().map(|hit| hit.line).collect::<Vec<_>>(),
+            vec![12, 14, 16, 17, 18, 20, 23, 27, 28, 29, 30],
+            "every widened planted TIN path must be found: {hits:?}"
+        );
+    }
+
+    #[test]
+    fn production_policy_scans_after_test_modules() {
+        let source = r#"fn before() {}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_only_tin_is_not_scanned() {
+        let tin = String::new();
+        info!("{tin}");
+    }
+}
+
+fn after_tests(tin: String) {
+    warn!("{tin}");
+}
+"#;
+        let hits = raw_tin_interpolations(source);
+        assert_eq!(hits.len(), 1, "only the production violation is scanned");
+        assert_eq!(hits[0].line, 13);
+    }
+
+    #[test]
+    fn output_macros_never_interpolate_a_taxpayer_name() {
+        let repo_root = policy_repo_root();
+        let mut failures = Vec::new();
+        for (path, source) in policy_sources(&policy_repo_root()) {
+            if crates_test_path(&repo_root, &path) {
+                continue;
+            }
+            for hit in raw_name_interpolations(&source) {
+                if policy_exempt_path(&path) {
+                    continue;
+                }
+                failures.push(format!("{}:{}: {}", path.display(), hit.line, hit.excerpt));
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "raw taxpayer-name interpolation in output macros:
+{}",
+            failures.join(
+                "
+"
+            )
+        );
+    }
+
+    /// The echoing helpers pass most of their input through, so they mask
+    /// neither a binding nor an inline call for the NAME scan; only
+    /// tin_for_log — which replaces its input wholesale — is name-safe.
+    #[test]
+    fn echoing_helpers_do_not_mask_names() {
+        let bound = r#"fn demo(taxpayer_name: String) {
+    let printed = submission_filename_for_log(&taxpayer_name);
+    info!("{printed}");
+}
+"#;
+        assert!(
+            !raw_name_interpolations(bound).is_empty(),
+            "a binding through submission_filename_for_log is flagged"
+        );
+        let inline = r#"fn demo(taxpayer_name: String) {
+    info!("{}", redact_external_text_for_log(&taxpayer_name));
+}
+"#;
+        assert!(
+            !raw_name_interpolations(inline).is_empty(),
+            "an inline redact_external_text_for_log call is flagged"
+        );
+    }
+
+    /// redact_secrets masks TINs and secrets, never taxpayer names: a binding
+    /// through it stays a raw name to the NAME scan (while the TIN scan keeps
+    /// trusting it, because TINs are what it masks).
+    #[test]
+    fn a_redact_secrets_binding_is_not_a_masked_name() {
+        let source = r#"fn demo(name: String) {
+    let printed = redact_secrets(&name);
+    info!("{printed}");
+}
+"#;
+        assert!(
+            !raw_name_interpolations(source).is_empty(),
+            "the name binding through redact_secrets is flagged"
+        );
+    }
+
+    #[test]
+    fn policy_catches_taxpayer_name_print_paths() {
+        let planted = r#####"fn names(
+    profile: TaxpayerProfile,
+    branch: Branch,
+    taxpayer_name: String,
+    registered_name: String,
+    form_name: String,
+) {
+    info!("{taxpayer_name}");
+    warn!("{}", profile.full_name);
+    error!("{registered_name}");
+    info!("{}", branch.name);
+    let name_alias = profile.full_name.clone();
+    warn!("{name_alias}");
+    print!("{taxpayer_name}");
+    info!("{form_name}");
+}
+"#####;
+        let hits = raw_name_interpolations(planted);
+        assert_eq!(
+            hits.iter().map(|hit| hit.line).collect::<Vec<_>>(),
+            vec![8, 9, 10, 11, 13, 14],
+            "every planted taxpayer-name path must be found, not the form name: {hits:?}"
+        );
+    }
+
+    #[test]
+    fn policy_catches_followup_taint_paths() {
+        let planted = r#####"struct Profile {
+    tin: Tin,
+}
+
+fn demo(
+    profile: Profile,
+    draft: Draft,
+    employer_tin_number: String,
+    tin: String,
+    tin_source: Option<String>,
+    tin_iter: Iterator<Item = String>,
+    tin_list: Vec<String>,
+) {
+    let value = profile.tin.full().to_string();
+    info!("{value}");
+    let v = draft.tin();
+    info!("{v}");
+    let mut buffer = String::new();
+    write!(buffer, "{}", employer_tin_number).unwrap();
+    info!("{buffer}");
+    let captured = format!("tin {tin}");
+    info!("{captured}");
+    if let Some(bound) = tin_value {
+        info!("{bound}");
+    }
+    while let Some(next) = tin_value {
+        info!("{next}");
+    }
+    match tin_value {
+        Some(matched) => info!("{matched}"),
+        None => {}
+    }
+    for item in tin_value {
+        info!("{item}");
+    }
+}
+"#####;
+        let hits = raw_tin_interpolations(planted);
+        assert_eq!(
+            hits.len(),
+            8,
+            "every chained, buffered, captured, and control-flow-bound TIN path must be found: {hits:?}"
+        );
+    }
+
+    #[test]
+    fn policy_catches_followup_identifier_spellings() {
+        let planted = r#####"fn tin_ids(
+    employer_tin_number: String,
+    employer_tin_no: String,
+    employer_tin_num: String,
+    employer_tin_id: String,
+    tin_value: String,
+    tin_str: String,
+    tin_text: String,
+    tin_digits: String,
+    tin_raw: String,
+    payee_tin: String,
+    TIN: String,
+    EMPLOYER_TIN_NUMBER: String,
+) {
+    info!("{employer_tin_number}");
+    info!("{employer_tin_no}");
+    info!("{employer_tin_num}");
+    info!("{employer_tin_id}");
+    info!("{tin_value}");
+    info!("{tin_str}");
+    info!("{tin_text}");
+    info!("{tin_digits}");
+    info!("{tin_raw}");
+    info!("{payee_tin}");
+    info!("{TIN}");
+    info!("{EMPLOYER_TIN_NUMBER}");
+}
+
+fn taxpayer_names(
+    taxpayer_name: String,
+    taxpayerName: String,
+    family_surname: String,
+    sheet_name: String,
+    tableName: String,
+    column_name: String,
+    keyName: String,
+    field_name: String,
+    deviceName: String,
+    service_name: String,
+    fileName: String,
+) {
+    info!("{taxpayer_name}");
+    info!("{taxpayerName}");
+    info!("{family_surname}");
+    info!("{sheet_name}");
+    info!("{tableName}");
+    info!("{column_name}");
+    info!("{keyName}");
+    info!("{field_name}");
+    info!("{deviceName}");
+    info!("{service_name}");
+    info!("{fileName}");
+}
+"#####;
+        let tin_hits = raw_tin_interpolations(planted);
+        assert_eq!(
+            tin_hits.len(),
+            13,
+            "every widened TIN identifier must be found, with fileName kept by the existing filename rule: {tin_hits:?}"
+        );
+        let name_hits = raw_name_interpolations(planted);
+        assert_eq!(
+            name_hits.len(),
+            3,
+            "snake/camel names and surnames must be found, operational names excluded: {name_hits:?}"
+        );
+    }
+
+    #[test]
+    fn policy_catches_followup_output_sinks() {
+        let planted = r#####"fn sinks(tin: String, taxpayer_name: String) {
+    agent::say(&format!("{taxpayer_name}"));
+    redacted_eprintln!("{taxpayer_name}");
+    write!(std::io::stderr(), "{tin}");
+    writeln!(std::io::stdout(), "{taxpayer_name}");
+    dbg!(tin);
+    panic!("{tin}");
+    log!("{tin}");
+    event!("{tin}");
+}
+"#####;
+        let tin_hits = raw_tin_interpolations(planted);
+        assert_eq!(
+            tin_hits.len(),
+            5,
+            "every widened TIN sink must be found; agent::say and redacted_eprintln redact TINs: {tin_hits:?}"
+        );
+        let name_hits = raw_name_interpolations(planted);
+        assert_eq!(
+            name_hits.len(),
+            3,
+            "agent::say, redacted_eprintln, and stdout names must be found: {name_hits:?}"
+        );
+    }
+
+    #[test]
+    fn codegen_main_exemption_is_justified_by_content() {
+        let main = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .and_then(Path::parent)
+            .expect("repository root")
+            .join("crates/bir-rules-codegen/src/main.rs");
+        let source = std::fs::read_to_string(main).expect("read codegen main");
+        let taxpayer_term = Regex::new(r"\b(?:tin|taxpayer|full_name|registered_name|surname)\b")
+            .expect("static taxpayer term regex");
+        assert!(
+            !taxpayer_term.is_match(&source),
+            "the whole-file output-policy exemption is only for an operator tool that never names taxpayer data"
+        );
+    }
+
+    #[test]
+    fn policy_allows_literals_inside_redaction_calls() {
+        let planted = r#####"fn demo() {
+    println!("{}", redact_secrets("tin 123.456.789.000"));
+    info!("{}", redact_secrets("name {taxpayer_name}"));
+}
+"#####;
+        assert!(
+            raw_tin_interpolations(planted).is_empty(),
+            "a literal inside redact_secrets is not an output format string"
+        );
+        assert!(
+            raw_name_interpolations(planted).is_empty(),
+            "a literal inside redact_secrets is not an output format string"
+        );
+    }
+
+    #[test]
+    fn policy_scopes_redaction_and_recognizes_only_helper_calls() {
+        let planted = r#####"fn first(tin: String) {
+    let tin_value = redact_secrets(&tin);
+    info!("{tin_value}");
+}
+
+fn second(tin_value: String, tin: String) {
+    info!("{tin_value}");
+    let helper_for_log = tin;
+    info!("{helper_for_log}");
+    info!("{}", tin_for_log(&tin));
+    info!("{}", taxpayer_name_for_log(&tin));
+}
+
+fn third(tin_value: String, tin: String) {
+    if true {
+        let tin_value = redact_secrets(&tin);
+        info!("{tin_value}");
+    }
+    info!("{tin_value}");
+}
+
+fn fourth(tin: String) {
+    let employer_tin_value = employer_tin_for_log(&tin);
+    info!("{employer_tin_value}");
+}
+"#####;
+        let hits = raw_tin_interpolations(planted);
+        assert_eq!(
+            hits.iter().map(|hit| hit.line).collect::<Vec<_>>(),
+            vec![7, 9, 11, 19, 24],
+            "a redacted binding must not escape its scope, and only the tree's own masking helpers are safe — a mere *_for_log suffix (taxpayer_name_for_log, employer_tin_for_log) is flagged: {hits:?}"
         );
     }
 
@@ -1465,7 +2877,7 @@ fn demo(
     }
 
     #[test]
-    fn redaction_masks_unicode_and_punctuation_tin_spellings_but_not_ipv4() {
+    fn redaction_masks_unicode_and_punctuation_tin_spellings_but_not_short_grouped_ipv4() {
         for (plain, masked) in [
             ("123.456.789", "***-***-789"),
             ("123/456/789/00000", "***-***-789-00000"),
@@ -1489,8 +2901,36 @@ fn demo(
             redact_secrets("log é １２３４５６７８９ end"),
             "log é ***-***-789 end"
         );
-        for ordinary in ["192.168.1.1", "192.168.100.200"] {
+        for ordinary in ["192.168.1.1", "10.0.0.1", "172.16.254.1"] {
             assert_eq!(redact_secrets(ordinary), ordinary);
+        }
+    }
+
+    #[test]
+    fn redaction_masks_dotted_tins_that_look_like_ipv4() {
+        // A dotted TIN in four groups of three digits is the official 3-3-3-3
+        // grouping with dots for dashes; that all groups are 255 or less does
+        // not make it an address (#639).
+        for (plain, masked) in [
+            ("tin 101.202.103.204 filed", "tin ***-***-103-204 filed"),
+            ("tin=123.456.789.000", "tin=***-***-789-000"),
+            ("123.456.789.000", "***-***-789-000"),
+            ("TIN 123.456.789.0000", "TIN ***-***-789-0000"),
+            ("TIN 123.456.789.00000", "TIN ***-***-789-00000"),
+        ] {
+            assert_eq!(redact_secrets(plain), masked, "{plain}");
+        }
+        // An all-three-digit dotted quad is genuinely ambiguous with the
+        // dotted TIN shape; the safe side is to mask (#639).
+        assert_eq!(redact_secrets("192.168.100.200"), "***-***-100-200");
+        // Addresses with a group shorter than three digits cannot be a TIN
+        // grouping, so they stay visible in log lines.
+        for line in [
+            "connect 192.168.1.10:993",
+            "listener on 127.0.0.1:3008",
+            "relay 8.8.8.8 refused",
+        ] {
+            assert_eq!(redact_secrets(line), line, "{line}");
         }
     }
 
@@ -1502,6 +2942,217 @@ fn demo(
         assert!(!redacted.contains("1234567890000"), "{redacted}");
         assert!(redacted.contains("***-***-789-0000"), "{redacted}");
         assert!(redacted.contains("pa•••@example.com"), "{redacted}");
+    }
+
+    #[test]
+    fn external_stderr_bytes_mask_a_compact_thirteen_digit_tin() {
+        let redacted =
+            redact_external_stderr_bytes_for_log(b"security: item 1234567890000 unreadable\n");
+        assert!(!redacted.contains("1234567890000"), "{redacted}");
+        assert!(redacted.contains("***-***-789-0000"), "{redacted}");
+    }
+
+    /// A database error's own text can carry a compact thirteen-digit TIN,
+    /// which the general log masking keeps as a timestamp: it must reach the
+    /// daily file masked, while an ordinary app line keeps its millisecond
+    /// timestamp as it is.
+    #[test]
+    fn database_error_text_masks_tins_but_app_lines_keep_timestamps() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    let db_error = crate::db::DbError::Sqlite(rusqlite::Error::SqliteFailure(
+                        rusqlite::ffi::Error::new(8),
+                        Some("row refused for TIN 1234567890000".to_string()),
+                    ));
+                    tracing::warn!(
+                        target: "bir_core",
+                        "database write failed: {db_error}"
+                    );
+                    tracing::info!(
+                        target: "bir_core",
+                        "sync finished at 1764346821000 with 3 changes"
+                    );
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                assert!(text.contains("database write failed"), "{text}");
+                assert!(text.contains("***-***-789-0000"), "{text}");
+                assert!(!text.contains("1234567890000"), "{text}");
+                let sync_line = text
+                    .lines()
+                    .find(|line| line.contains("sync finished"))
+                    .expect("the ordinary app line");
+                assert!(sync_line.contains("1764346821000"), "{sync_line}");
+            },
+        );
+    }
+
+    /// Another program's captured output can carry a TIN written as 13 solid
+    /// digits: the job's output log and the cron failure warning must reach
+    /// the daily file with it masked. Driven by a real shell job, which the
+    /// App Store build does not run.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn shell_job_output_masks_tins_in_output_log_and_warn_line() {
+        use std::sync::{Arc, Mutex};
+
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+                    let command = crate::background_cron::tin_shell_command_for_tests();
+                    db.save_job(crate::db::Job {
+                        id: None,
+                        name: "Nightly script".into(),
+                        job_type: "Custom".into(),
+                        cron_expr: None,
+                        command: Some(command.into()),
+                        status: "Queued".into(),
+                        retries: 0,
+                        last_run_at: None,
+                        next_run_at: None,
+                        created_at: String::new(),
+                        output_log: None,
+                    })
+                    .expect("save job");
+                    let db = Arc::new(Mutex::new(db));
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("runtime");
+                    runtime.block_on(async {
+                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        let mut failed = false;
+                        for _ in 0..60 {
+                            failed = db
+                                .lock()
+                                .unwrap()
+                                .list_jobs()
+                                .expect("list jobs")
+                                .iter()
+                                .any(|job| job.status == "Failed" && job.output_log.is_some());
+                            if failed {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        }
+                        assert!(failed, "the real shell job fails and records output");
+                    });
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                let cron_line = text
+                    .lines()
+                    .find(|line| line.contains("Cron: Job 'Nightly script' failed with code"))
+                    .expect("the real cron failure line");
+                assert!(cron_line.contains("***-***-789-0002"), "{cron_line}");
+                assert!(!cron_line.contains("1234567890002"), "{cron_line}");
+                assert!(!text.contains("1234567890001"), "{text}");
+            },
+        );
+    }
+
+    /// A labeled secret split across a newline — `password:` on one line,
+    /// the invented value `hunter2` on the next — is one match for the
+    /// labeled-secret masker only when the output is masked as a whole text.
+    /// A per-line split re-exposes the value in the job's output log and in
+    /// the cron failure warning. Driven by a real shell job.
+    #[cfg(not(feature = "mas_build"))]
+    #[test]
+    fn shell_job_secret_spanning_a_newline_is_masked() {
+        use std::sync::{Arc, Mutex};
+
+        let dir = tempfile::tempdir().unwrap();
+        let options = InstallOptions {
+            stdout: true,
+            developer_mode: false,
+            default_filter: shell_filter(false),
+        };
+        temp_env::with_vars(
+            [
+                ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
+                ("RUST_LOG", None),
+            ],
+            || {
+                with_thread_subscriber(options, || {
+                    let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+                    let command = crate::background_cron::split_secret_shell_command_for_tests();
+                    db.save_job(crate::db::Job {
+                        id: None,
+                        name: "Split secret script".into(),
+                        job_type: "Custom".into(),
+                        cron_expr: None,
+                        command: Some(command.into()),
+                        status: "Queued".into(),
+                        retries: 0,
+                        last_run_at: None,
+                        next_run_at: None,
+                        created_at: String::new(),
+                        output_log: None,
+                    })
+                    .expect("save job");
+                    let db = Arc::new(Mutex::new(db));
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build()
+                        .expect("runtime");
+                    runtime.block_on(async {
+                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        let mut output_log = None;
+                        for _ in 0..60 {
+                            output_log = db
+                                .lock()
+                                .unwrap()
+                                .list_jobs()
+                                .expect("list jobs")
+                                .iter()
+                                .find(|job| job.status == "Failed")
+                                .and_then(|job| job.output_log.clone());
+                            if output_log.is_some() {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        }
+                        let output_log =
+                            output_log.expect("the real shell job fails and records output");
+                        assert!(!output_log.contains("hunter2"), "{output_log}");
+                        assert!(output_log.contains("[redacted]"), "{output_log}");
+                    });
+                });
+                let path = log_files::today_log_path(dir.path());
+                let text = std::fs::read_to_string(&path)
+                    .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+                let warn_line = text
+                    .lines()
+                    .find(|line| line.contains("Cron: Job 'Split secret script' failed with code"))
+                    .expect("the cron failure warning");
+                assert!(!text.contains("hunter2"), "{text}");
+                assert!(warn_line.contains("stderr: password:"), "{warn_line}");
+            },
+        );
     }
 
     #[test]
@@ -1632,5 +3283,66 @@ fn demo(
                 );
             },
         );
+    }
+    /// A test launch removes or pins the safety variables, then the app reads
+    /// the repository `.env` again at startup (`developer_mode_enabled` is the
+    /// first such read in a launch). A planted `.env` naming live sending or
+    /// the sign-in bypass must not put a removed variable back. The launcher
+    /// names the keys it owns in `BIR_DOTENV_SKIP` (names only, never values).
+    /// Runs in a child process: the read is process-wide, as is the directory
+    /// it is made from.
+    #[test]
+    fn a_planted_dotenv_does_not_defeat_the_launch_guards() {
+        const CHILD: &str = "BIR_DOTENV_GUARD_CHILD";
+        const DIR: &str = "BIR_DOTENV_GUARD_DIR";
+        const GUARDED: [&str; 5] = [
+            "BUWIZ_NO_KEYCHAIN",
+            "EBIR_TEST_ENV",
+            "BIR_AUTH_BYPASS",
+            "BIR_SFTP_DRY_RUN",
+            "BIR_SFTP_LIVE",
+        ];
+        if std::env::var_os(CHILD).is_none() {
+            let folder = tempfile::tempdir().unwrap();
+            std::fs::write(
+                folder.path().join(".env"),
+                "BIR_SFTP_LIVE=invented-not-a-real-value\n\
+                 BIR_AUTH_BYPASS=invented-not-a-real-value\n\
+                 EBIR_TEST_ENV=invented-not-a-real-value\n\
+                 BIR_SFTP_DRY_RUN=invented-not-a-real-value\n\
+                 BUWIZ_NO_KEYCHAIN=invented-not-a-real-value\n",
+            )
+            .unwrap();
+            let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+            command
+                .args([
+                    "--exact",
+                    "logging::tests::a_planted_dotenv_does_not_defeat_the_launch_guards",
+                    "--nocapture",
+                ])
+                .env(CHILD, "1")
+                .env(DIR, folder.path())
+                .env("BIR_DOTENV_SKIP", GUARDED.join(","))
+                .current_dir(folder.path());
+            for name in GUARDED {
+                command.env_remove(name);
+            }
+            let output = command.output().unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        std::env::set_current_dir(std::env::var_os(DIR).unwrap()).unwrap();
+        let _ = developer_mode_enabled();
+        for name in GUARDED {
+            assert!(
+                std::env::var_os(name).is_none(),
+                "the planted .env put {name} back: the launch guard is defeated"
+            );
+        }
     }
 }

@@ -17,7 +17,7 @@ interface Params {
   /** Typed into the page once it opened (key -> text), as the filer would. */
   edits?: Record<string, string>;
   /** Ordered host edits and radio picks for a page-level regression that needs a populated return. */
-  setup?: ({ pick: string } | { edits: Record<string, string> })[];
+  setup?: ({ pick: string } | { edits: Record<string, string> } | { confirmRemoval: true })[];
   /** A row a step lands on once the page opened ("part:item"), as the sections list's jumpTo does. */
   stepRow?: string;
   /** The parity world first (nsh/verify/parity/seed.test.tsx): tax year 2026 with 1601C and 2551Q, and four saved
@@ -32,8 +32,14 @@ interface Params {
   /** A print-preview click to play once the page is ready and set up: the cell id and writer key, resolved and
    *  focused through the session exactly as a SheetCanvas press does it (screens/print tests cover the canvas side). */
   previewClick?: { cell: string; key: string };
+  /** Once the probe reads this, flush the page now without moving the keys (a quit/navigation flush). */
+  flushWhenProbe?: string;
+  /** Wait this long after the probe first matches before flushing (typing can finish first). */
+  flushDelayMs?: number;
   /** The TIN the page runs on (default the demo taxpayer's); tests pass a legacy 12-digit row through this. */
   tin?: string;
+  /** Only the leave tests turn on the blur/probe-sample readouts; every other page stays exactly as it was. */
+  observeLeave?: boolean;
   /** The account's TIN list faked for the queue gate (D2); the calls are published as `tinscalls ...` lines. */
   tins?: FakeTinsKind;
   /** After this many account_tins reads the fake throws. */
@@ -72,6 +78,8 @@ async function seedParity(tin: string) {
 const toasts = signal<string[]>([]);
 const sessionFields = signal("");
 const probeValue = signal("");
+const probeSamples = signal(0);
+const blurKeys = signal<string[]>([]);
 let count = 0;
 
 const tinsCalls = signal<string[]>([]);
@@ -109,6 +117,13 @@ function Fixture() {
           }}
           dismissToast={(id) => toasts.set([...toasts(), `dismissed ${id}`])}
           onSession={(s) => {
+            if (p.observeLeave) {
+              const realBlur = s.blur.bind(s);
+              s.blur = (key) => {
+                blurKeys.set([...blurKeys(), key]);
+                realBlur(key);
+              };
+            }
             if (p.reopenOnTinsRead || p.swapFiledOriginalOnTinsRead || p.swapTargetOnTinsRead || p.pickOnTinsRead || p.typeOnTinsRead) {
               let done = false;
               const timer = setInterval(() => {
@@ -134,6 +149,7 @@ function Fixture() {
               for (const pi of openAll) if (!s.part(pi)().open) s.togglePart(pi);
               for (const step of p.setup || []) {
                 if ("pick" in step) s.pickRadio(step.pick);
+                else if ("confirmRemoval" in step) s.confirmRemoval();
                 else for (const [k, v] of Object.entries(step.edits)) s.edit(k, v);
                 await s.idle();
               }
@@ -143,8 +159,17 @@ function Fixture() {
                 const target = s.resolvePreviewCell(p.previewClick.cell, p.previewClick.key);
                 if (target) s.focusPreviewTarget(target);
               }
+              let flushed = false;
               probeTimer = setInterval(() => {
-              if (p.probeKey) probeValue.set(s.valueOf(p.probeKey!) || "");
+              if (p.probeKey) {
+                if (p.observeLeave) probeSamples.set(probeSamples() + 1);
+                const value = s.valueOf(p.probeKey!) || "";
+                probeValue.set(value);
+                if (!flushed && value === p.flushWhenProbe) {
+                  flushed = true;
+                  setTimeout(() => void s.flushNow(), p.flushDelayMs ?? 0);
+                }
+              }
               pollBoxFrames();
             }, 100);
             })
@@ -155,6 +180,10 @@ function Fixture() {
         <Text>{`saved returns ${store.savedReturns().length}`}</Text>
         <Text testID="fx-session-fields">{`session fields ${sessionFields()}`}</Text>
         <Text>{`probe ${probeValue()}`}</Text>
+        <If when={p.observeLeave === true}>
+          <Text>{`probe-samples ${probeSamples()}`}</Text>
+          <Text>{`blurs ${blurKeys().join(",")}`}</Text>
+        </If>
         <Text testID="fx-box-xs">{`boxx ${JSON.stringify(boxFrames())}`}</Text>
         <Each of={toasts()}>{(t) => <Text>{t()}</Text>}</Each>
         <Each of={tinsCalls()}>{(t) => <Text>{`tins ${t()}`}</Text>}</Each>

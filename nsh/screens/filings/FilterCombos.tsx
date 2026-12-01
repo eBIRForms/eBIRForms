@@ -8,7 +8,8 @@ import { formatTin } from "../../lib/format";
 import { store } from "../../shell";
 import { Avatar, MultiCombo, Text } from "../../ui";
 import { filters } from "./filters";
-import { type DotTone, type FormIndex, periodKey, periodRank, plural, STATUS_TONE, STATUSES } from "./model";
+import { isDryRun } from "../../lib/statusWord";
+import { effectiveStatuses, type DotTone, type FormIndex, periodKey, periodRank, plural, STATUS_TONE, STATUSES } from "./model";
 
 const DOT: Record<DotTone, string> = {
   accent: "size-2 shrink-0 rounded-full bg-accent-blue",
@@ -57,14 +58,17 @@ export function FilterCombos(props: FilterCombosProps) {
       .sort((a, b) => periodRank(b) - periodRank(a))
       .map((k) => ({ value: k, label: k, sub: plural(keys.filter((x) => x === k).length, "return") }));
   });
-  const statuses = computed(() =>
-    STATUSES.map((s) => ({
+  const statuses = computed(() => {
+    const options: { value: string; label: string; sub: string; lead: () => JSX.Element }[] = STATUSES.map((s) => ({
       value: s,
       label: s,
-      sub: plural(props.all.filter((r) => r.status === s).length, "return"),
+      sub: plural(props.all.filter((r) => r.status === s && !isDryRun(r)).length, "return"),
       lead: () => <View class={DOT[STATUS_TONE[s]]} />,
-    })),
-  );
+    }));
+    const tests = props.all.filter((r) => isDryRun(r)).length;
+    if (tests) options.push({ value: "Test sends", label: "Test sends", sub: plural(tests, "return"), lead: () => <View class={DOT.quiet} /> });
+    return options;
+  });
   const label = (text: string) => (props.stacked ? text : undefined);
   return (
     <View class={props.stacked ? "w-full gap-4" : "flex-row flex-wrap items-center gap-2"}>
@@ -114,7 +118,7 @@ export function FilterCombos(props: FilterCombosProps) {
           placeholder="Find a status"
           width={320}
           options={statuses()}
-          selected={filters.statuses()}
+          selected={effectiveStatuses(props.all, filters.statuses())}
           onChange={filters.setStatuses}
         />
       </Slot>

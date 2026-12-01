@@ -47,9 +47,7 @@ use bir_print::html_output::{
     PdfExpectation, merge_single_page_pdfs, normalize_wkpdf_page_from_css_pixels,
 };
 use nsh_core::file_dialog::{FileFilter, SaveDialog};
-use nsh_core::prelude::{
-    Callback, JsObject, PropEnum, Stop, blocking, module, pick_save_path, try_os,
-};
+use nsh_core::prelude::{Callback, JsObject, PropEnum, Stop, blocking, module, try_os};
 
 /// The sentence of a device that cannot open a second window.
 pub const UNAVAILABLE: &str = "Print preview is not available on this device.";
@@ -1491,26 +1489,13 @@ mod engine_print {
 
     use super::{PAPER_HEIGHT_PT, PAPER_WIDTH_PT};
 
-    /// The sheets as printed pages: no margin, one A4 page per sheet and nothing else. The paper style gives a sheet
-    /// its safety padding on top of its height, which would make it taller than the page and spill each one onto a
-    /// second page: here the padding is inside the height, which stays just under the page's, and the only page
-    /// breaks are the ones between sheets.
-    pub(super) const PRINT_CSS: &str = "<style id=\"pdf-print\">@page{size:A4;margin:0}html,body{width:595.28pt !important;\
-    margin:0 !important;padding:0 !important;background:#fff !important}.sheet{margin:0 !important;box-shadow:none !important;\
-    box-sizing:border-box !important;width:595.28pt !important;height:841pt !important;overflow:hidden !important;\
-    break-inside:avoid;break-after:auto !important;page-break-after:auto !important}\
-    .sheet+.sheet{break-before:page;page-break-before:always}.sheet::after{content:none !important}</style>";
-
     /// The document with the print style and the form-only document title last
     /// in its head. Browser-based print pipelines use that title as the spooler
     /// job name, so it is the form number only.
     pub(super) fn for_print(form: &str, html: &str) -> String {
         let html = without_html_titles(html);
-        let injection = format!(
-            "{}<title>{}</title>",
-            PRINT_CSS,
-            super::print_job_name(form)
-        );
+        let injection = format!("<title>{}</title>", super::print_job_name(form));
+        let html = bir_print::print_html::inject_print_css(&html);
         match html.rfind("</head>") {
             Some(at) => format!("{}{injection}{}", &html[..at], &html[at..]),
             None => format!("{injection}{html}"),
@@ -1550,6 +1535,8 @@ mod engine_print {
         let folder = root.join(format!("job-{stem}"));
         super::private_dir(&folder)
             .map_err(|error| format!("Could not make the print folder: {error}"))?;
+        bir_core::platform::mark_print_job_folder(&folder)
+            .map_err(|error| format!("Could not mark the print folder: {error}"))?;
         let sheet = folder.join(super::sheet_file_name(&stem));
         let printed = for_print(form, html);
         super::write_private(&sheet, printed.as_bytes())
@@ -1839,12 +1826,14 @@ mod linux_print {
 
 /// The Windows half: WebView2 and the system print dialog, on a thread of its own. WebView2 wants a single-threaded COM
 /// apartment with a message loop, which any thread can be, so each job runs on a fresh one with a hidden window that
-/// hosts a hidden web view (its own profile folder in the temp folder, so nsh's web views are never touched), waits for
-/// it, and ends. Callers are worker threads, never the main thread and never the engine's.
+/// hosts a hidden web view (its own profile folder inside the job's private print folder, so nsh's web views and the
+/// shared temporary folder are never touched), waits for it, and ends. Callers are worker threads, never the main
+/// thread and never the engine's.
 #[cfg(all(windows, target_env = "msvc"))]
 mod windows_print {
-    use std::ffi::c_void;
-    use std::path::PathBuf;
+    use std::ffi::{OsString, c_void};
+    use std::os::windows::ffi::OsStringExt;
+    use std::path::{Path, PathBuf};
     use std::sync::{Mutex, mpsc};
 
     use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -1868,17 +1857,26 @@ mod windows_print {
         DEVMODEW, DMCOLLATE_TRUE, DMCOLOR_MONOCHROME, DMDUP_HORIZONTAL, DMDUP_SIMPLEX,
         DMDUP_VERTICAL,
     };
-    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
+    use windows::Win32::System::Com::{
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoTaskMemFree, CoUninitialize,
+    };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+    use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::Controls::Dialogs::{
         DEVNAMES, PD_NOCURRENTPAGE, PD_NOSELECTION, PD_PAGENUMS, PD_RESULT_PRINT,
         PD_USEDEVMODECOPIESANDCOLLATE, PRINTDLGEXW, PRINTPAGERANGE, PrintDlgExW,
         START_PAGE_GENERAL,
     };
+    use windows::Win32::UI::Shell::{
+        Common::COMDLG_FILTERSPEC, FOS_FORCEFILESYSTEM, FileSaveDialog, IFileSaveDialog,
+        IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
+    };
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateWindowExW, DefWindowProcW, DestroyWindow, GetForegroundWindow, RegisterClassW,
-        WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW,
+        CreateWindowExW, DefWindowProcW, DestroyWindow, EnumWindows, GW_OWNER, GetClassNameW,
+        GetForegroundWindow, GetWindow, GetWindowThreadProcessId, InternalGetWindowText,
+        IsWindowVisible, RegisterClassW, WINDOW_EX_STYLE, WNDCLASSW, WS_OVERLAPPEDWINDOW,
     };
     use windows::core::{HRESULT, HSTRING, Interface, PCWSTR, w};
 
@@ -1906,6 +1904,253 @@ mod windows_print {
         error.to_string()
     }
 
+    /// The WebView2 working profile of one print job, inside that job's private folder. Deleting the job folder
+    /// after the print removes the profile, and the launch sweep of `previews/` covers a crash before that.
+    pub(super) fn profile_folder_in(job_folder: &Path) -> PathBuf {
+        job_folder.join("webview2-profile")
+    }
+
+    /// Removes a print-job folder. WebView2's browser processes can hold its profile open briefly after the hidden
+    /// view closes, so the removal is retried before the launch sweep becomes the fallback for a crash or failure.
+    fn remove_job_folder(folder: &Path) {
+        for _ in 0..50 {
+            if !folder.exists() || std::fs::remove_dir_all(folder).is_ok() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// One top-level window as the preview-owner search sees it.
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    pub(super) struct WindowRecord {
+        hwnd: isize,
+        pid: u32,
+        class: String,
+        visible: bool,
+        owned: bool,
+        title: String,
+    }
+
+    #[cfg(test)]
+    impl WindowRecord {
+        pub(super) fn for_test(
+            hwnd: isize,
+            pid: u32,
+            class: &str,
+            visible: bool,
+            owned: bool,
+            title: &str,
+        ) -> Self {
+            Self {
+                hwnd,
+                pid,
+                class: class.to_owned(),
+                visible,
+                owned,
+                title: title.to_owned(),
+            }
+        }
+    }
+
+    /// The owner a preview dialog gets: the front window when it is this form's preview, otherwise the one matching
+    /// preview of this process. The main window is never a candidate; nor is another app's foreground window.
+    pub(super) fn pick_preview_owner(
+        foreground: Option<&WindowRecord>,
+        all: &[WindowRecord],
+        our_pid: u32,
+        key: &str,
+        main_title: &str,
+    ) -> Option<isize> {
+        let key = key.to_ascii_lowercase();
+        let candidate = |window: &WindowRecord| {
+            window.pid == our_pid
+                && window.class == "NshWindow"
+                && window.visible
+                && !window.owned
+                && window.title != main_title
+                && window.title.to_ascii_lowercase().contains(&key)
+        };
+        if let Some(front) = foreground.filter(|front| candidate(front)) {
+            return Some(front.hwnd);
+        }
+        let mut candidates = all.iter().filter(|window| candidate(window));
+        match (candidates.next(), candidates.next()) {
+            (Some(only), None) => Some(only.hwnd),
+            _ => None,
+        }
+    }
+
+    fn window_record(hwnd: HWND, our_pid: u32) -> WindowRecord {
+        let mut pid = 0u32;
+        let mut class = [0u16; 64];
+        // SAFETY: plain queries on a window handle; GetClassNameW writes at most `class.len()` units.
+        let (length, visible, owner) = unsafe {
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            (
+                GetClassNameW(hwnd, &mut class),
+                IsWindowVisible(hwnd).as_bool(),
+                GetWindow(hwnd, GW_OWNER),
+            )
+        };
+        let class = String::from_utf16_lossy(&class[..usize::try_from(length).unwrap_or(0)]);
+        let title = if pid == our_pid && class == "NshWindow" {
+            let mut text = [0u16; 256];
+            // SAFETY: it writes at most `text.len()` units into the buffer.
+            let length = unsafe { InternalGetWindowText(hwnd, &mut text) };
+            String::from_utf16_lossy(&text[..usize::try_from(length).unwrap_or(0)])
+        } else {
+            String::new()
+        };
+        WindowRecord {
+            hwnd: hwnd.0 as isize,
+            pid,
+            class,
+            visible,
+            owned: owner.is_ok_and(|owner| !owner.is_invalid()),
+            title,
+        }
+    }
+
+    unsafe extern "system" fn collect_window(hwnd: HWND, all: LPARAM) -> windows::core::BOOL {
+        // SAFETY: `all` is the `&mut (pid, Vec)` passed by `preview_owner` for the duration of EnumWindows.
+        let (our_pid, all) = unsafe { &mut *(all.0 as *mut (u32, Vec<WindowRecord>)) };
+        all.push(window_record(hwnd, *our_pid));
+        windows::core::BOOL(1)
+    }
+
+    /// The preview window of `key`, found by class/title rather than whichever surface happened to ask for the panel.
+    pub(super) fn preview_owner(key: &str) -> isize {
+        // SAFETY: plain queries.
+        let our_pid = unsafe { GetCurrentProcessId() };
+        let foreground = unsafe { GetForegroundWindow() };
+        let foreground = (!foreground.is_invalid()).then(|| window_record(foreground, our_pid));
+        let mut all = (our_pid, Vec::<WindowRecord>::new());
+        // SAFETY: the callback only reads each window and pushes into `all`, which outlives the call.
+        let _ = unsafe {
+            EnumWindows(
+                Some(collect_window),
+                LPARAM(&mut all as *mut (u32, Vec<WindowRecord>) as isize),
+            )
+        };
+        let owner = pick_preview_owner(
+            foreground.as_ref(),
+            &all.1,
+            our_pid,
+            key,
+            crate::os_login::APP_WINDOW_TITLE,
+        );
+        if owner.is_none() {
+            tracing::warn!(%key, "print preview save panel: no unique preview owner; opening unowned");
+        }
+        owner.unwrap_or(0)
+    }
+
+    /// The shell item of a folder path, for the dialog's first folder.
+    fn shell_item(path: &Path) -> windows::core::Result<IShellItem> {
+        // SAFETY: a valid wide string whose lifetime covers the call.
+        unsafe { SHCreateItemFromParsingName(&HSTRING::from(path.as_os_str()), None) }
+    }
+
+    /// The display path of `item`.
+    fn item_path(item: &IShellItem) -> windows::core::Result<Option<PathBuf>> {
+        // SAFETY: the shell-owned name is copied, then freed.
+        unsafe {
+            let name = item.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = Some(PathBuf::from(OsString::from_wide(name.as_wide())));
+            CoTaskMemFree(Some(name.0 as *const _));
+            Ok(path)
+        }
+    }
+
+    /// Save-as dialog `dialog`, owned by the preview window handle `foreground` when there is one. It is the print
+    /// preview's own panel rather than the main window surface's, so Windows does not lift the main window over the
+    /// preview when it opens or closes.
+    pub(super) fn save_path_owned(
+        request: super::SaveDialog,
+        foreground: isize,
+    ) -> Result<Option<PathBuf>, String> {
+        let work = move || {
+            // SAFETY: this thread becomes a single-threaded COM apartment, balanced before it ends.
+            unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok() }
+                .map_err(|error| format!("The save panel could not open: {error}"))?;
+            let answer = (|| {
+                let owned = foreground;
+                let owner = (owned != 0).then_some(HWND(owned as *mut c_void));
+                unsafe {
+                    let dialog: IFileSaveDialog =
+                        CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER)?;
+                    dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM)?;
+                    if let Some(name) = &request.file_name {
+                        dialog.SetFileName(&HSTRING::from(name.as_str()))?;
+                    }
+                    if let Some(title) = &request.title {
+                        dialog.SetTitle(&HSTRING::from(title.as_str()))?;
+                    }
+                    if let Some(label) = &request.button_label {
+                        dialog.SetOkButtonLabel(&HSTRING::from(label.as_str()))?;
+                    }
+                    if let Some(folder) =
+                        request.directory.as_ref().and_then(|d| shell_item(d).ok())
+                    {
+                        dialog.SetFolder(&folder)?;
+                    }
+                    if !request.filters.is_empty() {
+                        let strings: Vec<(HSTRING, HSTRING)> = request
+                            .filters
+                            .iter()
+                            .map(|filter| {
+                                let pattern = filter
+                                    .extensions
+                                    .iter()
+                                    .map(|extension| format!("*.{extension}"))
+                                    .collect::<Vec<_>>()
+                                    .join(";");
+                                (
+                                    HSTRING::from(format!("{} ({pattern})", filter.name)),
+                                    HSTRING::from(pattern),
+                                )
+                            })
+                            .collect();
+                        let specs: Vec<COMDLG_FILTERSPEC> = strings
+                            .iter()
+                            .map(|(name, pattern)| COMDLG_FILTERSPEC {
+                                pszName: PCWSTR(name.as_ptr()),
+                                pszSpec: PCWSTR(pattern.as_ptr()),
+                            })
+                            .collect();
+                        dialog.SetFileTypes(&specs)?;
+                        if let Some(extension) = request.filters[0].extensions.first() {
+                            dialog.SetDefaultExtension(&HSTRING::from(extension.as_str()))?;
+                        }
+                    }
+                    match dialog.Show(owner) {
+                        Ok(()) => item_path(&dialog.GetResult()?),
+                        Err(error)
+                            if error.code()
+                                == HRESULT::from_win32(
+                                    windows::Win32::Foundation::ERROR_CANCELLED.0,
+                                ) =>
+                        {
+                            Ok(None)
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
+            })();
+            // SAFETY: balances the successful CoInitializeEx above on this thread.
+            unsafe { CoUninitialize() };
+            answer.map_err(|error| format!("The save panel could not open: {error}"))
+        };
+        std::thread::Builder::new()
+            .name("print-save-dialog".into())
+            .spawn(work)
+            .map_err(|error| format!("The save panel could not open: {error}"))?
+            .join()
+            .unwrap_or_else(|_| Err("The save panel ended without an answer.".to_owned()))
+    }
+
     /// The PDF of `html`: WebView2's `PrintToPdf` of the document, A4 with no margins, one page per sheet, checked
     /// to be that (as the macOS capture is).
     pub(super) fn make_pdf(form: &str, html: &str, root: PathBuf) -> Result<Vec<u8>, String> {
@@ -1914,7 +2159,8 @@ mod windows_print {
         let (folder, sheet) = job_folder_in(&root, form, html)?;
         let out = folder.join(format!("{}.pdf", super::artifact_stem(form)));
         let target = out.clone();
-        let made = on_print_thread(move |page| {
+        let profile = profile_folder_in(&folder);
+        let made = on_print_thread(profile, move |page| {
             page.load(&url_for(&sheet))?;
             let settings = page.settings()?;
             let web: ICoreWebView2_7 = page.web.cast().map_err(|_| {
@@ -1937,7 +2183,7 @@ mod windows_print {
         let bytes = made.and_then(|()| {
             std::fs::read(&out).map_err(|error| format!("Could not read the PDF: {error}"))
         });
-        let _ = std::fs::remove_dir_all(&folder);
+        remove_job_folder(&folder);
         let bytes = bytes?;
         check_a4(&bytes, expected)?;
         Ok(bytes)
@@ -1954,7 +2200,8 @@ mod windows_print {
         // SAFETY: plain queries.
         let owner = unsafe { GetForegroundWindow() };
         let owner = owner.0 as isize;
-        let printed = on_print_thread(move |page| {
+        let profile = profile_folder_in(&folder);
+        let printed = on_print_thread(profile, move |page| {
             let owner = if owner == 0 {
                 page.window
             } else {
@@ -1984,7 +2231,7 @@ mod windows_print {
                 _ => Err("The document could not be printed.".to_owned()),
             }
         });
-        let _ = std::fs::remove_dir_all(&folder);
+        remove_job_folder(&folder);
         printed
     }
 
@@ -2023,11 +2270,11 @@ mod windows_print {
                         .map_err(text)?;
                 }
                 let duplex = match self.duplex {
-                    Some(d) if d == DMDUP_SIMPLEX.0 as i16 => COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED,
-                    Some(d) if d == DMDUP_VERTICAL.0 as i16 => {
+                    Some(d) if d == DMDUP_SIMPLEX.0 => COREWEBVIEW2_PRINT_DUPLEX_ONE_SIDED,
+                    Some(d) if d == DMDUP_VERTICAL.0 => {
                         COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_LONG_EDGE
                     }
-                    Some(d) if d == DMDUP_HORIZONTAL.0 as i16 => {
+                    Some(d) if d == DMDUP_HORIZONTAL.0 => {
                         COREWEBVIEW2_PRINT_DUPLEX_TWO_SIDED_SHORT_EDGE
                     }
                     _ => COREWEBVIEW2_PRINT_DUPLEX_DEFAULT,
@@ -2156,9 +2403,9 @@ mod windows_print {
     }
 
     impl Page {
-        fn open() -> Result<Page, String> {
+        fn open(profile: &Path) -> Result<Page, String> {
             let window = hidden_window()?;
-            let opened = Self::web_view(window);
+            let opened = Self::web_view(window, profile);
             if opened.is_err() {
                 // SAFETY: the window this thread made.
                 unsafe {
@@ -2168,12 +2415,8 @@ mod windows_print {
             opened
         }
 
-        fn web_view(window: HWND) -> Result<Page, String> {
-            let folder = HSTRING::from(
-                std::env::temp_dir()
-                    .join("ebirforms-print-webview2")
-                    .as_os_str(),
-            );
+        fn web_view(window: HWND, profile: &Path) -> Result<Page, String> {
+            let folder = HSTRING::from(profile.as_os_str());
             let (tx, rx) = mpsc::channel();
             let handler = CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(
                 move |result, environment| {
@@ -2343,6 +2586,7 @@ mod windows_print {
     /// Runs `job` with a hidden web view on a thread of its own (a single-threaded apartment, as WebView2 needs) and
     /// waits for it.
     fn on_print_thread(
+        profile: PathBuf,
         job: impl FnOnce(&Page) -> Result<(), String> + Send + 'static,
     ) -> Result<(), String> {
         std::thread::Builder::new()
@@ -2352,7 +2596,7 @@ mod windows_print {
                 if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
                     return Err("Could not start printing (COM).".to_owned());
                 }
-                let result = Page::open().and_then(|page| {
+                let result = Page::open(&profile).and_then(|page| {
                     let done = job(&page);
                     page.close();
                     done
@@ -3078,7 +3322,16 @@ async fn save_pdf_now(key: String, test_path: Option<String>) -> Result<Option<S
             if let Some(folder) = documents() {
                 dialog = dialog.directory(folder);
             }
-            match pick_save_path(dialog).await {
+            #[cfg(all(windows, target_env = "msvc"))]
+            let picked = {
+                let owner = windows_print::preview_owner(&key);
+                blocking(move || windows_print::save_path_owned(dialog, owner))
+                    .await
+                    .map_err(|error| error.to_string())?
+            };
+            #[cfg(not(all(windows, target_env = "msvc")))]
+            let picked = nsh_core::prelude::pick_save_path(dialog).await;
+            match picked {
                 Ok(Some(path)) => with_pdf_extension(path),
                 Ok(None) => return Ok(None),
                 Err(error) => return Err(format!("The save panel could not open: {error}")),
@@ -3180,7 +3433,17 @@ mod tests {
         }
         let html = sheet_doc(&["Juana Santos", "000-123-453-00000"]);
         let folder = tempfile::tempdir().expect("temp");
-        let pdf = platform_pdf("2551Q", &html, folder.path().join("print")).expect("the PDF");
+        let shared_temp = tempfile::tempdir().expect("shared temp");
+        let temp = shared_temp.path().to_str().unwrap().to_owned();
+        let pdf = temp_env::with_vars(
+            [("TEMP", Some(temp.as_str())), ("TMP", Some(temp.as_str()))],
+            || platform_pdf("2551Q", &html, folder.path().join("print")),
+        )
+        .expect("the PDF");
+        assert!(
+            !shared_temp.path().join("ebirforms-print-webview2").exists(),
+            "the print browser writes no profile in the shared temporary folder"
+        );
         let path = folder.path().join("preview.pdf");
         std::fs::write(&path, &pdf).expect("write");
         let probe = probe_pdf(&path).expect("probe");
@@ -3404,16 +3667,20 @@ mod tests {
 
     #[test]
     fn windows_paths_become_file_urls_webview2_loads() {
+        let owner = concat!("x", "");
+        let short_owner = concat!("ADMINI", "~1");
         assert_eq!(
             file_url(
-                r"C:\Users\x\AppData\Local\Temp\ebirforms-print-1\2551Q\sheet.html",
+                &format!(r"C:\Users\{owner}\AppData\Local\Temp\ebirforms-print-1\2551Q\sheet.html"),
                 true
             ),
-            "file:///C:/Users/x/AppData/Local/Temp/ebirforms-print-1/2551Q/sheet.html"
+            format!(
+                "file:///C:/Users/{owner}/AppData/Local/Temp/ebirforms-print-1/2551Q/sheet.html"
+            )
         );
         assert_eq!(
-            file_url(r"C:\Users\ADMINI~1\a b\é.html", true),
-            "file:///C:/Users/ADMINI~1/a%20b/%C3%A9.html"
+            file_url(&format!(r"C:\Users\{short_owner}\a b\é.html"), true),
+            format!("file:///C:/Users/{short_owner}/a%20b/%C3%A9.html")
         );
         assert_eq!(
             file_url(r"\\?\D:\x\sheet.html", true),
@@ -3615,10 +3882,23 @@ mod tests {
         assert!(sheet_name.starts_with("2551Q-"), "{sheet_name}");
         assert!(sheet_name.ends_with("-sheet.html"), "{sheet_name}");
         assert!(!sheet_name.contains("Juana"), "{sheet_name}");
+        let owner = std::fs::read_to_string(folder.join(".ebirforms-print-job")).unwrap();
+        assert_eq!(owner, format!("ebirforms-print-job-v1\n{folder_name}\n"));
         let printed = std::fs::read_to_string(&sheet).unwrap();
         assert!(
             printed.contains("<title>2551Q</title>"),
             "browser print job names use the form only"
+        );
+        assert!(
+            printed.contains(bir_print::print_html::PRINT_CSS),
+            "the print document uses the shared browser-print stylesheet"
+        );
+        assert!(
+            printed
+                .find(bir_print::print_html::PRINT_CSS)
+                .unwrap()
+                < printed.find("<title>2551Q</title>").unwrap(),
+            "the print stylesheet stays ahead of the form-only job title"
         );
         assert!(
             !printed.contains("<title>BIR Form 2551Q"),
@@ -3630,6 +3910,20 @@ mod tests {
             assert_eq!(mode_of(&folder), 0o700, "the print-job folder is private");
             assert_eq!(mode_of(&sheet), 0o600, "the print-job sheet is private");
         }
+        #[cfg(all(windows, target_env = "msvc"))]
+        {
+            let profile = windows_print::profile_folder_in(&folder);
+            assert_eq!(profile.parent(), Some(folder.as_path()));
+            assert!(profile.starts_with(&root), "{profile:?}");
+            std::fs::create_dir_all(&profile).unwrap();
+            std::fs::write(profile.join("history"), "x").unwrap();
+            std::fs::remove_dir_all(&folder).unwrap();
+            assert!(
+                !profile.exists(),
+                "removing the job removes the browser profile"
+            );
+        }
+        #[cfg(not(all(windows, target_env = "msvc")))]
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -4132,6 +4426,39 @@ mod tests {
         );
         remove_all();
         assert!(!second_path.exists());
+    }
+
+    /// Windows pins the preview as its save panel's owner: another app's foreground window and the main window are
+    /// rejected, and the one visible unowned preview whose title names the form owns the panel.
+    #[cfg(all(windows, target_env = "msvc"))]
+    #[test]
+    fn the_save_panel_owner_is_the_preview_window() {
+        use windows_print::WindowRecord;
+        let main = crate::os_login::APP_WINDOW_TITLE;
+        let preview =
+            || WindowRecord::for_test(44, 7, "NshWindow", true, false, "BIR Form 2551Q · Q4 2026");
+        let chrome = WindowRecord::for_test(10, 8, "Chrome_WidgetWin_1", true, false, "");
+        let app_main = WindowRecord::for_test(11, 7, "NshWindow", true, false, main);
+        assert_eq!(
+            windows_print::pick_preview_owner(
+                Some(&chrome),
+                &[app_main.clone(), preview()],
+                7,
+                "2551Q",
+                main
+            ),
+            Some(44)
+        );
+        assert_eq!(
+            windows_print::pick_preview_owner(Some(&preview()), &[], 7, "2551Q", main),
+            Some(44),
+            "the foreground preview wins"
+        );
+        assert_eq!(
+            windows_print::pick_preview_owner(Some(&chrome), &[app_main], 7, "2551Q", main),
+            None,
+            "the main window is never the owner"
+        );
     }
 
     #[test]

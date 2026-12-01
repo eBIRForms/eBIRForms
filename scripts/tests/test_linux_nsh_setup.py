@@ -251,6 +251,11 @@ bash "$WORK/nsh2404.sh" nsh run --target android
                 self.assertEqual(args[args.index(name) - 1], "-e", name)
             # The tools folder setup used is the one on the container's PATH.
             self.assertTrue(any(a.startswith(f"PATH={root}/tools/bin:") for a in args), args)
+            # A recipe's guarded launch decides the sign-in bypass and the dotenv skip list: the container passes
+            # them through instead of restoring its own bypass or hiding the list.
+            self.assertIn("BIR_AUTH_BYPASS", args)
+            self.assertNotIn("BIR_AUTH_BYPASS=1", args)
+            self.assertIn("BIR_DOTENV_SKIP", args)
 
     def test_wrapper_bakes_only_safe_test_settings_and_local_addresses(self):
         # Review of #452 (W1, W2b): a caller's address or Android test settings reach the build only when they keep it

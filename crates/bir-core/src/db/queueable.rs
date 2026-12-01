@@ -639,7 +639,7 @@ impl Database {
         let dry_run = is_dry_run(&previous_status, current.lifecycle().submitted_dry_run);
         if dry_run && replacement.is_some() {
             return Err(DbError::Other(format!(
-                "This {} return was a dry run: nothing reached the BIR, so there is no filed return to amend",
+                "Test send: not filed. Nothing reached the BIR. This {} return has no filed original to amend",
                 F::FORM_CODE
             )));
         }
@@ -1365,6 +1365,95 @@ mod tests {
     use super::*;
     use crate::forms::queueable::test_support::TestForm;
 
+    /// The shape the app writes (the send-time copy's fixture): the queueable lifecycle is
+    /// #[serde(flatten)], so a stored submitted row carries submitted_at at the TOP level of
+    /// its JSON — never nested under "lifecycle" — and the round-trip keeps it.
+    #[test]
+    fn the_stored_lifecycle_is_flat_and_round_trips() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut form = TestForm::new(6, 10.0);
+        form.lifecycle.submitted_at = Some("2026-05-10T01:02:03+00:00".to_string());
+        db.save_queueable_draft(&form).unwrap();
+        let stored_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE form_code = ?1",
+                params![TestForm::CODE],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&stored_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some("2026-05-10T01:02:03+00:00"),
+            "flat at the top level"
+        );
+        assert!(value.get("lifecycle").is_none(), "never nested");
+        let read_back = db
+            .get_queueable_draft::<TestForm>(&form.tin, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            read_back.lifecycle.submitted_at.as_deref(),
+            Some("2026-05-10T01:02:03+00:00")
+        );
+    }
+
+    /// The completed send path, end to end through the database: the worker
+    /// claims the queued row, the send finishes through
+    /// `finish_claimed_queueable_submission`, and the stored row must carry
+    /// the send time at the TOP level of its JSON — the one shape archive
+    /// imports read. A hand-saved draft would pass even if that path stopped
+    /// writing it; this drives the path itself.
+    #[test]
+    fn the_completed_send_writes_the_send_time_at_the_top_level() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let form = queued();
+        store(&db, &form);
+        let claimed = db
+            .claim_queued_queueable::<TestForm>(
+                TIN,
+                2025,
+                6,
+                &form.lifecycle.queued_submission_fingerprint,
+                &form.lifecycle.next_retry_at,
+                form.lifecycle.submission_attempts,
+            )
+            .unwrap();
+        let ClaimQueueableResult::Claimed { mut draft, token } = claimed else {
+            panic!("the queued draft is claimed");
+        };
+        let filename = draft.submission_filename();
+        draft.lifecycle.transition_to_submitted(filename, false);
+        let sent_at = draft
+            .lifecycle
+            .submitted_at
+            .clone()
+            .expect("the transition stamps the send time");
+        db.finish_claimed_queueable_submission(&draft, &token)
+            .expect("the completed send is recorded");
+        let stored_json: String = db
+            .conn
+            .query_row(
+                "SELECT data_json FROM form_drafts WHERE id = ?1",
+                params![draft.id.expect("the claimed row carries its id")],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&stored_json).unwrap();
+        assert_eq!(
+            value.get("submitted_at").and_then(|v| v.as_str()),
+            Some(sent_at.as_str()),
+            "the completed send's time is flat at the top level, exactly as the transition stamped it: {stored_json}"
+        );
+        assert!(value.get("lifecycle").is_none(), "never nested");
+        let read_back = db
+            .get_queueable_draft::<TestForm>(TIN, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert!(read_back.lifecycle.submitted_at.is_some());
+    }
+
     #[test]
     fn a_legacy_row_with_a_null_period_column_is_adopted_not_duplicated() {
         let db = Database::open_in_memory_for_tests().unwrap();
@@ -1657,7 +1746,10 @@ mod tests {
             .map(|_| ())
             .unwrap_err()
             .to_string();
-        assert!(error.contains("dry run"), "{error}");
+        assert!(
+            error.contains("Test send: not filed. Nothing reached the BIR."),
+            "{error}"
+        );
         assert_eq!(rows(&db), vec![(id, 6, "Submitted".to_string())]);
         assert!(snapshots(&db).is_empty());
     }

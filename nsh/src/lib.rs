@@ -23,6 +23,8 @@ mod export_archive;
 mod export_ios;
 pub mod guards;
 mod hooks;
+#[cfg(any(test, target_os = "ios"))]
+mod ios_log;
 // Inert until A3a-2 registers its host verbs (features/accounts-and-lock/OS-LOGIN-INTERFACE.md).
 #[allow(dead_code)]
 mod os_login;
@@ -48,9 +50,11 @@ fn native(registry: &mut Registry) {
     // Desktop runners install NSH's own log facade logger only after native
     // modules register (the pin says so in nsh-linux-app/src/lib.rs): take the
     // facade first so kit log records become tracing events and pass through
-    // bir-core's redacting file writer. Android's JNI_OnLoad installs its
-    // logger before this crate can run, so this cannot replace that one at
-    // the pin; those OS-log lines never enter the app's daily file.
+    // bir-core's redacting file writer. iOS has already taken it in
+    // ios_log's pre-main constructor, which redacts each record before the
+    // unified log. Android's JNI_OnLoad installs its logger before this crate
+    // can run, so this cannot replace that one at the pin; those OS-log lines
+    // never enter the app's daily file.
     // The kit's describe program prints the sets as JSON on stdout: nothing
     // may run there that can write a line, so registration installs no
     // logging in it at all. This exe-name check is only a second layer — the
