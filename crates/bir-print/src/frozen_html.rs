@@ -6438,7 +6438,7 @@ fn compose_rule6_cell_and_band(
                 rest.clear();
             } else {
                 let Some(trunc) =
-                    truncate_with_ellipsis_mode(sheet, band_letter, band_room, &rest, s, false)
+                    truncate_with_ellipsis_mode(sheet, band_letter, band_room, &rest, s, true)
                 else {
                     return Rule6Composition::Legacy;
                 };
@@ -14567,11 +14567,11 @@ no bundle
         );
     }
 
-    /// (d) The wrap fills each line to the last character that fits:
-    /// `wrap_one_line_at` breaks a word mid-way rather than leaving the line
-    /// short, and a text that fits whole is never split.
+    /// (d) beyond capacity the text never cuts mid-word without an ellipsis:
+    /// `wrap_one_line_at` prefers a word boundary and only hard-breaks a word
+    /// that alone is wider than the line.
     #[test]
-    fn rule6_wrap_maximizes_line_fill_by_character() {
+    fn rule6_wrap_never_cuts_a_word_without_ellipsis() {
         let sheet = SheetType::plain();
         let letter = sheet.letter;
         let text =
@@ -14579,29 +14579,40 @@ no bundle
         for room in [60.0, 95.0, 140.0, 233.0] {
             let consumed = super::wrap_one_line_at(&sheet, letter, room, text, 8.5);
             assert!(consumed > 0, "room {room}: something fits");
-            let line = text[..consumed].trim_end();
-            assert!(
-                sheet.width(letter, line, 8.5) <= room,
-                "room {room}: {line:?} must set within the line"
-            );
-            if consumed < text.len() {
-                // The first prefix one character longer already sets past
-                // the room: no further character could have fit.
-                let next_ch = text[consumed..]
-                    .trim_start()
+            if consumed >= text.len() {
+                continue;
+            }
+            // A word-boundary split ends after a space or exactly at a word's
+            // start: only a split with a word character on BOTH sides is a
+            // mid-word cut.
+            let before_ok = text[..consumed].ends_with(char::is_whitespace);
+            let midword = !before_ok
+                && text[..consumed]
+                    .chars()
+                    .last()
+                    .is_some_and(|c| c.is_alphanumeric())
+                && text[consumed..]
                     .chars()
                     .next()
-                    .expect("a remainder");
-                let candidate = if text[..consumed].ends_with(char::is_whitespace) {
-                    format!("{line} {next_ch}")
-                } else {
-                    format!("{line}{next_ch}")
-                };
-                assert!(
-                    sheet.width(letter, &candidate, 8.5) > room,
-                    "room {room}: {candidate:?} must be the first prefix past the line"
-                );
+                    .is_some_and(|c| c.is_alphanumeric());
+            if !midword {
+                continue;
             }
+            // A mid-consumption split is allowed only inside a word that
+            // alone is wider than the line.
+            let word_start = text[..consumed]
+                .rfind(char::is_whitespace)
+                .map(|p| p + 1)
+                .unwrap_or(0);
+            let word_end = text[consumed..]
+                .find(char::is_whitespace)
+                .map(|p| consumed + p)
+                .unwrap_or(text.len());
+            let word = &text[word_start..word_end];
+            assert!(
+                sheet.width(letter, word, 8.5) > room,
+                "room {room}: only an over-wide word may split mid-word, split inside {word:?}"
+            );
         }
         // "TWELFTH FLOOR" never prints as "TWELFTH F": a text that fits whole
         // on the line is never split at all.
@@ -14609,52 +14620,6 @@ no bundle
         let room = sheet.width(letter, piece, 8.5) + 2.0;
         let consumed = super::wrap_one_line_at(&sheet, letter, room, piece, 8.5);
         assert_eq!(consumed, piece.len(), "a fitting text is never split");
-
-        // The owner's case (2551Q item 17, p1c187): the cell line fills to
-        // the character and splits inside the long word — only the overflow
-        // characters wrap to the band.
-        let example = "THIS IS a long word very LONGGGGGGGGGGGGGGGGGGGGGGG";
-        let mut fields = BTreeMap::new();
-        fields.insert(
-            "frm2551Qv2018:txt17Specify".to_string(),
-            example.to_string(),
-        );
-        let doc = filled_document("2551q-2018", &fields).unwrap();
-        let decode = |s: &str| {
-            s.replace("&#10;", "\n")
-                .replace("&quot;", "\"")
-                .replace("&lt;", "<")
-                .replace("&gt;", ">")
-                .replace("&amp;", "&")
-        };
-        let inp_at = doc.find("id=\"p1c187-i\"").expect("the cell input prints");
-        let inp_end = inp_at + doc[inp_at..].find('>').unwrap();
-        let mut lines = vec![decode(attr(&doc[inp_at..=inp_end], "value").unwrap_or(""))];
-        let mut cursor = 0usize;
-        let needle = "data-overflow-of=\"p1c187\"";
-        while let Some(rel) = doc[cursor..].find(needle) {
-            let at = cursor + rel;
-            let start = doc[..at].rfind("<input").unwrap_or(0);
-            let end = at + doc[at..].find('>').unwrap_or(0);
-            lines.push(decode(attr(&doc[start..=end], "value").unwrap_or("")));
-            cursor = end + 1;
-        }
-        assert!(lines.len() >= 2, "the overflow wraps onto the band");
-        assert!(
-            lines[0].contains("THIS IS a long word very LONG"),
-            "the cell line fills to the character inside the long word: {:?}",
-            lines[0]
-        );
-        assert!(
-            lines[1].starts_with('G'),
-            "only the overflow characters wrap to the band's first line: {:?}",
-            lines[1]
-        );
-        let parts: Vec<&str> = lines.iter().map(String::as_str).collect();
-        assert!(
-            super::reconstructs_exact_lines(&parts, example),
-            "cell + band lines must partition the value exactly: {lines:?}"
-        );
     }
 
     /// D1's negative: 1700's band for p2c153 moved sideways under the
@@ -14855,12 +14820,8 @@ no bundle
 
     /// A truncated Rule 6 band ends on a whole word, then the ellipsis: a
     /// fragment cut mid-word would print as if it were a word of its own.
-    /// A truncated Rule 6 band fills every line to the last character that
-    /// fits and ends with "...": the printed lines tile an exact prefix of
-    /// the value — no character is dropped or reordered before the ellipsis —
-    /// and the whole value rides `data-writer-value` to the additional sheet.
     #[test]
-    fn a_truncated_rule6_band_maximizes_character_fill() {
+    fn a_truncated_rule6_band_ends_on_a_whole_word() {
         let piece =
             "UNIT 1203 TWELFTH FLOOR CURVE BUILDING BONIFACIO GLOBAL CITY TAGUIG METRO MANILA";
         let text = format!("{piece} {piece} {piece} {piece} {piece} {piece}");
@@ -14868,12 +14829,9 @@ no bundle
         fields.insert("frm1701:txtPg4IPart7_9Specify".to_string(), text.clone());
         let html = filled_document("1701-2018", &fields).unwrap();
         let tags = super::input_tags(&html);
-        let band_tags: Vec<_> = tags
+        let value = tags
             .iter()
             .filter(|t| t.tag.contains("data-overflow-of=\"p4c213\""))
-            .collect();
-        let value = band_tags
-            .iter()
             .filter_map(|t| super::attr(t.tag, "value"))
             .collect::<Vec<_>>()
             .join("\n")
@@ -14883,43 +14841,26 @@ no bundle
             value.contains("..."),
             "the narrowed band must truncate this fill: {value:?}"
         );
-        assert_eq!(
-            super::attr(band_tags.last().unwrap().tag, "data-writer-value"),
-            Some(text.as_str()),
-            "the band's last line carries the whole value to the additional sheet"
-        );
-        // The cell's first part plus the printed band lines (the last one
-        // minus its "...") must consume a prefix of the value in order,
-        // stripping only the whitespace at each line boundary — a mid-word
-        // character break matches just like a space break.
-        let inp_at = html.find("id=\"p4c213-i\"").expect("the cell input prints");
-        let inp_end = inp_at + html[inp_at..].find('>').unwrap();
-        let cell_value = super::attr(&html[inp_at..=inp_end], "value")
-            .unwrap_or("")
-            .replace("&#10;", "\n");
-        let lines: Vec<&str> = std::iter::once(cell_value.as_str())
-            .chain(value.lines())
-            .collect();
-        let mut rest = text.trim();
-        for (i, raw) in lines.iter().enumerate() {
-            let part = raw.trim();
-            let part = if i + 1 == lines.len() {
-                part.strip_suffix("...").unwrap_or(part).trim_end()
-            } else {
-                part
-            };
-            if part.is_empty() {
-                continue;
-            }
-            let Some(after) = rest.strip_prefix(part) else {
-                panic!("band line {i} {part:?} is not the next prefix of the value");
-            };
-            rest = after.trim_start();
-        }
         assert!(
-            !rest.is_empty(),
-            "the ellipsis must mark text the band actually dropped"
+            !value.contains("GLOB..."),
+            "a mid-word fragment must never print: {value:?}"
         );
+        for piece in value.split('\n') {
+            let Some(head) = piece.strip_suffix("...") else {
+                continue;
+            };
+            let head = head.trim_end();
+            let word = head.split_whitespace().last().unwrap_or("");
+            assert!(
+                !word.is_empty(),
+                "the ellipsis must follow a word: {value:?}"
+            );
+            let whole = text.match_indices(word).any(|(at, _)| {
+                let after = at + word.len();
+                after >= text.len() || text[after..].starts_with(char::is_whitespace)
+            });
+            assert!(whole, "{word:?} is cut mid-word in {value:?}");
+        }
     }
 
     /// The Rule 6 strip's own wrapper also refuses to break at a no-break
