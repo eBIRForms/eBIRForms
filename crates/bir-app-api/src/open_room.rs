@@ -114,7 +114,7 @@ pub(crate) fn open_path(
         None => {
             let owner_lock = bir_core::db::hold_owner_lock(path)
                 .map_err(|error| owner_lock_error(path, error))?;
-            let database = Database::open(path).map_err(|error| {
+            let (database, _recovered) = Database::open_or_recreate(path).map_err(|error| {
                 tracing::warn!(path = %path.display(), "room database not opened: {error}");
                 "the room database cannot be opened".to_string()
             })?;
@@ -164,7 +164,7 @@ pub(crate) fn reopen_in_place(
     } else {
         Some(bir_core::db::hold_owner_lock(path).map_err(|error| owner_lock_error(path, error))?)
     };
-    let database = Database::open(path).map_err(|error| {
+    let (database, _recovered) = Database::open_or_recreate(path).map_err(|error| {
         tracing::warn!(path = %path.display(), "room database not reopened in place: {error}");
         "the room database cannot be opened".to_string()
     })?;
@@ -252,6 +252,46 @@ pub(crate) fn reset_for_tests() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn open_path_quarantines_a_damaged_plain_database() {
+        use std::io::{Seek, SeekFrom, Write};
+
+        let _turn = room_test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("bir_data.db");
+        {
+            let database = Database::open(&path).expect("create a valid plain database");
+            database.close().expect("close the valid database");
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .expect("open the database for damage");
+        file.seek(SeekFrom::Start(100))
+            .expect("seek past the database header");
+        file.write_all(&[0; 2048]).expect("corrupt the schema page");
+        drop(file);
+
+        let handle = open_path(&path, None).expect("the damaged database is recreated");
+        assert!(handle.lock().unwrap().list_profiles().is_ok());
+        assert!(path.exists(), "a replacement database exists");
+        let backups = std::fs::read_dir(folder.path())
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".bak"))
+            .count();
+        assert_eq!(backups, 1, "the damaged file is kept as one backup");
+        let mut notice = path.as_os_str().to_os_string();
+        notice.push(".recovery-notice");
+        assert!(
+            std::fs::read_to_string(notice).is_ok(),
+            "the shell can name the copy"
+        );
+        drop(handle);
+        reset_for_tests();
+    }
 
     #[test]
     fn room_open_errors_never_carry_os_paths() {

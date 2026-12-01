@@ -16,7 +16,7 @@ import type { Accessor, Signal } from "nsh";
 import { batch, computed, effect, host, platform, setColorScheme, signal, Storage, untracked, windowSize } from "nsh";
 import { Application, isAvailable } from "nsh/desktop";
 import { Door } from "ebirforms/native";
-import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
+import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
@@ -30,6 +30,7 @@ import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
 import { lockPagesDebugCompiled } from "./lockDebug";
+import { recoveredDatabaseMessage } from "./recovery";
 import { isViewName, ROUTES, type Route, type ViewName, type ViewParams } from "./routes";
 import { allowedStart, parseStart, parseStartForm } from "./start";
 import { POLL_KEYS, store, WORKER_KEYS } from "./store";
@@ -1449,6 +1450,36 @@ async function loadKept(start?: string): Promise<void> {
   appLocked.set(readAccess() !== false);
 }
 
+/** Says when launch had to replace an unreadable database. The copy stays beside it; nothing was deleted. */
+function announceRecoveredDatabase(): void {
+  if (!databasePath) return;
+  let backup: string | null = null;
+  try {
+    backup = recoveredDatabaseNotice(databasePath);
+  } catch {
+    return;
+  }
+  if (!backup) return;
+  const copy = backup;
+  toast(
+    recoveredDatabaseMessage(copy),
+    "triangle-alert",
+    platform.desktop
+      ? {
+          label: "Open folder",
+          onPress: () => {
+            try {
+              revealInFolder(copy);
+            } catch (error) {
+              toast(errorText(error), "triangle-alert");
+            }
+          },
+        }
+      : undefined,
+  );
+  clearRecoveredDatabaseNotice(databasePath);
+}
+
 /** The dev route boot() was given, run once the account gate is open. */
 let bootStart: string | undefined;
 let startParsed: { raw: string | undefined; params: Readonly<Record<string, string>> } | null = null;
@@ -1520,6 +1551,7 @@ async function accountOpened(start?: string): Promise<void> {
       cloudLocked.set(false);
       store.bump();
     }
+    announceRecoveredDatabase();
   } catch (error) {
     gateError.set(errorText(error));
     throw error;

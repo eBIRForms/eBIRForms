@@ -1,8 +1,8 @@
 // The taxpayer screens' shared state and the writes that need no form (old TaxpayerActions): which profile sections are
 // open, the "Replace what is set?" question, the inbox's progress line, the export in progress; setups, templates,
 // archive, delete, send grants and the confirmation inbox. One owner: this module (private signals, read-only accessors).
-import { batch, signal } from "nsh";
-import type { Setup } from "../../bir";
+import { batch, platform, signal } from "nsh";
+import { revealInFolder, type Setup } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app, go, store, toast } from "../../shell";
 import { afterApply, checkText, templateErrorText, type ReplaceAsk, type SectionId } from "./logic";
@@ -200,7 +200,23 @@ export async function exportProfile(pin: string | null): Promise<void> {
   exportBusy.set(true);
   try {
     const r = await store.writeAsync("export_profile", b.tin, hasPin ? pin : null);
-    if (r.kind === "exported") toast(r.path?.startsWith("Downloads/eBIRForms/") ? `Saved to ${r.path}` : "Profile exported.", "circle-check");
+    if (r.kind === "exported") {
+      const path = r.path;
+      const fileName = path?.split(/[\\/]/).pop();
+      const action = path && platform.desktop && !path.startsWith("Downloads/eBIRForms/")
+        ? {
+            label: "Open folder",
+            onPress: () => {
+              try {
+                revealInFolder(path);
+              } catch (e) {
+                fail(e);
+              }
+            },
+          }
+        : undefined;
+      toast(path?.startsWith("Downloads/eBIRForms/") ? `Saved to ${path}` : `Saved ${fileName ?? "the profile archive"}.`, "circle-check", action);
+    }
   } catch (e) {
     fail(e);
   } finally {

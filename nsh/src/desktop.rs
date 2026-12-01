@@ -554,30 +554,44 @@ fn listen(listener: TcpListener, stop: &AtomicBool) {
 #[cfg(any(not(target_os = "android"), test))]
 fn ask_to_show(port_file: &Path) -> bool {
     for _ in 0..30 {
-        if let Some(port) = read_port(port_file)
+        if let Some((port, owner_pid)) = read_endpoint(port_file)
             && let Ok(mut stream) = TcpStream::connect_timeout(
                 &SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
                 Duration::from_millis(500),
             )
-            && stream.write_all(b"show\n").is_ok()
-            && stream.flush().is_ok()
         {
-            return true;
+            // Windows refuses a foreground move from a process that is not allowed it. The copy going away
+            // explicitly allows the running copy before asking it to show itself; without this the window is
+            // raised inside its own process but stays behind the window the person launched from.
+            #[cfg(target_os = "windows")]
+            if let Some(pid) = owner_pid {
+                unsafe {
+                    let _ = windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(pid);
+                }
+            }
+            if stream.write_all(b"show\n").is_ok() && stream.flush().is_ok() {
+                return true;
+            }
         }
         std::thread::sleep(Duration::from_millis(100));
     }
     false
 }
 
+/// The loopback port, and the running copy's process id when this or a newer build wrote it. Older port files
+/// may hold only the port: the signal still works there, only Windows' foreground permission cannot be granted.
 #[cfg(any(not(target_os = "android"), test))]
+fn read_endpoint(port_file: &Path) -> Option<(u16, Option<u32>)> {
+    let text = fs::read_to_string(port_file).ok()?;
+    let mut lines = text.lines();
+    let port = lines.next()?.trim().parse().ok()?;
+    let pid = lines.next().and_then(|line| line.trim().parse().ok());
+    Some((port, pid))
+}
+
+#[cfg(test)]
 fn read_port(port_file: &Path) -> Option<u16> {
-    fs::read_to_string(port_file)
-        .ok()?
-        .lines()
-        .next()?
-        .trim()
-        .parse()
-        .ok()
+    read_endpoint(port_file).map(|(port, _)| port)
 }
 
 /// How a launch decides whether the guard applies: `BIR_SINGLE_INSTANCE` says (`1`/`on`/`true`/`yes` forces it, even in a
@@ -1395,6 +1409,11 @@ mod tests {
         };
         assert!(lock_path(&database).exists());
         assert_eq!(read_port(&port_path(&database)), Some(first.port()));
+        assert_eq!(
+            read_endpoint(&port_path(&database)),
+            Some((first.port(), Some(std::process::id()))),
+            "the second launch needs the running copy's process id to allow its foreground move"
+        );
 
         match claim(&database) {
             Claim::Running { notified } => assert!(notified, "the first copy answered"),
