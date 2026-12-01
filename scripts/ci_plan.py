@@ -36,7 +36,7 @@ import sys
 SYSTEMS = ("macos", "linux", "windows")
 SUITES = ("rust", "screens", "build", "installer", "validation")
 # A test/** push and a manual run on a branch split the screen tests over this many runners.
-SHARDS = 3
+SHARDS = 4
 
 # The pull-request labels that ask for the suites, and the systems each asks for. GitHub's expression equality
 # is ordinal-ignore-case (it upper-cases), so the planner compares upper-case keys too; anything else plans nothing.
@@ -354,11 +354,34 @@ def decide(
     return plan
 
 
+def screen_timing_data() -> dict:
+    """The measured screen-test table the shard cut uses; invalid data is a plan error before any shard starts."""
+    path = os.path.join(os.path.dirname(__file__), "nsh_screen_test_times.json")
+    try:
+        with open(path, encoding="utf-8") as stream:
+            data = json.load(stream)
+        if not isinstance(data["files"], dict) or not data["files"]:
+            raise ValueError("empty files table")
+        float(data["fallback_seconds"])
+        for times in data["files"].values():
+            if not isinstance(times, dict):
+                raise ValueError("a file entry is not a platform table")
+            for value in times.values():
+                float(value)
+        for platform in ("linux", "windows"):
+            float(data["measured_overhead"][platform]["lead_steps_seconds"])
+        return data
+    except (OSError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+        raise PlanError(f"invalid scripts/nsh_screen_test_times.json: {error}") from error
+
+
 def outputs(plan: dict) -> dict[str, str]:
     """The plan as the string outputs the workflows read."""
     def flag(value: bool) -> str:
         return "true" if value else "false"
 
+    if plan["screens"]:
+        screen_timing_data()
     check = [dict(CHECK_OS[name], tests=plan["check_tests"]) for name in SYSTEMS if name in plan["check_systems"]]
     validation = [CHECK_OS[name]["os"] for name in SYSTEMS if name in plan["validation_systems"]]
     nsh = plan["nsh_systems"]

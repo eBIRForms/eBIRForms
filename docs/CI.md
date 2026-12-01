@@ -203,8 +203,9 @@ gh workflow run ci.yml --repo eBIRForms/eBIRForms --ref feat/x -f systems=all -f
   - `validation`: the validation-rules corpus audits.
 - `screens`: limits which screen-test files run. A glob such as `screens/form/**` (`*` also crosses folders), or a
   file or folder path such as `screens/form`. The filter is applied first, then the sharding.
-- `shard`: `all`, or `0`, `1` or `2` to run one shard of three. File k of the sorted list belongs to shard k % 3,
-  so the three shards together run every file exactly once.
+- `shard`: `all`, or `0` to `3` to run one shard of four. `scripts/nsh_screen_shards.py` assigns files by the
+  measured times in `scripts/nsh_screen_test_times.json`, so the four shards together run every file exactly once.
+  Unknown files use the table's deterministic fallback time.
 
 A manual run on `main` always runs every suite on one runner per system, whatever the inputs say (see Caches).
 
