@@ -24,14 +24,17 @@ interface Params extends SeedOptions {
   sent?: "dry" | "real";
   view?: "month";
   start?: string;
+  /** ISO date the test clock shows; the sent/filed read fixes use the same day. */
+  now?: string;
 }
 
 function Demo() {
   const p = host.params as Params;
   const ready = signal(p.drafts !== true || p.demo === false);
+  const now = typeof p.now === "string" ? new Date(`${p.now}T12:00:00`) : new Date();
   seed(p);
-  if (p.filed && p.demo !== false) readSomeAsFiled();
-  if (p.sent && p.demo !== false) readThisMonthAsSent(p.sent === "dry");
+  if (p.filed && p.demo !== false) readSomeAsFiled(now);
+  if (p.sent && p.demo !== false) readThisMonthAsSent(p.sent === "dry", now);
   if (p.drafts && p.demo !== false) {
     const tin = createDemoTaxpayer().branches[0].tin;
     void (async () => {

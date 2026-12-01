@@ -3,19 +3,24 @@
 // expectations come from the host's own deadlines read in this file's database with the same seed.
 import { expect, open, test } from "nsh/test";
 import { bir } from "../../bir";
-import { MONTHS_LONG } from "../../lib/dates";
+import { isoDate, MONTHS_LONG } from "../../lib/dates";
 import {
   byWhoAndHowOften, dayTone, type Filters, gridCells, gridRange, inMonthCount, longDay, rowKey, upcomingRange, upcomingRows,
 } from "./rows";
 import { SECOND_ROOT, seed, YEAR } from "./seed";
 
 const ENTRY = "../../CalendarDemo.tsx";
-const asking = (params: Record<string, unknown> = {}) => ({ host: { params } });
+const askingAt = (day: Date, params: Record<string, unknown> = {}) => ({
+  host: { params: { now: isoDate(day), ...params } },
+  clock: { time: day.getTime() },
+});
 
 seed({ branch: true, second: true });
 const JUANA = "000123453";
 const everyone: Pick<Filters, "tps" | "freq"> = { tps: null, freq: "all" };
-const now = new Date();
+// Mid-August always has a passed monthly deadline in the generated year, whatever the real date is; the saved Q2 draft is late too.
+const now = new Date(YEAR, 7, 15, 12);
+const asking = (params: Record<string, unknown> = {}) => askingAt(now, params);
 const [upFrom, upTo] = upcomingRange(now);
 const comingFor = (who: Pick<Filters, "tps" | "freq">) => upcomingRows(byWhoAndHowOften(who, bir.deadlines_between(upFrom, upTo)), now);
 /** The "<code> · <period>" lines of the Upcoming rows on screen, in order. */
@@ -57,6 +62,27 @@ test("the grid has a dot on each due day; Upcoming lists what is left, late firs
   expect(texts.some((t) => t.endsWith(" · Draft"))).toBe(true);
   expect(texts.some((t) => /^\d+ days overdue$/.test(t))).toBe(true);
   expect(app.shows(`id:calendar-row-${rowKey(firstLate)}`)).toBe(true);
+}, 90_000);
+
+test("the first day of a month marks no grid day late when no visible due day has passed", async () => {
+  let first: Date | undefined;
+  let cells: ReturnType<typeof gridCells> | undefined;
+  for (let month = 1; month < 12; month += 1) {
+    const day = new Date(YEAR, month, 1, 12);
+    const [from, to] = gridRange(YEAR, month);
+    const candidate = gridCells(YEAR, month, bir.deadlines_between(from, to), day);
+    if (candidate.some((c) => c.items.length > 0) && !candidate.some((c) => dayTone(c.items, day) === "danger")) {
+      first = day;
+      cells = candidate;
+      break;
+    }
+  }
+  // The generated year always has such a first day; find it instead of depending on a weekday of one calendar year.
+  expect(first).toBeDefined();
+  const app = await open(ENTRY, askingAt(first!, { branch: true, second: true }));
+  await app.waitFor("id:calendar-narrow");
+  for (const c of cells!.filter((c) => c.items.length > 0)) expect(app.shows(`label:${c.label}, late`)).toBe(false);
+  expect(app.shows("id:calendar-today-ring")).toBe(true);
 }, 90_000);
 
 test("a day narrows the list to it; a second press, or Show upcoming, lets go", async () => {
