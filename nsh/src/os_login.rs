@@ -42,6 +42,35 @@ pub enum OwnerCheck {
     None,
 }
 
+/// Which biometric unlock this device can offer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BiometricKind {
+    FaceId,
+    TouchId,
+    WindowsHello,
+    None,
+}
+
+/// The biometric offer, checked without prompting. Apple's policy-domain state is opaque bytes: the app stores
+/// them when the switch is turned on and compares them before every later offer, so a newly enrolled face or
+/// fingerprint never widens unlock.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct BiometricCheck {
+    pub kind: BiometricKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub apple_domain_state: Option<Vec<u8>>,
+}
+
+impl BiometricCheck {
+    pub fn none() -> Self {
+        Self {
+            kind: BiometricKind::None,
+            apple_domain_state: None,
+        }
+    }
+}
+
 /// The answer to one prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -81,6 +110,30 @@ pub fn prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult {
     answer
 }
 
+/// What biometric unlock this device can offer, with no prompt. Blocking, as `owner_check` is; never call it on
+/// the engine thread.
+pub fn biometric_check() -> BiometricCheck {
+    let answer = if crate::door::test_environment() {
+        BiometricCheck::none()
+    } else {
+        platform_biometric_check()
+    };
+    tracing::info!(kind = ?answer.kind, has_domain_state = answer.apple_domain_state.is_some(), "os_login biometric_check");
+    answer
+}
+
+/// Ask only for the device's enrolled biometry, never its passcode. This is the unlock path; Forgot PIN uses
+/// [`prove_owner`], which may use the passcode where the OS offers it.
+pub fn prove_biometric(reason: &str, window_title: &str) -> OwnerCheckResult {
+    let answer = if crate::door::test_environment() {
+        OwnerCheckResult::Unavailable
+    } else {
+        platform_prove_biometric(reason, window_title)
+    };
+    tracing::info!(?answer, "os_login prove_biometric");
+    answer
+}
+
 /// The test-environment rule, apart from the OS: a test environment never reaches `ask`.
 fn owner_check_with(test_environment: bool, ask: impl FnOnce() -> OwnerCheck) -> OwnerCheck {
     if test_environment {
@@ -99,6 +152,43 @@ fn prove_owner_with(
     } else {
         ask()
     }
+}
+
+#[cfg(windows)]
+fn platform_biometric_check() -> BiometricCheck {
+    if matches!(self::windows::owner_check(), OwnerCheck::WindowsHello) {
+        BiometricCheck {
+            kind: BiometricKind::WindowsHello,
+            apple_domain_state: None,
+        }
+    } else {
+        BiometricCheck::none()
+    }
+}
+
+#[cfg(windows)]
+fn platform_prove_biometric(reason: &str, window_title: &str) -> OwnerCheckResult {
+    self::windows::prove_owner(reason, window_title)
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn platform_biometric_check() -> BiometricCheck {
+    self::apple::biometric_check()
+}
+
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn platform_prove_biometric(reason: &str, _window_title: &str) -> OwnerCheckResult {
+    self::apple::prove_biometric(reason)
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
+fn platform_biometric_check() -> BiometricCheck {
+    BiometricCheck::none()
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
+fn platform_prove_biometric(_reason: &str, _window_title: &str) -> OwnerCheckResult {
+    OwnerCheckResult::Unavailable
 }
 
 #[cfg(windows)]

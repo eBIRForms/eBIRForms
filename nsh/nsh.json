@@ -25,6 +25,7 @@
   "ios": {
     "infoPlist": {
       "ITSAppUsesNonExemptEncryption": false,
+      "NSFaceIDUsageDescription": "eBIRForms uses Face ID to unlock the app.",
       "UIDeviceFamily": [
         1,
         2

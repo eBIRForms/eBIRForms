@@ -15,7 +15,7 @@ function clock(secs: number): string {
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
 }
 
-export function LockPage(props: { face: LockInterface }) {
+export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const state = signal(props.face.lockState());
   const pin = signal("");
   const wrong = signal(false);
@@ -45,6 +45,18 @@ export function LockPage(props: { face: LockInterface }) {
     });
   };
   const biometric = () => state().biometric;
+  // One automatic prompt for a locked PIN room with a usable biometric, per page visit. The PIN remains visible as
+  // the fallback while the system sheet is up; a cancel changes nothing.
+  if (
+    props.automatic !== false &&
+    biometric() !== "none" &&
+    state().has_pin &&
+    !state().unlocked &&
+    !state().store_lost &&
+    state().wait_secs <= 0
+  ) {
+    setTimeout(props.face.biometric, 0);
+  }
   return (
     <OpenPage testID="owner-lock-page">
       <PageHeading testID="owner-lock-heading">Unlock eBIRForms</PageHeading>

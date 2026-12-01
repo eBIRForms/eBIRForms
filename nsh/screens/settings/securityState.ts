@@ -6,11 +6,15 @@
 import { signal } from "nsh";
 import { errorText } from "../../lib/errors";
 import { app, go, store, toast } from "../../shell";
+import { bir, type OwnerBiometricState } from "../../bir";
 
 const pin = signal("");
 const totpCode = signal("");
 const totpSecret = signal<string | null>(null);
 const recoveryKey = signal<string | null>(null);
+const biometric = signal<OwnerBiometricState | null>(null);
+const biometricBusy = signal(false);
+let biometricAsked = false;
 
 /** Whose codes Settings edits, and what they already have. */
 export type SecurityTarget = { admin: true; has_pin: boolean; has_totp: boolean } | { admin: false; root: string; has_pin: boolean; has_totp: boolean };
@@ -39,7 +43,37 @@ export const security = {
   recoveryKey: (): string | null => recoveryKey(),
 };
 
-/** Forgets anything half-typed and the recovery key on screen (Settings was left). */
+/** The device biometric switch Settings shows, or null while unavailable/unknown (fail closed: nothing shows). */
+export function biometricSecurity(): OwnerBiometricState | null {
+  return biometric();
+}
+
+export function biometricSecurityBusy(): boolean {
+  return biometricBusy();
+}
+
+/** Read the offer once per Settings visit. No room, no PIN or no biometric simply leaves the row hidden. */
+export function loadBiometricSecurity(): void {
+  if (biometricAsked) return;
+  biometricAsked = true;
+  void bir.owner_biometric_state()
+    .then((state) => biometric.set(state.kind === "none" ? null : state))
+    .catch(() => biometric.set(null));
+}
+
+/** The Settings switch. Enabling asks the OS first inside the host; a refusal leaves the switch off. */
+export function setBiometricSecurity(enabled: boolean): void {
+  if (biometricBusy()) return;
+  biometricBusy.set(true);
+  void bir.set_owner_biometrics(enabled)
+    .then((answer) => {
+      biometric.set(answer.kind === "none" ? null : answer);
+      toast(enabled ? "Biometric unlock is on." : "Biometric unlock is off.", "lock");
+    })
+    .catch(fail)
+    .finally(() => biometricBusy.set(false));
+}
+
 export function leaveSecurity(): void {
   pin.set("");
   totpCode.set("");

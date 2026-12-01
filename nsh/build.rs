@@ -24,5 +24,15 @@ fn main() {
                 path.display()
             )
         });
+    let face_id = config
+        .pointer("/ios/infoPlist/NSFaceIDUsageDescription")
+        .and_then(serde_json::Value::as_str)
+        .filter(|sentence| !sentence.trim().is_empty() && !sentence.contains(['\n', '\r']));
+    if face_id.is_none() {
+        panic!(
+            "{} needs ios.infoPlist.NSFaceIDUsageDescription: a non-empty, one-line Face ID usage sentence",
+            path.display()
+        );
+    }
     println!("cargo:rustc-env=APP_WINDOW_TITLE={title}");
 }

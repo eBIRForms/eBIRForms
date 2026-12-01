@@ -104,7 +104,7 @@ block2 = "0.6.2"
 dispatch2 = "0.3.1"
 # The device owner check, `.deviceOwnerAuthentication` in the system's own sheet (src/os_login/apple.rs): LAContext
 # and LAError only. robius-authentication's 0.2 copy goes when B3 removes `mac_login`.
-objc2-local-authentication = { version = "0.3.2", default-features = false, features = ["std", "LAContext", "LAError", "block2"] }
+objc2-local-authentication = { version = "0.3.2", default-features = false, features = ["std", "LAContext", "LAError", "LABiometryType", "block2"] }
 
 # CGRect for the hidden web view on iOS (objc2-foundation names it NSRect on macOS only). Already in the lock.
 [target.'cfg(target_os = "ios")'.dependencies]
