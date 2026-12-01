@@ -3310,7 +3310,8 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
             let db_path = db::app_database_path();
             let mut safety_copy = None;
             let mut safety_parent = None;
-            if db_path.is_file()
+            if !db.is_in_memory()
+                && db_path.is_file()
                 && let Some(parent) = db_path.parent()
             {
                 db.checkpoint().map_err(|error| {
