@@ -112,7 +112,8 @@ VALUE_FIELDS = {"text", "value", "id", "needs", "screenshot", "key_delay_ms", "t
 # The variables that point the app at a real SFTP server or relay: never in a run's environment. The app stays in dry
 # run under the runner anyway (its own guard), but the live host and its password must not reach the process.
 LIVE_SEND_VARS = ("BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PORT", "BIR_SFTP_USERNAME", "BIR_SFTP_PASSWORD",
-                  "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_RELAY_URL", "BUWIZ_RELAY_SEND")
+                  "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_SFTP_USER", "BIR_SFTP_FOLDER",
+                  "BIR_SFTP_HOST_KEY_SHA256", "BIR_RELAY_URL", "BUWIZ_RELAY_SEND")
 # The account server a debug build signs in to: unset, it is the local mock (http://localhost:3008).
 ACCOUNT_VARS = ("BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL")
 # The two files that can carry a sign-in or a half-finished sign-in between runs. In mock mode they are pinned beside
@@ -132,6 +133,14 @@ MOCK_ACCOUNT_FIRST_CODE = 246810
 MOCK_ACCOUNT_CODE_COUNT = 8
 ACCOUNTS_ENV = "E2E_ACCOUNTS"
 MOCK_ACCOUNT_URL_ENV = "E2E_MOCK_ACCOUNT_URL"
+TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
+TEST_SERVER_URL = "https://api.buwiz.com"
+TEST_ACCOUNT_URL = "https://account.buwiz.com"
+VERIFICATION_CODE_ENV = "VERIFICATION_CODE"
+TEST_RUN_DIR_ENV = "E2E_ACCOUNTS_TEST_RUN_DIR"
+TEST_RUNNER_FILE_ENV = "E2E_ACCOUNTS_TEST_RUNNER_FILE"
+TEST_RUNNER_TOKEN_ENV = "E2E_ACCOUNTS_TEST_RUNNER_TOKEN"
+TEST_RUNNER_ENVS = (TEST_RUN_DIR_ENV, TEST_RUNNER_FILE_ENV, TEST_RUNNER_TOKEN_ENV)
 # The launcher's dotenv contract: a comma- or whitespace-separated list of NAMES (never values) the app may not read
 # back from a repository .env. The safety variables the launch pins or removes are listed here so a mode that removes
 # one of them (the mock-account sign-in mode, for example) only has to remove it from the child environment.
@@ -827,6 +836,8 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
         if is_secret_entry(step, params, names, accounts=accounts):
             problems.append(f"{file} types into or keys {what!r}: never a password, PIN, passcode, secret, token, "
                             "code box or the software keyboard")
+        if (problem := test_account_step_problem(step, accounts)) is not None:
+            problems.append(f"{file}: {problem}")
         if is_sign_in_step(step, params) and not entry.get("sign_in"):
             problems.append(f"{file} presses {what!r} on a sign-in screen: only a recipe marked \"sign_in\": true, "
                             "against the local mock account server")
@@ -893,18 +904,39 @@ def remove_launch_key(env, name):
     env[LAUNCH_REMOVE] = ",".join(removed)
 
 
-def launch_env(environ, token, addr, accounts="bypass", device_dir=None, database_path=None):
+def write_test_runner_marker(out):
+    """The per-run proof that the production test-account launch came from this runner: a random token in a file
+    inside this run's evidence folder. The recipe must read back the same token before it opens the account gate."""
+    out = Path(out).expanduser().resolve()
+    token = secrets.token_urlsafe(32)
+    path = out / ".e2e-accounts-test-runner"
+    path.write_text(token + "\n", encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass
+    return path, token
+
+
+def launch_env(environ, token, addr, accounts="bypass", device_dir=None, database_path=None, test_marker=None,
+              test_run_dir=None):
     """The environment the app is launched with: the dry-run test settings, the agent's address and token, none of
     the live SFTP or relay variables, and no account server that is not on this machine. `mock` leaves the account
     gate on, pins both account URLs to this run's loopback mock, names its device folder, and names the run's
     database inside it. The seam app's BIR_DEVICE_DIR wins over that database path; a pre-seam app is contained in
     the per-run folder and is refused by the launch-marker proof."""
-    if accounts not in ("bypass", "mock"):
+    if accounts not in ("bypass", "mock", "test"):
         raise SuiteError(f"unknown accounts mode {accounts!r}")
-    if accounts == "mock":
+    if accounts in ("mock", "test"):
         if environ.get("BIR_AUTH_BYPASS") == "1":
-            raise SuiteError("--accounts mock refuses BIR_AUTH_BYPASS=1 in the environment: the app would open "
+            raise SuiteError(f"--accounts {accounts} refuses BIR_AUTH_BYPASS=1 in the environment: the app would open "
                              "without the account gate")
+    if accounts == "test":
+        if not environ.get(VERIFICATION_CODE_ENV):
+            raise SuiteError(f"--accounts test refuses to run without {VERIFICATION_CODE_ENV} in the environment")
+        if environ.get("BIR_SFTP_LIVE") == "1":
+            raise SuiteError("--accounts test refuses BIR_SFTP_LIVE=1: sends stay dry-run")
+    if accounts == "mock":
         for name in ACCOUNT_VARS:
             value = environ.get(name)
             if value and not is_loopback_url(value):
@@ -915,7 +947,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
                 "GPUI_AGENT_TOKEN": token, "GPUI_AGENT_ADDR": addr, ACCOUNTS_ENV: accounts})
     for name in LIVE_SEND_VARS:
         env.pop(name, None)
-    if accounts == "mock":
+    if accounts in ("mock", "test"):
         # Set, but not exactly "1": dotenvy does not replace an existing variable, while only exactly "1" opens
         # the account gate (crates/bir-app-api/src/account_gate.rs). PowerShell treats an empty value as removal.
         env["BIR_AUTH_BYPASS"] = "0"
@@ -935,10 +967,26 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
             env["BIR_DATABASE_PATH"] = str(database)
         for name in ACCOUNT_STATE_VARS:
             env.pop(name, None)
+    if accounts == "mock":
         env[MOCK_ACCOUNT_URL_ENV] = MOCK_ACCOUNT_URL
         for name in ACCOUNT_VARS:
             env[name] = MOCK_ACCOUNT_URL
         guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV))
+    elif accounts == "test":
+        if test_marker is None or test_run_dir is None:
+            raise SuiteError("--accounts test needs the runner's per-run launch marker")
+        marker_file, marker_token = test_marker
+        marker_file = Path(marker_file).expanduser().resolve()
+        test_run_dir = Path(test_run_dir).expanduser().resolve()
+        env.pop(VERIFICATION_CODE_ENV, None)
+        env.pop(MOCK_ACCOUNT_URL_ENV, None)
+        env["BUWIZ_SERVER_URL"] = TEST_SERVER_URL
+        env["BUWIZ_ACCOUNT_URL"] = TEST_ACCOUNT_URL
+        env[TEST_RUN_DIR_ENV] = str(test_run_dir)
+        env[TEST_RUNNER_FILE_ENV] = str(marker_file)
+        env[TEST_RUNNER_TOKEN_ENV] = marker_token
+        guard_dotenv_keys(env, ACCOUNT_STATE_VARS + ("BIR_DEVICE_DIR", MOCK_ACCOUNT_URL_ENV, VERIFICATION_CODE_ENV) +
+                          TEST_RUNNER_ENVS)
     else:
         env.pop(MOCK_ACCOUNT_URL_ENV, None)
         env.pop("BIR_DEVICE_DIR", None)
@@ -948,6 +996,15 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
                 env.pop(name, None)
     guard_dotenv_keys(env, PINNED_LAUNCH_VARS + LIVE_SEND_VARS + ACCOUNT_VARS)
     return env
+
+
+def test_account_step_problem(step, accounts):
+    """Why a recipe step would use another account in production test-account mode, or None."""
+    if accounts != "test" or step.get("op") != "type" or step.get("target") != "gate-email":
+        return None
+    if step.get("text") == TEST_ACCOUNT_EMAIL:
+        return None
+    return f"--accounts test signs in only as {TEST_ACCOUNT_EMAIL}"
 
 
 # --- Suites -------------------------------------------------------------------------------------------------------
@@ -1195,9 +1252,10 @@ class Agent:
             base += ["--reply-timeout-ms", str(self.reply_timeout_ms)]
         return base + [str(arg) for arg in args]
 
-    def run(self, *args, timeout=600):
+    def run(self, *args, timeout=600, input_text=None):
         try:
-            done = subprocess.run(self.command(*args), capture_output=True, text=True, env=self.env, timeout=timeout)
+            done = subprocess.run(self.command(*args), capture_output=True, text=True, env=self.env, timeout=timeout,
+                                  input=input_text)
         except subprocess.TimeoutExpired:
             return 124, "", f"gpui-agent {args[0]} did not answer in {timeout} s"
         except OSError as error:
@@ -1607,13 +1665,15 @@ def plan_entry(entry, suite, context):
             return None, "presses a send control: needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE", \
                 "refused"
         scratch_proven = context.get("database") == "test" or (
-            context.get("accounts") == "mock" and context.get("rooms_database_proven"))
+            context.get("accounts") in ("mock", "test") and context.get("rooms_database_proven"))
         if not scratch_proven:
             return None, "presses a send control: the scratch database proof has not passed", "refused"
     if entry.get("sign_in"):
         if not context.get("launched"):
             return None, "signs in: only in an app this run launched, against the local mock account server", \
                 "refused"
+        if context.get("accounts") == "test":
+            return None, "signs in: --accounts test signs in only as the fixed test account, before the suite", "refused"
         servers = [context["env"].get(name) for name in ACCOUNT_VARS]
         if any(server and not is_loopback_url(server) for server in servers):
             return None, "signs in: the account server is not on this machine", "refused"
@@ -1995,6 +2055,18 @@ def wait_for(agent, proc, timeout_s, log, what, probe=None):
 
 # --- Reports ------------------------------------------------------------------------------------------------------
 
+def redact_evidence_value(value, log):
+    """`value` with every string redacted, preserving the report's JSON shape and non-string values."""
+    if isinstance(value, str):
+        return log.redact(value)
+    if isinstance(value, dict):
+        return {(log.redact(key) if isinstance(key, str) else key): redact_evidence_value(item, log)
+                for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_evidence_value(item, log) for item in value]
+    return value
+
+
 def write_report(out, header, results):
     (out / "report.json").write_text(json.dumps({**header, "recipes": results}, indent=1), encoding="utf-8")
     lines = [f"# e2e {header['suite']} on {header['target']}", "",
@@ -2093,7 +2165,7 @@ def parse_args(argv):
     parser.add_argument("--out", help="report folder (default: ~/BuwizNsh/evidence/e2e/<target>-<time>)")
     parser.add_argument("--addr", help=f"window plane address (default GPUI_AGENT_ADDR, else {DEFAULT_ADDR})")
     parser.add_argument("--no-launch", action="store_true", help="drive an app already started with nsh-run-agent")
-    parser.add_argument("--accounts", choices=("bypass", "mock"), default="bypass",
+    parser.add_argument("--accounts", choices=("bypass", "mock", "test"), default="bypass",
                         help="bypass the account gate (default), or run signed out against the loopback mock")
     parser.add_argument("--keep-data", action="store_true", help="Android: keep the emulator's test database")
     parser.add_argument("--allow-send", action="store_true",
@@ -2106,12 +2178,11 @@ def parse_args(argv):
     parser.add_argument("--cli", default=os.environ.get("GPUI_AGENT_CLI", "gpui-agent"))
     parser.add_argument("--just", default=os.environ.get("JUST", "just"))
     args = parser.parse_args(argv)
-    if args.target != "check" and args.accounts == "mock" and args.no_launch:
-        raise SuiteError("--accounts mock cannot run with --no-launch: the app must be one this run launched "
-                         "against the loopback mock")
-    if args.accounts == "mock" and args.db:
-        raise SuiteError("--accounts mock runs in rooms mode in its own device folder and cannot take --db")
-    if args.target == "android" and args.accounts == "mock":
+    if args.target != "check" and args.accounts in ("mock", "test") and args.no_launch:
+        raise SuiteError(f"--accounts {args.accounts} cannot run with --no-launch: the app must be one this run launched")
+    if args.accounts in ("mock", "test") and args.db:
+        raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
+    if args.target == "android" and args.accounts in ("mock", "test"):
         raise SuiteError("--accounts mock is not supported on android: BIR_DEVICE_DIR cannot reach the device's app "
                          "and a host path does not exist there")
     return args
@@ -2151,6 +2222,92 @@ def main(argv=None):
         return 130
 
 
+def evidence_files_with_secret(folder, secret):
+    """Every evidence file under `folder` whose bytes contain `secret`."""
+    if not secret:
+        return []
+    needle = secret.encode()
+    found = []
+    for path in sorted(Path(folder).rglob("*")):
+        if path.is_file():
+            try:
+                if needle in path.read_bytes():
+                    found.append(path)
+            except OSError:
+                pass
+    return found
+
+
+def evidence_file_with_secret(folder, secret):
+    """The first evidence file under `folder` whose bytes contain `secret`, or None."""
+    found = evidence_files_with_secret(folder, secret)
+    return found[0] if found else None
+
+
+def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=False):
+    """One direct gpui-agent sign-in step. The verification code never appears in `args`; failures name only the step,
+    because gpui-agent error output can quote what a field contains."""
+    code, out, err = agent.run(*args, timeout=90, input_text=input_text)
+    if code:
+        detail = (err or out).strip()
+        if log is not None:
+            detail = log.redact(detail)
+        if input_text is not None or blank_detail:
+            detail = ""
+        raise SuiteError(f"--accounts test sign-in failed at {label}: {detail[-240:] or 'gpui-agent refused the step'}")
+
+
+def sign_in_test_account(agent, code, log, before_code=None):
+    """Sign the launched app in as the fixed production test account, through its real sign-in page. The fixed
+    verification code reaches gpui-agent only on stdin and is never a recipe parameter, command argument or log line."""
+    t0 = time.monotonic()
+    steps = [
+        ("start", ("click", "gate-start-continue"), None),
+        ("email page", ("wait_until", "gate-email", "--timeout-ms", "10000"), None),
+        ("email", ("type", "gate-email", TEST_ACCOUNT_EMAIL, "--no-read-back"), None),
+        ("continue", ("click", "gate-continue"), None),
+        ("code page", ("wait_until", "gate-code-boxes", "--timeout-ms", "20000"), None),
+        ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), code),
+        ("signed in", ("wait_until", "frame", "--timeout-ms", "30000"), None),
+    ]
+    for label, args, stdin in steps:
+        if label == "code" and before_code is not None:
+            before_code()
+        step_t0 = time.monotonic()
+        sign_in_step(agent, label, *args, input_text=stdin, log=log,
+                     blank_detail=label in ("code", "signed in"))
+        log.line("sign-in-test", args[1] if len(args) > 1 else args[0], label,
+                 (time.monotonic() - step_t0) * 1000)
+    return {"name": "sign-in-test", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
+
+
+def sign_out_test_account(agent, log):
+    """Best-effort test-account cleanup: sign out through the account row before the app stops. Cleanup failure is
+    logged but never hides the run's own failure."""
+    try:
+        sign_in_step(agent, "account row", "click", "account-row")
+        sign_in_step(agent, "sign out", "click", "menu-logout")
+        sign_in_step(agent, "signed out", "wait_until", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
+        log.line("sign-in-test", "sign-out", "signed out", 0)
+        return True
+    except SuiteError as error:
+        log.line("sign-in-test", "sign-out", f"not completed: {error}", 0)
+        return False
+
+
+def test_device_registered(log_path):
+    """Whether the app logged the account server's post-sign-in device registration."""
+    try:
+        text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    if "device registration: this device was added" in text:
+        return True
+    if "device registration" in text:
+        return False
+    return None
+
+
 def run(args):
     suite = load_suite(args.suite)
     if not hasattr(args, "accounts"):
@@ -2161,19 +2318,21 @@ def run(args):
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
+    out = out.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
+    test_marker = write_test_runner_marker(out) if args.accounts == "test" else None
     token = os.environ.get("GPUI_AGENT_TOKEN") or secrets.token_hex(16)
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
     mock_db = mock_device_dir = None
-    if args.accounts == "mock":
-        mock_db, mock_device_dir = default_database(args.target, stamp, accounts="mock")
+    if args.accounts in ("mock", "test"):
+        mock_db, mock_device_dir = default_database(args.target, stamp, accounts=args.accounts)
     # What the app (and every gpui-agent call) gets: a dry-run test build, no live SFTP or relay settings, no remote
     # account server. nsh-run-agent sets and unsets the same again after `just` reads .env, and BIR_DOTENV_SKIP keeps
     # the app's own later .env read from undoing those guards. Mock mode is rooms mode: BIR_DEVICE_DIR names this
     # run's device folder and BIR_DATABASE_PATH the contained pre-seam fallback database.
     env = launch_env(os.environ, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
-                     database_path=mock_db)
-    secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME")
+                     database_path=mock_db, test_marker=test_marker, test_run_dir=out)
+    secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME", VERIFICATION_CODE_ENV)
                                if os.environ.get(name)]
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
@@ -2186,26 +2345,30 @@ def run(args):
     made_db = None
     mock_db_folder = None
     account_state = ()
+    test_signin_done = False
+    evidence_secret_leak = None
+    window = None
     try:
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
-        if args.accounts == "mock":
+        if args.accounts in ("mock", "test"):
             prepare_mock_device_dir(mock_device_dir)
             mock_db_folder = mock_device_dir
+        if args.accounts == "mock":
             mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout)
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if not args.no_launch:
-            if args.accounts == "mock":
+            if args.accounts in ("mock", "test"):
                 db = mock_db
             elif args.db:
                 db = Path(args.db)
             else:
                 db, mock_db_folder = default_database(args.target, stamp, accounts=args.accounts)
-            made_db = None if args.db or args.accounts == "mock" else db
+            made_db = None if args.db or args.accounts in ("mock", "test") else db
             db.parent.mkdir(parents=True, exist_ok=True)
-            if args.accounts == "mock":
+            if args.accounts in ("mock", "test"):
                 account_state = pin_account_state(env, db)
                 if not remove_files(account_state, log):
                     raise SuiteError("--accounts mock: stale sign-in state could not be removed")
@@ -2222,7 +2385,7 @@ def run(args):
         hello = wait_for(window, proc, args.launch_timeout if proc else 30, log, "window plane")
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
-        if args.accounts == "mock":
+        if args.accounts in ("mock", "test"):
             wait_for_device_marker(mock_device_dir, proc, out / "app.log", log, timeout_s=10)
             assert_sign_in_gate(window)
         features = list(hello.get("features") or [])
@@ -2231,7 +2394,7 @@ def run(args):
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
         launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
         probe_reply = None
-        if args.accounts == "mock":
+        if args.accounts in ("mock", "test"):
             header["data_plane"] = False
             header["database"] = None
         else:
@@ -2251,7 +2414,7 @@ def run(args):
                    "data_plane": header["data_plane"], "allow_send": args.allow_send,
                    "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None}
-        if args.accounts == "mock":
+        if args.accounts in ("mock", "test"):
             header["rooms_mode"] = True
             header["device_dir"] = str(mock_device_dir)
         planned = []
@@ -2266,9 +2429,26 @@ def run(args):
                                extra_params=account_params, accounts=args.accounts)
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
+        if args.accounts == "test":
+            def arm_test_signout():
+                nonlocal test_signin_done
+                test_signin_done = True
+
+            try:
+                sign_in = sign_in_test_account(window, os.environ.get(VERIFICATION_CODE_ENV) or "", log,
+                                               before_code=arm_test_signout)
+            except SuiteError as error:
+                redacted = log.redact(str(error))
+                results.append({"name": "sign-in-test", "status": "fail", "ms": 0, "steps": [],
+                                "error": redacted})
+                raise SuiteError(redacted) from None
+            results.append(sign_in)
         # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
         # The probe is mandatory there: a launch whose guard cannot be checked at all never runs a window recipe.
+        # Mock mode's data plane is still locked here; test mode is probed immediately after its sign-in opens it.
         if launched_desktop and args.accounts != "mock":
+            if args.accounts == "test":
+                probe_reply, _ = env_guard_probe(data)
             if not probe_reply:
                 raise SuiteError("the app's data plane never admitted the app.env_guard probe")
             removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
@@ -2283,7 +2463,7 @@ def run(args):
                 results.append({"name": entry["name"], "status": "not run", "ms": 0,
                                 "note": f"{stopped} failed and the suite needs it"})
                 continue
-            if args.accounts == "mock" and not context.get("rooms_database_proven") and (
+            if args.accounts in ("mock", "test") and not context.get("rooms_database_proven") and (
                     not entry.get("sign_in") or entry.get("plane") == "data"):
                 if not mock_layout_is_proven(data, context, log, need_database=True):
                     raise SuiteError("the rooms-mode database proof failed: "
@@ -2311,7 +2491,11 @@ def run(args):
             results.append(result)
             if entry.get("required") and result["status"] not in SUCCESS_STATUSES:
                 stopped = entry["name"]
+    except SuiteError as error:
+        raise SuiteError(log.redact(str(error))) from None
     finally:
+        if test_signin_done and window is not None:
+            header["test_sign_out"] = sign_out_test_account(window, log)
         stop(proc, log)
         if proc is not None:
             close_device(args.target, addr, env, log)
@@ -2321,13 +2505,37 @@ def run(args):
         stop_mock_account(mock_proc, log)
         redact_file(out / "app.log", log)
         redact_file(out / "mock-account.log", log)
-        write_report(out, header, results)
-        if mock_db_folder:
-            remove_mock_scratch(mock_db_folder, log)
-        elif made_db:
-            remove_scratch(made_db, log)
-        if account_state and not mock_db_folder and remove_files(account_state, log):
-            log.line("clean", account_state[0], "mock sign-in state removed", 0)
+        if args.accounts == "test":
+            header["test_device_registered"] = test_device_registered(out / "app.log")
+        try:
+            header = redact_evidence_value(header, log)
+            results = redact_evidence_value(results, log)
+            write_report(out, header, results)
+            if mock_db_folder:
+                remove_mock_scratch(mock_db_folder, log)
+            elif made_db:
+                remove_scratch(made_db, log)
+            if account_state and not mock_db_folder and remove_files(account_state, log):
+                log.line("clean", account_state[0], "mock sign-in state removed", 0)
+        finally:
+            if args.accounts == "test":
+                leaking_files = evidence_files_with_secret(out, os.environ.get(VERIFICATION_CODE_ENV) or "")
+                if leaking_files:
+                    removals = []
+                    for leaking in leaking_files:
+                        display = log.redact(str(leaking))
+                        try:
+                            leaking.unlink()
+                            removal = "deleted"
+                        except OSError as error:
+                            removal = f"could not be deleted: {log.redact(error)}"
+                        removals.append(f"{display} ({removal})")
+                    evidence_secret_leak = ", ".join(removals)
+                    if sys.exc_info()[1] is not None:
+                        print(f"e2e: --accounts test evidence file contains the verification code: "
+                              f"{evidence_secret_leak}", file=sys.stderr)
+    if evidence_secret_leak:
+        raise SuiteError(f"--accounts test evidence file contains the verification code: {evidence_secret_leak}")
     print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")
     return 0 if all(r["status"] in SUCCESS_STATUSES for r in results) else 1
 
@@ -2681,7 +2889,7 @@ def default_database(target, stamp, accounts="bypass", home=None, unique=None):
     single scratch database file."""
     home = (Path.home() if home is None else Path(home)).expanduser().resolve(strict=False)
     agents = home / "BuwizNsh" / "agents"
-    if accounts == "mock":
+    if accounts in ("mock", "test"):
         unique = unique or secrets.token_hex(4)
         folder = agents / f"e2e-{target}-{stamp}-{unique}"
         return folder / "bir_data.db", folder

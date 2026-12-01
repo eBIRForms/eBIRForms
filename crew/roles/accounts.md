@@ -28,7 +28,7 @@ Read `crew/RULES.md`, this file and your `STATE.md` first.
 - Each pull request is opened from `main` and contains no other open pull request's commits. A step that needs an unmerged one is built on its head on a `try/` branch, then rebased onto `main` once it lands, and only then opened.
 - Tests come first and are seen failing.
 - Every machine order carries the safety variables, a log folder inside the checkout, mocks only (`just mock-account`, `just mock-relay`, `just mock-bir`), the commit identity check, a build folder inside the checkout, and free disk as the first line of each reply.
-- Never type a real sign-in code. A recipe types a mock server's code, in a recipe marked `"sign_in": true`.
+- Never type a real sign-in code, except the e2e runner's fixed production test-account code supplied only through the `VERIFICATION_CODE` secret. A recipe types a mock server's code, in a recipe marked `"sign_in": true`.
 - From the first lock change on, UI proof is gpui-agent recipes only.
 - The detail of an unfixed security fault goes in your result file and the plan row only. The pull request and its review are public: they say only that a fix is pending.
 

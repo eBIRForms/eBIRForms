@@ -250,6 +250,8 @@ if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
     exit 1
   }
   accounts_env=(-e E2E_ACCOUNTS -e E2E_MOCK_ACCOUNT_URL -e BIR_AUTH_BYPASS=0 -e BIR_DEVICE_DIR)
+elif [ "${E2E_ACCOUNTS:-bypass}" = test ]; then
+  accounts_env=(-e E2E_ACCOUNTS -e E2E_ACCOUNTS_TEST_RUN_DIR -e E2E_ACCOUNTS_TEST_RUNNER_FILE -e E2E_ACCOUNTS_TEST_RUNNER_TOKEN -e BIR_AUTH_BYPASS=0 -e BIR_DEVICE_DIR)
 else
   accounts_env=(-e BIR_AUTH_BYPASS)
 fi
