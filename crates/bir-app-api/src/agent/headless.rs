@@ -180,9 +180,17 @@ fn serve_database_path_and_account() -> Result<
     if let Some(why) = ignored_override_refusal(db::ignored_database_path().as_deref()) {
         return Err(why);
     }
-    let stored = bir_core::cloud_account::load_stored_account_shared()
-        .ok()
-        .flatten();
+    // #648: a read ERROR is not a sign-in state. Riding out as nobody here would open the
+    // legacy file or the nobody refusal as if signed out — hiding a corrupt or unreadable
+    // sign-in. Fail closed with a plain line instead.
+    let stored = match bir_core::cloud_account::load_stored_account_shared() {
+        Ok(stored) => stored,
+        Err(error) => {
+            return Err(format!(
+                "refusing to start: the stored sign-in does not read ({error}); fix or remove it — serve does not ride out as nobody"
+            ));
+        }
+    };
     if let Some(named) = db::single_room_database() {
         return Ok((named, stored));
     }
@@ -216,8 +224,14 @@ pub(crate) fn serve_database_for(
         return room;
     }
     let legacy = layout.legacy_database();
-    if legacy.is_file() {
+    // #648: the legacy file is the account-less single database from before rooms. Opening it
+    // with NO account signed in would serve whoever's data it holds with no account check
+    // ever passing — fail closed. Signed in, it is the migration path the rooms layout
+    // documents.
+    if legacy.is_file() && stored.is_some() {
         Ok(legacy)
+    } else if legacy.is_file() {
+        Err("refusing to start: the legacy single database exists but nobody is signed in; serve does not open account-less data".to_owned())
     } else {
         Err(NOT_SIGNED_IN.to_owned())
     }
@@ -306,10 +320,10 @@ pub fn bind_failure_message(addr: SocketAddr, error: &std::io::Error) -> String 
 }
 
 /// Why `serve` cannot start yet. No protocol `Op::Yield`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ServeBlocker {
     BindInUse,
-    DatabaseInUse,
+    DatabaseInUse(std::path::PathBuf),
 }
 
 /// Occupy `addr` without `listen`.
@@ -351,11 +365,13 @@ pub fn serve_blocker(addr: SocketAddr) -> Result<Option<ServeBlocker>, String> {
         }
         Err(error) => return Err(format!("gpui-agent failed to bind {addr}: {error}")),
     }
+    // #648: the sign-in is read ONCE here and passed down — the database-in-use answer
+    // carries the same read rather than taking a second one that could disagree with it.
     let path = serve_database_path()?;
     match db::try_acquire_live_owner_lock(&path) {
         Ok(lock) => drop(lock),
         Err(db::DbError::LiveDatabaseInUse(_)) => {
-            return Ok(Some(ServeBlocker::DatabaseInUse));
+            return Ok(Some(ServeBlocker::DatabaseInUse(path)));
         }
         Err(error) => {
             return Err(format!(
@@ -375,12 +391,13 @@ pub fn wait_until_unblocked(addr: SocketAddr, wait: bool) -> Result<(), String> 
         match serve_blocker(addr)? {
             None => return Ok(()),
             Some(blocker) if wait => {
-                if last != Some(blocker) || last_print.elapsed() >= Duration::from_secs(2) {
+                if last.as_ref() != Some(&blocker) || last_print.elapsed() >= Duration::from_secs(2)
+                {
                     match blocker {
                         ServeBlocker::BindInUse => {
                             redacted_eprintln!("waiting for bind {addr} …")
                         }
-                        ServeBlocker::DatabaseInUse => {
+                        ServeBlocker::DatabaseInUse(_) => {
                             redacted_eprintln!("waiting for live DB owner lock …")
                         }
                     }
@@ -395,8 +412,8 @@ pub fn wait_until_unblocked(addr: SocketAddr, wait: bool) -> Result<(), String> 
                     &std::io::Error::from(ErrorKind::AddrInUse),
                 ));
             }
-            Some(ServeBlocker::DatabaseInUse) => {
-                return Err(db::DbError::LiveDatabaseInUse(serve_database_path()?).to_string());
+            Some(ServeBlocker::DatabaseInUse(path)) => {
+                return Err(db::DbError::LiveDatabaseInUse(path).to_string());
             }
         }
     }
@@ -576,8 +593,8 @@ fn serve_session_ended(
 fn stored_owner_and_server() -> Result<Option<(bir_core::account_session::OwnerKey, String)>, String>
 {
     // #4: the shared read holds the account-session lock the save writes under — a same-owner
-    // refresh is never read back in its write window — and an unchanged file (by modification
-    // time) answers from memory, so a batch costs no keychain call.
+    // refresh is never read back in its write window — and an unchanged file (by content,
+    // within the cache's bounded life) answers from memory, so a batch costs no keychain call.
     // N7: a read ERROR is not a sign-in state: it rides out as Err, never as nobody.
     let stored =
         bir_core::cloud_account::load_stored_account_shared().map_err(|error| error.to_string())?;
@@ -685,6 +702,29 @@ pub(crate) enum BatchVerdict {
     Quit,
 }
 
+/// #648 box 6: the window between the account check and the serving of a request, written
+/// down per request kind. The serve loop is single-threaded — batches, checks and the close
+/// itself all run on this one loop — so no close can interleave between `check()` and
+/// `handle_request_logged` from inside the process. The only interleaving is the account
+/// changing ON DISK while a request runs. That window cannot be closed by any check timing:
+/// moving the check later never excludes a change after it. What matters is that the window
+/// is fail-closed for every request kind, and it is:
+/// - reads and writes of returns go to the room database the check just validated. The room
+///   handle is opened per-account, so a write in the window can only land in the room the
+///   check validated — never in another account's room — and the close then drops every
+///   handle before the process exits.
+/// - sends never run inside a request: queue/send transitions start a background job, and
+///   the close waits up to 30 s for the sending keys of this room to drain, then exits —
+///   an in-flight send is never left running past the process's own end, and no send is
+///   started after the close begins because every request path is refused by then.
+/// - every later request, including any already posted to the mailbox, is refused with the
+///   account-change error: the check runs before EACH request, and posts arriving during
+///   the close are refused rather than left hanging.
+/// - the cron thread is the one other thread touching the account. It never serves requests:
+///   its account reads go through the same shared read the check uses, its token-rotation
+///   writes go through the compare-and-save under the account-file lock (so a sign-out
+///   mid-rotation is never overwritten back), and the close calls background_cron's shutdown
+///   before dropping the room, so the thread ends with the process rather than after it.
 pub(crate) fn process_batch(
     batch: Vec<gpui_agent::mailbox::MailboxRequest>,
     host: &Arc<Mutex<Session>>,
@@ -728,10 +768,41 @@ pub(crate) fn process_batch(
     BatchVerdict::Answered
 }
 
+/// #648: the serve loop is inside the close for the whole bounded wait, so it never drains
+/// the mailbox again — a request posted in that window would be left hanging until the
+/// process exits. Every post that arrives during the close is refused with the account-change
+/// error instead: answered or refused, never hanging.
+fn refuse_waiting_posts(mailbox: &AgentMailbox) {
+    for posted in mailbox.take() {
+        let id = posted.request.id.clone();
+        posted.reply(gpui_agent::Response::err(id, ACCOUNT_CHANGED.to_owned()));
+    }
+}
+
 fn close_for_account_change(
     host: &Arc<Mutex<Session>>,
     room_slot: &HeadlessRoomSlot,
     shutdown: &std::sync::atomic::AtomicBool,
+    mailbox: &AgentMailbox,
+) {
+    close_and_stop(
+        host,
+        room_slot,
+        shutdown,
+        mailbox,
+        "the signed-in account changed; bir serve has stopped",
+    );
+}
+
+/// The one teardown for every serve stop that drains and exits: the account change above
+/// prints its own line, the read-error backstop prints its own — the exit reason is never
+/// misreported as an account change when the account simply could not be read.
+fn close_and_stop(
+    host: &Arc<Mutex<Session>>,
+    room_slot: &HeadlessRoomSlot,
+    shutdown: &std::sync::atomic::AtomicBool,
+    mailbox: &AgentMailbox,
+    final_line: &str,
 ) {
     // 1. bounded wait: the sending keys of THIS room drain. A send holding the old account's
     //    token finishes into the old room; it is never cut off mid-flight here.
@@ -746,6 +817,7 @@ fn close_for_account_change(
                 })
             })
             .unwrap_or(false);
+        refuse_waiting_posts(mailbox);
         if !busy || std::time::Instant::now() >= deadline {
             break;
         }
@@ -753,7 +825,7 @@ fn close_for_account_change(
     }
     // N14: the line says what already happened, so it prints only now that the close is
     // running and the wait for the in-flight send has ended — never before the 30 s wait.
-    eprintln!("the signed-in account changed; bir serve has stopped");
+    eprintln!("{final_line}");
     // 2. mail and the generic jobs stop with the room.
     bir_core::background_cron::request_shutdown();
     // 3. every handle to the room drops.
@@ -762,7 +834,9 @@ fn close_for_account_change(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
     bir_core::account_session::cache_owner(None);
-    // 4. the guards and the listener end with the serve loop.
+    // 4. the guards and the listener end with the serve loop. One last refusal first: a post
+    //    that landed in the wait's final sleep is answered or refused, never left hanging.
+    refuse_waiting_posts(mailbox);
     shutdown.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
@@ -930,7 +1004,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
         redacted_eprintln!(
             "BIR: no GPU · screenshot_unavailable · form.print errors · in-process SFTP cron. \
              Single bind + single live-DB owner. `serve --wait` resumes after GUI quit. \
-             No Op::Yield. launchd KeepAlive is optional."
+             No Op::Yield. Never restart automatically: exit 3 means the account changed; exit 4 means it could not be read."
         );
 
         // Poll fast while a client is sending steps back to back (a recipe
@@ -941,7 +1015,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             // THE RULING: the first refusal from the worker's tick — or right here below —
             // runs the one shared close and the daemon exits.
             if account_close.load(std::sync::atomic::Ordering::SeqCst) {
-                close_for_account_change(&host, &room_slot, &shutdown);
+                close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
                 // N13: an account-change exit is a failure, never a clean zero.
                 return Err(ExitCode::from(3));
             }
@@ -952,7 +1026,7 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                 match process_batch(batch, &host, &account_close, &check) {
                     BatchVerdict::Answered => {}
                     BatchVerdict::RefusedFatal => {
-                        close_for_account_change(&host, &room_slot, &shutdown);
+                        close_for_account_change(&host, &room_slot, &shutdown, &mailbox);
                         // N13: an account-change exit is a failure, never a clean zero.
                         return Err(ExitCode::from(3));
                     }
@@ -962,12 +1036,17 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
                         // the backstop exits after N consecutive refused batches.
                         read_error_streak += 1;
                         if read_error_streak >= 10 {
-                            eprintln!(
-                                "the saved sign-in cannot be read for {} batches in a row; bir serve stops",
-                                read_error_streak
+                            // #648: NOT the account-change close — the account never changed,
+                            // it could not be read. Its own line and its own exit code, so a
+                            // wrapper never mistakes an unreadable file for a sign-in change.
+                            close_and_stop(
+                                &host,
+                                &room_slot,
+                                &shutdown,
+                                &mailbox,
+                                "the saved sign-in cannot be read; bir serve has stopped",
                             );
-                            close_for_account_change(&host, &room_slot, &shutdown);
-                            return Err(ExitCode::from(3));
+                            return Err(ExitCode::from(4));
                         }
                     }
                     BatchVerdict::Quit => break,
@@ -1111,6 +1190,51 @@ mod tests {
             last_refresh_unix: 0,
             practice: false,
         }
+    }
+
+    /// #648: the legacy single database never opens with nobody signed in — account-less
+    /// data is nobody's to serve.
+    #[test]
+    fn headless_fails_closed_on_the_legacy_file_with_no_account() {
+        use super::serve_database_for;
+        use bir_core::rooms::Layout;
+        let folder = tempfile::tempdir().unwrap();
+        let layout = Layout::at(folder.path());
+        std::fs::create_dir_all(layout.legacy_database().parent().unwrap()).ok();
+        std::fs::write(layout.legacy_database(), b"data").unwrap();
+        let err = serve_database_for(&layout, None).unwrap_err();
+        assert!(
+            err.contains("refusing to start") && err.contains("nobody is signed in"),
+            "the refusal is a plain line, got: {err}"
+        );
+        // Positive control: signed in, the legacy file is the migration path and opens.
+        let jane = signed_in("https://api.buwiz.com/", "user-1");
+        assert_eq!(
+            serve_database_for(&layout, Some(&jane)).unwrap(),
+            layout.legacy_database()
+        );
+    }
+
+    /// #648: a read ERROR of the stored sign-in at start-up is not a sign-in state — serve
+    /// fails closed with a plain line rather than riding out as nobody.
+    #[test]
+    fn a_start_up_read_error_fails_closed_never_reads_as_nobody() {
+        let folder = tempfile::tempdir().unwrap();
+        let not_a_file = folder.path().join("account.json");
+        std::fs::create_dir(&not_a_file).unwrap();
+        temp_env::with_vars(
+            [(
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(not_a_file.to_str().unwrap()),
+            )],
+            || {
+                let err = super::serve_database_path_and_account().unwrap_err();
+                assert!(
+                    err.contains("refusing to start") && err.contains("does not read"),
+                    "the refusal names the read error, got: {err}"
+                );
+            },
+        );
     }
 
     /// Accounts-and-lock A1 (I3): with no explicit path and no legacy file, `serve` opens only the saved sign-in's
@@ -1408,9 +1532,13 @@ mod tests {
         std::fs::write(layout.legacy_database(), b"").unwrap();
         let jane = signed_in("https://api.buwiz.com", "user-1");
 
-        assert_eq!(
-            serve_database_for(&layout, None).unwrap(),
-            layout.legacy_database()
+        // #648: with nobody signed in the legacy file no longer opens — account-less data is
+        // nobody's to serve. Signed in, it is the migration path before rooms exist.
+        assert!(
+            serve_database_for(&layout, None)
+                .unwrap_err()
+                .contains("nobody is signed in"),
+            "the legacy file refuses with no account"
         );
         assert_eq!(
             serve_database_for(&layout, Some(&jane)).unwrap(),
@@ -2122,9 +2250,12 @@ mod tests {
             // the backstop ends the daemon — never a slept-for assumption
             wait_for_serve_exit(&outcome);
             let end = outcome.lock().unwrap();
+            let Some(result) = end.as_ref() else {
+                panic!("the backstop ended the daemon after the consecutive read errors")
+            };
             assert!(
-                end.is_some(),
-                "the backstop ended the daemon after the consecutive read errors"
+                matches!(result, Err(code) if *code == std::process::ExitCode::from(4)),
+                "the backstop exits 4 — never the account change's 3 — got {result:?}"
             );
         });
     }
@@ -2207,6 +2338,249 @@ mod tests {
             );
         });
     }
+
+    /// #648: a request already waiting when the server begins to stop is answered or refused,
+    /// never left hanging, during the stop's wait. A jammed sending key of this room holds the
+    /// close inside its bounded 30 s drain; a Hello posted in that window must come back with
+    /// the account-change refusal, not a silence the client times out on.
+    #[test]
+    fn requests_waiting_during_the_close_are_refused_not_left_hanging() {
+        use gpui_agent::Op;
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let account_b = stored_for("http://localhost:3008", "user-b");
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            // Jam the drain: a sending key of this room never finishes, so the close waits.
+            // #648 box 5: the jam key is process-wide; the guard removes it even when the test
+            // fails, or every later close of the process would jam on it.
+            struct JamKeyReset;
+            impl Drop for JamKeyReset {
+                fn drop(&mut self) {
+                    bir_core::background_cron::get_active_jobs()
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .remove(&bir_core::background_cron::room_job_key(
+                            &bir_core::background_cron::fixed_room_key(),
+                            "test-jam",
+                        ));
+                }
+            }
+            let _jam_reset = JamKeyReset;
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .insert(bir_core::background_cron::room_job_key(
+                    &bir_core::background_cron::fixed_room_key(),
+                    "test-jam",
+                ));
+            // The account changes on disk; this batch is the fatal refusal, and the close
+            // begins its bounded wait right after the refusal is posted.
+            bir_core::account_session::save_stored(&account_b).unwrap();
+            let trigger = client.expect_ok(Op::Hello);
+            // By the time the refusal is back the loop is inside the drain wait, held there
+            // by the jam for up to 30 s. A small settle is not a counted tick: it only orders
+            // this post after the close's start, which the jam then holds open either way.
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            let waiting = client.expect_ok(Op::Hello);
+            let _ = trigger;
+            // Let the close finish so the daemon can exit.
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .remove(&bir_core::background_cron::room_job_key(
+                    &bir_core::background_cron::fixed_room_key(),
+                    "test-jam",
+                ));
+            let error = waiting.expect_err("the waiting request is refused, never answered");
+            assert!(
+                error.to_string().contains("the signed-in account changed"),
+                "the refusal is the account change, got: {error}"
+            );
+            wait_for_serve_exit(&outcome);
+        });
+    }
+
+    /// #648: the request loop itself keeps the fast polling interval right after a request
+    /// and falls back to the quiet interval only after a quiet spell — the loop wiring, not
+    /// only the interval arithmetic. Proven against the intervals the running loop chose.
+    #[test]
+    fn the_loop_polls_fast_after_a_request_and_quietly_after_a_quiet_spell() {
+        use gpui_agent::Op;
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("account.json");
+        let db_path = dir.path().join("bir_data.db");
+        let account_a = stored_for("http://localhost:3008", "user-a");
+        let holder = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let serve_addr = holder.local_addr().unwrap().to_string();
+        let env: Vec<(&str, Option<String>)> = vec![
+            (
+                bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            ),
+            ("EBIR_TEST_ENV", Some("1".into())),
+            ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
+            (
+                "BIR_DATABASE_PATH",
+                Some(db_path.to_str().unwrap().to_owned()),
+            ),
+            ("GPUI_AGENT", Some("1".into())),
+            ("GPUI_AGENT_TOKEN", Some("proof-token".into())),
+            ("GPUI_AGENT_ADDR", Some(serve_addr.clone())),
+            (
+                "BIR_HEADLESS_LOG",
+                Some(dir.path().join("serve.log").to_str().unwrap().to_owned()),
+            ),
+            (
+                "BIR_HEADLESS_PID",
+                Some(dir.path().join("serve.pid").to_str().unwrap().to_owned()),
+            ),
+            (
+                "GPUI_AGENT_RUNTIME_DIR",
+                Some(dir.path().join("rt").to_str().unwrap().to_owned()),
+            ),
+        ];
+        temp_env::with_vars(env, || {
+            drop(holder);
+            let _guards = ProofGuards::arm();
+            bir_core::account_session::save_stored(&account_a).unwrap();
+            let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
+            let outcome_in_thread = outcome.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                tx.send(()).unwrap();
+                *outcome_in_thread.lock().unwrap() = Some(super::serve(false));
+            });
+            rx.recv().unwrap();
+            let start = std::time::Instant::now();
+            let mut client = gpui_agent::AgentClient::connect(serve_addr.parse().unwrap())
+                .with_timeout(std::time::Duration::from_secs(3))
+                .with_token("proof-token".to_owned());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if client.expect_ok(Op::Hello).is_ok() {
+                    break;
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "the daemon never answered"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(150));
+            }
+            let first_at = std::time::Instant::now();
+            // A quiet spell well past the loop's 500 ms fast window, then one more request.
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            assert!(
+                client.expect_ok(Op::Hello).is_ok(),
+                "positive control: the second request is answered"
+            );
+            let second_at = std::time::Instant::now();
+            // Let the fast window run before the shutdown ends the loop, or there is nothing
+            // to measure in it.
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            let _ = client.expect_ok(Op::Shutdown);
+            wait_for_serve_exit(&outcome);
+
+            let fast = std::time::Duration::from_millis(1);
+            let quiet = std::time::Duration::from_millis(50);
+            let entries: Vec<(
+                std::time::Instant,
+                Option<std::time::Duration>,
+                std::time::Duration,
+            )> = {
+                let all = super::drain_intervals_for_test()
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                all.iter()
+                    .filter(|(at, _, _)| *at >= start)
+                    .cloned()
+                    .collect()
+            };
+            assert!(
+                entries.iter().any(|entry| entry.2 == fast
+                    && entry.0 >= first_at
+                    && entry.0 <= first_at + std::time::Duration::from_millis(300)),
+                "fast polling right after the first request"
+            );
+            assert!(
+                entries.iter().any(|entry| entry.2 == fast
+                    && entry.0 >= second_at
+                    && entry.0 <= second_at + std::time::Duration::from_millis(300)),
+                "fast polling right after the second request"
+            );
+            let deep_quiet_start = first_at + std::time::Duration::from_millis(600);
+            let deep_quiet: Vec<_> = entries
+                .iter()
+                .filter(|(at, _, _)| {
+                    *at >= deep_quiet_start
+                        && *at <= first_at + std::time::Duration::from_millis(790)
+                })
+                .collect();
+            assert!(
+                !deep_quiet.is_empty(),
+                "the loop kept polling through the quiet spell"
+            );
+            assert!(
+                deep_quiet.iter().all(|(_, _, answer)| *answer == quiet),
+                "deep in the quiet spell every interval is the quiet one: {deep_quiet:?}"
+            );
+        });
+    }
 }
 
 /// How long the serve loop sleeps between mailbox drains, given the time
@@ -2216,7 +2590,24 @@ mod tests {
 /// answered one at a time, in arrival order, on the one thread that owns the
 /// database, so the system model is unaffected.
 fn drain_interval(since_last_request: Option<Duration>) -> Duration {
-    super::drain_interval(since_last_request, Duration::from_millis(50))
+    let answer = super::drain_interval(since_last_request, Duration::from_millis(50));
+    #[cfg(test)]
+    drain_intervals_for_test()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push((std::time::Instant::now(), since_last_request, answer));
+    answer
+}
+
+/// #648 test instrumentation: every interval the serve loop chose, with when it chose it,
+/// so a test of the request loop can prove the fast polling right after a request and the
+/// fall back to the quiet interval only after a quiet spell.
+#[cfg(test)]
+fn drain_intervals_for_test()
+-> &'static Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> {
+    static INTERVALS: Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> =
+        Mutex::new(Vec::new());
+    &INTERVALS
 }
 
 #[cfg(test)]

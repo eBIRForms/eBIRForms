@@ -212,16 +212,11 @@ pub fn forget_stored() -> Result<(), CloudError> {
 /// sign-out's window the disk is already gone while the cache still shows the owner, and a
 /// cache-checked save would write the ended sign-in back (the F8'-window bug). Answers whether
 /// the save ran.
+#[cfg(any(test, feature = "test-support"))]
 pub fn save_stored_if(owner: &OwnerKey, stored: &StoredAccount) -> Result<bool, CloudError> {
-    let on_disk = cloud_account::load_stored_account()
-        .ok()
-        .flatten()
-        .and_then(|current| OwnerKey::of(&current));
-    if on_disk.as_ref() != Some(owner) {
-        return Ok(false);
-    }
-    save_stored(stored)?;
-    Ok(true)
+    // #648: the check and the write are one locked section in cloud_account — a sign-out in
+    // another process cannot slip between them and be overwritten back into existence.
+    cloud_account::save_stored_account_if(&owner.user_id, &owner.origin, stored)
 }
 
 /// Merge the PROFILE fields of a verb's refresh into the stored sign-in — never its tokens
@@ -238,21 +233,21 @@ pub fn merge_profile_if(
     practice: bool,
     offline: bool,
 ) -> Result<bool, CloudError> {
-    let Ok(Some(current)) = cloud_account::load_stored_account() else {
-        return Ok(false);
-    };
-    if OwnerKey::of(&current).as_ref() != Some(owner) || current.refresh_token != credential {
-        return Ok(false);
-    }
-    let merged = StoredAccount {
-        user_id: user_id.to_string(),
-        email,
-        practice,
-        offline,
-        ..current
-    };
-    save_stored(&merged)?;
-    Ok(true)
+    // #648: the check and the write are one locked section — a sign-out landing between
+    // them can never be overwritten back into existence by the merge.
+    cloud_account::locked_compare_and_save(|current| {
+        let current = current?;
+        if OwnerKey::of(current).as_ref() != Some(owner) || current.refresh_token != credential {
+            return None;
+        }
+        Some(StoredAccount {
+            user_id: user_id.to_string(),
+            email,
+            practice,
+            offline,
+            ..current.clone()
+        })
+    })
 }
 
 /// F2: the merge-or-report in the caller's ONE lock section — never the load-merge-load of the
@@ -268,34 +263,25 @@ pub fn merge_profile_for_owner(
     practice: bool,
     offline: bool,
 ) -> Result<bool, CloudError> {
-    let Ok(Some(current)) = cloud_account::load_stored_account() else {
-        return Ok(false);
-    };
-    if OwnerKey::of(&current).as_ref() != Some(owner) {
-        return Ok(false);
-    }
-    if current.refresh_token == credential {
-        let merged = StoredAccount {
+    // #648: the check and the write are one locked section — a sign-out landing between
+    // them can never be overwritten back into existence by the merge. A newer token than
+    // `credential` merges onto the fresh record just the same: the merge never writes the
+    // spent credential back either way, because the tokens always come from the current
+    // record inside the locked section.
+    let _ = credential;
+    cloud_account::locked_compare_and_save(|current| {
+        let current = current?;
+        if OwnerKey::of(current).as_ref() != Some(owner) {
+            return None;
+        }
+        Some(StoredAccount {
             user_id: user_id.to_string(),
             email,
             practice,
             offline,
-            ..current
-        };
-        save_stored(&merged)?;
-        return Ok(true);
-    }
-    // The same owner with a newer token (the flight rotated meanwhile): merge onto the fresh
-    // record, never writing the spent credential back.
-    let merged = StoredAccount {
-        user_id: user_id.to_string(),
-        email,
-        practice,
-        offline,
-        ..current
-    };
-    save_stored(&merged)?;
-    Ok(true)
+            ..current.clone()
+        })
+    })
 }
 
 /// Clear the stored sign-in through the one path: the file write. The caller holds [`lock`],
@@ -691,7 +677,18 @@ impl bir_submit::TokenSource for AccountTokens {
 /// [`cloud_account`]; tests use one in memory.
 trait AccountStore {
     fn load(&self) -> Result<Option<StoredAccount>, CloudError>;
+    /// The memory stores of the tests use it; production's writes are all compare-and-saves
+    /// or explicit sign-ins now.
+    #[cfg_attr(not(test), allow(dead_code))]
     fn save(&self, stored: &StoredAccount) -> Result<(), CloudError>;
+    /// #648: the check and the write as ONE locked section. The decision closure reads the
+    /// current sign-in inside the lock and answers what to write, if anything — a sign-out
+    /// in another process can neither slip between check and write nor be overwritten back
+    /// into existence by the save.
+    fn compare_and_save(
+        &self,
+        decide: &mut dyn FnMut(Option<&StoredAccount>) -> Option<StoredAccount>,
+    ) -> Result<bool, CloudError>;
     /// The memory stores of the tests use it; production's clears route through the public
     /// clear_stored/forget_stored now that end_session is gone.
     #[cfg_attr(not(test), allow(dead_code))]
@@ -710,6 +707,13 @@ impl AccountStore for SavedAccount {
         // The one path: the write and the owner cache's update in the same lock section (the
         // caller of token work holds the lock for this).
         save_stored(stored)
+    }
+
+    fn compare_and_save(
+        &self,
+        decide: &mut dyn FnMut(Option<&StoredAccount>) -> Option<StoredAccount>,
+    ) -> Result<bool, CloudError> {
+        cloud_account::locked_compare_and_save(decide)
     }
 
     fn clear(&self) {
@@ -950,32 +954,30 @@ fn access_token_in(
                 // mismatch discards the refreshed tokens.
                 let saved = {
                     let _one = lock();
-                    let fresh = store.load();
-                    match fresh {
-                        Ok(Some(fresh))
-                            if OwnerKey::of(&fresh).as_ref() == Some(for_owner)
-                                && fresh.refresh_token == stored.refresh_token =>
-                        {
-                            // [R6a]/(15): the CAS is on (owner, the loaded refresh token) — a
-                            // same-owner rotation in the network window is a mismatch too, or
-                            // this save would clobber the newer rotation with spent tokens.
-                            let merged = StoredAccount {
+                    // #648: the check and the write are ONE locked section through
+                    // compare_and_save — a sign-out landing between them is impossible, so
+                    // the refreshed tokens can never write a signed-out account back.
+                    // [R6a]/(15): the CAS is on (owner, the loaded refresh token) — a
+                    // same-owner rotation in the network window is a mismatch too, or this
+                    // save would clobber the newer rotation with spent tokens.
+                    store
+                        .compare_and_save(&mut |fresh| {
+                            let fresh = fresh?;
+                            if OwnerKey::of(fresh).as_ref() != Some(for_owner)
+                                || fresh.refresh_token != stored.refresh_token
+                            {
+                                return None;
+                            }
+                            Some(StoredAccount {
                                 access_token: next.access_token.clone(),
                                 refresh_token: next.refresh_token.clone(),
                                 access_expires_at_unix: next.access_expires_at_unix,
                                 offline: false,
                                 last_refresh_unix: now_unix,
-                                ..fresh
-                            };
-                            store
-                                .save(&merged)
-                                .map_err(|error| TokenError::Other(error.to_string()))?;
-                            true
-                        }
-                        Ok(Some(_)) => false,
-                        Ok(None) => false,
-                        Err(error) => return Err(TokenError::Other(error.to_string())),
-                    }
+                                ..fresh.clone()
+                            })
+                        })
+                        .map_err(|error| TokenError::Other(error.to_string()))?
                 };
                 // Saved or discarded, the record is the answer now: everyone re-reads.
                 leader.outcome = Some(FlightOutcome::ReRead);
@@ -1084,6 +1086,19 @@ mod tests {
             self.saves.fetch_add(1, Ordering::SeqCst);
             *self.account.lock().unwrap() = Some(stored.clone());
             Ok(())
+        }
+
+        fn compare_and_save(
+            &self,
+            decide: &mut dyn FnMut(Option<&StoredAccount>) -> Option<StoredAccount>,
+        ) -> Result<bool, CloudError> {
+            let mut account = self.account.lock().unwrap();
+            let Some(next) = decide(account.as_ref()) else {
+                return Ok(false);
+            };
+            self.saves.fetch_add(1, Ordering::SeqCst);
+            *account = Some(next);
+            Ok(true)
         }
 
         fn clear(&self) {
@@ -2039,5 +2054,121 @@ mod tests {
         assert_eq!(FIRST.load(Ordering::SeqCst), 1);
         assert_eq!(SECOND.load(Ordering::SeqCst), 1);
         assert!(store.current().is_some(), "nothing is cleared here");
+    }
+    /// #648: the shared harness for the compare-and-save race tests. `writer` runs one of
+    /// the REAL production paths — the token rotation's own `access_token_in`, or the two
+    /// profile merges — parked after its check and before its write, inside the locked
+    /// section. The sign-out runs in its own thread: able to finish inside that gap, it
+    /// removes the file and the write then brings the sign-in BACK (red); unable to, because
+    /// the gap is inside the lock, it can only run after the save — and removes what the
+    /// save wrote, so the sign-in never comes back.
+    fn assert_sign_out_in_the_check_save_gap_never_resurrects(
+        fixture: StoredAccount,
+        writer: impl FnOnce() + Send + 'static,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (
+                    crate::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(path.to_str().unwrap()),
+                ),
+            ],
+            || {
+                save_stored(&fixture).unwrap();
+                let _pause_reset = crate::cloud_account::RenamePauseReset;
+                let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+                *crate::cloud_account::CHECK_SAVE_PAUSE_FOR_TEST
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                    Some((path.clone(), parked.clone(), release.clone()));
+                let writer = std::thread::spawn(writer);
+                parked.wait();
+                let sign_out_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let done_in_thread = sign_out_done.clone();
+                let sign_out = std::thread::spawn(move || {
+                    let forgotten = crate::cloud_account::forget_stored_account();
+                    done_in_thread.store(true, std::sync::atomic::Ordering::SeqCst);
+                    forgotten
+                });
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                assert!(
+                    !sign_out_done.load(std::sync::atomic::Ordering::SeqCst),
+                    "the sign-out finished inside the check-to-save gap — the write that                      follows overwrites it back into existence"
+                );
+                release.wait();
+                writer.join().unwrap();
+                let forgotten = sign_out.join().unwrap();
+                assert!(forgotten.is_ok(), "the sign-out completes: {forgotten:?}");
+                assert!(
+                    !path.exists(),
+                    "the sign-in file is back after the sign-out: the write resurrected it"
+                );
+            },
+        );
+    }
+
+    /// #648: the REAL rotation path — `access_token_in` against the production SavedAccount
+    /// store, with the pause inside its compare-and-save. A sign-out landing between the
+    /// rotation's check and its save stays signed out.
+    #[test]
+    fn a_rotation_save_racing_a_sign_out_stays_signed_out() {
+        let _epoch_turn = crate::session_epoch::test_turn();
+        assert_sign_out_in_the_check_save_gap_never_resurrects(account(0, 0), || {
+            let store = SavedAccount;
+            let server = FakeServer::new(&["refresh-0"]);
+            let mut http = FakeHttp(server);
+            let hook = AtomicUsize::new(0);
+            let answer = access_token_in(
+                &store,
+                &mut http,
+                1_000,
+                true,
+                &test_owner(),
+                crate::session_epoch::current(),
+                &|_, _, _| {
+                    hook.fetch_add(1, Ordering::SeqCst);
+                },
+                None,
+            );
+            assert!(answer.is_ok(), "the rotation answers: {answer:?}");
+        });
+    }
+
+    /// #648: the REAL merge_profile_if path.
+    #[test]
+    fn a_profile_merge_if_racing_a_sign_out_stays_signed_out() {
+        assert_sign_out_in_the_check_save_gap_never_resurrects(account(0, 0), || {
+            let merged = merge_profile_if(
+                &test_owner(),
+                "refresh-0",
+                "user-1",
+                Some("newer@example.test".into()),
+                true,
+                false,
+            )
+            .unwrap();
+            assert!(merged, "the merge writes while the sign-in stands");
+        });
+    }
+
+    /// #648: the REAL merge_profile_for_owner path.
+    #[test]
+    fn a_profile_merge_for_owner_racing_a_sign_out_stays_signed_out() {
+        assert_sign_out_in_the_check_save_gap_never_resurrects(account(0, 0), || {
+            let merged = merge_profile_for_owner(
+                &test_owner(),
+                "refresh-0",
+                "user-1",
+                Some("newer@example.test".into()),
+                true,
+                false,
+            )
+            .unwrap();
+            assert!(merged, "the merge writes while the sign-in stands");
+        });
     }
 }
