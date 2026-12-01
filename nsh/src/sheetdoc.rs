@@ -542,8 +542,8 @@ struct Frame {
     cell_kind: String,
     /// A Rule 6 continuation band's `data-rule6-of` (its origin cell's id).
     rule6_of: String,
-    /// The first child field span's `data-name` that is a writer key.
-    stamped_name: String,
+    /// The first child field span's `data-name` when it is a writer key.
+    stamped_writer_key: String,
     /// A label cell's input inset `[top, right, bottom, left]` (the specify
     /// input region inside the caption's box).
     label_inset: Option<[f64; 4]>,
@@ -572,7 +572,7 @@ impl Frame {
             is_fillable: false,
             cell_kind: String::new(),
             rule6_of: String::new(),
-            stamped_name: String::new(),
+            stamped_writer_key: String::new(),
             label_inset: None,
             band_box: None,
         }
@@ -820,11 +820,11 @@ fn open_span(stack: &mut Vec<Frame>, list: &[(String, String)]) {
             let in_slot = stack[cell_at + 1..].iter().any(|f| f.kind == Kind::Slot);
             let cell = &mut stack[cell_at];
             if cell.is_fillable {
-                if cell.stamped_name.is_empty()
+                if cell.stamped_writer_key.is_empty()
                     && let Some(name) = attr(list, "data-name")
                 {
                     if !name.is_empty() && name != id && !looks_like_cell_id(name) {
-                        cell.stamped_name = name.to_owned();
+                        cell.stamped_writer_key = name.to_owned();
                     }
                 }
                 if !in_slot {
@@ -961,8 +961,8 @@ fn close_cell(doc: &mut SheetDoc, writers: &BTreeMap<String, String>, frame: Fra
     } else {
         (frame.bx, frame.by, frame.bw, frame.bh)
     };
-    let writer_key = if !frame.stamped_name.is_empty() {
-        frame.stamped_name.clone()
+    let writer_key = if !frame.stamped_writer_key.is_empty() {
+        frame.stamped_writer_key.clone()
     } else if let Some(key) = writers.get(&cell_id) {
         key.clone()
     } else {
