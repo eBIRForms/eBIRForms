@@ -3484,11 +3484,13 @@ fn copy_completed(source: &std::path::Path, target: &std::path::Path) -> std::io
     }
     let result = (|| {
         let mut input = std::fs::File::open(source)?;
-        let mut output = std::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&temp)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut output = options.open(&temp)?;
         std::io::copy(&mut input, &mut output)?;
+        output.set_permissions(input.metadata()?.permissions())?;
         #[cfg(test)]
         if FAIL_COMPLETED_COPY_AFTER_WRITE.swap(false, std::sync::atomic::Ordering::SeqCst) {
             return Err(std::io::Error::new(
@@ -7473,6 +7475,17 @@ mod tests {
                 .filter(|name| name.contains(".tmp-"))
                 .collect();
             assert!(left.is_empty(), "no temporary copy published: {left:?}");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o640)).unwrap();
+                copy_completed(&source, &target).unwrap();
+                assert_eq!(
+                    std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+                    0o640,
+                    "the complete copy keeps the database file's permissions"
+                );
+            }
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;
         }
