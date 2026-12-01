@@ -1111,8 +1111,9 @@ mod tests {
         draft.shares[0].dst_paid_on_issue = 1_000.01;
         draft.recompute();
         assert_eq!(draft.shares_taxable_base, 1_000.01);
-        // 500.005 is 500.00499999… in binary, so toFixed(2) gives 500.00.
-        assert_eq!(draft.tax_due, 500.0);
+        // Legacy mshta toFixed rounds the shortest round-trip decimal (500.005)
+        // half up: the official page writes 500.01.
+        assert_eq!(draft.tax_due, 500.01);
         assert_eq!(
             draft.to_bir_field_map()["frm2000OT:txtTax16"],
             "50% DST PAID ON ORIGINAL ISSUE"

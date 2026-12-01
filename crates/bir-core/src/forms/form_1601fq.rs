@@ -1154,9 +1154,11 @@ impl Form1601FqDraft {
             let n = index + 1;
             match self.schedule.get(index) {
                 Some(row) => {
+                    // The popup cell's leading space is not part of the
+                    // serialized rate (real-mshta oracle).
                     let rate = options
                         .get(row.popup_index)
-                        .map(|option| format!(" {}", option.rate_text))
+                        .map(|option| option.rate_text.to_string())
                         .unwrap_or_default();
                     put(&p(&format!("txtAtcCode{n}")), row.atc_code.clone());
                     put(&p(&format!("txtTaxBase{n}")), official_amount(row.tax_base));
@@ -1814,8 +1816,8 @@ mod tests {
         let draft = sample();
         let fields = draft.to_bir_field_map();
         assert_eq!(fields["frm1601FQ:txtAtcCode3"], "WC212");
-        assert_eq!(fields["frm1601FQ:txtTaxRate3"], " 30.0");
-        assert_eq!(fields["frm1601FQ:txtTaxRate5"], " 25.0");
+        assert_eq!(fields["frm1601FQ:txtTaxRate3"], "30.0");
+        assert_eq!(fields["frm1601FQ:txtTaxRate5"], "25.0");
         assert_eq!(fields["frm1601FQ:txtTaxbeWithHeld6"], "0.00");
         assert_eq!(fields["frm1601FQ:drpSpecialTax"], "2");
         assert_eq!(fields["drpTreatyCode1"], "JP");

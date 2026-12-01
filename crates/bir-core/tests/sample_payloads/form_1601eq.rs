@@ -50,7 +50,7 @@ fn form_1601eq_sample_payload_is_current() {
         "1601EQ-2025Q1",
         &draft.official_layout().unwrap(),
         &payload,
-        "36cabf574ab41191c721f5ec77e0b3ed0252fceaa9414fa5d35a415c434a343b",
+        "8981c2f874bbc7418237eebf3cd37a240a54041387807a9ef32a3b4915624d9e",
     );
 }
 

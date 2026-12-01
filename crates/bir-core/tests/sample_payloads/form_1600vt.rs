@@ -60,7 +60,7 @@ fn form_1600vt_sample_payload_is_current() {
         "1600VT-062025",
         "1600vt-v2018-government",
         &payload,
-        "d596ad6dec862ff67d13315e03999782d3711becdfa4222b25d8a6fbfcc22d68",
+        "1d444a99450e1c881ab0a2bd20edc54f041bc341a3bd7cc258188b872bb43f88",
     );
 }
 
@@ -93,7 +93,7 @@ fn form_1600vt_private_sample_payload_is_current() {
         "1600VT-072025",
         "1600vt-v2018-private",
         &payload,
-        "597795b4e6382a69401893c9385ad8b582d98e05e0ae775f5b6e13f9fdce5a37",
+        "f73f2956f5f6c645fdbf71acf716221272da4c055aeb68761eaa90a650ddeb84",
     );
 }
 
@@ -148,7 +148,7 @@ fn form_1600vt_other_atcs_sample_payload_is_current() {
         "1600VT-082025",
         &draft.official_layout().unwrap(),
         &payload,
-        "704d89591bcd7a8adc3a62dc4a080815d9d193eab41accfa024463924f71169f",
+        "d61831a13bf3ad2cadc035717ae12848c0743ac83657f8d7c55c49fbace7e610",
     );
 }
 

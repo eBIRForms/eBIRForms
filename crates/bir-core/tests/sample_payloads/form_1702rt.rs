@@ -249,11 +249,26 @@ fn form_1702rt_small_loss_is_dropped_as_the_official_page_drops_it() {
         .to_official_xml_payload()
         .unwrap_or_else(|errors| panic!("dummy 1702RT must validate: {errors:?}"));
     let stem = "1702RT-122025-small-loss";
+    let dir = samples_dir();
+    // There is no `Encrypt.exe` pin for this edge case, but the plaintext is
+    // still a production artifact of the serializer: keep `<stem>.plain.xml`
+    // committed so the all-forms oracle sweep can compare it like every other
+    // fixture instead of skipping it as missing.
+    let plain_path = dir.join(format!("{stem}.plain.xml"));
+    if std::env::var_os("UPDATE_SAMPLE_PAYLOADS").is_some() {
+        std::fs::write(&plain_path, &payload).unwrap();
+    }
     let official =
-        std::fs::read_to_string(samples_dir().join(format!("{stem}.official.xml"))).unwrap();
+        std::fs::read_to_string(dir.join(format!("{stem}.official.xml"))).unwrap();
     assert_eq!(
         payload, official,
         "{stem}: differs from the official saveXMLsubmit() output"
+    );
+    let plain = std::fs::read_to_string(&plain_path)
+        .unwrap_or_else(|e| panic!("missing {}: {e}", plain_path.display()));
+    assert_eq!(
+        payload, plain,
+        "{stem}: drifted from the committed plaintext artifact"
     );
 }
 

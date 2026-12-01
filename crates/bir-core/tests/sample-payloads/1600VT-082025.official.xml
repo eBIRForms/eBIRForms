@@ -26,23 +26,23 @@
             <div>frm1600VT:txtPg1Pt1I12TaxReliefSpec=frm1600VT:txtPg1Pt1I12TaxReliefSpec=</div>    
             <div>frm1600VT:txtAtcCd1=WV110frm1600VT:txtAtcCd1=</div>    
             <div>frm1600VT:txtPg1P2TaxBase1=123,456.79frm1600VT:txtPg1P2TaxBase1=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate1= 12.0frm1600VT:txtPg1P2TaxRate1=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate1=12.0frm1600VT:txtPg1P2TaxRate1=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld1=14,814.81frm1600VT:txtPg1P2TaxWithheld1=</div>    
             <div>frm1600VT:txtAtcCd2=WV050frm1600VT:txtAtcCd2=</div>    
             <div>frm1600VT:txtPg1P2TaxBase2=1,000.00frm1600VT:txtPg1P2TaxBase2=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate2= 12.0frm1600VT:txtPg1P2TaxRate2=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate2=12.0frm1600VT:txtPg1P2TaxRate2=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld2=120.00frm1600VT:txtPg1P2TaxWithheld2=</div>    
             <div>frm1600VT:txtAtcCd3=WV060frm1600VT:txtAtcCd3=</div>    
             <div>frm1600VT:txtPg1P2TaxBase3=77,777.77frm1600VT:txtPg1P2TaxBase3=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate3= 12.0frm1600VT:txtPg1P2TaxRate3=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate3=12.0frm1600VT:txtPg1P2TaxRate3=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld3=9,333.33frm1600VT:txtPg1P2TaxWithheld3=</div>    
             <div>frm1600VT:txtAtcCd4=WV070frm1600VT:txtAtcCd4=</div>    
             <div>frm1600VT:txtPg1P2TaxBase4=50,000.01frm1600VT:txtPg1P2TaxBase4=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate4= 12.0frm1600VT:txtPg1P2TaxRate4=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate4=12.0frm1600VT:txtPg1P2TaxRate4=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld4=6,000.00frm1600VT:txtPg1P2TaxWithheld4=</div>    
             <div>frm1600VT:txtAtcCd5=WV012frm1600VT:txtAtcCd5=</div>    
             <div>frm1600VT:txtPg1P2TaxBase5=3,333.34frm1600VT:txtPg1P2TaxBase5=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate5= 12.0frm1600VT:txtPg1P2TaxRate5=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate5=12.0frm1600VT:txtPg1P2TaxRate5=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld5=400.00frm1600VT:txtPg1P2TaxWithheld5=</div>    
             <div>frm1600VT:txtTotalOtherTax=6,412.03frm1600VT:txtTotalOtherTax=</div>    
             <div>frm1600VT:txtPg1P2I18TotTaxWithheld=37,080.17frm1600VT:txtPg1P2I18TotTaxWithheld=</div>    
@@ -134,15 +134,15 @@
             <div>hPartIITableSize=hPartIITableSize=</div>    
             <div>frm1600VT:txtAtcCd6=WV014frm1600VT:txtAtcCd6=</div>    
             <div>frm1600VT:txtPg1P2TaxBase6=45,000.25frm1600VT:txtPg1P2TaxBase6=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate6= 12.0frm1600VT:txtPg1P2TaxRate6=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate6=12.0frm1600VT:txtPg1P2TaxRate6=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld6=5,400.03frm1600VT:txtPg1P2TaxWithheld6=</div>    
             <div>frm1600VT:txtAtcCd7=WV080frm1600VT:txtAtcCd7=</div>    
             <div>frm1600VT:txtPg1P2TaxBase7=8,333.33frm1600VT:txtPg1P2TaxBase7=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate7= 12.0frm1600VT:txtPg1P2TaxRate7=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate7=12.0frm1600VT:txtPg1P2TaxRate7=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld7=1,000.00frm1600VT:txtPg1P2TaxWithheld7=</div>    
             <div>frm1600VT:txtAtcCd8=WV100frm1600VT:txtAtcCd8=</div>    
             <div>frm1600VT:txtPg1P2TaxBase8=100.00frm1600VT:txtPg1P2TaxBase8=</div>    
-            <div>frm1600VT:txtPg1P2TaxRate8= 12.0frm1600VT:txtPg1P2TaxRate8=</div>    
+            <div>frm1600VT:txtPg1P2TaxRate8=12.0frm1600VT:txtPg1P2TaxRate8=</div>    
             <div>frm1600VT:txtPg1P2TaxWithheld8=12.00frm1600VT:txtPg1P2TaxWithheld8=</div>    
             <div>driveSelectTPExport=0driveSelectTPExport=</div>    
             <div>txtFinalFlag=0.00txtFinalFlag=</div>    
