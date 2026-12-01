@@ -180,6 +180,8 @@ export type MaskedFieldProps = Omit<TextFieldProps, "value" | "onChange" | "keyb
   onLeftUnreadable?: (typed: string, kept: string) => void;
   /** Whether a zero fallback amount was already stored content (a schedule row that exists), rather than only the host's zero answer to this invalid edit's rollback. */
   amountStored?: () => boolean;
+  /** The filer's focused text now differs from the value this focus began with; false again when that edit session ends. */
+  onEditedChange?: (edited: boolean) => void;
   /** Money text was left with one comma the filer typed, read as its decimal point ("1500,50" as 1,500.50): what was typed, and what the box shows. */
   onCommaRead?: (typed: string, shown: string) => void;
   /** Money text the filer typed during this focus came to the amount the box showed, and a value set from outside meanwhile won on leaving: what was typed, and what the box shows now. */
@@ -279,6 +281,13 @@ function MaskedField(props: MaskedProps) {
   // box took the keys.
   let last = props.value ?? "";
   let edited = false;
+  let editedNotified = false;
+  const setEdited = (next: boolean) => {
+    edited = next;
+    if (editedNotified === next) return;
+    editedNotified = next;
+    props.field.onEditedChange?.(next);
+  };
   // Whether the box's last report was empty, and whether a nonzero outside value answered that report during
   // this focus. The first later edit is the filer's answer instead.
   let lastReportEmpty = false;
@@ -368,7 +377,7 @@ function MaskedField(props: MaskedProps) {
       focused.set(true);
       boxText = undefined;
       overLimitValue = undefined;
-      edited = false;
+      setEdited(false);
       focusValue = props.value ?? "";
       storedAtFocus = props.field.amountStored?.() ?? true;
       leftUnreadable.set(null);
@@ -390,7 +399,7 @@ function MaskedField(props: MaskedProps) {
       if (props.commaStates) commaState = nextCommaState(commaState, prev, raw);
       // A key and its Backspace are no edit: the amount the focus began with still wins on leaving. Decimal
       // commas are read with the leaving rule here so an amount only knowable on the leave still counts as typed.
-      edited = !same(commaValueOf(raw, true), focusValue);
+      setEdited(!same(commaValueOf(raw, true), focusValue));
       return;
     }
     const [on, at] = editBase(prev, boxText, raw, from);
@@ -413,7 +422,7 @@ function MaskedField(props: MaskedProps) {
     }
     if (next.rejected) return;
     const value = props.valueOf(next.text);
-    edited = !same(value, focusValue);
+    setEdited(!same(value, focusValue));
     if (sameLiveReport(value, last)) return;
     report(value);
   };
@@ -471,7 +480,7 @@ function MaskedField(props: MaskedProps) {
         editFrom = undefined;
         overLimitValue = undefined;
         editTyped = false;
-        edited = false;
+        setEdited(false);
         typedThisFocus = false;
         lastReportEmpty = false;
         outsideAfterEmpty = false;
@@ -567,7 +576,7 @@ function MaskedField(props: MaskedProps) {
         keySeen = false;
         boxText = undefined;
         overLimitValue = undefined;
-        edited = false;
+        setEdited(false);
         typedThisFocus = false;
         focusValue = props.value ?? "";
         storedAtFocus = props.field.amountStored?.() ?? true;

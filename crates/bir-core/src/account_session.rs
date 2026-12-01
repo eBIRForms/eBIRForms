@@ -184,9 +184,25 @@ pub fn save_stored(stored: &StoredAccount) -> Result<(), CloudError> {
     cloud_account::save_stored_account(stored)
 }
 
+#[cfg(any(test, feature = "test-support"))]
+static FAIL_NEXT_FORGET_FOR_TEST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Make the next forget fail before it touches storage: the session machine's retry test.
+#[cfg(any(test, feature = "test-support"))]
+pub fn fail_next_forget_for_test() {
+    FAIL_NEXT_FORGET_FOR_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// Forget the stored sign-in — the file AND the keychain entry — through the one path. The
 /// caller holds [`lock`], outside SESSION; the cache's None is the machine's later step.
 pub fn forget_stored() -> Result<(), CloudError> {
+    #[cfg(any(test, feature = "test-support"))]
+    if FAIL_NEXT_FORGET_FOR_TEST.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return Err(CloudError::Unexpected(
+            "the test's injected forget failure".into(),
+        ));
+    }
     cloud_account::forget_stored_account()
 }
 

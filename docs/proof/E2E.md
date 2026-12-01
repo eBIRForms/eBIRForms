@@ -30,6 +30,94 @@ names in `BIR_LAUNCH_REMOVE` for the launch (`remove_launch_key` in the runner d
 The dry-run, test-mode and no-keychain pins are never removable. This is the seam the mock-account sign-in mode uses;
 it is not a way to make a live build.
 
+## `--accounts mock`
+
+A plain run keeps the old development bypass: the account gate is open and no account exists. `--accounts mock` is for
+recipes that must prove sign-in and per-account behavior in the real app. It starts `just mock-account --auto-approve`
+(the same loopback in-memory server the Android development scripts use, pinned to `127.0.0.1:3008`), stops it at the
+end, points both `BUWIZ_SERVER_URL` and `BUWIZ_ACCOUNT_URL` at `http://127.0.0.1:3008`, and sets `BIR_AUTH_BYPASS`
+to `0`: the gate opens only for the exact value `1`, the app's dotenv does not replace a variable that is already set,
+and PowerShell does not treat `0` as an unset variable the way it treats an empty one. The run sets both variables:
+`BIR_DEVICE_DIR` is its own absolute `~/BuwizNsh/agents/e2e-<target>-<time>-<id>/` folder, and `BIR_DATABASE_PATH`
+is `<that folder>/bir_data.db`. An app built with the seam lets `BIR_DEVICE_DIR` win and runs in rooms mode
+(`device.db`, `rooms/<id>/bir_data.db`, and the sign-in files inside that folder); an app built before it ignores the
+device variable but stays in single-room mode inside the same per-run folder, never in the machine user's real data
+folder, and is refused by the launch proof below. The saved and pending sign-in files are pinned inside the same
+per-run folder, removed before launch, and
+go with that folder afterwards, so no earlier sign-in or half-finished sign-in can carry into the run. A plain run
+keeps one scratch database file directly in `~/BuwizNsh/agents/`; it still shares the device store and identity there,
+and this change leaves it alone. Only the mock run's pinned sign-in files are removed: scratch cleanup never touches a sign-in file in the app's
+shared device folder, and a plain bypass-mode run touches no shared sign-in file there. After launch the runner waits a bounded time for the app's real sign-in-gate
+node (`gate-root`) before the first recipe; `setup-root`, `home` or `sign-in` appearing first proves the run is already
+past the gate and refuses at once.
+
+`--accounts mock` on the `android` target is refused before the mock is started, anything is written, or the app is
+launched: `BIR_DEVICE_DIR` cannot reach the app process on the device, and a host path does not exist there.
+Rooms-mode Android mock sign-in needs a device-side seam and is not supported yet; the older single-room Android mock
+behavior is not part of this mode. A plain fresh Android run still removes only the emulator's guarded test database.
+A bypass-mode Android run first reads the host app's private `dev.env` and refuses one carrying stale mock settings,
+because dev.env wins over the next launch's baked settings; its refusal includes the exact adb `rm -f` command,
+quoted for PowerShell on Windows (the shell this page tells Windows users to paste into) and for a POSIX shell
+elsewhere.
+
+The mode refuses `--no-launch`, refuses when either account URL in the environment is not loopback (`127.0.0.1`,
+`[::1]` or `localhost`), and refuses when port 3008 is already taken: the mock has no health or version route by
+which another listener can be identified. The dry-run release and database guards are the same as any other run.
+Recipes can use the runner-supplied `$account_a` and `$account_b` (both invented
+`example.com` addresses) and `$code_1` through `$code_8` (`246810`, then counting up as the mock does). In mock mode
+only, a `type` step may put exactly one of those runner-supplied `$code_N` fixtures into the sign-in gate's code box;
+the literal code, any other placeholder or value, any other secret box, and every other input operation or mode stay
+refused. The exception is pinned to the gpui-agent `type` schema (`op`, `id`, `target`, `text`, `key_delay_ms`, plus
+the runner's own `needs`, `screenshot`, `line` and `words` metadata, and gpui-agent's `delivery` /
+`expect_fingerprint`): any extra digit-carrying field is read as the secret it could carry. Whether a typed digit then lands in the real page is the sign-in page fix of #608, not part of this runner
+change.
+
+The rooms-mode proof replaces the old scratch-database proof in mock mode. Before launch the per-run folder must be
+fresh: an existing folder, with or without a marker, is refused. A seam app atomically writes
+`<device_dir>/.ebirforms-test-device.json` (a temporary file in the same folder, then a rename) as the first thing it
+does, before the account gate locks even the info planes, and the marker must exist by the time the window's control
+plane answers `hello`: `{"device_dir": "<plain absolute path>", "rooms": true, "pid": <pid>, "seam": 1}`. The path is
+never Windows' extended `\\?\` or `\\?\UNC\` spelling, although the runner normalises those spellings before its own
+comparisons. Because the build inside the launcher can take most of `--launch-timeout`, the runner waits for that
+`hello` first and only then polls the marker about every 250 ms for up to 10 seconds. A partial marker, unreadable
+JSON, or a transient operating-system read error is retried until that deadline and the last error is named; a marker
+whose complete JSON says the wrong thing is refused at once. The marker must say `seam: 1` and `rooms: true`, its
+canonical `device_dir` must be exactly the per-run folder, and `pid` must be a positive integer. The pid is not
+required to be the launcher's pid (the launcher is a shell or PowerShell wrapper); on POSIX a dead pid is only
+logged. A launcher that exits early is reported from the app's own launcher output, not as a marker timeout. No
+marker in the bound is exactly: `this app build has no BIR_DEVICE_DIR seam: mock sign-in runs need an app with it
+(see docs/proof/E2E.md)`.
+
+With `BIR_DEVICE_DIR` set, single-room mode is off: `BIR_DATABASE_PATH` and `set_database_path_override` are ignored
+for room choice, and the device and data directories are the named device folder. The runner still passes the
+contained fallback `BIR_DATABASE_PATH` so a pre-seam app stays inside the per-run folder and fails the marker proof.
+After the sign-in recipes and before the first recipe that can write, the runner retries `app.info` for up to 30
+seconds and refuses unless it reports rooms mode in the per-run folder and an existing open database whose
+`database_path` is exactly `<device_dir>/rooms/<one non-empty room id>/bir_data.db` by path components. Any other
+shape, including the fallback `<device_dir>/bir_data.db`, is refused as single-room. Mock mode therefore needs an app
+built with the `BIR_DEVICE_DIR` seam; plain bypass mode is unchanged (single-room, `BIR_DATABASE_PATH`,
+`"database": "test"`).
+
+The account gate locks the data plane as well as the window: even `hello` is refused there. Recipes marked
+`"sign_in": true` are the boundary that may run first (they write account sign-in state, not the filing database).
+Such a recipe is allow-listed: only `click`, `press`, `type`, `key`, `assert`, `wait_until` or `scroll`, and only on
+`gate-*`, `sign-in-*`, or selected first-run setup ids. The ids that exist in `nsh/screens/auth/Setup.tsx` are
+`setup-root`, `setup-card`, `setup-solo`, `setup-helpdesk`, `setup-pin-card`, `setup-admin-pin`, `setup-back`,
+`setup-pin-submit`, `setup-key-card`, `setup-key`, `setup-key-done` and `setup-taxpayer`; there are no
+`setup-solo-card` or `setup-helpdesk-card` ids. The containers `setup-root`, `setup-card`, `setup-pin-card`,
+`setup-key-card` and `setup-taxpayer` may be targets only of `assert` and `wait_until`: they hold writing children,
+and gpui-agent's `press <container> --within X,Y` or virtual delivery can hit one. `--within` and `--delivery` are
+refused in every sign_in recipe. The non-writing leaf ids `setup-helpdesk`, `setup-admin-pin`, `setup-back` and
+`setup-key` may be acted on. `setup-solo` writes `setup_solo` at once when a taxpayer exists, and `setup-pin-submit`
+writes `setup_helpdesk`; `setup-key-done` itself does not write (`finishHelpdeskSetup` only signs the admin in), but
+it crosses the post-setup boundary, so all three stay outside sign_in. Settings' `setup-change-*` ids are outside
+the first-run page and are refused too. A backslash, non-ASCII whitespace, or an assertion flag the runner does not
+model for this boundary (`--screenshot`, `--value`, `--role` and the state flags) is refused rather than reparsed
+differently from gpui-agent-recipe 0.5.0. A parameter is checked again after `resolve` binds its real node id. The rule is
+allow-list based because the runner's op names and the app's stable ids are not recipe-chosen: a recipe can choose
+`fp-queue`, but cannot make that filing node one of the allowed ids. In a plain run the `"database": "test"` proof
+still happens before the first recipe, as before.
+
 ## The rule
 
 - **Never fixed-coordinate taps, never OS keystroke injection, never burst typing for proof.** Every press goes
@@ -43,14 +131,49 @@ it is not a way to make a live build.
 
 ## What a run does
 
+**Cancellation model.** The runner owns only the processes it started: the mock-account server, the app launcher, and
+any emulator reverse it added. Ctrl+C, SIGTERM and SIGHUP (where the platform has them) are one boundary at the
+runner: `finally` stops the app process group and the mock in reverse ownership order, closes the device-side app
+and forwards, redacts and writes the evidence, and only then removes the mock run's per-run folder (or the plain
+run's scratch database). A second Ctrl+C can interrupt that
+`finally`: what remains is the per-run folder (with any room database, device database and pinned sign-in files), and
+possibly the mock or app processes the first interrupt had not yet stopped. Verification boundary: `scripts/tests/test_e2e.py`
+proves the SIGTERM/SIGHUP conversion and handler restoration in Python and the cleanup seams with fakes; it does not
+prove OS signal delivery or process-group behavior inside every platform terminal, only the runner's ownership and
+ordering once the signal or interrupt reaches Python.
+
+On Windows a CI cancel can kill the runner before Python gets that boundary, and because Windows does not keep a
+killable tree for grandchildren after their launcher exits, the app or mock can survive even when the launcher did not.
+The mock-account process, the app, or the per-run folder can then be left behind. Recover with this command after
+confirming the run is dead and using the process id from the run's own window or process list (never an image-name
+kill, which could hit another mock). The command is PowerShell, the shell the Windows setup uses; a full adb path the
+runner prints for a stale Android dev.env is quoted for this same shell and starts with PowerShell's call operator
+`&` when it needs quotes:
+
+```powershell
+taskkill /PID <pid> /T /F
+```
+
+If an older or interrupted Android mock attempt left its own artifacts behind, remove exactly those too:
+
+```powershell
+adb -s <serial> shell run-as com.longbridge.nsh.host rm -f files/nsh/dev.goldcoders.bir/dev.env
+adb -s <serial> reverse --remove tcp:3008
+```
+
 1. Checks the suite (below), and refuses to start if anything already listens on the agent's ports.
 2. Starts the app with `just nsh-run-agent <target> <db>`. That is a debug build in dry-run mode
-   (`EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BIR_AUTH_BYPASS=1 BUWIZ_NO_KEYCHAIN=1`, never `BIR_SFTP_LIVE`).
-   - The database is new, under `~/BuwizNsh/agents/`.
+   (`EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1`, never `BIR_SFTP_LIVE`); a plain run adds
+   `BIR_AUTH_BYPASS=1`, while `--accounts mock` sets it to `0`.
+   - A plain run's database is new, under `~/BuwizNsh/agents/`; mock mode gives the app both its per-run rooms-mode
+     device folder there and `BIR_DATABASE_PATH` inside it.
    - On Android, the emulator's guarded test database is removed first, so the run starts at first-run setup.
    - The token is `GPUI_AGENT_TOKEN` if set, else one made for the run. It is never printed, and the run log masks it.
-3. Waits for the window's control plane (`GPUI_AGENT_ADDR`, default `127.0.0.1:17421`) and the data plane on the next
-   port. The first build can take a long time: `--launch-timeout` is an hour by default.
+3. Waits for the window's control plane (`GPUI_AGENT_ADDR`, default `127.0.0.1:17421`); the first build can take a
+   long time and `--launch-timeout` is an hour by default. In mock mode the seam marker is expected by that `hello`,
+   so the runner then gives it only the short bounded retry described above. A plain run also proves the data plane
+   on the next port now; a mock run proves the open room database from `app.info` before the first recipe that can
+   write, as above.
 4. Runs each recipe with `gpui-agent recipe run`, in the variant for what the host reports:
    - **Variant.** `phone` when `hello.platform` is mobile (iPhone, iPad and Android tablets use the phone layout),
      otherwise `desktop`. A variant named after the target (`windows`, `linux`, `android`, ...) wins on that target
@@ -88,23 +211,27 @@ The checks read every word of a step (flag values included) and every string of 
 - **Send steps.** A recipe that presses Queue, Send, Submit or File (or invokes a send) must be marked `"send": true`
   in its suite, or the suite does not run. It runs only with `--allow-send`, in the dry-run test environment
   (`EBIR_TEST_ENV=1`, `BIR_SFTP_DRY_RUN=1`, no `BIR_SFTP_LIVE`: the launch environment, or the runner's own with
-  `--no-launch`), and only when the app's data plane answers `app.info` with `"database": "test"`. Without
-  `--allow-send` it is `skipped (needs --allow-send)`; with it, a missing safety condition is `refused`.
+  `--no-launch`), and only after the scratch proof for its mode: `"database": "test"` in a plain run, or the open
+  room database inside the per-run folder in a mock run. Without `--allow-send` it is `skipped (needs
+  --allow-send)`; with it, a missing safety condition is `refused`.
 - **`--no-launch`** drives an app that is already running only when it answers `app.info` with `"database":
   "test"`; otherwise nothing runs.
 - **Secret boxes.** No step types, sets, pastes or keys into a box that says password, PIN, passcode, secret,
   token, recovery, OTP or TOTP, also inside a word (`newpin`, `confirmPin`, `adminotp`, `newcode`), or a code box
   (`…-code-boxes`, `…-code-cells`, a node named "6-digit code", "Authenticator code" or "Verification code"), and no
   step presses the software keyboard's keys (`system-keyboard…`). Nested selectors (`{"target": {"id": …}}`) are
-  read, and a resolved id is checked by its node's name and role wherever it appears in a selector. The store review
+  read, and a resolved id is checked by its node's name and role wherever it appears in a selector. The one exception
+  is the mock-account mode's exact runner-generated `$code_N` in a `type` step into exactly `gate-code-boxes`:
+  invented loopback fixture data only, never a stored or typed secret. The store review
   account's fixed code never goes in a file.
 - **Sign-in.** Every press, key or typing on a sign-in screen (`gate-*`, `auth-*`: Enter in the email box sends the
   code), and Continue, Verify or Resend there, only in a recipe marked `"sign_in": true`, in an app this run launched,
   against an account server on this machine. `assert` and `wait_until` there are fine.
 - **The token** stays in the environment of the processes that need it, and is masked in `run.log`, the receipts,
   the failure trees and `app.log`.
-- **Afterwards** the app is stopped, on the Simulator or emulator too (and the emulator's forwarded ports removed),
-  and the run's scratch database is deleted; the evidence folder stays.
+- **Afterwards** the app is stopped, on the Simulator or emulator too (and the emulator's forwarded ports removed);
+  then the plain run's scratch database is deleted or the mock run's whole per-run rooms folder is deleted. Shared
+  default-location sign-in files are never deleted. The evidence folder stays.
 
 ## Per machine type
 
@@ -149,7 +276,8 @@ A suite is `agent-recipes/e2e/<name>.json`:
 - `phone` / `desktop`: one per form factor.
 - `macos` / `linux` / `windows` / `ios` / `android`: one for that target, ahead of the form factor's.
 - Paths are relative to the suite.
-- Params come from the suite's `params`, the entry's `set` and its `resolve`. Only those a file uses are passed.
+- Params come from the suite's `params`, the entry's `set` and its `resolve`; under `--accounts mock` the runner's
+  sign-in fixtures win over same-named suite or entry values. Only those a file uses are passed.
 
 **Resolving generated ids.** A `resolve` spec picks the first node of a snapshot that matches every field given:
 `id`, `id_regex` (with `group`), `role` (one or a list), `name`, `name_regex`, `visible`.
@@ -211,7 +339,7 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 - a param resolved `after` a step is not used at or before that step;
 - in a JSON recipe, the cut after that step does not separate a step from a step it `needs`;
 - send steps are marked;
-- no secret box is typed into;
+- no secret box is typed into (apart from the one mock-fixture exception above);
 - `key_delay_ms` appears only on `type`, and only in entries with `needs_cli` or `send_needs_cli`;
 - a step whose op needs a `hello.features` entry is not in the variant a target would run when the pinned plug does
   not list that feature there (the desktop list and the iOS/Android lists differ), unless the entry's own
@@ -223,8 +351,8 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 ## The smoke suite (`agent-recipes/e2e/smoke.json`)
 
 On a fresh database, in this order (the three recipes that open sheets run last: on a phone a sheet that cannot be
-closed swallows every later press). Files are relative to `agent-recipes/e2e/`; "desktop" is macOS and Windows unless
-a Windows file is named.
+closed swallows every later press). The `queue` and `queue-send` recipes need a fresh database. Files are relative to
+`agent-recipes/e2e/`; "desktop" is macOS and Windows unless a Windows file is named.
 
 | # | Recipe | What it proves | Desktop | Linux (narrow) | iOS / Android |
 | --- | --- | --- | --- | --- | --- |
