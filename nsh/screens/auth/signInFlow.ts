@@ -7,7 +7,7 @@
 // tokens come through EmailPath (the address, then the emailed code; the host keeps the pending request, so a gate made anew,
 // after a relaunch or a new engine, opens on the code page). TokenPath is the seam
 // for a second way to the first tokens (a later change); nothing implements or draws one now. Every way ends in `approve`.
-import { batch, Keyboard, signal } from "nsh";
+import { batch, effect, Keyboard, signal } from "nsh";
 import type { CloudAccountStatus, CloudEmailCheck, CloudEmailStep } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app, store } from "../../shell";
@@ -433,6 +433,10 @@ export function pageOf(now: SignInState, emailOpened: boolean): "start" | "email
   return emailOpened ? "email" : "start";
 }
 
-// Every way the account gate comes back (the menu's Sign Out, Settings' Sign out and Sign in) starts the sign-in over on its
-// first page: nothing of the last sign-in (an open email page, an approval) is left behind it.
+// Every way the account gate comes back (the menu's Sign Out, Settings, a host commit poll or a
+// server-ended session) starts the sign-in over on its first page: nothing of the last sign-in is
+// left behind it. The signal watch catches routes that never call lockCloud's hook list.
+effect(() => {
+  if (app.cloudLocked()) signInFlow.reset();
+});
 app.onCloudLock(() => signInFlow.reset());

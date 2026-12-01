@@ -100,7 +100,7 @@ let recoveryKey = "";
 
 async function seed(p: Params): Promise<void> {
   if (p.demo) createDemoTaxpayer();
-  if (p.second && !bir.list_taxpayers().some((t) => t.tin_root === SECOND.root)) {
+  if ((p.second || p.rooms) && !bir.list_taxpayers().some((t) => t.tin_root === SECOND.root)) {
     bir.create_taxpayer({ tin_root: "000-111-225", name: SECOND.name, taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Quezon City", zip_code: "1100" } });
   }
   if (p.years) {
@@ -121,6 +121,7 @@ async function seed(p: Params): Promise<void> {
   if (p.adminTotp) bir.set_admin_totp(p.adminTotp, totpCode(p.adminTotp));
   for (const [root, pin] of Object.entries(p.pins ?? {})) bir.set_taxpayer_pin(root, pin);
   for (const [root, secret] of Object.entries(p.totps ?? {})) bir.set_taxpayer_totp(root, secret, totpCode(secret));
+  if (p.rooms) roomFilterLive = true;
 }
 
 /** The gate and the email sign-in as a test needs them (the dev bypass opens the real gate; a test never reaches the network). */
@@ -128,6 +129,17 @@ async function seed(p: Params): Promise<void> {
 let gateOpen = false;
 /** How many room sign-ins the fixture has committed (rooms), for effects that must rerun per room. */
 const roomVersion = signal(0);
+/** Whether the rooms fixture's per-room host view is live (off while the seed creates both rooms). */
+let roomFilterLive = false;
+/** How many cloud-room sign-ins the fixture committed; one is the first room, two the second. */
+let roomSignIns = 0;
+const FIRST_ROOM_ROOT = "000123453";
+function activeRoomRoot(): string {
+  return roomSignIns <= 1 ? FIRST_ROOM_ROOT : SECOND.root;
+}
+function roomVisible(root: string): boolean {
+  return !roomFilterLive || root === activeRoomRoot();
+}
 
 function seedYearsFor(tin: string): void {
   const year = new Date().getFullYear();
@@ -144,20 +156,10 @@ async function seedSavedReturnFor(tin: string): Promise<void> {
 }
 
 function replaceWithSecondRoom(): void {
-  if (!bir.list_taxpayers().some((t) => t.tin_root === SECOND.root)) {
-    bir.create_taxpayer({ tin_root: "000-111-225", name: SECOND.name, taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Quezon City", zip_code: "1100" } });
-  }
-  // The solo owner cannot be deleted. Move ownership for the fixture, then put the new owner's
-  // no-PIN shape back so the second room opens exactly as the first did.
-  const firstRoot = bir.list_taxpayers().find((t) => t.tin_root !== SECOND.root)?.tin_root;
-  if (firstRoot) bir.set_taxpayer_pin(firstRoot, "1111");
-  bir.set_taxpayer_pin(SECOND.root, "1234");
-  bir.change_owner(SECOND.root, firstRoot ? "1111" : null, null);
-  bir.set_taxpayer_pin(SECOND.root, null);
-  for (const taxpayer of bir.list_taxpayers()) {
-    if (taxpayer.tin_root !== SECOND.root) bir.delete_taxpayer(taxpayer.tin_root);
-  }
-  const head = bir.list_taxpayers()[0]?.branches[0];
+  // Both rooms stay populated in the fixture's store. The host view below selects the open room;
+  // nothing of room one is deleted to make the isolation assertion pass.
+  const second = bir.list_taxpayers().find((t) => t.tin_root === SECOND.root);
+  const head = second?.branches[0];
   if (head) {
     seedYearsFor(head.tin);
     void seedSavedReturnFor(head.tin);
@@ -207,13 +209,22 @@ function fakeAccount(p: Params): void {
   if (p.gate) {
     const active = (kind: MigrationKind | null) => kind === "opening" || kind === "moving";
     let gateReads = 0;
-    let roomSignIns = 0;
     if (p.rooms) {
       const realSystemInfo = bir.system_info;
+      const realListTaxpayers = bir.list_taxpayers;
+      const realListReturns = bir.list_returns;
+      const realListTaxYears = bir.list_tax_years;
+      const realDeadlinesBetween = bir.deadlines_between;
+      const realAsNeededForms = bir.as_needed_forms;
       h.system_info = () => ({
         ...realSystemInfo(),
         database_path: `/device/rooms/${roomSignIns <= 1 ? "aaaaaaaa" : "bbbbbbbb"}/bir_data.db`,
       });
+      h.list_taxpayers = () => realListTaxpayers().filter((t) => roomVisible(t.tin_root));
+      h.list_returns = (which: Parameters<typeof bir.list_returns>[0]) => realListReturns(which).filter((row) => roomVisible(row.tin_root));
+      h.list_tax_years = (tin: string) => (roomVisible(tin.slice(0, 9)) ? realListTaxYears(tin) : []);
+      h.deadlines_between = (from: string, to: string) => realDeadlinesBetween(from, to).filter((row) => roomVisible(row.tin_root));
+      h.as_needed_forms = (year: number) => realAsNeededForms(year).filter((row) => roomVisible(row.tin_root));
     }
     let migrationReadCount = 0;
     const commitAfter = () => p.commitAfter ?? 3;

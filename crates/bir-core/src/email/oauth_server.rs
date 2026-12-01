@@ -101,8 +101,8 @@ impl CallbackServerBind {
                 Instant::now() + timeout,
                 &cancel,
             );
-            let _ = tx.send(outcome);
             prune_listener(&prune);
+            let _ = tx.send(outcome);
             // Listener drops here, freeing the port
         });
         rx
@@ -209,6 +209,11 @@ fn answer(
     }
     match classify(&request, expected_state) {
         Callback::Code(code) => {
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Some(Err(
+                    "the sign-in this consent was started for is closed".to_owned()
+                ));
+            }
             respond(
                 &mut stream,
                 until,

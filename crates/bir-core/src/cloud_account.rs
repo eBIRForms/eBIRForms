@@ -954,11 +954,50 @@ fn write_revoked_credentials(credentials: &[RevokedCredential]) -> Result<(), Cl
             "could not keep the revoked Buwiz sign-in mark ({error})"
         ))
     })?;
-    std::fs::write(&path, raw).map_err(|error| {
-        CloudError::Unexpected(format!(
-            "could not keep the revoked Buwiz sign-in mark ({error})"
-        ))
-    })?;
+    let mut temp_name = path.as_os_str().to_os_string();
+    temp_name.push(format!(".write-{}", std::process::id()));
+    let temp = std::path::PathBuf::from(temp_name);
+    let written = (|| -> Result<(), CloudError> {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&temp)
+            .map_err(|error| {
+                CloudError::Unexpected(format!(
+                    "could not keep the revoked Buwiz sign-in mark ({error})"
+                ))
+            })?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
+        file.write_all(raw.as_bytes()).map_err(|error| {
+            CloudError::Unexpected(format!(
+                "could not keep the revoked Buwiz sign-in mark ({error})"
+            ))
+        })?;
+        let _ = file.sync_all();
+        drop(file);
+        std::fs::rename(&temp, &path).map_err(|error| {
+            CloudError::Unexpected(format!(
+                "could not keep the revoked Buwiz sign-in mark ({error})"
+            ))
+        })?;
+        #[cfg(unix)]
+        if let Some(folder) = path.parent().filter(|p| !p.as_os_str().is_empty())
+            && let Ok(folder) = std::fs::File::open(folder)
+        {
+            let _ = folder.sync_all();
+        }
+        Ok(())
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    written?;
     clear_shared_account_cache();
     Ok(())
 }
@@ -1089,10 +1128,11 @@ pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError>
 /// The file is always written: a keyring build without a real backend can
 /// report success and then forget the secret when the process exits.
 pub(crate) fn save_stored_account(stored: &StoredAccount) -> Result<(), CloudError> {
-    clear_revoked_credentials();
     let raw = stored.encode()?;
     let _ = keyring_save(&raw);
-    write_secret_file(&raw)
+    write_secret_file(&raw)?;
+    clear_revoked_credentials();
+    Ok(())
 }
 
 /// The seam probe's save: test-support binaries are separate crates, so they cannot call the
@@ -2597,6 +2637,53 @@ mod tests {
                 assert_eq!(
                     left, SIGNED_OUT_SENTINEL,
                     "the overwrite lands as the sentinel even when the atomic write fails —                      the old account must not stay"
+                );
+            },
+        );
+    }
+
+    /// #816 review: the revoked mark is cleared only after the new sign-in is durable. If that
+    /// save fails, the old revoked credential on disk must still answer signed out, never signed in.
+    #[test]
+    fn a_failed_new_sign_in_save_leaves_the_revoked_mark_in_force() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("account.json");
+        temp_env::with_vars(
+            [
+                ("BUWIZ_NO_KEYCHAIN", Some("1")),
+                (ENV_ACCOUNT_FILE, Some(path.to_str().unwrap())),
+            ],
+            || {
+                struct FlagReset;
+                impl Drop for FlagReset {
+                    fn drop(&mut self) {
+                        FAIL_ATOMIC_FOR_TEST.store(false, std::sync::atomic::Ordering::SeqCst);
+                    }
+                }
+                let _reset = FlagReset;
+                let revoked = StoredAccount::from_secrets(&secrets());
+                save_stored_account(&revoked).unwrap();
+                remember_revoked_sign_in(
+                    "http://localhost:3008",
+                    &revoked.user_id,
+                    &revoked.refresh_token,
+                )
+                .unwrap();
+                assert!(load_stored_account().unwrap().is_none());
+
+                let mut newer = revoked.clone();
+                newer.refresh_token = "refresh-newer".into();
+                FAIL_ATOMIC_FOR_TEST.store(true, std::sync::atomic::Ordering::SeqCst);
+                assert!(save_stored_account(&newer).is_err());
+                FAIL_ATOMIC_FOR_TEST.store(false, std::sync::atomic::Ordering::SeqCst);
+
+                assert!(
+                    revoked_file_path().is_file(),
+                    "the failed save cleared the revoked mark first"
+                );
+                assert!(
+                    load_stored_account().unwrap().is_none(),
+                    "the revoked credential still on disk read back as a sign-in"
                 );
             },
         );

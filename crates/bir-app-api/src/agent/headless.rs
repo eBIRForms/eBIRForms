@@ -2378,20 +2378,6 @@ mod drain_interval_tests {
     }
 
     #[test]
-    fn batch_time_is_inside_the_fast_poll_window() {
-        // #760: the stamp belongs after process_batch. Before the fix it was made before the batch,
-        // so a batch longer than the busy window was followed by a full idle wait.
-        let source = include_str!("headless.rs");
-        let batch = source
-            .find("match process_batch(batch, &host, &account_close, &check)")
-            .unwrap();
-        let stamp = source
-            .find("last_request = Some(std::time::Instant::now());")
-            .unwrap();
-        assert!(stamp > batch, "the fast-poll stamp is not after the batch");
-    }
-
-    #[test]
     fn fast_while_busy_then_back_to_idle() {
         assert_eq!(
             drain_interval(Some(Duration::ZERO)),

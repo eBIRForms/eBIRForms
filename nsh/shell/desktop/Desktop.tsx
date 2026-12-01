@@ -252,6 +252,7 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   // What Rust has for us: a second launch, the menu refresh counter, the updater's commands.
   updates.announce();
   let seenRevision = 0;
+  let chromeWasOpen = false;
   cleanup(
     startPolls(
       [
@@ -262,6 +263,10 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
           run: () => {
             const seen = native.poll();
             if (seen.activate) showMain();
+            if (seen.chromeOpen) chromeWasOpen = true;
+            // A server-ended sign-in closes the shell chrome without a Settings/menu sign-out. Reflect that
+            // host notice in the gate signal so every sign-in reset watching the gate runs on this route too.
+            else if (chromeWasOpen && !app.cloudLocked()) app.setCloudLocked(true);
             if (seen.menuRevision !== seenRevision) {
               seenRevision = seen.menuRevision;
               refreshes.update((n) => n + 1);

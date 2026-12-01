@@ -669,7 +669,12 @@ test("desktop: two account rooms keep selection, Recent and read notifications a
 
   await app.press("id:demo-sign-out");
   await app.waitFor("id:gate-start", { timeout: 15000 });
-  await toCode(app, "maria@example.com");
+  await app.press("id:gate-start-continue");
+  await app.waitFor("id:gate-email-page");
+  expect(app.value("id:gate-email")).toBe("");
+  await app.type("id:gate-email", "maria@example.com");
+  await app.press("id:gate-continue");
+  await app.waitFor("id:gate-code-page", { timeout: 15000 });
   await app.type("id:gate-code-boxes", "246810");
   await app.waitFor("id:frame", { timeout: 15000 });
   await app.waitUntil(() => kept("redesign.recent", roomB) !== undefined && kept("redesign.read_notifications", roomB) !== undefined);
@@ -680,6 +685,8 @@ test("desktop: two account rooms keep selection, Recent and read notifications a
   expect(kept("redesign.selection", roomB)).not.toContain("000123453");
   expect(kept("redesign.recent", roomB)).toContain("00011122500000");
   expect(kept("redesign.recent", roomB)).not.toContain("00012345300000");
+  expect(kept("redesign.selection", roomA)).toContain("000123453");
+  expect(kept("redesign.recent", roomA)).toContain("00012345300000");
   expect(kept("redesign.read_notifications", roomA)).not.toBe(undefined);
   expect(kept("redesign.read_notifications", roomB)).not.toBe(undefined);
 }, 60_000);
