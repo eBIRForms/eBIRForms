@@ -99,6 +99,14 @@ test("Android system preview refuses requests behind the lock", () => {
   expect(w.closedKeys).toEqual(["2551Q"]);
 });
 
+test("Android system preview ends when its return is left", async () => {
+  const w = world(async () => {});
+  w.host.hear(w.event("open", "2551Q", 1));
+  await Promise.resolve();
+  w.host.leftReturn(null);
+  expect(w.closedKeys).toEqual(["2551Q"]);
+});
+
 test("closing all previews cancels an Android job after native opening has settled", async () => {
   const w = world(async () => {});
   w.host.closeAll();
@@ -344,6 +352,17 @@ test("phone: a finished or dismissed sheet is forgotten and later locks leave it
   expect(p.closedKeys).toEqual(["1601C"]);
   p.host.closeAll();
   expect(p.state.dismissed).toBe(0);
+  expect(p.closedKeys).toEqual(["1601C"]);
+});
+
+test("phone: leaving the return takes down the system sheet and forgets its preview", async () => {
+  const p = phone();
+  p.open("1601C");
+  p.host.leftReturn(null);
+  expect(p.closedKeys).toEqual(["1601C"]);
+  expect(p.state.dismissed).toBe(1);
+  p.settle().resolve();
+  await p.tick();
   expect(p.closedKeys).toEqual(["1601C"]);
 });
 
