@@ -18,6 +18,8 @@ export interface LockState {
 export interface LockPresentation {
   account_masked: string;
   biometric: BiometricKind;
+  /** Queued or sending returns that a sign-out would leave waiting. */
+  returns_waiting: number;
 }
 
 export type VerifyResult =
@@ -34,7 +36,7 @@ export interface LockInterface {
   set(pin: string): MaybePromise<void>;
   biometric(): void;
   forgot(): void;
-  signOut(): void;
+  signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }
 

@@ -65,6 +65,12 @@ interface Params extends EmailParams {
   lateCommit?: boolean;
   /** A synchronous throw inside loadKept before the admin-lock read (the migration note's storage read). */
   keptThrow?: boolean;
+  /** Account-room owner lock fake: the room exists, optionally with its PIN already set/locked. */
+  ownerRoom?: boolean;
+  ownerPin?: string;
+  ownerPinSet?: boolean;
+  ownerLocked?: boolean;
+  ownerWaiting?: number;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -182,7 +188,7 @@ function fakeAccount(p: Params): void {
       const unlocked = gateOpen;
       // lateCommit: the commit lands just after this read, so only the NEXT read answers unlocked.
       if (p.lateCommit) gateOpen = true;
-      return { unlocked, offline: false, server_url: "http://localhost:3008", email: null, detail: "" };
+      return { unlocked, offline: false, server_url: "http://localhost:3008", email: gateOpen ? "juana@example.com" : null, detail: "" };
     };
     h.migration_state = () => {
       migrationReadCount += 1;
@@ -213,6 +219,44 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
+  {
+    const expected = p.ownerPin ?? "1234";
+    const owner = {
+      room_open: p.ownerRoom === true,
+      store_lost: false,
+      has_pin: p.ownerPinSet === true,
+      set_at: null,
+      unlocked: p.ownerLocked !== true,
+      failures: 0,
+      wait_secs: 0,
+    };
+    h.owner_lock_state = () => {
+      called("owner_lock_state");
+      return { ...owner };
+    };
+    h.set_owner_pin = async (pin: string) => {
+      called("set_owner_pin");
+      owner.has_pin = true;
+      owner.unlocked = true;
+      return null;
+    };
+    h.verify_owner_pin = async (pin: string) => {
+      called("verify_owner_pin");
+      if (pin === expected) {
+        owner.unlocked = true;
+        return true;
+      }
+      owner.failures += 1;
+      return false;
+    };
+    h.lock_now = () => {
+      called("lock_now");
+      if (!owner.has_pin) return false;
+      owner.unlocked = false;
+      return true;
+    };
+    h.returns_waiting_count = () => p.ownerWaiting ?? 0;
+  }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   if (p.gate && (p.signOut || p.signOutError)) {
     // Signed out at once, no network: the gate's answer is closed again. A refusal keeps it.
@@ -238,7 +282,7 @@ function Readout() {
   const year = new Date().getFullYear();
   return (
     <View class="absolute top-0 right-0 items-end" style={{ pointerEvents: "none" }}>
-      <Text testID="demo-session">{`session: ${app.session().kind}${app.session().kind === "taxpayer" ? ` ${(app.session() as { root: string }).root}` : ""}`}</Text>
+      <Text testID="demo-session">{`session: ${app.session().kind}${app.session().kind === "taxpayer" ? ` ${(app.session() as { root: string }).root}` : ""} owner:${app.ownerGate()} cloud:${app.cloudLocked()}`}</Text>
       <Text testID="demo-canadd">{`canAdd: ${app.canAddTaxpayer()}`}</Text>
       <Text testID="demo-visible">{`returns: ${roots(store.savedReturns())} | deadlines: ${roots(store.deadlines(`${year}-01-01`, `${year + 1}-12-31`))} | taxpayers: ${roots(store.taxpayers())}`}</Text>
       <Text testID="demo-calls">{`calls: ${calls().join(",") || "none"}`}</Text>

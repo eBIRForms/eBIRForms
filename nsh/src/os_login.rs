@@ -12,6 +12,8 @@
 //! - In a test environment every call answers `None` / `Unavailable` without asking the OS.
 //! - One `info!` line per call.
 
+use nsh_core::prelude::*;
+
 // The Windows half's pure rules (window choice, answer mapping) are tested on every OS; its OS calls are
 // `#[cfg(windows)]` inside it.
 #[cfg(any(windows, test))]
@@ -31,6 +33,7 @@ pub const APP_WINDOW_TITLE: &str = env!("APP_WINDOW_TITLE");
 /// What this device can do to prove its owner, checked without prompting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
+#[allow(dead_code)] // variants are constructed only on their OS targets
 pub enum OwnerCheck {
     /// macOS, iOS, iPadOS: LAContext `.deviceOwnerAuthentication` can be evaluated
     /// (Touch ID, Face ID or the device's password/passcode, in the system's own sheet).
@@ -45,6 +48,7 @@ pub enum OwnerCheck {
 /// The answer to one prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
+#[allow(dead_code)] // variants are constructed only on their OS targets
 pub enum OwnerCheckResult {
     /// The OS says the device's owner is present.
     Verified,
@@ -131,6 +135,41 @@ fn platform_owner_check() -> OwnerCheck {
 #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
 fn platform_prove_owner(_reason: &str, _window_title: &str) -> OwnerCheckResult {
     OwnerCheckResult::Unavailable
+}
+
+/// The OS-owner proof the legacy unlock page calls. Both methods are async at the module boundary: the OS prompt never
+/// waits on the app's main thread, and neither prompt nor result names an account or a TIN.
+#[module]
+pub struct OsLogin;
+
+fn owner_check_word(check: OwnerCheck) -> &'static str {
+    match check {
+        OwnerCheck::DeviceOwner => "device_owner",
+        OwnerCheck::WindowsHello => "windows_hello",
+        OwnerCheck::None => "none",
+    }
+}
+
+fn owner_result_word(result: OwnerCheckResult) -> &'static str {
+    match result {
+        OwnerCheckResult::Verified => "verified",
+        OwnerCheckResult::Cancelled => "cancelled",
+        OwnerCheckResult::LockedOut => "locked_out",
+        OwnerCheckResult::Unavailable => "unavailable",
+    }
+}
+
+#[module]
+impl OsLogin {
+    /// What this device can use for "Use this computer's login", without prompting.
+    pub async fn owner_check() -> String {
+        owner_check_word(owner_check()).to_owned()
+    }
+
+    /// Ask the system once. `reason` is shown by the OS sheet; the window title owns the sheet on Windows.
+    pub async fn prove_owner(reason: String) -> String {
+        owner_result_word(prove_owner(&reason, APP_WINDOW_TITLE)).to_owned()
+    }
 }
 
 #[cfg(test)]

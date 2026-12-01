@@ -709,7 +709,6 @@ impl LegacyClaim {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn write_offer_consumption(
         &self,
         room_id: &RoomId,
@@ -2067,9 +2066,9 @@ impl Offer {
     pub const MESSAGE: &'static str =
         "Tax profiles from an older version of eBIRForms were found on this device.";
 
-    /// Test-only remnant of the removed Add path: the whole-profile export of the file imported into
-    /// `room`, then the file renamed aside. Production answers Add with refusal instead.
-    #[cfg(test)]
+    /// The whole-profile export of the file imported into `room`, then the file renamed aside.
+    /// The content-keyed consumption record makes a repeated add, a crash mid-add and another
+    /// account's claim explicit instead of duplicating profiles.
     pub fn add(self, claim: &LegacyClaim, room: &Database) -> Result<Added, Failure> {
         let added = files::add_offered(claim, room, &self.gate.room, self.gate.probe.identity());
         drop(self.gate.lock);

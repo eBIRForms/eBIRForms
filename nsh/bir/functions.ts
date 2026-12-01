@@ -167,6 +167,15 @@ export const legacy_scan_standard = (...args: Parameters<typeof Host.legacy_scan
 export const legacy_standard_folders = (...args: Parameters<typeof Host.legacy_standard_folders>): ReturnType<typeof Host.legacy_standard_folders> =>
   Door.call("legacy_standard_folders", args) as ReturnType<typeof Host.legacy_standard_folders>;
 
+export const legacy_unlock_not_mine = (...args: Parameters<typeof Host.legacy_unlock_not_mine>): ReturnType<typeof Host.legacy_unlock_not_mine> =>
+  Door.call("legacy_unlock_not_mine", args) as ReturnType<typeof Host.legacy_unlock_not_mine>;
+
+export const legacy_unlock_state = (...args: Parameters<typeof Host.legacy_unlock_state>): ReturnType<typeof Host.legacy_unlock_state> =>
+  Door.call("legacy_unlock_state", args) as ReturnType<typeof Host.legacy_unlock_state>;
+
+export const legacy_unlock_try = (...args: Parameters<typeof Host.legacy_unlock_try>): ReturnType<typeof Host.legacy_unlock_try> =>
+  Door.call("legacy_unlock_try", args) as ReturnType<typeof Host.legacy_unlock_try>;
+
 export const list_background_jobs = (...args: Parameters<typeof Host.list_background_jobs>): ReturnType<typeof Host.list_background_jobs> =>
   Door.call("list_background_jobs", args) as ReturnType<typeof Host.list_background_jobs>;
 
@@ -197,6 +206,9 @@ export const list_taxpayers = (...args: Parameters<typeof Host.list_taxpayers>):
 export const list_zip_codes = (...args: Parameters<typeof Host.list_zip_codes>): ReturnType<typeof Host.list_zip_codes> =>
   Door.call("list_zip_codes", args) as ReturnType<typeof Host.list_zip_codes>;
 
+export const lock_now = (...args: Parameters<typeof Host.lock_now>): ReturnType<typeof Host.lock_now> =>
+  Door.call("lock_now", args) as ReturnType<typeof Host.lock_now>;
+
 export const mac_login = (...args: Parameters<typeof Host.mac_login>): ReturnType<typeof Host.mac_login> =>
   Door.callAsync("mac_login", args) as ReturnType<typeof Host.mac_login>;
 
@@ -214,6 +226,9 @@ export const move_branch_code = (...args: Parameters<typeof Host.move_branch_cod
 
 export const move_taxpayer_tin = (...args: Parameters<typeof Host.move_taxpayer_tin>): ReturnType<typeof Host.move_taxpayer_tin> =>
   Door.call("move_taxpayer_tin", args) as ReturnType<typeof Host.move_taxpayer_tin>;
+
+export const owner_lock_state = (...args: Parameters<typeof Host.owner_lock_state>): ReturnType<typeof Host.owner_lock_state> =>
+  Door.call("owner_lock_state", args) as ReturnType<typeof Host.owner_lock_state>;
 
 export const pull_device_filings = (...args: Parameters<typeof Host.pull_device_filings>): ReturnType<typeof Host.pull_device_filings> =>
   Door.call("pull_device_filings", args) as ReturnType<typeof Host.pull_device_filings>;
@@ -338,6 +353,9 @@ export const set_inbox_tracking = (...args: Parameters<typeof Host.set_inbox_tra
 export const set_log_retention = (...args: Parameters<typeof Host.set_log_retention>): ReturnType<typeof Host.set_log_retention> =>
   Door.call("set_log_retention", args) as ReturnType<typeof Host.set_log_retention>;
 
+export const set_owner_pin = (...args: Parameters<typeof Host.set_owner_pin>): ReturnType<typeof Host.set_owner_pin> =>
+  Door.callAsync("set_owner_pin", args) as ReturnType<typeof Host.set_owner_pin>;
+
 export const set_setting = (...args: Parameters<typeof Host.set_setting>): ReturnType<typeof Host.set_setting> =>
   Door.call("set_setting", args) as ReturnType<typeof Host.set_setting>;
 
@@ -403,6 +421,9 @@ export const verify_admin_pin = (...args: Parameters<typeof Host.verify_admin_pi
 
 export const verify_admin_totp = (...args: Parameters<typeof Host.verify_admin_totp>): ReturnType<typeof Host.verify_admin_totp> =>
   Door.call("verify_admin_totp", args) as ReturnType<typeof Host.verify_admin_totp>;
+
+export const verify_owner_pin = (...args: Parameters<typeof Host.verify_owner_pin>): ReturnType<typeof Host.verify_owner_pin> =>
+  Door.callAsync("verify_owner_pin", args) as ReturnType<typeof Host.verify_owner_pin>;
 
 export const verify_taxpayer_pin = (...args: Parameters<typeof Host.verify_taxpayer_pin>): ReturnType<typeof Host.verify_taxpayer_pin> =>
   Door.call("verify_taxpayer_pin", args) as ReturnType<typeof Host.verify_taxpayer_pin>;
@@ -556,6 +577,9 @@ export const bir = {
   legacy_scan_folder,
   legacy_scan_standard,
   legacy_standard_folders,
+  legacy_unlock_not_mine,
+  legacy_unlock_state,
+  legacy_unlock_try,
   list_background_jobs,
   list_form_templates,
   list_legacy_filed_returns,
@@ -566,12 +590,14 @@ export const bir = {
   list_tax_years,
   list_taxpayers,
   list_zip_codes,
+  lock_now,
   mac_login,
   migration_offer_answer,
   migration_state,
   migration_try_again,
   move_branch_code,
   move_taxpayer_tin,
+  owner_lock_state,
   pull_device_filings,
   purge_archived_jobs,
   queue_form_draft,
@@ -613,6 +639,7 @@ export const bir = {
   set_inbox_app_password,
   set_inbox_tracking,
   set_log_retention,
+  set_owner_pin,
   set_setting,
   set_taxpayer_archived,
   set_taxpayer_pin,
@@ -635,6 +662,7 @@ export const bir = {
   use_recovery_key,
   verify_admin_pin,
   verify_admin_totp,
+  verify_owner_pin,
   verify_taxpayer_pin,
   verify_taxpayer_totp,
   welcome_first_time,
@@ -698,6 +726,9 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "legacy_scan_folder", kind: "async" },
   { name: "legacy_scan_standard", kind: "sync" },
   { name: "legacy_standard_folders", kind: "sync" },
+  { name: "legacy_unlock_not_mine", kind: "sync" },
+  { name: "legacy_unlock_state", kind: "sync" },
+  { name: "legacy_unlock_try", kind: "sync" },
   { name: "list_background_jobs", kind: "sync" },
   { name: "list_form_templates", kind: "sync" },
   { name: "list_legacy_filed_returns", kind: "sync" },
@@ -708,12 +739,14 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "list_tax_years", kind: "sync" },
   { name: "list_taxpayers", kind: "sync" },
   { name: "list_zip_codes", kind: "sync" },
+  { name: "lock_now", kind: "sync" },
   { name: "mac_login", kind: "async" },
   { name: "migration_offer_answer", kind: "sync" },
   { name: "migration_state", kind: "sync" },
   { name: "migration_try_again", kind: "sync" },
   { name: "move_branch_code", kind: "sync" },
   { name: "move_taxpayer_tin", kind: "sync" },
+  { name: "owner_lock_state", kind: "sync" },
   { name: "pull_device_filings", kind: "sync" },
   { name: "purge_archived_jobs", kind: "sync" },
   { name: "queue_form_draft", kind: "sync" },
@@ -755,6 +788,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "set_inbox_app_password", kind: "sync" },
   { name: "set_inbox_tracking", kind: "sync" },
   { name: "set_log_retention", kind: "sync" },
+  { name: "set_owner_pin", kind: "async" },
   { name: "set_setting", kind: "sync" },
   { name: "set_taxpayer_archived", kind: "sync" },
   { name: "set_taxpayer_pin", kind: "sync" },
@@ -777,6 +811,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "use_recovery_key", kind: "sync" },
   { name: "verify_admin_pin", kind: "sync" },
   { name: "verify_admin_totp", kind: "sync" },
+  { name: "verify_owner_pin", kind: "async" },
   { name: "verify_taxpayer_pin", kind: "sync" },
   { name: "verify_taxpayer_totp", kind: "sync" },
   { name: "welcome_first_time", kind: "sync" },
@@ -796,15 +831,11 @@ export const NOT_WRAPPED: readonly string[] = [
   "list_drafts",
   "list_profiles",
   "list_queued",
-  "lock_now",
-  "owner_lock_state",
   "profile_detail",
   "save_profile",
   "set_client_session",
-  "set_owner_pin",
   "set_profile_archived",
   "set_profile_pin",
   "set_profile_totp",
   "template_stops",
-  "verify_owner_pin",
 ];

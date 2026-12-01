@@ -152,6 +152,12 @@ pub fn ensure_signed_in() -> Result<(), HostError> {
 /// no access mode keep working.
 pub fn ensure_unlocked() -> Result<(), HostError> {
     ensure_signed_in()?;
+    // The debug/test bypass is for scratch databases and demo launches, many of which predate
+    // account rooms and have no room row at all. `force_locked` still fails in ensure_signed_in,
+    // so the lock tests keep a fail-closed path.
+    if auth_bypass_enabled() {
+        return Ok(());
+    }
     if !crate::bir_module::room_is_open() {
         return Err(HostError::new(LOCKED_MESSAGE));
     }

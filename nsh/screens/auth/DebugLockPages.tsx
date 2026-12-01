@@ -31,6 +31,7 @@ const state = signal<DebugLockState>({
   wait_secs: 0,
   account_masked: maskAccount("an@example.com"),
   biometric: "face_id",
+  returns_waiting: 0,
 });
 
 export function resetDebugLock(params: DebugLockParams): void {
@@ -47,6 +48,7 @@ export function resetDebugLock(params: DebugLockParams): void {
     wait_secs: params.wait ?? 0,
     account_masked: maskAccount(params.account ?? "an@example.com"),
     biometric: params.biometric ?? "face_id",
+    returns_waiting: 0,
   });
   version.set(version() + 1);
 }
