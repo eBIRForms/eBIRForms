@@ -66,7 +66,7 @@ class FakeGitHub(ci_batch.GitHub):
         plan_id = run_id * 1000 + 999
         jobs = [dict(id=plan_id, name="changes", status="completed", conclusion="success", steps=[])]
         for index, system in enumerate(("linux", "windows")):
-            os_name = ci_plan.CHECK_OS[system]["os"]
+            os_name = ci_plan.CHECK_OS[system]["test_os"]
             jobs.append(dict(id=run_id * 1000 + 100 + index, name=f"workspace tests ({os_name})",
                              status="completed", conclusion="success", steps=[]))
         jobs.append(dict(id=run_id * 1000 + 1, name="tests-ok", status="completed", conclusion="success", steps=[]))
@@ -292,7 +292,7 @@ class BuildTests(BatchTestCase):
         return "\n".join("2026-11-28T00:00:00.0000000Z " + line for line in lines) + "\n"
 
     def ci_check_job(self, run_id: int, system: str, conclusion: str = "success"):
-        os_name = ci_plan.CHECK_OS[system]["os"]
+        os_name = ci_plan.CHECK_OS[system]["test_os"]
         job_id = run_id * 1000 + 100 + ("macos", "linux", "windows").index(system)
         return dict(id=job_id, name=f"workspace tests ({os_name})", status="completed", conclusion=conclusion,
                     steps=[])
@@ -309,7 +309,7 @@ class BuildTests(BatchTestCase):
         plan_job_name = "changes" if workflow_file == "ci.yml" else "plan"
         jobs = [dict(id=plan_job_id, name=plan_job_name, status="completed", conclusion="success", steps=[])]
         if workflow_file == "ci.yml":
-            os_to_system = {values["os"]: system for system, values in ci_plan.CHECK_OS.items()}
+            os_to_system = {values["test_os"]: system for system, values in ci_plan.CHECK_OS.items()}
             matrix = json.loads(ci_plan.outputs(plan)["check_matrix"])["include"]
             for entry in matrix:
                 jobs.append(self.ci_check_job(run_id, os_to_system[entry["os"]]))
@@ -337,7 +337,7 @@ class BuildTests(BatchTestCase):
                              conclusion=run_conclusion)
         plan_job_id = run_id * 1000 + 999
         jobs = [dict(id=plan_job_id, name="changes", status="completed", conclusion="success", steps=[])]
-        os_to_system = {values["os"]: system for system, values in ci_plan.CHECK_OS.items()}
+        os_to_system = {values["test_os"]: system for system, values in ci_plan.CHECK_OS.items()}
         matrix = json.loads(ci_plan.outputs(plan)["check_matrix"])["include"]
         for entry in matrix:
             jobs.append(self.ci_check_job(run_id, os_to_system[entry["os"]]))

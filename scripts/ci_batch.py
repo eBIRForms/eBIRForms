@@ -584,7 +584,7 @@ def required_from_ci_values(values: Dict[str, str]) -> Optional[Dict[str, List[s
         return None
     if not isinstance(entries, list):
         return None
-    os_to_system = {settings["os"]: system for system, settings in ci_plan.CHECK_OS.items()}
+    os_to_system = {settings["test_os"]: system for system, settings in ci_plan.CHECK_OS.items()}
     required = {system: [] for system in ci_plan.SYSTEMS}
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("os") not in os_to_system:
@@ -622,7 +622,7 @@ def ci_run_context(github, run: dict, jobs: Sequence[dict], changed: Sequence[st
 
 def ci_system_job(jobs: Sequence[dict], system: str, kind: str) -> Optional[dict]:
     if kind == "check":
-        name = f"workspace tests ({ci_plan.CHECK_OS[system]['os']})"
+        name = f"workspace tests ({ci_plan.CHECK_OS[system]['test_os']})"
     else:
         name = "Build and audit unsigned Windows Setup"
     return next((job for job in jobs if job.get("name") == name), None)
