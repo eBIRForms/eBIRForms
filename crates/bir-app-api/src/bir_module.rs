@@ -3352,6 +3352,12 @@ thread_local! {
 #[cfg(test)]
 static FAIL_NEXT_RESTORE_REOPEN: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_RESTORE_IN_PLACE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_RESTORE_INSTALL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// §A.3.8: the newest 3 import safety copies per room are kept; the older ones go. The copies are
 /// `bir_data.safety-<stamp>.db` of the one folder — the room's own in rooms mode — so pruning the
@@ -3441,6 +3447,31 @@ fn restore_room_target() -> Option<RestoreRoomTarget> {
     Some((snap.epoch, handle, path))
 }
 
+/// Make the restore's room unavailable after both reopen paths fail. A false CAS means the
+/// session already moved on; log that without taxpayer or credential detail.
+fn block_restore_room(epoch: u64) {
+    if !crate::session::block_open_room(
+        epoch,
+        "the restored database could not be opened; sign in again".to_string(),
+    ) {
+        tracing::warn!(
+            "the restore failure could not make the room unavailable: the session moved on"
+        );
+    }
+}
+
+/// The restore recovery reopen, with the test seam outside the shipped call.
+fn reopen_restore_in_place(
+    path: &std::path::Path,
+    room_handle: &std::sync::Arc<std::sync::Mutex<Database>>,
+) -> Result<(), String> {
+    #[cfg(test)]
+    if FAIL_NEXT_RESTORE_IN_PLACE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        return Err("the test's injected in-place reopen failure".to_string());
+    }
+    crate::open_room::reopen_in_place(path, room_handle)
+}
+
 /// Steps 2 and 3 of [`restore_database_archive`] for a database already
 /// staged and checked. The staged file is removed on every path out.
 fn restore_staged_database(
@@ -3523,7 +3554,18 @@ fn restore_staged_database(
     } else {
         reset_database()?;
     }
-    match staged.install() {
+    #[cfg(test)]
+    let install = if FAIL_NEXT_RESTORE_INSTALL.swap(false, std::sync::atomic::Ordering::SeqCst) {
+        Err(bir_core::db::DbError::Io(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            "the test's injected install failure",
+        )))
+    } else {
+        staged.install()
+    };
+    #[cfg(not(test))]
+    let install = staged.install();
+    match install {
         Ok(()) => {
             // F1: in rooms mode nothing may serve the ephemeral placeholder past the install —
             // the room reopens on the restored file at once, a new Arc and a new generation,
@@ -3549,9 +3591,9 @@ fn restore_staged_database(
                     }
                     Err(error) => {
                         tracing::warn!("the room did not reopen on the restored file: {error}");
-                        if let Err(recovery) =
-                            crate::open_room::reopen_in_place(&path, &room_handle)
-                        {
+                        let recovery = reopen_restore_in_place(&path, &room_handle);
+                        if let Err(recovery) = recovery {
+                            block_restore_room(epoch);
                             return Err(HostError::new(format!(
                                 "The database was restored, but the open room could not be reopened ({error}); recovery also failed ({recovery})."
                             )));
@@ -3565,19 +3607,23 @@ fn restore_staged_database(
             // Back on the file that is still there, now rather than at the next call. In rooms
             // mode the session's handle itself is reopened: open_database_slot would only answer
             // the same Arc, still holding the ephemeral placeholder.
-            let recovery = match restore_room_target() {
-                Some((_, room_handle, path)) => {
-                    crate::open_room::reopen_in_place(&path, &room_handle)
-                }
+            let target = restore_room_target();
+            let recovery = match &target {
+                Some((_, room_handle, path)) => reopen_restore_in_place(path, room_handle),
                 None => open_database_slot()
                     .map(|_| ())
                     .map_err(|slot_error| slot_error.to_string()),
             };
             let message = match recovery {
                 Ok(()) => error.to_string(),
-                Err(recovery) => format!(
-                    "{error}; the open room could not be put back on its database ({recovery})"
-                ),
+                Err(recovery) => {
+                    if let Some((epoch, _, _)) = target {
+                        block_restore_room(epoch);
+                    }
+                    format!(
+                        "{error}; the open room could not be put back on its database ({recovery})"
+                    )
+                }
             };
             Err(HostError::new(message))
         }
@@ -7214,39 +7260,179 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle() {
-        let _turn = crate::session::test_turn();
-        crate::open_room::reset_for_tests();
-        crate::session::reset_for_tests();
-        bir_core::db::set_open_room_database(None);
-        let folder = tempfile::tempdir().unwrap();
-        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
-        let layout = bir_core::rooms::Layout::at(folder.path());
-        std::fs::create_dir_all(layout.device_dir()).unwrap();
-        std::fs::create_dir_all(folder.path().join("inputs")).unwrap();
-        crate::account_gate::set_unlocked(true);
-        crate::session::open_legacy_in_place_for_test(
-            &layout,
-            "user-a".into(),
-            "example.test".into(),
-        )
-        .unwrap();
-        with_database(|db| {
-            db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
-                .map_err(db_error)?;
-            Ok(())
-        })
-        .unwrap();
-        let archive = good_database_archive(folder.path());
-        FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+                let _turn = crate::session::test_turn();
+                let scratch = std::path::PathBuf::from(scratch);
+                bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+                let layout = bir_core::rooms::Layout::at(&scratch);
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
+                std::fs::create_dir_all(scratch.join("inputs")).unwrap();
+                crate::account_gate::set_unlocked(true);
+                crate::session::open_legacy_in_place_for_test(
+                    &layout,
+                    "user-a".into(),
+                    "example.test".into(),
+                )
+                .unwrap();
+                with_database(|db| {
+                    db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                        .map_err(db_error)?;
+                    Ok(())
+                })
+                .unwrap();
+                let archive = good_database_archive(&scratch);
+                FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
 
-        restore_database_archive(&archive, 92).expect("the install itself succeeded");
-        assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+                restore_database_archive(&archive, 92).expect("the install itself succeeded");
+                assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+                std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            });
+            return;
+        }
+        run_in_scratch_process(
+            "a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle",
+            &ScratchDir::new("reopen-in-place"),
+        );
+    }
 
-        crate::session::reset_for_tests();
-        crate::open_room::reset_for_tests();
-        bir_core::db::set_open_room_database(None);
-        bir_core::platform::set_device_dir_override(None);
-        crate::account_gate::set_unlocked(false);
+    /// #799/C: if the fresh reopen and the in-place recovery both fail, the placeholder is
+    /// never served again: the machine blocks the room and database access refuses. A child
+    /// process: SESSION, the account file's folder and the thread's database slot are process-wide.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_double_reopen_failure_makes_the_room_unavailable() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+                let _turn = crate::session::test_turn();
+                let scratch = std::path::PathBuf::from(scratch);
+                std::fs::create_dir_all(scratch.join("inputs")).unwrap();
+                bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+                let layout = bir_core::rooms::Layout::at(&scratch);
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
+                crate::account_gate::set_unlocked(true);
+                crate::session::open_legacy_in_place_for_test(
+                    &layout,
+                    "user-a".into(),
+                    "example.test".into(),
+                )
+                .unwrap();
+                with_database(|db| {
+                    db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                        .map_err(db_error)?;
+                    Ok(())
+                })
+                .unwrap();
+                let archive = good_database_archive(&scratch);
+                FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+                FAIL_NEXT_RESTORE_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
+
+                let error = restore_database_archive(&archive, 93)
+                    .expect_err("the double failure is reported");
+                assert!(
+                    error.message().contains("recovery also failed"),
+                    "{}",
+                    error.message()
+                );
+                let slot_error = match open_database_slot() {
+                    Err(error) => error,
+                    Ok(_) => panic!("the room still serves the in-memory placeholder"),
+                };
+                assert!(
+                    slot_error.message().contains("no room is open"),
+                    "{}",
+                    slot_error.message()
+                );
+                assert_eq!(
+                    crate::session::snapshot().phase_kind,
+                    crate::session::PhaseKind::Blocked
+                );
+                assert!(!crate::account_gate::unlocked_flag());
+                std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            });
+            return;
+        }
+        run_in_scratch_process(
+            "a_double_reopen_failure_makes_the_room_unavailable",
+            &ScratchDir::new("double-reopen"),
+        );
+    }
+
+    /// #799/C: the install-failure arm is fail-closed too. When putting the room's own handle
+    /// back on its file also fails, a save never reaches the in-memory placeholder.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn an_install_and_reopen_failure_blocks_the_room() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+                let _turn = crate::session::test_turn();
+                let scratch = std::path::PathBuf::from(scratch);
+                std::fs::create_dir_all(scratch.join("inputs")).unwrap();
+                bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+                let layout = bir_core::rooms::Layout::at(&scratch);
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
+                crate::account_gate::set_unlocked(true);
+                let origin = bir_core::rooms::room_origin("https://buwiz.example.test").unwrap();
+                let claimant = bir_core::legacy_claim::Claimant {
+                    server_url: "https://buwiz.example.test".into(),
+                    user_id: "user-a".into(),
+                    email: Some("user-a@example.test".into()),
+                    practice: false,
+                };
+                let _ = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+                    .expect("scratch device store")
+                    .start(&claimant);
+                let room_id = bir_core::rooms::room_id_for(&origin, "user-a");
+                crate::session::open_room_in_place_for_test(
+                    &layout,
+                    room_id,
+                    "user-a".into(),
+                    origin,
+                )
+                .unwrap();
+                with_database(|db| {
+                    db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                        .map_err(db_error)?;
+                    Ok(())
+                })
+                .unwrap();
+                let archive = good_database_archive(&scratch);
+                FAIL_NEXT_RESTORE_INSTALL.store(true, std::sync::atomic::Ordering::SeqCst);
+                FAIL_NEXT_RESTORE_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
+
+                let error = restore_database_archive(&archive, 94)
+                    .expect_err("the install and recovery failures are reported");
+                assert!(
+                    error
+                        .message()
+                        .contains("the open room could not be put back on its database"),
+                    "{}",
+                    error.message()
+                );
+                let save_error = with_database(|db| {
+                    db.create_taxpayer(new_taxpayer("222222222", "Memory Only Corp"))
+                        .map_err(db_error)?;
+                    Ok(())
+                })
+                .expect_err("a save must not reach the in-memory placeholder");
+                assert!(
+                    save_error.message().contains("no room is open"),
+                    "{}",
+                    save_error.message()
+                );
+                assert_eq!(
+                    crate::session::snapshot().phase_kind,
+                    crate::session::PhaseKind::Blocked
+                );
+                crate::session::assert_invariants();
+                std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            });
+            return;
+        }
+        run_in_scratch_process(
+            "an_install_and_reopen_failure_blocks_the_room",
+            &ScratchDir::new("install-reopen-blocked"),
+        );
     }
 
     /// A3a/D2: in rooms mode the session's room handle is the slot. A failed install must put
