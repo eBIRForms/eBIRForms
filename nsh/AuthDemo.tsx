@@ -75,6 +75,8 @@ interface Params extends EmailParams {
   clientWriteFails?: boolean;
   /** Make the first FALSE client-session write fail (the owner-path settle test). */
   clientFalseWriteFails?: boolean;
+  /** Emulate two account rooms in one run: the second sign-in gets another database path and another taxpayer. */
+  rooms?: boolean;
 }
 
 /** The second taxpayer (generated data). */
@@ -108,8 +110,7 @@ async function seed(p: Params): Promise<void> {
       if (bir.list_tax_years(head.tin).length === 0) {
         bir.add_tax_year(head.tin, year, false);
         bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
-        const opened = await bir.screen_form_open(head.tin, "1601C", year, 1);
-        bir.screen_form_save("1601C", opened.draft);
+        await seedSavedReturnFor(head.tin);
       }
     }
   }
@@ -125,6 +126,43 @@ async function seed(p: Params): Promise<void> {
 /** The gate and the email sign-in as a test needs them (the dev bypass opens the real gate; a test never reaches the network). */
 /** Whether the fake gate is open (gate): the right code opens it, "Test: sign out" closes it. */
 let gateOpen = false;
+/** How many room sign-ins the fixture has committed (rooms), for effects that must rerun per room. */
+const roomVersion = signal(0);
+
+function seedYearsFor(tin: string): void {
+  const year = new Date().getFullYear();
+  if (bir.list_tax_years(tin).length === 0) {
+    bir.add_tax_year(tin, year, false);
+    bir.set_yearly_forms(tin, year, ["1601C", "2551Q"]);
+  }
+}
+
+async function seedSavedReturnFor(tin: string): Promise<void> {
+  const year = new Date().getFullYear();
+  const opened = await bir.screen_form_open(tin, "1601C", year, 1);
+  bir.screen_form_save("1601C", opened.draft);
+}
+
+function replaceWithSecondRoom(): void {
+  if (!bir.list_taxpayers().some((t) => t.tin_root === SECOND.root)) {
+    bir.create_taxpayer({ tin_root: "000-111-225", name: SECOND.name, taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Quezon City", zip_code: "1100" } });
+  }
+  // The solo owner cannot be deleted. Move ownership for the fixture, then put the new owner's
+  // no-PIN shape back so the second room opens exactly as the first did.
+  const firstRoot = bir.list_taxpayers().find((t) => t.tin_root !== SECOND.root)?.tin_root;
+  if (firstRoot) bir.set_taxpayer_pin(firstRoot, "1111");
+  bir.set_taxpayer_pin(SECOND.root, "1234");
+  bir.change_owner(SECOND.root, firstRoot ? "1111" : null, null);
+  bir.set_taxpayer_pin(SECOND.root, null);
+  for (const taxpayer of bir.list_taxpayers()) {
+    if (taxpayer.tin_root !== SECOND.root) bir.delete_taxpayer(taxpayer.tin_root);
+  }
+  const head = bir.list_taxpayers()[0]?.branches[0];
+  if (head) {
+    seedYearsFor(head.tin);
+    void seedSavedReturnFor(head.tin);
+  }
+}
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
@@ -169,6 +207,14 @@ function fakeAccount(p: Params): void {
   if (p.gate) {
     const active = (kind: MigrationKind | null) => kind === "opening" || kind === "moving";
     let gateReads = 0;
+    let roomSignIns = 0;
+    if (p.rooms) {
+      const realSystemInfo = bir.system_info;
+      h.system_info = () => ({
+        ...realSystemInfo(),
+        database_path: `/device/rooms/${roomSignIns <= 1 ? "aaaaaaaa" : "bbbbbbbb"}/bir_data.db`,
+      });
+    }
     let migrationReadCount = 0;
     const commitAfter = () => p.commitAfter ?? 3;
     const realOpened = bir.cloud_account_session_opened;
@@ -204,6 +250,9 @@ function fakeAccount(p: Params): void {
     h.cloud_account_session_opened = () => {
       called("cloud_account_session_opened");
       gateReads = 0;
+      roomSignIns += 1;
+      if (p.rooms && roomSignIns === 2) replaceWithSecondRoom();
+      roomVersion.set(roomSignIns);
       if (p.signInClaim) migrationKind = p.signInClaim;
       else gateOpen = true;
       return realOpened();
@@ -345,13 +394,17 @@ function Demo() {
     });
   }
   if (p.recent) {
-    let pushed = false;
+    let pushedVersion = 0;
     effect(() => {
-      if (!app.booted() || app.cloudLocked() || pushed) return;
-      pushed = true;
+      const version = roomVersion();
+      if (!app.booted() || app.cloudLocked() || pushedVersion === version) return;
+      pushedVersion = version;
       const year = new Date().getFullYear();
       untracked(() => {
-        for (const t of bir.list_taxpayers()) app.pushRecent({ tin: t.branches[0].tin, code: "1601C", year, period: 1, returnKey: null });
+        for (const t of bir.list_taxpayers()) {
+          app.selectTaxpayer(t.tin_root, { quiet: true });
+          app.pushRecent({ tin: t.branches[0].tin, code: "1601C", year, period: 1, returnKey: null });
+        }
       });
     });
   }

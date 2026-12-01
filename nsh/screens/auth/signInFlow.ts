@@ -409,8 +409,9 @@ export const signInFlow = {
   reset: (): void => {
     run++;
     reselect = false;
-    codeText.set("");
     batch(() => {
+      emailText.set("");
+      codeText.set("");
       emailOpen.set(false);
       setState({ kind: "idle" });
     });
