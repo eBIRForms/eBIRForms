@@ -28,7 +28,7 @@ Written so a fresh session can continue from the file alone. Shas are full and r
 ```markdown
 # forms: STATE (2026-12-01 09:40 UTC)
 
-Main: hexuria/buwiz-forms main <full sha>.
+Main: eBIRForms/eBIRForms main <full sha>.
 
 | PR | Branch | Head | State | Next |
 | --- | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ A machine ticket copied into a state file is one pipe-separated row, not a prose
 Example shape only:
 
 ```
-<alias> | linux | waiting_for_user | busy | conductor | <id> | gates for hexuria/buwiz-forms#<n> at <full sha>
+<alias> | linux | waiting_for_user | busy | conductor | <id> | gates for eBIRForms/eBIRForms#<n> at <full sha>
 ```
 
 The row in `STATE.md` says what the crew believes it holds. The bridge or register is swept for what is true now; a difference is corrected in the state, never explained only in prose.
@@ -75,9 +75,9 @@ Other decisions keep the same shape:
 What waits for the maintainer, one entry each: what, why only the maintainer can do it, the exact command or step, and the refusal text when there is one. Nothing listed here is re-sent or tried another way. The maintainer's answer removes the entry.
 
 ```markdown
-## Merge hexuria/<repo>#<n> at <full sha>
+## Merge <owner>/<repo>#<n> at <full sha>
 Why: the permission check refused the merge to the conductor.
-Command: gh pr merge <n> --repo hexuria/<repo> --squash --match-head-commit <full sha> --body "<title>"
+Command: gh pr merge <n> --repo <owner>/<repo> --squash --match-head-commit <full sha> --body "<title>"
 Refusal: "<the refusal text, word for word>"
 Since: 2026-12-01 09:20 UTC
 ```
@@ -96,7 +96,7 @@ The conductor edits it. `queue` lists pull requests that may enter the next batc
 
 ## Reviewer verdict files
 
-Every pull-request review writes a machine-readable verdict file beside the reviewer's prose result: `roles/reviewer/outbox/<owner>-<repo>-<n>.verdict` (for example `roles/reviewer/outbox/hexuria-buwiz-forms-512.verdict`). It is five key-value lines:
+Every pull-request review writes a machine-readable verdict file beside the reviewer's prose result: `roles/reviewer/outbox/<owner>-<repo>-<n>.verdict` (for example `roles/reviewer/outbox/eBIRForms-eBIRForms-512.verdict`). It is five key-value lines:
 
 ```
 verdict: MERGE

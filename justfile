@@ -224,10 +224,10 @@ ci-suite number system="":
     esac
     [[ "$number" =~ ^[0-9]+$ ]] || { echo "ci-suite: not a pull request number: $number" >&2; exit 1; }
     label="ci:suite$suffix"
-    gh label create "$label" --repo hexuria/buwiz-forms --force
-    gh pr edit "$number" --repo hexuria/buwiz-forms --remove-label "$label" >/dev/null 2>&1 || true
-    gh pr edit "$number" --repo hexuria/buwiz-forms --add-label "$label"
-    echo "https://github.com/hexuria/buwiz-forms/pull/$number/checks"
+    gh label create "$label" --repo eBIRForms/eBIRForms --force
+    gh pr edit "$number" --repo eBIRForms/eBIRForms --remove-label "$label" >/dev/null 2>&1 || true
+    gh pr edit "$number" --repo eBIRForms/eBIRForms --add-label "$label"
+    echo "https://github.com/eBIRForms/eBIRForms/pull/$number/checks"
 
 # Ask for the quick checks on the pull request itself: remove the ci:ok label if present, then add it again.
 # A push plans nothing since the label became the ask, so re-adding is how a fresh head gets its checks.
@@ -238,10 +238,10 @@ ci-ok number:
     set -euo pipefail
     number="{{number}}"
     [[ "$number" =~ ^[0-9]+$ ]] || { echo "ci-ok: not a pull request number: $number" >&2; exit 1; }
-    gh label create "ci:ok" --repo hexuria/buwiz-forms --force
-    gh pr edit "$number" --repo hexuria/buwiz-forms --remove-label "ci:ok" >/dev/null 2>&1 || true
-    gh pr edit "$number" --repo hexuria/buwiz-forms --add-label "ci:ok"
-    echo "https://github.com/hexuria/buwiz-forms/pull/$number/checks"
+    gh label create "ci:ok" --repo eBIRForms/eBIRForms --force
+    gh pr edit "$number" --repo eBIRForms/eBIRForms --remove-label "ci:ok" >/dev/null 2>&1 || true
+    gh pr edit "$number" --repo eBIRForms/eBIRForms --add-label "ci:ok"
+    echo "https://github.com/eBIRForms/eBIRForms/pull/$number/checks"
 
 # Pull requests run only the quick checks; the test suites run on a push to test/** (docs/CI.md). Pushes HEAD to
 # test/<system>/<branch>, so the results show on the pull request of that commit; a newer push replaces the older run.
@@ -263,7 +263,7 @@ ci-test system="":
     target="test/$lane/$name"
     git push --force "$remote" "$sha:refs/heads/$target"
     echo "$sha on $target"
-    echo "https://github.com/hexuria/buwiz-forms/actions?query=branch%3A${target//\//%2F}"
+    echo "https://github.com/eBIRForms/eBIRForms/actions?query=branch%3A${target//\//%2F}"
     echo "When the runs are done: just ci-test-clean"
 
 # Push the exact head GitHub reports for pull request <number> to test/<system>/pr-<number> and print the Actions URL.
@@ -282,7 +282,7 @@ ci-test-clean:
     remote="${CI_TEST_REMOTE:-origin}"
     git ls-remote --heads "$remote" 'refs/heads/test/*' | while read -r _ ref; do
         branch="${ref#refs/heads/}"
-        busy=$(gh run list --repo hexuria/buwiz-forms --branch "$branch" --limit 100 --json status \
+        busy=$(gh run list --repo eBIRForms/eBIRForms --branch "$branch" --limit 100 --json status \
             --jq '[.[] | select(.status != "completed")] | length' </dev/null)
         if [ "$busy" = 0 ]; then
             git push "$remote" --delete "$branch" </dev/null
@@ -312,9 +312,9 @@ ci-batch-verify branch:
 # After a batch of merges: a push to main runs only the quick checks. Also what the nightly run does, on demand.
 # Start a complete run of main: every suite of ci.yml and nsh.yml on all three systems
 ci-main:
-    gh workflow run ci.yml --repo hexuria/buwiz-forms --ref main -f systems=all -f suites=all
-    gh workflow run nsh.yml --repo hexuria/buwiz-forms --ref main -f systems=all -f suites=all
-    @echo "https://github.com/hexuria/buwiz-forms/actions?query=branch%3Amain+event%3Aworkflow_dispatch"
+    gh workflow run ci.yml --repo eBIRForms/eBIRForms --ref main -f systems=all -f suites=all
+    gh workflow run nsh.yml --repo eBIRForms/eBIRForms --ref main -f systems=all -f suites=all
+    @echo "https://github.com/eBIRForms/eBIRForms/actions?query=branch%3Amain+event%3Aworkflow_dispatch"
 
 # Automated tab-walk over the generated form corpus (tools/formgen/tab_check.py).
 # Omit the slug to walk every form in forms/. Artifacts (tab.json, page-<N>.png

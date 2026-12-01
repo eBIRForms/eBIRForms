@@ -66,7 +66,7 @@ Version: ${VERSION//-/\~}
 Release: 1
 Summary: Philippine BIR tax return filing application
 License: MIT
-URL: https://github.com/hexuria/buwiz-forms
+URL: https://github.com/eBIRForms/eBIRForms
 BuildArch: $RPM_ARCH
 Source0: payload.tar.gz
 Requires: gtk4 >= 4.14, webkitgtk6.0 >= 2.42, gstreamer1-plugins-base, gstreamer1-plugins-good, dbus-libs, google-noto-sans-fonts
@@ -95,7 +95,7 @@ pkgver=$(printf '%s' "$VERSION" | tr '+-~' '...')
 pkgrel=1
 pkgdesc='Philippine BIR tax return filing application'
 arch=('x86_64')
-url='https://github.com/hexuria/buwiz-forms'
+url='https://github.com/eBIRForms/eBIRForms'
 license=('MIT')
 depends=('gtk4>=4.14' 'webkitgtk-6.0' 'gst-plugins-base' 'gst-plugins-good' 'dbus' 'noto-fonts')
 options=('!strip' '!debug')
@@ -111,7 +111,7 @@ pkgname = ebirforms
 pkgbase = ebirforms
 pkgver = $(printf '%s' "$VERSION" | tr '+-~' '...')-1
 pkgdesc = Philippine BIR tax return filing application
-url = https://github.com/hexuria/buwiz-forms
+url = https://github.com/eBIRForms/eBIRForms
 builddate = $(date +%s)
 packager = Goldcoders Corp <support@goldcoders.dev>
 size = $(du -sb "$system" | awk '{print $1}')
@@ -126,7 +126,7 @@ depend = noto-fonts
 EOF
     tar --zstd --owner=0 --group=0 -cf "$OUT/$base.pkg.tar.zst" -C "$stage/arch" .PKGINFO usr
     cp "$stage/arch/PKGBUILD" "$OUT/ebirforms-bin.PKGBUILD"
-    sed -i "s|source=(.*|source=('https://github.com/hexuria/buwiz-forms/releases/download/v$VERSION/$base.pkg.tar.zst')|; s|sha256sums=(.*|sha256sums=('$(sha256sum "$OUT/$base.pkg.tar.zst" | awk '{print $1}')')|" "$OUT/ebirforms-bin.PKGBUILD"
+    sed -i "s|source=(.*|source=('https://github.com/eBIRForms/eBIRForms/releases/download/v$VERSION/$base.pkg.tar.zst')|; s|sha256sums=(.*|sha256sums=('$(sha256sum "$OUT/$base.pkg.tar.zst" | awk '{print $1}')')|" "$OUT/ebirforms-bin.PKGBUILD"
     install -m755 "$ROOT/packaging/linux/install-linux.sh" "$OUT/install-linux.sh"
 fi
 cd "$OUT"

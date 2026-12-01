@@ -18,7 +18,7 @@ itself a ZIP, gzip or tar is read too (a tar's symlinks, links and devices are s
 format (zstd, xz, 7z, cab) cannot be read, so the audit refuses it (exit 2) rather than pass it unread. Only the names
 of the files that hold a kind are printed, never what was found.
 
-The two patterns and the off/on rule are scripts/store_gmail.py's (`check`, hexuria/buwiz-forms#501). Once #501 is on
+The two patterns and the off/on rule are scripts/store_gmail.py's (`check`, eBIRForms/eBIRForms#501). Once #501 is on
 main, this folds into it.
 """
 

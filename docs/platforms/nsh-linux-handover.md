@@ -64,7 +64,7 @@ production account or filing services. See [Cloud account](../cloud-account.md).
 ## Download and verify
 
 Download the chosen file and `SHA256SUMS-linux-<arch>.txt` from the same release at
-<https://github.com/hexuria/buwiz-forms/releases>. `<arch>` is `x64` or `arm64`;
+<https://github.com/eBIRForms/eBIRForms/releases>. `<arch>` is `x64` or `arm64`;
 `<v>` has no leading `v`. Verify that file's entry with `sha256sum -c` before install
 (other missing downloads in the checksum list may be ignored with `--ignore-missing`).
 Checksums detect corruption, not a malicious release publisher.
