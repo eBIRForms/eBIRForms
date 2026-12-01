@@ -7,6 +7,7 @@ import { errorText } from "../../lib/errors";
 import { FACT_LABELS, type FactName } from "../../lib/facts";
 import { app, back, store, toast } from "../../shell";
 import { leaveYearShared, resetShared, setSectionOpen } from "./actions";
+import { mailProvider, mailProviderFor } from "./mailProviders";
 import {
   ADDRESS_FIELDS, BRANCH_CODE_ERROR, EMAIL_RE, factError, parseAtcCodes, pastDateError, shownErrors, TIN_ERROR, type EditableSection,
 } from "./logic";
@@ -45,8 +46,10 @@ export interface FactEdit {
 /** The inbox credentials being edited. */
 export interface InboxEdit {
   method: InboxAuthMethod;
+  provider: string;
   email: string;
   host: string;
+  port: string;
   password: string;
   error: string | null;
 }
@@ -364,10 +367,13 @@ export function createPageState() {
     const b = app.branch();
     if (!b) return;
     const s = store.inboxState(b.tin);
+    const provider = mailProviderFor(s?.imap_host, s?.imap_port);
     inbox.set({
       method: method ?? (s?.auth_method === "GoogleOAuth" ? "GoogleOAuth" : "AppPassword"),
+      provider: provider.key,
       email: s?.imap_login || "",
       host: s?.imap_host || "imap.gmail.com",
+      port: String(s?.imap_port || provider.port || 993),
       password: "",
       error: null,
     });
@@ -380,7 +386,21 @@ export function createPageState() {
     else inbox.set({ ...e, method });
   }
 
-  function setInbox(field: "email" | "host" | "password", value: string): void {
+  function pickInboxProvider(key: string): void {
+    const e = inbox();
+    if (!e) return;
+    const provider = mailProvider(key);
+    if (provider.disabled) return;
+    inbox.set({
+      ...e,
+      provider: key,
+      host: provider.server ?? (key === "other" && e.provider !== "other" ? "" : e.host),
+      port: String(provider.port ?? 993),
+      error: null,
+    });
+  }
+
+  function setInbox(field: "email" | "host" | "port" | "password", value: string): void {
     const e = inbox();
     if (e) inbox.set({ ...e, [field]: value, error: null });
   }
@@ -391,9 +411,24 @@ export function createPageState() {
     // Google's "saving" is the Connect button's grant; only an app password has credentials to keep.
     if (!e || !b || e.method !== "AppPassword") return;
     const email = e.email.trim();
-    if (!EMAIL_RE.test(email)) return void inbox.set({ ...e, error: "Type an email like name@example.com." });
+    const provider = mailProvider(e.provider);
+    if (!email) return void inbox.set({ ...e, error: "Type the user name your mail provider gives for IMAP." });
+    if (!["other", "icloud"].includes(provider.key) && !EMAIL_RE.test(email)) return void inbox.set({ ...e, error: "Type an email like name@example.com." });
+    const host = (provider.server ?? e.host).trim();
+    const portText = e.port.trim() || "993";
+    if (!host) return void inbox.set({ ...e, error: "Type the provider's IMAP server." });
+    if (!/^\d+$/.test(portText) || Number(portText) < 1 || Number(portText) > 65535) return void inbox.set({ ...e, error: "Type a TCP port number." });
+    if (Number(portText) === 143) return void inbox.set({ ...e, error: "use the provider's SSL/TLS port (usually 993); this app has no plain-IMAP or STARTTLS mode" });
+    const password = e.password.trim();
+    const stored = store.inboxState(b.tin);
+    if (!password && !stored?.has_app_password) return void inbox.set({ ...e, error: "Type the app password." });
+    const storedHost = (stored?.imap_host || "imap.gmail.com").trim();
+    const storedPort = Number(stored?.imap_port || 993);
+    if (!password && stored?.has_app_password && (host !== storedHost || Number(portText) !== storedPort)) {
+      return void inbox.set({ ...e, error: "Type the app password again for the new server." });
+    }
     try {
-      store.write("set_inbox_app_password", b.tin, { imap_email: email, imap_host: e.host.trim() || null, app_password: e.password.trim() || null });
+      store.write("set_inbox_app_password", b.tin, { imap_email: email, imap_host: host || null, imap_port: Number(portText), app_password: password || null });
       inbox.set(null);
       toast("Inbox credentials saved. Verify the connection to start tracking.");
     } catch (err) {
@@ -458,7 +493,7 @@ export function createPageState() {
     edit, factEdit, saveSetup, deleteArmed, inbox, forms, query, freq, addYear, addYearSel, addYearCopy, yearFacts,
     startEdit, focusTaken, cancelEdit, setValue, touch, setType, setInherit, errors, saveSection,
     startFactEdit, pickFact, setAtc, cancelFactEdit, saveFactEdit, openSaveSetup, saveSetupNow,
-    startInboxEdit, pickInboxMethod, setInbox, saveInbox, editForms, toggleForm, toggleAddYear, reset, leaveYear,
+    startInboxEdit, pickInboxMethod, pickInboxProvider, setInbox, saveInbox, editForms, toggleForm, toggleAddYear, reset, leaveYear,
   };
 }
 

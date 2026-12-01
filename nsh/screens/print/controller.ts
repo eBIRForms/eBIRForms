@@ -1,10 +1,8 @@
 // The print preview host's decisions, with its world handed in (windows, the Rust side, the store, the frame), so a plain test plays
 // every order of events. host.tsx wires the real ones and owns the effects; nothing here draws.
 //
-// One preview per form code on the Rust side (it keys by code), one window per RETURN here: the window's id carries the return it was
-// asked on (form, TIN, year, period). A request for another return of the same form never lands in a window that is closing for the
-// last one, and a window that was ended from this side never speaks for a newer one: its late close event finds another owner and
-// does nothing (it used to tell Rust the preview was closed, which deleted the new preview's files).
+// One preview per draft/random key on the Rust side, one window per RETURN here: the window's id is that privacy-safe key only.
+// A window that was ended from this side never speaks for a newer one: its late close event finds another owner and does nothing.
 import { UNAVAILABLE, type RouteLike, formIdentity, previewTitle, windowId } from "./titles";
 import type { PrintEvent } from "./native";
 
@@ -39,6 +37,10 @@ export interface HostDeps {
   nativePreview?(key: string, requestId: string): Promise<void>;
   /** Takes down the system's print sheet if it is up (with `nativePreview`). */
   dismissNative?(): void;
+  /** Whether the Rust side has this exact request's system print sheet up (iOS). */
+  nativeShown?(requestId: string): boolean;
+  /** The system print sheet is really up, or has ended: host.tsx mirrors this for the e2e tree. */
+  nativePreviewShown?(shown: boolean): void;
   /** The Rust side: the window of `key` is gone (it deletes the files). */
   print: { closed(key: string, requestId?: string): void; current?(key: string, requestId: string): boolean; reset?(): void };
   previews: { apply(event: PrintEvent, title?: string): void; get(key: string): unknown; remove(key: string): void };
@@ -65,6 +67,8 @@ interface Owner {
 interface NativeOwner {
   generation: number;
   requestId: string;
+  /** The return it was asked on (null: not on a form page, so no page decides when it ends). */
+  identity: string | null;
 }
 
 export function createPreviewHost(deps: HostDeps) {
@@ -93,17 +97,6 @@ export function createPreviewHost(deps: HostDeps) {
   }
 
   /**
-   * A request for another return of a form that has a window: the old window closes, and the Rust side keeps the new preview (it
-   * already holds the new document; telling it the old window closed would delete it).
-   */
-  function supersede(key: string): void {
-    const owner = owners.get(key);
-    if (!owner) return;
-    owners.delete(key);
-    deps.windows.get(owner.id)?.close();
-  }
-
-  /**
    * A phone that previews in the system's print sheet: once the sheet ends, the Rust side forgets the preview. A lock
    * while the PDF is made ends it: the Rust side forgets it (so it refuses to show the sheet), and a sheet that came up anyway is taken down.
    */
@@ -113,17 +106,41 @@ export function createPreviewHost(deps: HostDeps) {
       return;
     }
     endNative();
-    const owner = { generation, requestId: event.requestId };
+    const owner = { generation, requestId: event.requestId, identity: formIdentity(deps.route()) };
     natives.set(event.key, owner);
+    deps.nativePreviewShown?.(false);
     deps.toast("Preparing the print preview...", "printer");
     const ended = () => owner.generation !== generation || natives.get(event.key) !== owner || !deps.chromeVisible();
+    let watch: ReturnType<typeof setInterval> | undefined;
+    const stopWatch = () => {
+      if (watch !== undefined) clearInterval(watch);
+      watch = undefined;
+    };
+    if (deps.nativeShown) {
+      watch = setInterval(() => {
+        if (ended()) {
+          stopWatch();
+          return;
+        }
+        if (deps.nativeShown!(owner.requestId)) {
+          stopWatch();
+          deps.nativePreviewShown?.(true);
+        }
+      }, 100);
+    }
+    const finish = () => {
+      stopWatch();
+      if (natives.get(event.key) === owner) deps.nativePreviewShown?.(false);
+    };
     show(event.key, owner.requestId).then(
       () => {
+        finish();
         if (ended()) return;
         natives.delete(event.key);
         deps.print.closed(event.key, owner.requestId);
       },
       (error: unknown) => {
+        finish();
         if (ended()) return;
         natives.delete(event.key);
         deps.print.closed(event.key, owner.requestId);
@@ -134,6 +151,7 @@ export function createPreviewHost(deps: HostDeps) {
 
   /** Every system print sheet ends: the ones being prepared never show, the one up is taken down. */
   function endNative(): void {
+    deps.nativePreviewShown?.(false);
     if (!deps.nativePreview || natives.size === 0) return;
     for (const [key, owner] of [...natives]) {
       natives.delete(key);
@@ -153,13 +171,22 @@ export function createPreviewHost(deps: HostDeps) {
       // window title it is the form and period only: never the return identity,
       // which contains the TIN.
       const title = previewTitle(event.title, deps.period());
-      const pending = { generation, requestId: event.requestId };
+      const pending = { generation, requestId: event.requestId, identity: formIdentity(deps.route()) };
       androidPreviews.set(event.key, pending);
-      deps.androidPreview(event.key, title, pending.requestId).catch((error) => {
-        if (pending.generation === generation && androidPreviews.get(event.key) === pending && deps.chromeVisible()) {
-          deps.toast(`Print preview could not open: ${deps.errorText(error)}`, "triangle-alert");
-        }
-      });
+      deps.nativePreviewShown?.(false);
+      deps.androidPreview(event.key, title, pending.requestId).then(
+        () => {
+          if (pending.generation === generation && androidPreviews.get(event.key) === pending && deps.chromeVisible()) {
+            deps.nativePreviewShown?.(true);
+          }
+        },
+        (error) => {
+          if (pending.generation === generation && androidPreviews.get(event.key) === pending) deps.nativePreviewShown?.(false);
+          if (pending.generation === generation && androidPreviews.get(event.key) === pending && deps.chromeVisible()) {
+            deps.toast(`Print preview could not open: ${deps.errorText(error)}`, "triangle-alert");
+          }
+        },
+      );
       return;
     }
     if (!deps.available) {
@@ -173,8 +200,12 @@ export function createPreviewHost(deps: HostDeps) {
       return;
     }
     const identity = formIdentity(deps.route());
-    const id = windowId(event.key, identity);
-    if (owners.get(event.key)?.id !== id) supersede(event.key);
+    // A quick move can beat the route effect: the preview of the return left behind ends here. Its key is
+    // distinct from the new one, so telling Rust to forget it cannot delete the new preview's files.
+    for (const [otherKey, other] of [...owners]) {
+      if (otherKey !== event.key && other.identity !== null && other.identity !== identity) end(otherKey);
+    }
+    const id = windowId(event.key);
     const title = previewTitle(event.title, deps.period());
     deps.previews.apply(event, title);
     const kept = owners.get(event.key);
@@ -218,6 +249,7 @@ export function createPreviewHost(deps: HostDeps) {
     /** Every preview ends: a lock, a sign-out, the main window closing. */
     closeAll(): void {
       generation++;
+      deps.nativePreviewShown?.(false);
       for (const [key, owner] of androidPreviews) deps.print.closed(key, owner.requestId);
       androidPreviews.clear();
       for (const key of [...owners.keys()]) end(key);
@@ -227,6 +259,23 @@ export function createPreviewHost(deps: HostDeps) {
     /** The page on screen is now `here` (a return's identity, or null): the previews of other returns end. */
     leftReturn(here: string | null): void {
       for (const [key, owner] of [...owners]) if (owner.identity !== null && owner.identity !== here) end(key);
+      let takeDownNative = false;
+      for (const [key, owner] of [...natives]) {
+        if (owner.identity === null || owner.identity === here) continue;
+        natives.delete(key);
+        deps.print.closed(key, owner.requestId);
+        takeDownNative = true;
+      }
+      if (takeDownNative) {
+        deps.nativePreviewShown?.(false);
+        deps.dismissNative?.();
+      }
+      for (const [key, owner] of [...androidPreviews]) {
+        if (owner.identity === null || owner.identity === here) continue;
+        androidPreviews.delete(key);
+        deps.print.closed(key, owner.requestId);
+        deps.nativePreviewShown?.(false);
+      }
     },
     /** For a test: the window id each form code's preview has. */
     windowOf(key: string): string | null {

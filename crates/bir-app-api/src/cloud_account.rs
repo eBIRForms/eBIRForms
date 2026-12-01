@@ -530,12 +530,18 @@ pub(crate) fn logout_soon(
         .spawn(move || {
             match cloud_account::send_logout(http.as_mut(), &server_url, &access_token) {
                 Ok(status) => tracing::info!("Buwiz logout sent: HTTP {status}"),
-                Err(error) => tracing::info!("Buwiz logout not sent: {error}"),
+                Err(error) => {
+                    tracing::info!("Buwiz logout not sent: {}", logout_error_for_log(&error))
+                }
             }
         });
     if let Err(error) = started {
         tracing::warn!("logout not sent ({error}); the sign-in is already gone on this device");
     }
+}
+
+fn logout_error_for_log(error: &CloudError) -> String {
+    bir_core::logging::redact_external_text_for_log(&error.to_string())
 }
 
 fn session_opened() -> HostResult {
@@ -959,6 +965,16 @@ mod tests {
 
         fn unreachable() -> Result<HttpResponse, CloudError> {
             Err(CloudError::Network("connection refused".into()))
+        }
+
+        #[test]
+        fn a_logout_error_is_masked_before_it_is_logged() {
+            let error = CloudError::Network(
+                "logout for TIN 1234567890000; write payroll.team@example.com".into(),
+            );
+            let masked = logout_error_for_log(&error);
+            assert!(!masked.contains("1234567890000"), "{masked}");
+            assert!(!masked.contains("payroll.team@example.com"), "{masked}");
         }
 
         /// A scratch folder with a saved sign-in for [`SERVER`] (keychain off, so the private file is the record).
