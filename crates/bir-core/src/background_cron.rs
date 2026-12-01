@@ -721,6 +721,29 @@ trait SubmissionTransport {
 
 struct NetworkSubmissionTransport;
 
+#[cfg(any(test, feature = "test-support"))]
+static NETWORK_TRANSPORT_OPENS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+#[cfg(any(test, feature = "test-support"))]
+static NETWORK_TRANSPORT_CALLS: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
+
+/// (opens, stores) through the real network transport, for tests that must prove no send was attempted.
+#[cfg(any(test, feature = "test-support"))]
+pub fn network_transport_counts() -> (usize, usize) {
+    (
+        NETWORK_TRANSPORT_OPENS.load(std::sync::atomic::Ordering::SeqCst),
+        NETWORK_TRANSPORT_CALLS.load(std::sync::atomic::Ordering::SeqCst),
+    )
+}
+
+/// Zero the real-network counters, so one test counts only its own worker tick.
+#[cfg(any(test, feature = "test-support"))]
+pub fn reset_network_transport_counts() {
+    NETWORK_TRANSPORT_OPENS.store(0, std::sync::atomic::Ordering::SeqCst);
+    NETWORK_TRANSPORT_CALLS.store(0, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// Where the worker's send goes: over SFTP (the mock BIR, the mock relay, a dry run) or through the Buwiz relay.
 enum NetworkSession {
     Iaf(crate::transport::IafSftpSession),
@@ -749,6 +772,8 @@ impl SubmissionTransport for NetworkSubmissionTransport {
         >,
     > {
         Box::pin(async move {
+            #[cfg(any(test, feature = "test-support"))]
+            NETWORK_TRANSPORT_OPENS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if crate::transport::sends_through_buwiz() {
                 return crate::relay::open().await.map(NetworkSession::Buwiz);
             }
@@ -777,6 +802,8 @@ impl SubmissionTransport for NetworkSubmissionTransport {
         >,
     > {
         Box::pin(async move {
+            #[cfg(any(test, feature = "test-support"))]
+            NETWORK_TRANSPORT_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             match session {
                 NetworkSession::Iaf(session) => session
                     .store(filename, payload)

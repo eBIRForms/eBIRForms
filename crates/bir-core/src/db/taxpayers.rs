@@ -1047,13 +1047,29 @@ pub(crate) fn parse_stored_timestamp(ts: &str) -> Option<chrono::NaiveDateTime> 
     }
 }
 
+/// Whether `ts` is shaped as a timestamp but is too far ahead of this clock
+/// to trust. Unlike a malformed stamp, that is not evidence the row is
+/// unreadable: import comparisons treat the row as undated.
+pub(crate) fn far_future_stored_timestamp(ts: &str) -> bool {
+    parse_stored_timestamp_shape(ts)
+        .is_some_and(|parsed| parsed > chrono::Utc::now().naive_utc() + chrono::Duration::hours(24))
+}
+
 /// Whether a record timestamped `incoming` may replace one timestamped
 /// `existing` (both optional). No existing record: yes. An existing record
 /// the file cannot date (a legacy archive): no — an older file must never
 /// overwrite what is here. Otherwise the timestamps decide as timestamps.
 pub(crate) fn import_timestamp_allows(existing: Option<&str>, incoming: Option<&str>) -> bool {
+    let had_existing = existing.is_some();
+    let existing = existing.filter(|stamp| !far_future_stored_timestamp(stamp));
     match (existing, incoming) {
-        (None, _) => true,
+        // `None`/`None` is an empty slot only when there was no existing row.
+        // A far-future existing stamp becomes an undated row instead, and two
+        // undated copies never replace one another.
+        (None, None) => !had_existing,
+        // A far-future incoming stamp is not trusted evidence and never beats
+        // an undated device row.
+        (None, Some(incoming)) => parse_stored_timestamp(incoming).is_some(),
         (Some(_), None) => false,
         (Some(existing), Some(incoming)) => {
             match (

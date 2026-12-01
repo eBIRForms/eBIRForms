@@ -7,8 +7,8 @@
 //! every 30 s and on each render.
 //!
 //! A second connection needs a database file, so each test re-runs itself
-//! as a child test process on a scratch `BIR_DATABASE_PATH`, with
-//! `EBIR_TEST_ENV` keeping the key off the keychain: never the live database.
+//! as a child test process on a scratch room database, with `EBIR_TEST_ENV`
+//! keeping the key off the keychain: never the live database.
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -36,9 +36,19 @@ fn in_scratch_child(test: &str, body: fn(&Path)) {
     const SCRATCH: &str = "BIR_SHELL_READER_SCRATCH";
     if let Some(scratch) = std::env::var_os(SCRATCH) {
         let scratch = PathBuf::from(scratch);
+        bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+        let layout = bir_core::rooms::Layout::at(&scratch);
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        crate::account_gate::set_unlocked(true);
+        crate::session::open_legacy_in_place_for_test(
+            &layout,
+            "user-a".into(),
+            "example.test".into(),
+        )
+        .unwrap();
         assert_eq!(
             bir_core::db::app_database_path(),
-            scratch.join("bir_data.db"),
+            layout.legacy_database(),
             "the scratch database"
         );
         assert!(
@@ -58,7 +68,8 @@ fn in_scratch_child(test: &str, body: fn(&Path)) {
         ])
         .current_dir(scratch.path())
         .env(SCRATCH, scratch.path())
-        .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+        .env_remove("BIR_DATABASE_PATH")
+        .env_remove("BIR_DEVICE_DIR")
         .env("EBIR_TEST_ENV", "1")
         .env("BIR_AUTH_BYPASS", "1")
         .env("BIR_SFTP_DRY_RUN", "1")

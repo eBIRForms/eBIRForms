@@ -45,9 +45,9 @@ Set all four, every time:
 BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
 ```
 
-One exception: the runner's mock-account mode may leave the sign-in bypass off only because it pins sign-in to a loopback mock account server; the other safety settings are unchanged.
+One exception: the runner's mock-account mode may leave the sign-in bypass off only because it pins sign-in to a loopback mock account server; the other safety settings are unchanged. A second exception: the runner's production test-account mode may leave the sign-in bypass off only because it signs in only as the fixed test account with the fixed code from the `VERIFICATION_CODE` secret; the relay is still dry-run and the other safety settings are unchanged.
 
-Never set `BIR_SFTP_LIVE`. Use a scratch database, never a real one. Never send anything to the production relay, the production account server or the real BIR: a release build of `main` files for real, so never press Queue, Send or Submit in one. Use only the demo taxpayer and invented values. Never print, commit or copy a key, token, certificate or `.env` value.
+Never set `BIR_SFTP_LIVE`. Use a scratch database, never a real one. Never send anything to the production relay, the production account server or the real BIR, except for the runner's fixed-account production test sign-in above: a release build of `main` files for real, so never press Queue, Send or Submit in one. Use only the demo taxpayer and invented values. Never print, commit or copy a key, token, certificate or `.env` value.
 
 ## Pull requests
 

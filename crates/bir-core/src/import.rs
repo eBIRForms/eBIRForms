@@ -149,24 +149,7 @@ fn import_may_replace(
         }
         return true;
     }
-    match (existing_updated_at, incoming_updated_at) {
-        (Some(existing), Some(incoming)) => {
-            match (trusted_stored_time(existing), trusted_stored_time(incoming)) {
-                (Some(existing), Some(incoming)) => incoming > existing,
-                // An unreadable timestamp cannot show the file is newer.
-                _ => false,
-            }
-        }
-        // An undated row (a legacy archive) counts as older than any existing
-        // row: it never replaces at the same status, so nothing is lowered
-        // and no newer work is overwritten. Where there is no row yet, or the
-        // row is undated too, the import still applies.
-        (Some(_), None) => false,
-        // The device row undated: a dated file row is newer than anything
-        // legacy, but both undated is a tie, and a tie keeps the device row.
-        (None, Some(_)) => true,
-        (None, None) => false,
-    }
+    import_timestamp_allows_draft(existing_updated_at, incoming_updated_at)
 }
 
 /// Merge one stored send time into a winning sent row that cannot carry it.
@@ -323,14 +306,39 @@ fn canonicalize_stored_timestamps(db: &Database, tin: &str) -> Result<(), DbErro
     Ok(())
 }
 
+/// Whether the stored send already started its PUT. Started is the line a
+/// whole-database restore never crosses; a mere claim or lease is demoted.
+fn json_has_started_send(data_json: &str) -> bool {
+    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
+    stored
+        .get("submission_put_started_at")
+        .is_some_and(|v| !v.is_null())
+}
+
+/// Whether stored form JSON still carries a send claim or its in-flight
+/// bookkeeping. This is the match path's conservative test: a row with any
+/// of these fields is never altered by an import.
+fn json_has_send_claim(data_json: &str) -> bool {
+    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
+    [
+        "submission_claim_token",
+        "submission_claimed_at",
+        "submission_claim_lease_until",
+        "submission_put_started_at",
+        "relay_pending",
+    ]
+    .into_iter()
+    .any(|key| stored.get(key).is_some_and(|v| !v.is_null()))
+}
+
 /// Merge exact duplicate return rows older imports left behind. Rows are the
 /// same return only when their form, year, normalized quarter and effective
 /// period key agree; keyless open-ended rows are never merged because their
 /// key is the entry number. The survivor is the furthest-along row, then the
 /// newest trustable timestamp, then the oldest row id. In particular a sent
 /// row always beats a Draft or Queued copy, and a far-future stamp cannot
-/// pin a loser in place.
-fn merge_duplicate_form_drafts(db: &Database, tin: &str) -> Result<u32, DbError> {
+/// pin a loser in place. Returns (merged away, left because their send is in flight).
+fn merge_duplicate_form_drafts(db: &Database, tin: &str) -> Result<(u32, u32), DbError> {
     #[derive(Clone)]
     struct Row {
         id: i64,
@@ -385,30 +393,38 @@ fn merge_duplicate_form_drafts(db: &Database, tin: &str) -> Result<u32, DbError>
             .push(row);
     }
     let mut merged = 0;
+    let mut kept_mid_send = 0;
     for rows in groups.into_values() {
         if rows.len() < 2 {
             continue;
         }
         let mut ordered = rows;
         ordered.sort_by(|left, right| {
+            let left_claimed = json_has_send_claim(&left.data_json);
+            let right_claimed = json_has_send_claim(&right.data_json);
             let left_rank = filing_status_rank_with_data(&left.status, &left.data_json);
             let right_rank = filing_status_rank_with_data(&right.status, &right.data_json);
             let left_time = left.updated_at.as_deref().and_then(trusted_stored_time);
             let right_time = right.updated_at.as_deref().and_then(trusted_stored_time);
             right_rank
                 .cmp(&left_rank)
+                .then_with(|| right_claimed.cmp(&left_claimed))
                 .then_with(|| right_time.cmp(&left_time))
                 .then_with(|| left.id.cmp(&right.id))
         });
         let winner = ordered[0].id;
         for loser in &ordered[1..] {
+            if json_has_send_claim(&loser.data_json) {
+                kept_mid_send += 1;
+                continue;
+            }
             db.conn
                 .execute("DELETE FROM form_drafts WHERE id = ?1", [loser.id])?;
             merged += 1;
         }
         debug_assert_ne!(winner, 0);
     }
-    Ok(merged)
+    Ok((merged, kept_mid_send))
 }
 
 /// What an import did, counted in rows and records: `restored` written
@@ -448,6 +464,10 @@ pub struct ImportCounts {
 /// send's claim, retry and filing fields are cleared, so the return can be
 /// edited, queued and cancelled again.
 fn revert_json_to_draft(data_json: &str) -> String {
+    revert_json_to_draft_with_note(data_json, None)
+}
+
+fn revert_json_to_draft_with_note(data_json: &str, note: Option<&str>) -> String {
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(data_json) else {
         return data_json.to_string();
     };
@@ -475,6 +495,12 @@ fn revert_json_to_draft(data_json: &str) -> String {
     ] {
         object.insert(key.to_string(), serde_json::Value::Null);
     }
+    if let Some(note) = note {
+        object.insert(
+            "submission_error".to_string(),
+            serde_json::Value::String(note.to_string()),
+        );
+    }
     object.insert("submitted_dry_run".to_string(), serde_json::json!(false));
     object.insert("submitted_via_relay".to_string(), serde_json::json!(false));
     object.insert("submission_attempts".to_string(), serde_json::json!(0));
@@ -487,6 +513,8 @@ fn import_timestamp_allows_draft(
     existing_updated_at: Option<&str>,
     incoming_updated_at: Option<&str>,
 ) -> bool {
+    let existing_updated_at = existing_updated_at
+        .filter(|stamp| !crate::db::taxpayers::far_future_stored_timestamp(stamp));
     match (existing_updated_at, incoming_updated_at) {
         (Some(existing), Some(incoming)) => {
             match (trusted_stored_time(existing), trusted_stored_time(incoming)) {
@@ -495,7 +523,7 @@ fn import_timestamp_allows_draft(
             }
         }
         (Some(_), None) => false,
-        (None, Some(_)) => true,
+        (None, Some(incoming)) => trusted_stored_time(incoming).is_some(),
         (None, None) => false,
     }
 }
@@ -718,7 +746,9 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
             // row outranks every unsent copy, and far-future stamps do not
             // count in the choice.
             canonicalize_stored_timestamps(db, &tin)?;
-            counts.duplicates_merged += merge_duplicate_form_drafts(db, &tin)?;
+            let (duplicates_merged, duplicates_mid_send) = merge_duplicate_form_drafts(db, &tin)?;
+            counts.duplicates_merged += duplicates_merged;
+            counts.kept_device_mid_send += duplicates_mid_send;
             let drafts_read = read_from_zip("drafts.json");
             if drafts_read.is_err() && entry_names.contains(&format!("{}drafts.json", base_dir)) {
                 note_unreadable(&mut counts, format!("{base_dir}drafts.json"));
@@ -976,17 +1006,7 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                                 // A row in the middle of being sent — any of
                                 // the five claim fields in its data — is never
                                 // replaced, whatever the file carries.
-                                let stored: serde_json::Value =
-                                    serde_json::from_str(&existing_data).unwrap_or_default();
-                                let mid_send = [
-                                    "submission_claim_token",
-                                    "submission_claimed_at",
-                                    "submission_claim_lease_until",
-                                    "submission_put_started_at",
-                                    "relay_pending",
-                                ]
-                                .into_iter()
-                                .any(|key| stored.get(key).is_some_and(|v| !v.is_null()));
+                                let mid_send = json_has_send_claim(&existing_data);
                                 // Across an amendment rank must not beat time:
                                 // the file's row needs rank at least the
                                 // device's AND a strictly newer stamp, so a
@@ -1128,22 +1148,28 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                             period = split.2;
                         }
 
-                        let _ = db.conn.execute(
-                        "INSERT INTO submission_receipts (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-                         ON CONFLICT(filename) DO UPDATE SET raw_text = excluded.raw_text, raw_html = excluded.raw_html",
-                        rusqlite::params![
-                            filename,
-                            tin,
-                            form_type,
-                            period,
-                            received_date,
-                            received_time,
-                            "Import",
-                            raw_text,
-                            raw_html
-                        ],
-                    );
+                        if let Err(error) = db.conn.execute(
+                            "INSERT INTO submission_receipts (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                             ON CONFLICT(filename) DO UPDATE SET raw_text = excluded.raw_text, raw_html = excluded.raw_html",
+                            rusqlite::params![
+                                filename,
+                                tin,
+                                form_type,
+                                period,
+                                received_date,
+                                received_time,
+                                "Import",
+                                raw_text,
+                                raw_html
+                            ],
+                        ) {
+                            note_unreadable(
+                                &mut counts,
+                                format!("{base_dir}Receipts/{filename}.txt write failed: {error}"),
+                            );
+                            counts.unmatched += 1;
+                        }
                     } else {
                         note_unreadable(&mut counts, format!("{base_dir}Receipts/{filename}.txt"));
                         counts.unmatched += 1;
@@ -1509,7 +1535,45 @@ pub fn stage_database_zip(zip_path: &Path, out_db_path: &Path) -> Result<StagedD
     drop(temp_file);
 
     check_restorable_database(&staged.staged)?;
+    hold_restored_queued_rows(&staged.staged)?;
     Ok(staged)
+}
+
+/// The line a restored queued return carries in the existing Draft/"Not sent"
+/// state. It is plain text already written for the person, so send_state shows
+/// it unchanged.
+pub const RESTORED_QUEUE_NOT_SENT_LINE: &str =
+    "This return came from a database restore and was not sent. Review it and send it again.";
+
+/// A whole-database restore is never a send: every Queued row in the staged
+/// file becomes the existing refused/not-sent state (a Draft with a reason),
+/// before the file may replace the live database.
+fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
+    let conn = rusqlite::Connection::open(path)?;
+    let mut statement =
+        conn.prepare("SELECT id, data_json FROM form_drafts WHERE status = 'Queued'")?;
+    let rows: Vec<(i64, String)> = statement
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    drop(statement);
+    for (id, data_json) in rows {
+        if json_has_started_send(&data_json) {
+            continue;
+        }
+        conn.execute(
+            "UPDATE form_drafts SET status = 'Draft', data_json = ?1, updated_at = datetime('now') WHERE id = ?2",
+            rusqlite::params![
+                revert_json_to_draft_with_note(&data_json, Some(RESTORED_QUEUE_NOT_SENT_LINE)),
+                id
+            ],
+        )?;
+    }
+    conn.execute(
+        "UPDATE submissions SET status = 'Draft', updated_at = datetime('now') WHERE status IN ('Queued', 'queued')",
+        [],
+    )?;
+    conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+    Ok(())
 }
 
 /// Restore the database of the backup archive at `zip_path` over
@@ -4702,6 +4766,36 @@ mod tests {
             "Draft",
             Some("2024-01-01T00:00:00Z")
         ));
+        assert!(import_timestamp_allows_draft(
+            None,
+            Some("2024-01-01T00:00:00Z")
+        ));
+        assert!(!import_may_replace(
+            "Draft",
+            None,
+            "Draft",
+            Some("2999-01-01T00:00:00Z")
+        ));
+        assert!(!import_timestamp_allows_draft(
+            None,
+            Some("2999-01-01T00:00:00Z")
+        ));
+        assert!(!crate::db::taxpayers::import_timestamp_allows(
+            None,
+            Some("2999-01-01T00:00:00Z")
+        ));
+        assert!(crate::db::taxpayers::import_timestamp_allows(
+            Some("2999-01-01 00:00:00"),
+            Some("2024-01-01T00:00:00Z")
+        ));
+        assert!(!crate::db::taxpayers::import_timestamp_allows(
+            Some("2999-01-01 00:00:00"),
+            Some("2999-01-01T00:00:00Z")
+        ));
+        assert!(!crate::db::taxpayers::import_timestamp_allows(
+            Some("2999-01-01 00:00:00"),
+            None
+        ));
     }
 
     /// N5: a brand-new taxpayer's archive — profile, facts, forms lists and
@@ -4719,6 +4813,81 @@ mod tests {
             counts.restored >= 1,
             "a new taxpayer's profile counts as restored: {counts:?}"
         );
+    }
+
+    /// A duplicate copy whose own send is claimed is never deleted by the merge:
+    /// the mid-send rule applies to deletion exactly as it does to replacement.
+    #[test]
+    fn import_duplicate_merge_never_deletes_a_claimed_queued_copy() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        for (status, data, stamp) in [
+            (
+                "Submitted",
+                serde_json::json!({"status":"Submitted","marker":"sent-copy"}),
+                "2024-01-01 00:00:00",
+            ),
+            (
+                "Queued",
+                serde_json::json!({"status":"Queued","marker":"claimed-copy","submission_claim_token":"tok"}),
+                "2024-02-01 00:00:00",
+            ),
+        ] {
+            db.conn.execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, NULL, 'Q1', ?2, ?3, ?4)",
+                rusqlite::params![TIN_X, status, serde_json::to_string(&data).unwrap(), stamp],
+            ).unwrap();
+        }
+        let archive = dir.path().join("empty.zip");
+        archive_with_drafts(&archive, TIN_X, &[]);
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 2, "the claimed copy survives: {rows:?}");
+        let claimed = rows
+            .iter()
+            .find(|row| row.3 == "Queued")
+            .expect("the Queued copy survives");
+        let claimed_json: serde_json::Value = serde_json::from_str(&claimed.4).unwrap();
+        assert_eq!(claimed_json["submission_claim_token"], "tok");
+        assert_eq!(claimed_json["marker"], "claimed-copy");
+        assert_eq!(counts.duplicates_merged, 0);
+        assert_eq!(counts.kept_device_mid_send, 1);
+    }
+
+    /// Among duplicate copies of one return, the claimed copy always wins:
+    /// an unclaimed Queued copy never survives beside it to be scanned first.
+    #[test]
+    fn import_duplicate_merge_claimed_copy_wins_over_unclaimed_queued() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        for (data, stamp) in [
+            (
+                serde_json::json!({"status":"Queued","marker":"claimed-copy","submission_claim_token":"tok","submission_claimed_at":"2024-01-01T00:00:00Z"}),
+                "2024-01-01 00:00:00",
+            ),
+            (
+                serde_json::json!({"status":"Queued","marker":"unclaimed-copy"}),
+                "2024-02-01 00:00:00",
+            ),
+        ] {
+            db.conn.execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, NULL, 'Q1', 'Queued', ?2, ?3)",
+                rusqlite::params![TIN_X, serde_json::to_string(&data).unwrap(), stamp],
+            ).unwrap();
+        }
+        let archive = dir.path().join("empty.zip");
+        archive_with_drafts(&archive, TIN_X, &[]);
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1, "only the claimed copy survives: {rows:?}");
+        assert!(rows[0].4.contains("claimed-copy"), "{rows:?}");
+        assert!(rows[0].4.contains("submission_claim_token"), "{rows:?}");
+        assert_eq!(counts.duplicates_merged, 1);
+        assert_eq!(counts.kept_device_mid_send, 0);
     }
 
     /// Older-import duplicates collapse to one row, and a sent row is never
@@ -4806,6 +4975,125 @@ mod tests {
         );
     }
 
+    /// A far-future EXISTING stamp is undated for every timestamped kind: the
+    /// file's valid stamp may replace a same-status draft or submission and
+    /// may write the year's facts and forms list.
+    #[test]
+    fn import_far_future_existing_stamp_is_undated_for_all_kinds() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        let future = "2999-01-01 00:00:00";
+        db.conn.execute(
+            "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+             VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '{\"status\":\"Draft\",\"mine\":true}', ?2)",
+            rusqlite::params![TIN_X, future],
+        ).unwrap();
+        db.conn.execute(
+            "INSERT INTO submissions (tin, form_type, period, status, form_data, submitted_at, filename, updated_at)
+             VALUES (?1, '2551Q', '2024Q1', 'Draft', '{\"mine\":\"true\"}', NULL, NULL, ?2)",
+            rusqlite::params![TIN_X, future],
+        ).unwrap();
+        crate::db::taxpayers::restore_yearly_forms(
+            &db.conn,
+            TIN_X,
+            2024,
+            &["2551Q".to_string()],
+            Some(future),
+        )
+        .unwrap();
+        crate::db::taxpayers::restore_year_facts(
+            &db.conn,
+            TIN_X,
+            2024,
+            &crate::tax_profile::YearFacts::default(),
+            Some(future),
+        )
+        .unwrap();
+
+        let archive = dir.path().join("file.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let submissions = [serde_json::json!({
+            "tin": TIN_X,
+            "form_type": "2551Q",
+            "period": "2024Q1",
+            "status": "Draft",
+            "form_data": {"mine": "false"},
+            "submitted_at": null,
+            "filename": null,
+            "created_at": null,
+            "updated_at": "2024-01-01T00:00:00Z"
+        })];
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "drafts.json",
+                    serde_json::to_string(&[file_draft(
+                        "2551Q",
+                        2024,
+                        Some(1),
+                        "Draft",
+                        serde_json::json!({"status":"Draft","mine":false}),
+                        Some("2024-01-01T00:00:00Z"),
+                        Some("Q1"),
+                    )])
+                    .unwrap(),
+                ),
+                (
+                    "submissions.json",
+                    serde_json::to_string(&submissions).unwrap(),
+                ),
+                (
+                    "yearly_forms.json",
+                    serde_json::json!({"2024": ["0605"]}).to_string(),
+                ),
+                (
+                    "year_facts.json",
+                    serde_json::json!({"2024": {"line_of_business": "File Shop"}}).to_string(),
+                ),
+            ],
+        );
+        import_profile_data(&db, &archive).unwrap();
+
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert!(
+            rows[0].4.contains("\"mine\":false"),
+            "same-status draft replaced: {}",
+            rows[0].4
+        );
+        let submission_data: String = db
+            .conn
+            .query_row(
+                "SELECT form_data FROM submissions WHERE tin = ?1 AND form_type = '2551Q' AND period = '2024Q1'",
+                [TIN_X],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(
+            submission_data.contains("\"mine\":\"false\""),
+            "same-status submission replaced: {submission_data}"
+        );
+        assert_eq!(
+            db.active_form_codes_for_year(TIN_X, 2024).unwrap(),
+            vec!["0605".to_string()],
+            "forms list replaced"
+        );
+        let facts_json: String = db
+            .conn
+            .query_row(
+                "SELECT facts_json FROM year_facts WHERE tin = ?1 AND taxable_year = 2024",
+                [TIN_X],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(
+            facts_json.contains("File Shop"),
+            "year facts replaced: {facts_json}"
+        );
+    }
+
     /// A malformed drafts part is reported by name, not silently reduced to
     /// a number.
     #[test]
@@ -4830,6 +5118,68 @@ mod tests {
             "{counts:?}"
         );
         assert!(counts.unmatched >= 1);
+    }
+
+    /// A malformed receipts manifest is reported by name too; drafts.json is
+    /// not the only part whose parse failure is visible.
+    #[test]
+    fn import_reports_unreadable_receipts_manifest() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let archive = dir.path().join("bad-receipts.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                ("receipts_manifest.json", "{not json".to_string()),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert!(
+            counts
+                .unreadable_parts
+                .iter()
+                .any(|part| part.ends_with("receipts_manifest.json")),
+            "{counts:?}"
+        );
+    }
+
+    /// A receipt row the database refuses is visible in the import summary
+    /// instead of being dropped silently.
+    #[test]
+    fn import_reports_receipt_write_errors() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.conn
+            .execute_batch(
+                "CREATE TRIGGER refuse_receipt_import BEFORE INSERT ON submission_receipts
+             BEGIN SELECT RAISE(ABORT, 'receipt write refused'); END;",
+            )
+            .unwrap();
+        let archive = dir.path().join("receipts.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let filename = "2551Q_2024Q1_01012024";
+        let receipt_part = format!("Receipts/{filename}.txt");
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "receipts_manifest.json",
+                    serde_json::json!([filename]).to_string(),
+                ),
+                (receipt_part.as_str(), "receipt text".to_string()),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert!(
+            counts
+                .unreadable_parts
+                .iter()
+                .any(|part| part.contains(filename) && part.contains("write failed")),
+            "{counts:?}"
+        );
     }
 
     /// Imported timestamps are stored in the one UTC text form that sorts
