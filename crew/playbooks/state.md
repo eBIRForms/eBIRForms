@@ -75,9 +75,9 @@ Other decisions keep the same shape:
 What waits for the maintainer, one entry each: what, why only the maintainer can do it, the exact command or step, and the refusal text when there is one. Nothing listed here is re-sent or tried another way. The maintainer's answer removes the entry.
 
 ```markdown
-## Merge hexuria/<repo>#<n> at <full sha>
+## Merge <owner>/<repo>#<n> at <full sha>
 Why: the permission check refused the merge to the conductor.
-Command: gh pr merge <n> --repo hexuria/<repo> --squash --match-head-commit <full sha> --body "<title>"
+Command: gh pr merge <n> --repo <owner>/<repo> --squash --match-head-commit <full sha> --body "<title>"
 Refusal: "<the refusal text, word for word>"
 Since: 2026-12-01 09:20 UTC
 ```

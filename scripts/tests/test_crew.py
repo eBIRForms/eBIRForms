@@ -370,6 +370,8 @@ class StatusTests(unittest.TestCase):
                 "eBIRForms/eBIRForms": [
                     {"number": 7, "headRefOid": "head-seven"},
                     {"number": 8, "headRefOid": "head-eight"},
+                    {"number": 9, "headRefOid": "head-nine"},
+                    {"number": 10, "headRefOid": "head-ten"},
                 ],
                 "hexuria/nsh": [
                     {"number": 3, "headRefOid": "head-three"},
@@ -381,6 +383,15 @@ class StatusTests(unittest.TestCase):
         outbox.mkdir(parents=True, exist_ok=True)
         (outbox / "eBIRForms-eBIRForms-8.verdict").write_text(
             "verdict: MERGE\nhead: head-eight\nengine: claude\nmodel: test\nnote: current\n",
+            encoding="utf-8")
+        (outbox / "eBIRForms-eBIRForms-9.verdict").write_text(
+            "verdict: MERGE\nhead: old-nine\nengine: claude\nmodel: test\nnote: stale\n",
+            encoding="utf-8")
+        (outbox / "hexuria-buwiz-forms-9.verdict").write_text(
+            "verdict: MERGE\nhead: head-nine\nengine: claude\nmodel: test\nnote: current but shadowed\n",
+            encoding="utf-8")
+        (outbox / "hexuria-buwiz-forms-10.verdict").write_text(
+            "verdict: MERGE\nhead: head-ten\nengine: claude\nmodel: test\nnote: legacy current\n",
             encoding="utf-8")
         (outbox / "hexuria-nsh-3.verdict").write_text(
             "verdict: MERGE\nhead: old-head\nengine: claude\nmodel: test\nnote: stale\n",
@@ -394,8 +405,10 @@ class StatusTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("needs a review: eBIRForms/eBIRForms#7 head head-seven (no verdict)", result.stdout)
+        self.assertIn("needs a review: eBIRForms/eBIRForms#9 head head-nine (verdict head old-nine)", result.stdout)
         self.assertIn("needs a review: hexuria/nsh#3 head head-three (verdict head old-head)", result.stdout)
         self.assertNotIn("eBIRForms/eBIRForms#8", result.stdout)
+        self.assertNotIn("eBIRForms/eBIRForms#10", result.stdout)
         self.assertNotIn("hexuria/nsh#4", result.stdout)
 
 
@@ -967,6 +980,13 @@ sys.exit(result.returncode)
         subprocess.run(["git", "remote", "set-url", "--push", "origin", "https://github.com/EBIRFORMS/EBIRFORMS.git"],
                        cwd=str(state), check=True)
 
+        result = run_crew(self.repo, "state", "push")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("state_remote", result.stderr)
+
+        subprocess.run(["git", "remote", "set-url", "--push", "origin", "https://github.com/hexuria/buwiz-forms.git"],
+                       cwd=str(state), check=True)
         result = run_crew(self.repo, "state", "push")
 
         self.assertNotEqual(result.returncode, 0)
@@ -2485,6 +2505,17 @@ class VerdictCommandTests(unittest.TestCase):
         (outbox / "owner-repo-7.verdict").write_text(text, encoding="utf-8")
 
         result = run_crew(self.repo, "verdict", "owner/repo", "7")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, text)
+
+    def test_verdict_accepts_the_legacy_transferred_repository_file_name(self):
+        outbox = self.repo / ".crew" / "state" / "roles" / "reviewer" / "outbox"
+        outbox.mkdir(parents=True, exist_ok=True)
+        text = "verdict: MERGE\nhead: abc123\nengine: claude\nmodel: test-model\n"
+        (outbox / "hexuria-buwiz-forms-7.verdict").write_text(text, encoding="utf-8")
+
+        result = run_crew(self.repo, "verdict", "eBIRForms/eBIRForms", "7")
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, text)
