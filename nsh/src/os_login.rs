@@ -338,10 +338,12 @@ mod tests {
             // WinRT's own user name and password prompt, in the same Security_Credentials_UI feature as Hello.
             ["Credential", "Picker"].concat(),
             ["Cred", "Pack"].concat(),
-            // Apple: only `.deviceOwnerAuthentication`, never a biometrics-only or companion policy here (E1 adds its
-            // own functions in its own PR). AppKit's and UIKit's password fields are caught by "TextField" above.
-            ["DeviceOwnerAuthentication", "With"].concat(),
+            // Apple: `.deviceOwnerAuthentication` is the owner proof, and the exact
+            // `DeviceOwnerAuthenticationWithBiometrics` policy is the biometric-only unlock. No other `With` policy
+            // (watch or companion) is allowed. AppKit's and UIKit's password fields are caught by "TextField" above.
         ];
+        let apple_with = ["DeviceOwnerAuthentication", "With"].concat();
+        let biometric_only = ["DeviceOwnerAuthentication", "With", "Biometrics"].concat();
         for source in [
             include_str!("os_login.rs"),
             include_str!("os_login/windows.rs"),
@@ -357,6 +359,11 @@ mod tests {
                         "os_login code must not use {word}: {line}"
                     );
                 }
+                let without_biometric = line.replace(biometric_only.as_str(), "");
+                assert!(
+                    !without_biometric.contains(apple_with.as_str()),
+                    "os_login code must not use an Apple companion or password-owner policy: {line}"
+                );
             }
         }
     }
