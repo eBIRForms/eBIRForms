@@ -216,7 +216,7 @@ fn off_the_engine_on_own_thread(
             let _ = sender.send(work());
         })
         .map_err(|error| {
-            tracing::error!("the device proof did not start");
+            tracing::error!(error = %error, "the device proof did not start");
             HostError::new("the device proof could not start")
         })?;
     Ok(Box::pin(async move {
