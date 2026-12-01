@@ -958,7 +958,7 @@ pub fn load_stored_account_shared() -> Result<Option<StoredAccount>, CloudError>
                 cached: fresh.clone(),
             },
         ));
-        return Ok(fresh);
+        Ok(fresh)
     }
 }
 
@@ -1046,10 +1046,10 @@ fn sweep_write_temps_scoped(path: &std::path::Path, all: bool) {
                 continue;
             };
             // #648: never on pid evidence. A dead pid and a live one across a sandbox boundary
-        // read exactly alike (ESRCH on unix, an open refusal on Windows), so the liveness
-        // probe cannot tell a dead save from a live one — only this process's own temps and
-        // temps an hour old are taken. A crashed writer's temp lingers at most the hour.
-        let take = all
+            // read exactly alike (ESRCH on unix, an open refusal on Windows), so the liveness
+            // probe cannot tell a dead save from a live one — only this process's own temps and
+            // temps an hour old are taken. A crashed writer's temp lingers at most the hour.
+            let take = all
                 || pid == own
                 || entry
                     .metadata()
@@ -1146,6 +1146,7 @@ fn lock_account_file() -> Option<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
+        .truncate(false)
         .open(&path)
         .ok()?;
     let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX) } == 0;
@@ -1163,6 +1164,7 @@ fn lock_account_file() -> Option<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
+        .truncate(false)
         .open(&path)
         .ok()?;
     let mut overlapped = unsafe { std::mem::zeroed() };
@@ -1188,7 +1190,10 @@ fn lock_account_file() -> Option<std::fs::File> {
 /// a matter of luck. The first barrier signals the park, the second releases it.
 #[cfg(test)]
 static RENAME_PAUSE_FOR_TEST: std::sync::Mutex<
-    Option<(std::sync::Arc<std::sync::Barrier>, std::sync::Arc<std::sync::Barrier>)>,
+    Option<(
+        std::sync::Arc<std::sync::Barrier>,
+        std::sync::Arc<std::sync::Barrier>,
+    )>,
 > = std::sync::Mutex::new(None);
 
 fn write_secret_file(raw: &str) -> Result<(), CloudError> {
@@ -2571,7 +2576,10 @@ mod tests {
                 let amy = stored_user("https://api.buwiz.com", "user-amy");
                 save_stored_account(&amy).unwrap();
                 let first = load_stored_account_shared().unwrap().expect("signed in");
-                assert_eq!(first.user_id, "user-amy", "positive control: the save is read");
+                assert_eq!(
+                    first.user_id, "user-amy",
+                    "positive control: the save is read"
+                );
                 // The divergence: the keychain was updated, the file write failed — the file
                 // keeps the old sign-in byte for byte, stamp included.
                 let brenda = stored_user("https://api.buwiz.com", "user-brenda");
@@ -2698,8 +2706,8 @@ mod tests {
                 forget_stored_account().unwrap();
                 assert!(!path.exists(), "positive control: signed out");
                 let rotated = stored_user("https://api.buwiz.com", "user-amy");
-                let written = save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated)
-                    .unwrap();
+                let written =
+                    save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated).unwrap();
                 assert!(!written, "the save refused: nobody is signed in");
                 assert!(
                     !path.exists(),
@@ -2707,13 +2715,13 @@ mod tests {
                 );
                 // Positive control: still signed in, the same save writes.
                 save_stored_account(&amy).unwrap();
-                let written = save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated)
-                    .unwrap();
+                let written =
+                    save_stored_account_if("user-amy", "https://api.buwiz.com", &rotated).unwrap();
                 assert!(written, "the save writes while the sign-in stands");
                 // Another user's rotation never writes over amy.
                 let other = stored_user("https://api.buwiz.com", "user-brenda");
-                let written = save_stored_account_if("user-brenda", "https://api.buwiz.com", &other)
-                    .unwrap();
+                let written =
+                    save_stored_account_if("user-brenda", "https://api.buwiz.com", &other).unwrap();
                 assert!(!written, "another user's late rotation is refused");
             },
         );
@@ -2887,15 +2895,20 @@ mod tests {
                 // and the next save sweeps a stale leftover again — an hour old, since a
                 // fresh one may still be in flight in a process this one cannot see (#648)
                 std::fs::write(&leftover, b"refresh-secret").unwrap();
-                let aged = std::fs::OpenOptions::new().write(true).open(&leftover).unwrap();
-                aged
-                    .set_modified(
-                        std::time::SystemTime::now() - std::time::Duration::from_secs(7200),
-                    )
+                let aged = std::fs::OpenOptions::new()
+                    .write(true)
+                    .open(&leftover)
                     .unwrap();
+                aged.set_modified(
+                    std::time::SystemTime::now() - std::time::Duration::from_secs(7200),
+                )
+                .unwrap();
                 drop(aged);
                 save_stored_account(&stored).unwrap();
-                assert!(!leftover.exists(), "a save sweeps the stale write temp first");
+                assert!(
+                    !leftover.exists(),
+                    "a save sweeps the stale write temp first"
+                );
                 assert!(path.is_file(), "positive control: the save itself landed");
                 // #6: a live foreign process's in-flight temp survives a save — the sweep is
                 // pid-scoped. On Unix the parent pid is alive and never the pid the save stamps;

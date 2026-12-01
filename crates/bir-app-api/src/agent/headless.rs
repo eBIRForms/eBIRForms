@@ -2425,7 +2425,11 @@ mod tests {
 
             let fast = std::time::Duration::from_millis(1);
             let quiet = std::time::Duration::from_millis(50);
-            let entries: Vec<(std::time::Instant, Option<std::time::Duration>, std::time::Duration)> = {
+            let entries: Vec<(
+                std::time::Instant,
+                Option<std::time::Duration>,
+                std::time::Duration,
+            )> = {
                 let all = super::drain_intervals_for_test()
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -2486,8 +2490,8 @@ fn drain_interval(since_last_request: Option<Duration>) -> Duration {
 /// so a test of the request loop can prove the fast polling right after a request and the
 /// fall back to the quiet interval only after a quiet spell.
 #[cfg(test)]
-fn drain_intervals_for_test(
-) -> &'static Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> {
+fn drain_intervals_for_test()
+-> &'static Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> {
     static INTERVALS: Mutex<Vec<(std::time::Instant, Option<Duration>, Duration)>> =
         Mutex::new(Vec::new());
     &INTERVALS
