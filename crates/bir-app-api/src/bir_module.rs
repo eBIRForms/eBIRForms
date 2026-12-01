@@ -7968,6 +7968,7 @@ mod tests {
 
     #[test]
     fn mac_login_answers_without_blocking_the_caller_off_macos() {
+        setup();
         if mac_login_available() {
             return; // would show a real OS prompt
         }
