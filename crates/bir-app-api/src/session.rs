@@ -974,8 +974,16 @@ pub fn server_ended(
             .unwrap_or(false);
         if matches {
             // F16: the file AND the keychain, as sign-out does — a keychain-only survivor would
-            // sign the ended account back in at the next launch on desktop.
-            if let Err(error) = bir_core::account_session::forget_stored() {
+            // sign the ended account back in at the next launch on desktop. #799/D1: a transient
+            // storage failure is retried here, inside the same exact-credential account-lock section.
+            let mut forgotten = bir_core::account_session::forget_stored();
+            for _ in 0..2 {
+                if forgotten.is_ok() {
+                    break;
+                }
+                forgotten = bir_core::account_session::forget_stored();
+            }
+            if let Err(error) = forgotten {
                 tracing::warn!("server-ended left the saved sign-in on this device: {error}");
             }
         }
@@ -1879,6 +1887,45 @@ pub fn reinstall_room(epoch: u64, handle: Arc<Mutex<Database>>, path: PathBuf) -
         }
         _ => false,
     }
+}
+
+/// #799/C: make the open room unavailable after the restore's double reopen failure. This is
+/// not an owner-ending close: the sign-in stays stored, but the gate locks and the machine shows
+/// a blocked/open-again state. The room handle drops outside SESSION, so nothing can keep
+/// writing to the in-memory placeholder the import installed.
+pub fn block_open_room(epoch: u64, detail: String) -> bool {
+    let dropped = {
+        let mut session = locked();
+        if session.epoch != epoch {
+            return false;
+        }
+        let current = std::mem::replace(&mut session.phase, Phase::SignedOut);
+        let (owner, room) = match current {
+            Phase::Open { owner, room, .. } | Phase::Legacy { owner, room, .. } => (owner, room),
+            other => {
+                session.phase = other;
+                return false;
+            }
+        };
+        session.epoch += 1;
+        mirror(session.epoch);
+        crate::account_gate::set_unlocked(false);
+        bir_core::transport::set_practice_account(false);
+        bir_core::db::set_open_room_database(None);
+        crate::legacy_import_module::forget_scan();
+        session.phase = Phase::Blocked {
+            owner,
+            reason: Blocked::Transient {
+                copy_saved: false,
+                detail,
+            },
+        };
+        room
+    };
+    drop(dropped);
+    post_menu_notice();
+    report_invariants();
+    true
 }
 
 /// The migration state the page reads (§1): computed from the phase, never a state of its own.
@@ -5607,6 +5654,38 @@ mod tests {
         );
         assert_eq!(bir_core::account_session::stored_owner(), None);
         assert_invariants();
+    }
+
+    /// #799/D1: the credential-matched clear is retried once storage reports a failure, so the
+    /// revoked sign-in is not left for the next serve start when the failure is transient.
+    #[test]
+    fn a_failed_server_ended_forget_is_retried() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let _ = &scratch;
+        let owner_a = seed_stored("user-a", false);
+        let failed = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("a sign-in")
+            .refresh_token;
+        bir_core::account_session::fail_next_forget_for_test();
+
+        let cleared = server_ended(
+            bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            },
+            snapshot().epoch,
+            failed,
+        );
+
+        assert!(cleared, "the exact failed credential still clears");
+        assert!(
+            bir_core::cloud_account::load_stored_account()
+                .unwrap()
+                .is_none(),
+            "the retried forget removed the revoked sign-in"
+        );
     }
 
     /// The crash window (F8'): the disk cleared, the cache still set — a relaunch reads signed

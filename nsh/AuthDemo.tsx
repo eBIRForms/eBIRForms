@@ -39,6 +39,8 @@ import { AppButton } from "./ui";
 interface Params extends EmailParams {
   demo?: boolean;
   second?: boolean;
+  /** Two account rooms over one scratch file: the reads are filtered by the signed-in account's room. */
+  twoRooms?: boolean;
   years?: boolean;
   mode?: "solo" | "helpdesk";
   adminPin?: string;
@@ -76,6 +78,29 @@ interface Params extends EmailParams {
 /** The second taxpayer (generated data). */
 const SECOND = { root: "000111225", name: "Sample Trading Corp" };
 
+/** The invented two-account fixture's rooms (#799): one path, taxpayer set and filed-return notice per account. */
+const ROOM_A = {
+  path: "/device/rooms/user-a/bir_data.db",
+  email: "juana@example.com",
+  user: "user-a",
+  primary: "000123453",
+  roots: ["000123453", "000111225"],
+  notice: 9101,
+};
+const ROOM_B = {
+  path: "/device/rooms/user-b/bir_data.db",
+  email: "maria@example.com",
+  user: "user-b",
+  primary: "000111233",
+  roots: ["000111233", "123456788"],
+  notice: 9102,
+};
+const ROOM_EXTRA = [
+  { root: "000111233", input: { tin_root: "000-111-233", name: "Example Services Corp", taxpayer_type: "Corporation" as const, head_office: { rdo_code: "039", registered_address: "Makati", zip_code: "1200" } } },
+  { root: "123456788", input: { tin_root: "123-456-788", name: "Invented Ventures Corp", taxpayer_type: "Corporation" as const, head_office: { rdo_code: "039", registered_address: "Pasig", zip_code: "1600" } } },
+];
+let roomReadsLive = false;
+
 /** The host functions the app called that this fixture answers (the readout lists them). */
 const calls = signal<string[]>([]);
 const called = (name: string) => calls.set([...calls(), name]);
@@ -94,8 +119,13 @@ let recoveryKey = "";
 
 async function seed(p: Params): Promise<void> {
   if (p.demo) createDemoTaxpayer();
-  if (p.second && !bir.list_taxpayers().some((t) => t.tin_root === SECOND.root)) {
+  if ((p.second || p.twoRooms) && !bir.list_taxpayers().some((t) => t.tin_root === SECOND.root)) {
     bir.create_taxpayer({ tin_root: "000-111-225", name: SECOND.name, taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Quezon City", zip_code: "1100" } });
+  }
+  if (p.twoRooms) {
+    for (const extra of ROOM_EXTRA) {
+      if (!bir.list_taxpayers().some((t) => t.tin_root === extra.root)) bir.create_taxpayer(extra.input);
+    }
   }
   if (p.years) {
     const year = new Date().getFullYear();
@@ -104,8 +134,10 @@ async function seed(p: Params): Promise<void> {
       if (bir.list_tax_years(head.tin).length === 0) {
         bir.add_tax_year(head.tin, year, false);
         bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
-        const opened = await bir.screen_form_open(head.tin, "1601C", year, 1);
-        bir.screen_form_save("1601C", opened.draft);
+        if (!p.twoRooms || t.tin_root === ROOM_A.primary || t.tin_root === ROOM_B.primary) {
+          const opened = await bir.screen_form_open(head.tin, "1601C", year, 1);
+          bir.screen_form_save("1601C", opened.draft);
+        }
       }
     }
   }
@@ -153,6 +185,8 @@ function fakeAccount(p: Params): void {
       return realFill(...args);
     };
   }
+  let activeRoom: "a" | "b" = "a";
+  const room = () => (activeRoom === "b" ? ROOM_B : ROOM_A);
   if (p.gate) {
     const active = (kind: MigrationKind | null) => kind === "opening" || kind === "moving";
     let gateReads = 0;
@@ -160,18 +194,63 @@ function fakeAccount(p: Params): void {
     const commitAfter = () => p.commitAfter ?? 3;
     const realOpened = bir.cloud_account_session_opened;
     const realClosed = bir.cloud_account_session_closed;
+    if (p.twoRooms) {
+      const realSystemInfo = bir.system_info;
+      const realTaxpayers = bir.list_taxpayers;
+      const realDeadlines = bir.deadlines_between;
+      const realReturns = bir.list_returns;
+      h.system_info = () => (roomReadsLive ? { ...realSystemInfo(), database_path: room().path } : realSystemInfo());
+      h.list_taxpayers = () => {
+        const rows = realTaxpayers();
+        if (!roomReadsLive) return rows;
+        const roots = room().roots;
+        return rows.filter((t) => roots.includes(t.tin_root)).sort((a, b) => roots.indexOf(a.tin_root) - roots.indexOf(b.tin_root));
+      };
+      h.deadlines_between = (from: string, to: string) => {
+        const rows = realDeadlines(from, to);
+        return roomReadsLive ? rows.filter((d) => room().roots.includes(d.tin_root)) : rows;
+      };
+      h.list_returns = (which: "filed" | "saved" | "all") => {
+        const rows = realReturns(which);
+        if (!roomReadsLive) return rows;
+        const visible = rows.filter((r) => room().roots.includes(r.tin_root));
+        if (which === "saved") return visible;
+        const primary = room().primary;
+        const year = new Date().getFullYear();
+        return [
+          ...visible,
+          {
+            id: room().notice,
+            tin: `${primary}00000`,
+            tin_root: primary,
+            branch_code: "00000",
+            branch_name: "Head office",
+            taxpayer_name: activeRoom === "b" ? "Example Services Corp" : "Juana Santos",
+            branch_count: 1,
+            form_code: "1601C",
+            taxable_year: year,
+            period: 1,
+            period_label: `January ${year}`,
+            status: "Submitted",
+            updated_at: `${year}-01-31 10:00:00`,
+            return_key: room().notice,
+            submitted_via_relay: false,
+            send: null,
+          },
+        ];
+      };
+    }
     h.cloud_account_gate = () => {
       gateReads += 1;
       if (active(migrationKind) && gateReads >= commitAfter()) {
         gateOpen = true;
-        migrationKind = null;
+        migrationKind = p.flip ?? null;
       }
       return { unlocked: gateOpen, offline: false, server_url: "http://localhost:3008", email: null, detail: "" };
     };
     h.migration_state = () => {
       migrationReadCount += 1;
       migrationReads.set(migrationReadCount);
-      if (active(migrationKind) && p.flip && migrationReadCount > 1) return { kind: p.flip, copy_saved: false, detail: "" };
       return { kind: migrationKind ?? "none", copy_saved: migrationKind === "transient", detail: migrationKind === "transient" || migrationKind === "moved_not_opened" || migrationKind === "permanent" ? "The move stopped here." : "" };
     };
     h.migration_try_again = () => {
@@ -179,6 +258,11 @@ function fakeAccount(p: Params): void {
       gateReads = 0;
       migrationKind = "moving";
       return null;
+    };
+    h.migration_offer_answer = (answer: string) => {
+      called(`migration_offer_answer ${answer}`);
+      if (answer !== "not_now" && answer !== "no") throw new Error("the offer answer is not_now, no, or add");
+      migrationKind = null;
     };
     h.cloud_account_session_opened = () => {
       called("cloud_account_session_opened");
@@ -192,7 +276,14 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
-  if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
+  const accountForEmail = p.twoRooms
+    ? (email: string) => {
+        const normalized = email.trim().toLowerCase();
+        activeRoom = normalized === ROOM_B.email ? "b" : "a";
+        return { ...SIGNED_IN, email: normalized, user_id: room().user };
+      }
+    : undefined;
+  if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1), accountForEmail);
   if (p.gate && (p.signOut || p.signOutError)) {
     // Signed out at once, no network: the gate's answer is closed again. A refusal keeps it.
     h.cloud_account_sign_out = async () => {
@@ -220,6 +311,9 @@ function Readout() {
       <Text testID="demo-session">{`session: ${app.session().kind}${app.session().kind === "taxpayer" ? ` ${(app.session() as { root: string }).root}` : ""}`}</Text>
       <Text testID="demo-canadd">{`canAdd: ${app.canAddTaxpayer()}`}</Text>
       <Text testID="demo-visible">{`returns: ${roots(store.savedReturns())} | deadlines: ${roots(store.deadlines(`${year}-01-01`, `${year + 1}-12-31`))} | taxpayers: ${roots(store.taxpayers())}`}</Text>
+      <If when={(host.params as Params).twoRooms === true}>
+        <Text testID="demo-kept">{`kept: selection=${app.taxpayer()?.tin_root ?? "none"} recent=${[...new Set(app.recent().map((r) => String(r.tin).slice(0, 9)))].sort().join(",") || "none"} unread=${app.unreadCount()}`}</Text>
+      </If>
       <Text testID="demo-calls">{`calls: ${calls().join(",") || "none"}`}</Text>
       <Text testID="demo-pending-reads">{`pending reads: ${pendingReads()}`}</Text>
       <Text testID="demo-migration-reads">{`migration reads: ${migrationReads()}`}</Text>
@@ -308,6 +402,7 @@ function Demo() {
   // The database is seeded before the frame mounts: boot reads the access mode and the codes once.
   void seed(p).then(() => {
     fakeAfterSeed(p);
+    roomReadsLive = true;
     ready.set(true);
   });
   if (p.lock) {
