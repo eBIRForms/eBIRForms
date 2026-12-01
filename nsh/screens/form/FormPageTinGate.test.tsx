@@ -204,6 +204,18 @@ test("desktop: focused amount text during the account read stops Queue, nothing 
   expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
 }, 40_000);
 
+test("desktop: control-local amount typing during the account read reaches the return before the queue decision", async () => {
+  // #744(a): app.type leaves the keys in the box. The account read must not let Queue read an older stored row:
+  // the forced leave commits the typed amount first, and the generation change drops this press instead.
+  const app = await pageAndQueue("activated", { tinsDelayMs: 2500, openParts: "all", probeKey: "frm2551Qv2018:txt15" });
+  await pressToRead(app);
+  await app.waitUntil(() => tinsCalls(app).some((c) => c === "account_tins(0)"), { timeout: 10000 });
+  await app.type("id:fp-frm2551Qv2018:txt15", "100");
+  await app.waitUntil(() => app.texts().some((t) => t.includes("Queue was stopped")), { timeout: 12000 });
+  expect(tinsCalls(app).some((c) => c.startsWith("queue_form_draft") || c.startsWith("screen_form_queue"))).toBe(false);
+  await app.waitUntil(() => app.texts().some((t) => t === "probe 100.00"), { timeout: 5000 });
+}, 40_000);
+
 test("desktop: a switch to the filed original during the account read queues nothing", async () => {
   // "View the filed original" opens the SAME form, period and TIN in another mode. What the read answered was the
   // draft's activation, not the filed original's: nothing queues, nothing blocks.

@@ -22,8 +22,9 @@ is reported as "needs ...", never silently passed.
 
 Safety, enforced here (on every word of a step, camelCase split, and again on ids resolved from the tree):
 - a recipe whose steps press Queue / Send / Submit / File (or invoke a send) must be marked "send" in its suite, and
-  runs only with --allow-send, in a dry-run test environment (EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE),
-  against an app whose app.info says "database": "test"; with --no-launch no recipe runs against any other app;
+  runs only with --allow-send (without it, it is "skipped (needs --allow-send)", never failed), in a dry-run test
+  environment (EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE), against an app whose app.info says
+  "database": "test"; with --no-launch no recipe runs against any other app;
 - no step types, sets, pastes or keys into a password, PIN, passcode, secret, token, OTP / TOTP or code box, or
   presses the software keyboard's keys;
 - Continue / Resend on a sign-in screen only in a recipe marked "sign_in", in an app this run launched, against an
@@ -52,6 +53,8 @@ RECIPES = ROOT / "agent-recipes"
 SUITES = RECIPES / "e2e"
 SCHEMA = RECIPES / "bir.schema.json"
 TARGETS = ("macos", "linux", "windows", "ios", "android")
+SKIPPED_ALLOW_SEND = "skipped (needs --allow-send)"
+SUCCESS_STATUSES = ("pass", "skipped", SKIPPED_ALLOW_SEND)
 DEFAULT_ADDR = "127.0.0.1:17421"
 # The NSH development host's id on Android and on the iOS Simulator.
 ANDROID_HOST = "com.longbridge.nsh.host"
@@ -81,6 +84,16 @@ LIVE_SEND_VARS = ("BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PORT", "BIR_SFTP_U
                   "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_RELAY_URL", "BUWIZ_RELAY_SEND")
 # The account server a debug build signs in to: unset, it is the local mock (http://localhost:3008).
 ACCOUNT_VARS = ("BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL")
+# The launcher's dotenv contract: a comma- or whitespace-separated list of NAMES (never values) the app may not read
+# back from a repository .env. The safety variables the launch pins or removes are listed here so a mode that removes
+# one of them (the mock-account sign-in mode, for example) only has to remove it from the child environment.
+DOTENV_SKIP = "BIR_DOTENV_SKIP"
+# Names a controlled sign-in mode may ask the launch recipe to remove after its ordinary pins. Dry-run, test-mode and
+# no-keychain are never removable: those guards stay on every agent launch.
+LAUNCH_REMOVE = "BIR_LAUNCH_REMOVE"
+REMOVABLE_LAUNCH_VARS = ("BIR_AUTH_BYPASS",) + LIVE_SEND_VARS + ACCOUNT_VARS
+PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "BIR_AUTH_BYPASS", "GPUI_AGENT",
+                      "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -191,16 +204,114 @@ def step_node_refs(text, ids):
 
 
 def placeholders_in_text(text, ids=()):
-    """The $params in `text` (`$$` is a literal dollar; `$<step>.node` of a step in `ids` is no param)."""
-    return {a or b for a, b in PARAM.findall(without_step_node_refs(text.replace("$$", ""), ids))}
+    """The $params in `text` as gpui-agent 0.5.0 collects them: `$$` is a literal dollar and every
+    `$name.node` / `${name}.node` is a step-node reference, never a param (an unknown one is a step error, not a
+    param). `ids` is kept for the callers that already know the step ids; collection itself is the CLI's."""
+    found = set()
+    index = 0
+    while index < len(text):
+        if text[index] == "$" and index + 1 < len(text) and text[index + 1] == "$":
+            index += 2
+            continue
+        match = PARAM.match(text, index)
+        if not match:
+            index += 1
+            continue
+        end = match.end()
+        if text.startswith(".node", end):
+            after = end + len(".node")
+            continues_ident = after < len(text) and text[after].isascii() and (
+                text[after].isalnum() or text[after] == "_")
+            if not continues_ident:
+                index = after
+                continue
+        found.add(match.group(1) or match.group(2))
+        index = end
+    return found
+
+
+def strings_in_value(value):
+    """Every string in a JSON value, object keys excluded (as the CLI's value scan reads it)."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, list):
+        for item in value:
+            yield from strings_in_value(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from strings_in_value(item)
+
+
+# The string fields gpui-agent-recipe 0.5.0 substitutes for each wire op (recipe.rs's
+# collect_placeholders_in_op / substitute_op_in_place). Step id, needs, screenshot flags and recipe metadata are
+# graph or documentation data: the CLI never substitutes there.
+JSON_OP_STRING_FIELDS = {
+    "blob": ("blob",),
+    "press": ("target",),
+    "scroll": ("target",),
+    "scroll_until": ("target",),
+    "hover": ("target",),
+    "drag": ("from", "to", "target"),
+    "swipe": ("target",),
+    "long_press": ("target",),
+    "pinch": ("target",),
+    "viewport": ("preset",),
+    "paste": ("target", "text"),
+    "system": ("value",),
+    "wait_until": ("target", "name", "value", "role", "state", "states"),
+    "assert": ("target", "name", "value", "role", "state", "states"),
+    "click": ("target",),
+    "type": ("target", "text"),
+    "set_value": ("target", "value"),
+    "key": ("target", "key"),
+    "keybinding": ("binding", "chord"),
+    "invoke": ("name",),
+    "screenshot": ("path", "target"),
+}
+JSON_NUMERIC_PARAM_FIELDS = ("x", "y", "dx", "dy", "duration_ms", "key_delay_ms", "max_steps")
+
+
+def step_substitution_strings(step):
+    """The strings of one JSON recipe step where gpui-agent-cli 0.5.0 substitutes `$param`."""
+    op = str(step.get("op") or "")
+    for key in JSON_OP_STRING_FIELDS.get(op, ()):
+        yield from strings_in_value(step.get(key))
+    if op == "invoke":
+        yield from strings_in_value(step.get("args"))
+    if isinstance(step.get("until"), str):
+        yield step["until"]
+    for key in JSON_NUMERIC_PARAM_FIELDS:
+        value = step.get(key)
+        if isinstance(value, str) and PARAM.fullmatch(value):
+            yield value
+    within = step.get("within")
+    if isinstance(within, dict):
+        for key in ("x", "y"):
+            value = within.get(key)
+            if isinstance(value, str) and PARAM.fullmatch(value):
+                yield value
+
+
+def placeholders_in_step(step, ids=()):
+    """The $params one JSON recipe step uses where the CLI substitutes them."""
+    found = set()
+    for text in step_substitution_strings(step):
+        found |= placeholders_in_text(text, ids)
+    return found
 
 
 def placeholders(path):
-    """The $params a recipe file uses (comments excluded)."""
+    """The $params a recipe file uses (comments excluded; JSON only where the CLI substitutes)."""
+    ids = step_ids(path)
+    if is_json_recipe(path):
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        found = set()
+        for step in data.get("steps") or []:
+            found |= placeholders_in_step(step, ids)
+        return found
     text = Path(path).read_text(encoding="utf-8")
-    if not str(path).endswith(".json"):
-        text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
-    return placeholders_in_text(text, step_ids(path))
+    text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    return placeholders_in_text(text, ids)
 
 
 def is_json_recipe(path):
@@ -213,10 +324,29 @@ def recipe_step_params(path):
     ids = step_ids(path)
     if is_json_recipe(path):
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-        return [placeholders_in_text(json.dumps(step), ids) for step in data.get("steps") or []]
+        return [placeholders_in_step(step, ids) for step in data.get("steps") or []]
     lines = [line for line in Path(path).read_text(encoding="utf-8").splitlines()
              if line.strip() and not line.lstrip().startswith("#")]
     return [placeholders_in_text(line, ids) for line in lines]
+
+
+def resolve_after(param, spec, ids, used_by_step):
+    """The step id a late `resolve` waits for, or None for one resolved before the recipe starts.
+
+    `"after": "<step id>"` names it. `"before_first_use": true` picks the step right before the first one that
+    uses the parameter, whatever its id is in this variant: variants of one flow number their steps differently
+    (the `.wants` sign-up first uses $tin_field at s4, the JSON ones at s6), and one fixed id is then too early
+    in some of them. Raises SuiteError for a spec that names both.
+    """
+    if not isinstance(spec, dict):
+        return None
+    after = spec.get("after")
+    if spec.get("before_first_use"):
+        if after is not None:
+            raise SuiteError(f"${param}: a resolve names `after` or `before_first_use`, not both")
+        first = next((index for index, used in enumerate(used_by_step) if param in used), None)
+        return ids[first - 1] if first else None
+    return after
 
 
 def step_ids(path):
@@ -225,6 +355,88 @@ def step_ids(path):
     if is_json_recipe(path):
         return [str(step.get("id") or f"s{index}") for index, step in enumerate(steps, 1)]
     return [f"s{index}" for index, _ in enumerate(steps, 1)]
+
+
+def param_declaration_name(param):
+    """The name of one JSON recipe `params` entry: a bare string or gpui-agent 0.5.0's typed object."""
+    if isinstance(param, str):
+        return param
+    if isinstance(param, dict) and isinstance(param.get("name"), str):
+        return param["name"]
+    return None
+
+
+def recipe_declared_params(path):
+    """The params a JSON recipe declares (`.wants` recipes declare every placeholder they use)."""
+    if not is_json_recipe(path):
+        return placeholders(path)
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {name for name in (param_declaration_name(param) for param in data.get("params") or []) if name}
+
+
+# The ops gpui-agent 0.5.0 gates on a `hello.features` string, as `Op::feature()` spells them. Click, type,
+# set_value, key, keybinding, invoke, wait and the first snapshot shape are the original ops and need none.
+FEATURE_OPS = {"press": "press", "scroll": "scroll", "scroll_until": "scroll", "hover": "hover", "drag": "drag",
+               "swipe": "swipe", "long_press": "long_press", "pinch": "pinch", "viewport": "viewport",
+               "paste": "paste"}
+# The feature ops the app's pinned window-plane plug can list, mirrored from nsh-gpui-agent
+# db0e4ac6127078a05751149f0ec6bed68204f911 crates/nsh-gpui-agent/src/lib.rs:436-493: desktop is the fallthrough
+# arm at :465, mobile the arm at :448-455 plus paste at :474-478 and Android's system actions at :479-485, and
+# every platform adds press_within/assert_states at :487-492. `software_keyboard` is conditional (:468-473) and no
+# op is gated by it; `screenshot_inline` is not listed there.
+DESKTOP_HOST_FEATURES = {"press", "scroll", "hover", "drag", "viewport", "press_within", "assert_states"}
+IOS_HOST_FEATURES = {"press", "scroll", "drag", "swipe", "long_press", "system.back", "paste", "press_within",
+                     "assert_states"}
+ANDROID_HOST_FEATURES = IOS_HOST_FEATURES | {"system.rotate", "system.keyboard_show", "system.keyboard_hide"}
+DESKTOP_TARGETS = ("macos", "linux", "windows")
+MOBILE_TARGETS = ("ios", "android")
+
+
+def static_host_features(target, form_factor):
+    """The features the pinned plug can list for `target` at `form_factor` (the static `check`, not a run)."""
+    if form_factor == "desktop":
+        return DESKTOP_HOST_FEATURES
+    return ANDROID_HOST_FEATURES if target == "android" else IOS_HOST_FEATURES
+
+
+def feature_check_contexts(feature_check):
+    """The host contexts feature validation runs for: none, the static target matrix, or one live hello."""
+    if feature_check is None:
+        return []
+    if feature_check != "static":
+        return [feature_check]
+    return [{"target": target,
+             "form_factor": "phone" if target in MOBILE_TARGETS else "desktop",
+             "features": static_host_features(target, "phone" if target in MOBILE_TARGETS else "desktop")}
+            for target in TARGETS]
+
+
+def step_feature(step):
+    """The `hello.features` string a step's op needs under gpui-agent 0.5.0, or None for an original op."""
+    op = str(step.get("op") or "")
+    if op == "system":
+        action = step.get("action")
+        if action is None:
+            action = next(iter(step.get("words") or []), "")
+        action = str(action).replace("-", "_")
+        return f"system.{action}" if action else "system"
+    if op in ("assert", "wait_until") and (step.get("state") is not None or step.get("states")):
+        return "assert_states"
+    if op == "screenshot" and step.get("inline"):
+        return "screenshot_inline"
+    if op in ("press", "long_press") and step.get("within") is not None:
+        return "press_within"
+    return FEATURE_OPS.get(op)
+
+
+def host_need_covers(entry, feature, context):
+    """Whether the suite's `needs_feature` makes a host without `feature` take the fallback / needs path."""
+    needed = for_host(entry.get("needs_feature"), context)
+    if isinstance(needed, str):
+        return needed == feature
+    if isinstance(needed, (list, tuple)):
+        return feature in needed
+    return False
 
 
 def needs_edges_cut(steps, ids, cut):
@@ -364,6 +576,33 @@ def send_env_ok(env):
     return env.get("EBIR_TEST_ENV") == "1" and env.get("BIR_SFTP_DRY_RUN") == "1" and not env.get("BIR_SFTP_LIVE")
 
 
+def dotenv_skip_keys(value):
+    """The names in a `BIR_DOTENV_SKIP` list (commas or whitespace; names only, never values)."""
+    return [name for name in re.split(r"[,\s]+", value or "") if name]
+
+
+def guard_dotenv_keys(env, names):
+    """Add `names` to the child environment's dotenv skip list, keeping a caller's own names."""
+    merged = []
+    for name in dotenv_skip_keys(env.get(DOTENV_SKIP)) + list(names):
+        if name not in merged:
+            merged.append(name)
+    env[DOTENV_SKIP] = ",".join(merged)
+
+
+def remove_launch_key(env, name):
+    """Remove one controlled launch variable and guard it against the repository `.env` in the same seam."""
+    if name not in REMOVABLE_LAUNCH_VARS:
+        raise ValueError(f"{name} is not removable in a guarded agent launch")
+    env.pop(name, None)
+    guard_dotenv_keys(env, (name,))
+    removed = []
+    for key in dotenv_skip_keys(env.get(LAUNCH_REMOVE)) + [name]:
+        if key not in removed:
+            removed.append(key)
+    env[LAUNCH_REMOVE] = ",".join(removed)
+
+
 def launch_env(environ, token, addr):
     """The environment the app is launched with: the dry-run test settings, the agent's address and token, none of
     the live SFTP or relay variables, and no account server that is not on this machine."""
@@ -375,6 +614,7 @@ def launch_env(environ, token, addr):
     for name in ACCOUNT_VARS:
         if not is_loopback_url(env.get(name)):
             env.pop(name, None)
+    guard_dotenv_keys(env, PINNED_LAUNCH_VARS + LIVE_SEND_VARS + ACCOUNT_VARS)
     return env
 
 
@@ -411,21 +651,62 @@ def variant(entry, form_factor, target):
     return entry.get("file")
 
 
+def planned_variant(entry, form_factor, target, allow_send=False):
+    """The file `plan_entry` runs. `send_variants` is the same shape as an entry's variant keys and replaces them only
+    in an --allow-send run, for a recipe whose earlier send rehearsal has already answered one-shot profile cards."""
+    if allow_send and isinstance(entry.get("send_variants"), dict):
+        return variant(entry["send_variants"], form_factor, target) or variant(entry, form_factor, target)
+    return variant(entry, form_factor, target)
+
+
 def entry_files(entry):
     names = [entry[key] for key in VARIANT_KEYS if entry.get(key)]
+    send_variants = entry.get("send_variants")
+    if isinstance(send_variants, dict):
+        names += [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)]
     if entry.get("fallback"):
         names += [value for value in entry["fallback"].values()] if isinstance(entry["fallback"], dict) else [
             entry["fallback"]]
     return names
 
 
-def check_suite(suite):
-    """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run)."""
+def file_needs_cli(entry, file):
+    """The CLI requirement for one file of an entry.
+
+    `send_needs_cli` belongs only to the after-send variants: without `--allow-send` the unpaced variant still runs on
+    an older client, while an --allow-send run reports the entry as needing the newer client instead of running paced
+    typing the client does not have."""
+    send_variants = entry.get("send_variants")
+    if isinstance(send_variants, dict):
+        send_files = [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)]
+        if file in send_files:
+            return entry.get("send_needs_cli") or entry.get("needs_cli")
+    return entry.get("needs_cli")
+
+
+def fallback_variant(entry, form_factor):
+    """The fallback file a host of `form_factor` would take, as plan_entry chooses it."""
+    fallback = entry.get("fallback")
+    if isinstance(fallback, dict):
+        return fallback.get(form_factor) or fallback.get("file")
+    return fallback
+
+
+def check_suite(suite, feature_check="static", indexed_entries=None):
+    """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
+
+    `feature_check` is the static pinned-plug target matrix by default, None when a run validates structure before
+    launch, or a live context `{target, form_factor, features}` once the window's hello has answered.
+    `indexed_entries` limits validation to `(zero-based index, entry)` pairs; a live run uses it for the entries
+    plan_entry will actually run after --only.
+    """
     problems = []
     base = suite["_dir"]
     params = dict(suite.get("params") or {})
     seen = set()
-    for index, entry in enumerate(suite["recipes"]):
+    if indexed_entries is None:
+        indexed_entries = enumerate(suite["recipes"])
+    for index, entry in indexed_entries:
         name = entry.get("name")
         where = f"recipe {index + 1} ({name or 'no name'})"
         if not name or name in seen:
@@ -435,7 +716,7 @@ def check_suite(suite):
         if not files:
             problems.append(f"{where}: names no recipe file (file, phone, desktop or a target)")
         supplied = set(params) | set(entry.get("set") or {}) | set(entry.get("resolve") or {})
-        for file in files:
+        for file in dict.fromkeys(files):
             path = (base / file).resolve()
             if not path.is_file():
                 problems.append(f"{where}: {file} does not exist")
@@ -448,14 +729,45 @@ def check_suite(suite):
             missing = sorted(placeholders(path) - supplied)
             if missing:
                 problems.append(f"{where}: {file} uses ${', $'.join(missing)}, which the suite does not supply")
+            if is_json_recipe(path):
+                used_placeholders = placeholders(path)
+                for param in sorted(used_placeholders - recipe_declared_params(path)):
+                    problems.append(f"{where}: {file}: placeholder ${param} is not declared in recipe.params "
+                                    f"(write $${param} for a literal)")
+                for param in sorted(recipe_declared_params(path) - used_placeholders):
+                    problems.append(f"{where}: {file}: param `{param}` is declared but no step uses ${param}")
             bound = {**params, **(entry.get("set") or {})}
             for step in steps:
                 if step.get("key_delay_ms") is not None and step.get("op") != "type":
                     problems.append(f"{where}: {file}: key_delay_ms on {step.get('op')} (only type is paced)")
+            for context in feature_check_contexts(feature_check):
+                target, form_factor = context["target"], context["form_factor"]
+                primaries = {variant(entry, form_factor, target)}
+                if isinstance(entry.get("send_variants"), dict):
+                    primaries.add(variant(entry["send_variants"], form_factor, target))
+                primaries.discard(None)
+                fallback = fallback_variant(entry, form_factor) if feature_check == "static" else None
+                if file not in primaries | {fallback}:
+                    continue
+                fallback_only = file == fallback and file not in primaries
+                features = set(context.get("features") or ())
+                for position, step in enumerate(steps, 1):
+                    feature = step_feature(step)
+                    if not feature or feature in features:
+                        continue
+                    if not fallback_only and host_need_covers(entry, feature, context):
+                        continue
+                    step_id = step.get("id") or f"s{position}"
+                    problems.append(f"{where}: {file}: step {step_id} needs {feature}, which {target} "
+                                    f"{form_factor} hosts do not list in hello.features")
             ids = step_ids(path)
             used_by_step = recipe_step_params(path)
             for param, spec in (entry.get("resolve") or {}).items():
-                after = spec.get("after") if isinstance(spec, dict) else None
+                try:
+                    after = resolve_after(param, spec, ids, used_by_step)
+                except SuiteError as error:
+                    problems.append(f"{where}: {file}: {error}")
+                    continue
                 if after is None:
                     continue
                 if after not in ids:
@@ -472,8 +784,12 @@ def check_suite(suite):
                         problems.append(f"{where}: {file}: ${param} resolves after {after!r}, cutting the needs edge "
                                         f"{needed} -> {dependent}")
             problems += [f"{where}: {problem}" for problem in step_problems(steps, bound, file, entry)]
-            if any(step.get("key_delay_ms") is not None for step in steps) and not entry.get("needs_cli"):
-                problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"needs_cli\": \"0.4.1\" "
+            if any(step.get("key_delay_ms") is not None for step in steps) and not file_needs_cli(entry, file):
+                send_variants = entry.get("send_variants")
+                send_files = [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)] \
+                    if isinstance(send_variants, dict) else []
+                cli_key = "send_needs_cli" if file in send_files else "needs_cli"
+                problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"{cli_key}\": \"0.4.1\" "
                                 "with a fallback")
         may_scroll = entry.get("may_scroll")
         lists = may_scroll.values() if isinstance(may_scroll, dict) else [may_scroll] if may_scroll is not None else []
@@ -734,8 +1050,8 @@ def write_recipe_slices(path, points, folder):
             if isinstance(part.get("params"), list):
                 used = set()
                 for step in part_steps:
-                    used |= placeholders_in_text(json.dumps(step), ids)
-                part["params"] = [name for name in part["params"] if name in used]
+                    used |= placeholders_in_step(step, ids)
+                part["params"] = [param for param in part["params"] if param_declaration_name(param) in used]
             part_path.write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
             local_ids = original_ids
         else:
@@ -850,6 +1166,8 @@ def capture_failure_evidence(result, folder, agent, log):
         result["tree"] = str(Path(folder) / "failure-tree.json")
     except SuiteError:
         pass
+    except OSError as err:
+        result["evidence_error"] = str(err)
 
 
 def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log, folder,
@@ -864,6 +1182,7 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
             step, error = unasked
             result.update(status="fail", step=step, error=error, error_code="scrolled",
                           line=wants_line_of(path, step))
+            capture_failure_evidence(result, folder, agent, log)
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
         result["status"] = "pass"
@@ -891,16 +1210,23 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
 def plan_entry(entry, suite, context):
     """What to do with `entry` on this host: (file or None, note or None, status-if-not-run or None)."""
     form_factor, target = context["form_factor"], context["target"]
-    file = variant(entry, form_factor, target)
+    file = planned_variant(entry, form_factor, target, context.get("allow_send"))
     if not file:
         return None, f"no {form_factor} variant", "skipped"
     reasons = []
-    need_cli = entry.get("needs_cli")
+    need_cli = file_needs_cli(entry, file)
     if need_cli and not version_at_least(context.get("cli_version"), need_cli):
         reasons.append(f"needs gpui-agent-cli {need_cli} (this machine has {context.get('cli_version') or 'unknown'})")
     need_feature = for_host(entry.get("needs_feature"), context)
-    if need_feature and need_feature not in context.get("features", ()):
-        host = entry.get("needs_host") or f"a host listing {need_feature}"
+    if isinstance(need_feature, str):
+        needed = [need_feature]
+    elif isinstance(need_feature, (list, tuple)):
+        needed = list(need_feature)
+    else:
+        needed = []
+    missing = [feature for feature in needed if feature not in context.get("features", ())]
+    if missing:
+        host = entry.get("needs_host") or "a host listing " + ", ".join(missing)
         reasons.append(f"needs {host}")
     if reasons:
         fallback = entry.get("fallback")
@@ -911,7 +1237,7 @@ def plan_entry(entry, suite, context):
         return None, "; ".join(reasons), "needs"
     if entry.get("send"):
         if not context.get("allow_send"):
-            return None, "presses a send control: run with --allow-send", "refused"
+            return None, "needs --allow-send", SKIPPED_ALLOW_SEND
         if not send_env_ok(context["env"]):
             return None, "presses a send control: needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE", \
                 "refused"
@@ -945,10 +1271,14 @@ def run_entry(index, entry, suite, context, agent, log, out):
     names = {}
     steps = recipe_steps(path)
     ids = step_ids(path)
+    used_by_step = recipe_step_params(path)
+    used_params = set().union(*used_by_step)
     early = []
     late = {}
     for param, spec in (entry.get("resolve") or {}).items():
-        after = spec.get("after") if isinstance(spec, dict) else None
+        if param not in used_params:
+            continue
+        after = resolve_after(param, spec, ids, used_by_step)
         if after is None:
             early.append((param, spec))
             continue
@@ -1132,16 +1462,32 @@ def stop(proc, log):
     log.line("stop", "app", "stopped", (time.monotonic() - t0) * 1000)
 
 
-def wait_for(agent, proc, timeout_s, log, what):
+def is_refusal(reply):
+    """A gpui reply that is a refusal, even when the CLI still exits zero and returns a JSON object."""
+    return isinstance(reply, dict) and (reply.get("ok") is False or bool(reply.get("error")))
+
+
+def env_guard_probe(agent, timeout=30):
+    """The redacted env_guard report when the data plane admits the probe; None for a refusal or malformed reply."""
+    code, info, error = agent.json("invoke", "app.env_guard", timeout=timeout)
+    if code or is_refusal(info) or not isinstance(info, dict):
+        return None, error
+    guard = find_json_key(info, "env_guard")
+    if not isinstance(guard, dict):
+        return None, error or "app.env_guard has no env_guard report"
+    return info, error
+
+
+def wait_for(agent, proc, timeout_s, log, what, probe=None):
     t0 = time.monotonic()
     while time.monotonic() - t0 < timeout_s:
         if proc is not None and proc.poll() is not None:
             log.line("wait", what, f"the app ended (exit {proc.returncode}): see app.log", (time.monotonic() - t0) * 1000)
             return None
-        hello = agent.hello()
-        if hello and hello.get("ready", True):
+        reply = probe(agent) if probe else agent.hello()
+        if reply and not is_refusal(reply) and reply.get("ready", True):
             log.line("wait", what, "ready", (time.monotonic() - t0) * 1000)
-            return hello
+            return reply
         time.sleep(2)
     log.line("wait", what, f"no answer in {timeout_s} s", (time.monotonic() - t0) * 1000)
     return None
@@ -1174,7 +1520,34 @@ def summary(results):
     counts = {}
     for r in results:
         counts[r["status"]] = counts.get(r["status"], 0) + 1
-    return ", ".join(f"{n} {status}" for status, n in sorted(counts.items()))
+    return ", ".join(f"{n} {'setup failure' if status == 'setup' else status}" for status, n in sorted(counts.items()))
+
+
+def find_json_key(value, wanted):
+    """The first `wanted` key in a nested gpui-agent JSON reply, or None."""
+    if isinstance(value, dict):
+        if wanted in value:
+            return value[wanted]
+        return next((found for found in map(lambda item: find_json_key(item, wanted), value.values()) if found), None)
+    if isinstance(value, list):
+        return next((found for found in map(lambda item: find_json_key(item, wanted), value) if found), None)
+    return None
+
+
+def env_guard_problems(info, removed):
+    """Ways an app's redacted env_guard report contradicts the launch removals (names only, never values)."""
+    guard = find_json_key(info, "env_guard")
+    if not isinstance(guard, dict):
+        return ["app.env_guard has no env_guard report"]
+    skip = set(guard.get("skip") or [])
+    present = set(guard.get("present") or [])
+    problems = []
+    for name in removed:
+        if name not in skip:
+            problems.append(f"{name} is not in the app's dotenv skip list")
+        if name in present:
+            problems.append(f"{name} is present in the launched process")
+    return problems
 
 
 # --- Commands -----------------------------------------------------------------------------------------------------
@@ -1193,8 +1566,9 @@ def check(suite_name, cli):
                 if not path.is_file():
                     continue
                 paced = any(step.get("key_delay_ms") is not None for step in recipe_steps(path))
-                if paced and not version_at_least(cli_version, entry.get("needs_cli") or "999.0.0"):
-                    print(f"skip  {file}: paced typing needs gpui-agent-cli {entry.get('needs_cli')}")
+                needed_cli = file_needs_cli(entry, file)
+                if paced and not version_at_least(cli_version, needed_cli or "999.0.0"):
+                    print(f"skip  {file}: paced typing needs gpui-agent-cli {needed_cli}")
                     continue
                 done = subprocess.run([cli, "recipe", "--schema", str(SCHEMA), "validate", str(path)],
                                       capture_output=True, text=True)
@@ -1244,7 +1618,7 @@ def main(argv=None):
 
 def run(args):
     suite = load_suite(args.suite)
-    problems = check_suite(suite)
+    problems = check_suite(suite, feature_check=None)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -1253,7 +1627,8 @@ def run(args):
     token = os.environ.get("GPUI_AGENT_TOKEN") or secrets.token_hex(16)
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
     # What the app (and every gpui-agent call) gets: a dry-run test build, no live SFTP or relay settings, no remote
-    # account server. nsh-run-agent sets and unsets the same again after `just` reads .env.
+    # account server. nsh-run-agent sets and unsets the same again after `just` reads .env, and BIR_DOTENV_SKIP keeps
+    # the app's own later .env read from undoing those guards.
     env = launch_env(os.environ, token, addr)
     secret_values = [token] + [os.environ[name] for name in ("BIR_SFTP_PASSWORD", "BIR_SFTP_USERNAME")
                                if os.environ.get(name)]
@@ -1282,7 +1657,15 @@ def run(args):
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
         header.update(platform=hello.get("platform"), os=hello.get("os"), features=features, form_factor=form_factor)
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
-        header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
+        launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
+        if launched_desktop:
+            probe_reply = wait_for(data, None, 60, log, "data plane",
+                                   probe=lambda agent: env_guard_probe(agent)[0])
+        else:
+            probe_reply = None
+            header["data_plane"] = bool(wait_for(data, None, 60, log, "data plane"))
+        if launched_desktop:
+            header["data_plane"] = bool(probe_reply)
         header["database"] = app_database(data, log) if header["data_plane"] else None
         if args.no_launch and header["database"] != "test":
             raise SuiteError(f"the app on {addr} does not answer app.info with \"database\": \"test\" "
@@ -1292,6 +1675,24 @@ def run(args):
                    "database": header["database"],
                    "allow_send": args.allow_send, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None}
+        planned = []
+        for index, entry in enumerate(suite["recipes"]):
+            if args.only and entry["name"] not in args.only:
+                continue
+            if plan_entry(entry, suite, context)[2] is None:
+                planned.append((index, entry))
+        problems = check_suite(suite, feature_check=context, indexed_entries=planned)
+        if problems:
+            raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
+        # Only a desktop process starts in a filesystem that can hold the repository .env; Android and iOS cannot.
+        # The probe is mandatory there: a launch whose guard cannot be checked at all never runs a window recipe.
+        if launched_desktop:
+            if not probe_reply:
+                raise SuiteError("the app's data plane never admitted the app.env_guard probe")
+            removed = LIVE_SEND_VARS + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
+            problems = env_guard_problems(probe_reply, removed)
+            if problems:
+                raise SuiteError("the launched app's dotenv guard does not hold: " + "; ".join(problems))
         stopped = None
         for index, entry in enumerate(suite["recipes"], 1):
             if args.only and entry["name"] not in args.only:
@@ -1303,7 +1704,7 @@ def run(args):
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
-            if entry.get("required") and result["status"] not in ("pass", "skipped"):
+            if entry.get("required") and result["status"] not in SUCCESS_STATUSES:
                 stopped = entry["name"]
     finally:
         stop(proc, log)
@@ -1314,7 +1715,7 @@ def run(args):
         if made_db:
             remove_scratch(made_db, log)
     print(f"e2e {header['suite']} on {args.target}: {summary(results)}. Report: {out / 'report.md'}")
-    return 0 if all(r["status"] in ("pass", "skipped") for r in results) else 1
+    return 0 if all(r["status"] in SUCCESS_STATUSES for r in results) else 1
 
 
 def app_database(data, log):

@@ -24,13 +24,15 @@
    "name": "sign-up",
    "desktop": "sign-up.wants",
    "phone": "sign-up-phone.json",
+   "android": "sign-up-android.wants",
    "resolve": {
     "tin_field": {
      "role": [
       "textbox",
       "textfield"
      ],
-     "name_regex": "^TIN, 9 digits"
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
     }
    },
    "required": true
