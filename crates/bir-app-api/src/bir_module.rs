@@ -3310,6 +3310,7 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
             let db_path = db::app_database_path();
             let mut safety_copy = None;
             let mut safety_parent = None;
+            let mut previous_copy_record = None;
             if !db.is_in_memory()
                 && db_path.is_file()
                 && let Some(parent) = db_path.parent()
@@ -3324,9 +3325,17 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                     .map(|elapsed| elapsed.as_secs())
                     .unwrap_or(0);
                 let copy = fresh_safety_copy_path(parent, stamp);
+                previous_copy_record =
+                    std::fs::read_to_string(safety_copy_record_path(parent)).ok();
                 if let Err(error) = copy_completed(&db_path, &copy) {
                     return Err(HostError::new(format!(
                         "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+                    )));
+                }
+                if let Err(error) = write_safety_copy_record(parent, &copy) {
+                    let _ = std::fs::remove_file(&copy);
+                    return Err(HostError::new(format!(
+                        "Could not record the safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
                     )));
                 }
                 safety_parent = Some(parent.to_path_buf());
@@ -3339,6 +3348,9 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                 // Only the copy this call created is removed; a pre-existing copy is never
                 // mistaken for it, and a failed merge must not hide the real pre-import copy.
                 let _ = std::fs::remove_file(copy);
+                if let Some(parent) = &safety_parent {
+                    restore_safety_copy_record(parent, previous_copy_record);
+                }
             }
             if imported.is_ok()
                 && let (Some(parent), Some(copy)) = (safety_parent, safety_copy)
@@ -3467,6 +3479,59 @@ fn fresh_safety_copy_path(folder: &std::path::Path, stamp: u64) -> std::path::Pa
         copy = folder.join(format!("bir_data.safety-{stamp}.db"));
     }
     copy
+}
+
+/// The room-local record of which safety copy belongs to the newest import or undo.
+/// Numeric stamps alone cannot answer that after a backward clock step.
+fn safety_copy_record_path(folder: &std::path::Path) -> std::path::PathBuf {
+    folder.join(".bir_data.last-safety-copy")
+}
+
+fn read_safety_copy_record(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    let recorded = std::fs::read_to_string(safety_copy_record_path(folder)).ok()?;
+    let name = recorded.lines().next()?.trim();
+    if name.is_empty() || name.contains('/') || name.contains('\\') {
+        return None;
+    }
+    let path = folder.join(name);
+    path.is_file().then_some(path)
+}
+
+fn write_safety_copy_record(
+    folder: &std::path::Path,
+    copy: &std::path::Path,
+) -> std::io::Result<()> {
+    let Some(name) = copy.file_name() else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "safety copy has no file name",
+        ));
+    };
+    let record = safety_copy_record_path(folder);
+    let temp = folder.join(format!(
+        ".bir_data.last-safety-copy.tmp-{}",
+        std::process::id()
+    ));
+    std::fs::write(&temp, format!("{}\n", name.to_string_lossy()))?;
+    std::fs::rename(&temp, &record)
+}
+
+fn restore_safety_copy_record(folder: &std::path::Path, previous: Option<String>) {
+    let record = safety_copy_record_path(folder);
+    match previous {
+        Some(contents) => {
+            let temp = folder.join(format!(
+                ".bir_data.last-safety-copy.restore-{}",
+                std::process::id()
+            ));
+            if std::fs::write(&temp, contents).is_ok() {
+                let _ = std::fs::rename(&temp, &record);
+            }
+        }
+        None => {
+            let _ = std::fs::remove_file(record);
+        }
+    }
 }
 
 /// Copy `source` to `target` through a complete, fsynced temporary file beside it; only the
@@ -3644,13 +3709,17 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         })
         .unwrap_or_default();
     copies.sort_by_key(|(stamp, _)| *stamp);
-    let Some((_, way_back)) = copies.pop() else {
+    let recorded = read_safety_copy_record(&parent);
+    let way_back = recorded
+        .filter(|recorded| copies.iter().any(|(_, copy)| copy == recorded))
+        .or_else(|| copies.pop().map(|(_, copy)| copy));
+    let Some(way_back) = way_back else {
         return Err(HostError::new(
             "Nothing to undo: there is no copy of the data from before an import on this device.",
         ));
     };
     // The same pause-and-refuse rule as the import's own swap: no send may write into
-    // the file while it is replaced, and the pause lifts on every exit.
+    // the file while it is replaced, and the pause lifts on every safe exit.
     let mut unpause = UnpauseOnDrop::new();
     let open_prefix = crate::open_room::job_key_prefix();
     if open_room_busy(&open_prefix) {
@@ -3665,6 +3734,7 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         .map(|elapsed| elapsed.as_secs())
         .unwrap_or(0);
     let undo_copy: Option<std::path::PathBuf>;
+    let previous_copy_record = std::fs::read_to_string(safety_copy_record_path(&parent)).ok();
     {
         let mut db = bir_core::lock_timing::lock(&handle)
             .map_err(|_| HostError::new("database lock poisoned"))?;
@@ -3682,7 +3752,6 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         // A same-second stamp would overwrite the copy the undo is about to install, so
         // the copy's stamp never equals an existing one.
         let copy = fresh_safety_copy_path(&parent, stamp);
-        undo_copy = Some(copy.clone());
         if db_path.exists()
             && let Err(error) = copy_completed(&db_path, &copy)
         {
@@ -3690,11 +3759,33 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
                 "Could not save a safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
             )));
         }
+        if let Err(error) = write_safety_copy_record(&parent, &copy) {
+            let _ = std::fs::remove_file(&copy);
+            return Err(HostError::new(format!(
+                "Could not record the safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
+            )));
+        }
+        undo_copy = Some(copy);
         crate::legacy_import_module::forget_scan();
         drop_reader();
         *db = Database::open_ephemeral().map_err(db_error)?;
         RELEASED.set(true);
     }
+    let undo_copy = undo_copy.expect("the copy was recorded before the lock closed");
+    let remove_failed_copy = || {
+        // A failed undo is not a new way-back point. Remove only the copy this call made
+        // and put the prior newest-copy record back, so a retry cannot restore identical data.
+        let _ = std::fs::remove_file(&undo_copy);
+        restore_safety_copy_record(&parent, previous_copy_record.clone());
+    };
+
+    if let Err(error) = bir_core::restore_guard::mark_restored_rows_pending(&db_path) {
+        remove_failed_copy();
+        return Err(HostError::new(format!(
+            "Could not mark the restored database as unchecked ({error}), so nothing was undone. The current database was left as it is."
+        )));
+    }
+
     // The swap itself: the way-back copy goes where the live file was, its -wal and
     // -shm retired first — they belong to the file being replaced, never to the copy.
     // The main file is never removed first: the way-back copy is copied complete to a
@@ -3713,10 +3804,21 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
         }
         copy_completed(&way_back, &db_path).map_err(|error| error.to_string())
     })();
+
+    #[cfg(test)]
+    let fail_undo_reopen =
+        FAIL_NEXT_RESTORE_REOPEN.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let fail_undo_reopen = false;
     let recovery = match restore_room_target() {
         Some((epoch, room_handle, path)) => {
             if install.is_ok() {
-                match crate::open_room::reopen_fresh(&path) {
+                let fresh = if fail_undo_reopen {
+                    Err("the test's injected reopen failure".to_string())
+                } else {
+                    crate::open_room::reopen_fresh(&path)
+                };
+                match fresh {
                     Ok(handle) => {
                         if !crate::session::reinstall_room(epoch, handle, path.clone()) {
                             tracing::warn!(
@@ -3725,9 +3827,19 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
                         }
                         Ok(())
                     }
-                    Err(error) => crate::open_room::reopen_in_place(&path, &room_handle)
-                        .map_err(|recovery| format!("{error}; {recovery}")),
+                    Err(error) => {
+                        if fail_undo_reopen {
+                            Err(format!(
+                                "{error}; the test's injected in-place reopen failure"
+                            ))
+                        } else {
+                            crate::open_room::reopen_in_place(&path, &room_handle)
+                                .map_err(|recovery| format!("{error}; {recovery}"))
+                        }
+                    }
                 }
+            } else if fail_undo_reopen {
+                Err("the test's injected in-place reopen failure".to_string())
             } else {
                 crate::open_room::reopen_in_place(&path, &room_handle)
             }
@@ -3736,40 +3848,54 @@ fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
             .map(|_| ())
             .map_err(|slot_error| slot_error.to_string()),
     };
+
+    if let Err(error) = install {
+        let _ = bir_core::restore_guard::clear_restored_rows_pending(&db_path);
+        remove_failed_copy();
+        return if let Err(recovery) = recovery {
+            Err(HostError::new(format!(
+                "Could not put the copy back ({error}); the database was left as it is, but the open room could not be reopened ({recovery})."
+            )))
+        } else {
+            Err(HostError::new(format!(
+                "Could not put the copy back ({error}); the database was left as it is."
+            )))
+        };
+    }
+
+    // Demote the bytes that will actually be open, before any room reinstall or pause
+    // decision. This never depends on whichever database a session slot happens to hold.
+    let demoted = (|| -> Result<u32, HostError> {
+        let restored = Database::open(&db_path).map_err(db_error)?;
+        bir_core::import::demote_restored_queued_returns(&restored).map_err(db_error)
+    })();
+    let demotion_error = match demoted {
+        Ok(_) => bir_core::restore_guard::clear_restored_rows_pending(&db_path)
+            .err()
+            .map(|error| error.to_string()),
+        Err(error) => Some(error.to_string()),
+    };
+    if let Some(error) = demotion_error {
+        remove_failed_copy();
+        unpause.keep_paused();
+        let recovery_note = recovery
+            .as_ref()
+            .err()
+            .map(|recovery| format!(" The open room could not be reopened ({recovery})."))
+            .unwrap_or_default();
+        return Err(HostError::new(format!(
+            "The database was put back, but its restored queued returns could not be made safe ({error}). Sending for this room stays blocked until they can be checked; contact support before queueing or sending them again.{recovery_note}"
+        )));
+    }
+
     if let Err(recovery) = recovery {
+        remove_failed_copy();
         return Err(HostError::new(format!(
             "The database was put back, but the open room could not be reopened ({recovery})."
         )));
     }
-    if install.is_err()
-        && let Some(copy) = &undo_copy
-    {
-        // Nothing was undone, so the copy this attempt made of the unchanged live data is
-        // not a new way-back point. Removing the copy this call created keeps a retry on
-        // the real pre-import copy; no pre-existing copy is touched.
-        let _ = std::fs::remove_file(copy);
-    }
-    install.map_err(|error| {
-        HostError::new(format!(
-            "Could not put the copy back ({error}); the database was left as it is."
-        ))
-    })?;
-    let demoted = (|| -> Result<u32, HostError> {
-        let handle = open_database_slot()?;
-        let db = bir_core::lock_timing::lock(&handle)
-            .map_err(|_| HostError::new("database lock poisoned"))?;
-        bir_core::import::demote_restored_queued_returns(&db).map_err(db_error)
-    })();
-    match demoted {
-        Ok(_) => {}
-        Err(error) => {
-            unpause.keep_paused();
-            return Err(HostError::new(format!(
-                "The database was put back, but a restored queued return could not be made safe ({error}). Sending stays paused; restart the app and check the return before queueing it again."
-            )));
-        }
-    }
-    prune_safety_copies(&parent, undo_copy.as_deref());
+
+    prune_safety_copies(&parent, Some(&undo_copy));
     Ok(HostObject::new().field("kind", "undone").into())
 }
 
@@ -7591,6 +7717,392 @@ mod tests {
                 .ok()
                 .as_deref(),
             Some("ok")
+        );
+    }
+
+    /// #523: only a send that started its PUT survives a restore byte for byte. A claim that
+    /// never started is not evidence at the BIR, so it is demoted with every unclaimed row.
+    #[test]
+    fn undo_preserves_started_rows_and_demotes_unstarted_rows_before_sending_resumes() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let started = serde_json::json!({
+                "status":"Queued",
+                "submission_claim_token":"started-token",
+                "submission_claimed_at":"2026-06-01T00:00:00Z",
+                "submission_claim_lease_until":"2999-06-01T00:05:00Z",
+                "submission_put_started_at":"2026-06-01T00:01:00Z",
+                "relay_pending":true,
+                "last_error":"outcome pending sentinel"
+            })
+            .to_string();
+            let expired = serde_json::json!({
+                "status":"Queued",
+                "submission_claim_token":"expired-token",
+                "submission_claimed_at":"2020-06-01T00:00:00Z",
+                "submission_claim_lease_until":"2020-06-01T00:05:00Z",
+                "relay_pending":false,
+                "last_error":"expired claim sentinel"
+            })
+            .to_string();
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                &started,
+                "2026-06-01 00:00:00",
+            );
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(2),
+                "Queued",
+                &expired,
+                "2026-06-01 00:00:00",
+            );
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(3),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-send-started-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            let rows = draft_rows("2551Q", 2026);
+            assert_eq!(rows.len(), 3, "{rows:?}");
+            let started_row: serde_json::Value = serde_json::from_str(&rows[0].2).unwrap();
+            assert_eq!(rows[0].1, "Queued");
+            assert_eq!(started_row["submission_claim_token"], "started-token");
+            assert_eq!(
+                started_row["submission_put_started_at"],
+                "2026-06-01T00:01:00Z"
+            );
+            assert_eq!(started_row["relay_pending"], true);
+            assert_eq!(started_row["last_error"], "outcome pending sentinel");
+            for row in &rows[1..] {
+                let value: serde_json::Value = serde_json::from_str(&row.2).unwrap();
+                assert_eq!(row.1, "Draft", "{value:?}");
+                assert_eq!(
+                    value["submission_error"],
+                    bir_core::import::RESTORED_QUEUED_RETURN_NOTE
+                );
+                assert!(value["submission_claim_token"].is_null(), "{value:?}");
+                assert!(value["submission_claimed_at"].is_null(), "{value:?}");
+                assert!(value["submission_claim_lease_until"].is_null(), "{value:?}");
+            }
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let handle = open_database_slot().unwrap();
+            start_submission_worker(handle);
+            wake_submission_worker();
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            assert_eq!(bir_core::background_cron::token_transport_counts(), (0, 0));
+            bir_core::background_cron::use_token_fetching_transport(false);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "undo_preserves_started_rows_and_demotes_unstarted_rows_before_sending_resumes",
+            &ScratchDir::new("undo-send-started"),
+        );
+    }
+
+    /// #523: a room reopen failure cannot skip demotion or make the pause decision on the
+    /// wrong slot: the restored file itself is made safe before the recovery error returns.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn undo_demotes_the_restored_file_before_a_reopen_failure_returns() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_REOPEN_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-reopen-fail-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("could not be reopened"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                !error.message().contains("could not be made safe"),
+                "{}",
+                error.message()
+            );
+            let conn = rusqlite::Connection::open(layout.legacy_database()).unwrap();
+            let (status, data_json): (String, String) = conn
+                .query_row(
+                    "SELECT status, data_json FROM form_drafts WHERE form_code = '2551Q' AND taxable_year = 2026",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(status, "Draft");
+            let value: serde_json::Value = serde_json::from_str(&data_json).unwrap();
+            assert_eq!(
+                value["submission_error"],
+                bir_core::import::RESTORED_QUEUED_RETURN_NOTE
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-reopen-fail");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_demotes_the_restored_file_before_a_reopen_failure_returns",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo-reopen-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: when the copy never went in, no recovery failure may make the error claim that
+    /// it did. The live database remains what it was.
+    #[test]
+    fn a_failed_undo_install_never_says_the_database_was_put_back() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_FAILED_INSTALL_REOPEN_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-failed-install-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            FAIL_NEXT_UNDO_INSTALL_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
+            FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("Could not put the copy back"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                !error.message().contains("was put back"),
+                "{}",
+                error.message()
+            );
+            let verify = Database::open(layout.legacy_database()).unwrap();
+            let names: Vec<String> = verify
+                .list_profiles()
+                .unwrap()
+                .into_iter()
+                .map(|profile| profile.full_name.clone())
+                .collect();
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "{names:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-failed-install-reopen");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_failed_undo_install_never_says_the_database_was_put_back",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the failed-install/reopen child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a demotion that cannot finish leaves a durable room marker, so restarting the
+    /// process cannot unblock the restored queue; the failed undo's own copy is removed.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_failed_undo_demotion_blocks_sending_after_restart_and_removes_its_copy() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-demote-fail-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let data = scratch.join("data");
+            let copy = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|path| {
+                    path.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with("bir_data.safety-")
+                })
+                .expect("the import safety copy");
+            let conn = rusqlite::Connection::open(&copy).unwrap();
+            conn.execute_batch(
+                "CREATE TRIGGER fail_undo_demotion BEFORE UPDATE ON form_drafts BEGIN SELECT RAISE(ABORT, 'demote blocked'); END;",
+            ).unwrap();
+            drop(conn);
+            let before: Vec<_> = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("could not be made safe"),
+                "{}",
+                error.message()
+            );
+            let marker = data.join("bir_data.db.restored-rows-pending");
+            assert!(marker.is_file(), "the durable room marker exists");
+            let after: Vec<_> = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            assert_eq!(
+                after.len(),
+                before.len(),
+                "the failed undo added no way-back copy: {after:?}"
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute_batch("DROP TRIGGER fail_undo_demotion;")
+                    .map_err(db_error)
+            })
+            .unwrap();
+            crate::account_gate::set_unlocked(true);
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let handle = open_database_slot().unwrap();
+            start_submission_worker(handle);
+            wake_submission_worker();
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            assert_eq!(bir_core::background_cron::token_transport_counts(), (0, 0));
+            assert!(!marker.exists(), "a successful retry cleared the marker");
+            bir_core::background_cron::use_token_fetching_transport(false);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_failed_undo_demotion_blocks_sending_after_restart_and_removes_its_copy",
+            &ScratchDir::new("undo-demote-fail"),
+        );
+    }
+
+    /// #523: undo follows the copy recorded for the newest import/undo, not the highest
+    /// numeric stamp, so a backward clock cannot make an older copy win.
+    #[test]
+    fn undo_restores_the_recorded_copy_after_a_backward_clock_step() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let data = scratch.join("data");
+            for (stamp, tin, name) in [
+                (20u32, "111111110", "Wrong High Stamp Corp"),
+                (10u32, "222222220", "Recorded Pre Import Corp"),
+            ] {
+                let seed = data.join(format!("seed-{stamp}.db"));
+                let db = Database::open(&seed).unwrap();
+                db.create_taxpayer(new_taxpayer(tin, name)).unwrap();
+                db.checkpoint().unwrap();
+                drop(db);
+                std::fs::copy(&seed, data.join(format!("bir_data.safety-{stamp}.db"))).unwrap();
+            }
+            std::fs::write(
+                data.join(".bir_data.last-safety-copy"),
+                "bir_data.safety-10.db\n",
+            )
+            .unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            assert!(
+                profile_names().contains(&"Recorded Pre Import Corp".to_string()),
+                "{:?}",
+                profile_names()
+            );
+            assert!(
+                !profile_names().contains(&"Wrong High Stamp Corp".to_string()),
+                "{:?}",
+                profile_names()
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "undo_restores_the_recorded_copy_after_a_backward_clock_step",
+            &ScratchDir::new("undo-recorded-copy"),
         );
     }
 

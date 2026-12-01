@@ -485,10 +485,12 @@ fn revert_json_to_draft(data_json: &str) -> String {
 /// never the person's permission to send what happened to be queued inside it.
 pub const RESTORED_QUEUED_RETURN_NOTE: &str = "This return was restored from a copy and was not sent. Check it and queue it again to send it.";
 
-/// Make every Queued row in a restored database safe before sending may resume.
-/// The table status and the form JSON both go back to Draft through the same
-/// form-generic lifecycle rewrite an import uses, with the reason left where the
-/// form's UI reads it (`submission_error`, and `last_error` for the older shapes).
+/// Make every Queued row whose send never started in a restored database safe before
+/// sending may resume. A row with `submission_put_started_at` may already be held by
+/// the BIR and stays byte for byte as stored; every other row goes back to Draft
+/// through the same form-generic lifecycle rewrite an import uses, with the reason
+/// left where the form's UI reads it (`submission_error`, and `last_error` for the
+/// older shapes).
 pub fn demote_restored_queued_returns(db: &Database) -> Result<u32, DbError> {
     let rows = {
         let mut statement = db.conn.prepare(
@@ -504,6 +506,13 @@ pub fn demote_restored_queued_returns(db: &Database) -> Result<u32, DbError> {
     let result = (|| -> Result<u32, DbError> {
         let mut demoted = 0;
         for (id, data_json) in rows {
+            let stored: serde_json::Value = serde_json::from_str(&data_json).unwrap_or_default();
+            if stored
+                .get("submission_put_started_at")
+                .is_some_and(|value| !value.is_null())
+            {
+                continue;
+            }
             let reverted = revert_json_to_draft(&data_json);
             let mut value: serde_json::Value = serde_json::from_str(&reverted)
                 .map_err(|error| DbError::Other(error.to_string()))?;
