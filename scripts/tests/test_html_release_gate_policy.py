@@ -51,6 +51,7 @@ class HtmlReleaseGatePolicyTests(unittest.TestCase):
             self.candidate.count("uses: actions/upload-artifact@v4"),
             3,
         )
+        self.assertIn("name: Verify candidate source policy\n    runs-on: blacksmith-8vcpu-ubuntu-2204", self.candidate)
         self.assertIn("runs-on: blacksmith-12vcpu-macos-15", self.candidate)
         self.assertIn("runs-on: blacksmith-8vcpu-windows-2025", self.candidate)
         self.assertIn("runs-on: blacksmith-8vcpu-ubuntu-2204", self.candidate)
