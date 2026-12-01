@@ -269,7 +269,9 @@ pub(super) fn fill(
                 .filter(|(idx, _)| *idx != row)
                 .any(|(_, r)| r.atc.trim().eq_ignore_ascii_case(code));
             if already_picked {
-                return Err(format!("ATC {code} is already added in another row; combine taxable amounts into one ATC line."));
+                return Err(format!(
+                    "ATC {code} is already added in another row; combine taxable amounts into one ATC line."
+                ));
             }
             let mut chosen = form_2551q::Schedule1Row::new(code)
                 .ok_or_else(|| format!("ATC {code} is not in this return's list."))?;

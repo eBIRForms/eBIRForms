@@ -22,7 +22,8 @@ for (const look of LOOKS.filter((l) => l.width >= 1000)) {
 
     await app.press("id:fp-print");
     await app.waitFor("text:preview 2551Q: revision 1", { timeout: 30_000 });
-    const preview = app.window("print:2551Q:2551Q-00012345300000-2026-3-return");
+    const key = app.texts().find((t) => t.startsWith("key: "))?.slice(5) ?? "2551Q";
+    const preview = app.window(`print:${key}`);
     expect(preview.state()).not.toBeNull();
     // The canvas path: the sheet's canvases are mounted (a web view would carry no such ids).
     await app.waitFor("id:print-sheet-1", { timeout: 15_000 });
@@ -31,10 +32,10 @@ for (const look of LOOKS.filter((l) => l.width >= 1000)) {
     await preview.screenshot(`nshhtml-${look.name}-preview.png`).catch((error) => console.log("preview screenshot:", String(error)));
 
     // 100%: the sheet at its own size, then back to Fit width.
-    await app.press("text:100%");
+    await app.press("id:print-zoom-100");
     await app.wait(1200);
     await preview.screenshot(`nshhtml-${look.name}-100.png`).catch((error) => console.log("preview screenshot:", String(error)));
-    await app.press("text:Fit width");
+    await app.press("id:print-zoom-fit");
     await app.wait(800);
 
     // Scroll the sheet slowly top to bottom, then settle back at the top: a recording sees the whole form.

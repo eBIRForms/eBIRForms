@@ -25,23 +25,37 @@ export interface PreviewFormBridge {
 }
 
 let activeBridge: PreviewFormBridge | null = null;
+const previewKeys = new Map<string, Set<string>>();
+
+/** The print call's privacy-safe key belongs to `formCode`'s page. The key is random or a database draft id:
+ *  it carries no taxpayer identity, and the page gets it only as the answer of the print call it made. */
+export function noteFormPreviewKey(formCode: string, previewKey: string): void {
+  const keys = previewKeys.get(formCode) ?? new Set<string>();
+  keys.add(previewKey);
+  previewKeys.set(formCode, keys);
+}
+
+function ownsPreviewKey(formCode: string, previewKey: string): boolean {
+  return previewKey === formCode || previewKeys.get(formCode)?.has(previewKey) === true;
+}
 
 /** The form page registers its bridge as it opens, and clears it on dispose. */
 export function registerFormBridge(bridge: PreviewFormBridge | null) {
   activeBridge = bridge;
+  if (!bridge) previewKeys.clear();
 }
 
 /** What a hovered preview cell maps to on the form page, or null when the cell has no
  *  counterpart there (or no form page is open on this form). */
 export function resolvePreviewCell(previewKey: string, cellId: string, writerKey: string): PreviewTarget | null {
-  if (!activeBridge || activeBridge.formCode !== previewKey) return null;
+  if (!activeBridge || !ownsPreviewKey(activeBridge.formCode, previewKey)) return null;
   return activeBridge.resolveCell(cellId, writerKey);
 }
 
 /** A click on a mapped preview cell: the form page scrolls to, highlights and focuses the
  *  target, and the main window comes forward. */
 export function focusPreviewTarget(previewKey: string, target: PreviewTarget): boolean {
-  if (!activeBridge || activeBridge.formCode !== previewKey) return false;
+  if (!activeBridge || !ownsPreviewKey(activeBridge.formCode, previewKey)) return false;
   const ok = activeBridge.focusTarget(target);
   if (ok) {
     try {

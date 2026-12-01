@@ -19,7 +19,7 @@
 import { batch, signal, untracked, type Accessor, type Signal } from "nsh";
 import { isAvailable as hasSecondWindow } from "nsh/desktop";
 import { hasNativePreview, Print, printFlush } from "../print/native";
-import { registerFormBridge, type PreviewTarget } from "../print/focusBridge";
+import { noteFormPreviewKey, registerFormBridge, type PreviewTarget } from "../print/focusBridge";
 import {
   bir,
   type IncomeTaxElectionReadiness,
@@ -4704,7 +4704,8 @@ export class FormSession {
     if (this.settleFocused(() => this.print(), "print")) return;
     if (s.sample) {
       try {
-        bir.screen_form_print_sample(s.target.formCode, s.draft, s.pending, this.unlockedFor(s.pending));
+        const printed = bir.screen_form_print_sample(s.target.formCode, s.draft, s.pending, this.unlockedFor(s.pending));
+        noteFormPreviewKey(s.target.formCode, printed.preview_key);
         s.previewOpen = !hasNativePreview;
         if (hasSecondWindow) this.toast("Print preview opened. It follows your edits live.", "printer");
       } catch (e) {
@@ -4715,7 +4716,8 @@ export class FormSession {
     if (s.amends && !s.saved) this.flush();
     else if (s.editable && !this.ensureSaved()) return;
     try {
-      bir.screen_form_print(s.target.formCode, s.draft!);
+      const printed = bir.screen_form_print(s.target.formCode, s.draft!);
+      noteFormPreviewKey(s.target.formCode, printed.preview_key);
       s.previewOpen = !hasNativePreview;
       if (hasSecondWindow) this.toast("Print preview opened. It follows your edits live.", "printer");
     } catch (e) {
