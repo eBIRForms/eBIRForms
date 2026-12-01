@@ -48,6 +48,15 @@ screen_form_forget_inline_clearances
 # A client session never adds a tax profile: the frame tells the data host who signed in.
 # Deliberately not wrapped: only shell/app.ts may write the bit, through its own helper.
 
+client_handoff_state
+set_client_handoff
+sign_in_taxpayer_pin
+sign_in_taxpayer_totp
+open_taxpayer_with_admin_pin
+open_taxpayer_with_admin_totp
+undo_last_import
+import_safety_copy_status
+
 # Accounts and lock package B: biometric availability, the Settings switch, unlock and Forgot-PIN owner proof.
 owner_biometric_state
 set_owner_biometrics

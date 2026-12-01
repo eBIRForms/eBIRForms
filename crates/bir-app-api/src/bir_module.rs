@@ -1892,7 +1892,7 @@ fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locked_before = !crate::account_gate::room_unlocked();
     let mut rehash = None;
     let ok = auth_limiter::guarded_client(&tin_root, || {
-        with_database(|db| {
+        with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
             let (matched, upgrade) =
                 client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
@@ -1922,7 +1922,7 @@ fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let locked_before = !crate::account_gate::room_unlocked();
     let ok = auth_limiter::guarded_client(&tin_root, || {
-        with_database(|db| {
+        with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
             let matched = totp_matches(credentials.totp_secret.as_deref(), token);
             if matched {

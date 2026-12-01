@@ -19,7 +19,7 @@ import { Door } from "ebirforms/native";
 import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
-import { biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
+import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
@@ -147,7 +147,7 @@ const session = signal<Session>({ kind: "open" });
 const appLocked = signal(false);
 const cloudLocked = signal(false);
 /** The account room's own gate: checking (fail closed), open, the PIN lock, or the first PIN still to set. */
-type OwnerGate = "checking" | "open" | "locked" | "set";
+type OwnerGate = "checking" | "open" | "locked" | "set" | "offer";
 const ownerGate = signal<OwnerGate>("checking");
 /** The open database is an account room (never a legacy/test single-room database). */
 const ownerLockApplies = signal(false);
@@ -159,6 +159,7 @@ const pinIsSet = signal(0);
 const pinIsSetSeen = signal(false);
 /** The biometric unlock the OS currently offers. Package B replaces this one owner; the lock pages never hard-code it. */
 const biometricKind = signal<import("../screens/auth/lockInterface").BiometricKind>("none");
+const biometricOffer = signal<import("../screens/auth/lockInterface").BiometricKind | null>(null);
 const setup = signal<{ pending: string | null; step: string }>({ pending: null, step: "choose" });
 const updateStatus = signal<UpdateStatus | null>(null);
 /** Why the access state (does the admin have a PIN or an authenticator?) could not be read; set, the app stays locked and the lock screen shows it. */
@@ -296,7 +297,13 @@ function ownerLockPageState() {
   } catch {
     waiting = 0;
   }
-  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting };
+  let clientSignIn = false;
+  try {
+    clientSignIn = bir.client_handoff_state().enabled;
+  } catch {
+    clientSignIn = false;
+  }
+  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn };
 }
 
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
@@ -334,7 +341,14 @@ const ownerLockFace: LockInterface = {
   },
   set: async (pin) => {
     await bir.set_owner_pin(pin);
-    await ownerPinAccepted();
+    pinIsSet.update((n) => n + 1);
+    const offer = await bir.owner_biometric_state().catch(() => ({ kind: "none" as const, enabled: false }));
+    if (offer.kind !== "none" && !offer.enabled) {
+      biometricOffer.set(offer.kind);
+      ownerGate.set("offer");
+    } else {
+      await ownerPinAccepted();
+    }
   },
   biometric: biometricUnlockAction({
     unlockOffered: () => ownerUnlockOffered.update((n) => n + 1),
@@ -352,7 +366,12 @@ const ownerLockFace: LockInterface = {
     await bir.cloud_account_sign_out();
     lockCloud();
   },
-  clientSignIn: () => {},
+  clientSignIn: () => {
+    endSession(undefined, true);
+    // Only the page gate opens: the host room stays locked until the client's own verified PIN
+    // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
+    ownerGate.set("open");
+  },
 };
 
 /** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
@@ -1754,6 +1773,18 @@ function lockCloud(): void {
   sessionChanged();
 }
 
+function answerOwnerBiometricOffer(yes: boolean): void {
+  const finish = () => {
+    biometricOffer.set(null);
+    void ownerPinAccepted();
+  };
+  if (!yes) {
+    finish();
+    return;
+  }
+  void answerBiometricOffer(true).finally(finish);
+}
+
 // ---------------------------------------------------------------- the public handle
 
 /** The app state for the frame and for screens: read-only accessors, and the actions that change them. */
@@ -1805,6 +1836,8 @@ export const app = {
   ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
   pinIsSet: readOnly(pinIsSet),
   ownerLockFace,
+  biometricOffer: readOnly(biometricOffer),
+  answerOwnerBiometricOffer,
   lockOwnerNow,
   /** Why the access state could not be read (the lock screen shows it with Retry), or null. */
   accessError: readOnly(accessError),

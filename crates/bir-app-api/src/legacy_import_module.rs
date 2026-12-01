@@ -290,7 +290,6 @@ fn legacy_import(arguments: &HostArguments) -> HostResult {
         }
     };
     crate::account_gate::ensure_unlocked()?;
-    ensure_not_client_scoped()?;
     let Some(held) = held_lock().take() else {
         return Err(HostError::new(
             "There is no scanned folder to import. Choose the folder again.",

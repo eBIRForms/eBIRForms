@@ -44,6 +44,9 @@ export const change_to_helpdesk = (...args: Parameters<typeof Host.change_to_hel
 export const check_inbox_now = (...args: Parameters<typeof Host.check_inbox_now>): ReturnType<typeof Host.check_inbox_now> =>
   Door.callAsync("check_inbox_now", args) as unknown as ReturnType<typeof Host.check_inbox_now>;
 
+export const client_handoff_state = (...args: Parameters<typeof Host.client_handoff_state>): ReturnType<typeof Host.client_handoff_state> =>
+  Door.call("client_handoff_state", args) as ReturnType<typeof Host.client_handoff_state>;
+
 export const cloud_account_email_cancel = (...args: Parameters<typeof Host.cloud_account_email_cancel>): ReturnType<typeof Host.cloud_account_email_cancel> =>
   Door.call("cloud_account_email_cancel", args) as ReturnType<typeof Host.cloud_account_email_cancel>;
 
@@ -140,6 +143,9 @@ export const grant_send = (...args: Parameters<typeof Host.grant_send>): ReturnT
 export const import_archive = (...args: Parameters<typeof Host.import_archive>): ReturnType<typeof Host.import_archive> =>
   Door.callAsync("import_archive", args) as unknown as ReturnType<typeof Host.import_archive>;
 
+export const import_safety_copy_status = (...args: Parameters<typeof Host.import_safety_copy_status>): ReturnType<typeof Host.import_safety_copy_status> =>
+  Door.call("import_safety_copy_status", args) as ReturnType<typeof Host.import_safety_copy_status>;
+
 export const inbox_state = (...args: Parameters<typeof Host.inbox_state>): ReturnType<typeof Host.inbox_state> =>
   Door.call("inbox_state", args) as ReturnType<typeof Host.inbox_state>;
 
@@ -226,6 +232,12 @@ export const move_branch_code = (...args: Parameters<typeof Host.move_branch_cod
 
 export const move_taxpayer_tin = (...args: Parameters<typeof Host.move_taxpayer_tin>): ReturnType<typeof Host.move_taxpayer_tin> =>
   Door.call("move_taxpayer_tin", args) as ReturnType<typeof Host.move_taxpayer_tin>;
+
+export const open_taxpayer_with_admin_pin = (...args: Parameters<typeof Host.open_taxpayer_with_admin_pin>): ReturnType<typeof Host.open_taxpayer_with_admin_pin> =>
+  Door.call("open_taxpayer_with_admin_pin", args) as ReturnType<typeof Host.open_taxpayer_with_admin_pin>;
+
+export const open_taxpayer_with_admin_totp = (...args: Parameters<typeof Host.open_taxpayer_with_admin_totp>): ReturnType<typeof Host.open_taxpayer_with_admin_totp> =>
+  Door.call("open_taxpayer_with_admin_totp", args) as ReturnType<typeof Host.open_taxpayer_with_admin_totp>;
 
 export const owner_biometric_state = (...args: Parameters<typeof Host.owner_biometric_state>): ReturnType<typeof Host.owner_biometric_state> =>
   Door.callAsync("owner_biometric_state", args) as unknown as ReturnType<typeof Host.owner_biometric_state>;
@@ -347,6 +359,9 @@ export const set_admin_totp = (...args: Parameters<typeof Host.set_admin_totp>):
 export const set_auto_update_download = (...args: Parameters<typeof Host.set_auto_update_download>): ReturnType<typeof Host.set_auto_update_download> =>
   Door.call("set_auto_update_download", args) as ReturnType<typeof Host.set_auto_update_download>;
 
+export const set_client_handoff = (...args: Parameters<typeof Host.set_client_handoff>): ReturnType<typeof Host.set_client_handoff> =>
+  Door.call("set_client_handoff", args) as ReturnType<typeof Host.set_client_handoff>;
+
 export const set_global_hotkey = (...args: Parameters<typeof Host.set_global_hotkey>): ReturnType<typeof Host.set_global_hotkey> =>
   Door.call("set_global_hotkey", args) as ReturnType<typeof Host.set_global_hotkey>;
 
@@ -395,6 +410,12 @@ export const setup_solo = (...args: Parameters<typeof Host.setup_solo>): ReturnT
 export const shell_set_chrome = (...args: Parameters<typeof Host.shell_set_chrome>): ReturnType<typeof Host.shell_set_chrome> =>
   Door.call("shell_set_chrome", args) as ReturnType<typeof Host.shell_set_chrome>;
 
+export const sign_in_taxpayer_pin = (...args: Parameters<typeof Host.sign_in_taxpayer_pin>): ReturnType<typeof Host.sign_in_taxpayer_pin> =>
+  Door.call("sign_in_taxpayer_pin", args) as ReturnType<typeof Host.sign_in_taxpayer_pin>;
+
+export const sign_in_taxpayer_totp = (...args: Parameters<typeof Host.sign_in_taxpayer_totp>): ReturnType<typeof Host.sign_in_taxpayer_totp> =>
+  Door.call("sign_in_taxpayer_totp", args) as ReturnType<typeof Host.sign_in_taxpayer_totp>;
+
 export const suggest_next_branch_code = (...args: Parameters<typeof Host.suggest_next_branch_code>): ReturnType<typeof Host.suggest_next_branch_code> =>
   Door.call("suggest_next_branch_code", args) as ReturnType<typeof Host.suggest_next_branch_code>;
 
@@ -412,6 +433,9 @@ export const taxpayer_auth = (...args: Parameters<typeof Host.taxpayer_auth>): R
 
 export const test_inbox_connection = (...args: Parameters<typeof Host.test_inbox_connection>): ReturnType<typeof Host.test_inbox_connection> =>
   Door.callAsync("test_inbox_connection", args) as unknown as ReturnType<typeof Host.test_inbox_connection>;
+
+export const undo_last_import = (...args: Parameters<typeof Host.undo_last_import>): ReturnType<typeof Host.undo_last_import> =>
+  Door.call("undo_last_import", args) as ReturnType<typeof Host.undo_last_import>;
 
 export const unlock_owner_biometric = (...args: Parameters<typeof Host.unlock_owner_biometric>): ReturnType<typeof Host.unlock_owner_biometric> =>
   Door.callAsync("unlock_owner_biometric", args) as unknown as ReturnType<typeof Host.unlock_owner_biometric>;
@@ -558,6 +582,7 @@ export const bir = {
   change_owner,
   change_to_helpdesk,
   check_inbox_now,
+  client_handoff_state,
   cloud_account_email_cancel,
   cloud_account_email_pending,
   cloud_account_email_resend,
@@ -590,6 +615,7 @@ export const bir = {
   get_setting,
   grant_send,
   import_archive,
+  import_safety_copy_status,
   inbox_state,
   income_tax_election_readiness,
   install_update,
@@ -619,6 +645,8 @@ export const bir = {
   migration_try_again,
   move_branch_code,
   move_taxpayer_tin,
+  open_taxpayer_with_admin_pin,
+  open_taxpayer_with_admin_totp,
   owner_biometric_state,
   owner_lock_state,
   prove_device_owner,
@@ -659,6 +687,7 @@ export const bir = {
   set_admin_pin,
   set_admin_totp,
   set_auto_update_download,
+  set_client_handoff,
   set_global_hotkey,
   set_inbox_app_password,
   set_inbox_tracking,
@@ -675,12 +704,15 @@ export const bir = {
   setup_helpdesk,
   setup_solo,
   shell_set_chrome,
+  sign_in_taxpayer_pin,
+  sign_in_taxpayer_totp,
   suggest_next_branch_code,
   system_info,
   tax_types_for_year,
   tax_year_bounds,
   taxpayer_auth,
   test_inbox_connection,
+  undo_last_import,
   unlock_owner_biometric,
   update_branch,
   update_status,
@@ -712,6 +744,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "change_owner", kind: "sync" },
   { name: "change_to_helpdesk", kind: "sync" },
   { name: "check_inbox_now", kind: "async" },
+  { name: "client_handoff_state", kind: "sync" },
   { name: "cloud_account_email_cancel", kind: "sync" },
   { name: "cloud_account_email_pending", kind: "sync" },
   { name: "cloud_account_email_resend", kind: "async" },
@@ -744,6 +777,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "get_setting", kind: "sync" },
   { name: "grant_send", kind: "sync" },
   { name: "import_archive", kind: "async" },
+  { name: "import_safety_copy_status", kind: "sync" },
   { name: "inbox_state", kind: "sync" },
   { name: "income_tax_election_readiness", kind: "sync" },
   { name: "install_update", kind: "sync" },
@@ -773,6 +807,8 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "migration_try_again", kind: "sync" },
   { name: "move_branch_code", kind: "sync" },
   { name: "move_taxpayer_tin", kind: "sync" },
+  { name: "open_taxpayer_with_admin_pin", kind: "sync" },
+  { name: "open_taxpayer_with_admin_totp", kind: "sync" },
   { name: "owner_biometric_state", kind: "async" },
   { name: "owner_lock_state", kind: "sync" },
   { name: "prove_device_owner", kind: "async" },
@@ -813,6 +849,7 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "set_admin_pin", kind: "sync" },
   { name: "set_admin_totp", kind: "sync" },
   { name: "set_auto_update_download", kind: "sync" },
+  { name: "set_client_handoff", kind: "sync" },
   { name: "set_global_hotkey", kind: "sync" },
   { name: "set_inbox_app_password", kind: "sync" },
   { name: "set_inbox_tracking", kind: "sync" },
@@ -829,12 +866,15 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
   { name: "setup_helpdesk", kind: "sync" },
   { name: "setup_solo", kind: "sync" },
   { name: "shell_set_chrome", kind: "sync" },
+  { name: "sign_in_taxpayer_pin", kind: "sync" },
+  { name: "sign_in_taxpayer_totp", kind: "sync" },
   { name: "suggest_next_branch_code", kind: "sync" },
   { name: "system_info", kind: "sync" },
   { name: "tax_types_for_year", kind: "sync" },
   { name: "tax_year_bounds", kind: "sync" },
   { name: "taxpayer_auth", kind: "sync" },
   { name: "test_inbox_connection", kind: "async" },
+  { name: "undo_last_import", kind: "sync" },
   { name: "unlock_owner_biometric", kind: "async" },
   { name: "update_branch", kind: "sync" },
   { name: "update_status", kind: "sync" },
@@ -854,27 +894,19 @@ export const WRAPPED: readonly { name: string; kind: "sync" | "async" }[] = [
 /** Host functions the old app never calls: not wrapped. */
 export const NOT_WRAPPED: readonly string[] = [
   "check_for_updates",
-  "client_handoff_state",
   "confirm_income_registration",
   "delete_profile",
   "delete_setting",
   "form_print_html",
   "get_taxpayer",
-  "import_safety_copy_status",
   "list_deadlines",
   "list_drafts",
   "list_profiles",
   "list_queued",
-  "open_taxpayer_with_admin_pin",
-  "open_taxpayer_with_admin_totp",
   "profile_detail",
   "save_profile",
-  "set_client_handoff",
   "set_profile_archived",
   "set_profile_pin",
   "set_profile_totp",
-  "sign_in_taxpayer_pin",
-  "sign_in_taxpayer_totp",
   "template_stops",
-  "undo_last_import",
 ];

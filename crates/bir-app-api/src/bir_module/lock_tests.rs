@@ -621,6 +621,36 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
 }
 
 #[test]
+fn lock_screen_client_sign_in_scopes_and_logout_never_reopens_owner() {
+    isolated(
+        "lock_screen_client_sign_in_scopes_and_logout_never_reopens_owner",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            assert_eq!(
+                owner_async("verify_owner_pin", "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
+            crate::account_gate::lock_room_unlocked();
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+                HostValue::Bool(true),
+                "the client's verified PIN is the lock-screen entry"
+            );
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap().as_deref(),
+                Some(OTHER_ROOT)
+            );
+            // The frame's client logout no longer calls a host end verb at all. Even with the
+            // process unlock still present, the persisted client scope keeps every owner write shut.
+            assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("9999")])).is_err());
+            assert!(set_setting(&args(vec![text("owner-write"), text("1")])).is_err());
+        },
+    );
+}
+
+#[test]
 fn an_owner_pin_change_revokes_the_existing_unlock() {
     isolated("an_owner_pin_change_revokes_the_existing_unlock", || {
         let room = locked_account_room_with_filing_pin();

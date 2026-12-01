@@ -431,6 +431,24 @@ mod tests {
     }
 
     #[test]
+    fn strict_scoped_reads_drop_elements_without_a_tin() {
+        let rows = HostValue::Array(vec![
+            HostValue::Object(vec![("name".into(), HostValue::Str("shapeless".into()))]),
+            HostValue::Object(vec![
+                ("tin_root".into(), HostValue::Str("123456788".into())),
+                ("name".into(), HostValue::Str("own".into())),
+            ]),
+        ]);
+        let HostValue::Array(filtered) = scoped_value(rows, "123456788", true) else {
+            panic!("an array stays an array");
+        };
+        assert_eq!(filtered.len(), 1);
+        assert!(
+            matches!(&filtered[0], HostValue::Object(fields) if fields.iter().any(|(key, value)| key == "name" && value.as_str() == Some("own")))
+        );
+    }
+
+    #[test]
     fn every_exported_bir_verb_has_one_client_scope_rule() {
         let module = crate::bir_module::module();
         let registered = module.function_names().into_iter().collect::<BTreeSet<_>>();
