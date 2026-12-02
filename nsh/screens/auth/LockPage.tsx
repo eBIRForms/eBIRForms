@@ -19,6 +19,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const state = signal(props.face.lockState());
   const pin = signal("");
   const wrong = signal(false);
+  const forgotNote = signal(false);
   const signOutAsk = signal(false);
   const reread = () => state.set(props.face.lockState());
   const timer = setInterval(() => {
@@ -47,7 +48,10 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
     });
   };
   const biometric = () => state().biometric;
-  const forgot = () => void props.face.forgot();
+  const forgot = () => {
+    props.face.forgot();
+    forgotNote.set(true);
+  };
   const signOutPressed = () => {
     if (state().returns_waiting > 0) signOutAsk.set(true);
     else void props.face.signOut();
@@ -92,8 +96,9 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
         <Text variant="body" tone="danger" class="text-center" testID="owner-lock-lost">This device's lock can't be read. Sign out and sign in again, or write to support@buwiz.com.</Text>
       </If>
       <View class="items-center gap-1">
-        <If when={!state().client_session}>
-          <TextLink testID="lock-forgot" label="Forgot PIN?" onPress={forgot} />
+        <TextLink testID="lock-forgot" label="Forgot PIN?" onPress={forgot} />
+        <If when={forgotNote()}>
+          <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">PIN reset is not available yet. Try again later.</Text>
         </If>
         <TextLink testID="lock-sign-out" label="Not you? Sign out" onPress={signOutPressed} />
         <If when={state().client_sign_in}>

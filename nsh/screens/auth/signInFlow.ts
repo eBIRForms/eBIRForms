@@ -440,7 +440,3 @@ effect(() => {
   if (app.cloudLocked()) signInFlow.reset();
 });
 app.onCloudLock(() => signInFlow.reset());
-app.onEmailSignInOpen(() => {
-  signInFlow.reset();
-  signInFlow.openEmail();
-});

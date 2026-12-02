@@ -1,7 +1,7 @@
 // The Queued watch and the library warm-up used to start before the lock state was known: the watch's first look came 1 s in and the
-// warm-up's build 600 ms in, checking neither that the app had booted nor whether a lock stood in front, and the build's ~1 s synchronous
+// warm-up's build 600 ms in, checking neither that the app had booted nor that first-run setup was done, and the build's ~1 s synchronous
 // host call froze the sign-in screen while someone typed. Both now wait for the frame (app.chromeVisible: booted, the account gate
-// open and no sign-in in front); the warm-up builds once, WARM_DELAY_MS after the frame is first shown.
+// open, first-run setup done, no sign-in in front); the warm-up builds once, WARM_DELAY_MS after the frame is first shown.
 // Plain test (no window): list_returns and screen_forms_index are faked and counted.
 import { expect, test } from "nsh/test";
 import { bir, type ReturnRow } from "../bir";
@@ -28,7 +28,7 @@ fake.screen_forms_index = () => {
   return [{ c: "1601C", t: "Monthly Remittance Return", freq: "Monthly" }];
 };
 
-test("neither the watch nor the warm-up does anything before boot or behind the sign-in; the frame showing starts both, the build once", async () => {
+test("neither the watch nor the warm-up does anything before boot, behind first-run setup or behind the sign-in; the frame showing starts both, the build once", async () => {
   createDemoTaxpayer();
   const stopWatch = startQueuedWatch({ firstMs: 20, tickMs: 50, fastMs: 5000 });
   const stopWarm = warmLibrary();
@@ -37,15 +37,21 @@ test("neither the watch nor the warm-up does anything before boot or behind the 
     await pause(WARM_DELAY_MS + 400);
     expect([app.booted(), reads, builds]).toEqual([false, 0, 0]);
 
-    // Booted with the lock in front of the frame.
-    await boot(undefined, { firstRun: false });
-    app.setAppLocked(true);
+    // Booted, first-run setup (the "who will use this computer" choice) in front of the frame.
+    await boot(undefined, { firstRun: true });
     expect([app.booted(), app.chromeVisible()]).toEqual([true, false]);
     const booting = reads; // the boot's own read of the filed list (the notifications)
     await pause(WARM_DELAY_MS + 400);
     expect([reads - booting, builds]).toEqual([0, 0]);
 
+    // Set up, with a PIN, and the sign-in screen in front.
+    app.setAppLocked(true);
+    bir.setup_solo("000123453");
+    bir.set_admin_pin("1234");
     store.forget("auth_state");
+    expect(app.chromeVisible()).toBe(false);
+    await pause(WARM_DELAY_MS + 400);
+    expect([reads - booting, builds]).toEqual([0, 0]);
 
     // Signed in: the frame shows. The watch looks at once (a Queued return); the library is not built yet (the delay is not over) ...
     app.setAppLocked(false);

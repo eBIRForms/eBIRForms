@@ -77,8 +77,6 @@ interface Params extends EmailParams {
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
   ownerWaiting?: number;
-  /** Forgot-PIN device-owner proof answer; absent leaves the real host answer (unavailable in headless Linux). */
-  ownerProof?: "verified" | "cancelled" | "locked_out" | "unavailable" | "not_needed";
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -364,7 +362,6 @@ function fakeAccount(p: Params): void {
       store_lost: false,
       has_pin: p.ownerPinSet === true,
       has_credential: p.ownerPinSet === true,
-      reset_proven: false,
       set_at: null,
       unlocked: p.ownerLocked !== true,
       failures: 0,
@@ -394,12 +391,6 @@ function fakeAccount(p: Params): void {
       return true;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
-    if (p.ownerProof) {
-      h.prove_device_owner = async () => {
-        called("prove_device_owner");
-        return { proof: p.ownerProof };
-      };
-    }
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   const accountForEmail = p.twoRooms

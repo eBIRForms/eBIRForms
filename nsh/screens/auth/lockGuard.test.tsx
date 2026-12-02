@@ -43,7 +43,7 @@ async function signIn(app: Awaited<ReturnType<typeof open>>) {
 }
 
 test("F8-5 desktop: a lock takes the toasts with it, and on the lock screen no filing event or upload note toasts; signed in, they do", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, years: true, mode: "helpdesk", adminPin: "9999", pins: { "000123453": "1234" }, polls: true } } });
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, years: true, mode: "solo", adminPin: "1234", polls: true } } });
   await signIn(app);
   await app.press("id:demo-toast");
   await app.waitFor("text:A note for the person at the keyboard.");

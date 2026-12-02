@@ -19,7 +19,7 @@ import { Door } from "ebirforms/native";
 import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
-import { answerBiometricOffer, biometricUnlockAction } from "../screens/auth/biometricFlow";
+import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
@@ -99,6 +99,13 @@ const KEYS = {
 /** Why nothing can be opened yet. */
 export const FRESH_HINT = "Add a taxpayer first, then open a form for them.";
 
+/**
+ * First-run setup ("Who will use eBIRForms on this device?") stands in front of the frame while the database has no access
+ * mode. The shipped app turns it on (App.tsx: Shell's `firstRun`); the test fixtures leave it off, so their fresh databases
+ * open straight into the frame as before (screens/auth's fixture turns it on).
+ */
+const FIRST_RUN_GATE = signal(false);
+
 // ---------------------------------------------------------------- private state
 
 /** The taxpayer, branch and year the frame is on. */
@@ -153,6 +160,7 @@ const pinIsSetSeen = signal(false);
 /** The biometric unlock the OS currently offers. Package B replaces this one owner; the lock pages never hard-code it. */
 const biometricKind = signal<import("../screens/auth/lockInterface").BiometricKind>("none");
 const biometricOffer = signal<import("../screens/auth/lockInterface").BiometricKind | null>(null);
+const setup = signal<{ pending: string | null; step: string }>({ pending: null, step: "choose" });
 const updateStatus = signal<UpdateStatus | null>(null);
 const databaseRecoveryCopy = signal<string | null>(null);
 /** Why the access state (does the admin have a PIN or an authenticator?) could not be read; set, the app stays locked and the lock screen shows it. */
@@ -291,16 +299,12 @@ function ownerLockPageState() {
     waiting = 0;
   }
   let clientSignIn = false;
-  let clientActive = false;
   try {
-    const handoff = bir.client_handoff_state();
-    clientSignIn = handoff.enabled;
-    clientActive = handoff.client_active;
+    clientSignIn = bir.client_handoff_state().enabled;
   } catch {
     clientSignIn = false;
-    clientActive = true;
   }
-  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn, client_session: clientActive };
+  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn };
 }
 
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
@@ -354,8 +358,9 @@ const ownerLockFace: LockInterface = {
     },
   }),
   forgot: () => {
-    cloudLocked.set(true);
-    setTimeout(() => openEmailSignIn(), 0);
+    void proveOwnerForForgotPin().then((answer) => {
+      if (answer.proof === "verified") ownerGate.set("set");
+    });
   },
   signOut: async () => {
     await flushLeaveHooks();
@@ -404,8 +409,14 @@ const chromeVisible = computed(
       booted: true,
       cloudLocked: cloudLocked(),
       appLocked: appLocked(),
+      mode: authState().setup_complete ? (authState().mode ?? "solo") : FIRST_RUN_GATE() ? null : "solo",
+      setupPending: setup().pending,
+      setupStep: setup().step,
     }),
 );
+
+/** First launch has not picked "Just me" or "I help other taxpayers" yet (only where first-run setup is on). */
+const needsSetup = () => FIRST_RUN_GATE() && !ownerLockApplies() && !authState().setup_complete;
 
 function applyScope(): void {
   const s = session();
@@ -1699,6 +1710,7 @@ async function watchAccountOpen(): Promise<AccountOpenOutcome> {
 export function boot(requested?: string, opts: { firstRun?: boolean; testEnvironment?: boolean } = {}): Promise<void> {
   bootPromise ??= (async () => {
     const start = allowedStart(requested, opts.testEnvironment ?? doorStatus().testEnvironment);
+    FIRST_RUN_GATE.set(opts.firstRun === true);
     bootStart = start;
     initialAccountOpen = true;
     rereadDatabaseRecoveryNotice();
@@ -1740,20 +1752,10 @@ async function finishUnlock(): Promise<boolean> {
 
 /** What runs each time the account gate comes back (lockCloud): the sign-in flow starts over on its first page. */
 const cloudLockHooks: (() => void)[] = [];
-const emailSignInOpenHooks: (() => void)[] = [];
 
 /** Hears every lockCloud, before the gate shows (screens/auth/signInFlow.ts puts the sign-in back on its first page). */
 function onCloudLock(hook: () => void): void {
   cloudLockHooks.push(hook);
-}
-
-/** screens/auth/signInFlow.ts registers its email page here; app.ts does not import the screen module. */
-function onEmailSignInOpen(hook: () => void): void {
-  emailSignInOpenHooks.push(hook);
-}
-
-function openEmailSignIn(): void {
-  for (const hook of emailSignInOpenHooks) hook();
 }
 
 /**
@@ -1864,6 +1866,11 @@ export const app = {
   syncAgentAccess,
   /** Why the account gate cannot open, or null. */
   gateError: readOnly(gateError),
+  /** First-run setup's step ("choose" | "helpdesk-pin" | "helpdesk-key"); pending is "solo" while Just me types its first taxpayer, "helpdesk" until the recovery key is written down. */
+  setup: readOnly(setup),
+  /** First-run setup is on for this run (the shipped app). */
+  firstRun: readOnly(FIRST_RUN_GATE),
+  needsSetup,
   chromeVisible,
   isAdmin,
   isHelpdesk,
@@ -1920,12 +1927,12 @@ export const app = {
   startSession,
   setAppLocked: (locked: boolean) => appLocked.set(locked),
   setCloudLocked: (locked: boolean) => cloudLocked.set(locked),
+  setSetup: (pending: string | null, step: string) => setup.set({ pending, step }),
   setGateError: (message: string | null) => gateError.set(message),
   finishUnlock,
   watchAccountOpen,
   lockCloud,
   onCloudLock,
-  onEmailSignInOpen,
   signOutAfterSetupChange,
   /** The sign-in and setup screens' dev start-route steps (keys the frame does not know). */
   setAccessSteps: (run: ((key: string, value: string) => void) | null) => {

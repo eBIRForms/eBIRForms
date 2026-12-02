@@ -88,21 +88,33 @@ for (const [name, size, steps] of [
     expect(steps).toContain((await expectFits(app, "gate-code-page")).logo);
   }, 60_000);
 
-  test(`${name}: the client PIN sign-in fits the window`, async () => {
+  test(`${name}: the PIN sign-in, its links and Forgot PIN for the admin fit the window`, async () => {
     const app = await open(ENTRY, { ...size, host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", pins: { "000123453": "4321" }, readout: true } } });
     await app.waitFor("id:auth-card");
     await expectFits(app, "auth-card");
-    for (const id of ["auth-submit", "auth-tin", "auth-tp-pin"]) expect(app.shows(`id:${id}`)).toBe(true);
-    expect(app.shows("id:auth-method")).toBe(false);
-    expect(app.shows("id:auth-forgot")).toBe(false);
+    for (const id of ["auth-submit", "auth-method", "auth-forgot"]) expect(app.shows(`id:${id}`)).toBe(true);
+    await app.press("id:auth-forgot");
+    await app.type("id:auth-tin", "000000000");
+    await app.waitFor("id:auth-recovery");
+    await app.wait(100);
     await expectFits(app, "auth-card");
   }, 60_000);
 
-  test(`${name}: the locked page fits the window`, async () => {
+  test(`${name}: each first-run step and the locked page fit the window`, async () => {
+    const app = await open(ENTRY, { ...size, host: { params: { readout: true } } });
+    await app.waitFor("id:setup-card");
+    await expectFits(app, "setup-card");
+    await app.press("id:setup-helpdesk");
+    await app.waitFor("id:setup-pin-card");
+    await expectFits(app, "setup-pin-card");
+    await app.type("id:setup-admin-pin", "1234");
+    await app.press("id:setup-pin-submit");
+    await app.waitFor("id:setup-key-card");
+    await expectFits(app, "setup-key-card");
     const locked = await open(ENTRY, { ...size, host: { params: { demo: true, mode: "solo", adminPin: "1234", authFails: "The access state could not be read.", readout: true } } });
     await locked.waitFor("id:access-error-card");
     await expectFits(locked, "access-error-card");
-  }, 60_000);
+  }, 90_000);
 }
 
 for (const [name, size] of [
@@ -119,21 +131,23 @@ for (const [name, size] of [
     await expectFits(app, "gate-code-page");
   }, 60_000);
 
-  test(`${name}: the TIN and PIN sign-in fits in a help-desk legacy database`, async () => {
+  test(`${name}: the TIN and PIN sign-in fits, the owner's and the help desk's (whose line is longer)`, async () => {
     const owner = await open(ENTRY, { ...size, host: { params: { demo: true, mode: "solo", adminPin: "1234", readout: true } } });
     await owner.waitFor("id:auth-card");
     await expectFits(owner, "auth-card");
     const desk = await open(ENTRY, { ...size, host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", pins: { "000123453": "4321" }, readout: true } } });
     await desk.waitFor("id:auth-card");
+    expect(desk.texts().some((t) => t.includes("help desk admin"))).toBe(true);
     await expectFits(desk, "auth-card");
-    for (const id of ["auth-tin", "auth-tp-pin", "auth-submit"]) expect(desk.shows(`id:${id}`)).toBe(true);
+    for (const id of ["auth-tin", "auth-tp-pin", "auth-submit", "auth-method", "auth-forgot"]) expect(desk.shows(`id:${id}`)).toBe(true);
   }, 60_000);
 }
 
-test("Android 360x640 with the three-button bar: the TIN and PIN sign-in fits above the bar", async () => {
+test("Android 360x640 with the three-button bar: the TIN and PIN sign-in fits above the bar, Forgot PIN? included", async () => {
   const owner = await open(ENTRY, { ...SMALL_ANDROID, host: { params: { demo: true, mode: "solo", adminPin: "1234", readout: true } } });
   await owner.waitFor("id:auth-card");
   await expectFits(owner, "auth-card");
+  expect(owner.shows("id:auth-forgot")).toBe(true);
   const desk = await open(ENTRY, { ...SMALL_ANDROID, host: { params: { demo: true, mode: "helpdesk", adminPin: "1234", pins: { "000123453": "4321" }, readout: true } } });
   await desk.waitFor("id:auth-card");
   await expectFits(desk, "auth-card");

@@ -78,7 +78,8 @@ test("phone: a help desk client never sees the entry with profiles present; the 
   expect(client.texts()).not.toContain("New tax profile");
   await client.back();
 
-  const admin = await open(SHELL, asking({ demo: true, second: true }));
+  const admin = await open(AUTH, { host: { params: HELPDESK } });
+  await signIn(admin, "000000000", "1234");
   await admin.waitFor("id:tab-bar");
   await admin.press("id:nb-search");
   await admin.waitFor("id:palette-input");
@@ -106,7 +107,8 @@ test("desktop: a help desk client has no add control in Settings or the panel; t
   await client.waitFor("id:settings-account-card");
   expect(client.shows("id:settings-add-account")).toBe(false);
 
-  const admin = await open(SHELL, { ...WIDE, ...asking({ demo: true, second: true }) });
+  const admin = await open(AUTH, { ...WIDE, host: { params: HELPDESK } });
+  await signIn(admin, "000000000", "1234");
   await admin.waitFor("id:sidebar");
   await admin.press("id:context-pill");
   await admin.waitFor("id:panel-profile");
@@ -134,11 +136,13 @@ test("phone: a direct New tax profile route refuses in a client session", async 
 });
 
 test("desktop: the entry is never there while the app is locked", async () => {
-  // Help desk with a PIN boots locked at client sign-in: session kind open would pass the kind check, so only the lock
-  // clause keeps adding hidden here.
+  // Help desk with a PIN boots locked at the sign-in: session kind open would pass the kind check, so only the lock
+  // clause keeps adding hidden here. Signed in as the admin it is back.
   const app = await open(AUTH, { ...WIDE, host: { params: HELPDESK } });
   await app.waitFor("id:auth-card");
   await app.waitFor("text:canAdd: false");
+  await signIn(app, "000000000", "1234");
+  await app.waitFor("text:canAdd: true");
 });
 
 test("desktop/windows: the menu's New tax profile… is disabled for a client, enabled for the admin", async () => {
@@ -150,7 +154,8 @@ test("desktop/windows: the menu's New tax profile… is disabled for a client, e
   expect((client.menu() ?? []).find((e) => e.label === "New tax profile…")?.disabled).toBe(true);
   await client.closeMenu();
 
-  const admin = await open(SHELL, { width: 1440, height: 900, platform: "windows", ...asking({ demo: true, second: true }) });
+  const admin = await open(AUTH, { width: 1440, height: 900, platform: "windows", host: { params: HELPDESK } });
+  await signIn(admin, "000000000", "1234");
   await admin.waitFor("id:menu-File");
   await admin.press("id:menu-File");
   await admin.waitUntil(() => admin.menu() !== null);

@@ -41,3 +41,8 @@ export function answerBiometricOffer(yes: boolean): Promise<OwnerBiometricAnswer
   if (!yes) return Promise.resolve(null);
   return bir.set_owner_biometrics(true);
 }
+
+/** Forgot PIN's device-owner proof. It does not unlock the room; package A decides what the reset flow may do next. */
+export function proveOwnerForForgotPin() {
+  return bir.prove_device_owner();
+}

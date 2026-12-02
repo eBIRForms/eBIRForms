@@ -59,15 +59,17 @@ test("phone: the same commands apply under 600 points", async () => {
   await app.waitFor("id:fp-agent-review");
 });
 
-test("desktop: a taxpayer the host wrote behind the window's back, then a refresh and a view change, on an empty database", async () => {
+test("desktop: a taxpayer the host wrote behind the window's back, then a refresh and a view change, on the first-run database", async () => {
   const commands = [
     JSON.stringify({ op: "refresh", tin_root: "000123453" }),
     JSON.stringify({ op: "go", view: "filings" }),
   ];
   const app = await open(ENTRY, { width: 1440, height: 900, platform: "macos", host: { params: { commands, fresh: true } } });
-  await app.waitFor("id:agent-next");
+  await app.waitFor("id:setup-solo");
+  await app.press("id:setup-solo");
+  await app.waitFor("id:new-tp-name");
   await next(app); // the taxpayer is written, then the refresh is applied
-  await app.waitFor("id:nav-home", { timeout: 20_000 });
+  await app.waitUntil(() => app.count("id:new-tp-name") === 0 || app.shows("id:nav-home"), { timeout: 20_000 });
   await next(app); // go filings
   await app.waitFor("id:nav-filings", { timeout: 20_000 });
 });

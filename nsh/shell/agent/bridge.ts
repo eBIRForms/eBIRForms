@@ -37,6 +37,7 @@ export function frameDeps(): FrameDeps {
       store.bump();
       // The host's profile.save settles the first-run question behind the page's back (it sets the access mode with the
       // first taxpayer). A setup that was waiting for that taxpayer is over; left pending, the frame would stay blank.
+      if (app.setup().pending && app.authState().mode) app.setSetup(null, "choose");
       if (tinRoot) app.selectTaxpayer(tinRoot, { quiet: true });
     },
     toast: (message) => void toast(message),
