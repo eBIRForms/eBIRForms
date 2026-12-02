@@ -520,6 +520,8 @@ function MaskedField(props: MaskedProps) {
           measure: () => r.measure(),
           reveal: (options?: Parameters<typeof r.reveal>[0]) => r.reveal(options),
           animateLayout: (transition?: Parameters<typeof r.animateLayout>[0]) => r.animateLayout(transition),
+          clearSelection: () => r.clearSelection(),
+          selectAll: () => r.selectAll(),
           setSelection: (start: number, end?: number) => r.setSelection(start, end),
           insertText: (value: string) => r.insertText(value),
         });
@@ -935,6 +937,8 @@ export function DateField(props: DateFieldProps) {
           measure: () => r.measure(),
           reveal: (options?: Parameters<typeof r.reveal>[0]) => r.reveal(options),
           animateLayout: (transition?: Parameters<typeof r.animateLayout>[0]) => r.animateLayout(transition),
+          clearSelection: () => r.clearSelection(),
+          selectAll: () => r.selectAll(),
           setSelection: (start: number, end?: number) => r.setSelection(start, end),
           insertText: (value: string) => r.insertText(value),
         });
