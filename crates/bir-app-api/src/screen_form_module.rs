@@ -19208,7 +19208,8 @@ mod tests {
             ("1801", "frm1801v2018taxkNum", "text"),
             ("2200T", "frm2200Tv2020:taxNum", "text"),
             ("2200A", "frm2200Av2020:paymentOther", "text"),
-            ("1702RT", "frm1702RT:txtPg1Pt3I23DebitMemoC2", "text"),
+            // (#851: the 1702RT payment boxes are no longer bound - the
+            // official markup disables them - so none is listed here.)
             ("1707", "frm1707:txtPg2P4Sch1I4NumInstallments", "text"),
             // Counts: plain numbers.
             ("0605", "frm0605:txtNumOfInstallment", "int"),
@@ -19532,6 +19533,12 @@ mod tests {
     const DATE_BOXES_LOCKED_FOR_OTHER_REASONS: &[&str] = &[
         "1701MS frm1701MS:txtTaxpayerNo16a1: Item 12 column A is Exempt or Special/Preferential Rate.",
         "1701MS frm1701MS:txtTaxpayerNo16a: Item 12 column A is Exempt or Special/Preferential Rate.",
+        // #851: the 1702RT payment rows are disabled in the official markup,
+        // so their date boxes are not fillable at all.
+        "1702RT frm1702RT:txtPg1Pt3I23DebitMemoC3Date: cleared to \"\"",
+        "1702RT frm1702RT:txtPg1Pt3I24CheckC3Date: cleared to \"\"",
+        "1702RT frm1702RT:txtPg1Pt3I25TaxDebitDate: cleared to \"\"",
+        "1702RT frm1702RT:txtPg1Pt3I26OthersC3Date: cleared to \"\"",
         "1707 frm1707:txtPg2P4Sch1I8DateCollection: Item 9 transaction is Installment Sale.",
         // PR 8: 1707A's printed row 4 says the form computes it (from the
         // continuation rows), with what it waits for.
@@ -20365,7 +20372,6 @@ mod tests {
                     "frm1702RT:txtPg1Pt1I9Address2",
                     "frm1702RT:txtPg1Pt1I9Address3",
                     "frm1702RT:txtPg1Pt1I12Email",
-                    "frm1702RT:txtPg1Pt3I26Others",
                     "frm1702RT:txtPg2RegisteredName",
                     "frm1702RT:txtPg2Pt4I53C1",
                     "frm1702RT:txtPg2Pt4I53C2",
@@ -20791,7 +20797,9 @@ mod tests {
         // Plus 2 for 1707 (PR 9): Schedules 2 and 3 row D, typed now; less
         // 2 for 1702EX Schedule 2 rows 2 and 3, shut (maintainer decision
         // (1702EX shut rows locked like 1702MX)).
-        assert_eq!(whole, 159, "boxes typed long and printed whole");
+        // Less 1 for 1702RT txtPg1Pt3I26Others (#851): unfillable, the
+        // official markup disables it.
+        assert_eq!(whole, 158, "boxes typed long and printed whole");
     }
 
     /// Rules page question 4, decided 2026-10-17, end to end on every pooled
