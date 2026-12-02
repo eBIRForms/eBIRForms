@@ -354,7 +354,7 @@ const ownerLockFace: LockInterface = {
   }),
   forgot: () => {
     cloudLocked.set(true);
-    openEmailSignIn();
+    setTimeout(() => openEmailSignIn(), 0);
   },
   signOut: async () => {
     await flushLeaveHooks();
