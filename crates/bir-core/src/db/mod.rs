@@ -58,10 +58,8 @@ pub use taxpayers::{BulkCopyReport, MissingFormPolicy, TemplateConflictPolicy};
 
 use rusqlite::{Connection, ErrorCode, OpenFlags, params};
 use std::fs::{File, OpenOptions};
-use std::io::Read;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-#[cfg(feature = "sqlcipher")]
-use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(feature = "sqlcipher")]
 use tracing::info;
 
@@ -280,31 +278,20 @@ enum MasterKeyPlan {
 /// [`test_environment`] (`1`, `true`, `yes`, `on`): `EBIR_TEST_ENV=0`, `false`
 /// or empty is not a test run, and keying the real database with the public
 /// test key would fail to open it (`NotADatabase`), which
-/// [`Database::open_or_recreate`] answers by quarantining it and starting an
-/// empty one.
+/// [`Database::open_or_recreate`] refuses without renaming the file.
 #[cfg(feature = "sqlcipher")]
 fn master_key_plan_from_environment() -> MasterKeyPlan {
     master_key_plan(test_environment(), crate::platform::keychain_disabled())
 }
 
-/// Whether an unreadable file may be moved aside and replaced under `plan`.
-/// Never under the test key: it is public and fixed, so a file it cannot open
-/// was not made in a test run (it is a taxpayer's database keyed from the OS
-/// store, or not ours at all), and a test run must not cost it.
-#[cfg(feature = "sqlcipher")]
-fn quarantine_permitted(plan: MasterKeyPlan) -> bool {
-    plan != MasterKeyPlan::TestKey
-}
-
-/// The plan [`Database::open_or_recreate`] judges a quarantine by: the one
-/// that keyed the open. bir-core's own unit tests key every database with the
-/// test key whatever the environment (`get_or_create_master_key` under
-/// `cfg(test)`) and test the quarantine itself, so they judge it as a store
-/// key; [`quarantine_permitted`] is unit-tested, and an integration test
+/// The plan [`Database::open_or_recreate`] uses for the wrong-file wording:
+/// the one that keyed the open. bir-core's own unit tests key every database
+/// with the test key whatever the environment (`get_or_create_master_key`
+/// under `cfg(test)`), so they judge it as a store key; the integration test
 /// (`tests/test_key_never_quarantines_test.rs`, the non-test library) covers
 /// this wiring.
 #[cfg(feature = "sqlcipher")]
-fn key_plan_for_recovery() -> MasterKeyPlan {
+fn key_plan_for_error() -> MasterKeyPlan {
     #[cfg(test)]
     return MasterKeyPlan::OsStore;
     #[cfg(not(test))]
@@ -530,6 +517,10 @@ pub enum DbError {
         .0.display()
     )]
     LiveDatabaseInUse(PathBuf),
+    #[error(
+        "This database was written by a newer version of eBIRForms. Update the app to open it."
+    )]
+    NewerVersion,
     /// Exporting a profile whose taxpayer has a PIN, without it. The text is
     /// the refusal a caller surfaces as-is.
     #[error("This profile's PIN is required to export it.")]
@@ -1057,6 +1048,356 @@ fn acquire_exclusive_owner_lock(file: &File, db_path: &Path) -> Result<(), DbErr
     }
 }
 
+fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut raw = path.as_os_str().to_owned();
+    raw.push(suffix);
+    PathBuf::from(raw)
+}
+
+/// The durable recovery notice beside `database`.
+pub fn recovery_notice_path(database: &Path) -> PathBuf {
+    append_suffix(database, ".recovery-notice")
+}
+
+fn recovery_notice_paths(database: &Path) -> Vec<PathBuf> {
+    let mut paths = vec![recovery_notice_path(database)];
+    if let Some(device_dir) = room_device_dir(database) {
+        let legacy = recovery_notice_path(&crate::rooms::Layout::at(device_dir).legacy_database());
+        if !paths.contains(&legacy) {
+            paths.push(legacy);
+        }
+    }
+    paths
+}
+
+/// The quarantined copies named by the durable notice, one per line, if one is present.
+pub fn recovery_notice(database: &Path) -> Result<Option<String>, DbError> {
+    let mut copies = Vec::new();
+    for path in recovery_notice_paths(database) {
+        match std::fs::read_to_string(path) {
+            Ok(text) => copies.extend(text.lines().filter_map(|line| {
+                let line = line.trim();
+                (!line.is_empty()).then(|| line.to_owned())
+            })),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(DbError::Io(error)),
+        }
+    }
+    Ok((!copies.is_empty()).then(|| copies.join("\n")))
+}
+
+/// Dismiss the durable recovery notice. Missing is already dismissed.
+pub fn clear_recovery_notice(database: &Path) -> Result<(), DbError> {
+    for path in recovery_notice_paths(database) {
+        match std::fs::remove_file(&path) {
+            Ok(()) => {
+                if let Some(parent) = path.parent() {
+                    crate::safe_fs::sync_dir(parent)?;
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(DbError::Io(error)),
+        }
+    }
+    Ok(())
+}
+
+/// Whether sending and serving must stay paused for this database. An unreadable
+/// notice file still counts as present: its existence is the durable fact.
+pub fn recovery_notice_present(database: &Path) -> bool {
+    recovery_notice_paths(database)
+        .iter()
+        .any(|path| path.exists())
+}
+
+fn sync_parent_dir(path: &Path) -> Result<(), DbError> {
+    if let Some(parent) = path.parent() {
+        crate::safe_fs::sync_dir(parent)?;
+    }
+    Ok(())
+}
+
+fn write_recovery_notice(database: &Path, copy: &Path) -> Result<(), DbError> {
+    let path = recovery_notice_path(database);
+    let copy_text = copy.display().to_string();
+    let already = std::fs::read_to_string(&path)
+        .map(|text| text.lines().any(|line| line.trim() == copy_text))
+        .unwrap_or(false);
+    if !already {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)?;
+        file.write_all(copy_text.as_bytes())?;
+        file.write_all(b"\n")?;
+        file.sync_all()?;
+    }
+    sync_parent_dir(&path)?;
+    Ok(())
+}
+
+fn recovery_intent_path(database: &Path) -> PathBuf {
+    append_suffix(database, ".recovery-intent")
+}
+
+#[cfg(any(test, feature = "test-support"))]
+static RECOVERY_CRASH_AFTER_STEP: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(usize::MAX);
+#[cfg(any(test, feature = "test-support"))]
+static RECOVERY_RENAME_FAIL_MOVE: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(usize::MAX);
+#[cfg(any(test, feature = "test-support"))]
+static RECOVERY_QUICK_CHECK_ERROR: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(any(test, feature = "test-support"))]
+static RECOVERY_QUICK_CHECK_PROBLEMS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(any(test, feature = "test-support"))]
+thread_local! {
+    static RECOVERY_OPEN_FAILURES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Test-only crash injection: the next recovery returns just after `step` is durable.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_recovery_crash_after_step_for_test(step: Option<usize>) {
+    RECOVERY_CRASH_AFTER_STEP.store(
+        step.unwrap_or(usize::MAX),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+}
+
+/// Test-only rename failure injection: move 0 is main, 1 is `-wal`, 2 is `-shm`.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_recovery_rename_failure_at_for_test(move_index: Option<usize>) {
+    RECOVERY_RENAME_FAIL_MOVE.store(
+        move_index.unwrap_or(usize::MAX),
+        std::sync::atomic::Ordering::SeqCst,
+    );
+}
+
+/// Test-only quick_check injection: make the check answer as SQLite does when it errors.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_recovery_quick_check_error_for_test(error: bool) {
+    RECOVERY_QUICK_CHECK_ERROR.store(error, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Test-only quick_check injection: make the check report corruption rows.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_recovery_quick_check_problems_for_test(problems: bool) {
+    RECOVERY_QUICK_CHECK_PROBLEMS.store(problems, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Test-only damage injection: fail this many database opens as SQLITE_CORRUPT.
+#[cfg(any(test, feature = "test-support"))]
+pub fn set_recovery_open_failures_for_test(count: usize) {
+    RECOVERY_OPEN_FAILURES.with(|left| left.set(count));
+}
+
+fn recovery_crash_after(step: usize) -> Result<(), DbError> {
+    #[cfg(any(test, feature = "test-support"))]
+    if step == RECOVERY_CRASH_AFTER_STEP.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(DbError::Other(
+            "test-forced crash after recovery step".to_owned(),
+        ));
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = step;
+    Ok(())
+}
+
+fn recovery_file_identity(database: &Path) -> Result<(u64, Vec<u8>), DbError> {
+    let size = std::fs::metadata(database)?.len();
+    let mut file = File::open(database)?;
+    let mut header = Vec::new();
+    (&mut file).take(100).read_to_end(&mut header)?;
+    Ok((size, header))
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn hex_decode(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
+        .collect()
+}
+
+fn write_recovery_intent(database: &Path, copy: &Path, step: usize) -> Result<(), DbError> {
+    let path = recovery_intent_path(database);
+    if step == 0 {
+        let (size, header) = recovery_file_identity(database)?;
+        let temp = append_suffix(database, ".recovery-intent.tmp");
+        match std::fs::remove_file(&temp) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(DbError::Io(error)),
+        }
+        {
+            let mut file = std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&temp)?;
+            file.write_all(database.display().to_string().as_bytes())?;
+            file.write_all(b"\n")?;
+            file.write_all(copy.display().to_string().as_bytes())?;
+            file.write_all(b"\n")?;
+            file.write_all(size.to_string().as_bytes())?;
+            file.write_all(b"\n")?;
+            file.write_all(hex_encode(&header).as_bytes())?;
+            file.write_all(b"\n0")?;
+            file.sync_all()?;
+        }
+        crate::safe_fs::rename_replace(&temp, &path)?;
+    } else {
+        // The step is one byte at the end, so updating it cannot interleave with
+        // another step line or leave a partial number behind.
+        let mut file = std::fs::OpenOptions::new().write(true).open(&path)?;
+        file.seek(SeekFrom::End(-1))?;
+        file.write_all(&[b'0' + step as u8])?;
+        file.sync_all()?;
+    }
+    sync_parent_dir(&path)?;
+    Ok(())
+}
+
+fn record_recovery_step(database: &Path, copy: &Path, step: usize) -> Result<(), DbError> {
+    write_recovery_intent(database, copy, step)?;
+    recovery_crash_after(step)
+}
+
+fn clear_recovery_intent(database: &Path) -> Result<(), DbError> {
+    let path = recovery_intent_path(database);
+    match std::fs::remove_file(&path) {
+        Ok(()) => sync_parent_dir(&path),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(DbError::Io(error)),
+    }
+}
+
+type RecoveryIntent = (PathBuf, usize, u64, Vec<u8>);
+
+fn read_recovery_intent(database: &Path) -> Result<Option<RecoveryIntent>, DbError> {
+    let text = match std::fs::read_to_string(recovery_intent_path(database)) {
+        Ok(text) => text,
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData
+            ) =>
+        {
+            return Ok(None);
+        }
+        Err(error) => return Err(DbError::Io(error)),
+    };
+    let lines = text.lines().collect::<Vec<_>>();
+    if lines.len() != 5 {
+        return Ok(None);
+    }
+    let original = PathBuf::from(lines[0]);
+    if original != database {
+        return Err(DbError::Other(
+            "The database recovery intent names another database.".to_owned(),
+        ));
+    }
+    let copy = PathBuf::from(lines[1]);
+    let (Ok(size), Some(header), Ok(step)) = (
+        lines[2].parse::<u64>(),
+        hex_decode(lines[3]),
+        lines[4].parse::<usize>(),
+    ) else {
+        return Ok(None);
+    };
+    if step > 4 {
+        return Ok(None);
+    }
+    Ok(Some((copy, step, size, header)))
+}
+
+fn rename_recovery_file(source: &Path, target: &Path, move_index: usize) -> Result<(), DbError> {
+    #[cfg(any(test, feature = "test-support"))]
+    if move_index == RECOVERY_RENAME_FAIL_MOVE.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(DbError::Other(
+            "test-forced quarantine move failure".to_owned(),
+        ));
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    let _ = move_index;
+    crate::safe_fs::rename_no_replace(source, target)?;
+    if let Some(parent) = target.parent() {
+        crate::safe_fs::sync_dir(parent)?;
+    }
+    Ok(())
+}
+
+fn move_recovery_sidecar(
+    database: &Path,
+    copy: &Path,
+    suffix: &str,
+    move_index: usize,
+) -> Result<(), DbError> {
+    let orphan = append_suffix(database, suffix);
+    let target = append_suffix(copy, suffix);
+    if !orphan.exists() {
+        return Ok(());
+    }
+    if target.exists() {
+        return Err(DbError::Other(
+            "The interrupted database recovery has two WAL sidecar copies.".to_owned(),
+        ));
+    }
+    rename_recovery_file(&orphan, &target, move_index)
+}
+
+/// Reconcile a crash-interrupted quarantine before any open of this database.
+/// Damage was already confirmed when the intent became durable, so the move is
+/// finished forward; nothing is deleted and no fresh file is made here.
+fn reconcile_recovery_intent(database: &Path) -> Result<(), DbError> {
+    let Some((copy, mut step, size, header)) = read_recovery_intent(database)? else {
+        return Ok(());
+    };
+
+    if !copy.exists() {
+        if !database.exists() {
+            return Err(DbError::Other(
+                "The database recovery intent could not be reconciled.".to_owned(),
+            ));
+        }
+        if recovery_file_identity(database)? != (size, header) {
+            return Err(DbError::Other(
+                "The database recovery intent names a different file.".to_owned(),
+            ));
+        }
+        rename_recovery_file(database, &copy, 0)?;
+        step = step.max(1);
+        record_recovery_step(database, &copy, step)?;
+    }
+
+    if database.exists() && step < 3 {
+        return Err(DbError::Other(
+            "The interrupted database recovery has two main database files.".to_owned(),
+        ));
+    }
+    if step < 2 {
+        move_recovery_sidecar(database, &copy, "-wal", 1)?;
+        step = 2;
+        record_recovery_step(database, &copy, step)?;
+    }
+    if step < 3 {
+        move_recovery_sidecar(database, &copy, "-shm", 2)?;
+        step = 3;
+        record_recovery_step(database, &copy, step)?;
+    }
+
+    write_recovery_notice(database, &copy)?;
+    clear_recovery_intent(database)?;
+    Ok(())
+}
+
 /// Open the live SQLCipher database (keychain / file-fallback key), not an
 /// ephemeral in-memory fixture. Painted `bir` uses [`Database::open_or_recreate`].
 pub fn open_live_database() -> Result<(Database, PathBuf, Option<PathBuf>), DbError> {
@@ -1084,7 +1425,18 @@ pub fn open_live_database() -> Result<(Database, PathBuf, Option<PathBuf>), DbEr
     }
     prepare_app_database_file(&path);
     let lock = try_acquire_live_owner_lock(&path)?;
-    let (db, recovered) = Database::open_or_recreate(&path)?;
+    let is_room = room_device_dir(&path).is_some()
+        && path
+            .parent()
+            .and_then(|folder| folder.file_name())
+            .and_then(|name| name.to_str())
+            .and_then(crate::rooms::RoomId::parse)
+            .is_some();
+    let (db, recovered) = if is_room {
+        (Database::open(&path)?, None)
+    } else {
+        Database::open_or_recreate(&path)?
+    };
     // D8a: the shipped holiday lists, on first run and for every new year
     // an update ships. Never fatal: the app runs without them.
     if let Err(error) = db.seed_official_holidays() {
@@ -1101,9 +1453,21 @@ pub fn open_serve_database() -> Result<(Database, PathBuf), DbError> {
 
 /// [`open_serve_database`] on `path`, the file `bir-headless serve` chose.
 pub fn open_serve_database_at(path: &Path) -> Result<(Database, PathBuf), DbError> {
+    if recovery_notice_present(path) {
+        return Err(DbError::Other(
+            "The database recovery notice must be dismissed before serving this database."
+                .to_owned(),
+        ));
+    }
     prepare_app_database_file(path);
     let lock = try_acquire_live_owner_lock(path)?;
     let db = Database::open(path)?;
+    if recovery_notice_present(path) {
+        return Err(DbError::Other(
+            "The database recovery notice must be dismissed before serving this database."
+                .to_owned(),
+        ));
+    }
     Ok((db.with_owner_lock(lock), path.to_path_buf()))
 }
 
@@ -1151,6 +1515,15 @@ impl Database {
         })
     }
 
+    /// Whether this connection is SQLite's in-memory database. Ephemeral test databases have
+    /// no file a safety copy could come from, whatever the process's app database path is.
+    pub fn is_in_memory(&self) -> bool {
+        self.conn
+            .query_row("PRAGMA database_list", [], |row| row.get::<_, String>(2))
+            .map(|file: String| file.is_empty())
+            .unwrap_or(false)
+    }
+
     #[cfg(test)]
     pub(crate) fn open_in_memory_for_tests() -> Result<Self, DbError> {
         Self::open_ephemeral()
@@ -1170,35 +1543,209 @@ impl Database {
         self.conn.total_changes()
     }
 
-    /// Opens the database, quarantining an unreadable existing file and
-    /// recreating it when the on-disk contents are not a usable SQLCipher DB.
+    /// Opens the database without ever renaming it. SQLCipher cannot tell a
+    /// wrong key from encrypted damage, so no error is treated as damage here.
+    /// The second tuple field is always `None` in this build.
     ///
-    /// A file with the plain SQLite header is never quarantined: it is not
-    /// encrypted, so it is not unreadable, and the error says so. Nor is any
-    /// file under the test key (`EBIR_TEST_ENV`): one it cannot open was not
-    /// made in a test run ([`DbError::NotATestDatabase`]).
+    /// A file under the test key (`EBIR_TEST_ENV`) that it cannot open was not
+    /// made in a test run ([`DbError::NotATestDatabase`]); it is left in place.
     #[cfg(feature = "sqlcipher")]
     pub fn open_or_recreate<P: AsRef<Path>>(path: P) -> Result<(Self, Option<PathBuf>), DbError> {
+        // A wrong key and a damaged encrypted file are indistinguishable to SQLCipher.
+        // Because a wrong key must never cost the file, this build never renames one here.
         let path = path.as_ref();
-
         match Self::open(path) {
             Ok(db) => Ok((db, None)),
-            Err(err) if path.exists() && Self::should_recreate_after_open_error(&err) => {
-                let backup_path = Self::quarantine_database_file(path)?;
-                Self::cleanup_old_backups(path, 3);
-                let db = Self::open(path)?;
-                Ok((db, Some(backup_path)))
+            Err(error)
+                if Self::unreadable_after_key_error(&error)
+                    && key_plan_for_error() == MasterKeyPlan::TestKey =>
+            {
+                Err(DbError::NotATestDatabase(path.to_path_buf()))
             }
-            Err(err) => Err(err),
+            Err(error) => Err(error),
         }
     }
 
-    /// Opens the database. Plain-SQLite build: there is nothing to recreate
-    /// from, so a file that is not plain SQLite is an error and is never
-    /// renamed or quarantined. The second tuple field is always `None`.
+    /// Opens the database. In the plain-SQLite build, only damage confirmed by
+    /// two `SQLITE_NOTADB`/`SQLITE_CORRUPT` opens and a failed `PRAGMA quick_check`
+    /// is moved aside with its WAL sidecars before a fresh database is created.
+    /// Transient open failures and newer-schema files are errors and are never renamed.
     #[cfg(not(feature = "sqlcipher"))]
     pub fn open_or_recreate<P: AsRef<Path>>(path: P) -> Result<(Self, Option<PathBuf>), DbError> {
-        Self::open(path).map(|db| (db, None))
+        let path = path.as_ref();
+        reconcile_recovery_intent(path)?;
+        if Self::newer_schema_file(path) {
+            return Err(DbError::NewerVersion);
+        }
+        match Self::open_after_recovery_check(path) {
+            Ok(db) => Ok((db, None)),
+            Err(first) if path.exists() && Self::damage_candidate(&first) => {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                match Self::open_after_recovery_check(path) {
+                    Ok(db) => Ok((db, None)),
+                    Err(second) if Self::damage_candidate(&second) => {
+                        if !Self::quick_check_failed(path)? {
+                            return Err(second);
+                        }
+                        let backup_path = Self::quarantine_database_file(path)?;
+                        if let Err(error) = write_recovery_notice(path, &backup_path) {
+                            let rollback = Self::rollback_quarantine_move(path, &backup_path);
+                            if rollback.is_ok() {
+                                let _ = clear_recovery_intent(path);
+                            }
+                            return Err(match rollback {
+                                Ok(()) => error,
+                                Err(rollback_error) => DbError::Other(format!(
+                                    "The damaged database was moved aside, but its recovery notice could not be written ({error}); putting it back failed too ({rollback_error})"
+                                )),
+                            });
+                        }
+                        match Self::open_after_recovery_check(path) {
+                            Ok(db) => {
+                                record_recovery_step(path, &backup_path, 4)?;
+                                clear_recovery_intent(path)?;
+                                Ok((db, Some(backup_path)))
+                            }
+                            Err(error) => Err(error),
+                        }
+                    }
+                    Err(second) => Err(second),
+                }
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    #[cfg(not(feature = "sqlcipher"))]
+    fn newer_schema_file(path: &Path) -> bool {
+        let Ok(mut file) = File::open(path) else {
+            return false;
+        };
+        let mut header = [0u8; 100];
+        if std::io::Read::read_exact(&mut file, &mut header).is_err()
+            || &header[..16] != SQLITE_PLAIN_HEADER
+        {
+            return false;
+        }
+        i32::from_be_bytes(header[60..64].try_into().unwrap_or([0; 4]))
+            > migrations::CURRENT_MIGRATION_VERSION
+    }
+
+    #[cfg(not(feature = "sqlcipher"))]
+    fn damage_candidate(error: &DbError) -> bool {
+        matches!(
+            error,
+            DbError::Sqlite(rusqlite::Error::SqliteFailure(sqlite_error, _))
+                if matches!(sqlite_error.code, ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt)
+        )
+    }
+
+    #[cfg(not(feature = "sqlcipher"))]
+    fn quick_check_failed(path: &Path) -> Result<bool, DbError> {
+        let conn = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        #[cfg(any(test, feature = "test-support"))]
+        let forced_error = RECOVERY_QUICK_CHECK_ERROR.load(std::sync::atomic::Ordering::SeqCst);
+        #[cfg(any(test, feature = "test-support"))]
+        let forced_problems =
+            RECOVERY_QUICK_CHECK_PROBLEMS.load(std::sync::atomic::Ordering::SeqCst);
+        #[cfg(not(any(test, feature = "test-support")))]
+        let forced_error = false;
+        #[cfg(not(any(test, feature = "test-support")))]
+        let forced_problems = false;
+        if forced_error {
+            return Err(DbError::Sqlite(rusqlite::Error::InvalidQuery));
+        }
+        if forced_problems {
+            return Ok(true);
+        }
+        let mut statement = conn.prepare("PRAGMA quick_check")?;
+        let mut rows = statement.query([])?;
+        let Some(row) = rows.next()? else {
+            return Ok(false);
+        };
+        Ok(row.get::<_, String>(0)? != "ok")
+    }
+
+    /// Put back a moved quarantine set when an ordinary rename/notice failure happens
+    /// before the copy is durable. Crash-interrupted moves are reconciled instead.
+    #[cfg(not(feature = "sqlcipher"))]
+    fn rollback_quarantine_move(path: &Path, backup_path: &Path) -> Result<(), DbError> {
+        let mut failed = false;
+        for suffix in ["-shm", "-wal"] {
+            let copied = append_suffix(backup_path, suffix);
+            let original = append_suffix(path, suffix);
+            if copied.exists() && !original.exists() {
+                failed |= crate::safe_fs::rename_no_replace(&copied, &original).is_err();
+            }
+        }
+        if backup_path.exists() && !path.exists() {
+            failed |= crate::safe_fs::rename_no_replace(backup_path, path).is_err();
+        }
+        if failed {
+            Err(DbError::Other(
+                "one or more database files could not be put back".to_owned(),
+            ))
+        } else {
+            if let Some(parent) = path.parent() {
+                crate::safe_fs::sync_dir(parent)?;
+            }
+            Ok(())
+        }
+    }
+
+    /// Move a confirmed-damaged plain database and its WAL sidecars aside, recording
+    /// each durable step before taking it. An ordinary failure rolls back; the crash
+    /// hook returns without rollback so the next open reconciles the real on-disk step.
+    #[cfg(not(feature = "sqlcipher"))]
+    fn quarantine_database_file(path: &Path) -> Result<PathBuf, DbError> {
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let file_name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "bir_data.db".to_owned());
+        let mut backup_path = path.with_file_name(format!("{file_name}.corrupt-{timestamp}.bak"));
+        for counter in 1.. {
+            if !backup_path.exists()
+                && !append_suffix(&backup_path, "-wal").exists()
+                && !append_suffix(&backup_path, "-shm").exists()
+            {
+                break;
+            }
+            backup_path =
+                path.with_file_name(format!("{file_name}.corrupt-{timestamp}-{counter}.bak"));
+        }
+
+        record_recovery_step(path, &backup_path, 0)?;
+        if let Err(error) = rename_recovery_file(path, &backup_path, 0) {
+            let _ = clear_recovery_intent(path);
+            return Err(error);
+        }
+        record_recovery_step(path, &backup_path, 1)?;
+
+        for (suffix, move_index, step) in [("-wal", 1, 2), ("-shm", 2, 3)] {
+            let sidecar = append_suffix(path, suffix);
+            if sidecar.exists()
+                && let Err(error) =
+                    rename_recovery_file(&sidecar, &append_suffix(&backup_path, suffix), move_index)
+            {
+                let rollback = Self::rollback_quarantine_move(path, &backup_path);
+                if rollback.is_ok() {
+                    let _ = clear_recovery_intent(path);
+                }
+                return Err(match rollback {
+                    Ok(()) => error,
+                    Err(rollback_error) => DbError::Other(format!(
+                        "The damaged database could not be moved aside cleanly: {error}; putting it back failed too ({rollback_error})"
+                    )),
+                });
+            }
+            record_recovery_step(path, &backup_path, step)?;
+        }
+        tracing::warn!("damaged database quarantined");
+        Ok(backup_path)
     }
 
     /// Opens the database. With SQLCipher it is keyed from the OS keychain;
@@ -1206,11 +1753,30 @@ impl Database {
     /// in place (see [`ensure_openable_file`]).
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self, DbError> {
         let path = path.as_ref();
+        #[cfg(not(feature = "sqlcipher"))]
+        reconcile_recovery_intent(path)?;
+        Self::open_after_recovery_check(path)
+    }
+
+    fn open_after_recovery_check(path: &Path) -> Result<Self, DbError> {
         ensure_openable_file(path)?;
         // The key first: with no key (keychain switched off, store refused)
         // nothing is created at `path`.
         #[cfg_attr(not(feature = "sqlcipher"), allow(clippy::let_unit_value))]
         let key_hex = Self::read_key()?;
+        #[cfg(any(test, feature = "test-support"))]
+        if RECOVERY_OPEN_FAILURES.with(|left| {
+            let count = left.get();
+            if count > 0 {
+                left.set(count - 1);
+            }
+            count > 0
+        }) {
+            return Err(DbError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(11),
+                Some("test-forced database corruption".to_owned()),
+            )));
+        }
         let conn = Connection::open(path)?;
 
         // Initialize SQLCipher transparent encryption (no-op without it)
@@ -1304,7 +1870,7 @@ impl Database {
     }
 
     #[cfg(feature = "sqlcipher")]
-    fn should_recreate_after_open_error(err: &DbError) -> bool {
+    fn unreadable_after_key_error(err: &DbError) -> bool {
         match err {
             DbError::Encryption => true,
             DbError::Sqlite(rusqlite::Error::SqliteFailure(sql_err, _)) => {
@@ -1608,32 +2174,6 @@ impl Database {
         Ok(hex_key)
     }
 
-    /// Move an unreadable encrypted file aside. Refuses a file that has the
-    /// plain SQLite header: that one is not unreadable, it is not encrypted,
-    /// and it is never renamed.
-    #[cfg(feature = "sqlcipher")]
-    fn quarantine_database_file(path: &Path) -> Result<PathBuf, DbError> {
-        if database_file_kind(path)? == DatabaseFileKind::PlainSqlite {
-            return Err(DbError::NotEncrypted(path.to_path_buf()));
-        }
-        if !quarantine_permitted(key_plan_for_recovery()) {
-            return Err(DbError::NotATestDatabase(path.to_path_buf()));
-        }
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        let file_name = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "bir_data.db".to_string());
-        let backup_path = path.with_file_name(format!("{file_name}.corrupt-{timestamp}.bak"));
-
-        std::fs::rename(path, &backup_path)?;
-
-        Ok(backup_path)
-    }
-
     /// Checkpoint WAL without consuming self.
     /// Flushes all data from the WAL file into the main database file.
     ///
@@ -1656,33 +2196,6 @@ impl Database {
         let result = conn.close().map_err(|(_, e)| DbError::Sqlite(e));
         drop(_owner_lock);
         checkpointed.and(result)
-    }
-
-    /// Remove old `.corrupt-*.bak` files, keeping only the most recent `keep`.
-    #[cfg(feature = "sqlcipher")]
-    fn cleanup_old_backups(db_path: &Path, keep: usize) {
-        let Some(dir) = db_path.parent() else {
-            return;
-        };
-        let db_name = db_path.file_name().unwrap_or_default().to_string_lossy();
-        let prefix = format!("{}.corrupt-", db_name);
-
-        let mut backups: Vec<_> = std::fs::read_dir(dir)
-            .into_iter()
-            .flatten()
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix))
-            .collect();
-
-        // Sort by name (timestamp is embedded) — oldest first
-        backups.sort_by_key(|e| e.file_name());
-
-        if backups.len() > keep {
-            for entry in &backups[..backups.len() - keep] {
-                let _ = std::fs::remove_file(entry.path());
-                info!("Cleaned up old backup: {}", entry.path().display());
-            }
-        }
     }
 
     /// Factory Reset: Deletes all data from the database.
@@ -2401,25 +2914,35 @@ mod tests {
 
     #[cfg(feature = "sqlcipher")]
     #[test]
-    fn test_open_or_recreate_quarantines_unreadable_db() {
+    fn test_a_wrong_key_is_never_damage_and_never_quarantines() {
         let _turn = crate::db::room_path_test_turn();
-        let mut db_file = NamedTempFile::new().unwrap();
-        db_file.write_all(b"not-a-sqlite-database").unwrap();
+        let db_file = NamedTempFile::new().unwrap();
+        let other_key = "11".repeat(32);
+        let connection = rusqlite::Connection::open(db_file.path()).unwrap();
+        connection
+            .execute_batch(&format!(
+                "PRAGMA key = \"x'{other_key}'\"; CREATE TABLE wrong_key_probe (id INTEGER);"
+            ))
+            .unwrap();
+        drop(connection);
+        let before = std::fs::read(db_file.path()).unwrap();
 
-        let (db, backup_path) = match Database::open_or_recreate(db_file.path()) {
-            Ok(result) => result,
-            Err(e) => {
-                println!("Skipping test due to keyring unavailability: {:?}", e);
-                return;
-            }
+        let error = match Database::open_or_recreate(db_file.path()) {
+            Ok(_) => panic!("a database under another key opened"),
+            Err(error) => error,
         };
-
-        let backup_path = backup_path.expect("expected unreadable db to be quarantined");
-        assert!(backup_path.exists(), "backup file should exist");
-        assert!(db_file.path().exists(), "database file should be recreated");
+        assert!(error.to_string().len() > 0);
+        assert_eq!(std::fs::read(db_file.path()).unwrap(), before);
+        assert_eq!(recovery_notice(db_file.path()).unwrap(), None);
         assert!(
-            db.list_profiles().is_ok(),
-            "recreated database should be usable"
+            !db_file
+                .path()
+                .with_file_name(format!(
+                    "{}.corrupt-1",
+                    db_file.path().file_name().unwrap().to_string_lossy()
+                ))
+                .exists(),
+            "a wrong key never renames the database"
         );
     }
 
@@ -3556,16 +4079,6 @@ mod tests {
         );
     }
 
-    /// Under the test key nothing is ever quarantined; under the others the
-    /// quarantine works as before (the tests above).
-    #[cfg(feature = "sqlcipher")]
-    #[test]
-    fn only_a_store_key_may_quarantine() {
-        assert!(!quarantine_permitted(MasterKeyPlan::TestKey));
-        assert!(quarantine_permitted(MasterKeyPlan::OsStore));
-        assert!(quarantine_permitted(MasterKeyPlan::KeychainOff));
-    }
-
     /// The key plan reads `EBIR_TEST_ENV` as [`test_environment`] does: only an
     /// "on" value is a test run. `0`, `false` or empty used to pick the public
     /// test key (any value counted), and the real database, keyed with it, does
@@ -3616,18 +4129,6 @@ mod tests {
         assert!(message.contains("not encrypted"), "{message}");
 
         assert_eq!(std::fs::read(&path).unwrap(), before, "bytes untouched");
-        assert_eq!(entry_names(directory.path()), ["bir_data.db"]);
-    }
-
-    #[cfg(feature = "sqlcipher")]
-    #[test]
-    fn quarantine_itself_refuses_a_plain_sqlite_file() {
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let path = directory.path().join("bir_data.db");
-        write_plain_sqlite_file(&path);
-
-        let error = Database::quarantine_database_file(&path).expect_err("must refuse");
-        assert!(matches!(error, DbError::NotEncrypted(_)), "{error}");
         assert_eq!(entry_names(directory.path()), ["bir_data.db"]);
     }
 
@@ -3772,5 +4273,37 @@ mod tests {
             .join("room-1")
             .join("other.db");
         assert!(!path_is_a_room_database(&wrong_name), "the name is fixed");
+    }
+}
+
+#[cfg(all(test, not(feature = "sqlcipher")))]
+mod recovery_move_tests {
+    use super::*;
+    use std::io::{Seek, SeekFrom, Write};
+
+    #[test]
+    fn a_half_failed_quarantine_move_rolls_back_through_the_real_open_path() {
+        let _turn = crate::db::room_path_test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("bir_data.db");
+        Database::open(&path).unwrap().close().unwrap();
+        std::fs::write(append_suffix(&path, "-wal"), b"wal").unwrap();
+        let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::Start(100)).unwrap();
+        file.write_all(&[0; 2048]).unwrap();
+        drop(file);
+        set_recovery_rename_failure_at_for_test(Some(1));
+        let result = Database::open_or_recreate(&path);
+        set_recovery_rename_failure_at_for_test(None);
+        assert!(result.is_err(), "the forced half-failed move is an error");
+        assert!(path.exists(), "the main file was put back");
+        assert!(
+            append_suffix(&path, "-wal").exists(),
+            "the wal file stayed with it"
+        );
+        assert!(
+            !recovery_notice_present(&path),
+            "no fresh database or notice follows a failed move"
+        );
     }
 }

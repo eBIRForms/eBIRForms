@@ -3,16 +3,18 @@
 // tab bar and the sheets (under 600 points), floats the sidebar and panel as overlays under 860, and mounts the dialogs
 // and the toaster once. Screens are drawn by views.tsx.
 import type { JSX } from "nsh";
-import { cleanup, computed, effect, ErrorBoundary, keymap, lifecycle, platform, safeArea, Scroll, untracked, View } from "nsh";
+import { cleanup, computed, effect, ErrorBoundary, keymap, lifecycle, platform, safeArea, Scroll, untracked, View, wakeCount } from "nsh";
 import { Button } from "nsh/base";
 import { isAvailable as desktopAvailable, currentWindow, focusedWindow, titleBar } from "nsh/desktop";
 import { BackHandler, isAvailable as mobileAvailable } from "nsh/mobile";
 import { refreshTins, takeAccountSiteOpened } from "../screens/taxpayer/tins";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
+import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
 import { app, boot, startPolling, startQueuedWatch, warmLibrary } from "./app";
+import { lifecycleLocks, wakeLocks } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
 import { NarrowBar, PanelSheets, TabBar } from "./Narrow";
@@ -192,6 +194,23 @@ function WideChrome() {
   );
 }
 
+function DatabaseRecoveryBanner() {
+  const copy = () => app.databaseRecoveryCopy() ?? "";
+  return (
+    <If when={app.databaseRecoveryCopy() !== null}>
+      <View testID="database-recovery-banner" class="shrink-0 gap-2 border-border border-b bg-card px-4 py-3">
+        <Text variant="title">The old database could not be opened</Text>
+        <Text tone="fg2">{() => copy().startsWith("A database copy exists") ? `${copy()}. Nothing was deleted.` : `A copy is at ${copy()}. Nothing was deleted; a new empty database was started.`}</Text>
+        <Text tone="fg2">returns filed before this happened are not shown here; check the copy or your receipts before filing anything again.</Text>
+        <View class="flex-row gap-2">
+          <AppButton testID="database-recovery-open-folder" label="Open folder" onPress={() => app.openRecoveredDatabaseFolder()} />
+          <AppButton testID="database-recovery-dismiss" label="Dismiss" variant="primary" onPress={() => app.dismissRecoveredDatabaseNotice()} />
+        </View>
+      </View>
+    </If>
+  );
+}
+
 /** The signed-in frame. */
 function Frame() {
   return (
@@ -297,6 +316,15 @@ export function Shell(props: ShellProps) {
     }
     tinWasFocused = focused;
   });
+  // Account-room lock events: mobile background locks at once. Desktop background is ambiguous because minimising alone must
+  // not lock, so desktop close/hide/quit lock in their action path and a wake locks before data can be shown again.
+  let wakeWas = untracked(wakeCount);
+  effect(() => {
+    const wakeNow = wakeCount();
+    const lockOnWake = wakeLocks(wakeWas, wakeNow);
+    wakeWas = wakeNow;
+    if (lockOnWake || lifecycleLocks(lifecycle(), platform.os)) untracked(() => app.lockOwnerNow());
+  });
   // The app draws its own 40-point title bar where the platform has windows (the traffic lights and caption buttons stay).
   // Two rows (Windows, Linux without a Global Menu): the title bar is the 32-point menu row, whose end holds the window's buttons.
   if (desktopAvailable && platform.desktop) {
@@ -335,6 +363,9 @@ export function Shell(props: ShellProps) {
   effect(() => app.syncAgentAccess());
   return (
     <View testID="shell" class="flex-1 bg-background">
+      <If when={app.booted() && app.databaseRecoveryCopy() !== null}>
+        <DatabaseRecoveryBanner />
+      </If>
       <If when={app.booted()}>
         <If when={app.view() === "lockdebug"} else={
           <If when={app.chromeVisible()} else={<LockedFrame />}>
@@ -347,6 +378,11 @@ export function Shell(props: ShellProps) {
         </If>
       </If>
       {/* The kit's gallery brings a Toaster of its own: two would show every toast twice. */}
+      <If when={(platform.os === "ios" || platform.os === "android") && lifecycle() !== "active"}>
+        <View testID="app-switcher-cover" class="absolute inset-0 items-center justify-center bg-background">
+          <BrandLogo height={180} />
+        </View>
+      </If>
       <If when={!isDevPage()}>
         <Toaster
           top={toastSpot().edge === "top" ? toastSpot().offset : undefined}

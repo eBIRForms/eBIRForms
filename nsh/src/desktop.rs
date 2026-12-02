@@ -1516,7 +1516,29 @@ mod tests {
 
     #[test]
     fn a_launch_on_the_owners_folders_writes_nothing_there() {
-        let _turn = serial();
+        const CHILD: &str = "NSH_DESKTOP_OWNER_FOLDERS_CHILD";
+        const TEST: &str = "desktop::tests::a_launch_on_the_owners_folders_writes_nothing_there";
+        if std::env::var_os(CHILD).is_none() {
+            // This launch proof owns the process environment. In the shared test process another
+            // engine test can read BIR_DATABASE_PATH while temp_env has it pointing here and create
+            // the very folder this test is proving untouched.
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", TEST, "--nocapture"])
+                .env(CHILD, "1")
+                .env_remove("BIR_DATABASE_PATH")
+                .env_remove("BIR_DEVICE_DIR")
+                .env_remove("BIR_SINGLE_INSTANCE")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}
+{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
         let home = tempfile::tempdir().expect("home");
         for relative in [
             "Library/Group Containers/group.dev.goldcoders.bir",

@@ -7,6 +7,7 @@ import { GoogleBlock } from "./Google";
 import { IdentityBlock } from "./Identity";
 import { Labeled } from "./parts";
 import { SecurityCard } from "./Security";
+import { ImportUndoRow } from "./ImportUndo";
 
 export function AccountSection(props: { rows: string[] }) {
   const has = (id: string) => props.rows.includes(id);
@@ -17,6 +18,8 @@ export function AccountSection(props: { rows: string[] }) {
           <BuwizCard />
           {/* The permanent failure's note lives here after Home showed it once (§A.3.4). */}
           <SettingsMigrationRow />
+          {/* #523: the import safety copy's Undo, while a copy is kept. */}
+          <ImportUndoRow />
         </Labeled>
       </If>
       <If when={has("identity")}>
