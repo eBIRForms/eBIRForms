@@ -2019,15 +2019,11 @@ pub fn migration_state() -> Option<MigrationState> {
                 .ok()
                 .and_then(|claim| claim.record().ok().flatten())
                 .is_some_and(|record| {
-                    if matches!(
-                        record.step,
-                        bir_core::legacy_claim::Step::Done | bir_core::legacy_claim::Step::Closed
-                    ) {
-                        return false;
-                    }
-                    // Foreign only when the record NAMES another account: a record with no
-                    // claimant yet is unclaimed device data — claiming it here is this owner's
-                    // own move, and its page is the moving one as before.
+                    // Foreign only when the record NAMES another account — in ANY state, a
+                    // finished one included: a finished move of another account's is still
+                    // nothing of this owner's, and the page never reads moving for it. A
+                    // record with no claimant yet is unclaimed device data — claiming it here
+                    // is this owner's own move, and its page is the moving one as before.
                     match (record.user_id.as_deref(), record.origin.as_deref()) {
                         (Some(user), _) if user != owner.user_id => true,
                         (Some(_), Some(origin)) if origin != owner.origin => true,
@@ -3865,8 +3861,10 @@ mod tests {
         assert!(detail.contains("device store"), "{detail}");
     }
 
-    /// P-F1: a foreign unfinished record makes only the record-room finish definitive. B's own
-    /// pre-move transient error still blocks B with Try again; it never opens an empty room.
+    /// P-F1, under #527's ownership ruling: the record names A even at Copied — so the file is
+    /// A's unfinished claim no matter what its bytes are, and B's sign-in never takes, moves,
+    /// reads or is told about it. B is never even probed against the file: a planted lock
+    /// failure fires nothing, no transient blocks B, and B opens its own empty room.
     #[test]
     fn pf1_bs_own_pre_move_transient_error_still_blocks_with_try_again() {
         let _turn = test_turn();
@@ -3881,15 +3879,25 @@ mod tests {
         permit_claim_threads();
         begin_open(owner_b, 1, OpenWhy::SignIn);
         join_claim_threads();
+        // B never even probes the foreign-claimed file, so the planted failure is never spent:
+        // clear it explicitly — it is process-wide and must not leak into a later test.
+        bir_core::legacy_claim::clear_fail_next_legacy_lock_for_test();
         assert_eq!(
             snapshot().phase_kind,
-            PhaseKind::Blocked,
-            "B's own pre-move transient opened a room"
+            PhaseKind::Open,
+            "the foreign-claimed file never blocks or offers anything to B"
         );
         assert!(
-            matches!(migration_state(), Some(MigrationState::Transient { .. })),
-            "not the Try again page: {:?}",
+            !matches!(
+                migration_state(),
+                Some(MigrationState::Transient { .. }) | Some(MigrationState::Moving)
+            ),
+            "B must never read another account's move in any state: {:?}",
             migration_state()
+        );
+        assert!(
+            scratch.layout.legacy_database().exists(),
+            "the claimed file is never moved out from under the first account"
         );
     }
 
@@ -4006,6 +4014,33 @@ mod tests {
             "B read the moved-not-opened page for A's move: {:?}",
             migration_state()
         );
+    }
+
+    /// #527 box 28, the finished half: the first account's move is DONE — the record closed —
+    /// but the legacy file still lies there (the residue window before it is cleaned). The move
+    /// is finished and it was never the second account's: its boot never reads moving.
+    #[test]
+    fn a_second_account_never_reads_moving_for_the_firsts_finished_move() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = owner("user-a");
+        let (_room_a, room_file) =
+            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
+        // The residue: the move is done, but the legacy file is still present.
+        std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
+        let owner_b = seed_stored("user-b", false);
+        permit_claim_threads();
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        // Read while the boot is in flight, then after it settles: moving never appears.
+        let during = migration_state();
+        join_claim_threads();
+        let after = migration_state();
+        for (when, observed) in [("during", during), ("after", after)] {
+            assert!(
+                !matches!(observed, Some(MigrationState::Moving)),
+                "B read the moving page for A's finished move ({when}): {observed:?}"
+            );
+        }
     }
 
     /// The every-build invariant at the open path: even if a decision-layer regression forces A's

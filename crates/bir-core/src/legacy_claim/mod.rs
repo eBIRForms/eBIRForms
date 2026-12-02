@@ -973,6 +973,24 @@ impl LegacyClaim {
         }
         let record = self.record().map_err(store_failure)?;
 
+        // #527, the ownership ruling: once ANY account has claimed the file — even unfinished,
+        // even before the link step — no other account's sign-in takes, moves, reads or is told
+        // about it. The link-window finish above already ran for whoever is signed in (it writes
+        // the claimant's own room, never this sign-in's); what remains here is the fresh-claim
+        // path, and a record that names another claimant closes it. The non-claimant is told
+        // Nothing and opens its own empty room; the claimant's move resumes at its own next
+        // sign-in. A record that names nobody yet is unclaimed device data (`record_is_claimant`
+        // answers true for it), so the first owner sign-in may still claim it, as before.
+        if let Some(record) = &record
+            && !matches!(record.step, Step::Done | Step::Closed)
+            && !record_is_claimant(record, who)
+        {
+            tracing::info!(
+                "the legacy file is another account's unfinished claim; nothing for this sign-in"
+            );
+            return Ok(Start::Nothing);
+        }
+
         if !legacy_present {
             if let Some(mut record) = record
                 && !matches!(record.step, Step::Done | Step::Closed)
