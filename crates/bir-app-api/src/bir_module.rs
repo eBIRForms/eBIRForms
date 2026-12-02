@@ -2405,8 +2405,8 @@ fn create_recovery_key() -> HostResult {
     })
 }
 
-/// Single use: a match answers true and forgets the key. Case, dashes and
-/// spaces do not matter.
+// Single use: a match answers true and forgets the key. Case, dashes and
+// spaces do not matter.
 #[cfg(test)]
 thread_local! {
     static LOCK_AFTER_RECOVERY_KEY_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -4508,6 +4508,16 @@ fn restore_staged_database(
     db_path: &std::path::Path,
     stamp: u64,
 ) -> HostResult {
+    // #527 box 24: the room identity is captured before the long staging/copy work. A close
+    // (or a close and another open) moves the epoch or generation, and the checked file is
+    // never installed into the session that comes next.
+    let start_snap = crate::session::snapshot();
+    let start_room = start_snap
+        .room
+        .as_ref()
+        .and_then(|(_, generation, _, path)| {
+            (path == db_path).then_some((start_snap.epoch, *generation))
+        });
     // F1' + R1: pause first, so no send can start in the gap between the check and the swap; then
     // refuse while a send is in flight — it holds the old Arc, and were the install to swap the file
     // under it, its receipt and status would land in the placeholder and be lost. The pause lifts
@@ -4603,22 +4613,49 @@ fn restore_staged_database(
                 "the test's injected database-restore placeholder failure",
             ));
         }
+        if let Some((start_epoch, start_generation)) = start_room {
+            let now = crate::session::snapshot();
+            let same_room = now.epoch == start_epoch
+                && now.room.as_ref().is_some_and(|(_, generation, _, path)| {
+                    *generation == start_generation && path == db_path
+                });
+            if !same_room {
+                return Err(HostError::new(
+                    "The room closed during the import, so nothing was imported. The current database was left as it is.",
+                ));
+            }
+        }
         *db = Database::open_ephemeral().map_err(db_error)?;
         RELEASED.set(true);
     } else {
         reset_database()?;
     }
     #[cfg(test)]
-    let install = if FAIL_NEXT_RESTORE_INSTALL.swap(false, std::sync::atomic::Ordering::SeqCst) {
-        Err(bir_core::db::DbError::Io(std::io::Error::new(
-            std::io::ErrorKind::Other,
+    let injected_install_failure =
+        FAIL_NEXT_RESTORE_INSTALL.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let injected_install_failure = false;
+    let install = if injected_install_failure {
+        Err(bir_core::db::DbError::Io(std::io::Error::other(
             "the test's injected install failure",
         )))
+    } else if let Some((start_epoch, start_generation)) = start_room {
+        match crate::session::with_same_room_open(
+            start_epoch,
+            start_generation,
+            db_path,
+            move || staged.install(),
+        ) {
+            Some(result) => result,
+            None => {
+                return Err(HostError::new(
+                    "The room closed during the import, so nothing was imported. The current database was left as it is.",
+                ));
+            }
+        }
     } else {
         staged.install()
     };
-    #[cfg(not(test))]
-    let install = staged.install();
     match install {
         Ok(()) => {
             if let Some(mut guard) = restore_copy_guard.take() {
@@ -10002,6 +10039,50 @@ mod tests {
         run_in_scratch_process(
             "r1_a_send_registering_before_the_import_swap_is_seen",
             &ScratchDir::new("import-race"),
+        );
+    }
+
+    /// #527 box 24: a room close while a database import is still only staged ends the import.
+    /// Nothing is installed; after the room is opened again the same archive is the positive control.
+    #[test]
+    fn a_close_during_a_database_import_installs_nothing() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let archive = good_database_archive(&scratch);
+            AFTER_RESTORE_CHECKPOINT.with(|hook| {
+                *hook.borrow_mut() = Some(Box::new(|| {
+                    crate::session::close(crate::session::Reason::SignOut);
+                }));
+            });
+            match restore_database_archive(&archive, 41) {
+                Ok(_) => panic!("the import installed after its room closed"),
+                Err(error) => assert!(
+                    error.message().contains("room closed during the import"),
+                    "{}",
+                    error.message()
+                ),
+            }
+            crate::account_gate::set_unlocked(true);
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            assert_eq!(
+                profile_names(),
+                ["Kept Trading Corp"],
+                "the closed import changed the room it left"
+            );
+            restore_database_archive(&archive, 42).expect("the positive control imports");
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_close_during_a_database_import_installs_nothing",
+            &ScratchDir::new("import-close"),
         );
     }
 
