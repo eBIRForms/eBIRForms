@@ -1,10 +1,11 @@
 # Mock-account sign-in and sign-out
 
-`agent-recipes/e2e/sign-out-mock.json` is the mock-only proof for issues #450, #663 and #734. It is outside `smoke.json` because the smoke launcher always uses `BIR_AUTH_BYPASS=1`; this suite uses `--accounts mock`, which removes that bypass only while every account-server address is pinned to the loopback mock.
+`agent-recipes/e2e/sign-out-mock.json` is the mock-only proof for issues #450, #663 and #734. It is outside `smoke.json` because it needs the planted fixture taxpayer and ends the account session; `smoke` instead uses its own mock-only sign-in boundary before first-run setup. Both suites use `--accounts mock`, which removes the bypass only while every account-server address is pinned to the loopback mock.
 
-Run it on macOS or the iPhone Simulator with:
+Run it on Windows, macOS or the iPhone Simulator with:
 
 ```sh
+just e2e windows sign-out-mock --accounts mock
 just e2e macos sign-out-mock --accounts mock
 just e2e ios sign-out-mock --accounts mock
 ```

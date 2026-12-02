@@ -4222,5 +4222,18 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertIn(removed, names.split(), f"{removed} must be a guard-listed name so the launcher never passes it on")
 
 
+class AccountsModeEntryTests(unittest.TestCase):
+    def test_an_accounts_mock_entry_is_skipped_in_bypass_and_planned_in_mock(self):
+        entry = {"name": "sign-in", "file": "sign-in.wants", "accounts": "mock"}
+        base = {"target": "windows", "form_factor": "desktop", "features": [], "cli_version": "0.5.0",
+                "allow_send": False, "env": {}}
+        self.assertEqual(E2E.plan_entry(entry, {}, {**base, "accounts": "bypass"})[2], "skipped")
+        self.assertEqual(E2E.plan_entry(entry, {}, {**base, "accounts": "mock"})[:2], ("sign-in.wants", None))
+
+    def test_the_accounts_field_names_only_known_modes(self):
+        self.assertTrue(E2E.account_mode_applies({"accounts": ["mock", "test"]}, "mock"))
+        self.assertFalse(E2E.account_mode_applies({"accounts": "mock"}, "bypass"))
+
+
 if __name__ == "__main__":
     unittest.main()
