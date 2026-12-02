@@ -18,6 +18,13 @@
  },
  "recipes": [
   {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "setup-start",
    "file": "setup-start.wants",
    "required": true

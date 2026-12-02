@@ -112,9 +112,9 @@ Such a recipe is allow-listed: only `click`, `press`, `type`, `key`, `assert`, `
 `setup-key-card` and `setup-taxpayer` may be targets only of `assert` and `wait_until`: they hold writing children,
 and gpui-agent's `press <container> --within X,Y` or virtual delivery can hit one. `--within` and `--delivery` are
 refused in every sign_in recipe. The non-writing leaf ids `setup-helpdesk`, `setup-admin-pin`, `setup-back` and
-`setup-key` may be acted on. `setup-solo` writes `setup_solo` at once when a taxpayer exists, and `setup-pin-submit`
-writes `setup_helpdesk`; `setup-key-done` itself does not write (`finishHelpdeskSetup` only signs the admin in), but
-it crosses the post-setup boundary, so all three stay outside sign_in. Settings' `setup-change-*` ids are outside
+`setup-key` may be acted on. `setup-solo` is the one setup-writing control a sign-in recipe may click or press:
+it names no secret, and a planted fixture taxpayer lets it finish first-run setup. `setup-pin-submit` writes
+`setup_helpdesk`; `setup-key-done` crosses the post-setup boundary, so both stay outside sign_in. Settings' `setup-change-*` ids are outside
 the first-run page and are refused too. A backslash, non-ASCII whitespace, or an assertion flag the runner does not
 model for this boundary (`--screenshot`, `--value`, `--role` and the state flags) is refused rather than reparsed
 differently from gpui-agent-recipe 0.5.0. A parameter is checked again after `resolve` binds its real node id. The rule is
@@ -333,6 +333,8 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
   entry's variants. Use it when an earlier send rehearsal has already answered one-shot profile cards the no-send
   variant still has to answer. `send_needs_cli` is the CLI requirement of those after-send files alone, so an older
   client can still run the unpaced no-send variant.
+- `accounts`: one accounts mode (`"mock"`) or a list of them. The entry is skipped in every other mode; use it for
+  a mock sign-in boundary that a bypass run cannot pass.
 - `plane`: `"data"` for data-plane invokes.
 - `timeout_s`: the recipe's time limit (900 s by default).
 

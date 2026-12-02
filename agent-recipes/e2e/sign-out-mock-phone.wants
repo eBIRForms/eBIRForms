@@ -1,0 +1,12 @@
+# Phone variant of the mock-account Buwiz sign-out proof: Settings > Account, then the confirmation.
+click nb-avatar
+wait_until nb-menu-settings --timeout-ms 5000
+click nb-menu-settings
+wait_until settings-nav-account --timeout-ms 5000
+click settings-nav-account
+wait_until settings-account-sign-out --timeout-ms 5000
+click settings-account-sign-out
+wait_until settings-sign-out-yes --timeout-ms 5000
+click settings-sign-out-yes
+wait_until gate-start --timeout-ms 20000
+wait_until locked-screen --timeout-ms 5000 --screenshot

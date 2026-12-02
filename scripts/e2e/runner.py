@@ -84,16 +84,24 @@ CODE_KIND_WORDS = {"authenticator", "verification", "security", "confirmation", 
                    "digit", "access", "one"}
 SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # A recipe marked sign_in is only the account-gate boundary: observation and ordinary presses/typing there, never the
-# app's filing or data planes. Every targeted step must stay on these prefixes or the explicit non-writing setup ids.
+# app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
+# or the observation-only frame proof.
 SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
-# The first-run page's own ids (nsh/screens/auth/Setup.tsx) that do not finish admin set-up. The containers hold
-# writing children: press/click/long_press/scroll may never act on one because gpui-agent's `--within` or virtual
-# delivery can hit a child; assert and wait_until may only observe them. The leaf ids here do not write. setup-solo
-# and setup-pin-submit write; setup-key-done only signs the admin in after that write, and all three stay outside.
+# The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
+# long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
+# and wait_until may only observe them. The leaf ids here do not write. `setup-solo` is the one setup-writing control
+# a mock sign-in recipe may press: it names no secret. A suite that needs that one choice to finish first-run setup
+# seeds exactly one fixture taxpayer (`plant: legacy-fixture`); without one it only opens taxpayer creation.
+# `setup-pin-submit` writes a PIN and `setup-key-done` completes that secret flow, so both stay outside.
 SIGN_IN_SETUP_CONTAINERS = ("setup-root", "setup-card", "setup-pin-card", "setup-key-card", "setup-taxpayer")
 SIGN_IN_SETUP_ACTING_IDS = ("setup-helpdesk", "setup-admin-pin", "setup-back", "setup-key")
-SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS
+SIGN_IN_SETUP_FORBIDDEN_IDS = ("setup-pin-submit", "setup-key-done", "setup-change-confirm-btn", "setup-change-pin",
+                               "setup-solo-card", "setup-helpdesk-card")
+SIGN_IN_SETUP_SOLO = "setup-solo"
+SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
+# `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
+SIGN_IN_COMPLETION_IDS = ("frame",)
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -843,8 +851,13 @@ def sign_in_recipe_problem(step, params=None):
         item = bind(item, params or {})
         if placeholders_in_text(item):
             continue
-        allowed = item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS
+        allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
+                   item in SIGN_IN_COMPLETION_IDS)
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
+            allowed = False
+        if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
+            allowed = False
+        if item in SIGN_IN_COMPLETION_IDS and op not in ("assert", "wait_until"):
             allowed = False
         if not allowed:
             return f"node {item!r}"
@@ -860,8 +873,8 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
             boundary = sign_in_recipe_problem(step, params)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
-                                f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the non-writing "
-                                "first-run setup nodes")
+                                f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
+                                "first-run setup boundary")
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
                             "\"send\": true")
@@ -985,6 +998,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
                 raise SuiteError(f"--accounts mock refuses {name}={value}: the account server must be loopback "
                                  "(127.0.0.1, [::1] or localhost)")
     env = dict(environ)
+    env.pop(VERIFICATION_CODE_ENV, None)
     env.update({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1", "BUWIZ_NO_KEYCHAIN": "1",
                 "GPUI_AGENT_TOKEN": token, "GPUI_AGENT_ADDR": addr, ACCOUNTS_ENV: accounts})
     for name in LIVE_SEND_VARS:
@@ -1036,7 +1050,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         for name in ACCOUNT_VARS:
             if not is_loopback_url(env.get(name)):
                 env.pop(name, None)
-    guard_dotenv_keys(env, PINNED_LAUNCH_VARS + LIVE_SEND_VARS + ACCOUNT_VARS)
+    guard_dotenv_keys(env, PINNED_LAUNCH_VARS + LIVE_SEND_VARS + ACCOUNT_VARS + (VERIFICATION_CODE_ENV,))
     return env
 
 
@@ -1123,6 +1137,14 @@ def fallback_variant(entry, form_factor):
     return fallback
 
 
+def account_mode_applies(entry, accounts):
+    """Whether a suite entry belongs to this accounts mode."""
+    wanted = entry.get("accounts")
+    if wanted is None:
+        return True
+    return accounts in (wanted if isinstance(wanted, list) else [wanted])
+
+
 def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass"):
     """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
 
@@ -1148,6 +1170,12 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     for index, entry in indexed_entries:
         name = entry.get("name")
         where = f"recipe {index + 1} ({name or 'no name'})"
+        wanted_accounts = entry.get("accounts")
+        allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
+        if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
+            problems.append(f"{where}: accounts names an unknown accounts mode")
+        if not account_mode_applies(entry, accounts):
+            continue
         if not name or name in seen:
             problems.append(f"{where}: needs a unique name")
         seen.add(name)
@@ -1677,6 +1705,10 @@ def recipe_params(suite, entry, context):
 def plan_entry(entry, suite, context):
     """What to do with `entry` on this host: (file or None, note or None, status-if-not-run or None)."""
     form_factor, target = context["form_factor"], context["target"]
+    if not account_mode_applies(entry, context.get("accounts", "bypass")):
+        wanted = entry.get("accounts")
+        wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+        return None, f"needs --accounts {wanted_text}", "skipped"
     file = planned_variant(entry, form_factor, target, context.get("allow_send"))
     if not file:
         return None, f"no {form_factor} variant", "skipped"
