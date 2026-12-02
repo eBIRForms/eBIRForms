@@ -2,9 +2,9 @@
 # Workflow, setup-script and justfile consumers read these keys through scripts/kit_pins.py.
 # Cargo cannot include another TOML file, so scripts/kit_pins.py check proves the Cargo manifests agree.
 kit_repository = "hexuria/nsh"
-kit_branch = "buwiz-next"
-kit_version = "0.6.1"
-kit_ref = "c47f05efb2aa2f3f8e6028400a51a060d24e16a6"
+kit_branch = "line/0.8.0"
+kit_version = "0.8.0"
+kit_ref = "fc94695ccd0ef18cb93ed7e6b89d59ea9bc9ee1f"
 plug_repository = "hexuria/nsh-gpui-agent"
 plug_ref = "365adda2ecfefc9e1c4b8f78be0770274d9798e6"
 gpui_agent_version = "0.5.0"
