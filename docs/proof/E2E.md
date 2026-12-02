@@ -324,7 +324,8 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 - A step that scrolled FAILS unless the entry lists its id in `may_scroll`. A recipe written to fail when a layout moves
   its target under something must not pass by scrolling.
 - `may_scroll`: step ids, or a map of them per target or form factor (`{"phone": ["s14"]}`, the money-boxes press
-  under the form's floating section bar). Set it only where a floating cover is expected.
+  under the form's floating section bar). Set it only where a floating cover is expected. `may_scroll_reason` is the
+  suite-file note saying why that cover is expected and which later step proves the intended state.
 
 **Labels.**
 - `known_gap`: a failure there is reported as `known gap` with that text. It can be a map per target or form factor.

@@ -14,70 +14,70 @@
       "id": "s5",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 730
+      "elapsed_ms": 731
     },
     {
       "id": "s6",
       "ok": true,
-      "elapsed_ms": 136,
+      "elapsed_ms": 133,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/08-delete-row/slice-2-shots/003-s6.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/08-delete-row/slice-2-shots/003-s6.png",
         "ok": true
       }
     },
     {
       "id": "s7",
       "ok": true,
-      "elapsed_ms": 14
+      "elapsed_ms": 20
     },
     {
       "id": "s8",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 414
+      "elapsed_ms": 810
     },
     {
       "id": "s9",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1118
+      "elapsed_ms": 819
     },
     {
       "id": "s9b",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 404
+      "elapsed_ms": 421
     },
     {
       "id": "s10",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2311
+      "elapsed_ms": 2346
     },
     {
       "id": "s11",
       "ok": true,
-      "elapsed_ms": 14
+      "elapsed_ms": 17
     },
     {
       "id": "s12",
       "ok": true,
-      "elapsed_ms": 156,
+      "elapsed_ms": 162,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/08-delete-row/slice-2-shots/010-s12.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/08-delete-row/slice-2-shots/010-s12.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/08-delete-row/slice-2-shots/003-s6.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/08-delete-row/slice-2-shots/003-s6.png",
       "ok": true
     },
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/08-delete-row/slice-2-shots/010-s12.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/08-delete-row/slice-2-shots/010-s12.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 5312
+  "elapsed_ms": 5474
 }

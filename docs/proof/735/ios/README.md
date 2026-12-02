@@ -1,6 +1,6 @@
 # iPhone smoke proof for #735
 
-Run at app commit `9d55267d` (`9d55267d781c587fd6746ab1c2ce393b2a214dd4`) on an iPhone 17 Pro simulator, with gpui-agent-cli 0.5.0 and the NSH kit at `c47f05efb2aa2f3f8e6028400a51a060d24e16a6`.
+Run at app commit `cc62b53b` on an iPhone 17 Pro simulator, with gpui-agent-cli 0.5.0 and the NSH kit at `c47f05efb2aa2f3f8e6028400a51a060d24e16a6`. That commit carries no Rust or TSX app change over the `main` commit `9d55267d`; the uncommitted changes during the run were the runner, suite and proof files in this PR.
 
 Command:
 
@@ -20,26 +20,26 @@ Mock mode deliberately sets `BIR_AUTH_BYPASS=0`; no production sign-in, producti
 
 | # | recipe | result | ms | failing step | error / note |
 |---|---|---|---:|---|---|
-| 1 | sign-in-mock | pass | 6479 |  |  |
-| 2 | setup-start | pass | 1714 |  |  |
-| 3 | sign-up | pass | 23979 |  | no iOS sign-up gap |
-| 4 | tax-year | pass | 15046 |  |  |
-| 5 | navigate | pass | 3722 |  |  |
-| 6 | open-2551q | pass | 3871 |  |  |
-| 7 | money-boxes | pass | 21096 |  | no fallback |
-| 8 | sheet-press | pass | 12590 |  | phone variant |
-| 9 | delete-row | pass | 14843 |  |  |
-| 10 | queue-send | pass | 39011 |  | dry-run send only |
-| 11 | queue | pass | 32776 |  |  |
-| 12 | birth-date | pass | 9359 |  |  |
-| 13 | sign-out | known gap | 13415 | s4 | `locked-screen` did not appear; issue #450: a fresh database has no local PIN or authenticator, and the suite safety rules forbid typing into a PIN box |
+| 1 | sign-in-mock | pass | 6390 |  |  |
+| 2 | setup-start | pass | 1670 |  |  |
+| 3 | sign-up | pass | 23849 |  | no iOS sign-up gap |
+| 4 | tax-year | pass | 13307 |  |  |
+| 5 | navigate | pass | 3432 |  |  |
+| 6 | open-2551q | pass | 3843 |  |  |
+| 7 | money-boxes | pass | 19226 |  | fallback: needs a host listing `system.keyboard_hide`; #806 stays open |
+| 8 | sheet-press | pass | 12095 |  | phone variant |
+| 9 | delete-row | pass | 14870 |  |  |
+| 10 | queue-send | pass | 38755 |  | dry-run send only |
+| 11 | queue | pass | 32995 |  |  |
+| 12 | birth-date | pass | 9683 |  |  |
+| 13 | sign-out | known gap | 13389 | s4 | `locked-screen` did not appear; issue #450: a fresh database has no local PIN or authenticator, and the suite safety rules forbid typing into a PIN box |
 
-The generated table is in [report.md](report.md), machine-readable results in [report.json](report.json), and each recipe folder holds its receipt, screenshots/failure tree where produced, and `recording.mp4`.
+The generated table is in [report.md](report.md), machine-readable results in [report.json](report.json), and each recipe folder holds its receipt and screenshots/failure tree where produced. The recordings are not committed; they remain in the run folder named by `report.json` (`$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/`).
 
 ## Interpretation
 
-There are no failed or skipped recipes. The remaining known gap is not a regression in this run: Log out reaches the menu action, but a fresh first-run database has no local PIN or authenticator for `endSession` to lock into, and the suite may not type one. That gap remains issue #450.
+There are no failed or skipped recipes. The runner still exits nonzero because `sign-out` is a known gap: Log out reaches the menu action, but a fresh first-run database has no local PIN or authenticator for `endSession` to lock into, and the suite may not type one. That gap remains issue #450.
 
-`money-boxes` no longer uses the fallback. The pinned gpui-agent kit still does not list or implement `system.keyboard_hide`/`system.keyboard_show` on iOS: those operations are Android-only in the plug, and the iOS adapter can report the keyboard frame but has no keyboard show/hide operation. The iOS recipe instead uses UIKit's tap-to-dismiss behavior by pressing the already-selected amended-return radio before continuing; because it is already selected, the press is harmless if the keyboard is not up.
+`money-boxes` passes only through its fallback, so #806 is not fixed. The pinned gpui-agent kit does not list `system.keyboard_hide` or `system.keyboard_show` for iOS: those operations are Android-only in the plug, while the iOS adapter can report the keyboard frame but has no keyboard show/hide operation.
 
-`sheet-press` now has a real phone variant. It waits for the form, opens the Part IV row sheet, presses inside the painted sheet, types at 80 ms, verifies the value, presses Done, and waits for the save.
+`sheet-press` has a real phone variant. It waits for the form, opens Part IV, proves the row exists before scrolling farther, opens the row sheet, presses inside it, types at 80 ms, verifies the value, presses Done, and waits for the save.

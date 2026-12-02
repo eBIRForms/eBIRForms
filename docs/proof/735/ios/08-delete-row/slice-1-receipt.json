@@ -9,48 +9,48 @@
       "id": "s0a",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 902
+      "elapsed_ms": 962
     },
     {
       "id": "s0b",
       "ok": true,
-      "elapsed_ms": 18
+      "elapsed_ms": 11
     },
     {
       "id": "s0c",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 440
+      "elapsed_ms": 450
     },
     {
       "id": "s0d",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 719
+      "elapsed_ms": 705
     },
     {
       "id": "s0e",
       "ok": true,
-      "elapsed_ms": 14
+      "elapsed_ms": 18
     },
     {
       "id": "s0f",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 671
+      "elapsed_ms": 636
     },
     {
       "id": "s0g",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 957
+      "elapsed_ms": 937
     },
     {
       "id": "s0h",
       "ok": true,
-      "elapsed_ms": 163,
+      "elapsed_ms": 145,
       "screenshot": {
-        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/08-delete-row/slice-1-shots/008-s0h.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/08-delete-row/slice-1-shots/008-s0h.png",
         "ok": true
       }
     },
@@ -58,26 +58,26 @@
       "id": "s1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2695
+      "elapsed_ms": 2527
     },
     {
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 409
+      "elapsed_ms": 435
     },
     {
       "id": "s3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1396
+      "elapsed_ms": 1449
     }
   ],
   "screenshots": [
     {
-      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/08-delete-row/slice-1-shots/008-s0h.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/08-delete-row/slice-1-shots/008-s0h.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 8388
+  "elapsed_ms": 8279
 }

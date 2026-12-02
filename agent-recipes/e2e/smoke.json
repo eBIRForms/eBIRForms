@@ -75,8 +75,7 @@
     "phone": [
      "s1",
      "s14",
-     "s2",
-     "s13h"
+     "s2"
     ],
     "android": [
      "s14",
@@ -90,7 +89,9 @@
     "phone": "money-boxes-phone.json",
     "file": "money-boxes.wants"
    },
-   "ios": "money-boxes-paced-ios.json"
+   "needs_feature": {
+    "ios": "system.keyboard_hide"
+   }
   },
   {
    "name": "sheet-press",
@@ -101,6 +102,9 @@
     "phone": [
      "s2"
     ]
+   },
+   "may_scroll_reason": {
+    "phone": "s2 may scroll because the form's floating section bar can cover the Part IV toggle; s2a proves the section opened and s6 proves the row sheet opened"
    }
   },
   {

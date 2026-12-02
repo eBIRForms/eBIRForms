@@ -2342,12 +2342,12 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
     t0 = time.monotonic()
     steps = [
         ("start", ("click", "gate-start-continue"), None),
-        ("email page", ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"), None),
+        ("email page", ("wait_until", "gate-email", "--timeout-ms", "10000"), None),
         ("email", ("type", "gate-email", TEST_ACCOUNT_EMAIL, "--no-read-back"), None),
         ("continue", ("click", "gate-continue"), None),
-        ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
+        ("code page", ("wait_until", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), code),
-        ("signed in", ("wait-until", "--id", "frame", "--timeout-ms", "30000"), None),
+        ("signed in", ("wait_until", "frame", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         if label == "code" and before_code is not None:
@@ -2359,7 +2359,7 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
             pending(True)
         if pending is not None and label == "signed in":
             pending(False)
-        log.line("sign-in-test", sign_in_log_target(args), label,
+        log.line("sign-in-test", args[1] if len(args) > 1 else args[0], label,
                  (time.monotonic() - step_t0) * 1000)
     return {"name": "sign-in-test", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
 
@@ -2382,7 +2382,7 @@ def sign_out_test_account(agent, log):
     try:
         sign_in_step(agent, "account row", "click", "account-row")
         sign_in_step(agent, "sign out", "click", "menu-logout")
-        sign_in_step(agent, "signed out", "wait-until", "--id", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
+        sign_in_step(agent, "signed out", "wait_until", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
         log.line("sign-in-test", "sign-out", "signed out", 0)
         return True
     except SuiteError as error:

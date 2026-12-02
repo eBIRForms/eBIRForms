@@ -21,6 +21,12 @@
    "target": "fp-part-4-toggle"
   },
   {
+   "id": "s2a",
+   "op": "wait_until",
+   "target": "fp-row-drpATC1-0",
+   "timeout_ms": 5000
+  },
+  {
    "id": "s3",
    "op": "scroll",
    "target": "form-scroll",
@@ -86,7 +92,7 @@
    "id": "s12",
    "op": "wait_until",
    "target": "fp-save-state",
-   "name": "✓ Saved",
+   "name": "\u2713 Saved",
    "timeout_ms": 10000
   }
  ]

@@ -2670,22 +2670,24 @@ class SuiteTests(unittest.TestCase):
             self.assertNotIn("keyboard_hide",
                              [step.get("action") for step in steps if step.get("op") == "system"], phone_file)
         money = next(entry for entry in suite["recipes"] if entry["name"] == "money-boxes")
-        self.assertEqual(money.get("ios"), "money-boxes-paced-ios.json")
-        self.assertNotIn("needs_feature", money)
+        self.assertNotIn("ios", money)
+        self.assertEqual((money.get("needs_feature") or {}).get("ios"), "system.keyboard_hide")
         ios_path = ROOT / "agent-recipes" / "e2e" / "money-boxes-paced-ios.json"
-        ios_steps = E2E.recipe_steps(ios_path)
-        self.assertNotIn("system", [step.get("op") for step in ios_steps])
-        self.assertIn(("press", "fp-frm2551Qv2018:amendedRtn_1"),
-                      [(step.get("op"), step.get("target")) for step in ios_steps])
+        self.assertFalse(ios_path.exists(), "the unproven iOS money-box variant stays cut")
         self.assertEqual(E2E.check_suite(suite), [])
 
     def test_sheet_press_has_a_phone_variant_that_waits_for_the_form(self):
         suite = E2E.load_suite("smoke")
         entry = next(entry for entry in suite["recipes"] if entry["name"] == "sheet-press")
         self.assertEqual(entry.get("phone"), "sheet-press-phone.json")
+        self.assertIn("floating section bar", (entry.get("may_scroll_reason") or {}).get("phone", ""))
         steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / "sheet-press-phone.json")
         self.assertEqual((steps[0].get("op"), steps[0].get("target"), steps[0].get("timeout_ms")),
                          ("wait_until", "form-page", 20000))
+        ids=[step.get("id") for step in steps]
+        self.assertLess(ids.index("s2"), ids.index("s2a"))
+        self.assertEqual((steps[ids.index("s2a")].get("op"), steps[ids.index("s2a")].get("target")),
+                         ("wait_until", "fp-row-drpATC1-0"))
         self.assertIn(("click", "fp-table-drpATC1-done"),
                       [(step.get("op"), step.get("target")) for step in steps])
 
@@ -3583,8 +3585,6 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertNotIn("--screenshot", flattened)
         self.assertIn("jane@buwiz.com", flattened)
         self.assertIn("--stdin", flattened)
-        self.assertIn("wait-until", flattened)
-        self.assertNotIn("wait_until", flattened)
 
     def test_evidence_scanner_covers_report_log_receipt_and_screenshot_bytes(self):
         with tempfile.TemporaryDirectory() as folder:
