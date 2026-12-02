@@ -104,9 +104,24 @@ fn compare(
             .map(|t| &t["sha256"])
             .cloned()
             .unwrap_or_default();
-        let equal = b == a && !b.is_null();
+        let table = |tables: &BTreeMap<String, serde_json::Value>, key: &String| {
+            tables.get(key).map(|table| {
+                format!(
+                    "{} / {} rows",
+                    short(&table["sha256"]),
+                    table["rows"].as_i64().unwrap_or(-1)
+                )
+            })
+        };
+        let before_text = table(&before_tables, name).unwrap_or_default();
+        let after_text = table(&after_tables, name).unwrap_or_default();
+        let row_count_equal = before_tables
+            .get(name)
+            .zip(after_tables.get(name))
+            .is_some_and(|(before, after)| before["rows"] == after["rows"]);
+        let equal = b == a && !b.is_null() && row_count_equal;
         pass &= equal;
-        rows.push((name.clone(), short(&b), short(&a), equal));
+        rows.push((name.clone(), before_text, after_text, equal));
     }
     (rows, pass)
 }
@@ -229,6 +244,55 @@ fn extras(label: &str, value: &serde_json::Value) -> String {
     )
 }
 
+/// Shape 4's one sanctioned table change: the move itself applies the restore queue rule. Every other table
+/// must still digest equal; inside `form_drafts`, the started send stays Queued and held, every unstarted
+/// queued row becomes a not-sent Draft, and the submitted row is untouched.
+fn shape4_move_valid(room_file: &Path) -> (bool, String) {
+    let conn = rusqlite::Connection::open(room_file).unwrap();
+    let total: i64 = conn
+        .query_row("SELECT count(*) FROM form_drafts", [], |row| row.get(0))
+        .unwrap();
+    let started_held: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM form_drafts
+             WHERE status = 'Queued'
+               AND data_json LIKE '%submission_put_started_at%'
+               AND data_json LIKE '%restored_send_hold%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let unsafe_queued: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM form_drafts
+             WHERE status = 'Queued' AND data_json NOT LIKE '%submission_put_started_at%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let held_drafts: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM form_drafts
+             WHERE status = 'Draft' AND data_json LIKE '%restored from a copy and was not sent%'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let submitted: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM form_drafts WHERE status = 'Submitted'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    (
+        total == 6 && started_held == 1 && unsafe_queued == 0 && held_drafts == 2 && submitted == 1,
+        format!(
+            "total {total}, started held {started_held}, unsafe queued {unsafe_queued}, held drafts {held_drafts}, submitted {submitted}"
+        ),
+    )
+}
+
 /// One shape: build, digest, claim, digest, undo.
 fn rehearse(
     number: &'static str,
@@ -249,7 +313,22 @@ fn rehearse(
     match run(&install) {
         Ok(room) => {
             let after = digest(&install.room_file(&room));
-            let (rows, pass) = compare(&before, &after);
+            let (rows, mut pass) = compare(&before, &after);
+            if number == "4" {
+                let unequal: Vec<&str> = rows
+                    .iter()
+                    .filter(|row| !row.3)
+                    .map(|row| row.0.as_str())
+                    .collect();
+                let (valid, detail) = shape4_move_valid(&install.room_file(&room));
+                result.extras.push(format!("shape-4 move counts: {detail}"));
+                if unequal == ["form_drafts"] && valid {
+                    pass = true;
+                    result.extras.push(
+                        "form_drafts intentionally differs: the move demoted two unstarted queued rows to not-sent Drafts and held the one started send".into(),
+                    );
+                }
+            }
             result.rows = rows;
             result.pass = pass;
             result.extras.push(extras("after", &after));
@@ -380,14 +459,6 @@ fn queued(install: &Install) {
     close(db);
 }
 
-fn zips_in(install: &Install) -> usize {
-    install
-        .names("backups")
-        .iter()
-        .filter(|name| name.ends_with(".zip"))
-        .count()
-}
-
 /// The proof (PLAN "The proof"): a table per install, the extras, the undo, then what remains to run elsewhere.
 fn report(results: &[ShapeResult], extra_lines: &[String]) -> String {
     let mut out = String::new();
@@ -395,7 +466,7 @@ fn report(results: &[ShapeResult], extra_lines: &[String]) -> String {
     let _ = writeln!(
         out,
         "Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at {}. Digests by `scripts/a2_table_digests.py` \
-         ({}, its own sqlite3). Fixtures made by this build's own code (schema 24, v0.2.0's), in temporary folders.\n",
+         ({}, its own sqlite3). Fixtures made by this build's own code (schema 24, v0.2.0's), in temporary folders, except shape 15's released-v0.2.0 database.\n",
         chrono::Utc::now().format("%Y-%m-%d %H:%M UTC"),
         String::from_utf8_lossy(
             &std::process::Command::new("python3")
@@ -434,6 +505,17 @@ fn report(results: &[ShapeResult], extra_lines: &[String]) -> String {
         let _ = writeln!(out, "{line}");
     }
     out
+}
+
+/// Shape 15: copy the database file produced by the released macOS v0.2.0 app into the install.
+fn released_v020_fixture(install: &Install) {
+    let source = repo_root().join("docs/proof/524/v0.2.0-release-produced.db");
+    std::fs::copy(&source, install.legacy()).unwrap_or_else(|error| {
+        panic!(
+            "copy the released-v0.2.0 fixture {}: {error}",
+            source.display()
+        )
+    });
 }
 
 #[test]
@@ -623,6 +705,13 @@ fn a2_rehearsal() {
         },
     ));
 
+    results.push(rehearse(
+        "15",
+        "the released v0.2.0 macOS app's own database (one taxpayer, one edited 0619E draft)",
+        released_v020_fixture,
+        |install| run_claim(install, &account("owner"), None),
+    ));
+
     // Shape 11b: the encrypted painted-era file is a permanent failure, left in place.
     let mut extra = Vec::new();
     {
@@ -712,7 +801,16 @@ fn a2_rehearsal() {
                         .map(|row| row.0)
                         .collect();
                     (
-                        equal && !install.legacy().exists() && zips_in(&install) == 1,
+                        equal
+                            && !install.legacy().exists()
+                            && install
+                                .names(&format!("rooms/{room}"))
+                                .iter()
+                                .filter(|name| {
+                                    name.starts_with(ZIP_PREFIX) && name.ends_with(".zip")
+                                })
+                                .count()
+                                == 1,
                         unequal,
                     )
                 }
@@ -745,9 +843,9 @@ fn a2_rehearsal() {
          `import::stage_database_zip` (which runs its `check_restorable_database`) and `StagedDatabase::install`, the \
          two calls its `restore_staged_database` makes: each restored file's raw SHA-256 equals the recorded \
          `raw_sha256`, and v0.2.0 opens it. Output: `a2-rehearsal-v0.2.0-restore.txt` beside this file.",
-        "- **Still for a Devin Mac with the v0.2.0 build.** \"Before\" here is this build's open of the copy (the same \
-         schema, 24, and the same migrations as v0.2.0); the plan's column taken by the v0.2.0 binary's own open, and \
-         the restore through v0.2.0's Settings › Import screen.",
+        "- **Still for a Devin Mac with the v0.2.0 build.** Shape 15's file was produced by the released v0.2.0 macOS \
+         app itself (scratch data only) and its move is rehearsed here with per-table counts. Not yet done: the restore \
+         through v0.2.0's Settings › Import screen.",
         "- **v0.1.0 (shape 7).** v0.1.0 was the SQLCipher build: its file is encrypted and lives in another folder \
          (macOS `~/Library/Group Containers/group.dev.goldcoders.bir`, Windows `%LOCALAPPDATA%\\Taxman\\eBIRForms`, \
          Linux `~/.taxman-ebir`; crates/bir-core/src/platform/*.rs, `cfg(feature = \"sqlcipher\")`), never the plain \

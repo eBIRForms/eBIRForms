@@ -1,6 +1,6 @@
 # #524 real-app upgrade proof matrix
 
-Base branch: `feat/accounts-and-lock`. Harness commit under test: this branch's working tree. Every fixture is a pre-rooms device folder written by the app's test-only fixture code at schema 24 (the public v0.2.0 schema); no owner's data, production relay or real BIR is touched.
+Base branch: `feat/accounts-and-lock`. Harness commit under test: this branch's working tree. Every generated fixture is a pre-rooms device folder written by the app's test-only fixture code at schema 24 (the public v0.2.0 schema), except case 15 below, whose database was produced by the released v0.2.0 macOS app itself. No owner's data, production relay or real BIR is touched.
 
 ## Matrix run here
 
@@ -21,8 +21,14 @@ Base branch: `feat/accounts-and-lock`. Harness commit under test: this branch's 
 | 12 | Crash `-wal` with real commits | WAL recovery, digests/undo | PASS |
 | 13 | Debug `bir_data.dev.db` beside real file | dev file not claimed or changed; real file moved | PASS |
 | 14 | Power loss after each durable step of shape 1 | in-process cut/resume at 12 fsync boundaries, same end state | PASS |
+| 15 | Database produced by the released v0.2.0 macOS app: one dummy taxpayer, 2026/0619E form choice, one edited Draft | per-table row counts and digests before/after the move, safety undo | PASS |
 
 Generated evidence: `a2-rehearsal.md` (per-table digests and the shape-14 cut lines) and `zips/` (the safety zips and recorded raw SHA-256 files). Command: `A2_REHEARSAL_OUT=docs/proof/524/a2-rehearsal.md A2_REHEARSAL_ZIPS=docs/proof/524/zips cargo test --locked -p bir-core --lib a2_rehearsal -- --ignored --nocapture` — 1 passed, 0 failed.
+
+
+## Released-v0.2.0-produced fixture
+
+`v0.2.0-release-produced.db` is the scratch database produced on this Mac by the public `eBIRForms-0.2.0-macos-aarch64.tar.gz` artifact (SHA-256 `b5fad7b77d08af9558f6f6c6528e167aacbcea5467be0715f4cbb2b0e35933b8`, matching the published checksum). The release app was run only with `EBIR_TEST_ENV=1`, `BIR_SFTP_DRY_RUN=1`, `BUWIZ_NO_KEYCHAIN=1`, a scratch `BIR_DATABASE_PATH`, and loopback mock account server; no production sign-in, production relay, real BIR, real taxpayer data, password, code or token was used. Through the release app's own UI it created the dummy taxpayer `123456788` / “Owner Trading”, chose 0619E for 2026, opened December 2026, changed “Any Taxes Withheld?” to Yes, and saved the Draft. Fixture SHA-256: `e3c05ec3de325c4af668f8e835bbb9f538e8c057ac7088438922841b4dcbf66e`.
 
 ## Undo with the public v0.2.0 code
 
@@ -30,4 +36,4 @@ Generated evidence: `a2-rehearsal.md` (per-table digests and the shape-14 cut li
 
 ## Not claimed by this matrix
 
-The generated report itself names the remaining out-of-harness proofs: the public v0.2.0 binary's own UI open, sends through the running app/mock relay (including a send cut mid-pipe), a real VM power cut, and phone-simulator paths. Those are not represented as passed here.
+The generated report itself names the remaining out-of-harness proofs: sends through the running app/mock relay (including a send cut mid-pipe), a real VM power cut, and phone-simulator paths. Those are not represented as passed here.
