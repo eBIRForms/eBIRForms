@@ -620,7 +620,8 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         crate::account_gate::lock_room_unlocked();
         assert_eq!(
             owner_async("verify_owner_pin", "0817").unwrap(),
-            HostValue::Bool(true)
+            HostValue::Bool(false),
+            "the owner proof ends the client session but lands locked"
         );
         assert_eq!(
             crate::account_gate::client_scope().unwrap(),
@@ -646,7 +647,7 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("9999")])).is_err());
         assert_eq!(
             owner_async("verify_owner_pin", "0817").unwrap(),
-            HostValue::Bool(true)
+            HostValue::Bool(false)
         );
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
     });
