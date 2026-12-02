@@ -23,6 +23,11 @@ ci_plan = importlib.util.module_from_spec(spec)
 assert spec.loader is not None
 spec.loader.exec_module(ci_plan)
 
+shard_spec = importlib.util.spec_from_file_location("nsh_screen_shards", ROOT / "scripts/nsh_screen_shards.py")
+nsh_screen_shards = importlib.util.module_from_spec(shard_spec)
+assert shard_spec.loader is not None
+shard_spec.loader.exec_module(nsh_screen_shards)
+
 
 def job(workflow: str, name: str) -> str:
     match = re.search(rf"(?ms)^  {re.escape(name)}:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow)
@@ -521,14 +526,22 @@ class TestLaneTests(unittest.TestCase):
         plan = push_to("test/linux/x", "crates/bir-core/src/lib.rs")
         self.assertEqual((plan["screens"], plan["build"], plan["nsh_rust"], plan["core_plain"]), (True,) * 4)
         self.assertEqual(plan["validation_systems"], [])
-        self.assertEqual((plan["shards"], plan["shard_count"]), ([0, 1, 2], 3))
+        self.assertEqual((plan["shards"], plan["shard_count"]), ([0, 1, 2, 3], 4))
+
+    def test_the_shard_cut_and_timing_table_run_the_nsh_suite(self):
+        for path in ("scripts/nsh_screen_shards.py", "scripts/nsh_screen_test_times.json"):
+            with self.subTest(path=path):
+                plan = push_to("test/linux-windows/x", path)
+                self.assertEqual(plan["nsh_systems"], ["linux", "windows"])
+                self.assertTrue(plan["screens"])
+                self.assertTrue(ci_plan.NSH_INPUTS.match(path))
 
     def test_only_screen_tests_run_only_the_screen_tests(self):
         plan = push_to("test/linux/x", "nsh/screens/form/Form.test.tsx", "nsh/lib/dates.test.ts", "docs/x.md")
         self.assertEqual(plan["check_systems"], [])
         self.assertEqual((plan["screens"], plan["build"], plan["nsh_rust"], plan["core_plain"]),
                          (True, False, False, False))
-        self.assertEqual(plan["shards"], [0, 1, 2])
+        self.assertEqual(plan["shards"], [0, 1, 2, 3])
 
     def test_nsh_ui_runs_the_app_suites_but_not_the_workspace_or_core_tests(self):
         plan = push_to("test/linux/x", "nsh/screens/form/Form.tsx")
@@ -572,16 +585,16 @@ class ManualAndNightlyTests(unittest.TestCase):
         self.assertEqual(plan["check_systems"], ["linux", "windows"])
         self.assertEqual(plan["validation_systems"], ["linux", "windows"])
         self.assertTrue(plan["installer"] and plan["screens"] and plan["build"] and plan["core_plain"])
-        self.assertEqual((plan["shards"], plan["shard_count"]), ([0, 1, 2], 3))
+        self.assertEqual((plan["shards"], plan["shard_count"]), ([0, 1, 2, 3], 4))
 
     def test_suites_filter_and_shard(self):
         plan = manual(systems="macos", suites="screens", screens="screens/form/**", shard="1")
         self.assertEqual(plan["check_systems"], [])
         self.assertEqual(plan["nsh_systems"], ["macos"])
         self.assertEqual((plan["screens"], plan["build"], plan["nsh_rust"]), (True, False, False))
-        self.assertEqual((plan["shards"], plan["shard_count"], plan["screens_filter"]), ([1], 3, "screens/form/**"))
+        self.assertEqual((plan["shards"], plan["shard_count"], plan["screens_filter"]), ([1], 4, "screens/form/**"))
         out = ci_plan.outputs(plan)
-        self.assertEqual((out["shards"], out["shard_count"], out["lead_shard"]), ("[1]", "3", "1"))
+        self.assertEqual((out["shards"], out["shard_count"], out["lead_shard"]), ("[1]", "4", "1"))
 
     def test_without_screen_tests_one_runner_does_the_rest(self):
         plan = manual(systems="linux", suites="build,rust", shard="2")
@@ -598,8 +611,14 @@ class ManualAndNightlyTests(unittest.TestCase):
         self.assertEqual((plan["shards"], plan["shard_count"], plan["screens_filter"]), ([0], 1, ""))
         self.assertEqual(plan["check_systems"], ["macos", "linux", "windows"])
 
+    def test_shard_three_is_the_fourth_shard(self):
+        plan = manual(systems="linux,windows", suites="screens", shard="3")
+        self.assertEqual((plan["shards"], plan["shard_count"]), ([3], 4))
+        out = ci_plan.outputs(plan)
+        self.assertEqual((out["shards"], out["shard_count"], out["lead_shard"]), ("[3]", "4", "3"))
+
     def test_bad_inputs_fail(self):
-        for inputs in (dict(systems="beos"), dict(suites="lint"), dict(shard="3"), dict(systems=",")):
+        for inputs in (dict(systems="beos"), dict(suites="lint"), dict(shard="4"), dict(systems=",")):
             with self.subTest(inputs=inputs), self.assertRaises(ci_plan.PlanError):
                 manual(**inputs)
 
@@ -664,6 +683,23 @@ class OutputTests(unittest.TestCase):
                                     capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 1)
             self.assertIn("::error::unknown suite", result.stdout)
+
+    def test_main_reports_a_bad_timing_table_as_one_error_line(self):
+        timing = ROOT / "scripts" / "nsh_screen_test_times.json"
+        original = timing.read_bytes()
+        with tempfile.TemporaryDirectory() as temp:
+            env = {**os.environ, "EVENT": "workflow_dispatch", "REF": "refs/heads/feat/x",
+                   "IN_SYSTEMS": "linux", "IN_SUITES": "screens", "IN_SCREENS": "", "IN_SHARD": "",
+                   "GITHUB_OUTPUT": str(Path(temp) / "out"), "GITHUB_STEP_SUMMARY": ""}
+            try:
+                timing.write_text('{"files": {}}', encoding="utf-8")
+                result = subprocess.run([sys.executable, "-I", str(ROOT / "scripts/ci_plan.py")], env=env,
+                                        capture_output=True, text=True, check=False)
+            finally:
+                timing.write_bytes(original)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("::error::invalid scripts/nsh_screen_test_times.json:", result.stdout)
+            self.assertNotIn("Traceback", result.stdout + result.stderr)
 
     @unittest.skipIf(shutil.which("git") is None, "needs git")
     def test_a_code_file_moved_into_docs_is_not_a_docs_only_change(self):
@@ -949,12 +985,16 @@ class WorkflowTests(unittest.TestCase):
                      "validation-rules-v1", "validation-rules-v2", "legacy-guard"):
             self.assertIn(f"expect {name} ", ci_gate)
 
-        self.assertIn("lane: ${{ steps.decide.outputs.lane }}", job(NSH, "plan"))
+        plan_job = job(NSH, "plan")
+        self.assertIn("lane: ${{ steps.decide.outputs.lane }}", plan_job)
+        windows = job(NSH, "nsh-windows")
+        self.assertIn("shard: ${{ fromJSON(needs.plan.outputs.shards) }}", windows)
+        self.assertIn("SHARDS: ${{ needs.plan.outputs.shard_count }}", windows)
         nsh_gate = job(NSH, "tests-ok")
         self.assertIn(NSH_TESTS_OK_NAME, nsh_gate)
         self.assertIn("always() && github.event_name == 'pull_request' && needs.plan.outputs.lane == 'suite'", nsh_gate)
-        self.assertIn("needs: [ plan, nsh-macos, nsh-linux, nsh-windows, core-plain-test, linux-packages ]", nsh_gate)
-        for name in ("nsh-macos", "nsh-linux", "nsh-windows", "core-plain-test", "linux-packages"):
+        self.assertIn("needs: [ plan, nsh-macos, nsh-linux, nsh-windows, nsh-windows-build, core-plain-test, linux-packages ]", nsh_gate)
+        for name in ("nsh-macos", "nsh-linux", "nsh-windows", "nsh-windows-build", "core-plain-test", "linux-packages"):
             self.assertIn(f"expect {name} ", nsh_gate)
 
     def test_every_heavy_job_waits_for_the_plan(self):
@@ -964,7 +1004,7 @@ class WorkflowTests(unittest.TestCase):
                            ("validation-rules-v1", "validation"), ("validation-rules-v2", "validation")):
             self.assertIn(f"    if: needs.changes.outputs.{flag} == 'true'\n", job(CI, name))
         for name, flag in (("nsh-macos", "nsh_macos"), ("nsh-linux", "nsh_linux"), ("nsh-windows", "nsh_windows"),
-                           ("core-plain-test", "core_plain")):
+                           ("nsh-windows-build", "nsh_windows"), ("core-plain-test", "core_plain")):
             self.assertIn(f"    needs: plan\n    if: needs.plan.outputs.{flag} == 'true'\n", job(NSH, name))
 
     def test_a_closed_or_draft_pull_request_takes_no_runner(self):
@@ -1042,6 +1082,83 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(path.rstrip("/"), docs)
 
 
+class MeasuredScreenShardTests(unittest.TestCase):
+    def test_unknown_files_use_the_deterministic_fallback(self):
+        files = ["a-unknown.test.ts", "z-unknown.test.tsx"]
+        first = nsh_screen_shards.assign(files, 2, "linux", 0)
+        second = nsh_screen_shards.assign(files, 2, "linux", 0)
+        self.assertEqual(first, second)
+        weights = nsh_screen_shards.weights(files, "linux")
+        fallback = float(nsh_screen_shards.table()["fallback_seconds"])
+        self.assertEqual(set(weights.values()), {fallback})
+
+    def test_the_measured_cut_covers_the_full_list_exactly_once_per_platform(self):
+        files = subprocess.check_output(
+            ["git", "ls-files", "--", "*.test.ts", "*.test.tsx"], cwd=ROOT / "nsh", text=True).splitlines()
+        files = sorted(name for name in files if not name.startswith("verify/"))
+        self.assertGreater(len(files), 200)
+        for platform, lead_cost in (("windows", "0"), ("linux", "")):
+            with self.subTest(platform=platform):
+                old = os.environ.get("LEAD_COST_SECONDS")
+                try:
+                    if lead_cost:
+                        os.environ["LEAD_COST_SECONDS"] = lead_cost
+                    else:
+                        os.environ.pop("LEAD_COST_SECONDS", None)
+                    shards = nsh_screen_shards.assign(files, ci_plan.SHARDS, platform, 0)
+                finally:
+                    if old is None:
+                        os.environ.pop("LEAD_COST_SECONDS", None)
+                    else:
+                        os.environ["LEAD_COST_SECONDS"] = old
+                seen = [name for shard in shards for name in shard]
+                self.assertEqual(sorted(seen), files)
+                self.assertEqual(len(seen), len(set(seen)))
+                weights = nsh_screen_shards.weights(files, platform)
+                fixed = 0.0 if platform == "windows" else float(
+                    nsh_screen_shards.table()["measured_overhead"]["linux"]["lead_steps_seconds"])
+                loads = [sum(weights[name] for name in shard) + (fixed if index == 0 else 0.0)
+                         for index, shard in enumerate(shards)]
+                self.assertLessEqual(max(loads), min(loads) * 1.3)
+
+    def test_the_helper_entry_point_covers_the_full_list_exactly_once_per_platform(self):
+        files = subprocess.check_output(
+            ["git", "ls-files", "--", "*.test.ts", "*.test.tsx"], cwd=ROOT / "nsh", text=True).splitlines()
+        files = sorted(name for name in files if not name.startswith("verify/"))
+        helper = ROOT / "scripts" / "nsh_screen_shards.py"
+        count = 4
+        for platform in ("windows", "linux"):
+            shards = []
+            for shard in range(count):
+                env = dict(os.environ, RUNNER_OS=platform, SHARDS=str(count), SHARD=str(shard))
+                if platform == "windows":
+                    env["LEAD_COST_SECONDS"] = "0"
+                else:
+                    env.pop("LEAD_COST_SECONDS", None)
+                result = subprocess.run([sys.executable, str(helper)], input="\n".join(files) + "\n",
+                                        env=env, capture_output=True, text=True, check=False)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                shards.append(set(result.stdout.splitlines()))
+            union = set().union(*shards)
+            self.assertEqual(sorted(union), files)
+            for left in range(count):
+                for right in range(left + 1, count):
+                    self.assertFalse(shards[left] & shards[right], f"{platform} shards {left}/{right} overlap")
+
+    def test_the_helper_rejects_nan_zero_and_negative_times(self):
+        original = nsh_screen_shards.table
+        data = json.loads(json.dumps(original()))
+        try:
+            for bad in (0, -1, float("nan")):
+                broken = json.loads(json.dumps(data))
+                broken["files"]["bad.test.ts"] = {"windows": bad, "linux": 1.0}
+                nsh_screen_shards.table = lambda broken=broken: broken
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "positive finite"):
+                    nsh_screen_shards.weights(["bad.test.ts"], "windows")
+        finally:
+            nsh_screen_shards.table = original
+
+
 @unittest.skipIf(os.name == "nt" or shutil.which("bash") is None, "the shard script runs on macOS and Linux")
 class ScreenShardTests(unittest.TestCase):
     FILES = ["a.test.ts", "b.test.tsx", "lib/c.test.ts", "screens/form/d.test.tsx", "screens/form/e.test.tsx",
@@ -1055,6 +1172,10 @@ class ScreenShardTests(unittest.TestCase):
             for name in (files if files is not None else self.FILES) + self.IGNORED:
                 (app / name).parent.mkdir(parents=True, exist_ok=True)
                 (app / name).write_text("")
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("nsh_screen_shards.py", "nsh_screen_test_times.json"):
+                shutil.copy2(ROOT / "scripts" / name, scripts / name)
             stub = root / "bin" / "just"
             stub.parent.mkdir()
             stub.write_text('#!/bin/sh\necho "$2" >> "$RAN"\n')
@@ -1068,7 +1189,7 @@ class ScreenShardTests(unittest.TestCase):
             return result, [line.removeprefix("./") for line in ran.read_text().splitlines()]
 
     def test_without_a_filter_every_file_runs_exactly_once(self):
-        for shards in (1, 2, 3):
+        for shards in (1, 2, 3, 4):
             seen = []
             for shard in range(shards):
                 result, ran = self.run_shard(shard, shards)
@@ -1076,9 +1197,6 @@ class ScreenShardTests(unittest.TestCase):
                 seen += ran
             self.assertEqual(sorted(seen), sorted(self.FILES))
             self.assertEqual(len(seen), len(set(seen)))
-        # Line k of the sorted list belongs to shard k % SHARDS.
-        _, ran = self.run_shard(1, 3)
-        self.assertEqual(ran, sorted(self.FILES)[1::3])
 
     def test_a_glob_or_a_folder_keeps_only_those_files(self):
         for screens_filter in ("screens/form/**", "screens/form/*", "screens/form", "screens/form/"):
@@ -1100,12 +1218,10 @@ class ScreenShardTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("no test files match", result.stdout)
         # Two files over three shards: without a filter an empty shard is an error, with one it is not.
-        result, _ = self.run_shard(2, 3, files=["a.test.ts", "b.test.ts"])
+        result, _ = self.run_shard(0, 3, files=["a.test.ts", "b.test.ts"])
         self.assertEqual(result.returncode, 1)
         result, _ = self.run_shard(2, 3, "*.test.ts", files=["a.test.ts", "b.test.ts"])
         self.assertEqual(result.returncode, 0, result.stdout)
-
-
     def test_print_proofs_run_explicitly_on_the_linux_test_lane_with_safety_env(self):
         check = job(CI, "check")
         step = check.split("- name: Print proofs (page bounds and adjacent amounts)", 1)[1]

@@ -27,10 +27,10 @@ tracing = "0.1"
 log = "0.4"
 tracing-log = "0.2"
 tracing-core = "0.1"
+open = "5.3.4"
 # Print preview (src/print.rs): the PDF is made from the same sheet as the printer gets; bir-print merges the pages.
 bir-print = { path = "../crates/bir-print", default-features = false }
 lopdf = "0.34"
-open = "5.4.3"
 uuid = { version = "1.29.2", features = ["v4"] }
 # Agent remote control (feature `agent`, off by default): the gpui-agent protocol at the one version bir-app-api and bir-mcp use.
 gpui-agent = { version = "=0.5.0", optional = true }

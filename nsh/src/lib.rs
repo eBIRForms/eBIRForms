@@ -214,7 +214,7 @@ impl Door {
             .collect()
     }
 
-    /// Opens the folder holding a file this app saved or recovered. Does not boot the database or the guards.
+    /// Opens the folder holding a file this app just saved. Does not boot the database or the guards.
     pub fn reveal_in_folder(path: String) -> Result<(), String> {
         door::reveal_in_folder(path)
     }

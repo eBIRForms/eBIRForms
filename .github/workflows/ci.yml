@@ -50,7 +50,7 @@ on:
       shard:
         description: "Screen-test shard to run (nsh.yml)"
         type: choice
-        options: [ "all", "0", "1", "2" ]
+        options: [ "all", "0", "1", "2", "3" ]
         default: "all"
 
 env:

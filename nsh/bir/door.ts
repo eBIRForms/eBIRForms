@@ -33,7 +33,7 @@ export function hostFunctions(): HostFunction[] {
   return Door.functions();
 }
 
-/** Opens the folder holding a file the app saved or recovered; throws the host's sentence if it cannot. */
+/** Opens the folder holding a file the app just saved; throws the host's sentence if it cannot. */
 export function revealInFolder(path: string): void {
   Door.revealInFolder(path);
 }
