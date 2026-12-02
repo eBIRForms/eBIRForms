@@ -2656,7 +2656,8 @@ class SuiteTests(unittest.TestCase):
                              ("queue-linux.json", "nb-new"), ("queue-after-send-desktop.json", "sb-new"),
                              ("queue-after-send-phone.json", "nb-new"), ("queue-after-send-linux.json", "nb-new")):
             steps = json_open(path, opener, 2)
-            check = next(i for i, step in enumerate(steps) if step.get("target") == "fp-check")
+            check = next(i for i, step in enumerate(steps)
+                         if step.get("target") == "fp-check" and step.get("op") == "press")
             precondition = steps[check + 1]
             self.assertEqual((precondition.get("op"), precondition.get("target"), precondition.get("exists")),
                              ("wait_until", "fp-pill-count", False), path)
