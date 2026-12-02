@@ -446,35 +446,7 @@ impl Database {
         }
     }
 
-    pub fn get_submission_receipt_by_filename(
-        &self,
-        filename: &str,
-    ) -> Result<Option<SubmissionReceipt>, DbError> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, filename, tin, form_type, period, received_date, received_time,
-                    source_from, raw_text, raw_html, created_at, email_received_at
-             FROM submission_receipts WHERE filename = ?1 ORDER BY id DESC",
-        )?;
-        let mut rows = stmt.query(params![filename])?;
-        if let Some(row) = rows.next()? {
-            Ok(Some(SubmissionReceipt {
-                id: Some(row.get(0)?),
-                filename: row.get(1)?,
-                tin: row.get(2)?,
-                form_type: row.get(3)?,
-                period: row.get(4)?,
-                received_date: row.get(5)?,
-                received_time: row.get(6)?,
-                source_from: row.get(7)?,
-                raw_text: row.get(8)?,
-                raw_html: row.get(9)?,
-                email_received_at: row.get(11)?,
-                created_at: row.get(10)?,
-            }))
-        } else {
-            Ok(None)
-        }
-    }
+    /// A mailed receipt confirms only for a profile that uses the mailbox which received it,
 
     /// A BIR email's receipt confirms the period's Submitted 2551Q, never a
     /// dry run (it reached nobody; the receipt is then Ignored, as one with

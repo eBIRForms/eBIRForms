@@ -610,9 +610,9 @@ fn fetch_with_auth(
                             }
                             // Always attempt confirm. A previous poll may have
                             // saved the receipt while Submitted→Confirmed was
-                            // ignored (clock skew, 1601-C matcher gap). UNIQUE
-                            // filename makes a second save a no-op; confirm
-                            // of an already-Confirmed row is Ignored.
+                            // ignored (clock skew, 1601-C matcher gap). The content
+                            // key makes a second save of the same receipt a no-op;
+                            // confirm of an already-Confirmed row is Ignored.
                             let confirmed = match db_guard
                                 .confirm_submission_from_receipt(&submission_receipt)
                             {
