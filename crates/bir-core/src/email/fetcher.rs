@@ -500,13 +500,15 @@ fn fetch_with_auth(
         };
         if let Some(receipt_id) = stored_receipt_id {
             // The mail is already evidence. Do not download it again, but do retry confirmation:
-            // it may have arrived before its return was marked Submitted.
+            // it may have arrived before its return was marked Submitted. A metadata row whose
+            // receipt row is gone is stale: forget it and fall through to the real mail again.
             let db_guard =
                 lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
             if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
                 let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                continue;
             }
-            continue;
+            db_guard.delete_receipt_mail_message(uidvalidity, uid, profile.inbox_email())?;
         }
         let size_messages = session.uid_fetch(uid.to_string(), MESSAGE_SIZE_FETCH_ITEM)?;
         let size = size_messages
@@ -556,8 +558,9 @@ fn fetch_with_auth(
                     .map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
                 if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
                     let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                    continue;
                 }
-                continue;
+                db_guard.delete_receipt_mail_message_id(message_id, profile.inbox_email())?;
             }
         }
         let messages = session.uid_fetch(uid.to_string(), UNSEEN_SAFE_FETCH_ITEM)?;
@@ -2320,6 +2323,102 @@ mod tests {
                 );
             }
         }
+    }
+
+    fn verified_fetch_profile(
+        port: u16,
+        db: &std::sync::Arc<std::sync::Mutex<Database>>,
+    ) -> TaxpayerProfile {
+        let guard = db.lock().unwrap();
+        let mut profile = probe_profile(port);
+        profile.email_tracking_enabled = true;
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        guard.save_profile(profile.clone()).unwrap();
+        profile
+    }
+
+    fn stored_receipt_count(db: &std::sync::Arc<std::sync::Mutex<Database>>) -> i64 {
+        db.lock()
+            .unwrap()
+            .conn
+            .query_row("SELECT COUNT(*) FROM submission_receipts", [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    }
+
+    /// Through the real poll: metadata pointing at a receipt row that is gone must not
+    /// swallow the mail; the stale key is forgotten and the body is stored again.
+    #[test]
+    fn a_stored_uid_whose_receipt_row_is_gone_is_downloaded_again() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture();
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, bir);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+
+        let first =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the first local fetch completes");
+        assert_eq!(first.len(), 1);
+        db.lock()
+            .unwrap()
+            .conn
+            .execute("DELETE FROM submission_receipts", [])
+            .unwrap();
+
+        let second =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the second local fetch completes");
+        assert_eq!(second.len(), 1);
+        let transcript = commands.lock().unwrap().join("");
+        assert_eq!(
+            transcript.matches("BODY.PEEK[]").count(),
+            2,
+            "the missing receipt row lets the poll open the same mail again: {transcript}"
+        );
+        assert_eq!(stored_receipt_count(&db), 1);
+    }
+
+    /// Through the real poll: deleting and re-adding a profile does not strand its mailbox.
+    #[test]
+    fn deleting_and_readding_a_profile_lets_its_receipt_mail_return() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture();
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, bir);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+
+        let first =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the first local fetch completes");
+        assert_eq!(first.len(), 1);
+        db.lock()
+            .unwrap()
+            .delete_profile(&profile.tin.full())
+            .unwrap();
+        assert_eq!(stored_receipt_count(&db), 0);
+        {
+            let guard = db.lock().unwrap();
+            guard.save_profile(profile.clone()).unwrap();
+        }
+
+        let second =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the re-added profile's local fetch completes");
+        assert_eq!(second.len(), 1);
+        let transcript = commands.lock().unwrap().join("");
+        assert_eq!(
+            transcript.matches("BODY.PEEK[]").count(),
+            2,
+            "the re-added mailbox is read again: {transcript}"
+        );
+        assert_eq!(stored_receipt_count(&db), 1);
     }
 }
 

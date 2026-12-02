@@ -1700,6 +1700,8 @@ impl Database {
              DELETE FROM form_drafts;
              DELETE FROM data_providers;
              DELETE FROM submission_receipts;
+             DELETE FROM receipt_mail_messages;
+             DELETE FROM receipt_mail_skips;
              DELETE FROM job_queue;
              DELETE FROM settings;",
         )?;
