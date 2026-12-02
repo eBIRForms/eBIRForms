@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Receipt authenticity visible proof on Linux: a dry-run 2551Q send first shows the ordinary test-send state, then a test-only unverified receipt is stored and Filings shows Receipt not verified with the plain reason. Uses only mock accounts, invented data, dry-run mode and a scratch database.",
+ "description": "Receipt authenticity visible proof on Linux: a dry-run 2551Q send first shows the ordinary test-send state, then a test-only unverified receipt is stored through the data plane and Filings shows Receipt not verified with the plain reason. Uses only mock or bypassed test accounts, invented data, dry-run mode and a scratch database.",
  "params": {
   "tin": "11111111400000",
   "name": "E2E SMOKE TAXPAYER",
@@ -67,6 +67,12 @@
    "send": true,
    "precondition": "Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
    "android": "queue-send-android.json"
+  },
+  {
+   "name": "receipt-authenticity-store",
+   "linux": "receipt-authenticity-store-linux.json",
+   "plane": "data",
+   "required": true
   },
   {
    "name": "receipt-authenticity",
