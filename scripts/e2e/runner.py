@@ -2294,7 +2294,7 @@ def evidence_file_with_secret(folder, secret):
     return found[0] if found else None
 
 
-def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=False):
+def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=False, accounts="test"):
     """One direct gpui-agent sign-in step. The verification code never appears in `args`; failures name only the step,
     because gpui-agent error output can quote what a field contains."""
     code, out, err = agent.run(*args, timeout=90, input_text=input_text)
@@ -2304,7 +2304,36 @@ def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=Fa
             detail = log.redact(detail)
         if input_text is not None or blank_detail:
             detail = ""
-        raise SuiteError(f"--accounts test sign-in failed at {label}: {detail[-240:] or 'gpui-agent refused the step'}")
+        raise SuiteError(f"--accounts {accounts} sign-in failed at {label}: {detail[-240:] or 'gpui-agent refused the step'}")
+
+
+def sign_in_log_target(args):
+    """The target a direct sign-in step names in the evidence log, rather than its CLI option."""
+    if len(args) >= 3 and args[0] == "wait-until" and args[1] == "--id":
+        return args[2]
+    return args[1] if len(args) > 1 else args[0]
+
+
+def sign_in_mock_account(agent, log):
+    """Sign the mock-mode app in as the runner's invented first account. The deterministic mock code reaches
+    gpui-agent only on stdin and is never a recipe parameter, command argument or log line here."""
+    t0 = time.monotonic()
+    steps = [
+        ("start", ("click", "gate-start-continue"), None),
+        ("email page", ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"), None),
+        ("email", ("type", "gate-email", mock_account_params()["account_a"], "--no-read-back"), None),
+        ("continue", ("click", "gate-continue"), None),
+        ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
+        ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), mock_account_params()["code_1"]),
+        ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
+    ]
+    for label, args, stdin in steps:
+        step_t0 = time.monotonic()
+        sign_in_step(agent, label, *args, input_text=stdin, log=log,
+                     blank_detail=label in ("code", "signed in"), accounts="mock")
+        log.line("sign-in-mock", sign_in_log_target(args), label,
+                 (time.monotonic() - step_t0) * 1000)
+    return {"name": "sign-in-mock", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
 
 
 def sign_in_test_account(agent, code, log, before_code=None, pending=None):
@@ -2313,12 +2342,12 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
     t0 = time.monotonic()
     steps = [
         ("start", ("click", "gate-start-continue"), None),
-        ("email page", ("wait_until", "gate-email", "--timeout-ms", "10000"), None),
+        ("email page", ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"), None),
         ("email", ("type", "gate-email", TEST_ACCOUNT_EMAIL, "--no-read-back"), None),
         ("continue", ("click", "gate-continue"), None),
-        ("code page", ("wait_until", "gate-code-boxes", "--timeout-ms", "20000"), None),
+        ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), code),
-        ("signed in", ("wait_until", "frame", "--timeout-ms", "30000"), None),
+        ("signed in", ("wait-until", "--id", "frame", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         if label == "code" and before_code is not None:
@@ -2330,7 +2359,7 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
             pending(True)
         if pending is not None and label == "signed in":
             pending(False)
-        log.line("sign-in-test", args[1] if len(args) > 1 else args[0], label,
+        log.line("sign-in-test", sign_in_log_target(args), label,
                  (time.monotonic() - step_t0) * 1000)
     return {"name": "sign-in-test", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
 
@@ -2353,7 +2382,7 @@ def sign_out_test_account(agent, log):
     try:
         sign_in_step(agent, "account row", "click", "account-row")
         sign_in_step(agent, "sign out", "click", "menu-logout")
-        sign_in_step(agent, "signed out", "wait_until", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
+        sign_in_step(agent, "signed out", "wait-until", "--id", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
         log.line("sign-in-test", "sign-out", "signed out", 0)
         return True
     except SuiteError as error:
@@ -2397,6 +2426,9 @@ def run(args):
                                if os.environ.get(name)]
     if verification_code:
         secret_values.append(verification_code)
+    if args.accounts == "mock":
+        fixtures = mock_account_params()
+        secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
@@ -2497,6 +2529,15 @@ def run(args):
                                extra_params=account_params, accounts=args.accounts)
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
+        if args.accounts == "mock" and not any(entry.get("sign_in") for entry in suite["recipes"]):
+            try:
+                sign_in = sign_in_mock_account(window, log)
+            except SuiteError as error:
+                redacted = log.redact(str(error))
+                results.append({"name": "sign-in-mock", "status": "fail", "ms": 0, "steps": [],
+                                "error": redacted})
+                raise SuiteError(redacted) from None
+            results.append(sign_in)
         if args.accounts == "test":
             def arm_test_signout():
                 nonlocal test_signin_done
