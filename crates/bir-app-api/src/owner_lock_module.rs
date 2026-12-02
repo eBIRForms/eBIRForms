@@ -654,6 +654,7 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
     let room = open_room()?;
     let store = bir_core::rooms::device_store_here();
     let locks_then = crate::account_gate::room_lock_generation();
+    let epoch_then = crate::session::snapshot().epoch;
     off_the_engine_on_own_thread("owner-biometric-unlock", move || {
         let check = os.check();
         let lock = owner_lock::owner_lock(&store, &room).map_err(host_error)?;
@@ -669,8 +670,9 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
         }
         let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
         let client_session = crate::client_session::client_session_active_here();
-        let session_bound =
-            same_signed_in_room(&room) && crate::account_gate::room_lock_generation() == locks_then;
+        let session_bound = same_signed_in_room(&room)
+            && crate::session::snapshot().epoch == epoch_then
+            && crate::account_gate::room_lock_generation() == locks_then;
         if proof == OwnerProofResult::Verified && client_session && session_bound {
             crate::bir_module::with_account_database(|db| {
                 crate::client_session::clear_taxpayer_sign_in(db)?;
@@ -703,6 +705,7 @@ fn prove_device_owner_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostE
     crate::account_gate::ensure_signed_in()?;
     let room = open_room()?;
     let locks_then = crate::account_gate::room_lock_generation();
+    let epoch_then = crate::session::snapshot().epoch;
     off_the_engine_on_own_thread("owner-device-proof", move || {
         let proof = proof_with_timeout(move || {
             os.prove_device_owner("Confirm it is you to continue as the owner")
@@ -710,6 +713,7 @@ fn prove_device_owner_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostE
         if proof == OwnerProofResult::Verified
             && crate::client_session::client_session_active_here()
             && same_signed_in_room(&room)
+            && crate::session::snapshot().epoch == epoch_then
             && crate::account_gate::room_lock_generation() == locks_then
         {
             crate::bir_module::with_account_database(|db| {
