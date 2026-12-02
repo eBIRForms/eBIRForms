@@ -49,13 +49,13 @@ fn keychain_account_for(owner: &crate::account_session::OwnerKey) -> String {
 /// a connect's save, a sync tick — refuses or drops its writes rather than landing in the
 /// next account's entry or room.
 #[derive(Clone)]
-pub(crate) struct CalendarBinding {
+pub struct CalendarBinding {
     pub owner: Option<crate::account_session::OwnerKey>,
     pub epoch: u64,
 }
 
 impl CalendarBinding {
-    pub(crate) fn capture() -> Self {
+    pub fn capture() -> Self {
         CalendarBinding {
             owner: crate::account_session::stored_owner(),
             epoch: crate::session_epoch::current(),
@@ -63,7 +63,7 @@ impl CalendarBinding {
     }
 
     /// True while the session this was captured from is still the live one.
-    pub(crate) fn holds(&self) -> bool {
+    pub fn holds(&self) -> bool {
         crate::account_session::stored_owner() == self.owner
             && crate::session_epoch::current() == self.epoch
     }
