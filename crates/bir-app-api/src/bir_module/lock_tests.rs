@@ -79,6 +79,8 @@ fn isolated(name: &str, body: impl FnOnce()) {
         .env("BUWIZ_NO_KEYCHAIN", "1")
         .env("BIR_SFTP_DRY_RUN", "1")
         .env_remove("BIR_SFTP_LIVE")
+        .env_remove("BIR_DEVICE_DIR")
+        .env_remove("BIR_DATABASE_PATH")
         .status()
         .unwrap();
     assert!(status.success(), "{name}: the child failed");
@@ -464,7 +466,6 @@ fn lock_now_clears_the_process_unlock_before_a_store_error() {
             let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
             let damaged = room.folder.path().join("damaged-device.db");
             std::fs::write(&damaged, b"not a sqlite store").unwrap();
-            bir_core::rooms::release_held_device_stores();
             std::fs::rename(damaged, layout.device_db()).unwrap();
             let _ = crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"))
                 .call("lock_now", &HostArguments::new(vec![]));
@@ -847,7 +848,6 @@ fn a_lost_device_store_gives_no_client_unlock() {
         create_taxpayer(OTHER_ROOT, "Other Trading Corp");
         set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
         crate::account_gate::lock_room_unlocked();
-        bir_core::rooms::release_held_device_stores();
         std::fs::remove_file(room.folder.path().join("device.db")).unwrap();
         assert!(
             verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).is_err(),
@@ -881,7 +881,6 @@ fn a_device_store_read_error_fails_the_owner_lock_closed() {
             let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
             let damaged = room.folder.path().join("damaged-device.db");
             std::fs::write(&damaged, b"not a sqlite store").unwrap();
-            bir_core::rooms::release_held_device_stores();
             std::fs::rename(damaged, layout.device_db()).unwrap();
             let module = crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"));
             assert!(
@@ -1007,6 +1006,17 @@ fn an_owner_pin_retires_legacy_admin_totp_and_open_verbs() {
                 owner_async("verify_owner_pin", "0817").unwrap(),
                 HostValue::Bool(true),
                 "the legacy PIN is adopted as the owner PIN once"
+            );
+            assert_eq!(
+                with_database(|db| {
+                    Ok(db
+                        .taxpayer_credentials(ROOT)
+                        .map_err(|error| HostError::new(error.to_string()))?
+                        .pin_hash)
+                })
+                .unwrap(),
+                None,
+                "the one adoption clears the legacy taxpayer PIN hash"
             );
             with_database(|db| {
                 db.set_taxpayer_pin_hash(ROOT, Some(&bir_core::crypto::hash_pin("0817")))

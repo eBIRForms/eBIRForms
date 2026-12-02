@@ -110,6 +110,41 @@ pub fn export_all_profiles_data(db: &Database, export_file: &Path) -> Result<(),
     Ok(())
 }
 
+/// The account a backup was made by. It is metadata, never proof of identity: its purpose is
+/// only to stop or warn before one account's backup is put into another account's room.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ArchiveAccount {
+    pub origin: String,
+    pub user_id: String,
+    pub practice: bool,
+}
+
+/// Append the archive's account mark. Existing zips are valid before this mark; its absence
+/// therefore means an older backup, not a same-account backup.
+pub fn write_archive_account(path: &Path, account: &ArchiveAccount) -> Result<(), DbError> {
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)?;
+    let mut zip = zip::ZipWriter::new_append(file)?;
+    zip.start_file("account.json", SimpleFileOptions::default())?;
+    zip.write_all(serde_json::to_string_pretty(account)?.as_bytes())?;
+    zip.finish()?;
+    Ok(())
+}
+
+/// Read the archive's account mark, if it carries one.
+pub fn read_archive_account(path: &Path) -> Result<Option<ArchiveAccount>, DbError> {
+    let file = std::fs::File::open(path)?;
+    let mut zip = zip::ZipArchive::new(file)?;
+    let Ok(mut entry) = zip.by_name("account.json") else {
+        return Ok(None);
+    };
+    let mut text = String::new();
+    entry.read_to_string(&mut text)?;
+    Ok(Some(serde_json::from_str(&text)?))
+}
+
 /// One profile's archive entries under `base_dir`.
 ///
 /// A profile export carries no credentials: profile.json has none of the
