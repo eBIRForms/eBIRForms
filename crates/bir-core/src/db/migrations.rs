@@ -658,17 +658,17 @@ fn migrate_v26_receipt_rows_one_per_mail(conn: &Connection) -> Result<(), DbErro
         })?
         .collect::<Result<Vec<_>, _>>()?
     };
-    let mut copied = 0usize;
-    for row in &rows {
+    for (index, row) in rows.iter().enumerate() {
         // The kill-seam test hook errors inside the transaction after this many rows; the
         // transaction rolls back whole, which is the crash proof.
         #[cfg(test)]
         {
             let cut = V26_COPY_CUT_FOR_TEST.load(std::sync::atomic::Ordering::SeqCst);
-            if cut > 0 && copied >= cut {
+            if cut > 0 && index >= cut {
                 return Err(DbError::Other("v26 copy cut for test".to_string()));
             }
         }
+        let _ = index;
         let content_key = crate::db::receipts::receipt_content_key(
             &row.1,
             &row.5,
@@ -685,7 +685,6 @@ fn migrate_v26_receipt_rows_one_per_mail(conn: &Connection) -> Result<(), DbErro
                 row.11, content_key
             ],
         )?;
-        copied += 1;
     }
     tx.execute_batch(
         "DROP TABLE submission_receipts;
