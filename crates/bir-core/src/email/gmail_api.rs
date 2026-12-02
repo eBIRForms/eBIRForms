@@ -139,7 +139,71 @@ pub fn raw_message(
     decode_base64url(raw).ok_or(GmailError::Malformed("raw content is not base64url"))
 }
 
+/// One message's `From` header through Gmail's metadata format. Only the header is read;
+/// the raw message is downloaded separately after the parsed sender matches BIR exactly.
+struct GmailMessageMetadata {
+    from: Vec<String>,
+    size_estimate: Option<u64>,
+}
+
+fn message_metadata(
+    http: &mut dyn Http,
+    access_token: &str,
+    id: &str,
+) -> Result<GmailMessageMetadata, GmailError> {
+    if !is_message_id(id) {
+        return Err(GmailError::Malformed(
+            "a message id with unexpected characters",
+        ));
+    }
+    let body = get_json(
+        http,
+        access_token,
+        format!("{API}/messages/{id}?format=metadata&metadataHeaders=From"),
+    )?;
+    let headers = body
+        .get("payload")
+        .and_then(|payload| payload.get("headers"))
+        .and_then(|headers| headers.as_array())
+        .ok_or(GmailError::Malformed("metadata without payload headers"))?;
+    let from = headers
+        .iter()
+        .filter(|header| {
+            header
+                .get("name")
+                .and_then(|name| name.as_str())
+                .is_some_and(|name| name.eq_ignore_ascii_case("from"))
+        })
+        .filter_map(|header| {
+            header
+                .get("value")
+                .and_then(|value| value.as_str())
+                .map(str::to_string)
+        })
+        .collect();
+    let size_estimate = body.get("sizeEstimate").and_then(|value| value.as_u64());
+    Ok(GmailMessageMetadata {
+        from,
+        size_estimate,
+    })
+}
+
+/// Whether Gmail's metadata names BIR's sender as the one parsed mailbox. A metadata value with a
+/// line break is never reassembled into headers: it cannot prove one exact sender.
+fn exact_bir_from_metadata(values: Vec<String>) -> bool {
+    let [value] = values.as_slice() else {
+        return false;
+    };
+    if value.bytes().any(|byte| matches!(byte, b'\r' | b'\n')) {
+        return false;
+    }
+    super::fetcher::exact_bir_sender_header(format!("From: {value}\r\n\r\n").as_bytes())
+}
+
 /// Every BIR confirmation sent on or after `since`, as raw messages, newest first.
+///
+/// Gmail's `from:` search is a substring search. Each hit is opened only after its metadata's parsed
+/// sender mailbox is exactly BIR's address; a display-name look-alike is never downloaded raw.
 pub fn read_bir_messages(
     http: &mut dyn Http,
     access_token: &str,
@@ -152,7 +216,13 @@ pub fn read_bir_messages(
         if stop() {
             return Err(GmailError::Stopped);
         }
-        messages.push(raw_message(http, access_token, &id)?);
+        let metadata = message_metadata(http, access_token, &id)?;
+        let size_allowed = metadata
+            .size_estimate
+            .is_some_and(|size| size <= u64::from(crate::email::fetcher::MAX_RECEIPT_EMAIL_BYTES));
+        if size_allowed && exact_bir_from_metadata(metadata.from) {
+            messages.push(raw_message(http, access_token, &id)?);
+        }
     }
     Ok(messages)
 }
@@ -431,19 +501,104 @@ mod tests {
         }
     }
 
+    /// #604: Gmail metadata is the sender gate. A display-name look-alike is never downloaded raw;
+    /// only the message whose parsed mailbox is exactly BIR's is opened.
+    #[test]
+    fn reading_checks_the_exact_from_metadata_before_downloading_raw() {
+        let raw = b64url(b"real bir message");
+        let mut http = Scripted::new(&[
+            (200, r#"{"messages":[{"id":"aa"},{"id":"bb"}]}"#),
+            (
+                200,
+                r#"{"id":"aa","sizeEstimate":100,"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"},{"name":"From","value":"x@evil.example"}]}}"#,
+            ),
+            (
+                200,
+                r#"{"id":"bb","sizeEstimate":100,"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#,
+            ),
+            (200, &format!(r#"{{"raw":"{raw}"}}"#)),
+        ]);
+        let messages = read_bir_messages(&mut http, TOKEN, date("2026-11-01"), &never).unwrap();
+        assert_eq!(messages, [b"real bir message".to_vec()]);
+        assert!(
+            http.seen[1]
+                .url
+                .ends_with("/messages/aa?format=metadata&metadataHeaders=From"),
+            "{}",
+            http.seen[1].url
+        );
+        assert!(
+            http.seen[2]
+                .url
+                .ends_with("/messages/bb?format=metadata&metadataHeaders=From"),
+            "{}",
+            http.seen[2].url
+        );
+        assert!(
+            http.seen[3].url.ends_with("/messages/bb?format=raw"),
+            "{}",
+            http.seen[3].url
+        );
+        assert_eq!(http.seen.len(), 4, "the look-alike is never opened raw");
+    }
+
+    /// Gmail closes the same size door as IMAP: unknown or over-cap mail is never downloaded raw.
+    #[test]
+    fn reading_skips_unknown_or_oversized_gmail_messages_before_downloading_raw() {
+        let raw = b64url(b"small bir message");
+        let oversized = crate::email::fetcher::MAX_RECEIPT_EMAIL_BYTES as u64 + 1;
+        let metadata_for = |id: &str, size: Option<u64>| {
+            let size = size
+                .map(|size| format!(r#","sizeEstimate":{size}"#))
+                .unwrap_or_default();
+            format!(
+                r#"{{"id":"{id}"{size},"payload":{{"headers":[{{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}}]}}}}"#
+            )
+        };
+        let mut http = Scripted::new(&[
+            (200, r#"{"messages":[{"id":"aa"},{"id":"bb"},{"id":"cc"}]}"#),
+            (200, &metadata_for("aa", None)),
+            (200, &metadata_for("bb", Some(oversized))),
+            (200, &metadata_for("cc", Some(100))),
+            (200, &format!(r#"{{"raw":"{raw}"}}"#)),
+        ]);
+        let messages = read_bir_messages(&mut http, TOKEN, date("2026-11-01"), &never).unwrap();
+        assert_eq!(messages, [b"small bir message".to_vec()]);
+        assert!(
+            http.seen
+                .iter()
+                .any(|seen| seen.url.ends_with("/messages/cc?format=raw"))
+        );
+        assert!(
+            !http
+                .seen
+                .iter()
+                .any(|seen| seen.url.ends_with("/messages/aa?format=raw"))
+        );
+        assert!(
+            !http
+                .seen
+                .iter()
+                .any(|seen| seen.url.ends_with("/messages/bb?format=raw"))
+        );
+    }
+
     #[test]
     fn reading_fetches_each_listed_message_in_order() {
         let first = b64url(b"first");
         let second = b64url(b"second");
+        let metadata = r#"{"sizeEstimate":100,"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#;
         let mut http = Scripted::new(&[
             (200, r#"{"messages":[{"id":"aa"},{"id":"bb"}]}"#),
+            (200, metadata),
             (200, &format!(r#"{{"raw":"{first}"}}"#)),
+            (200, metadata),
             (200, &format!(r#"{{"raw":"{second}"}}"#)),
         ]);
         let messages = read_bir_messages(&mut http, TOKEN, date("2026-11-01"), &never).unwrap();
         assert_eq!(messages, [b"first".to_vec(), b"second".to_vec()]);
-        assert!(http.seen[1].url.ends_with("/messages/aa?format=raw"));
-        assert!(http.seen[2].url.ends_with("/messages/bb?format=raw"));
+        assert!(http.seen[2].url.ends_with("/messages/aa?format=raw"));
+        assert!(http.seen[4].url.ends_with("/messages/bb?format=raw"));
     }
 
     #[test]
@@ -454,15 +609,17 @@ mod tests {
             calls.get() > 2
         };
         let raw = b64url(b"one");
+        let metadata = r#"{"sizeEstimate":100,"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#;
         let mut http = Scripted::new(&[
             (200, r#"{"messages":[{"id":"aa"},{"id":"bb"}]}"#),
+            (200, metadata),
             (200, &format!(r#"{{"raw":"{raw}"}}"#)),
         ]);
         assert_eq!(
             read_bir_messages(&mut http, TOKEN, date("2026-11-01"), &stop),
             Err(GmailError::Stopped)
         );
-        assert_eq!(http.seen.len(), 2, "the second message is never fetched");
+        assert_eq!(http.seen.len(), 3, "the second message is never fetched");
     }
 
     #[test]
