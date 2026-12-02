@@ -286,6 +286,7 @@ fn cloud_sign_in_verb(name: &str) -> bool {
             | "cloud_account_email_resend"
             | "cloud_account_email_cancel"
             | "cloud_account_email_pending"
+            | "cloud_account_session_opened"
     )
 }
 
@@ -471,6 +472,11 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn session_opened_is_part_of_the_account_sign_in_boundary() {
+        assert!(cloud_sign_in_verb("cloud_account_session_opened"));
+    }
 
     #[test]
     fn tin_scope_reads_roots_full_tins_and_legacy_profile_objects() {
