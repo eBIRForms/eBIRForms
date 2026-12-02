@@ -89,8 +89,16 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
             return Ok(false);
         }
     }
-    // The client truth is the persisted sign-in record, never process memory. The record changes only with
-    // this verified proof: an owner proof clears it; a client proof writes exactly that client's TIN.
+    // The client truth is the persisted sign-in record, never process memory. In a client
+    // session an owner proof may end that session, but it never unlocks the owner's room.
+    let client_session = crate::client_session::client_session_active_here();
+    if client_session && matches!(subject, UnlockSubject::Owner) {
+        crate::bir_module::with_account_database(|db| {
+            crate::client_session::clear_taxpayer_sign_in(db)
+        })?;
+        return Ok(false);
+    }
+    // The record changes only with this verified proof: an owner proof clears it; a client proof writes exactly that client's TIN.
     crate::bir_module::with_account_database(|db| match &subject {
         UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
         UnlockSubject::Client(tin_root) => {
@@ -187,20 +195,41 @@ pub fn clear_room_unlocked() {
     lock_room_unlocked();
 }
 
+fn no_client_record_can_exist() -> Result<bool, HostError> {
+    let layout = bir_core::rooms::Layout::at(bir_core::platform::device_dir());
+    if std::fs::symlink_metadata(layout.legacy_database()).is_ok() {
+        return Ok(false);
+    }
+    let rooms = layout
+        .non_practice_rooms_exist()
+        .map_err(|error| HostError::new(error.to_string()))?;
+    Ok(!rooms)
+}
+
 fn client_scope_in_open_room(
     room_open: bool,
+    no_record_can_exist: impl FnOnce() -> Result<bool, HostError>,
     read: impl FnOnce() -> Result<Option<String>, HostError>,
 ) -> Result<Option<String>, HostError> {
-    if room_open { read() } else { Ok(None) }
+    if room_open {
+        return read();
+    }
+    if no_record_can_exist()? {
+        Ok(None)
+    } else {
+        Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED))
+    }
 }
 
 /// The one client-scope read: the persisted taxpayer sign-in record in the open room's database.
-/// Before the first room opens there is no record to read; once one is open a read failure is
-/// returned so every caller fails closed. There is no process-memory copy.
+/// Only a device with no open room, no account room on disk and no legacy filing file has no
+/// client record to read. Every other roomless case fails closed; there is no process-memory copy.
 pub fn client_scope() -> Result<Option<String>, HostError> {
-    client_scope_in_open_room(crate::bir_module::room_is_open(), || {
-        crate::bir_module::with_reader_ungated(crate::client_session::client_scope)
-    })
+    client_scope_in_open_room(
+        crate::bir_module::room_is_open(),
+        no_client_record_can_exist,
+        || crate::bir_module::with_reader_ungated(crate::client_session::client_scope),
+    )
 }
 
 /// The account gate as it was before the room lock: signed in, with no filing-data or room check.
@@ -276,9 +305,11 @@ mod tests {
 
     #[test]
     fn no_open_room_has_no_client_scope_and_reads_nothing() {
-        let read = client_scope_in_open_room(false, || {
-            panic!("a roomless client-scope question must not open a database")
-        });
+        let read = client_scope_in_open_room(
+            false,
+            || Ok(true),
+            || panic!("a roomless client-scope question must not open a database"),
+        );
         assert_eq!(read, Ok(None));
     }
 

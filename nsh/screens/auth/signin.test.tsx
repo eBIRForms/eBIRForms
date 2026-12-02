@@ -98,10 +98,10 @@ test("desktop: an authenticator code signs a taxpayer in; Lock app and Log out b
   await app.waitFor("id:auth-card");
   expect(app.shows("id:auth-tp-pin")).toBe(true);
   expect(app.texts()).toContain("session: open");
-  // A taxpayer with no PIN cannot sign in with one; a TIN no taxpayer has says so once the host checks it.
+  // Locked, the host rightly refuses per-TIN credential answers; a wrong or absent PIN is the one plain wrong-PIN line.
   await app.type("id:auth-tin", "000111225");
   await app.type("id:auth-tp-pin", "1111");
-  await app.waitFor("text:That taxpayer has no PIN yet. Ask the admin to open it.");
+  await app.waitFor("text:Wrong TIN or PIN. Try again.");
   await app.clear("id:auth-tin");
   await app.type("id:auth-tin", "000111226");
   await app.type("id:auth-tp-pin", "1111");
@@ -178,6 +178,12 @@ test("desktop: Forgot PIN? lets the admin open a taxpayer, and the admin in with
     await app.waitFor("text:Mac login was cancelled or did not match.");
   }
   const key = app.texts().find((t) => t.startsWith("key: "))!.slice(5);
+  await app.type("id:auth-recovery", key);
+  await app.press("id:auth-recovery-submit");
+  // Inside the taxpayer session the key only ends that session and lands locked;
+  // because it did not unlock, the single-use key is not burned.
+  await app.waitFor("text:session: open");
+  expect(app.texts()).not.toContain("session: taxpayer 000123453");
   await app.type("id:auth-recovery", key);
   await app.press("id:auth-recovery-submit");
   await app.waitFor("text:session: admin");

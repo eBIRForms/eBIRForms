@@ -572,8 +572,8 @@ mod tests {
         Agent::set_access(false, false);
         assert_eq!(
             admission_now(),
-            Err(HostLock::TaxpayerSession(TAXPAYER_SESSION_REFUSED.to_owned())),
-            "with no readable owner room the client fact fails closed"
+            Ok(()),
+            "a device with no room and no legacy file has no client record"
         );
         Agent::set_access(true, false);
         assert_eq!(
