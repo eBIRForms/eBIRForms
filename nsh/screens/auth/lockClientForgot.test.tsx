@@ -15,4 +15,6 @@ test("desktop: a client session's owner lock never offers Forgot PIN", async () 
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:lock-forgot")).toBe(false);
   expect(app.shows("id:lock-sign-out")).toBe(true);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
 }, 30_000);
