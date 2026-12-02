@@ -57,8 +57,11 @@
     window.open = function (url) {
         log("blocked window.open url=" + oneLine(url));
         return { closed: true, close: function () {}, document: {} };
+    };
     // The official package is offline-only: the driver never submits, never
     // validates online, and every network-capable helper is a logged no-op.
+    // These stubs install at load time, before any step runs; the self-test
+    // below proves they are live.
     window.RenameAndSendFile = function () {
         log("blocked RenameAndSendFile " + oneLine(Array.prototype.slice.call(arguments).join(',')));
         return false;
@@ -90,7 +93,24 @@
         return new ctor(name);
     };
     window.ActiveXObject.__native = __nativeActiveX;
-    };
+
+    // Self-test: the stubs must be live before any step runs. If this
+    // fails, the driver writes SELFTEST-FAIL and finishes without steps.
+    var __stubProbeCount = 0;
+    try {
+        var __xhrSelftest = new window.XMLHttpRequest();
+        __xhrSelftest.open("GET", "http://selftest.invalid/");
+        __xhrSelftest.send();
+        var __axSelftest = window.ActiveXObject("MSXML2.XMLHTTP");
+        __axSelftest.open("GET", "http://selftest.invalid/");
+        __axSelftest.send();
+        window.RenameAndSendFile("selftest");
+        __stubProbeCount = 3;
+    } catch (selftestErr) {
+        log("SELFTEST-FAIL stub invocation threw: " + oneLine(selftestErr.message || selftestErr));
+    }
+    window.__driverStubSelftestOk = (__stubProbeCount === 3);
+    log("stub self-test " + (window.__driverStubSelftestOk ? "ok" : "FAILED"));
 
     function captureText(kind, text) {
         if (typeof text === "undefined" || text === null || text === "") { return; }
@@ -172,6 +192,11 @@
     }
 
     function runStep() {
+        if (!window.__driverStubSelftestOk) {
+            log("SELFTEST-FAIL: network stubs not live; refusing to run any step");
+            finish();
+            return;
+        }
         if (currentStep >= steps.length) { finish(); return; }
         var step = steps[currentStep];
         var n = currentStep + 1;

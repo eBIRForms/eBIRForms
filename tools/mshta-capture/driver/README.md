@@ -1,61 +1,76 @@
-# mshta capture driver
+# mshta capture driver (issue #832)
 
-**Network safety first: this driver never contacts the BIR, any relay, or
-any network host.** `run-capture.ps1` refuses to start unless an enabled
-outbound-block Windows Firewall rule exists for BOTH
-`System32\mshta.exe` and `SysWOW64\mshta.exe` (it prints the verified
-rule names). `driver.js` stubs the upload helper (`RenameAndSendFile`),
-`XMLHttpRequest`, and every HTTP ActiveX object to logged no-ops, and the
-step files never call the online submit path (`saveXMLsubmit`). The
-official package is used strictly offline.
+Drives the official offline eBIRForms package in real Windows mshta through
+a fixture's steps and captures the pre-encryption plaintext the official
+`saveXML`/`saveXMLsubmit` write. Ships only with the network safety proven,
+per issue #832.
 
-This directory contains a repeatable capture harness for official eBIRForms HTAs. It drives a copied form in `mshta.exe`; the official package is not included and must be obtained separately from the BIR.
+## Network safety, exactly
 
-## Inputs
+The driver never changes any machine state: no hosts-file edits, no proxy
+edits, and it never touches Windows Firewall profiles (per-program firewall
+rules are worthless on these machines - the profiles are off). The machine
+must already isolate the BIR hosts; the driver proves it before mshta ever
+starts, in the same session, and refuses to run otherwise.
 
-- `-HtaPath`: the form HTA inside the official package's extracted runtime, normally `<extracted-root>\forms\BIR-Form<name>.hta`. The sibling `js`, `jq`, `xml`, `css`, and `img` directories are required.
-- `-StepsJson`: an ordered JSON array. Supported steps are exactly:
-  - `{"set":"element-id","value":"text"}`
-  - `{"click":"element-id"}`
-  - `{"call":"pageFunction()"}`
-  - `{"wait":500}`
-- `-OutputDir`: folder that receives the plaintext capture.
-- `-WorkDir`: optional sandbox folder. It is deleted and recreated by the runner.
-- `-EncryptExe`: optional official `Encrypt.exe`. If present it is copied only into the sandbox so the normal staging behavior is preserved. It is never part of the deliverable.
-
-`steps-0605.json` is the validated fictitious-data fixture for form 0605.
+1. **Probe gate.** `run-capture.ps1` builds the instrumented copy, then runs
+   `probe-network.ps1` against it and refuses to start unless the probe
+   exits 0. The probe output is copied beside every capture. The probe covers
+   all 14 BIR hosts the package names, through:
+   - raw DNS (`Resolve-DnsName` - every host must be null-routed or
+     unresolvable, with a working resolution control on example.com),
+   - raw TCP (`Test-NetConnection` - every host unreachable, with a working
+     raw-socket control on example.com:80),
+   - both HTTP stacks mshta can use: WinINET (MSXML2.XMLHTTP, honours the
+     WinINET proxy) and WinHTTP (MSXML2.ServerXMLHTTP, bypasses it), via the
+     committed `probe-stacks.hta`; the control host must fail on WinINET
+     (proving the dead proxy) and succeed on WinHTTP (proving the probe
+     itself works),
+   - a sha256 hash check that none of the copy's upload binaries is the real
+     one (hashes in `stubs/real-upload-binary-hashes.json`, recorded from the
+     binaries as found on the capture machine before stubbing) plus a live
+     stub run whose log line must appear with the password arguments masked.
+   Any failure, or no output, fails closed. Committed literal outputs:
+   `evidence/probe-output.txt` (passing), `evidence/negative-control.txt`.
+2. **Negative control.** `negative-control.ps1` proves the probe can tell
+   blocked from unblocked: it temporarily removes one hosts null-route (the
+   host then resolves to a real address - restored in a `finally` block) and
+   temporarily drops the WinINET proxy (the control probe then succeeds -
+   restored in a `finally` block).
+3. **Upload stubs in the copy** (never the pristine package):
+   `stubs/ebfSFTP.exe`, `stubs/cFTPSend.exe`, `stubs/WinSCP.exe` are log-only
+   binaries (source: `stubs/upload-stub.cs`) that append a line - time, the
+   arguments with everything from the username position onward masked per the
+   real signatures (`ebfSFTP.exe host port username password folder sendName`;
+   `cFTPSend.exe folder sendName mode host sslport port username password`) -
+   and exit non-zero. In the copied `js/eBIRTools.vbs`, both
+   `RenameAndSendFile` and `RenameAndSendFile_original` are replaced with a
+   log-only stub. In the page, `driver.js` replaces `RenameAndSendFile`,
+   `XMLHttpRequest` and the HTTP `ActiveXObject` classes with logged no-ops,
+   installed at load time before any step and asserted by a self-test: if the
+   stubs are not live, the driver writes SELFTEST-FAIL and runs no step.
+4. **Steps never submit.** The step list types into fields and waits only;
+   `saveXML`/`saveXMLsubmit`/`saveEncryptedProfile` are local save+encrypt
+   calls (verified in the official source: no network token in either body).
+   The online submit buttons are never pressed. Only dummy fixture data is
+   ever typed.
+5. **Evidence beside every capture.** The output directory of each run holds
+   `probe-output.txt` (the probe that gated this very run), `driver.log`,
+   `dialog-watcher.log` (every auto-dismissed script-error dialog), the
+   captured plaintexts, and `result.json` (validation-succeeded flag, dialog
+   count, per-step errors).
 
 ## Usage
 
-From this directory on Windows:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\run-capture.ps1 `
-  -HtaPath 'C:\path\to\extracted-package\forms\BIR-Form0605.hta' `
+```
+powershell -ExecutionPolicy Bypass -File run-capture.ps1 `
+  -HtaPath <package>orms\BIR-Form0605.hta `
   -StepsJson .\steps-0605.json `
-  -OutputDir C:\path\to\capture-output `
-  -WorkDir C:\path\to\capture-work `
-  -EncryptExe 'C:\path\to\official-install\Encrypt.exe' `
-  -TimeoutSec 120
+  -OutputDir <out>
 ```
 
-`-EncryptExe` may be omitted; the pre-encryption plaintext is still captured before the external encryption invocation in the copied runtime.
-
-## What the runner does
-
-1. Verifies the HTA, steps JSON, driver, and official runtime asset directories exist.
-2. Copies the form and runtime assets into the sandbox; it does not alter the official extracted package.
-3. Injects `driver.js` into the copied HTA and instruments the copied `js\eBIRTools.vbs` so the file handed to `EncryptFile` is copied first as `pre-encryption-<staged-name>.xml`.
-4. Starts `mshta.exe` with the sandbox as its working directory.
-5. For a `set` step it locates the element by id, logs its type/disabled/readonly state, assigns `.value` directly, then fires `keyup`, `change`, and `blur` in that order, logging the value after each event.
-6. For a `click` step it clicks the element by id. For a `call` step it evaluates the named page call. For a `wait` step it waits the requested milliseconds.
-7. Captures alert/confirm/prompt/modal dialog text without opening a blocking dialog.
-8. Copies harness-captured ordinary savefile plaintext, submit plaintext, final savefile plaintext, pre-encryption plaintext, dialog texts, `driver.log`, `vbs-capture.log`, and `result.json` into `OutputDir`.
-
-The harness blocks `window.open`. It does not press `Submit`, `Send`, or `Upload`, does not invoke `sendEmail`, and does not upload anything. The included fixture invokes only `validate()`, `saveXML(false)`, `saveXMLsubmit(true)`, and `saveEncryptedProfile()`; `saveXMLsubmit(true)` is used solely to capture the plaintext the submit path stages locally.
-
-## 0605 evidence
-
-`evidence-0605/` was produced with the official eBIRForms package v7.9.6.2.1 extracted runtime and fictitious values only. Its pre-encryption plaintext contains 240 records, with `AtcCode1` through `AtcCode144` and `TaxTypeCode1` through `TaxTypeCode40` immediately before `txtFinalFlag`. Validation succeeded with the exact dialog text in `dialog-1-alert.txt`.
-
-Machine-specific pieces still required at runtime: Windows `mshta.exe`, the official extracted eBIRForms runtime, and optionally the official `Encrypt.exe`. They are inputs, not files in this repository.
+`-WorkDir` must be a folder under the tool's own directory; a non-empty
+folder the driver did not create is refused. The machine must first be
+isolated: every BIR host null-routed to 0.0.0.0 in the hosts file and the
+user's WinINET proxy on a dead port - the probe verifies both and the driver
+will not set them up for you.

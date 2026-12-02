@@ -10,83 +10,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-# Network safety gate. The official package is offline-only; the driver
-# never submits, validates online, or contacts any BIR or relay host.
-# Windows Firewall per-program rules are NOT trusted here: they have no
-# effect when the firewall profiles are disabled, and this script never
-# touches the profiles. Instead the driver (1) null-routes every BIR host
-# the package names in the machine hosts file, (2) points the user's
-# WinINET proxy at a dead local port (127.0.0.1:9), which mshta honours,
-# and (3) PROVES the block by running a probe HTA that attempts a real
-# HTTP fetch - if the probe succeeds, the driver refuses to start.
-$script:BirHosts = @(
-    'bir.brickftp.com','bir.gov.ph','birdata.ph','birgovph.com','birgovph.org',
-    'ebirforms.bir.gov.ph','ebirformsversion.ph','ebirformsversiontest.ph',
-    'efps-rearch.bir.gov.ph','efps.bir.gov.ph','smtp1.birgovph.org',
-    'ws1.birgovph.com','ws2.birgovph.com','www.bir.gov.ph'
-)
-function Assert-NetworkBlocked {
-    $hostsFile = Join-Path $env:WINDIR 'System32\drivers\etc\hosts'
-    $current = Get-Content $hostsFile -ErrorAction SilentlyContinue
-    $toAdd = @()
-    foreach ($h in $script:BirHosts) {
-        if (-not ($current -match [regex]::Escape($h))) { $toAdd += ('0.0.0.0 ' + $h) }
-    }
-    if ($toAdd.Count -gt 0) {
-        try { Add-Content -Path $hostsFile -Value $toAdd -ErrorAction Stop }
-        catch { throw "run-capture cannot null-route BIR hosts in $hostsFile (need elevation): $($_.Exception.Message)" }
-    }
-    $ieKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
-    Set-ItemProperty -Path $ieKey -Name ProxyEnable -Value 1
-    Set-ItemProperty -Path $ieKey -Name ProxyServer -Value '127.0.0.1:9'
-    Set-ItemProperty -Path $ieKey -Name ProxyOverride -Value ''
-
-    $probeDir = Join-Path $env:TEMP 'mshta-netprobe'
-    New-Item -ItemType Directory -Force -Path $probeDir | Out-Null
-    $probeHta = Join-Path $probeDir 'probe.hta'
-    $probeOut = Join-Path $probeDir 'result.txt'
-    $probeResultEscaped = $probeOut -replace '', ''
-    $probeBody = @"
-<html><head><HTA:APPLICATION ID="oHTA" /><script language="vbscript">
-Sub Window_OnLoad
-    Dim fso, out, xhr
-    Set fso = CreateObject("Scripting.FileSystemObject")
-    On Error Resume Next
-    Set xhr = CreateObject("MSXML2.XMLHTTP")
-    xhr.open "GET", "http://example.com/?cb=" & Timer() & Rnd(), False
-    xhr.send
-    Set out = fso.CreateTextFile("$probeResultEscaped", True)
-    If Err.Number <> 0 Then
-        out.WriteLine "FAILED err=" & Err.Number
-    Else
-        out.WriteLine "HTTP status=" & xhr.status
-    End If
-    out.Close
-    window.close
-End Sub
-</script></head><body></body></html>
-"@
-    [IO.File]::WriteAllText($probeHta, $probeBody)
-    if (Test-Path -LiteralPath $probeOut) { Remove-Item -LiteralPath $probeOut -Force }
-    $mshtaProbe = Join-Path $env:WINDIR 'SysWOW64\mshta.exe'
-    if (-not (Test-Path -LiteralPath $mshtaProbe -PathType Leaf)) { $mshtaProbe = Join-Path $env:WINDIR 'System32\mshta.exe' }
-    Start-Process -FilePath $mshtaProbe -ArgumentList ('"' + $probeHta + '"') -WorkingDirectory $probeDir
-    $deadline = (Get-Date).AddSeconds(15)
-    while (-not (Test-Path -LiteralPath $probeOut -PathType Leaf) -and (Get-Date) -lt $deadline) {
-        Start-Sleep -Milliseconds 400
-    }
-    Get-Process mshta -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $mshtaProbe } | Stop-Process -Force -ErrorAction SilentlyContinue
-    if (-not (Test-Path -LiteralPath $probeOut -PathType Leaf)) {
-        Write-Host 'network probe produced no result file; treating as blocked (mshta could not even write)'
-        return
-    }
-    $probeResult = [IO.File]::ReadAllText($probeOut)
-    if ($probeResult -match 'HTTP status=') {
-        throw "run-capture refuses to start: network probe reached example.com ($($probeResult.Trim())) - the machine is NOT isolated. Null-route the BIR hosts and set the WinINET proxy to a dead port first."
-    }
-    Write-Host "network block proven: probe failed as required ($($probeResult.Trim()))"
-}
-Assert-NetworkBlocked
+# Network safety gate (issue #832). This script never changes any machine
+# state: no hosts edits, no proxy edits, and it never touches Windows
+# Firewall profiles. The machine must already isolate the BIR hosts; the
+# driver PROVES it by running the committed probe (probe-network.ps1) after
+# building the instrumented copy and BEFORE mshta ever starts, in the same
+# session, and refuses to run unless the probe passes. The probe output is
+# copied beside every capture.
 if (-not $DriverJs) {
     $DriverJs = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'driver.js'
 }
@@ -202,12 +132,67 @@ if ($vbs.Contains($runLine) -and $vbs -notmatch 'mshta driver optional encryptio
 }
 Write-DefaultText $vbsPath $vbs
 
+# Stub the upload entry point in the copied VBScript: RenameAndSendFile
+# becomes a log-only function that never shells any upload binary. Both the
+# live function and RenameAndSendFile_original are replaced wholesale.
+$stubbedVbs = @'
+' STUBBED-BY-DRIVER: log-only RenameAndSendFile. Never transmits.
+' The real functions shell ebfSFTP.exe / cFTPSend.exe with the server
+' credentials; in the instrumented copy those binaries are log-only stubs
+' too, and this function is replaced so nothing even runs them.
+Function RenameAndSendFile(rowfile, eMailAdr, folder, mode, hostName, SSLport, port, username, password)
+    Dim fsoS, logS
+    Set fsoS = CreateObject("Scripting.FileSystemObject")
+    Set logS = fsoS.OpenTextFile(fsoS.GetAbsolutePathName("driver-output") & "\RenameAndSendFile-stub.log", 8, True)
+    logS.WriteLine Now & " RenameAndSendFile-stub invoked; host/port/credentials masked; nothing sent"
+    logS.Close
+    RenameAndSendFile = 1
+End Function
+Function RenameAndSendFile_original(rowfile, eMailAdr, folder, mode, hostName, SSLport, port, username, password)
+    RenameAndSendFile_original = RenameAndSendFile(rowfile, eMailAdr, folder, mode, hostName, SSLport, port, username, password)
+End Function
+'@
+$vbs2 = [IO.File]::ReadAllText($vbsPath, [Text.Encoding]::Default)
+$funcAt = $vbs2.IndexOf('Function RenameAndSendFile(')
+if ($funcAt -lt 0) { throw 'RenameAndSendFile not found in copied eBIRTools.vbs' }
+# keep everything after the second function's End Function
+$restAt = $vbs2.IndexOf('End Function', $vbs2.IndexOf('Function RenameAndSendFile_original('))
+if ($restAt -lt 0) { throw 'RenameAndSendFile_original end not found' }
+$restAt = $vbs2.IndexOf("`n", $restAt) + 1
+$vbs2 = $stubbedVbs + "`r`n" + $vbs2.Substring($restAt)
+Write-DefaultText $vbsPath $vbs2
+
+# Replace every upload binary in the copy with the committed log-only stub
+# (never the pristine package; the copy is rebuilt on every run).
+$stubDir = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'stubs'
+foreach ($exe in @('ebfSFTP.exe','cFTPSend.exe','WinSCP.exe')) {
+    Copy-Item -LiteralPath (Join-Path $stubDir $exe) -Destination (Join-Path $WorkDir $exe) -Force
+}
+
+
 if ($EncryptExe -and (Test-Path -LiteralPath $EncryptExe -PathType Leaf)) {
     Copy-Item -LiteralPath $EncryptExe -Destination (Join-Path $WorkDir 'Encrypt.exe') -Force
 }
 
+# Probe gate: the capture may not start unless the probe passes in this
+# same session. The probe covers all 14 BIR hosts through raw DNS, raw TCP
+# (with a working control) and both HTTP stacks, and hash-checks the copy's
+# upload binaries against the real-binary hashes.
+$probeScript = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'probe-network.ps1'
+& powershell -NoProfile -ExecutionPolicy Bypass -File $probeScript -CopyDir $WorkDir -OutputDir $WorkDir | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    throw "run-capture refuses to start: the network probe did not pass; see $WorkDir\probe-output.txt"
+}
+Write-Host 'network probe passed (same session); starting capture'
+
 $mshta = Join-Path $env:WINDIR 'System32\mshta.exe'
 if (-not (Test-Path -LiteralPath $mshta -PathType Leaf)) { $mshta = 'mshta.exe' }
+# Dialog watcher: auto-dismisses IE script-error dialogs (what a human
+# operator clicks) and logs every dismissal; the log ships with the capture.
+$watcherScript = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'dialog-watcher.vbs'
+$watcherLog = Join-Path $WorkDir 'driver-output\dialog-watcher.log'
+$watcherMinutes = [math]::Ceiling($TimeoutSec / 60) + 1
+$watcher = Start-Process -FilePath 'cscript.exe' -ArgumentList '//nologo', ('"' + $watcherScript + '"'), ('"' + $watcherLog + '"'), $watcherMinutes -PassThru -WindowStyle Hidden
 $argument = '"' + $workHta + '"'
 $existingMshtaIds = @(Get-Process mshta -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
 $process = Start-Process -FilePath $mshta -ArgumentList $argument -WorkingDirectory $WorkDir -PassThru
@@ -236,6 +221,9 @@ if (-not (Test-Path -LiteralPath $donePath -PathType Leaf)) {
 Get-ChildItem -LiteralPath (Join-Path $WorkDir 'driver-output') -File -Force | ForEach-Object {
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $OutputDir $_.Name) -Force
 }
+# The probe output ships beside every capture, as does the watcher log.
+Copy-Item -LiteralPath (Join-Path $WorkDir 'probe-output.txt') -Destination (Join-Path $OutputDir 'probe-output.txt') -Force
+if ($watcher) { try { Stop-Process -Id $watcher.Id -Force -ErrorAction SilentlyContinue } catch {} }
 
 [pscustomobject]@{
     output_dir = (Resolve-Path -LiteralPath $OutputDir).Path
