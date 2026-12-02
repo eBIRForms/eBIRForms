@@ -236,6 +236,26 @@ pub fn snapshot() -> Snap {
     }
 }
 
+/// Run `work` while the session lock proves the same room generation is still open. A close
+/// cannot interleave with the work because the close needs this same lock; callers use this only
+/// for the final irreversible step, never for network or long copy work.
+pub(crate) fn with_same_room_open<T>(
+    epoch: u64,
+    generation: u64,
+    path: &std::path::Path,
+    work: impl FnOnce() -> T,
+) -> Option<T> {
+    let session = locked();
+    let same = session.epoch == epoch
+        && match &session.phase {
+            Phase::Open { room, .. } | Phase::Legacy { room, .. } => {
+                room.generation == generation && room.path == path
+            }
+            _ => false,
+        };
+    same.then(work)
+}
+
 /// What an open computes outside the lock and commits by compare-and-swap (§3 step 3).
 pub enum Target {
     Room {

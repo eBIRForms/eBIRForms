@@ -1743,6 +1743,12 @@ pub(crate) fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
         "UPDATE submissions SET status = 'Draft', updated_at = datetime('now') WHERE status IN ('Queued', 'queued')",
         [],
     )?;
+    // Standing send grants name the device and account the backup was made
+    // under. They never cross to this device or account through a restore.
+    conn.execute(
+        "DELETE FROM settings WHERE key = ?1",
+        [crate::db::SEND_GRANTS_KEY],
+    )?;
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
     Ok(())
 }
@@ -3249,6 +3255,38 @@ mod tests {
         assert_eq!(fs::read(current).unwrap(), before, "current database bytes");
         let db = Database::open(current).unwrap();
         assert_eq!(db.get_setting("kept").unwrap(), Some("yes".to_string()));
+    }
+
+    /// #527 box 4: a backup made on another device never brings that device's
+    /// standing send grants across the restore. The account-TIN list itself is
+    /// memory-only in bir-submit and is never serialized into a database backup.
+    #[test]
+    fn a_foreign_database_backup_loses_send_grants() {
+        let source_dir = tempdir().unwrap();
+        let source = Database::open(source_dir.path().join("source.db")).unwrap();
+        source.grant_send("00012345300000", "2551Q").unwrap();
+        let exported = source_dir.path().join("source.zip");
+        crate::export::export_database_zip(&source, &exported).unwrap();
+        source.close().unwrap();
+        let mut zip = ZipArchive::new(fs::File::open(&exported).unwrap()).unwrap();
+        let mut bytes = Vec::new();
+        zip.by_name("bir_data.db")
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+
+        let dir = tempdir().unwrap();
+        let current = current_database(dir.path());
+        let archive = source_dir.path().join("backup.zip");
+        write_database_archive(&archive, &bytes);
+        extract_database_zip(&archive, &current).unwrap();
+
+        let db = Database::open(&current).unwrap();
+        assert!(
+            !db.has_send_grant("00012345300000", "2551Q").unwrap(),
+            "a foreign backup must not bring its device's send grant"
+        );
+        assert_eq!(db.list_send_grants().unwrap(), Vec::new());
     }
 
     /// Every way an archive's database can be unfit to replace the live one is

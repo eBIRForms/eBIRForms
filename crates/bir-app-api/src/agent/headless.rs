@@ -2275,7 +2275,6 @@ mod tests {
                         break;
                     }
                 }
-                std::thread::sleep(std::time::Duration::from_millis(100));
             }
             wait_for_serve_exit(&outcome);
             assert!(
@@ -2331,7 +2330,6 @@ mod tests {
                         break;
                     }
                 }
-                std::thread::sleep(std::time::Duration::from_millis(100));
             }
             wait_for_serve_exit(&outcome2);
             drop(

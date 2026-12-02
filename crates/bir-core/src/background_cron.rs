@@ -4639,6 +4639,26 @@ mod tests {
                 );
                 assert!(!key_path.exists(), "the test did not forget the device key");
                 assert_eq!(crate::relay::device_key_owner(), None);
+
+                // The two-account half: B's sign-in replaces A after the key is gone. Reading
+                // A's room database then still finds filing truth exactly as the server answered.
+                let stored_b = cron_stored_for("user-b");
+                crate::account_session::save_stored(&stored_b).unwrap();
+                let owner_b = crate::account_session::OwnerKey::of(&stored_b).unwrap();
+                crate::account_session::cache_owner(Some(owner_b));
+                crate::session_epoch::set(epoch_a + 1);
+                let after_switch = db
+                    .lock()
+                    .unwrap()
+                    .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(after_switch.status, FilingStatus::Submitted);
+                assert_eq!(
+                    token_transport_counts(),
+                    (1, 1),
+                    "the account switch neither retried nor reopened the finished send"
+                );
                 wait_for_no_active_jobs().await;
             },
         )
