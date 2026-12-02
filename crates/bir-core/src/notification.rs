@@ -66,6 +66,7 @@ fn send_notification(kind: NotificationKind) {
 
 /// The stable system-notification identifier of a kind. It names the event, never the account,
 /// taxpayer, room or server, and a second banner of the same kind replaces the first.
+#[cfg(any(target_os = "macos", test))]
 fn notification_id(kind: NotificationKind) -> &'static str {
     match kind {
         NotificationKind::ReturnSent { dry_run: false } => "dev.goldcoders.bir.send",
