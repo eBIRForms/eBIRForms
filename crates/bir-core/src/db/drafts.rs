@@ -4125,7 +4125,17 @@ mod tests {
                 ],
             )
             .unwrap();
-        db.conn.last_insert_rowid()
+        let id = db.conn.last_insert_rowid();
+        db.persist_google_oauth_for_inbox(
+            "test@example.com",
+            "access-fixture",
+            "refresh-fixture",
+            None,
+        )
+        .unwrap();
+        db.save_receipt_mail_message(id, 123, id as u32, "test@example.com")
+            .unwrap();
+        id
     }
 
     fn assert_2551q_confirmation_rejected_without_draft_mutation(

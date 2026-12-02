@@ -379,8 +379,9 @@ export const GOOGLE_UNAVAILABLE = "Google sign-in is not available in this versi
  * (crates/bir-core/src/email/auth_oauth.rs GOOGLE_NOT_IN_THIS_VERSION). */
 export const GOOGLE_UNAVAILABLE_CONNECTED = "Google sign-in is not available in this version. Disconnect and use an app password.";
 
-export function trackingLine(s: Pick<InboxState, "tracking_enabled" | "still_pending" | "past_window" | "window_days">): string {
+export function trackingLine(s: Pick<InboxState, "tracking_enabled" | "still_pending" | "past_window" | "window_days"> & { verification_needed?: boolean; verification_message?: string }): string {
   if (!s.tracking_enabled) return "○ Verify your connection to activate email tracking.";
+  if (s.verification_needed) return `● ${s.verification_message || "Verify your mailbox again to continue receipt tracking."}`;
   if (s.still_pending) return "● Automated BIR receipt tracking is active — a submitted return is still waiting for its confirmation.";
   // A return sent before the inbox search's window, still Submitted: never shown as confirmed, and how to check by hand.
   if (s.past_window) {
