@@ -57,6 +57,20 @@ pub fn register(module: HostModule) -> HostModule {
         .function("welcome_first_time", |_| welcome_first_time())
 }
 
+#[cfg(test)]
+thread_local! {
+    static LAUNCH_WITHOUT_AUTH_BYPASS: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
+fn launch_auth_bypass_enabled() -> bool {
+    #[cfg(test)]
+    if LAUNCH_WITHOUT_AUTH_BYPASS.with(std::cell::Cell::get) {
+        return false;
+    }
+    crate::account_gate::auth_bypass_enabled()
+}
+
 /// Pause filing, then open the UI only when a saved session still qualifies.
 /// Call this before the menu bar is built and before the database worker starts.
 pub fn prepare_launch() {
@@ -75,7 +89,7 @@ pub fn prepare_launch() {
     if let Err(error) = crate::session::init(layout.device_dir()) {
         tracing::info!("device guard not held at launch: {error}");
     }
-    if crate::account_gate::auth_bypass_enabled() {
+    if launch_auth_bypass_enabled() {
         // §9: the bypass is the machine's own door, so check_invariants knows to step aside.
         crate::session::bypass_unlock();
         crate::session::sync_pause();
@@ -1973,9 +1987,9 @@ mod tests {
                 // set_unlocked unpauses by itself, so a boot through it proves nothing about
                 // the ending sync. BIR_AUTH_BYPASS off for the call — the restore branch is
                 // the production boot's.
-                temp_env::with_vars([("BIR_AUTH_BYPASS", Some("0"))], || {
-                    prepare_launch();
-                });
+                LAUNCH_WITHOUT_AUTH_BYPASS.with(|cell| cell.set(true));
+                prepare_launch();
+                LAUNCH_WITHOUT_AUTH_BYPASS.with(|cell| cell.set(false));
                 set_test_refresh_http(None);
                 assert!(
                     !bir_core::background_cron::submission_paused(),
