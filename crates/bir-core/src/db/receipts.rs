@@ -446,8 +446,6 @@ impl Database {
         }
     }
 
-    /// A mailed receipt confirms only for a profile that uses the mailbox which received it,
-
     /// A BIR email's receipt confirms the period's Submitted 2551Q, never a
     /// dry run (it reached nobody; the receipt is then Ignored, as one with
     /// no return is).

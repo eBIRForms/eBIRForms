@@ -1271,8 +1271,14 @@ fn import_profile_data_with_creation_policy(
                 }
             }
 
-            // 4. Read receipts
-            let receipts_read = read_from_zip("receipts_manifest.json");
+            // 4. Read receipts. Prefer `receipts_manifest_v2.json`: archives written by a
+            // build with the one-row-per-mail receipts table keep `receipts_manifest.json`
+            // a legacy string list the previous version can still restore, and carry the
+            // full object entries (every receipt of an amended filing) beside it. Archives
+            // from the window in between carry the object entries in `receipts_manifest.json`
+            // itself; older archives carry plain strings. All three are read here.
+            let receipts_read = read_from_zip("receipts_manifest_v2.json")
+                .or_else(|_| read_from_zip("receipts_manifest.json"));
             if receipts_read.is_err()
                 && entry_names.contains(&format!("{}receipts_manifest.json", base_dir))
             {
@@ -5563,6 +5569,61 @@ mod tests {
                 .any(|part| part.contains(filename) && part.contains("write failed")),
             "{counts:?}"
         );
+    }
+
+    /// Export then import through the real paths: an original's and an amendment's receipt
+    /// share one filename; the archive the export writes restores both as their own rows,
+    /// while the legacy manifest in the same archive stays the previous version's string list.
+    #[test]
+    fn an_exported_archive_restores_every_receipt_row() {
+        let directory = tempdir().unwrap();
+        let archive = directory.path().join("profile.zip");
+        let source = Database::open_ephemeral().unwrap();
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let profile_for_save: crate::profile::TaxpayerProfile =
+            serde_json::from_value(profile).unwrap();
+        let tin = profile_for_save.tin.full();
+        source.save_profile(profile_for_save).unwrap();
+        let filename = format!("{tin}-1601Cv2018-102026.xml");
+        for (day, text) in [
+            (13u32, "original receipt text"),
+            (20u32, "amendment receipt text"),
+        ] {
+            let receipt = crate::receipt::BirReceiptConfirmation {
+                filename: filename.clone(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 11, day).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(7, 13, 0).unwrap(),
+                source_from: None,
+                raw_text: text.to_string(),
+                raw_html: None,
+            };
+            source.save_submission_receipt(&receipt).unwrap();
+        }
+        crate::export::export_profile_data(&source, &tin, &archive, None).unwrap();
+
+        let db = Database::open_ephemeral().unwrap();
+        import_profile_data(&db, &archive).unwrap();
+        let rows: i64 = db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE filename = ?1",
+                [&filename],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 2, "every exported receipt is restored");
+        let texts: Vec<String> = {
+            let mut stmt = db
+                .conn
+                .prepare("SELECT raw_text FROM submission_receipts ORDER BY id")
+                .unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        assert!(texts.contains(&"original receipt text".to_string()));
+        assert!(texts.contains(&"amendment receipt text".to_string()));
     }
 
     /// #860 box 2: an original's and an amendment's receipt share one filename. The archive
