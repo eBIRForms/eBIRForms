@@ -959,6 +959,71 @@ impl Session {
         Ok(DispatchResult::json(result))
     }
 
+    /// Test-driver fixture for the receipt-authenticity screens: store one unverified
+    /// receipt beside an already Submitted return. This is deliberately unavailable
+    /// outside the e2e/test environment; it writes no mail and never confirms anything.
+    fn test_store_unverified_receipt(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if std::env::var("EBIR_TEST_ENV").ok().as_deref() != Some("1") {
+            return Err(
+                "test.store_unverified_receipt is available only in the test environment".into(),
+            );
+        }
+        let code = args
+            .get("code")
+            .and_then(Value::as_str)
+            .ok_or("test.store_unverified_receipt requires args.code")?;
+        let year = require_year(args, "test.store_unverified_receipt")?;
+        let period = optional_u8(args, "period").unwrap_or(0);
+        let tin = self.taxpayer(args, "test.store_unverified_receipt")?;
+        let db = self.lock_db()?;
+        let draft: Value = db
+            .get_form_draft(&tin, code, year, Some(period))
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| {
+                format!(
+                    "test.store_unverified_receipt found no stored {code} return for the period"
+                )
+            })?;
+        let status = draft
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if status != "Submitted" {
+            return Err(format!(
+                "test.store_unverified_receipt needs a Submitted return, not {status}"
+            ));
+        }
+        let filename = draft
+            .get("submission_filename")
+            .and_then(Value::as_str)
+            .ok_or("the Submitted return has no submission filename")?;
+        let now = chrono::Utc::now();
+        let confirmation = bir_core::receipt::BirReceiptConfirmation {
+            filename: filename.to_string(),
+            date_received: now.date_naive(),
+            time_received: now.time(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: format!("Test fixture receipt for {filename}"),
+            raw_html: None,
+        };
+        let (receipt, _) = db
+            .save_submission_receipt_with_email_date_and_authentication(
+                &confirmation,
+                Some(&now.to_rfc3339()),
+                Some(&bir_core::receipt_auth::ReceiptAuthenticationVerdict::default()),
+            )
+            .map_err(|error| error.to_string())?;
+        let (_, root) = tin_parts(&tin)?;
+        drop(db);
+        self.commands
+            .push(json!({"op": "refresh", "tin_root": root}));
+        Ok(DispatchResult::json(json!({
+            "stored": true,
+            "receipt_id": receipt.id,
+            "authenticity": "NoEvidence",
+        })))
+    }
+
     fn form_needs_you(&mut self) -> Result<DispatchResult, String> {
         let open = self
             .open
@@ -1646,6 +1711,9 @@ const INVOKES: &[Invoke] = &[
         session.form_review_in_app()
     }),
     invoke("form.send", |session, _| session.form_send()),
+    invoke("test.store_unverified_receipt", |session, args| {
+        session.test_store_unverified_receipt(args)
+    }),
     invoke("form.save_draft", |session, _| session.form_save_draft()),
     invoke("form.dismiss", |session, args| session.form_dismiss(args)),
     // Named so the refusal says why; none of them does anything.
@@ -2386,6 +2454,10 @@ mod tests {
         ),
         ("form.review_in_app", &[]),
         ("form.send", &[]),
+        (
+            "test.store_unverified_receipt",
+            &["code", "year", "period", "tin"],
+        ),
         ("form.save_draft", &[]),
         ("form.dismiss", &["discard"]),
         ("form.file", &[]),

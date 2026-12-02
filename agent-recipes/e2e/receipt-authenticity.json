@@ -1,0 +1,77 @@
+{
+ "v": 1,
+ "description": "Receipt authenticity visible proof on Linux: a dry-run 2551Q send first shows the ordinary test-send state, then a test-only unverified receipt is stored and Filings shows Receipt not verified with the plain reason. Uses only mock accounts, invented data, dry-run mode and a scratch database.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E SMOKE TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "prior": "500.25",
+  "amount": "1234.56",
+  "amount_shown": "1,234.56",
+  "tin_root": "111111114",
+  "year": "2026",
+  "bstart": "01/01/2020"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "linux": "sign-up-linux.wants",
+   "android": "sign-up-android.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   },
+   "phone": "sign-up-phone.json",
+   "known_gap": {
+    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "linux": "tax-year-narrow.wants",
+   "android": "tax-year-android.json",
+   "required": true,
+   "phone": "tax-year-narrow.wants"
+  },
+  {
+   "name": "queue-send",
+   "desktop": "queue-send-desktop.json",
+   "windows": "queue-send-windows.wants",
+   "linux": "queue-send-linux.json",
+   "phone": "queue-send-phone.json",
+   "send": true,
+   "precondition": "Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
+   "android": "queue-send-android.json"
+  },
+  {
+   "name": "receipt-authenticity",
+   "linux": "receipt-authenticity-linux.json",
+   "required": true
+  }
+ ]
+}

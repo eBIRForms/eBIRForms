@@ -313,6 +313,43 @@
       "keywords": []
     },
     {
+      "name": "test.store_unverified_receipt",
+      "kind": "invoke",
+      "description": "Test environment only: store an unverified receipt beside a Submitted return so the receipt-authenticity screens can be driven.",
+      "effects": [
+        "write"
+      ],
+      "idempotent": true,
+      "verified": true,
+      "required": [
+        "code",
+        "year"
+      ],
+      "args": {
+        "code": {
+          "type": "string",
+          "required": true
+        },
+        "year": {
+          "type": "integer",
+          "required": true
+        },
+        "period": {
+          "type": "integer",
+          "required": false
+        },
+        "tin": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "keywords": [
+        "test",
+        "receipt",
+        "unverified"
+      ]
+    },
+    {
       "name": "form.save_draft",
       "kind": "invoke",
       "description": "Save the open form as a draft.",

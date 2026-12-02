@@ -316,10 +316,9 @@ pub fn send_of_stored(summary: &FormDraftSummary, json: &str) -> Option<SendStat
 fn unverified_receipt_send(
     db: &Database,
     status: &FilingStatus,
-    submitted_dry_run: bool,
     submission_filename: Option<&str>,
 ) -> Result<Option<SendState>, bir_core::db::DbError> {
-    if !matches!(status, FilingStatus::Submitted) || submitted_dry_run {
+    if !matches!(status, FilingStatus::Submitted) {
         return Ok(None);
     }
     let Some(filename) = submission_filename else {
@@ -355,12 +354,9 @@ fn send_of_stored_with_receipts(
             let draft: Form2551QDraft = serde_json::from_str(json).ok().ok_or_else(|| {
                 bir_core::db::DbError::Other("stored 2551Q JSON cannot be read".to_string())
             })?;
-            if let Some(state) = unverified_receipt_send(
-                db,
-                &draft.status,
-                draft.submitted_dry_run,
-                draft.submission_filename.as_deref(),
-            )? {
+            if let Some(state) =
+                unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
+            {
                 return Ok(Some(state));
             }
             Ok(send_state(&facts_of_2551q(&draft, flying)))
@@ -369,12 +365,9 @@ fn send_of_stored_with_receipts(
             let draft: Form1601CDraft = serde_json::from_str(json).ok().ok_or_else(|| {
                 bir_core::db::DbError::Other("stored 1601C JSON cannot be read".to_string())
             })?;
-            if let Some(state) = unverified_receipt_send(
-                db,
-                &draft.status,
-                draft.submitted_dry_run,
-                draft.submission_filename.as_deref(),
-            )? {
+            if let Some(state) =
+                unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
+            {
                 return Ok(Some(state));
             }
             Ok(send_state(&facts_of_1601c(&draft, flying)))
@@ -392,7 +385,6 @@ fn send_of_stored_with_receipts(
             if let Some(state) = unverified_receipt_send(
                 db,
                 &lifecycle.status,
-                lifecycle.submitted_dry_run,
                 lifecycle.submission_filename.as_deref(),
             )? {
                 return Ok(Some(state));
