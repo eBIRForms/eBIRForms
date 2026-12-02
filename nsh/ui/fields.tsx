@@ -1081,6 +1081,11 @@ function cellDiff(before: string, after: string): [number, string] {
   return [b.length - prefix, a.slice(prefix).join("")];
 }
 
+/** Whether an edit's raw text is the pending correction itself (a Backspace that removed only the rejected digit). */
+export function cellCorrectionSettles(correcting: string | undefined, raw: string): boolean {
+  return correcting !== undefined && raw === correcting;
+}
+
 /** The kit's edit: digits append while the code is short; `length` digits at once replace the code when they are a whole-code gesture — a paste or autofill (`pasted`, wherever the caret sits: its diff carries the digit after the caret as a deletion), a pure insertion with nothing deleted — or when nothing of the code is kept. Otherwise the edit keeps the prefix it started from and caps at the length: a digit typed inside a full code inserts where the caret sits and the tail gives way, it is not the paste's replace. */
 export function cellEdit(shown: string, deleted: number, inserted: string, length: number, pasted = false): string {
   const digits = [...inserted].map(cellDigit).filter((d): d is string => d !== null);
@@ -1121,11 +1126,19 @@ function DigitCellInput(props: DigitCellEditProps) {
   let typed = initial;
   let echoes: string[] = [];
   let input: InputRef | undefined;
+  // A key or paste edit can report its caret before its text: while its ChangeText is outstanding,
+  // that report is the edit's own, not a user-placed caret. Character keys always edit this input (it
+  // has no maxLength of its own; the cells cap the code); Backspace does when the field has text.
+  let outstandingEdits = 0;
   // The change a paste announced is the paste's own: a whole-code one replaces wherever the caret sat.
+  // Cleared as the edit's ChangeText arrives, and by a key press of one's own: the edit after it is no paste's.
   let pasteEdit = false;
   let blink: ReturnType<typeof setInterval> | undefined;
   let hold: ReturnType<typeof setTimeout> | undefined;
   let correct: ReturnType<typeof setTimeout> | undefined;
+  let correcting: string | undefined;
+  let completed: string | undefined;
+  let resetFrom: string | undefined;
   cleanup(() => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
@@ -1151,16 +1164,37 @@ function DigitCellInput(props: DigitCellEditProps) {
       return;
     }
     echoes = [];
+    if (typed !== value) resetFrom = typed;
     typed = value;
     if (correct) clearTimeout(correct);
     correct = undefined;
+    correcting = undefined;
+    completed = undefined;
     if (untracked(field) !== value) field.set(value);
   });
   const change = (raw: string) => {
+    if (outstandingEdits > 0) outstandingEdits--;
     const pasted = pasteEdit;
     pasteEdit = false;
+    // Backspace before a rejected digit's correction lands removes the rejected digit, not a real one:
+    // the raw text is then exactly the correction the input was about to write.
+    if (cellCorrectionSettles(correcting, raw)) {
+      if (correct) clearTimeout(correct);
+      correct = undefined;
+      correcting = undefined;
+      if (untracked(field) !== raw) field.set(raw);
+      input?.setSelection(raw.length, raw.length);
+      return;
+    }
     if (correct) clearTimeout(correct);
     correct = undefined;
+    correcting = undefined;
+    if (resetFrom !== undefined) {
+      // A key can land after the app cleared a complete code but before that write reaches the native
+      // field: its raw text is the old code plus the key. The clear, not the old code, is the edit's base.
+      if (raw.startsWith(resetFrom)) raw = typed + raw.slice(resetFrom.length);
+      resetFrom = undefined;
+    }
     const before = untracked(field);
     const [deleted, inserted] = cellDiff(before, raw);
     const shown = typed;
@@ -1173,8 +1207,10 @@ function DigitCellInput(props: DigitCellEditProps) {
       input?.setSelection(next.length, next.length);
     } else {
       field.set(raw);
+      correcting = next;
       correct = setTimeout(() => {
         correct = undefined;
+        correcting = undefined;
         field.set(next);
         input?.setSelection(next.length, next.length);
       }, 0);
@@ -1185,7 +1221,14 @@ function DigitCellInput(props: DigitCellEditProps) {
       echoes.push(next);
       startBlink(300);
       props.onChange(next);
-      if ([...next].length === len()) props.onComplete?.(next);
+      if ([...next].length === len()) {
+        if (completed !== next) {
+          completed = next;
+          props.onComplete?.(next);
+        }
+      } else {
+        completed = undefined;
+      }
     }
   };
   const rows = () => cellRows(len(), props.groups);
@@ -1224,15 +1267,25 @@ function DigitCellInput(props: DigitCellEditProps) {
         }}
         testID={props.testID}
         value={field()}
-        // No caret-at-end pin answers selection reports: `field` lags fast keys, so pinning against it pulls
-        // the caret into the code mid-burst and the next digits land before the digit just typed.
         onChange={(e) => change(e.value)}
         onKeyPress={(e) => {
-          const erases = (e.key === "Backspace" || e.key === "Delete") && untracked(field).length > 0;
-          if ([...e.key].length === 1 || erases) pasteEdit = false;
+          const erases = e.key === "Backspace" && untracked(field).length > 0;
+          if ([...e.key].length === 1 || erases) {
+            pasteEdit = false;
+            outstandingEdits++;
+          }
         }}
         onPaste={(e) => {
-          if (e.text) pasteEdit = true;
+          if (e.text) {
+            pasteEdit = true;
+            outstandingEdits++;
+          }
+        }}
+        onSelectionChange={(e) => {
+          if (outstandingEdits > 0) return;
+          // The caret stays at the end: nothing is edited in the middle.
+          const end = untracked(field).length;
+          if (e.start !== end || e.end !== end) input?.setSelection(end, end);
         }}
         onFocus={() => {
           pasteEdit = false;
