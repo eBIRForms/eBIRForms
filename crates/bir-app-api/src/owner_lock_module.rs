@@ -31,8 +31,15 @@ static TOTP_PROVEN: Mutex<Option<(String, u64)>> = Mutex::new(None);
 
 /// A completed email-code sign-in permits exactly one locked Set PIN for the same account.
 /// It is not a room unlock, and a device-owner prompt never creates one.
-static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<(String, String, u64, u64, std::time::Instant)>> =
-    Mutex::new(None);
+struct AccountSignInProof {
+    origin: String,
+    user_id: String,
+    epoch: u64,
+    locks: u64,
+    at: std::time::Instant,
+}
+
+static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<AccountSignInProof>> = Mutex::new(None);
 
 pub(crate) fn record_email_sign_in_for_reset() {
     let snapshot = crate::session::snapshot();
@@ -41,13 +48,13 @@ pub(crate) fn record_email_sign_in_for_reset() {
     };
     *ACCOUNT_SIGN_IN_PROOF
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
-        owner.origin,
-        owner.user_id,
-        snapshot.epoch,
-        crate::account_gate::room_lock_generation(),
-        std::time::Instant::now(),
-    ));
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(AccountSignInProof {
+        origin: owner.origin,
+        user_id: owner.user_id,
+        epoch: snapshot.epoch,
+        locks: crate::account_gate::room_lock_generation(),
+        at: std::time::Instant::now(),
+    });
 }
 
 fn email_sign_in_proof_matches(room: &RoomId) -> bool {
@@ -64,13 +71,13 @@ fn email_sign_in_proof_matches(room: &RoomId) -> bool {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .as_ref()
-            .is_some_and(|(origin, user, epoch, locks, at)| {
+            .is_some_and(|proof| {
                 snapshot.owner.as_ref().is_some_and(|owner| {
-                    owner.origin == *origin
-                        && owner.user_id == *user
-                        && *epoch == snapshot.epoch
-                        && *locks == crate::account_gate::room_lock_generation()
-                        && at.elapsed() < RESET_PROOF_LIFE
+                    owner.origin == proof.origin
+                        && owner.user_id == proof.user_id
+                        && proof.epoch == snapshot.epoch
+                        && proof.locks == crate::account_gate::room_lock_generation()
+                        && proof.at.elapsed() < RESET_PROOF_LIFE
                 })
             })
 }
