@@ -18,6 +18,13 @@
  },
  "recipes": [
   {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
    "name": "setup-start",
    "file": "setup-start.wants",
    "required": true
@@ -162,15 +169,10 @@
   },
   {
    "name": "sign-out",
-   "desktop": "sign-out.wants",
-   "linux": "sign-out-phone.wants",
-   "phone": "sign-out-phone.wants",
-   "known_gap": {
-    "phone": "issue #450: a fresh database has no local PIN or authenticator, so Log out cannot lock it, and the suite safety rules forbid typing into a PIN box",
-    "linux": "gap 1 in the Linux window's narrow layout: the date sheet birth-date left open (its Done press is refused offscreen) occludes the account menu",
-    "windows": "Log out is refused on a fresh database: endSession requires an admin PIN (or TOTP) for an admin session, and the suite safety rules forbid typing into a PIN box, so no run of this suite can sign out",
-    "macos": "issue #450: BIR_AUTH_BYPASS=1 leaves no lock screen after Log out"
-   }
+   "needs_accounts": "mock",
+   "desktop": "sign-out-mock-desktop.wants",
+   "linux": "sign-out-mock-phone.wants",
+   "phone": "sign-out-mock-phone.wants"
   }
  ]
 }

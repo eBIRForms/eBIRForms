@@ -315,9 +315,9 @@ fn json_has_started_send(data_json: &str) -> bool {
         .is_some_and(|v| !v.is_null())
 }
 
-/// Whether stored form JSON still carries a send claim or its in-flight
-/// bookkeeping. This is the match path's conservative test: a row with any
-/// of these fields is never altered by an import.
+/// Whether stored form JSON still carries any send-claim bookkeeping. This is
+/// the match path's conservative test: a row with any of these fields is never
+/// altered by an import, even when the claim is already expired.
 fn json_has_send_claim(data_json: &str) -> bool {
     let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
     [
@@ -329,6 +329,52 @@ fn json_has_send_claim(data_json: &str) -> bool {
     ]
     .into_iter()
     .any(|key| stored.get(key).is_some_and(|v| !v.is_null()))
+}
+
+/// Whether a restored row carries any evidence that a send may already have
+/// reached the relay or the BIR. A false `relay_pending` is the absence of
+/// that fact, not evidence.
+fn json_has_restore_send_evidence(data_json: &str) -> bool {
+    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
+    if json_has_started_send(data_json) {
+        return true;
+    }
+    if stored
+        .get("relay_pending")
+        .is_some_and(|v| !v.is_null() && !matches!(v, serde_json::Value::Bool(false)))
+    {
+        return true;
+    }
+    [
+        "submission_claim_token",
+        "submission_claimed_at",
+        "submission_claim_lease_until",
+    ]
+    .into_iter()
+    .any(|key| stored.get(key).is_some_and(|v| !v.is_null()))
+}
+
+/// Mark a restored row that carries send evidence. Its status and send facts
+/// stay as stored; the only lifecycle rewrite is that a restored claim lease
+/// expires now, so a backup's far-future lease cannot pin the row. The durable
+/// hold, not the lease, is what keeps the worker from sending it again.
+fn restore_held_send_json(data_json: &str) -> Option<String> {
+    if !json_has_restore_send_evidence(data_json) {
+        return None;
+    }
+    let mut value: serde_json::Value = serde_json::from_str(data_json).ok()?;
+    let object = value.as_object_mut()?;
+    object.insert("restored_send_hold".to_string(), serde_json::json!(true));
+    let has_claim = ["submission_claim_token", "submission_claimed_at"]
+        .into_iter()
+        .any(|key| object.get(key).is_some_and(|v| !v.is_null()));
+    if has_claim {
+        object.insert(
+            "submission_claim_lease_until".to_string(),
+            serde_json::json!(chrono::Utc::now().to_rfc3339()),
+        );
+    }
+    serde_json::to_string(&value).ok()
 }
 
 /// Merge exact duplicate return rows older imports left behind. Rows are the
@@ -454,6 +500,10 @@ pub struct ImportCounts {
     pub queued_as_draft: u32,
     /// Duplicate rows left by older imports that were merged away.
     pub duplicates_merged: u32,
+    /// Archive profiles not added because creation was refused.
+    pub profiles_refused: u32,
+    /// Archive profiles whose existing rows were read through the merge.
+    pub profiles_merged: u32,
     /// Archive parts that were present but could not be read or parsed.
     pub unreadable_parts: Vec<String>,
 }
@@ -507,6 +557,79 @@ fn revert_json_to_draft_with_note(data_json: &str, note: Option<&str>) -> String
     serde_json::to_string(&value).unwrap_or_else(|_| data_json.to_string())
 }
 
+/// The person-facing note on a queued return a restore gives back: restoring a copy is
+/// never the person's permission to send what happened to be queued inside it.
+pub const RESTORED_QUEUED_RETURN_NOTE: &str = "This return was restored from a copy and was not sent. Check it and queue it again to send it.";
+
+/// Make every Queued row whose send never started in a restored database safe before
+/// sending may resume. A row with a send claim, `submission_put_started_at` or relay
+/// bookkeeping may already be held by the relay or the BIR and stays byte for byte as
+/// stored; every other row goes back to Draft
+/// through the same form-generic lifecycle rewrite an import uses, with the reason
+/// left where the form's UI reads it (`submission_error`, and `last_error` for the
+/// older shapes).
+pub fn demote_restored_queued_returns(db: &Database) -> Result<u32, DbError> {
+    let rows = {
+        let mut statement = db.conn.prepare(
+            "SELECT id, data_json FROM form_drafts WHERE lower(status) = 'queued' ORDER BY id",
+        )?;
+        statement
+            .query_map([], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    db.conn.execute_batch("BEGIN IMMEDIATE")?;
+    let result = (|| -> Result<u32, DbError> {
+        let mut demoted = 0;
+        for (id, data_json) in rows {
+            if let Some(held) = restore_held_send_json(&data_json) {
+                if held != data_json {
+                    db.conn.execute(
+                        "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+                        rusqlite::params![held, id],
+                    )?;
+                }
+                continue;
+            }
+            let reverted = revert_json_to_draft(&data_json);
+            let mut value: serde_json::Value = serde_json::from_str(&reverted)
+                .map_err(|error| DbError::Other(error.to_string()))?;
+            if let Some(object) = value.as_object_mut() {
+                object.insert(
+                    "submission_error".to_string(),
+                    serde_json::json!(RESTORED_QUEUED_RETURN_NOTE),
+                );
+                object.insert(
+                    "last_error".to_string(),
+                    serde_json::json!(RESTORED_QUEUED_RETURN_NOTE),
+                );
+            }
+            let data_json =
+                serde_json::to_string(&value).map_err(|error| DbError::Other(error.to_string()))?;
+            db.conn.execute(
+                "UPDATE form_drafts SET status = 'Draft', data_json = ?1 WHERE id = ?2",
+                rusqlite::params![data_json, id],
+            )?;
+            demoted += 1;
+        }
+        Ok(demoted)
+    })();
+    match result {
+        Ok(demoted) => {
+            db.conn.execute_batch("COMMIT")?;
+            if demoted > 0 {
+                crate::ipc::post_db_changed();
+            }
+            Ok(demoted)
+        }
+        Err(error) => {
+            let _ = db.conn.execute_batch("ROLLBACK");
+            Err(error)
+        }
+    }
+}
+
 /// The same-rank comparison on its own, for a pairing where status rank
 /// must not decide (an amendment begun here against the file's original).
 fn import_timestamp_allows_draft(
@@ -538,7 +661,38 @@ fn json_filing_generation(data_json: &str) -> u64 {
         .unwrap_or(1)
 }
 
+pub const CREATE_PROFILE_REFUSED: &str =
+    "A client cannot add a tax profile. Sign in as the owner or the help desk admin.";
+
 pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCounts, DbError> {
+    import_profile_data_with_creation_policy(db, import_file, true, None)
+}
+
+/// Import an archive without adding a taxpayer that is not already in `db`.
+/// Rows for taxpayers already present still merge by the usual newest-wins rules.
+pub fn import_profile_data_without_creating(
+    db: &Database,
+    import_file: &Path,
+) -> Result<ImportCounts, DbError> {
+    import_profile_data_with_creation_policy(db, import_file, false, None)
+}
+
+/// Import only profiles under `allowed_tin_root`. Any other TIN — new or
+/// already present — is refused before its rows can merge.
+pub fn import_profile_data_scoped(
+    db: &Database,
+    import_file: &Path,
+    allowed_tin_root: &str,
+) -> Result<ImportCounts, DbError> {
+    import_profile_data_with_creation_policy(db, import_file, false, Some(allowed_tin_root))
+}
+
+fn import_profile_data_with_creation_policy(
+    db: &Database,
+    import_file: &Path,
+    allow_create: bool,
+    allowed_tin_root: Option<&str>,
+) -> Result<ImportCounts, DbError> {
     let file = fs::File::open(import_file)?;
     let mut archive = ZipArchive::new(file).map_err(|e| DbError::Other(e.to_string()))?;
 
@@ -620,7 +774,18 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                 Some(mut stored) => (stored.id, stored.take_credentials()),
                 None => (None, ProfileCredentials::default()),
             };
+            if allowed_tin_root.is_some_and(|allowed| tin.get(..9) != Some(allowed)) {
+                counts.profiles_refused += 1;
+                continue;
+            }
             let new_taxpayer = id.is_none();
+            if new_taxpayer && !allow_create {
+                counts.profiles_refused += 1;
+                continue;
+            }
+            if !new_taxpayer {
+                counts.profiles_merged += 1;
+            }
             profile.id = id;
             profile.put_credentials(credentials);
             // A restore: versions confirmed where the export was made come in
@@ -1590,7 +1755,7 @@ pub const RESTORED_QUEUE_NOT_SENT_LINE: &str =
 /// A whole-database restore is never a send: every Queued row in the staged
 /// file becomes the existing refused/not-sent state (a Draft with a reason),
 /// before the file may replace the live database.
-fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
+pub(crate) fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
     let conn = rusqlite::Connection::open(path)?;
     let mut statement =
         conn.prepare("SELECT id, data_json FROM form_drafts WHERE status = 'Queued'")?;
@@ -1599,7 +1764,13 @@ fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
         .collect::<Result<_, _>>()?;
     drop(statement);
     for (id, data_json) in rows {
-        if json_has_started_send(&data_json) {
+        if let Some(held) = restore_held_send_json(&data_json) {
+            if held != data_json {
+                conn.execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+                    rusqlite::params![held, id],
+                )?;
+            }
             continue;
         }
         conn.execute(
@@ -2820,6 +2991,80 @@ mod tests {
             .collect();
         names.sort();
         assert_eq!(names, ["Combined One", "Combined Two"]);
+    }
+
+    /// In a client session a combined archive merges the profile already
+    /// here and skips only the one that would be new.
+    #[test]
+    fn without_creating_a_combined_archive_merges_what_is_here() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Already Here", TIN_X))
+            .unwrap();
+        let archive = dir.path().join("all-profiles.zip");
+        write_archive(
+            &archive,
+            &[
+                (
+                    &format!("Profiles/{TIN_Y}/profile.json"),
+                    serde_json::to_string(&branch_profile("New One", TIN_Y)).unwrap(),
+                ),
+                (
+                    &format!("Profiles/{TIN_X}/profile.json"),
+                    serde_json::to_string(&branch_profile("Already Here", TIN_X)).unwrap(),
+                ),
+            ],
+        );
+
+        let counts = import_profile_data_without_creating(&db, &archive).unwrap();
+        assert_eq!(counts.profiles_refused, 1);
+        assert_eq!(counts.profiles_merged, 1);
+        let mut names: Vec<String> = db
+            .list_profiles()
+            .unwrap()
+            .iter()
+            .map(|profile| profile.full_name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Already Here"]);
+    }
+
+    /// A client-scoped import touches only the client's TIN: an already
+    /// present profile of another TIN is refused before newest-wins merging.
+    #[test]
+    fn scoped_import_refuses_an_existing_profile_of_another_tin() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Client Before", TIN_X))
+            .unwrap();
+        db.save_profile(branch_profile("Other Before", TIN_Y))
+            .unwrap();
+        let archive = dir.path().join("all-profiles.zip");
+        write_archive(
+            &archive,
+            &[
+                (
+                    &format!("Profiles/{TIN_Y}/profile.json"),
+                    serde_json::to_string(&branch_profile("Other Changed", TIN_Y)).unwrap(),
+                ),
+                (
+                    &format!("Profiles/{TIN_X}/profile.json"),
+                    serde_json::to_string(&branch_profile("Client Changed", TIN_X)).unwrap(),
+                ),
+            ],
+        );
+
+        let counts = import_profile_data_scoped(&db, &archive, &TIN_X[..9]).unwrap();
+        assert_eq!(counts.profiles_refused, 1);
+        assert_eq!(counts.profiles_merged, 1);
+        let mut names: Vec<String> = db
+            .list_profiles()
+            .unwrap()
+            .iter()
+            .map(|profile| profile.full_name.clone())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Client Changed", "Other Before"]);
     }
 
     /// The whole archive writes under one transaction: a later profile's
@@ -4773,6 +5018,90 @@ mod tests {
         }
     }
 
+    /// A restored or undone Queued row with any send evidence keeps its Queued
+    /// status under a durable hold; a backup's future lease is expired at
+    /// restore. A row with no send evidence is still demoted.
+    #[test]
+    fn restored_send_evidence_is_held_and_a_future_lease_is_expired() {
+        let db = Database::open_ephemeral().unwrap();
+        let pending = serde_json::json!({"status": "Queued", "relay_pending": "receipt"});
+        let active_claim = serde_json::json!({
+            "status": "Queued",
+            "submission_claim_token": "active-token",
+            "submission_claimed_at": "2026-01-01T00:00:00Z",
+            "submission_claim_lease_until": "2999-01-01T00:00:00Z"
+        });
+        let plain = serde_json::json!({"status": "Queued"});
+        for (index, data) in [&pending, &active_claim, &plain].into_iter().enumerate() {
+            db.conn.execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, ?2, ?3, 'Queued', ?4, '2024-01-01T00:00:00Z')",
+                rusqlite::params![TIN_X, index + 1, format!("Q{index}"), serde_json::to_string(data).unwrap()],
+            ).unwrap();
+        }
+        assert_eq!(demote_restored_queued_returns(&db).unwrap(), 1);
+        let read = |period: &str| -> (String, serde_json::Value) {
+            let (status, json): (String, String) = db
+                .conn
+                .query_row(
+                    "SELECT status, data_json FROM form_drafts WHERE period_key = ?1",
+                    [period],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            (status, serde_json::from_str(&json).unwrap())
+        };
+        let (status, stored) = read("Q0");
+        assert_eq!(status, "Queued");
+        assert_eq!(stored["relay_pending"], "receipt");
+        assert_eq!(stored["restored_send_hold"], true);
+        let (status, active) = read("Q1");
+        assert_eq!(status, "Queued");
+        assert_eq!(active["submission_claim_token"], "active-token");
+        assert_eq!(active["restored_send_hold"], true);
+        assert_ne!(
+            active["submission_claim_lease_until"], "2999-01-01T00:00:00Z",
+            "the backup's future lease does not cross the restore"
+        );
+        let lease = chrono::DateTime::parse_from_rfc3339(
+            active["submission_claim_lease_until"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert!(lease <= chrono::Utc::now());
+        let (demoted, _) = read("Q2");
+        assert_eq!(demoted, "Draft");
+    }
+
+    /// The whole-database restore staging path applies the same relay rule before the file may
+    /// replace the live database.
+    #[test]
+    fn database_restore_keeps_relay_pending_queued_rows_exactly_as_stored() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("restored.db");
+        let pending = serde_json::json!({"status": "Queued", "relay_pending": "receipt"});
+        {
+            let db = Database::open(&path).unwrap();
+            db.conn.execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Queued', ?2, '2024-01-01T00:00:00Z')",
+                rusqlite::params![TIN_X, serde_json::to_string(&pending).unwrap()],
+            ).unwrap();
+        }
+        hold_restored_queued_rows(&path).unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        let (status, stored): (String, String) = conn
+            .query_row(
+                "SELECT status, data_json FROM form_drafts WHERE period_key = 'Q1'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(status, "Queued");
+        let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(stored["relay_pending"], "receipt");
+        assert_eq!(stored["restored_send_hold"], true);
+    }
+
     /// A legacy submission inserted from the file never enters as Queued.
     #[test]
     fn import_legacy_submission_insert_never_queues() {
@@ -5360,6 +5689,8 @@ mod tests {
             .unwrap();
         assert_eq!(rows, 2);
     }
+
+
 
     /// Imported timestamps are stored in the one UTC text form that sorts
     /// correctly as text.

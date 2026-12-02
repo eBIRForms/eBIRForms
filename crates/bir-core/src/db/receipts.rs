@@ -280,6 +280,33 @@ impl Database {
             .map_err(DbError::from)
     }
 
+    /// Forget one IMAP key whose receipt row is gone.
+    pub fn delete_receipt_mail_message(
+        &self,
+        uidvalidity: u32,
+        uid: u32,
+        mailbox: &str,
+    ) -> Result<(), DbError> {
+        self.conn.execute(
+            "DELETE FROM receipt_mail_messages WHERE uidvalidity = ?1 AND uid = ?2 AND mailbox = ?3",
+            params![uidvalidity, uid, crate::profile::normalize_inbox_email(mailbox)],
+        )?;
+        Ok(())
+    }
+
+    /// Forget one Message-ID whose receipt row is gone.
+    pub fn delete_receipt_mail_message_id(
+        &self,
+        message_id: &str,
+        mailbox: &str,
+    ) -> Result<(), DbError> {
+        self.conn.execute(
+            "DELETE FROM receipt_mail_messages WHERE message_id = ?1 AND mailbox = ?2",
+            params![message_id, crate::profile::normalize_inbox_email(mailbox)],
+        )?;
+        Ok(())
+    }
+
     /// Remember which mailbox, IMAP key and Message-ID produced a stored receipt.
     pub fn save_receipt_mail_message_with_id(
         &self,

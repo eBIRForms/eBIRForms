@@ -73,21 +73,27 @@ fn start_callback_server_until(
 ///
 /// The consent link needs the port before the browser is opened, but a browser that fails to open must not leave a
 /// thread waiting on it. Keep the listener in this state until the opener answers; dropping it here closes the port.
-pub(crate) struct CallbackServerBind {
+struct CallbackServerBindInner {
     listener: TcpListener,
     expected_state: String,
     timeout: Duration,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
+pub(crate) struct CallbackServerBind {
+    inner: Option<CallbackServerBindInner>,
+}
+
 impl CallbackServerBind {
     /// Starts the callback wait. Call only after the browser opener has answered success.
-    pub(crate) fn start(self) -> mpsc::Receiver<Result<String, String>> {
+    pub(crate) fn start(mut self) -> mpsc::Receiver<Result<String, String>> {
+        let inner = self.inner.take().expect("a callback bind starts once");
         let (tx, rx) = mpsc::channel::<Result<String, String>>();
-        let listener = self.listener;
-        let expected_state = self.expected_state;
-        let timeout = self.timeout;
-        let cancel = self.cancel;
+        let listener = inner.listener;
+        let expected_state = inner.expected_state;
+        let timeout = inner.timeout;
+        let cancel = inner.cancel;
+        let prune = cancel.clone();
         std::thread::spawn(move || {
             let outcome = wait_for_callback(
                 &listener,
@@ -95,11 +101,27 @@ impl CallbackServerBind {
                 Instant::now() + timeout,
                 &cancel,
             );
+            prune_listener(&prune);
             let _ = tx.send(outcome);
             // Listener drops here, freeing the port
         });
         rx
     }
+}
+
+impl Drop for CallbackServerBind {
+    fn drop(&mut self) {
+        if let Some(inner) = self.inner.take() {
+            prune_listener(&inner.cancel);
+        }
+    }
+}
+
+fn prune_listener(flag: &std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    LISTENERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .retain(|other| !std::sync::Arc::ptr_eq(other, flag));
 }
 
 /// Bind the loopback callback port without starting its wait.
@@ -127,10 +149,12 @@ fn bind_callback_server_until(
     Ok((
         port,
         CallbackServerBind {
-            listener,
-            expected_state,
-            timeout,
-            cancel,
+            inner: Some(CallbackServerBindInner {
+                listener,
+                expected_state,
+                timeout,
+                cancel,
+            }),
         },
     ))
 }
@@ -147,7 +171,7 @@ fn wait_for_callback(
         }
         match listener.accept() {
             Ok((stream, _addr)) => {
-                if let Some(outcome) = answer(stream, expected_state, deadline) {
+                if let Some(outcome) = answer(stream, expected_state, deadline, cancel) {
                     return outcome;
                 }
             }
@@ -165,6 +189,7 @@ fn answer(
     mut stream: TcpStream,
     expected_state: &str,
     deadline: Instant,
+    cancel: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Option<Result<String, String>> {
     // One connection gets at most CONNECTION_TIMEOUT, and never past the callback's own deadline.
     let until = (Instant::now() + CONNECTION_TIMEOUT).min(deadline);
@@ -177,8 +202,18 @@ fn answer(
         return Some(Err(format!("OAuth callback server failed: {error}")));
     }
     let request = read_request(&mut stream, until);
+    if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+        return Some(Err(
+            "the sign-in this consent was started for is closed".to_owned()
+        ));
+    }
     match classify(&request, expected_state) {
         Callback::Code(code) => {
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                return Some(Err(
+                    "the sign-in this consent was started for is closed".to_owned()
+                ));
+            }
             respond(
                 &mut stream,
                 until,
@@ -186,7 +221,13 @@ fn answer(
                 "text/html; charset=utf-8",
                 SUCCESS_HTML,
             );
-            Some(Ok(code))
+            if cancel.load(std::sync::atomic::Ordering::SeqCst) {
+                Some(Err(
+                    "the sign-in this consent was started for is closed".to_owned()
+                ))
+            } else {
+                Some(Ok(code))
+            }
         }
         Callback::Cancelled => {
             respond(
@@ -650,5 +691,44 @@ mod tests {
         let (_port, rx) =
             start_callback_server_until(STATE.into(), Duration::from_millis(300)).unwrap();
         assert_eq!(outcome(&rx), Err(CALLBACK_TIMED_OUT.into()));
+    }
+
+    fn listener_count() -> usize {
+        LISTENERS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .len()
+    }
+
+    #[test]
+    fn a_finished_wait_and_an_unstarted_bind_leave_no_listener_flag() {
+        let _turn = server_test_turn();
+        let before = listener_count();
+        let (port, rx) = start_callback_server(STATE.into()).unwrap();
+        assert!(get(port, "/?code=the-code&state=expected%20state").starts_with("HTTP/1.1 200"));
+        assert_eq!(outcome(&rx), Ok("the-code".into()));
+        assert_eq!(listener_count(), before, "a finished wait is pruned");
+
+        let (_port, bind) = bind_callback_server(STATE.into()).unwrap();
+        drop(bind);
+        assert_eq!(listener_count(), before, "an unstarted bind is pruned");
+    }
+
+    #[test]
+    fn a_cancel_during_the_callback_read_refuses_the_code() {
+        let _turn = server_test_turn();
+        let (port, rx) = start_callback_server(STATE.into()).unwrap();
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.set_nodelay(true).unwrap();
+        stream.write_all(b"GET /?code=the-co").unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        cancel_listeners();
+        stream
+            .write_all(b"de&state=expected%20state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .unwrap();
+        assert_eq!(
+            outcome(&rx),
+            Err("the sign-in this consent was started for is closed".into())
+        );
     }
 }

@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-const CURRENT_MIGRATION_VERSION: i32 = 26;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 26;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -15,14 +15,8 @@ const NO_LONGER_VALID_MIGRATION_SUGGESTION_REASON: &str =
 pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     let mut version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
 
-    // #860: a database newer than this build is a clear refusal, never a silent open.
-    // The migration loop below only ever advances a version it knows; without this guard
-    // an older build would run against a schema it does not understand, and every read
-    // and write would fail open in ways nobody can see.
     if version > CURRENT_MIGRATION_VERSION {
-        return Err(DbError::Other(format!(
-            "This database was written by a newer version of the app (schema version {version}; this one opens up to {CURRENT_MIGRATION_VERSION}). Update the app to open it."
-        )));
+        return Err(DbError::NewerVersion);
     }
 
     if version == 0 {
@@ -170,6 +164,16 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             message_id TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             UNIQUE(uidvalidity, uid, mailbox)
+        );
+
+        CREATE TABLE IF NOT EXISTS receipt_mail_skips (
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            size INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox, reason)
         );
 
         CREATE TABLE IF NOT EXISTS receipt_mail_skips (
@@ -4912,7 +4916,7 @@ mod tests {
         let err = migrate_database(&conn).unwrap_err();
         let text = err.to_string();
         assert!(
-            text.contains("newer version of the app"),
+            text.contains("newer version of eBIRForms"),
             "the refusal is clear: {text}"
         );
         // and a database AT this version still opens fine
