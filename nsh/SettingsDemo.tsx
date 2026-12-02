@@ -187,11 +187,20 @@ function fakeCloud(kind: "out" | "in" | "practice"): void {
 }
 
 function fakeImport(kind: NonNullable<Params["import"]>): void {
+  let copies = 0;
   swap("import_archive", () => async () => {
     note("import_archive");
     if (kind === "fail") throw new Error("The backup's database could not be restored. The current database was left as it is.");
+    if (kind === "cancelled") return { kind: "cancelled" };
+    copies += 1;
     if (kind === "profile") return { kind, restored: 2, kept_newer: 1, kept_further_along: 1, unmatched: 1 };
     return { kind };
+  });
+  swap("import_safety_copy_status", () => () => ({ copies }));
+  swap("undo_last_import", () => () => {
+    note("undo_last_import");
+    if (copies === 0) throw new Error("Nothing to undo: there is no copy of the data from before an import on this device.");
+    return { kind: "undone" };
   });
 }
 
@@ -247,7 +256,7 @@ function fakeUpdate(): void {
 
 function fakeGoogle(available: boolean, connected = false, browserFails = false): void {
   let state: InboxState = {
-    tin: "00012345300000", inbox_email: "juana@example.com", auth_method: "AppPassword", tracking_enabled: false, imap_login: "", imap_host: "imap.gmail.com", imap_port: 993,
+    tin: "00012345300000", inbox_email: "juana@example.com", auth_method: "AppPassword", tracking_enabled: false, verification_needed: false, verification_message: "", skipped_too_large: 0, skipped_size_unknown: 0, imap_login: "", imap_host: "imap.gmail.com", imap_port: 993,
     has_app_password: false, oauth_connected: false, google_available: available, oauth_inbox_email: null, oauth_updated_at: null, still_pending: false, matching_tins: ["00012345300000"],
     last_check_at: null, last_check_status: null, last_check_log: null, past_window: false, window_days: 30,
   };
