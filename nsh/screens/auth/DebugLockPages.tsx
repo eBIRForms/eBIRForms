@@ -2,6 +2,7 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { maskAccount, type BiometricKind, type LockInterface, type LockPresentation, type LockState, type VerifyResult } from "./lockInterface";
+import { BiometricOffer } from "./BiometricOffer";
 import { LockPage } from "./LockPage";
 import { SetPinPage } from "./SetPinPage";
 
@@ -13,6 +14,8 @@ export interface DebugLockParams {
   lost?: boolean;
   refuseSet?: boolean;
   account?: string;
+  client?: boolean;
+  auto?: boolean;
 }
 
 const calls = signal<string[]>([]);
@@ -25,12 +28,17 @@ const state = signal<DebugLockState>({
   room_open: true,
   store_lost: false,
   has_pin: true,
+  has_credential: true,
+  needs_totp: false,
+  totp_proven: false,
   set_at: null,
   unlocked: false,
   failures: 0,
   wait_secs: 0,
   account_masked: maskAccount("an@example.com"),
   biometric: "face_id",
+  returns_waiting: 0,
+  client_sign_in: true,
 });
 
 export function resetDebugLock(params: DebugLockParams): void {
@@ -41,18 +49,24 @@ export function resetDebugLock(params: DebugLockParams): void {
     room_open: true,
     store_lost: params.lost === true,
     has_pin: true,
+    has_credential: true,
+    needs_totp: false,
+    totp_proven: false,
     set_at: null,
     unlocked: false,
     failures: 0,
     wait_secs: params.wait ?? 0,
     account_masked: maskAccount(params.account ?? "an@example.com"),
     biometric: params.biometric ?? "face_id",
+    returns_waiting: 0,
+    client_sign_in: params.client !== false,
   });
   version.set(version() + 1);
 }
 
 const stub: LockInterface = {
   lockState: () => state(),
+  verifyTotp: async (_token) => ({ kind: "wrong" }),
   verify: async (_pin) => {
     calls.set([...calls(), "verify"]);
     const result: VerifyResult = current.wrong ? { kind: "wrong" } : { kind: "ok" };
@@ -79,10 +93,30 @@ export function DebugLockPages(props: DebugLockParams & { controls?: boolean }) 
     <View testID="debug-lock-pages" class="flex-1 bg-background">
       <View class="flex-1">
         <If when={version() % 2 === 0}>
-          {page() === "set" ? <SetPinPage face={stub} /> : <LockPage face={stub} />}
+          {page() === "set" ? (
+            <SetPinPage face={stub} />
+          ) : page() === "offer" ? (
+            <BiometricOffer
+              kind={state().biometric}
+              yes={() => calls.set([...calls(), "biometricYes"])}
+              notNow={() => calls.set([...calls(), "biometricNotNow"])}
+            />
+          ) : (
+            <LockPage face={stub} automatic={props.auto !== false} />
+          )}
         </If>
         <If when={version() % 2 === 1}>
-          {page() === "set" ? <SetPinPage face={stub} /> : <LockPage face={stub} />}
+          {page() === "set" ? (
+            <SetPinPage face={stub} />
+          ) : page() === "offer" ? (
+            <BiometricOffer
+              kind={state().biometric}
+              yes={() => calls.set([...calls(), "biometricYes"])}
+              notNow={() => calls.set([...calls(), "biometricNotNow"])}
+            />
+          ) : (
+            <LockPage face={stub} automatic={props.auto !== false} />
+          )}
         </If>
       </View>
       <If when={props.controls !== false}>

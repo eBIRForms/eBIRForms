@@ -874,52 +874,40 @@ fn insert_optional_date(
     );
 }
 
-fn insert_payment_rows(fields: &mut BTreeMap<String, String>, rows: &[Form1702RTPaymentDetail; 4]) {
-    for (prefix, row) in [
-        ("frm1702RT:txtPg1Pt3I23DebitMemo", &rows[0]),
-        ("frm1702RT:txtPg1Pt3I24Check", &rows[1]),
+fn insert_payment_rows(
+    fields: &mut BTreeMap<String, String>,
+    _rows: &[Form1702RTPaymentDetail; 4],
+) {
+    // Issue #851: the official markup permanently disables every Part III
+    // payment-detail input (BIR-Form1702RTv2018C.hta lines 1027-1073; no
+    // script ever re-enables them), and saveXML serializes each input's
+    // value verbatim, so a real official save always writes these keys
+    // empty - text keys as the empty string and amount keys as the markup
+    // default 0 - no matter what a filer pays. The real-mshta capture
+    // 1702RT-122025-small-loss.mshta.xml shows exactly that. Payload
+    // payment-detail data cannot be represented in the artifact and is
+    // dropped here, matching the official artifact byte for byte.
+    for prefix in [
+        "frm1702RT:txtPg1Pt3I23DebitMemo",
+        "frm1702RT:txtPg1Pt3I24Check",
     ] {
-        insert(
-            fields,
-            &format!("{prefix}C1"),
-            row.drawee_bank_or_agency.clone(),
-        );
-        insert(fields, &format!("{prefix}C2"), row.number.clone());
-        insert_optional_date(fields, &format!("{prefix}C3Date"), row.date);
-        insert_money(fields, &format!("{prefix}C4Amount"), row.amount);
+        insert(fields, &format!("{prefix}C1"), String::new());
+        insert(fields, &format!("{prefix}C2"), String::new());
+        insert(fields, &format!("{prefix}C3Date"), String::new());
+        insert_money(fields, &format!("{prefix}C4Amount"), WholePeso(0));
     }
-    insert(
-        fields,
-        "frm1702RT:txtPg1Pt3I25TaxDebitC2",
-        rows[2].number.clone(),
-    );
-    insert_optional_date(fields, "frm1702RT:txtPg1Pt3I25TaxDebitDate", rows[2].date);
+    insert(fields, "frm1702RT:txtPg1Pt3I25TaxDebitC2", String::new());
+    insert(fields, "frm1702RT:txtPg1Pt3I25TaxDebitDate", String::new());
     insert_money(
         fields,
         "frm1702RT:txtPg1Pt3I25TaxDebitC4Amount",
-        rows[2].amount,
+        WholePeso(0),
     );
-    insert(
-        fields,
-        "frm1702RT:txtPg1Pt3I26Others",
-        rows[3].specification.clone(),
-    );
-    insert(
-        fields,
-        "frm1702RT:txtPg1Pt3I26OthersC1",
-        rows[3].drawee_bank_or_agency.clone(),
-    );
-    insert(
-        fields,
-        "frm1702RT:txtPg1Pt3I26OthersC2",
-        rows[3].number.clone(),
-    );
-    insert_optional_date(fields, "frm1702RT:txtPg1Pt3I26OthersC3Date", rows[3].date);
-    insert_money(
-        fields,
-        "frm1702RT:txtPg1Pt3I26OthersC4Amount",
-        rows[3].amount,
-    );
+    insert(fields, "frm1702RT:txtPg1Pt3I26Others", String::new());
+    insert(fields, "frm1702RT:txtPg1Pt3I26OthersC1", String::new());
+    insert(fields, "frm1702RT:txtPg1Pt3I26OthersC2", String::new());
+    insert(fields, "frm1702RT:txtPg1Pt3I26OthersC3Date", String::new());
+    insert_money(fields, "frm1702RT:txtPg1Pt3I26OthersC4Amount", WholePeso(0));
 }
 
 fn insert_part_iv(fields: &mut BTreeMap<String, String>, part: &Form1702RTPartIV) {
@@ -1596,6 +1584,85 @@ mod tests {
         assert_eq!(fields.len(), EXACT_SOURCE_FIELD_COUNT);
         assert_eq!(expected_xml_keys().len(), EXACT_SOURCE_FIELD_COUNT);
         assert_eq!(fields["frm1702RT:txtMaxPage"], "4");
+    }
+
+    #[test]
+    fn payment_detail_keys_serialize_empty_as_in_the_official_form() {
+        // The official markup disables every Part III payment input
+        // (BIR-Form1702RTv2018C.hta lines 1027-1073: all of
+        // txtPg1Pt3I23DebitMemoC1..C4Amount, txtPg1Pt3I24CheckC1..C4Amount,
+        // txtPg1Pt3I25TaxDebitC2..C4Amount, txtPg1Pt3I26Others..C4Amount carry
+        // disabled="disabled", and no script ever re-enables them), and
+        // saveXML serializes each input's value verbatim, so a real official
+        // save always writes these keys empty (amounts as the markup default
+        // 0). See issue #851 and the real-mshta capture
+        // 1702RT-122025-small-loss.mshta.xml, where every one of these keys
+        // is empty.
+        let mut draft = contract_draft();
+        for (index, row) in draft.payment_details.iter_mut().enumerate() {
+            row.drawee_bank_or_agency = format!("BANK{index}");
+            row.number = format!("NUM{index}");
+            row.specification = format!("SPEC{index}");
+            row.date = Form1702RTDate::new(2026, 1, 5).ok();
+            row.amount = WholePeso(1_000);
+        }
+        let fields = draft.to_bir_field_map();
+        for key in [
+            "frm1702RT:txtPg1Pt3I23DebitMemoC1",
+            "frm1702RT:txtPg1Pt3I23DebitMemoC2",
+            "frm1702RT:txtPg1Pt3I23DebitMemoC3Date",
+            "frm1702RT:txtPg1Pt3I24CheckC1",
+            "frm1702RT:txtPg1Pt3I24CheckC2",
+            "frm1702RT:txtPg1Pt3I24CheckC3Date",
+            "frm1702RT:txtPg1Pt3I25TaxDebitC2",
+            "frm1702RT:txtPg1Pt3I25TaxDebitDate",
+            "frm1702RT:txtPg1Pt3I26Others",
+            "frm1702RT:txtPg1Pt3I26OthersC1",
+            "frm1702RT:txtPg1Pt3I26OthersC2",
+            "frm1702RT:txtPg1Pt3I26OthersC3Date",
+        ] {
+            assert_eq!(fields[key], "", "{key} must serialize empty");
+        }
+        for key in [
+            "frm1702RT:txtPg1Pt3I23DebitMemoC4Amount",
+            "frm1702RT:txtPg1Pt3I24CheckC4Amount",
+            "frm1702RT:txtPg1Pt3I25TaxDebitC4Amount",
+            "frm1702RT:txtPg1Pt3I26OthersC4Amount",
+        ] {
+            assert_eq!(
+                fields[key], "0",
+                "{key} must serialize as the markup default 0"
+            );
+        }
+    }
+
+    #[test]
+    fn no_total_includes_the_payment_detail_inputs() {
+        // Issue #851: the payment rows are the bank's own use in the
+        // official program and never feed a computation there - the
+        // official page computes item 21 as item 16 plus the penalties
+        // (BIR-Form1702RTv2018C.hta's computeTotalAmountPayable reads only
+        // those), never the payment rows. Assert the same here: a draft
+        // holding payment values files totals identical to one that does
+        // not.
+        let clean = contract_draft().to_bir_field_map();
+        let mut loaded = contract_draft();
+        for row in loaded.payment_details.iter_mut() {
+            row.drawee_bank_or_agency = "Sample Bank".to_string();
+            row.number = "12345".to_string();
+        }
+        loaded.payment_details[0].amount = WholePeso(999999);
+        let loaded = loaded.to_bir_field_map();
+        for key in clean.keys().chain(loaded.keys()) {
+            if key.contains("Pt3I2") {
+                continue;
+            }
+            assert_eq!(
+                clean.get(key),
+                loaded.get(key),
+                "{key} must not move with payment-detail values"
+            );
+        }
     }
 
     #[test]

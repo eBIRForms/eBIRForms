@@ -64,6 +64,7 @@ fn pick_window(
 
 // `UserConsentVerifierAvailability` and `UserConsentVerificationResult` values (Windows.Security.Credentials.UI),
 // as plain numbers so the rules below are tested off Windows too. A Windows test checks them against the crate.
+#[allow(dead_code)] // the value is shared with the cross-platform mapping tests; only Windows calls it in production
 const AVAILABLE: i32 = 0;
 const VERIFIED: i32 = 0;
 const RETRIES_EXHAUSTED: i32 = 5;

@@ -31,6 +31,16 @@ use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, H
 
 use crate::bir_module::{after_path_prompt, with_database, with_reader};
 
+fn ensure_not_client_scoped() -> Result<(), HostError> {
+    if crate::account_gate::client_scope()?.is_some() {
+        Err(HostError::new(
+            "A taxpayer session cannot import or export another taxpayer.",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
 /// TypeScript appended to the `bir` module's declarations.
 pub const DECLARATIONS: &str = r#"
 export interface LegacySkippedFile {
@@ -148,6 +158,7 @@ fn legacy_standard_folders(arguments: &HostArguments) -> HostResult {
         return Err(HostError::new("legacy_standard_folders takes no arguments"));
     }
     crate::account_gate::ensure_unlocked()?;
+    ensure_not_client_scoped()?;
     Ok(HostValue::Array(
         legacy_migration::discover_legacy_roots()
             .into_iter()
@@ -173,6 +184,7 @@ fn legacy_scan_folder(
         ));
     }
     crate::account_gate::ensure_unlocked()?;
+    ensure_not_client_scoped()?;
     after_path_prompt(
         |answer| crate::hooks::hooks().prompt_for_folder("Scan", answer),
         |path| scan_folder(&path),
@@ -190,6 +202,7 @@ fn legacy_scan_standard(arguments: &HostArguments) -> HostResult {
         }
     };
     crate::account_gate::ensure_unlocked()?;
+    ensure_not_client_scoped()?;
     let roots = legacy_migration::discover_legacy_roots();
     let Some(folder) = usize::try_from(index)
         .ok()
@@ -206,6 +219,7 @@ fn legacy_scan_standard(arguments: &HostArguments) -> HostResult {
 /// Replaces any scan held before.
 pub(crate) fn scan_folder(path: &Path) -> HostResult {
     crate::account_gate::ensure_unlocked()?;
+    ensure_not_client_scoped()?;
     forget_scan();
     let folder = path.to_string_lossy().into_owned();
     let not_ebirforms = || {
@@ -267,7 +281,6 @@ pub(crate) fn scan_folder(path: &Path) -> HostResult {
 
 /// Import the held scan numbered `scan`, and let it go whatever happens.
 fn legacy_import(arguments: &HostArguments) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
     let id = match arguments.get(0) {
         Some(HostValue::Number(_)) if arguments.len() == 1 => arguments.integer(0)?,
         _ => {
@@ -300,9 +313,34 @@ fn legacy_import(arguments: &HostArguments) -> HostResult {
         ));
     }
     let report = with_database(|db| {
-        legacy_migration::apply_legacy_migration(db, &held.scan)
-            .map_err(|error| HostError::new(format!("The import stopped: {error}")))
+        let applied = match crate::client_session::client_scope(db)? {
+            Some(client) => {
+                legacy_migration::apply_legacy_migration_scoped(db, &held.scan, &client)
+            }
+            None => legacy_migration::apply_legacy_migration(db, &held.scan),
+        };
+        applied.map_err(|error| {
+            if error
+                .to_string()
+                .ends_with(crate::client_session::ADD_PROFILE_REFUSED)
+            {
+                HostError::new(crate::client_session::ADD_PROFILE_REFUSED)
+            } else {
+                HostError::new(format!("The import stopped: {error}"))
+            }
+        })
     })?;
+    let creation_refused = report
+        .issues
+        .iter()
+        .any(|issue| issue.reason == bir_core::import::CREATE_PROFILE_REFUSED);
+    let merged_what_is_here = report.profiles_updated > 0
+        || report.profiles_unchanged > 0
+        || report.returns_imported > 0
+        || report.returns_already_present > 0;
+    if creation_refused && !merged_what_is_here {
+        return Err(HostError::new(crate::client_session::ADD_PROFILE_REFUSED));
+    }
     Ok(HostObject::new()
         .field("taxpayers_created", report.profiles_created)
         .field("taxpayers_updated", report.profiles_updated)
@@ -315,6 +353,7 @@ fn legacy_import(arguments: &HostArguments) -> HostResult {
 }
 
 fn legacy_scan_cancel() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     forget_scan();
     Ok(HostValue::Null)
 }
@@ -475,11 +514,19 @@ mod tests {
 
     #[test]
     fn legacy_import_refuses_a_client_session() {
+        // A room test closing its session forgets every pending scan. Hold the
+        // same room-test turn across scan and import so this exercises the
+        // client refusal, not that cross-test interruption.
+        let _turn = crate::open_room::room_test_turn();
         use_ephemeral_database();
         let summary = scan(&fixture());
-        crate::client_session::set_client_session(true);
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
         let error = import(&summary["scan"]).unwrap_err();
-        crate::client_session::set_client_session(false);
+        crate::bir_module::with_database(|db| crate::client_session::clear_taxpayer_sign_in(db))
+            .unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         let exists = crate::bir_module::with_database(|db| {
             Ok(db
@@ -489,6 +536,31 @@ mod tests {
         })
         .unwrap();
         assert!(!exists, "a refused import added the taxpayer");
+    }
+
+    #[test]
+    fn legacy_import_in_a_client_session_merges_what_is_already_here() {
+        use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                tin_root: "123456788".into(),
+                name: "Example Trading Corp".into(),
+                taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+                birth_date: None,
+                head_office: Default::default(),
+            })
+            .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        let summary = scan(&fixture());
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        let answer = import(&summary["scan"]).unwrap();
+        crate::bir_module::with_database(|db| crate::client_session::clear_taxpayer_sign_in(db))
+            .unwrap();
+        assert_eq!(to_json(&answer)["taxpayers_created"], 0_i64);
     }
 
     /// A copy of the fixture the test may change.

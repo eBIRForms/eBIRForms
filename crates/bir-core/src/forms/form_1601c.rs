@@ -294,6 +294,11 @@ pub struct Form1601CDraft {
     /// fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_pending: Option<String>,
+    /// A whole-database restore found send evidence on this row. The worker
+    /// may reconcile it, but never sends it again; only the person's explicit
+    /// requeue/revert clears this fact.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restored_send_hold: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub confirmed_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -515,6 +520,7 @@ impl Form1601CDraft {
             submitted_via_relay: false,
             relay_receipt: None,
             relay_pending: None,
+            restored_send_hold: false,
             confirmed_at: None,
             submission_filename: None,
             receipt_id: None,
@@ -598,6 +604,7 @@ impl Form1601CDraft {
         self.submission_claim_lease_until = None;
         self.submission_put_started_at = None;
         self.relay_pending = None;
+        self.restored_send_hold = false;
         self.status = FilingStatus::Queued;
         self.submission_attempts = 0;
         self.submission_error = None;
@@ -691,6 +698,7 @@ impl Form1601CDraft {
         self.submission_claim_lease_until = None;
         self.submission_put_started_at = None;
         self.relay_pending = None;
+        self.restored_send_hold = false;
         self.submission_attempts = 0;
         self.submission_error = None;
         self.next_retry_at = None;
