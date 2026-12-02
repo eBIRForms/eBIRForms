@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
+import { agentLockActive, desktopActionLocks, desktopScreenLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
 
 test("mobile background locks; desktop minimising or other background does not", () => {
   expect(lifecycleLocks("background", "ios")).toBe(true);
@@ -20,6 +20,15 @@ test("close, hide and quit lock; minimise alone does not", () => {
   expect(desktopActionLocks("hide")).toBe(true);
   expect(desktopActionLocks("quit")).toBe(true);
   expect(desktopActionLocks("minimize")).toBe(false);
+});
+
+test("only a Windows background the OS says is the locked screen locks", () => {
+  expect(desktopScreenLocks("background", "windows", true)).toBe(true);
+  expect(desktopScreenLocks("background", "windows", false)).toBe(false);
+  expect(desktopScreenLocks("background", "macos", true)).toBe(false);
+  expect(desktopScreenLocks("background", "linux", true)).toBe(false);
+  expect(desktopScreenLocks("inactive", "windows", true)).toBe(false);
+  expect(desktopScreenLocks("active", "windows", true)).toBe(false);
 });
 
 test("a filing-file credential never maps to Set PIN, and pinIsSet follows the owner PIN", () => {

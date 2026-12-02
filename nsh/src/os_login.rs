@@ -214,6 +214,16 @@ fn platform_owner_check() -> OwnerCheck {
 }
 
 #[cfg(windows)]
+fn platform_screen_locked() -> bool {
+    self::windows::screen_locked()
+}
+
+#[cfg(not(windows))]
+fn platform_screen_locked() -> bool {
+    false
+}
+
+#[cfg(windows)]
 fn platform_prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult {
     self::windows::prove_owner(reason, window_title)
 }
@@ -272,6 +282,11 @@ impl OsLogin {
     /// Ask the system once. `reason` is shown by the OS sheet; the window title owns the sheet on Windows.
     pub async fn prove_owner(reason: String) -> String {
         owner_result_word(prove_owner(&reason, APP_WINDOW_TITLE)).to_owned()
+    }
+
+    /// Whether Windows says this session is locked now; false everywhere else. This is a state query, never an OS prompt.
+    pub async fn screen_locked() -> bool {
+        platform_screen_locked()
     }
 }
 

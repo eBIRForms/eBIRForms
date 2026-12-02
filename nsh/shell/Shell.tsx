@@ -7,6 +7,7 @@ import { cleanup, computed, effect, ErrorBoundary, keymap, lifecycle, platform, 
 import { Button } from "nsh/base";
 import { isAvailable as desktopAvailable, currentWindow, focusedWindow, titleBar } from "nsh/desktop";
 import { BackHandler, isAvailable as mobileAvailable } from "nsh/mobile";
+import { OsLogin } from "ebirforms/native";
 import { refreshTins, takeAccountSiteOpened } from "../screens/taxpayer/tins";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
@@ -14,7 +15,7 @@ import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
 import { app, boot, startPolling, startQueuedWatch, warmLibrary } from "./app";
-import { lifecycleLocks, wakeLocks } from "./lockEvents";
+import { desktopScreenLocks, lifecycleLocks, wakeLocks } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
 import { NarrowBar, PanelSheets, TabBar } from "./Narrow";
@@ -300,13 +301,21 @@ export function Shell(props: ShellProps) {
     tinWasFocused = focused;
   });
   // Account-room lock events: mobile background locks at once. Desktop background is ambiguous because minimising alone must
-  // not lock, so desktop close/hide/quit lock in their action path and a wake locks before data can be shown again.
+  // not lock, so desktop close/hide/quit lock in their action path, a wake locks before data can be shown again, and Windows
+  // asks the session whether its background came from the OS screen lock (the kit's window receives WTS_SESSION_LOCK/UNLOCK).
   let wakeWas = untracked(wakeCount);
   effect(() => {
     const wakeNow = wakeCount();
     const lockOnWake = wakeLocks(wakeWas, wakeNow);
     wakeWas = wakeNow;
-    if (lockOnWake || lifecycleLocks(lifecycle(), platform.os)) untracked(() => app.lockOwnerNow());
+    const lifecycleNow = lifecycle();
+    if (lockOnWake || lifecycleLocks(lifecycleNow, platform.os)) {
+      untracked(() => app.lockOwnerNow());
+    } else if (lifecycleNow === "background" && platform.os === "windows") {
+      void OsLogin.screenLocked().then((sessionLocked) => {
+        if (desktopScreenLocks("background", "windows", sessionLocked)) untracked(() => app.lockOwnerNow());
+      });
+    }
   });
   // The app draws its own 40-point title bar where the platform has windows (the traffic lights and caption buttons stay).
   // Two rows (Windows, Linux without a Global Menu): the title bar is the 32-point menu row, whose end holds the window's buttons.

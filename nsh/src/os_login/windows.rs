@@ -70,6 +70,18 @@ const VERIFIED: i32 = 0;
 const RETRIES_EXHAUSTED: i32 = 5;
 const CANCELED: i32 = 6;
 
+// `WTSINFOEX_LEVEL1_W.SessionFlags` values. Lock is zero in the API; the names keep that surprising value explicit.
+const SESSION_FLAG_LOCKED: i32 = 0;
+#[cfg(test)]
+const SESSION_FLAG_UNLOCKED: i32 = 1;
+#[cfg(test)]
+const SESSION_FLAG_UNKNOWN: i32 = -1;
+
+/// Whether the session information says this session is locked. Unknown is not a lock: a minimise must never lock.
+fn session_info_locks(session_flags: i32) -> bool {
+    session_flags == SESSION_FLAG_LOCKED
+}
+
 /// One verification result as the page's answer. `DeviceBusy`, `DeviceNotPresent`, `NotConfiguredForUser`,
 /// `DisabledByPolicy` and anything unknown are `Unavailable`: the PIN or the page's own path stays.
 fn map_result(result: i32) -> OwnerCheckResult {
@@ -117,12 +129,22 @@ pub(super) fn prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult 
     )
 }
 
+/// Whether Windows says this session is locked now (`WTSSessionInfoEx`, the same state the kit's window follows).
+#[cfg(windows)]
+pub(super) fn screen_locked() -> bool {
+    os::screen_locked()
+}
+
 #[cfg(windows)]
 mod os {
     use ::windows::Security::Credentials::UI::{
         UserConsentVerificationResult, UserConsentVerifier,
     };
     use ::windows::Win32::Foundation::{HWND, LPARAM};
+    use ::windows::Win32::System::RemoteDesktop::{
+        WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSFreeMemory, WTSINFOEXW,
+        WTSQuerySessionInformationW, WTSSessionInfoEx,
+    };
     use ::windows::Win32::System::Threading::GetCurrentProcessId;
     use ::windows::Win32::System::WinRT::{
         IUserConsentVerifierInterop, RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize,
@@ -131,7 +153,7 @@ mod os {
         EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow,
         GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
     };
-    use ::windows::core::{BOOL, HSTRING, factory};
+    use ::windows::core::{BOOL, HSTRING, PWSTR, factory};
     use windows_future::IAsyncOperation;
 
     use super::{
@@ -168,6 +190,38 @@ mod os {
         UserConsentVerifier::CheckAvailabilityAsync()
             .and_then(|operation| operation.join())
             .is_ok_and(|availability| availability.0 == AVAILABLE)
+    }
+
+    /// Whether this session's own `WTSSessionInfoEx` flags say it is locked. A query failure or an unknown state
+    /// is not a lock: lifecycle background is also what a minimise can cause, and minimising alone must never lock.
+    pub(super) fn screen_locked() -> bool {
+        let mut buffer = PWSTR::null();
+        let mut bytes = 0u32;
+        // SAFETY: the system allocates the buffer, freed before every return after a successful call; it holds a
+        // WTSINFOEXW when the call succeeds with at least its size.
+        unsafe {
+            if WTSQuerySessionInformationW(
+                Some(WTS_CURRENT_SERVER_HANDLE),
+                WTS_CURRENT_SESSION,
+                WTSSessionInfoEx,
+                &mut buffer,
+                &mut bytes,
+            )
+            .is_err()
+                || buffer.is_null()
+            {
+                return false;
+            }
+            let mut locked = false;
+            if bytes as usize >= std::mem::size_of::<WTSINFOEXW>() {
+                let info = &*(buffer.0 as *const WTSINFOEXW);
+                if info.Level == 1 {
+                    locked = super::session_info_locks(info.Data.WTSInfoExLevel1.SessionFlags);
+                }
+            }
+            WTSFreeMemory(buffer.0 as *mut _);
+            locked
+        }
     }
 
     /// The Hello prompt, owned by `hwnd`, with `reason` as its text. Blocks until the person answers.
@@ -372,6 +426,14 @@ mod tests {
     }
 
     #[test]
+    fn only_the_current_session_lock_flag_is_a_screen_lock() {
+        assert!(session_info_locks(SESSION_FLAG_LOCKED));
+        assert!(!session_info_locks(SESSION_FLAG_UNLOCKED));
+        assert!(!session_info_locks(SESSION_FLAG_UNKNOWN));
+        assert!(!session_info_locks(99));
+    }
+
+    #[test]
     fn not_available_or_no_window_never_asks() {
         let mut asked = false;
         assert_eq!(
@@ -417,7 +479,13 @@ mod tests {
         use ::windows::Security::Credentials::UI::{
             UserConsentVerificationResult, UserConsentVerifierAvailability,
         };
+        use ::windows::Win32::System::RemoteDesktop::{
+            WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNKNOWN, WTS_SESSIONSTATE_UNLOCK,
+        };
         assert_eq!(UserConsentVerifierAvailability::Available.0, AVAILABLE);
+        assert_eq!(WTS_SESSIONSTATE_LOCK as i32, SESSION_FLAG_LOCKED);
+        assert_eq!(WTS_SESSIONSTATE_UNLOCK as i32, SESSION_FLAG_UNLOCKED);
+        assert_eq!(WTS_SESSIONSTATE_UNKNOWN as i32, SESSION_FLAG_UNKNOWN);
         assert_eq!(UserConsentVerificationResult::Verified.0, VERIFIED);
         assert_eq!(
             UserConsentVerificationResult::RetriesExhausted.0,

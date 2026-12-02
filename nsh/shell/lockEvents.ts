@@ -19,6 +19,11 @@ export function desktopActionLocks(action: LockDesktopAction): boolean {
   return action === "hide" || action === "quit" || action === "close";
 }
 
+/** Windows locks on its own screen lock only: the OS must say the session is locked, because desktop background can also be a minimise. */
+export function desktopScreenLocks(state: LockLifecycle, platform: LockPlatform, sessionLocked: boolean): boolean {
+  return state === "background" && platform === "windows" && sessionLocked;
+}
+
 /** The owner-lock decision and the PIN state exposed to packages B/C, from the host's lock state. */
 export function ownerGateForLockState(state: {
   room_open: boolean;
