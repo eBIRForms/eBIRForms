@@ -2421,7 +2421,7 @@ mod tests {
         assert_eq!(stored_receipt_count(&db), 1);
     }
 
-/// #860 boxes 1 and 7 through the real poll: the original's mail and the amendment's
+    /// #860 boxes 1 and 7 through the real poll: the original's mail and the amendment's
     /// mail arrive as two different mails in two polls; each is its own stored row with its
     /// own date, nothing is overwritten, and the amendment's receipt confirms the amended
     /// generation.

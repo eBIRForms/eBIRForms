@@ -5690,8 +5690,6 @@ mod tests {
         assert_eq!(rows, 2);
     }
 
-
-
     /// Imported timestamps are stored in the one UTC text form that sorts
     /// correctly as text.
     #[test]
