@@ -1548,6 +1548,31 @@ class AccountsMockTests(unittest.TestCase):
                 self.assertTrue(E2E.is_secret_entry({**fixture, **extra}, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry({**fixture, "id": "246810"}, params, accounts="mock"))
 
+    def test_mock_mode_allows_the_runner_owner_pin_only_in_the_first_sign_in_pin_boxes(self):
+        params = E2E.mock_account_params()
+        fixture = {"op": "type", "target": "set-pin-first", "text": "$owner_pin"}
+        self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
+        for target in ("gate-code-boxes", "owner-lock-pin", "settings-pin-cells"):
+            with self.subTest(target=target):
+                self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
+        for text in ("1357", "${owner_pin}x", "$code_1", "$account_a", ""):
+            with self.subTest(text=text):
+                self.assertTrue(E2E.is_secret_entry({**fixture, "text": text}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["owner_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
+
+    def test_the_first_sign_in_owner_pin_boundary_is_explicit(self):
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "set-pin-page"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-first", "text": "$owner_pin"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-again", "text": "$owner_pin"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": "set-pin-done"}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-page", "text": "$owner_pin"}),
+                         "node 'set-pin-page'")
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-done", "text": "$owner_pin"}),
+                         "node 'set-pin-done'")
+
     def test_check_suite_plumbs_the_mock_code_exception_and_bypass_still_refuses(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "sign-in.wants", "type gate-code-boxes $code_1\n")
