@@ -139,6 +139,7 @@ case "$*" in
     case "$*" in
         *dev.env*) touch "$FAKE_STATE/dev-env-written" ;;
         *test-data/e2e-run/agent-token*) touch "$FAKE_STATE/device-agent-token" ;;
+        *gpui-agent-token*) touch "$FAKE_STATE/window-agent-token" ;;
     esac
     ;;
 "forward --remove "*) exit 0 ;;
@@ -185,6 +186,7 @@ check "a mock first install is relaunched without a pid" [ -e "$work/am-started"
 check "its device folder was made first" bash -c 'mkdir_line=$(grep -n "mkdir -p /data/data/.*e2e-run" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$mkdir_line" ] && [ -n "$am_line" ] && [ "$mkdir_line" -lt "$am_line" ]'
 check "the data-plane token is written where the rooms-mode app reads it" [ -e "$work/device-agent-token" ]
 check "the first process is stopped before that token is written" bash -c 'stop_line=$(grep -n "am force-stop" "$FAKE_LOG" | head -1 | cut -d: -f1); token_line=$(grep -n "test-data/e2e-run/agent-token" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$stop_line" ] && [ -n "$token_line" ] && [ -n "$am_line" ] && [ "$stop_line" -lt "$token_line" ] && [ "$token_line" -lt "$am_line" ]'
+check "the window token is rewritten after the first process stops" bash -c 'stop_line=$(grep -n "am force-stop" "$FAKE_LOG" | head -1 | cut -d: -f1); token_line=$(grep -n "files/gpui-agent-token" "$FAKE_LOG" | tail -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$stop_line" ] && [ -n "$token_line" ] && [ -n "$am_line" ] && [ "$stop_line" -lt "$token_line" ] && [ "$token_line" -lt "$am_line" ]'
 kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"; touch "$work/installed"
 
 # No host ever comes up while the launcher lives: nothing is launched.

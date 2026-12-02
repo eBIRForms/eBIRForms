@@ -120,6 +120,7 @@ plug)
                 # Stop the first launch before storing the data plane's token again: its take_token may still
                 # be waiting and would otherwise consume the replacement in the race before `am start -S` ends it.
                 "$adb" -s "$serial" shell am force-stop "$host" >/dev/null 2>&1 || true
+                printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token'" >/dev/null 2>&1 || true
                 printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
                 if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ]; then
                     # In rooms mode the app reads the token from platform::data_dir(), which is this run's device
