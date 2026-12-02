@@ -1,11 +1,10 @@
-negative control run 2026-12-02T09:22:27.0788170+00:00
-hosts entry for ws1.birgovph.com present before: True
-with hosts entry removed: ws1.birgovph.com resolves to 66.45.229.205
-hosts-control: PASS - removal yields a real address
-hosts file restored in finally; ws1.birgovph.com now resolves to 0.0.0.0
-before: ProxyEnable=1 ProxyServer=127.0.0.1:9
-with-block: FAIL err=-2146697211
-block-removed: status=200
-after: ProxyEnable=1 ProxyServer=127.0.0.1:9
-block-restored: FAIL err=-2146697211
+negative control run 2026-12-02T12:57:03.4996314+00:00
+unblocked-control probe exit=1 (must be 1)
+unblocked-control verdict: PROBE-VERDICT: FAIL - step A: at least one probed host resolves to a routable address; no connection was ever attempted
+unblocked-control attempted connections (must be 0): 0
+with null-route added: example.org resolves to 0.0.0.0
+blocked-control probe exit=0
+blocked-control stepA line: stepA example.org -> 0.0.0.0 (null route); hosts-file entry present: True
+blocked-control verdict: PROBE-VERDICT: PASS - step A proved every probed host null-routed before any connection; every stack fails; controls prove the mechanism; copy holds only stubs
+hosts file restored in finally; example.org resolves to 104.20.26.136
 done

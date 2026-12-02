@@ -10,7 +10,7 @@ Sub Window_OnLoad
     Set out = fso.CreateTextFile("probe-stacks.txt", True)
     Randomize
     cb = CStr(Int(Rnd() * 1e10))
-    hosts = Array("bir.brickftp.com","bir.gov.ph","birdata.ph","birgovph.com","birgovph.org","ebirforms.bir.gov.ph","ebirformsversion.ph","ebirformsversiontest.ph","efps-rearch.bir.gov.ph","efps.bir.gov.ph","smtp1.birgovph.org","ws1.birgovph.com","ws2.birgovph.com","www.bir.gov.ph")
+    hosts = Split("__PROBE_HOSTS__", ",")
     out.WriteLine "probe-stacks run " & Now
     Call TryOne(out, "MSXML2.XMLHTTP", "wininet", "http://example.com/?cb=" & cb)
     Call TryOne(out, "MSXML2.ServerXMLHTTP", "winhttp", "http://example.com/?cb=" & cb)

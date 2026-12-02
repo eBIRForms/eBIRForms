@@ -66,11 +66,14 @@ foreach ($assetDir in @('js', 'jq', 'xml')) {
     }
 }
 
-if (-not $WorkDir) {
-    $WorkDir = Join-Path ([IO.Path]::GetFullPath($OutputDir)) '.work'
+# The guard above passed: the folder is empty or driver-created. Clean a
+# driver-created folder's CONTENTS for the rebuild (never the folder itself,
+# so the marker logic stays truthful across runs) and rewrite the marker.
+if (Test-Path -LiteralPath $WorkDir -PathType Container) {
+    Get-ChildItem -LiteralPath $WorkDir -Force | Remove-Item -Recurse -Force
 }
-if (Test-Path -LiteralPath $WorkDir) { Remove-Item -LiteralPath $WorkDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+New-Item -ItemType File -Force -Path (Join-Path $WorkDir '.driver-created') | Out-Null
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 foreach ($dir in @('js', 'jq', 'css', 'img', 'xml')) {
@@ -153,19 +156,21 @@ Function RenameAndSendFile_original(rowfile, eMailAdr, folder, mode, hostName, S
 End Function
 '@
 $vbs2 = [IO.File]::ReadAllText($vbsPath, [Text.Encoding]::Default)
-$funcAt = $vbs2.IndexOf('Function RenameAndSendFile(')
-if ($funcAt -lt 0) { throw 'RenameAndSendFile not found in copied eBIRTools.vbs' }
-# keep everything after the second function's End Function
-$restAt = $vbs2.IndexOf('End Function', $vbs2.IndexOf('Function RenameAndSendFile_original('))
-if ($restAt -lt 0) { throw 'RenameAndSendFile_original end not found' }
-$restAt = $vbs2.IndexOf("`n", $restAt) + 1
-$vbs2 = $stubbedVbs + "`r`n" + $vbs2.Substring($restAt)
+# Replace ONLY the two upload functions, keeping every other line of the
+# copied runtime (helpers above and below are the form's own and stay).
+$liveStart = $vbs2.IndexOf('Function RenameAndSendFile(')
+$origStart = $vbs2.IndexOf('Function RenameAndSendFile_original(')
+if ($liveStart -lt 0 -or $origStart -lt 0) { throw 'RenameAndSendFile functions not found in copied eBIRTools.vbs' }
+$origEnd = $vbs2.IndexOf('End Function', $origStart)
+if ($origEnd -lt 0) { throw 'RenameAndSendFile_original end not found' }
+$origEnd = $vbs2.IndexOf("`n", $origEnd) + 1
+$vbs2 = $vbs2.Substring(0, $liveStart) + $stubbedVbs + "`r`n" + $vbs2.Substring($origEnd)
 Write-DefaultText $vbsPath $vbs2
 
 # Replace every upload binary in the copy with the committed log-only stub
 # (never the pristine package; the copy is rebuilt on every run).
 $stubDir = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'stubs'
-foreach ($exe in @('ebfSFTP.exe','cFTPSend.exe','WinSCP.exe')) {
+foreach ($exe in @('ebfSFTP.exe','cFTPSend.exe','WinSCP.exe','WinSCP.com')) {
     Copy-Item -LiteralPath (Join-Path $stubDir $exe) -Destination (Join-Path $WorkDir $exe) -Force
 }
 
@@ -189,13 +194,15 @@ $mshta = Join-Path $env:WINDIR 'System32\mshta.exe'
 if (-not (Test-Path -LiteralPath $mshta -PathType Leaf)) { $mshta = 'mshta.exe' }
 # Dialog watcher: auto-dismisses IE script-error dialogs (what a human
 # operator clicks) and logs every dismissal; the log ships with the capture.
-$watcherScript = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'dialog-watcher.vbs'
+$watcherScript = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'dialog-watcher.ps1'
 $watcherLog = Join-Path $WorkDir 'driver-output\dialog-watcher.log'
 $watcherMinutes = [math]::Ceiling($TimeoutSec / 60) + 1
-$watcher = Start-Process -FilePath 'cscript.exe' -ArgumentList '//nologo', ('"' + $watcherScript + '"'), ('"' + $watcherLog + '"'), $watcherMinutes -PassThru -WindowStyle Hidden
 $argument = '"' + $workHta + '"'
 $existingMshtaIds = @(Get-Process mshta -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
 $process = Start-Process -FilePath $mshta -ArgumentList $argument -WorkingDirectory $WorkDir -PassThru
+# The watcher only ever touches a "Script Error" window owned by THIS mshta
+# process; a same-titled window from anything else is ignored.
+$watcher = Start-Process -FilePath 'powershell' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',('"' + $watcherScript + '"'),'-LogPath',('"' + $watcherLog + '"'),'-Minutes',$watcherMinutes,'-OwnerPid',$process.Id -PassThru -WindowStyle Hidden
 $donePath = Join-Path $WorkDir 'driver-output\done.flag'
 $deadline = (Get-Date).AddSeconds($TimeoutSec)
 $timedOut = $false

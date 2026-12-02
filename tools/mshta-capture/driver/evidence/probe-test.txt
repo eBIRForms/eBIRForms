@@ -1,0 +1,7 @@
+probe fake-resolver test 2026-12-02T12:55:24.8773129+00:00
+probe exit code with routable fake answer: 1 (must be 1)
+connect attempts in output (must be 0): rawtcp=0 http=0
+stepA line: stepA ws1.birgovph.com -> 66.45.229.205 ROUTABLE-ADDRESS - refusing to connect; probe fails before step B
+verdict: PROBE-VERDICT: FAIL - step A: at least one probed host resolves to a routable address; no connection was ever attempted
+null-route fake answer: exit=0 rawtcp lines (must be 4: 443/80/21/22): 4
+PROBE-TEST: PASS - a routable answer means no connect call is ever made

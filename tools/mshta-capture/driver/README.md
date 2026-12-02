@@ -15,12 +15,19 @@ starts, in the same session, and refuses to run otherwise.
 
 1. **Probe gate.** `run-capture.ps1` builds the instrumented copy, then runs
    `probe-network.ps1` against it and refuses to start unless the probe
-   exits 0. The probe output is copied beside every capture. The probe covers
-   all 14 BIR hosts the package names, through:
-   - raw DNS (`Resolve-DnsName` - every host must be null-routed or
-     unresolvable, with a working resolution control on example.com),
-   - raw TCP (`Test-NetConnection` - every host unreachable, with a working
-     raw-socket control on example.com:80),
+   exits 0. The probe output is copied beside every capture. THE ORDER IS THE
+   SAFETY: step A runs first and uses no network beyond resolution - the hosts
+   file is read and each of the 14 names is resolved; if any answer is a
+   routable address the probe fails there and never opens a single connection
+   (proven by `probe-network.test.ps1` with a fake resolver returning a
+   routable address: zero connect calls). Step B runs only after A passed, so
+   its connect attempts can only hit the null route. The probe covers all 14
+   BIR hosts the package names, through:
+   - step A resolution (`Resolve-DnsName` - every host must resolve only to
+     0.0.0.0/127.0.0.0/8/::1 or be unresolvable, with a working resolution
+     control on example.com),
+   - raw TCP (`Test-NetConnection` - every host unreachable on 443, 80, 21
+     and 22, with a working raw-socket control on example.com:80),
    - both HTTP stacks mshta can use: WinINET (MSXML2.XMLHTTP, honours the
      WinINET proxy) and WinHTTP (MSXML2.ServerXMLHTTP, bypasses it), via the
      committed `probe-stacks.hta`; the control host must fail on WinINET
@@ -33,12 +40,20 @@ starts, in the same session, and refuses to run otherwise.
    Any failure, or no output, fails closed. Committed literal outputs:
    `evidence/probe-output.txt` (passing), `evidence/negative-control.txt`.
 2. **Negative control.** `negative-control.ps1` proves the probe can tell
-   blocked from unblocked: it temporarily removes one hosts null-route (the
-   host then resolves to a real address - restored in a `finally` block) and
-   temporarily drops the WinINET proxy (the control probe then succeeds -
-   restored in a `finally` block).
+   blocked from unblocked using only harmless hosts (never a BIR host, never
+   a BIR block removed): example.org as-is (routable) makes the probe fail in
+   step A with zero connect attempts, while example.org null-routed in the
+   hosts file (restored in a `finally` block) passes - the probe does detect
+   the block, not merely always-fail or always-pass. `probe-network.test.ps1`
+   is the fake-resolver test: a routable answer means no connect call is ever
+   made. Committed literal outputs: `evidence/probe-output.txt`,
+   `evidence/negative-control.txt`, `evidence/probe-test.txt`.
+   One honesty note: the real WinSCP.com hash is not recorded (only the .exe
+   hashes were captured before stubbing); the recursive hash check therefore
+   treats any real-binary match as fatal for the three recorded names and the
+   copy-tree walk covers WinSCP.com presence.
 3. **Upload stubs in the copy** (never the pristine package):
-   `stubs/ebfSFTP.exe`, `stubs/cFTPSend.exe`, `stubs/WinSCP.exe` are log-only
+   `stubs/ebfSFTP.exe`, `stubs/cFTPSend.exe`, `stubs/WinSCP.exe`, `stubs/WinSCP.com` are log-only
    binaries (source: `stubs/upload-stub.cs`) that append a line - time, the
    arguments with everything from the username position onward masked per the
    real signatures (`ebfSFTP.exe host port username password folder sendName`;
