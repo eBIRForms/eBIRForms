@@ -63,7 +63,7 @@ pub(crate) fn client_session_active(db: &Database) -> bool {
 /// closed as a client: the agent must never widen its reach when the host
 /// cannot explain the sign-in record.
 pub fn client_session_active_here() -> bool {
-    crate::bir_module::with_account_database(|db| Ok(client_session_active(db))).unwrap_or(true)
+    !matches!(crate::account_gate::client_scope(), Ok(None))
 }
 
 /// Refuse a write that would add a tax profile in a client session.

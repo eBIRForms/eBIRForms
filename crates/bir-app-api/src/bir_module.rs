@@ -2006,6 +2006,9 @@ fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostRe
             taxpayer_credentials(db, &tin_root)?;
             Ok(match access_mode(db)? {
                 Some(mode) => {
+                    if open_room_owner_pin_exists()? {
+                        return Ok(false);
+                    }
                     let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
                     rehash = upgrade;
                     if matched {
@@ -2040,6 +2043,9 @@ fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostR
             taxpayer_credentials(db, &tin_root)?;
             Ok(match access_mode(db)? {
                 Some(mode) => {
+                    if open_room_owner_pin_exists()? {
+                        return Ok(false);
+                    }
                     let matched =
                         totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token);
                     if matched {
@@ -2112,13 +2118,14 @@ fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
         })
     })?;
     start_rehash_after(ok, rehash);
-    if ok {
-        let _ = crate::account_gate::unlock_room(
-            locks_then,
-            crate::account_gate::UnlockSubject::Owner,
-        )?;
-    }
-    Ok(HostValue::Bool(ok))
+    let unlocked = ok
+        && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
+    Ok(HostValue::Bool(unlocked))
+}
+
+#[cfg(test)]
+thread_local! {
+    static LOCK_AFTER_ADMIN_TOTP_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
@@ -2129,24 +2136,30 @@ fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
         with_lock_database(|db| {
             Ok(match access_mode(db)? {
                 Some(mode) => {
-                    let matched =
-                        totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token);
-                    if matched {
-                        crate::client_session::clear_taxpayer_sign_in(db)?;
+                    if open_room_owner_pin_exists()? {
+                        false
+                    } else {
+                        let matched = totp_matches(
+                            admin_credentials(db, &mode)?.totp_secret.as_deref(),
+                            token,
+                        );
+                        if matched {
+                            crate::client_session::clear_taxpayer_sign_in(db)?;
+                        }
+                        matched
                     }
-                    matched
                 }
                 None => false,
             })
         })
     })?;
-    if ok {
-        let _ = crate::account_gate::unlock_room(
-            locks_then,
-            crate::account_gate::UnlockSubject::Owner,
-        )?;
+    #[cfg(test)]
+    if ok && LOCK_AFTER_ADMIN_TOTP_CHECK.with(|lock| lock.get()) {
+        crate::account_gate::lock_room_unlocked();
     }
-    Ok(HostValue::Bool(ok))
+    let unlocked = ok
+        && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
+    Ok(HostValue::Bool(unlocked))
 }
 
 const KEEP_ONE_WAY_IN: &str = "The admin must keep at least one way to sign in. Set up the other one (PIN or authenticator) before removing this one.";
@@ -2394,6 +2407,13 @@ fn create_recovery_key() -> HostResult {
 
 /// Single use: a match answers true and forgets the key. Case, dashes and
 /// spaces do not matter.
+#[cfg(test)]
+thread_local! {
+    static LOCK_AFTER_RECOVERY_KEY_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static MAC_LOGIN_TEST_MATCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LOCK_AFTER_MAC_LOGIN_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
     let locks_then = crate::account_gate::room_lock_generation();
     let typed = bir_core::crypto::hash_recovery_key(arguments.string(0)?);
@@ -2406,6 +2426,10 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
             Ok(matches)
         })
     })?;
+    #[cfg(test)]
+    if matches && LOCK_AFTER_RECOVERY_KEY_CHECK.with(|lock| lock.get()) {
+        crate::account_gate::lock_room_unlocked();
+    }
     let unlocked = matches
         && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
     Ok(HostValue::Bool(unlocked))
@@ -2445,6 +2469,12 @@ fn mac_login(
     }
     Ok(async move {
         let matched = receiver.await.unwrap_or(false);
+        #[cfg(test)]
+        let matched = matched || MAC_LOGIN_TEST_MATCH.with(|yes| yes.get());
+        #[cfg(test)]
+        if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
+            crate::account_gate::lock_room_unlocked();
+        }
         let unlocked = matched
             && crate::account_gate::unlock_room(
                 locks_then,
@@ -6481,23 +6511,21 @@ mod tests {
         }
     }
 
-    /// The biometric/device-owner proofs are owner proofs even while locked, so the client
-    /// table refuses them before their bodies run.
+    /// The biometric/device-owner proofs are the one owner-proof way back from a client
+    /// session. They may fail for want of an account or device proof, but never as a client write.
     #[test]
-    fn device_owner_proofs_are_owner_only_in_a_client_session() {
+    fn device_owner_proofs_may_only_return_the_owner_from_a_client_session() {
         setup();
         client_sign_in();
         let host = module();
         for name in ["unlock_owner_biometric", "prove_device_owner"] {
-            let error = match host.begin(name, &args(vec![])) {
-                Err(error) => error,
-                Ok(_) => panic!("{name} started inside a client session"),
-            };
-            assert_eq!(
-                error.message(),
-                crate::client_scope::CLIENT_WRITE_REFUSED,
-                "{name}"
-            );
+            if let Err(error) = host.begin(name, &args(vec![])) {
+                assert_ne!(
+                    error.message(),
+                    crate::client_scope::CLIENT_WRITE_REFUSED,
+                    "{name}"
+                );
+            }
         }
     }
 
@@ -9154,10 +9182,9 @@ mod tests {
         );
     }
 
-    /// #523: only a send that started its PUT survives a restore byte for byte. A claim that
-    /// never started is not evidence at the BIR, so it is demoted with every unclaimed row.
+    /// #523: every restored row with send evidence is restore-held; only a plain row demotes.
     #[test]
-    fn undo_preserves_started_rows_and_demotes_unstarted_rows_before_sending_resumes() {
+    fn undo_preserves_send_evidence_and_demotes_plain_rows_before_sending_resumes() {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let started = serde_json::json!({
@@ -9217,17 +9244,16 @@ mod tests {
             );
             assert_eq!(started_row["relay_pending"], true);
             assert_eq!(started_row["last_error"], "outcome pending sentinel");
-            for row in &rows[1..] {
-                let value: serde_json::Value = serde_json::from_str(&row.2).unwrap();
-                assert_eq!(row.1, "Draft", "{value:?}");
-                assert_eq!(
-                    value["submission_error"],
-                    bir_core::import::RESTORED_QUEUED_RETURN_NOTE
-                );
-                assert!(value["submission_claim_token"].is_null(), "{value:?}");
-                assert!(value["submission_claimed_at"].is_null(), "{value:?}");
-                assert!(value["submission_claim_lease_until"].is_null(), "{value:?}");
-            }
+            let expired_row: serde_json::Value = serde_json::from_str(&rows[1].2).unwrap();
+            assert_eq!(rows[1].1, "Queued", "{expired_row:?}");
+            assert_eq!(expired_row["restored_send_hold"], true);
+            assert_eq!(expired_row["submission_claim_token"], "expired-token");
+            let plain_row: serde_json::Value = serde_json::from_str(&rows[2].2).unwrap();
+            assert_eq!(rows[2].1, "Draft", "{plain_row:?}");
+            assert_eq!(
+                plain_row["submission_error"],
+                bir_core::import::RESTORED_QUEUED_RETURN_NOTE
+            );
             bir_core::background_cron::reset_token_transport_counts();
             bir_core::background_cron::use_token_fetching_transport(true);
             let handle = open_database_slot().unwrap();
@@ -9240,7 +9266,7 @@ mod tests {
             return;
         }
         run_in_scratch_process(
-            "undo_preserves_started_rows_and_demotes_unstarted_rows_before_sending_resumes",
+            "undo_preserves_send_evidence_and_demotes_plain_rows_before_sending_resumes",
             &ScratchDir::new("undo-send-started"),
         );
     }
@@ -10230,33 +10256,60 @@ mod tests {
                 let rows = read_rows(&db);
                 assert_eq!(rows.len(), 2, "{rows:?}");
                 assert_eq!(rows[0].0, 5);
-                assert_eq!(rows[0].1, "Draft");
-                assert!(
-                    rows[0].2.contains("came from a database restore"),
-                    "{rows:?}"
+                let month_five: serde_json::Value = serde_json::from_str(&rows[0].2).unwrap();
+                if month_five_claimed_unstarted {
+                    assert_eq!(rows[0].1, "Queued", "{month_five:?}");
+                    assert_eq!(month_five["restored_send_hold"], true);
+                    assert_eq!(
+                        month_five["submission_claim_token"],
+                        "restore-expired-claim-token"
+                    );
+                } else {
+                    assert_eq!(rows[0].1, "Draft");
+                    assert!(
+                        rows[0].2.contains("came from a database restore"),
+                        "{rows:?}"
+                    );
+                }
+                assert_eq!(rows[1].1, claimed_in_backup.0);
+                assert_eq!(rows[1].3, claimed_in_backup.2);
+                let backup_json: serde_json::Value =
+                    serde_json::from_str(&claimed_in_backup.1).unwrap();
+                let started_json: serde_json::Value = serde_json::from_str(&rows[1].2).unwrap();
+                for key in [
+                    "submission_claim_token",
+                    "submission_claimed_at",
+                    "submission_put_started_at",
+                    "relay_pending",
+                    "submission_error",
+                ] {
+                    assert_eq!(started_json[key], backup_json[key], "{key}");
+                }
+                assert_eq!(started_json["restored_send_hold"], true);
+                assert_ne!(
+                    started_json["submission_claim_lease_until"],
+                    backup_json["submission_claim_lease_until"],
+                    "the restored backup lease does not pin the row into the future"
                 );
-                assert_eq!(
-                    (rows[1].1.clone(), rows[1].2.clone(), rows[1].3.clone()),
-                    claimed_in_backup,
-                    "the started row is byte-for-byte unchanged"
-                );
-                let unstarted_id: i64 = db
-                    .conn_for_tests()
-                    .query_row(
-                        "SELECT id FROM form_drafts
-                         WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter = 5",
-                        [],
-                        |row| row.get(0),
-                    )
-                    .unwrap();
-                let send = crate::send_state::stored_send(&db, unstarted_id).unwrap();
-                assert_eq!(send["stage"], "refused");
-                assert!(
-                    send["line"]
-                        .as_str()
-                        .is_some_and(|line| line.contains("came from a database restore")),
-                    "{send:?}"
-                );
+                if !month_five_claimed_unstarted {
+                    let unstarted_id: i64 = db
+                        .conn_for_tests()
+                        .query_row(
+                            "SELECT id FROM form_drafts
+                             WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter = 5",
+                            [],
+                            |row| row.get(0),
+                        )
+                        .unwrap();
+                    let send = crate::send_state::stored_send(&db, unstarted_id).unwrap();
+                    assert_eq!(send["stage"], "refused");
+                    assert!(
+                        send["line"]
+                            .as_str()
+                            .is_some_and(|line| line.contains("came from a database restore")),
+                        "{send:?}"
+                    );
+                }
                 rows
             };
             bir_core::background_cron::reset_network_transport_counts();
@@ -10293,8 +10346,8 @@ mod tests {
         );
     }
 
-    /// A restored claimed row whose PUT never started is still demoted: an
-    /// expired lease must not let the first worker tick release and send it.
+    /// A restored claimed row whose PUT never started is restore-held too: the
+    /// backup lease is expired at restore, and the worker reconciles but never sends it.
     #[test]
     fn a_restored_claimed_unstarted_queued_row_is_not_sent() {
         restored_queued_rows_case(

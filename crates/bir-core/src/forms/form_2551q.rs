@@ -387,6 +387,11 @@ pub struct Form2551QDraft {
     /// fingerprint.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_pending: Option<String>,
+    /// A whole-database restore found send evidence on this row. The worker
+    /// may reconcile it, but never sends it again; only the person's explicit
+    /// requeue/revert clears this fact.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restored_send_hold: bool,
     #[serde(default)]
     pub confirmed_at: Option<String>,
     #[serde(default)]
@@ -585,6 +590,7 @@ impl Form2551QDraft {
             submitted_via_relay: false,
             relay_receipt: None,
             relay_pending: None,
+            restored_send_hold: false,
             confirmed_at: None,
             submission_filename: None,
             receipt_id: None,
@@ -1300,6 +1306,7 @@ impl Form2551QDraft {
         self.submission_claim_lease_until = None;
         self.submission_put_started_at = None;
         self.relay_pending = None;
+        self.restored_send_hold = false;
         self.status = FilingStatus::Queued;
         self.submission_attempts = 0;
         self.next_retry_at = Some(chrono::Utc::now().to_rfc3339());
@@ -1408,6 +1415,7 @@ impl Form2551QDraft {
         self.submission_claim_lease_until = None;
         self.submission_put_started_at = None;
         self.relay_pending = None;
+        self.restored_send_hold = false;
         self.submission_attempts = 0;
         self.next_retry_at = None;
         self.last_error = None;
