@@ -1812,6 +1812,7 @@ fn auth_state() -> HostResult {
             None => (HostValue::Null, HostValue::Null),
         };
         Ok(HostObject::new()
+            .field("setup_complete", mode.is_some())
             .field("mode", mode_name)
             .field("admin_root", admin_root)
             .field("has_admin_pin", credentials.pin_hash.is_some())
@@ -5159,7 +5160,9 @@ export function get_setting(key: string): string | null;
 export function set_setting(key: string, value: string): null;
 
 export interface AuthState {
-    /** null on a fresh install that has not chosen yet. */
+    /** whether first-run setup has chosen Solo or Help desk; safe for a client to know. */
+    setup_complete: boolean;
+    /** null on a fresh install that has not chosen yet; null in a client session. */
     mode: "solo" | "helpdesk" | null;
     /** solo: the owner's TIN root; helpdesk: "000000000"; null if unset. */
     admin_root: string | null;
@@ -6463,6 +6466,10 @@ mod tests {
             .unwrap();
         let answer =
             crate::bir_module::to_json(&module().call("auth_state", &args(vec![])).unwrap());
+        assert_eq!(
+            answer["setup_complete"], true,
+            "the client still knows setup finished"
+        );
         for key in [
             "mode",
             "admin_root",
