@@ -1,0 +1,68 @@
+# The env::var names the app's Rust sources read that are SAFE to inherit into a test run, each with
+# its reason. scripts/tests/test_dotenv_guard.py greps crates/ for every env::var/var_os string literal
+# and fails if one is neither in scripts/test-guard-names.txt nor here — so this list is never a quiet
+# dumping ground: every entry says why inheriting it can never reach the production relay, the real
+# BIR, the keychain or what the app validates.
+A2_REHEARSAL_OUT  # test-only rehearsal output folder (a2 rehearsal harness)
+A2_REHEARSAL_ZIPS  # test-only rehearsal input folder
+BIR_ENV_FILE_DUP_TEST  # sentinel planted by env_file's own duplicate-key test
+BIR_PRINT_BLESS_BAND_BOX  # test blessing switch: rewrites print fixtures in the worktree, never what ships
+BIR_PRINT_BLESS_FITTING  # test blessing switch, same
+BIR_PRINT_BLESS_INVENTORY  # test blessing switch, same
+BIR_PRINT_BLESS_OVERFLOW  # test blessing switch, same
+BIR_PRINT_PROOF_BROWSER  # print-proof viewer choice in test tooling only
+BIR_PRINT_PROOF_KEEP  # keeps print-proof artifacts in test tooling only
+BIR_PRINT_PROOF_SLUGS  # selects proof sheets in test tooling only
+BIR_TEST_PANIC_ON_START  # deliberate crash-injection for the headless-detach test; test code only
+BIR_UPDATE_DEADLINE_GOLDEN  # test blessing switch for deadline goldens
+BUWIZ_1701Q_LIVE_SAVE_XML  # debug dump switch in the 1701Q live-save test path only
+BUWIZ_TRACKD_E2E_ACCOUNT_URL  # e2e harness endpoint for the tracked-send test server (loopback tests)
+BUWIZ_TRACKD_E2E_LOG  # e2e harness log path, test only
+BUWIZ_TRACKD_E2E_TOKEN  # e2e harness token for the loopback tracked-send test server
+BUWIZ_TRACKD_E2E_URL  # e2e harness url for the loopback tracked-send test server
+CARGO  # cargo's own self-reference for build scripts and test harnesses
+CARGO_CFG_TARGET_OS  # set by cargo for build scripts; meaningless to smuggle
+CARGO_MANIFEST_DIR  # set by cargo for build scripts; meaningless to smuggle
+CI  # informational CI marker; changes no validation or sending behavior
+D4C_CHILD_DEVICE_DIR  # test-scratch device folder in the d4c child harness
+DEVELOPER_MODE  # build/packaging-time probe, not read by the app's runtime behavior
+EBIRFORMS_0605_SOURCE_DIR  # test fixture override for form-source folders in parser tests
+EBIRFORMS_0619E_SOURCE_DIR  # same, test fixture override
+EBIRFORMS_0619F_SOURCE_DIR  # same, test fixture override
+EBIRFORMS_1601C_SOURCE_DIR  # same, test fixture override
+EBIRFORMS_1701_SOURCE_DIR  # same, test fixture override
+EBIRFORMS_1702MX_SOURCE_DIR  # same, test fixture override
+EBIRFORMS_1702RT_SOURCE_DIR  # same, test fixture override
+EBIRFORMS_2550Q_SOURCE_DIR  # same, test fixture override
+EBIRFORMS_PACKAGE_PATH  # packaging/test harness path to a built package
+GOOGLE_CLIENT_ID  # public OAuth client identity of the calendar integration; a smuggled value only
+  # shows a different consent screen the user must approve interactively — no path to relay or BIR
+GOOGLE_CLIENT_SECRET  # the calendar integration's own client credential; a wrong one fails closed
+GROUP_TABLE_OUT  # test-only radio-group table dump
+HOME  # platform base path; the guard recipes never depend on hiding it
+LOCALAPPDATA  # platform base path on Windows, same
+MOCK_ACCOUNT_HOST  # loopback mock account server bind in tests
+MOCK_ACCOUNT_PORT  # loopback mock account server port in tests
+OUT_DIR  # cargo build-script output path; meaningless to smuggle
+OVERFLOW_PROBE_OUT  # test-only overflow probe output
+OVERFLOW_PROBE_SHEETS  # test-only overflow probe selection
+PAGE_BOUNDS_DEBUG  # print test debugging output switch
+PAGE_BOUNDS_SLUGS  # print test debugging selection
+PROOF_TAG  # test-proof artifact tagging
+RADIO_UNTICK_DUMP  # test-only radio debugging dump
+RELAY_E2E_COOKIE_FILE  # the loopback relay e2e harness's cookie file, test only
+RENDERED_PARITY_DUMP  # print parity test debugging dump
+RUSTFMT  # rustfmt path for a codegen test harness
+RUST_BACKTRACE  # debugging verbosity, changes nothing the app validates or sends
+SENTINEL_FREE  # sentinel name used inside env-var unit tests
+SENTINEL_PINNED  # sentinel name used inside env-var unit tests
+SIMULATOR_MODEL_IDENTIFIER  # ios-simulator test harness device selection
+UPDATE_AGENT_CARRY  # test blessing switch for agent fixtures
+UPDATE_AGENT_FORMS  # test blessing switch for form fixtures
+UPDATE_AGENT_LOCKS  # test blessing switch for lock fixtures
+UPDATE_PAGE_FIXTURES  # test blessing switch for page fixtures
+UPDATE_PR9_GOLDEN  # test blessing switch for the pr9 golden
+UPDATE_RADIO_GROUPS  # test blessing switch for radio fixtures
+UPDATE_SAMPLE_PAYLOADS  # test blessing switch for sample payloads
+USERPROFILE  # platform base path on Windows
+XDG_DATA_HOME  # platform data base path on Linux

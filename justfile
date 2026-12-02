@@ -263,9 +263,29 @@ _test-guard-probe-unguarded:
 [windows]
 _test-guard-probe:
     #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
     . ./scripts/test-guard-prologue.ps1
-    python3 -I scripts/test_guard_probe.py
+    {{PYTHON}} -I scripts/test_guard_probe.py
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+[private]
+[windows]
+_test-guard-probe-unguarded:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    {{PYTHON}} -I scripts/test_guard_probe.py
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+# Exit-code discipline proof for the Windows recipes: the first command fails, so the recipe must fail
+# before the second command prints. scripts/tests/test_dotenv_guard.py runs it on Windows.
+[private]
+[windows]
+_test-exit-standin:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    {{PYTHON}} -c "import sys; sys.exit(1)"
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    {{PYTHON}} -c "print('STANDIN-REACHED')"
 
 # Ask for the test suites on the pull request itself: remove the ci:suite* label if present, then add it again.
 # No system: Linux and Windows. Prints the pull request's checks page.
@@ -1504,8 +1524,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     fi
     export GPUI_AGENT=1 GPUI_AGENT_ADDR="${GPUI_AGENT_ADDR:-127.0.0.1:17421}"
     # .env (dotenv-load) may hold the live SFTP account and relay: none of it reaches an agent run, dry run or not.
-    unset BIR_SFTP_LIVE BIR_SFTP_HOST BIR_SFTP_PORT BIR_SFTP_USERNAME BIR_SFTP_PASSWORD BIR_SFTP_ACCEPT_ANY_HOST_KEY BIR_SFTP_USER \
-        BIR_SFTP_FOLDER BIR_SFTP_HOST_KEY_SHA256 BIR_RELAY_URL BUWIZ_RELAY_SEND VERIFICATION_CODE
+    # The guard below removes every one of them (they are not in its KEEP list for this recipe).
     # An account server that is not on this machine neither: a debug build then talks to the local mock.
     if [ "${E2E_ACCOUNTS:-bypass}" != test ]; then
         for name in BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL; do
@@ -1528,10 +1547,10 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # dry-run, test-mode and no-keychain pins are never removable. The variable itself does not reach the app.
     launch_remove="$(printf '%s' "${BIR_LAUNCH_REMOVE:-}" | tr ',[:space:]' ' ')"
     unset BIR_LAUNCH_REMOVE
+    removable=" $(grep -v '^#' scripts/test-guard-removable.txt | tr '\n' ' ') "
     for name in $launch_remove; do
-        case "$name" in
-            BIR_AUTH_BYPASS|BIR_SFTP_LIVE|BIR_SFTP_HOST|BIR_SFTP_PORT|BIR_SFTP_USERNAME|BIR_SFTP_PASSWORD|BIR_SFTP_ACCEPT_ANY_HOST_KEY|BIR_SFTP_USER|BIR_SFTP_FOLDER|BIR_SFTP_HOST_KEY_SHA256|BIR_RELAY_URL|BUWIZ_RELAY_SEND|BUWIZ_SERVER_URL|BUWIZ_ACCOUNT_URL)
-                unset "$name" "SIMCTL_CHILD_$name" ;;
+        case "$removable" in
+            *" $name "*) unset "$name" "SIMCTL_CHILD_$name" ;;
             *) echo "nsh-run-agent: $name is not removable in a guarded agent launch" >&2; exit 1 ;;
         esac
     done
@@ -1540,7 +1559,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # runner can add names of its own through the same variable. The shared list already names every removable key.
     # The guard unsets every listed name dotenv-load exported except the ones this recipe manages itself: its
     # mode-dependent sign-in bypass and account servers, the database it resolved, and the agent caller's token.
-    export BIR_GUARD_KEEP="BIR_AUTH_BYPASS BIR_DATABASE_PATH GPUI_AGENT GPUI_AGENT_TOKEN GPUI_AGENT_ADDR BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL"
+    export BIR_GUARD_KEEP="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
     source scripts/dotenv-skip-guard.sh
     port="${GPUI_AGENT_ADDR##*:}"
     run_args=()
@@ -1754,8 +1773,9 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     $launchRemove = @()
     if ($env:BIR_LAUNCH_REMOVE) { $launchRemove = @($env:BIR_LAUNCH_REMOVE -split '[,\s]+' | Where-Object { $_ }) }
     Remove-Item Env:BIR_LAUNCH_REMOVE -ErrorAction SilentlyContinue
+    $removable = ' ' + ((Get-Content scripts/test-guard-removable.txt | Where-Object { $_ -and -not $_.StartsWith('#') }) -join ' ') + ' '
     foreach ($name in $launchRemove) {
-        if ($name -notin 'BIR_AUTH_BYPASS', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL') {
+        if ($removable -notlike "* $name *") {
             [Console]::Error.WriteLine("nsh-run-agent: $name is not removable in a guarded agent launch")
             exit 1
         }
@@ -1765,7 +1785,7 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # so the app's own .env read can neither put a removed key back nor replace a pin. The names this recipe
     # manages itself (its mode-dependent sign-in bypass and account servers, the database it resolved, the
     # agent caller's token) are kept exactly as set; every other listed name dotenv-load exported is removed.
-    $env:BIR_GUARD_KEEP = 'BIR_AUTH_BYPASS BIR_DATABASE_PATH GPUI_AGENT GPUI_AGENT_TOKEN GPUI_AGENT_ADDR BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL'
+    $env:BIR_GUARD_KEEP = (Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }) -join ' '
     . ./scripts/test-guard-prologue.ps1
     Remove-Item Env:BIR_GUARD_KEEP -ErrorAction SilentlyContinue
     if ('{{target}}' -eq 'android') {
@@ -1885,7 +1905,12 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
                 & $adb -s $serial shell run-as $pkg true 2>$null | Out-Null
                 if ($LASTEXITCODE -eq 0) {
                     & $adb -s $serial forward "tcp:$port" "tcp:$port" 2>$null | Out-Null
+                    $fwdOne = $LASTEXITCODE
                     & $adb -s $serial forward "tcp:$($port + 1)" "tcp:$($port + 1)" 2>$null | Out-Null
+                    if ($fwdOne -or $LASTEXITCODE) {
+                        [Console]::Error.WriteLine("nsh-run-agent: adb forward failed for $serial (the agent planes would stay unreachable)")
+                        exit 1
+                    }
                     $forwarded = $true
                     & $storeToken "run-as $pkg sh -c 'umask 077 && [ -f files/gpui-agent-token ] || { cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token; }'"
                     # `nsh run` launches with `am start -S`: the process it starts has a pid not yet seen —
@@ -1896,6 +1921,10 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
                     elseif ($hostPid -and $hostPid -ne $seenPid) {
                         & $storeToken "run-as $pkg sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'"
                         & $adb -s $serial shell am start -S -n "$pkg/com.longbridge.nsh.DevActivity" --es url "ws://127.0.0.1:$devport/ws" --es GPUI_AGENT 1 --es GPUI_AGENT_ADDR "127.0.0.1:$port" 2>$null | Out-Null
+                        if ($LASTEXITCODE) {
+                            [Console]::Error.WriteLine("nsh-run-agent: am start failed for $serial")
+                            exit 1
+                        }
                         return
                     }
                 }
@@ -1947,6 +1976,10 @@ e2e target="check" suite="smoke" *args="":
 # NSH: the Android device choice and token hand-off of nsh-run-agent, against a stand-in adb (no device needed).
 [unix]
 nsh-agent-handoff-test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
+    source scripts/dotenv-skip-guard.sh
     bash nsh/agent/android-handoff.test.sh
 
 # Opens real macOS windows for a minute or so. BIR_DATABASE_PATH, if set in the environment, is passed on (and guarded).

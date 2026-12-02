@@ -512,7 +512,9 @@ class SafetyTests(unittest.TestCase):
         recipe = body[body.index("nsh-run-agent target db="):body.index("# Windows: the same in PowerShell")]
         self.assertIn("source scripts/dotenv-skip-guard.sh", recipe)
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
-        self.assertLess(recipe.index("unset BIR_SFTP_LIVE"), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        self.assertIn("test-guard-removable.txt", recipe)
+        self.assertIn("test-guard-keep-agent.txt", recipe)
+        self.assertLess(recipe.index("launch_remove="), recipe.index("source scripts/dotenv-skip-guard.sh"))
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("exec nsh run"))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
@@ -4112,7 +4114,11 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertIn("e2e-test-account-marker.sh", recipe)
         self.assertIn("E2E_ACCOUNTS_TEST_RUN_DIR E2E_ACCOUNTS_TEST_RUNNER_FILE E2E_ACCOUNTS_TEST_RUNNER_TOKEN", recipe)
         self.assertIn("must be launched by the e2e runner", recipe)
-        self.assertIn("BIR_RELAY_URL BUWIZ_RELAY_SEND VERIFICATION_CODE", recipe)
+        # the relay names and VERIFICATION_CODE no longer need a recipe-local unset: they are in the
+        # guard's one names file, and the guard removes everything not in the recipe's KEEP list.
+        names = Path("scripts/test-guard-names.txt").read_text(encoding="utf-8")
+        for guarded in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "VERIFICATION_CODE"):
+            self.assertIn(guarded, names)
 
 
 if __name__ == "__main__":
