@@ -471,13 +471,21 @@ pub struct DeviceStore {
     pub(crate) conn: Connection,
 }
 
+fn path_exists(path: &Path) -> Result<bool, DeviceStoreError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(DeviceStoreError::Io(error)),
+    }
+}
+
 impl DeviceStore {
     /// Open the device store of `layout`, making it on a device with no rooms (a new install, or one from
     /// before rooms). A missing `device.db` while `rooms/` is on disk is [`DeviceStoreError::Lost`], never a
     /// fresh file. An existing file is opened with no create and is never replaced.
     pub fn open(layout: &Layout) -> Result<Self, DeviceStoreError> {
         let path = layout.device_db();
-        if path.exists() {
+        if path_exists(&path)? {
             return Self::open_file(&path);
         }
         if layout.has_rooms() {
@@ -490,7 +498,7 @@ impl DeviceStore {
     /// a read never creates `device.db`.
     pub fn open_existing(layout: &Layout) -> Result<Option<Self>, DeviceStoreError> {
         let path = layout.device_db();
-        if !path.exists() {
+        if !path_exists(&path)? {
             return Ok(None);
         }
         Self::open_file(&path).map(Some)
@@ -501,7 +509,7 @@ impl DeviceStore {
     /// a PIN is set (§B.6). An existing `device.db` is opened as it is: nothing was lost.
     pub fn recreate_after_loss(layout: &Layout) -> Result<Self, DeviceStoreError> {
         let path = layout.device_db();
-        if path.exists() {
+        if path_exists(&path)? {
             return Self::open_file(&path);
         }
         let store = Self::create(&path)?;

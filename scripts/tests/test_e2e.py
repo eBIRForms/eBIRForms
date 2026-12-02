@@ -1145,6 +1145,7 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", return_value=AliveProcess()), \
                     mock.patch.object(E2E, "wait_for_device_marker", return_value={}), \
                     mock.patch.object(E2E, "Agent", FakeAgent), \
@@ -1207,6 +1208,10 @@ class AccountsMockTests(unittest.TestCase):
             def snapshot(self):
                 return {"tree": {"nodes": [{"id": "gate-root", "role": "group"}]}}
 
+            def run(self, *args, **kwargs):
+                events.append("sign-in:" + (args[1] if len(args) > 1 else args[0]))
+                return 0, "", ""
+
             def json(self, *args, **kwargs):
                 events.append("app.info")
                 device = self.env.get("BIR_DEVICE_DIR", "")
@@ -1244,6 +1249,7 @@ class AccountsMockTests(unittest.TestCase):
                    mock.patch.object(E2E, "port_answers", return_value=False),
                    mock.patch.object(E2E, "default_database", side_effect=default_database_for_test),
                    mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()),
+                   mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}),
                    mock.patch.object(E2E, "launch", side_effect=launch),
                    mock.patch.object(E2E, "Agent", FakeAgent),
                    mock.patch.object(E2E, "installed_cli_version", return_value="test"),
@@ -1299,6 +1305,7 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", side_effect=launch), \
                     mock.patch.object(E2E, "Agent", FakeAgent), \
                     mock.patch.object(E2E, "installed_cli_version", return_value="test"), \
@@ -1364,6 +1371,7 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", return_value=AliveProcess()), \
                     mock.patch.object(E2E, "wait_for", side_effect=wait_for), \
                     mock.patch.object(E2E, "wait_for_device_marker", side_effect=marker), \
@@ -1477,6 +1485,7 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", return_value=AliveProcess()), \
                     mock.patch.object(E2E, "wait_for_device_marker", return_value={}), \
                     mock.patch.object(E2E, "Agent", FakeAgent), \
@@ -1658,10 +1667,101 @@ class AccountsMockTests(unittest.TestCase):
         for target in E2E.SIGN_IN_SETUP_ACTING_IDS:
             with self.subTest(target=target):
                 self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": target}))
-        for target in ("setup-solo", "setup-pin-submit", "setup-key-done", "setup-change-confirm-btn", "setup-change-pin",
-                       "setup-solo-card", "setup-helpdesk-card"):
+        for target in E2E.SIGN_IN_SETUP_FORBIDDEN_IDS:
             with self.subTest(target=target):
                 self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": target}), f"node {target!r}")
+
+    def test_the_mock_sign_in_boundary_allows_only_the_non_secret_solo_choice(self):
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": "setup-solo"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "press", "target": "setup-solo"}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "type", "target": "setup-solo", "text": "x"}),
+                         "node 'setup-solo'")
+
+    def test_the_mock_sign_in_recipe_uses_the_runner_code_and_answers_first_run_setup(self):
+        steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "sign-in-mock.wants")
+        typed = [(step.get("target"), step.get("text")) for step in steps if step.get("op") == "type"]
+        self.assertIn(("gate-email", "$account_a"), typed)
+        self.assertIn(("gate-code-boxes", "$code_1"), typed)
+        clicks = [step.get("target") for step in steps if step.get("op") in ("click", "press")]
+        self.assertIn("setup-solo", clicks)
+        waits = [step.get("target") for step in steps if step.get("op") == "wait_until"]
+        self.assertIn("frame", waits)
+
+    def test_the_sign_out_mock_suite_is_statically_runnable_in_mock_mode(self):
+        suite = E2E.load_suite("sign-out-mock")
+        problems = E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock")
+        self.assertEqual(problems, [])
+
+    def test_needs_accounts_skips_a_recipe_outside_its_mode(self):
+        entry = {"name": "account", "file": "account.wants", "needs_accounts": "mock"}
+        base = {"target": "macos", "form_factor": "desktop", "cli_version": "0.5.0", "features": []}
+        for accounts in ("bypass", "test"):
+            file, note, status = E2E.plan_entry(entry, {}, {**base, "accounts": accounts})
+            self.assertEqual((file, status), (None, "skipped"), accounts)
+            self.assertEqual(note, "needs --accounts mock", accounts)
+        self.assertEqual(E2E.plan_entry(entry, {}, {**base, "accounts": "mock"}),
+                         ("account.wants", None, None))
+        bad = {"v": 1, "_dir": ROOT, "recipes": [{"name": "x", "file": "x.wants", "needs_accounts": "production"}]}
+        self.assertTrue(any("needs_accounts" in problem for problem in E2E.check_suite(bad, feature_check=None)))
+
+    def test_smoke_sign_out_is_the_mock_buwiz_sign_out_with_asserted_presses(self):
+        suite = E2E.load_suite("smoke")
+        entry = next(item for item in suite["recipes"] if item["name"] == "sign-out")
+        self.assertEqual(entry.get("needs_accounts"), "mock")
+        self.assertNotIn("known_gap", entry)
+        self.assertNotIn("may_scroll", entry)
+        self.assertEqual((entry.get("desktop"), entry.get("phone"), entry.get("linux")),
+                         ("sign-out-mock-desktop.wants", "sign-out-mock-phone.wants", "sign-out-mock-phone.wants"))
+        for file in (entry["desktop"], entry["phone"]):
+            steps = E2E.recipe_steps(suite["_dir"] / file)
+            targets = [step.get("target") for step in steps]
+            self.assertNotIn("menu-logout", targets, file)
+            self.assertNotIn("nb-menu-logout", targets, file)
+            for index, step in enumerate(steps):
+                if step.get("op") in ("click", "press"):
+                    later = steps[index + 1:]
+                    self.assertTrue(any(next_step.get("op") in ("wait_until", "assert") for next_step in later),
+                                    (file, step))
+            self.assertEqual((steps[-2].get("op"), steps[-2].get("target")), ("wait_until", "gate-start"), file)
+            self.assertEqual((steps[-1].get("op"), steps[-1].get("target")), ("wait_until", "locked-screen"), file)
+
+    def test_the_mock_sign_out_recipe_signs_out_of_buwiz_not_the_local_admin_session(self):
+        suite = E2E.load_suite("sign-out-mock")
+        entry = next(item for item in suite["recipes"] if item["name"] == "sign-out-mock")
+        files = {entry.get("desktop"), entry.get("phone"), entry.get("file")}
+        self.assertNotIn("sign-out.wants", files)
+        steps = []
+        for file in sorted(filter(None, files)):
+            steps += E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
+        desktop = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / entry["desktop"])
+        phone = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / entry["phone"])
+        self.assertEqual([step.get("target") for step in desktop],
+                         ["account-row", "menu-account", "menu-account", "settings-nav-account", "settings-nav-account",
+                          "settings-account-sign-out", "settings-account-sign-out", "settings-sign-out-yes",
+                          "settings-sign-out-yes", "gate-start", "locked-screen"])
+        self.assertEqual([step.get("target") for step in phone],
+                         ["nb-avatar", "nb-menu-settings", "nb-menu-settings", "settings-nav-account",
+                          "settings-nav-account", "settings-account-sign-out", "settings-account-sign-out",
+                          "settings-sign-out-yes", "settings-sign-out-yes", "gate-start", "locked-screen"])
+        targets = [step.get("target") for step in steps]
+        self.assertNotIn("menu-logout", targets)
+        self.assertNotIn("nb-menu-logout", targets)
+
+    def test_bypass_and_mock_launches_strip_and_guard_the_verification_code(self):
+        source = {E2E.VERIFICATION_CODE_ENV: "135790"}
+        for accounts in ("bypass", "mock"):
+            with self.subTest(accounts=accounts):
+                env = E2E.launch_env(source, "tok", "127.0.0.1:1", accounts=accounts)
+                self.assertNotIn(E2E.VERIFICATION_CODE_ENV, env)
+                self.assertIn(E2E.VERIFICATION_CODE_ENV, E2E.dotenv_skip_keys(env.get(E2E.DOTENV_SKIP)))
+
+    def test_a_sign_in_recipe_still_refuses_to_type_every_forbidden_pin_or_secret_control(self):
+        for target in E2E.SIGN_IN_SETUP_FORBIDDEN_IDS + ("setup-admin-pin", "setup-change-newpin-cells",
+                                                         "auth-tp-pin", "adminotp-box"):
+            with self.subTest(target=target):
+                step = {"op": "type", "target": target, "text": "0000"}
+                problems = E2E.step_problems([step], {}, "x.wants", {"sign_in": True})
+                self.assertTrue(problems, target)
 
     def test_a_literal_dollar_does_not_skip_the_sign_in_prefix_check(self):
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "home$"}), "node 'home$'")
@@ -1725,6 +1825,7 @@ class AccountsMockTests(unittest.TestCase):
             with mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", side_effect=launch), \
                     mock.patch.object(E2E, "Agent", FakeAgent), \
                     mock.patch.object(E2E, "installed_cli_version", return_value="0.5.0"), \
@@ -2451,6 +2552,17 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
         self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
 
+    def test_phone_queue_send_scrolls_the_tax_rate_choice_into_view_then_proves_it_checked(self):
+        steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "queue-send-phone.json")
+        ids = [step.get("id") for step in steps]
+        scroll = ids.index("eoptn-scroll")
+        press = ids.index("eoptn")
+        checked = ids.index("eoptv")
+        self.assertLess(scroll, press)
+        self.assertLess(press, checked)
+        self.assertEqual(steps[scroll]["op"], "scroll")
+        self.assertEqual(steps[checked]["state"], "checked")
+
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
             suite = E2E.load_suite(suite_name)
@@ -2665,6 +2777,21 @@ class SuiteTests(unittest.TestCase):
         ios_path = ROOT / "agent-recipes" / "e2e" / "money-boxes-paced-ios.json"
         self.assertFalse(ios_path.exists(), "the unproven iOS money-box variant stays cut")
         self.assertEqual(E2E.check_suite(suite), [])
+
+    def test_sheet_press_has_a_phone_variant_that_waits_for_the_form(self):
+        suite = E2E.load_suite("smoke")
+        entry = next(entry for entry in suite["recipes"] if entry["name"] == "sheet-press")
+        self.assertEqual(entry.get("phone"), "sheet-press-phone.json")
+        self.assertIn("floating section bar", (entry.get("may_scroll_reason") or {}).get("phone", ""))
+        steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / "sheet-press-phone.json")
+        self.assertEqual((steps[0].get("op"), steps[0].get("target"), steps[0].get("timeout_ms")),
+                         ("wait_until", "form-page", 20000))
+        ids=[step.get("id") for step in steps]
+        self.assertLess(ids.index("s2"), ids.index("s2a"))
+        self.assertEqual((steps[ids.index("s2a")].get("op"), steps[ids.index("s2a")].get("target")),
+                         ("wait_until", "fp-row-drpATC1-0"))
+        self.assertIn(("click", "fp-table-drpATC1-done"),
+                      [(step.get("op"), step.get("target")) for step in steps])
 
     def test_delete_row_navigates_to_schedule_one_before_resolving_its_table(self):
         suite = E2E.load_suite("smoke")
@@ -3521,6 +3648,28 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertNotEqual(outside_run.returncode, 0)
             self.assertIn("outside its run folder", outside_run.stderr)
 
+    def test_mock_account_sign_in_uses_stdin_and_no_screenshot_or_command_line_code(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append((args, input_text))
+                return 0, "{}", ""
+
+        result = E2E.sign_in_mock_account(FakeAgent(), E2E.RunLog(echo=False))
+        code = E2E.mock_account_params()["code_1"]
+        self.assertEqual(result["status"], "pass")
+        self.assertEqual(calls[5][1], code)
+        self.assertEqual(sum(call[1] == code for call in calls), 1)
+        flattened = "\n".join(" ".join(map(str, call[0])) for call in calls)
+        self.assertNotIn(code, flattened)
+        self.assertNotIn("--screenshot", flattened)
+        self.assertIn("account-a@example.com", flattened)
+        self.assertIn("--stdin", flattened)
+        self.assertIn("setup-solo", flattened)
+        self.assertIn("wait-until", flattened)
+        self.assertNotIn("wait_until", flattened)
+
     def test_test_account_sign_in_uses_stdin_and_no_screenshot_or_command_line_secret(self):
         calls = []
 
@@ -3538,6 +3687,24 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertNotIn("--screenshot", flattened)
         self.assertIn("jane@buwiz.com", flattened)
         self.assertIn("--stdin", flattened)
+        self.assertEqual(calls[1][0], ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"))
+        self.assertEqual(calls[4][0], ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"))
+        self.assertEqual(calls[6][0], ("wait-until", "--id", "frame", "--timeout-ms", "30000"))
+        self.assertIn("wait-until", flattened)
+        self.assertNotIn("wait_until", flattened)
+
+    def test_test_account_sign_out_uses_the_hyphenated_gpui_agent_wait(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append((args, input_text))
+                return 0, "{}", ""
+
+        self.assertTrue(E2E.sign_out_test_account(FakeAgent(), E2E.RunLog(echo=False)))
+        self.assertEqual(calls[2][0],
+                         ("wait-until", "--id", E2E.SIGN_IN_GATE_NODE, "--timeout-ms", "10000"))
+        self.assertNotIn("wait_until", "\n".join(" ".join(map(str, call[0])) for call in calls))
 
     def test_evidence_scanner_covers_report_log_receipt_and_screenshot_bytes(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -3782,9 +3949,12 @@ class TestAccountsTestMode(unittest.TestCase):
 
         with mock.patch.dict(os.environ, clean_env(VERIFICATION_CODE="135790"), clear=True), \
                 mock.patch.object(E2E, "run", side_effect=run):
-            status = E2E.main(["macos", "smoke", "--accounts", "test"])
-        self.assertEqual(status, 0)
-        self.assertEqual(seen, [False])
+            for accounts in ("bypass", "mock", "test"):
+                with self.subTest(accounts=accounts):
+                    seen.clear()
+                    status = E2E.main(["macos", "smoke", "--accounts", accounts])
+                    self.assertEqual(status, 0)
+                    self.assertEqual(seen, [False])
         child = E2E.child_env({E2E.VERIFICATION_CODE_ENV: "135790", "PATH": os.environ.get("PATH", "")})
         self.assertNotIn(E2E.VERIFICATION_CODE_ENV, child)
         self.assertIn("PATH", child)
@@ -4042,6 +4212,19 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertIn("E2E_ACCOUNTS_TEST_RUN_DIR E2E_ACCOUNTS_TEST_RUNNER_FILE E2E_ACCOUNTS_TEST_RUNNER_TOKEN", recipe)
         self.assertIn("must be launched by the e2e runner", recipe)
         self.assertIn("BIR_RELAY_URL BUWIZ_RELAY_SEND VERIFICATION_CODE", recipe)
+
+
+class AccountsModeEntryTests(unittest.TestCase):
+    def test_an_accounts_mock_entry_is_skipped_in_bypass_and_planned_in_mock(self):
+        entry = {"name": "sign-in", "file": "sign-in.wants", "accounts": "mock"}
+        base = {"target": "windows", "form_factor": "desktop", "features": [], "cli_version": "0.5.0",
+                "allow_send": False, "env": {}}
+        self.assertEqual(E2E.plan_entry(entry, {}, {**base, "accounts": "bypass"})[2], "skipped")
+        self.assertEqual(E2E.plan_entry(entry, {}, {**base, "accounts": "mock"})[:2], ("sign-in.wants", None))
+
+    def test_the_accounts_field_names_only_known_modes(self):
+        self.assertTrue(E2E.account_mode_applies({"accounts": ["mock", "test"]}, "mock"))
+        self.assertFalse(E2E.account_mode_applies({"accounts": "mock"}, "bypass"))
 
 
 if __name__ == "__main__":

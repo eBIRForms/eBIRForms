@@ -620,7 +620,8 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         crate::account_gate::lock_room_unlocked();
         assert_eq!(
             owner_async("verify_owner_pin", "0817").unwrap(),
-            HostValue::Bool(true)
+            HostValue::Bool(false),
+            "the owner proof ends the client session but lands locked"
         );
         assert_eq!(
             crate::account_gate::client_scope().unwrap(),
@@ -646,7 +647,7 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("9999")])).is_err());
         assert_eq!(
             owner_async("verify_owner_pin", "0817").unwrap(),
-            HostValue::Bool(true)
+            HostValue::Bool(false)
         );
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
     });
@@ -1177,4 +1178,86 @@ fn cloud_sign_in_is_allowed_roomless_but_never_inside_a_client_session() {
             );
         },
     );
+}
+
+#[test]
+fn owner_unlock_verbs_in_a_client_session_only_end_it_locked() {
+    for name in ["verify_owner_pin", "use_recovery_key", "mac_login"] {
+        isolated("owner-unlock-client-cut", || {
+            let _room = locked_legacy_room();
+            sign_other_client_in();
+            match name {
+                "verify_owner_pin" => assert_eq!(
+                    module()
+                        .call("verify_owner_pin", &args(vec![text("0817")]))
+                        .unwrap(),
+                    HostValue::Bool(false)
+                ),
+                "use_recovery_key" => {
+                    with_lock_database(|db| {
+                        db.set_setting(
+                            RECOVERY_KEY_HASH,
+                            &bir_core::crypto::hash_recovery_key("recovery words"),
+                        )
+                        .map_err(|e| HostError::new(e.to_string()))
+                    })
+                    .unwrap();
+                    assert_eq!(
+                        module()
+                            .call("use_recovery_key", &args(vec![text("recovery words")]))
+                            .unwrap(),
+                        HostValue::Bool(false)
+                    );
+                }
+                _ => {
+                    MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(true));
+                    let future = module()
+                        .begin("mac_login", &args(vec![text("unlock")]))
+                        .unwrap();
+                    assert_eq!(
+                        futures::executor::block_on(future).unwrap(),
+                        HostValue::Bool(false)
+                    );
+                    MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(false));
+                }
+            }
+            assert!(
+                !crate::account_gate::room_unlocked(),
+                "{name} unlocked the owner"
+            );
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap(),
+                None,
+                "{name} did not end the client"
+            );
+        });
+    }
+}
+
+#[test]
+fn a_refused_recovery_unlock_does_not_burn_the_key() {
+    isolated("refused-recovery-key-not-burned", || {
+        let _room = locked_legacy_room();
+        sign_other_client_in();
+        let hashed = bir_core::crypto::hash_recovery_key("recovery words");
+        with_lock_database(|db| {
+            db.set_setting(RECOVERY_KEY_HASH, &hashed)
+                .map_err(|e| HostError::new(e.to_string()))
+        })
+        .unwrap();
+        assert_eq!(
+            module()
+                .call("use_recovery_key", &args(vec![text("recovery words")]))
+                .unwrap(),
+            HostValue::Bool(false)
+        );
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        sign_other_client_in();
+        assert!(
+            with_lock_database(|db| setting(db, RECOVERY_KEY_HASH))
+                .unwrap()
+                .is_some(),
+            "the refused unlock burned the key"
+        );
+    });
 }

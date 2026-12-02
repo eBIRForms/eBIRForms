@@ -1,7 +1,13 @@
 // Helpers for tests that reach the door. Tests only: a screen never imports this file.
+import { host } from "nsh";
 import { Door } from "ebirforms/native";
 import { create_taxpayer, list_taxpayers, screen_forms_index } from "./functions";
 import type { Taxpayer } from "./functions";
+
+// A test entry may name its database with `open(entry, { host: { params: { database } } })`. This module is
+// imported before the shell modules that boot the door, so the name lands before the first database open.
+const requestedDatabase = (host.params as { database?: string } | null)?.database;
+if (requestedDatabase) Door.useDatabase(requestedDatabase);
 
 /** The demo taxpayer of the repo (the only one tests and screenshots may name): Juana Santos, TIN 000-123-453-00000. */
 export const DEMO = {
@@ -21,6 +27,11 @@ export const DEMO = {
  */
 export function useDatabase(path: string): string {
   return Door.useDatabase(path);
+}
+
+/** Writes one recovery notice beside a test database, so shell tests must read the durable file. */
+export function writeRecoveryNotice(database: string, copy: string, unreadable = false): void {
+  Door.writeRecoveryNotice(database, copy, unreadable);
 }
 
 /**
