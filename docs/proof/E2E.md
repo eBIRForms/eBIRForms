@@ -53,7 +53,10 @@ keeps one scratch database file directly in `~/BuwizNsh/agents/`; it still share
 and this change leaves it alone. Only the mock run's pinned sign-in files are removed: scratch cleanup never touches a sign-in file in the app's
 shared device folder, and a plain bypass-mode run touches no shared sign-in file there. After launch the runner waits a bounded time for the app's real sign-in-gate
 node (`gate-root`) before the first recipe; `setup-root`, `home` or `sign-in` appearing first proves the run is already
-past the gate and refuses at once.
+past the gate and refuses at once. When the suite has no `sign_in` recipe, the runner itself then signs in as the
+invented `$account_a` through the gate: the first mock code goes to `gpui-agent type --stdin` only, never to a recipe
+parameter, command line, screenshot or log, and every mock `$code_N` value is redacted from the evidence files. Suites
+with a `sign_in` recipe keep that recipe-owned boundary instead.
 
 `--accounts mock` on the `android` target is refused before the mock is started, anything is written, or the app is
 launched: `BIR_DEVICE_DIR` cannot reach the app process on the device, and a host path does not exist there.
@@ -95,15 +98,16 @@ marker in the bound is exactly: `this app build has no BIR_DEVICE_DIR seam: mock
 With `BIR_DEVICE_DIR` set, single-room mode is off: `BIR_DATABASE_PATH` and `set_database_path_override` are ignored
 for room choice, and the device and data directories are the named device folder. The runner still passes the
 contained fallback `BIR_DATABASE_PATH` so a pre-seam app stays inside the per-run folder and fails the marker proof.
-After the sign-in recipes and before the first recipe that can write, the runner retries `app.info` for up to 30
+After the runner-owned sign-in or the sign-in recipes and before the first recipe that can write, the runner retries `app.info` for up to 30
 seconds and refuses unless it reports rooms mode in the per-run folder and an existing open database whose
 `database_path` is exactly `<device_dir>/rooms/<one non-empty room id>/bir_data.db` by path components. Any other
 shape, including the fallback `<device_dir>/bir_data.db`, is refused as single-room. Mock mode therefore needs an app
 built with the `BIR_DEVICE_DIR` seam; plain bypass mode is unchanged (single-room, `BIR_DATABASE_PATH`,
 `"database": "test"`).
 
-The account gate locks the data plane as well as the window: even `hello` is refused there. Recipes marked
-`"sign_in": true` are the boundary that may run first (they write account sign-in state, not the filing database).
+The account gate locks the data plane as well as the window: even `hello` is refused there. The runner-owned
+first sign-in, or recipes marked `"sign_in": true` when a suite carries them, is the boundary that may run first
+(they write account sign-in state, not the filing database).
 Such a recipe is allow-listed: only `click`, `press`, `type`, `key`, `assert`, `wait_until` or `scroll`, and only on
 `gate-*`, `sign-in-*`, or selected first-run setup ids. The ids that exist in `nsh/screens/auth/Setup.tsx` are
 `setup-root`, `setup-card`, `setup-solo`, `setup-helpdesk`, `setup-pin-card`, `setup-admin-pin`, `setup-back`,
@@ -320,7 +324,8 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 - A step that scrolled FAILS unless the entry lists its id in `may_scroll`. A recipe written to fail when a layout moves
   its target under something must not pass by scrolling.
 - `may_scroll`: step ids, or a map of them per target or form factor (`{"phone": ["s14"]}`, the money-boxes press
-  under the form's floating section bar). Set it only where a floating cover is expected.
+  under the form's floating section bar). Set it only where a floating cover is expected. `may_scroll_reason` is the
+  suite-file note saying why that cover is expected and which later step proves the intended state.
 
 **Labels.**
 - `known_gap`: a failure there is reported as `known gap` with that text. It can be a map per target or form factor.
