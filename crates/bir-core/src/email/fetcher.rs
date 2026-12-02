@@ -777,8 +777,8 @@ fn poll_inbox(
             }),
             Err(_) => {
                 return (
-                    true,
                     false,
+                    true,
                     Some("The mail check could not read the filing state; try again.".to_string()),
                 );
             }
@@ -814,8 +814,8 @@ fn poll_inbox(
                     Ok(profiles) => profiles,
                     Err(_) => {
                         return (
-                            true,
                             false,
+                            true,
                             Some(
                                 "The mail check could not read the filing state; try again."
                                     .to_string(),
@@ -830,8 +830,8 @@ fn poll_inbox(
                             Ok(true) => remaining_pending = true,
                             Ok(false) => {}
                             Err(_) => return (
-                                true,
                                 false,
+                                true,
                                 Some(
                                     "The mail check could not read the filing state; try again."
                                         .to_string(),
@@ -1027,10 +1027,10 @@ mod tests {
         profile.imap_port = Some(993);
         db.save_profile(profile).unwrap();
         let db = std::sync::Arc::new(std::sync::Mutex::new(db));
-        let (error_occurred, still_pending, message) =
+        let (poll_success, still_pending, message) =
             fetch_and_process_emails_for_address(INBOX, db);
         assert!(
-            !error_occurred,
+            !poll_success,
             "missing verification is not a failed mail-check job"
         );
         assert!(still_pending, "the unconfirmed return is not archived away");
