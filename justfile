@@ -245,40 +245,6 @@ test:
     cargo test --locked --workspace
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-# Guard probes for scripts/tests/test_dotenv_guard.py: the guarded one must show no guard-listed variable,
-# the unguarded control proves just's dotenv-load really exports a planted .env (it MUST show them).
-[private]
-[unix]
-_test-guard-probe:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    source scripts/test-env-prologue.sh
-    python3 -I scripts/test_guard_probe.py
-
-[private]
-[unix]
-_test-guard-probe-unguarded:
-    #!/usr/bin/env bash
-    python3 -I scripts/test_guard_probe.py
-
-[private]
-[windows]
-_test-guard-probe:
-    #!pwsh -NoProfile
-    $ErrorActionPreference = 'Stop'
-    . ./scripts/test-env-prologue.ps1
-    {{PYTHON}} -I scripts/test_guard_probe.py
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-[private]
-[windows]
-_test-guard-probe-unguarded:
-    #!pwsh -NoProfile
-    $ErrorActionPreference = 'Stop'
-    {{PYTHON}} -I scripts/test_guard_probe.py
-    if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-
 
 # Exit-code discipline proof for the Windows recipes: the first command fails, so the recipe must fail
 # before the second command prints. scripts/tests/test_windows_exit_codes.py runs it on Windows.
@@ -1226,7 +1192,7 @@ nsh-test *args="":
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/test-env-prologue.sh
-    export PATH="$BIR_TEST_REAL_HOME/BuwizNsh/tools/bin:$PATH" CARGO_TARGET_DIR="$BIR_TEST_REAL_HOME/BuwizNsh/target-nsh"
+    export PATH="$BIR_TEST_REAL_HOME/BuwizNsh/tools/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$BIR_TEST_REAL_HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
@@ -1268,7 +1234,7 @@ nsh-test *args="":
     . ./scripts/test-env-prologue.ps1
     $tools = "$env:BIR_TEST_REAL_HOME\BuwizNsh\tools"
     $env:PATH = "$tools\bin;$env:PATH"
-    $env:CARGO_TARGET_DIR = "$env:BIR_TEST_REAL_HOME\BuwizNsh\target-nsh"
+    if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "$env:BIR_TEST_REAL_HOME\BuwizNsh\target-nsh" }
     # The provenance line is information, never a reason to stop: without git on the PATH (a source copy, or a
     # caller's own narrow PATH) it says so instead of ending the recipe under ErrorActionPreference Stop (#412).
     $git = Get-Command git -ErrorAction SilentlyContinue

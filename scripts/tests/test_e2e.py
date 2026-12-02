@@ -459,14 +459,17 @@ class SafetyTests(unittest.TestCase):
                      "BIR_DATABASE_PATH"):
             self.assertIn(name, names)
 
-    def test_the_windows_nsh_test_recipe_exports_the_dotenv_guard(self):
+    def test_the_windows_nsh_test_recipe_uses_the_emptied_environment_prologue(self):
+        """The deny-list prologue is superseded for the test recipes by the emptied-environment design:
+        scripts/tests/test_dotenv_guard.py pins the ordering and the exact visible environment for all of them."""
         body = (ROOT / "justfile").read_text(encoding="utf-8")
-        recipe = body[body.index("[windows]\nnsh-test"):body.index("[macos]\nnsh-test") \
-            if "[macos]\nnsh-test" in body else len(body)]
-        prologue = ". ./scripts/test-guard-prologue.ps1"
+        start = body.index("[windows]\nnsh-test")
+        end = body.index("\n\n#", start)
+        recipe = body[start:end]
+        prologue = ". ./scripts/test-env-prologue.ps1"
         self.assertIn(prologue, recipe)
         self.assertLess(recipe.index(prologue), recipe.index("cargo test"))
-        self.assertIn("$env:BIR_GUARD_KEEP", recipe)
+        self.assertNotIn("test-guard-prologue.ps1", recipe)
 
     def test_the_windows_agent_recipe_exports_the_dotenv_guard_after_its_env_changes(self):
         body = (ROOT / "justfile").read_text(encoding="utf-8")
