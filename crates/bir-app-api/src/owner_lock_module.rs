@@ -1231,6 +1231,28 @@ mod tests {
     }
 
     #[test]
+    fn a_device_owner_proof_in_a_client_session_ends_it_locked() {
+        let _room = Room::open("user-device-proof-client-exit");
+        call("set_owner_pin", pin("0817")).unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        crate::bir_module::with_lock_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "000123453")
+        })
+        .unwrap();
+        let proof = futures::executor::block_on(
+            prove_device_owner_with(FakeBiometricOs::face(
+                b"face-state",
+                OwnerProofResult::Verified,
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(crate::bir_module::to_json(&proof)["proof"], "verified");
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        assert_eq!(state()["unlocked"], false);
+    }
+
+    #[test]
     fn lock_screen_biometric_verbs_need_sign_in_not_room_unlock() {
         let _room = Room::open("user-biometric-lock-screen-gate");
         call("set_owner_pin", pin("0817")).unwrap();
