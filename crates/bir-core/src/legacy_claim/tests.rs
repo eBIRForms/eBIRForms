@@ -281,6 +281,9 @@ fn a_reappearing_legacy_file_is_offered() {
     let room_db = Database::open(install.room_file(&room)).unwrap();
     let added = offer.add(&claim, &room_db).unwrap();
     assert_eq!(added.profiles, 1);
+    assert_eq!(added.restored, 1, "the one offered profile is counted");
+    assert_eq!(added.kept, 0);
+    assert_eq!(added.skipped, 0);
     assert!(
         room_db
             .get_profile_by_tin("72345678800000")
@@ -400,6 +403,12 @@ fn what_the_offer_carries() {
     .unwrap();
     drop(lock);
     assert_eq!(added.profiles, 1);
+    assert!(
+        added.restored >= 1,
+        "the import's restored count reaches the offer result"
+    );
+    assert_eq!(added.kept, 0);
+    assert_eq!(added.skipped, 0);
     let count = |table: &str| -> i64 {
         room.conn
             .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
@@ -425,6 +434,44 @@ fn what_the_offer_carries() {
         None,
         "no setting is carried"
     );
+}
+
+/// #524: Add sets the old file aside only when nothing was left unmatched or kept.
+/// A repeated copy of the same data ties the room's rows, so those rows are kept and the
+/// legacy file stays where a person can still inspect it.
+#[test]
+fn offer_add_leaves_the_file_in_place_when_anything_is_kept() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let room_dir = tempfile::tempdir().unwrap();
+    let room = Database::open(room_dir.path().join("bir_data.db")).unwrap();
+    let first_copy_dir = tempfile::tempdir().unwrap();
+    let first_copy = first_copy_dir.path().join("profiles.zip");
+    crate::export::export_all_profiles_data(&install.open_legacy(), &first_copy).unwrap();
+    crate::import::import_profile_data(&room, &first_copy).unwrap();
+
+    let lock = crate::db::hold_owner_lock(&install.legacy()).unwrap();
+    let claim_room = super::ClaimRoom {
+        room_id: crate::rooms::room_id_for("https://buwiz.example.test", "user-a"),
+        origin: "https://buwiz.example.test".into(),
+        user_id: "user-a".into(),
+        email: Some("user-a@example.test".into()),
+    };
+    let added = files::add_offered(
+        &install.claim(),
+        &room,
+        &claim_room,
+        crate::safe_fs::file_id(&install.legacy()).ok(),
+    )
+    .unwrap();
+    drop(lock);
+
+    assert!(added.kept > 0, "the repeated copy is kept: {added:?}");
+    assert!(
+        install.legacy().exists(),
+        "a kept row leaves the old file in place"
+    );
+    assert_eq!(added.offered_file, install.legacy());
 }
 
 // ---------------------------------------------------------------------------------------------- the unlock

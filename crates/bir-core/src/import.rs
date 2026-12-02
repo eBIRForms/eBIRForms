@@ -95,7 +95,12 @@ fn filing_status_rank_with_data(status: &str, data_json: &str) -> u8 {
     if rank == 6
         && serde_json::from_str::<serde_json::Value>(data_json)
             .ok()
-            .and_then(|value| value.get("submitted_dry_run").and_then(|v| v.as_bool()))
+            .and_then(|value| {
+                value.get("submitted_dry_run").and_then(|v| {
+                    v.as_bool()
+                        .or_else(|| v.as_str().map(|s| s.eq_ignore_ascii_case("true")))
+                })
+            })
             .unwrap_or(false)
     {
         filing_status_rank("Draft")
@@ -119,33 +124,46 @@ fn import_safe_status(status: &str) -> String {
 /// timestamps decide — as timestamps, not strings. A file that cannot be
 /// shown newer than the stored row — a legacy archive has no timestamps — is
 /// older by rule and never replaces at the same status.
+#[cfg(test)]
 fn import_may_replace(
     existing_status: &str,
     existing_updated_at: Option<&str>,
     incoming_status: &str,
     incoming_updated_at: Option<&str>,
 ) -> bool {
-    let existing = filing_status_rank(existing_status);
-    let incoming = filing_status_rank(incoming_status);
+    import_may_replace_ranks(
+        filing_status_rank(existing_status),
+        filing_status_rank(incoming_status),
+        existing_updated_at,
+        incoming_updated_at,
+    )
+}
+
+/// The rank comparison once the rows' data has been taken into account.
+fn import_may_replace_ranks(
+    existing: u8,
+    incoming: u8,
+    existing_updated_at: Option<&str>,
+    incoming_updated_at: Option<&str>,
+) -> bool {
     if incoming < existing {
         return false;
     }
     if incoming > existing {
         // Further along is newer by itself — but never at the price of newer
         // work: a device row dated strictly newer than the file row stays,
-        // even in front of a filed row. An undated device row cannot be
-        // newer than anything, so the rank decides there as before.
-        if let (Some(existing_stamp), Some(incoming_stamp)) =
-            (existing_updated_at, incoming_updated_at)
-        {
-            if let (Some(existing_time), Some(incoming_time)) = (
-                trusted_stored_time(existing_stamp),
-                trusted_stored_time(incoming_stamp),
-            ) {
-                if existing_time > incoming_time {
-                    return false;
-                }
+        // even in front of a filed row. So does a dated device row in front
+        // of a copy whose own time cannot be read: that copy cannot be shown
+        // not to be the older filed one.
+        let existing_time = existing_updated_at.and_then(trusted_stored_time);
+        let incoming_time = incoming_updated_at.and_then(trusted_stored_time);
+        if let (Some(existing_time), Some(incoming_time)) = (existing_time, incoming_time) {
+            if existing_time > incoming_time {
+                return false;
             }
+        }
+        if existing_time.is_some() && incoming_time.is_none() {
+            return false;
         }
         return true;
     }
@@ -809,18 +827,21 @@ fn import_profile_data_with_creation_policy(
                     // An import is never a send: the file's Queued is a Draft here.
                     let status = import_safe_status(&sub.status);
                     if exists {
-                        let (existing_status, existing_updated_at): (String, Option<String>) =
-                            db.conn.query_row(
-                                "SELECT status, updated_at FROM submissions
-                                 WHERE tin = ?1 AND form_type = ?2 AND period = ?3
-                                   AND COALESCE(submitted_at, '') = ?4",
-                                rusqlite::params![tin, sub.form_type, sub.period, submitted_at_key],
-                                |row| Ok((row.get(0)?, row.get(1)?)),
-                            )?;
-                        if import_may_replace(
-                            &existing_status,
+                        let (existing_status, existing_updated_at, existing_data): (
+                            String,
+                            Option<String>,
+                            String,
+                        ) = db.conn.query_row(
+                            "SELECT status, updated_at, form_data FROM submissions
+                             WHERE tin = ?1 AND form_type = ?2 AND period = ?3
+                               AND COALESCE(submitted_at, '') = ?4",
+                            rusqlite::params![tin, sub.form_type, sub.period, submitted_at_key],
+                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        )?;
+                        if import_may_replace_ranks(
+                            filing_status_rank_with_data(&existing_status, &existing_data),
+                            filing_status_rank_with_data(&status, &json_data),
                             existing_updated_at.as_deref(),
-                            &status,
                             sub.updated_at.as_deref(),
                         ) {
                             db.conn.execute(
@@ -1143,23 +1164,24 @@ fn import_profile_data_with_creation_policy(
                                 // A higher rank is newer by itself — except
                                 // in front of a device row dated strictly
                                 // newer: an older filed row never eats a
-                                // newer Draft or a real Queued. BOTH rows
-                                // must be dated for that: an undated filed
-                                // row (every v0.2.0 archive) carries no time
-                                // that could lose, so the rank still decides.
+                                // newer Draft or a real Queued. A device row
+                                // whose time can be read is also never eaten
+                                // by a filed copy whose own time cannot be
+                                // read: such a copy cannot be shown not to be
+                                // the older one the issue rule names.
+                                let existing_time =
+                                    existing_updated_at.as_deref().and_then(trusted_stored_time);
+                                let incoming_time =
+                                    incoming_updated_at.and_then(trusted_stored_time);
                                 let device_dated_strictly_newer =
-                                    match (existing_updated_at.as_deref(), incoming_updated_at) {
-                                        (Some(existing_stamp), Some(incoming_stamp)) => match (
-                                            trusted_stored_time(existing_stamp),
-                                            trusted_stored_time(incoming_stamp),
-                                        ) {
-                                            (Some(existing_time), Some(incoming_time)) => {
-                                                existing_time > incoming_time
-                                            }
-                                            _ => false,
-                                        },
+                                    match (existing_time, incoming_time) {
+                                        (Some(existing_time), Some(incoming_time)) => {
+                                            existing_time > incoming_time
+                                        }
                                         _ => false,
                                     };
+                                let device_dated_file_time_unreadable =
+                                    existing_time.is_some() && incoming_time.is_none();
                                 let may = !mid_send
                                     && if cross_amendment {
                                         incoming_rank >= existing_rank && newer
@@ -1167,6 +1189,7 @@ fn import_profile_data_with_creation_policy(
                                         false
                                     } else if incoming_rank > existing_rank {
                                         !device_dated_strictly_newer
+                                            && !device_dated_file_time_unreadable
                                     } else {
                                         newer
                                     };
@@ -1208,6 +1231,7 @@ fn import_profile_data_with_creation_policy(
                                         counts.kept_device_mid_send += 1;
                                     } else if incoming_rank < existing_rank
                                         || device_dated_strictly_newer
+                                        || device_dated_file_time_unreadable
                                     {
                                         counts.kept_further_along += 1;
                                     } else {
@@ -4523,11 +4547,10 @@ mod tests {
         );
     }
 
-    /// D1: a higher-rank FILED row replaces unless BOTH rows are dated and
-    /// the file's is older — an undated filed row (every v0.2.0 archive)
-    /// still replaces a dated device Draft.
+    /// #669: a filed row with no readable timestamp can never be shown newer
+    /// than the device's dated Draft, so it never replaces it by rank alone.
     #[test]
-    fn import_undated_filed_row_replaces_dated_draft() {
+    fn import_undated_filed_row_never_replaces_dated_draft() {
         let dir = tempdir().unwrap();
         let db = Database::open_ephemeral().unwrap();
         db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
@@ -4552,13 +4575,111 @@ mod tests {
                 Some("Q1"),
             )],
         );
-        import_profile_data(&db, &archive).unwrap();
+        let counts = import_profile_data(&db, &archive).unwrap();
         let rows = rows_of(&db, TIN_X, "2551Q", 2024);
         assert!(
-            rows[0].4.contains("\"mine\":false"),
-            "the undated filed row replaces the dated Draft: {}",
+            rows[0].4.contains("\"mine\":true"),
+            "the undated filed row never replaces the dated Draft: {}",
             rows[0].4
         );
+        assert_eq!(counts.kept_newer, 1);
+    }
+
+    /// #669: the cross-rank guard is the same when the backup carries a
+    /// timestamp that cannot be read, not when the field is merely absent.
+    #[test]
+    fn import_unparseable_timestamp_never_wins_across_rank() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '{\"status\":\"Draft\",\"mine\":true}', '2024-06-01T00:00:00Z')",
+                [TIN_X],
+            )
+            .unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Submitted",
+                serde_json::json!({"status": "Submitted", "mine": false}),
+                Some("not a timestamp"),
+                Some("Q1"),
+            )],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert!(
+            rows[0].4.contains("\"mine\":true"),
+            "the unreadable filed row never replaces the dated Draft: {}",
+            rows[0].4
+        );
+        assert_eq!(counts.kept_newer, 1);
+    }
+
+    /// #669/#653: submissions.json uses the same dry-run rank as drafts.json:
+    /// a newer dry-run Submitted row never replaces this device's real
+    /// Submitted row merely because the two stored statuses both say
+    /// Submitted.
+    #[test]
+    fn import_submissions_dry_run_never_displaces_real_submission() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO submissions (tin, form_type, period, status, form_data, submitted_at, filename, updated_at)
+                 VALUES (?1, '2551Q', '2024Q1', 'Submitted', '{\"status\":\"Submitted\",\"submitted_dry_run\":\"false\",\"mine\":\"true\"}', NULL, NULL, '2024-01-01T00:00:00Z')",
+                [TIN_X],
+            )
+            .unwrap();
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let submissions = [serde_json::json!({
+            "tin": TIN_X,
+            "form_type": "2551Q",
+            "period": "2024Q1",
+            "status": "Submitted",
+            "form_data": {"status":"Submitted","submitted_dry_run":"true","mine":"false"},
+            "submitted_at": null,
+            "filename": null,
+            "created_at": null,
+            "updated_at": "2024-06-01T00:00:00Z"
+        })];
+        let archive = dir.path().join("a.zip");
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "submissions.json",
+                    serde_json::to_string(&submissions).unwrap(),
+                ),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = db.list_submissions_for_tin(TIN_X).unwrap();
+        assert_eq!(rows.len(), 1);
+        let raw: String = db
+            .conn
+            .query_row(
+                "SELECT form_data FROM submissions WHERE tin = ?1 AND form_type = '2551Q' AND period = '2024Q1'",
+                [TIN_X],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let stored: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(
+            stored.get("mine").and_then(|v| v.as_str()),
+            Some("true"),
+            "the real submission stays: {raw}"
+        );
+        assert_eq!(counts.kept_newer, 1);
     }
 
     /// L1: two keyless open-ended entries number after the largest existing
@@ -4736,6 +4857,55 @@ mod tests {
             filing_status_rank("Draft"),
             "a dry-run Submitted ranks as Draft"
         );
+    }
+
+    /// #669: a keyed row this same import just inserted is never the match
+    /// candidate for a later row of that import either. The later row cannot
+    /// overwrite the first; the unique period guard counts it as unmatched.
+    #[test]
+    fn import_keyed_row_inserted_this_import_is_not_a_match_candidate() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "first"}),
+                    Some("2024-01-01T00:00:00Z"),
+                    Some("Q1"),
+                ),
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "second"}),
+                    Some("2024-02-01T00:00:00Z"),
+                    Some("Q1"),
+                ),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(
+            rows.len(),
+            1,
+            "the second row never overwrote the first: {rows:?}"
+        );
+        assert!(
+            rows[0].4.contains("\"which\":\"first\""),
+            "the first insert stayed as it was: {}",
+            rows[0].4
+        );
+        assert_eq!(counts.restored, 1);
+        assert_eq!(counts.unmatched, 1);
     }
 
     /// KEEP 4: two keyless open-ended entries onto an empty device both

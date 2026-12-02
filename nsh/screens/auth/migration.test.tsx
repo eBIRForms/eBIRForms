@@ -1,6 +1,7 @@
 // The migration pages (screens/auth/migration.tsx, through MigrationDemo.tsx): the controls exist and answer,
 // on the phone and on the desktop. The look is shots/migration.test.tsx's.
 import { expect, open, test } from "nsh/test";
+import { moveCountsSentence } from "./migration";
 
 const DEMO = "../../MigrationDemo.tsx";
 
@@ -66,4 +67,11 @@ test("the offer: all three answers, desktop", async () => {
   await app.waitFor("id:migration-offer-add");
   await app.waitFor("id:migration-offer-no");
   await app.waitFor("id:migration-offer-not-now");
+});
+
+test("the older-data move result line reports restored, kept and skipped counts", () => {
+  expect(moveCountsSentence({ restored: 2, kept: 1, skipped: 3 })).toBe(
+    "Restored 2 items. Kept 1 item already in this account. Skipped 3 items that could not be matched or read.",
+  );
+  expect(moveCountsSentence({ restored: 1, kept: 0, skipped: 0 })).toBe("Restored 1 item.");
 });

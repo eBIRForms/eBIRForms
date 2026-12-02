@@ -20,12 +20,12 @@ export function migration_state(): {
 export function migration_try_again(): void;
 /** The offer page's answer: `no` marks the file not this account's; `not_now` leaves it for the
  *  next launch; `add` imports the offered profiles into this account's room and sets the file aside. */
-export function migration_offer_answer(answer: string): void;
+export function migration_offer_answer(answer: string): { restored: number; kept: number; skipped: number };
 
 /** The locked older-data page's offered credential kinds; computer_login says the once-per-claim OS fallback is unused. */
 export function legacy_unlock_state(): { offered: boolean; pin: boolean; authenticator: boolean; recovery_key: boolean; computer_login: boolean };
 /** Try one old credential (`pin`, `authenticator`, `recovery_key`, `computer_login`). A match imports the data into this room. */
-export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number }>;
+export function legacy_unlock_try(kind: string, secret: string): Promise<{ kind: "ok" | "wrong" | "wait" | "unavailable"; wait_secs: number; profiles: number; restored: number; kept: number; skipped: number }>;
 /** Not mine: leave the older file exactly where it is, keep this account's empty room and do not offer it to this account again. */
 export function legacy_unlock_not_mine(): void;
 /** How many returns of the open room are Queued or sending now — the sign-out confirm's count, no names. */
@@ -168,15 +168,24 @@ fn refusal_fields(reason: bir_core::legacy_claim::RefusedReason) -> HostObject {
                 "wait_secs",
                 wait_started.map(|wait| wait.as_secs()).unwrap_or(0),
             )
-            .field("profiles", 0),
+            .field("profiles", 0)
+            .field("restored", 0)
+            .field("kept", 0)
+            .field("skipped", 0),
         bir_core::legacy_claim::RefusedReason::Waiting(wait) => HostObject::new()
             .field("kind", "wait")
             .field("wait_secs", wait.as_secs())
-            .field("profiles", 0),
+            .field("profiles", 0)
+            .field("restored", 0)
+            .field("kept", 0)
+            .field("skipped", 0),
         bir_core::legacy_claim::RefusedReason::Unanswered(_) => HostObject::new()
             .field("kind", "unavailable")
             .field("wait_secs", 0)
-            .field("profiles", 0),
+            .field("profiles", 0)
+            .field("restored", 0)
+            .field("kept", 0)
+            .field("skipped", 0),
     }
 }
 
@@ -231,6 +240,9 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
                 .field("kind", "ok")
                 .field("wait_secs", 0)
                 .field("profiles", added.profiles)
+                .field("restored", added.restored)
+                .field("kept", added.kept)
+                .field("skipped", added.skipped)
                 .into())
         }
         Err(failure) => {
@@ -263,6 +275,13 @@ fn legacy_unlock_not_mine() -> HostResult {
 /// §A.3.6 Add: reconstruct the offer from the files, import it into the account room open now and
 /// set the legacy file aside. The offer object is never kept across calls: a stale answer cannot
 /// act on a file that changed underneath it.
+fn empty_counts() -> HostObject {
+    HostObject::new()
+        .field("restored", 0)
+        .field("kept", 0)
+        .field("skipped", 0)
+}
+
 fn migration_offer_add() -> HostResult {
     let stored = bir_core::cloud_account::load_stored_account()
         .map_err(|error| HostError::new(error.to_string()))?
@@ -283,7 +302,7 @@ fn migration_offer_add() -> HostResult {
         }
         bir_core::legacy_claim::Start::Nothing => {
             crate::session::clear_offer_note();
-            return Ok(HostValue::Null);
+            return Ok(empty_counts().into());
         }
         _ => return Err(HostError::new("the older data offer is not open now")),
     };
@@ -304,7 +323,11 @@ fn migration_offer_add() -> HostResult {
         profiles = added.profiles,
         "older tax profiles added to the account room"
     );
-    Ok(HostValue::Null)
+    Ok(HostObject::new()
+        .field("restored", added.restored)
+        .field("kept", added.kept)
+        .field("skipped", added.skipped)
+        .into())
 }
 
 fn migration_offer_answer(arguments: &HostArguments) -> HostResult {
@@ -312,7 +335,7 @@ fn migration_offer_answer(arguments: &HostArguments) -> HostResult {
     match answer {
         "not_now" => {
             crate::session::clear_offer_note();
-            return Ok(HostValue::Null);
+            return Ok(empty_counts().into());
         }
         "add" => return migration_offer_add(),
         "no" => {}

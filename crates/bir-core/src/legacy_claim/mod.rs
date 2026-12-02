@@ -2071,6 +2071,12 @@ pub struct Offer {
 pub struct Added {
     /// The profiles the archive carried into the room.
     pub profiles: usize,
+    /// Rows and records the import wrote.
+    pub restored: u32,
+    /// Rows and records left because the room already had the same or newer version.
+    pub kept: u32,
+    /// Rows and records that could not be matched or read, or were kept out mid-send.
+    pub skipped: u32,
     /// What the legacy file is called now (in the device folder).
     pub offered_file: PathBuf,
 }

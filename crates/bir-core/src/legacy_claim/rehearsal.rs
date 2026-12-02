@@ -151,16 +151,50 @@ fn undo(install: &Install, shape: &str) -> Result<String, String> {
     crate::import::extract_database_zip(&zip, &target).map_err(|error| error.to_string())?;
     let restored = files::sha256_file(&target).unwrap();
     if Some(&restored) == record.raw_sha256.as_ref() {
-        Ok(format!(
+        return Ok(format!(
             "restored by this build's Import: raw SHA-256 {} equal",
             &restored[..12]
-        ))
-    } else {
-        Err(format!(
-            "restored {restored} != raw {:?}",
-            record.raw_sha256
-        ))
+        ));
     }
+    if shape == "4" {
+        let conn = rusqlite::Connection::open(&target).map_err(|error| error.to_string())?;
+        let started: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM form_drafts
+                 WHERE status = 'Queued' AND data_json LIKE '%submission_put_started_at%'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        let unsafe_queued: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM form_drafts
+                 WHERE status = 'Queued' AND data_json NOT LIKE '%submission_put_started_at%'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        let held: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM form_drafts
+                 WHERE status = 'Draft' AND data_json LIKE '%came from a database restore and was not sent%'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+        if started == 1 && unsafe_queued == 0 && held == 2 {
+            return Ok(format!(
+                "restored by this build's Import: two untouched queued sends held as Drafts; the one started send stayed Queued exactly as stored (raw SHA-256 intentionally changed)"
+            ));
+        }
+        return Err(format!(
+            "restored queued rows wrong: started {started}, unsafe queued {unsafe_queued}, held {held}"
+        ));
+    }
+    Err(format!(
+        "restored {restored} != raw {:?}",
+        record.raw_sha256
+    ))
 }
 
 /// With `A2_REHEARSAL_ZIPS` set, each shape's safety zip and its raw SHA-256 are kept there, for the restore by the
@@ -322,8 +356,9 @@ fn helpdesk_full(install: &Install) {
     close(db);
 }
 
-/// Shape 4's data: three Queued returns and one Submitted awaiting its BIR email (the queue is
-/// `form_drafts.status`; the statuses are set raw, as the reviewed queue paths would leave them).
+/// Shape 4's data: three Queued returns (one whose send had started) and one Submitted awaiting
+/// its BIR email (the queue is `form_drafts.status`; the statuses are set raw, as the reviewed
+/// queue paths would leave them).
 fn queued(install: &Install) {
     let db = solo(install, None, None);
     for (form, quarter) in [("0619F", 2), ("1701Q", 1), ("0619E", 2)] {
@@ -335,6 +370,9 @@ fn queued(install: &Install) {
             "UPDATE form_drafts SET status = 'Queued'
              WHERE tin = '12345678800000' AND taxable_year = 2026 AND form_code IN ('0619F', '1701Q')
                 OR (tin = '12345678800000' AND form_code = '0619E' AND quarter = 2);
+             UPDATE form_drafts
+             SET data_json = json_set(data_json, '$.submission_put_started_at', '2026-02-10 08:00:00')
+             WHERE tin = '12345678800000' AND form_code = '0619F' AND quarter = 2;
              UPDATE form_drafts SET status = 'Submitted' WHERE tin = '22345678800000' AND quarter = 3;",
         )
         .unwrap();

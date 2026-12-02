@@ -696,6 +696,7 @@ pub(super) fn add_offered(
         drop(source);
         let probed = probed.expect("the identity was checked above");
         let mut imported = false;
+        let mut counts = crate::import::ImportCounts::default();
         match claim
             .offer_consumption_match(&claim_room.room_id, &content_sha256)
             .map_err(super::store_failure)?
@@ -725,7 +726,7 @@ pub(super) fn add_offered(
                         "injected offer-import cut after the importing mark",
                     )));
                 }
-                crate::import::import_profile_data(room, &archive).map_err(|error| {
+                counts = crate::import::import_profile_data(room, &archive).map_err(|error| {
                     tracing::warn!("offered profiles not imported: {error}");
                     fail(transient(
                         TransientCause::Io,
@@ -763,23 +764,42 @@ pub(super) fn add_offered(
         record.done_at = Some(chrono::Utc::now().to_rfc3339());
         claim.write_record(&record).map_err(super::store_failure)?;
 
-        let offered = layout
-            .device_dir()
-            .join(format!("bir_data.offered-{stamp}.db"));
-        #[cfg(any(test, debug_assertions))]
-        if FAIL_NEXT_OFFER_RENAME.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            return Err(io("rename")(std::io::Error::other(
-                "injected offered-file rename failure",
-            )));
-        }
-        crate::safe_fs::rename_no_replace(&legacy, &offered).map_err(io("rename"))?;
-        crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
+        let restored = counts.restored;
+        let kept = counts.kept_newer;
+        let skipped = counts.unmatched + counts.skipped_mid_send;
+        // §A.3.6's result rule: only a completely consumed file goes aside. Anything
+        // kept or skipped means the file still carries evidence the room did not take,
+        // so it stays exactly where the person can inspect it.
+        let set_aside = kept == 0 && skipped == 0;
+        let offered = if set_aside {
+            let offered = layout
+                .device_dir()
+                .join(format!("bir_data.offered-{stamp}.db"));
+            #[cfg(any(test, debug_assertions))]
+            if FAIL_NEXT_OFFER_RENAME.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                return Err(io("rename")(std::io::Error::other(
+                    "injected offered-file rename failure",
+                )));
+            }
+            crate::safe_fs::rename_no_replace(&legacy, &offered).map_err(io("rename"))?;
+            crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
+            offered
+        } else {
+            legacy.clone()
+        };
         tracing::info!(
             profiles,
+            restored,
+            kept,
+            skipped,
+            set_aside,
             "an older version's tax profiles were added to this account"
         );
         Ok(Added {
             profiles: if imported { profiles } else { 0 },
+            restored,
+            kept,
+            skipped,
             offered_file: offered,
         })
     })();
