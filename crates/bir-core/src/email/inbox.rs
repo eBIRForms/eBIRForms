@@ -123,41 +123,55 @@ fn resolve_inbox_fetch_profiles_from(
 
     if let Some(tokens) = table {
         overlay_inbox_oauth(&mut profile, &tokens);
+        return Ok(vec![profile]);
+    }
+    if profile.email_auth_method == crate::profile::EmailAuthMethod::GoogleOAuth
+        && profile.has_usable_oauth_refresh()
+    {
+        return Ok(vec![profile]);
     }
 
-    Ok(vec![profile])
+    Ok(Vec::new())
 }
 
-/// Every usable app-password profile on `inbox_email`, in the order the check tries them:
-/// most recently verified first, then the others in profile-list order.
+/// Every verified app-password profile on `inbox_email`, in the order the check tries them.
+/// Verification is per mailbox and host: an unverified secret or another host is never tried.
 fn ordered_app_password_profiles<'a>(
     profiles: &'a [TaxpayerProfile],
     inbox_email: &str,
 ) -> Vec<(usize, &'a TaxpayerProfile)> {
+    let host_port = |profile: &TaxpayerProfile| {
+        (
+            profile
+                .imap_host
+                .as_deref()
+                .unwrap_or("imap.gmail.com")
+                .trim()
+                .to_ascii_lowercase(),
+            profile.imap_port.unwrap_or(993),
+        )
+    };
     let mut candidates: Vec<(usize, &TaxpayerProfile)> = profiles
         .iter()
         .enumerate()
         .filter(|(_, profile)| inbox_emails_match(profile.inbox_email(), inbox_email))
         .filter(|(_, profile)| {
-            profile.email_auth_method == crate::profile::EmailAuthMethod::AppPassword
-                && profile
-                    .imap_app_password
-                    .as_deref()
-                    .is_some_and(|password| !password.is_empty())
+            profile.email_tracking_enabled
+                && profile.email_auth_method == crate::profile::EmailAuthMethod::AppPassword
+                && profile.has_verified_imap_app_password()
         })
         .collect();
     candidates.sort_by(|(left_index, left), (right_index, right)| {
         right
-            .has_verified_imap_app_password()
-            .cmp(&left.has_verified_imap_app_password())
-            .then_with(|| {
-                right
-                    .imap_app_password_verified_at
-                    .as_deref()
-                    .cmp(&left.imap_app_password_verified_at.as_deref())
-            })
+            .imap_app_password_verified_at
+            .as_deref()
+            .cmp(&left.imap_app_password_verified_at.as_deref())
             .then_with(|| left_index.cmp(right_index))
     });
+    if let Some((_, first)) = candidates.first() {
+        let selected_host_port = host_port(first);
+        candidates.retain(|(_, profile)| host_port(profile) == selected_host_port);
+    }
     candidates
 }
 
@@ -260,6 +274,16 @@ mod tests {
         db.save_profile(profile).expect("profile saves")
     }
 
+    fn mark_receipt_mailbox(db: &Database, receipt: &crate::db::SubmissionReceipt) {
+        db.save_receipt_mail_message(
+            receipt.id.unwrap(),
+            123,
+            receipt.id.unwrap() as u32,
+            SHARED_INBOX,
+        )
+        .unwrap();
+    }
+
     fn app_password_profile(
         seg1: &str,
         name: &str,
@@ -275,7 +299,7 @@ mod tests {
         profile.imap_host = Some(host.to_string());
         profile.imap_port = Some(993);
         if let Some(at) = verified_at {
-            let key = profile.imap_app_password_credential_key().unwrap();
+            let key = profile.ensure_imap_app_password_credential_key().unwrap();
             let at = chrono::DateTime::parse_from_rfc3339(at)
                 .unwrap()
                 .with_timezone(&chrono::Utc);
@@ -308,6 +332,68 @@ mod tests {
             .map(|(_, profile)| *profile)
             .expect("a verified app-password credential");
         assert_eq!(selected.full_name, "Jane");
+    }
+
+    /// Review of #611: only a verified credential for the selected mailbox and host is used;
+    /// tracking-off, unverified, and other-host credentials are never fallback material.
+    #[test]
+    fn unverified_tracking_off_and_other_host_app_passwords_are_not_used() {
+        let mut verified = app_password_profile(
+            "111",
+            "Alejandro",
+            "verified-fixture-password",
+            "imap.one.test",
+            Some("2026-01-02T00:00:00Z"),
+        );
+        verified.email_tracking_enabled = true;
+        let mut tracking_off = verified.clone();
+        tracking_off.tin.segment1 = "222".to_string();
+        tracking_off.email_tracking_enabled = false;
+        let other_host = app_password_profile(
+            "333",
+            "Other",
+            "other-host-fixture-password",
+            "imap.two.test",
+            Some("2026-01-01T00:00:00Z"),
+        );
+        let unverified = app_password_profile(
+            "444",
+            "Unverified",
+            "unverified-fixture-password",
+            "imap.one.test",
+            None,
+        );
+        let candidates = [tracking_off, other_host, unverified, verified.clone()];
+        let selected: Vec<&TaxpayerProfile> =
+            ordered_app_password_profiles(&candidates, SHARED_INBOX)
+                .into_iter()
+                .map(|(_, profile)| profile)
+                .collect();
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].full_name, verified.full_name);
+    }
+
+    /// With no verified app password and no usable Google grant, there is no credential to try:
+    /// the stored-but-untested password is not fallback material.
+    #[test]
+    fn an_unverified_app_password_is_not_a_poll_credential() {
+        let db = Database::open_ephemeral().unwrap();
+        save(
+            &db,
+            app_password_profile(
+                "111",
+                "Alejandro",
+                "unverified-fixture-password",
+                "imap.example.test",
+                None,
+            ),
+        );
+        let profiles = db.list_profiles().unwrap();
+        assert!(
+            resolve_inbox_fetch_profiles_from(&db, SHARED_INBOX, &profiles, false)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     /// #611: the poll plan itself uses Jane's verified replacement; Alejandro's replaced password does not
@@ -354,16 +440,22 @@ mod tests {
         );
         assert!(profile.has_verified_imap_app_password());
         let original_host = profile.imap_host.clone();
+        let original = profile.clone();
         profile.imap_host = Some("imap.two.test".to_string());
+        profile.sync_imap_app_password_credential_identity(Some(&original));
         assert!(!profile.has_verified_imap_app_password());
-        profile.imap_host = original_host;
+        profile = original.clone();
         profile.imap_port = Some(995);
+        profile.sync_imap_app_password_credential_identity(Some(&original));
         assert!(!profile.has_verified_imap_app_password());
-        profile.imap_port = Some(993);
+        profile = original.clone();
         profile.imap_app_password = Some("other-fixture-password".to_string());
+        profile.sync_imap_app_password_credential_identity(Some(&original));
         assert!(!profile.has_verified_imap_app_password());
-        profile.imap_app_password = Some("fixture-password".to_string());
+        profile = original.clone();
+        profile.imap_host = original_host;
         profile.email_auth_method = EmailAuthMethod::GoogleOAuth;
+        profile.sync_imap_app_password_credential_identity(Some(&original));
         assert!(!profile.has_verified_imap_app_password());
     }
 
@@ -383,7 +475,15 @@ mod tests {
         switched.imap_app_password = Some("abcdabcdabcdabcd".to_string());
         switched.imap_host = Some("imap.chosen.test".to_string());
         switched.imap_port = Some(993);
+        let key = switched.ensure_imap_app_password_credential_key().unwrap();
+        switched.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        switched.email_tracking_enabled = true;
         save(&db, switched);
+        let mut verified = db.get_profile(&juan.tin.full()).unwrap().unwrap();
+        let key = verified.ensure_imap_app_password_credential_key().unwrap();
+        verified.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        verified.email_tracking_enabled = true;
+        save(&db, verified);
         let profiles = db.list_profiles().unwrap();
 
         let without = resolve_inbox_fetch_profile_from(&db, SHARED_INBOX, &profiles, false)
@@ -740,6 +840,8 @@ mod tests {
         juan.oauth_refresh_token = Some("refresh-juan".to_string());
         juan.oauth_access_token = Some("access-juan".to_string());
         save(&db, juan);
+        db.persist_google_oauth_for_inbox(SHARED_INBOX, "access-juan", "refresh-juan", None)
+            .unwrap();
 
         let mut jane = crate::filing_queue::mandatory_lab_1601c_profile();
         jane.tin.branch = "00001".to_string();
@@ -778,6 +880,7 @@ mod tests {
             raw_html: None,
         };
         let (saved, _) = db.save_submission_receipt(&confirmation).unwrap();
+        mark_receipt_mailbox(&db, &saved);
         assert_eq!(
             db.confirm_submission_from_receipt(&saved).unwrap(),
             ReceiptConfirmationOutcome::Confirmed
@@ -798,6 +901,8 @@ mod tests {
         let mut juan = profile("000", "Juan");
         juan.oauth_refresh_token = Some("refresh-juan".to_string());
         save(&db, juan);
+        db.persist_google_oauth_for_inbox(SHARED_INBOX, "access-juan", "refresh-juan", None)
+            .unwrap();
         let mut jane = crate::filing_queue::mandatory_lab_1601c_profile();
         jane.tin.branch = "00001".to_string();
         jane.full_name = "Jane".to_string();
@@ -828,6 +933,7 @@ mod tests {
         let (saved, _) = db
             .save_submission_receipt(&email("00000000000001"))
             .unwrap();
+        mark_receipt_mailbox(&db, &saved);
         assert_eq!(
             db.confirm_submission_from_receipt(&saved).unwrap(),
             ReceiptConfirmationOutcome::Ignored
@@ -850,6 +956,7 @@ mod tests {
         assert!(!real.submitted_dry_run);
         assert!(plan_email_poll_for_address(&db, SHARED_INBOX, chrono::Utc::now()).still_pending);
         let (saved, _) = db.save_submission_receipt(&email(&real.tin)).unwrap();
+        mark_receipt_mailbox(&db, &saved);
         assert_eq!(
             db.confirm_submission_from_receipt(&saved).unwrap(),
             ReceiptConfirmationOutcome::Confirmed

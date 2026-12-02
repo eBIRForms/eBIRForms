@@ -1,6 +1,6 @@
 //! Receipt repository — save and query submission receipts.
 
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 
 use super::{Database, DbError, SubmissionReceipt, parse_2551q_period};
 use crate::filing_queue::{
@@ -77,14 +77,9 @@ impl Database {
             }
             return Ok((existing, false));
         }
-        // An original and its amendment share a filename. An older receipt read again (Check now can search further
-        // back) never replaces the newer one stored for it, which a confirmed amendment points to.
-        if let Some(existing) = self.get_submission_receipt_by_filename(&receipt.filename)?
-            && (
-                existing.received_date.as_str(),
-                existing.received_time.as_str(),
-            ) > (received_date_str.as_str(), received_time_str.as_str())
-        {
+        // A stored receipt's raw text is immutable. A second, different mail for the same
+        // filename is refused rather than replacing evidence the user may already have read.
+        if let Some(existing) = self.get_submission_receipt_by_filename(&receipt.filename)? {
             return Ok((existing, false));
         }
 
@@ -92,16 +87,7 @@ impl Database {
             "INSERT INTO submission_receipts
                 (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-             ON CONFLICT(filename) DO UPDATE SET
-                tin = excluded.tin,
-                form_type = excluded.form_type,
-                period = excluded.period,
-                received_date = excluded.received_date,
-                received_time = excluded.received_time,
-                source_from = excluded.source_from,
-                raw_text = excluded.raw_text,
-                raw_html = excluded.raw_html,
-                email_received_at = COALESCE(excluded.email_received_at, submission_receipts.email_received_at)",
+             ON CONFLICT(filename) DO NOTHING",
             params![
                 receipt.filename,
                 tin,
@@ -120,6 +106,95 @@ impl Database {
             .get_submission_receipt_by_filename(&receipt.filename)?
             .expect("receipt should exist after save");
         Ok((saved, true))
+    }
+
+    /// Whether a receipt already stored came from this IMAP UIDVALIDITY/UID pair.
+    pub fn has_receipt_mail_message(
+        &self,
+        uidvalidity: u32,
+        uid: u32,
+        mailbox: &str,
+    ) -> Result<bool, DbError> {
+        self.conn
+            .query_row(
+                "SELECT 1 FROM receipt_mail_messages WHERE uidvalidity = ?1 AND uid = ?2 AND mailbox = ?3",
+                params![uidvalidity, uid, crate::profile::normalize_inbox_email(mailbox)],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|row| row.is_some())
+            .map_err(DbError::from)
+    }
+
+    /// Remember which mailbox and IMAP key produced a stored receipt. The mailbox is never logged.
+    pub fn save_receipt_mail_message(
+        &self,
+        receipt_id: i64,
+        uidvalidity: u32,
+        uid: u32,
+        mailbox: &str,
+    ) -> Result<(), DbError> {
+        self.conn.execute(
+            "INSERT INTO receipt_mail_messages (receipt_id, uidvalidity, uid, mailbox)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(receipt_id) DO NOTHING",
+            params![
+                receipt_id,
+                uidvalidity,
+                uid,
+                crate::profile::normalize_inbox_email(mailbox)
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn receipt_mailbox(&self, receipt_id: i64) -> Result<Option<String>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT mailbox FROM receipt_mail_messages WHERE receipt_id = ?1",
+                params![receipt_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
+    fn mailbox_has_verified_access(&self, mailbox: &str) -> Result<bool, DbError> {
+        if self
+            .inbox_oauth_tokens(mailbox)?
+            .is_some_and(|tokens| tokens.has_usable_refresh())
+        {
+            return Ok(true);
+        }
+        Ok(self.list_profiles()?.into_iter().any(|profile| {
+            crate::profile::inbox_emails_match(profile.inbox_email(), mailbox)
+                && profile.has_verified_imap_app_password()
+        }))
+    }
+
+    /// A mailed receipt confirms only for a profile that uses the mailbox which received it,
+    /// and only while that mailbox has a verified app-password credential or usable Google grant.
+    pub(crate) fn receipt_mailbox_may_confirm(
+        &self,
+        receipt: &SubmissionReceipt,
+        source: ReceiptSource,
+    ) -> Result<bool, DbError> {
+        if source == ReceiptSource::DevSimulation {
+            return Ok(true);
+        }
+        let Some(receipt_id) = receipt.id else {
+            return Ok(false);
+        };
+        let Some(mailbox) = self.receipt_mailbox(receipt_id)? else {
+            return Ok(false);
+        };
+        let Some(profile) = self.get_profile(&receipt.tin)? else {
+            return Ok(false);
+        };
+        Ok(
+            crate::profile::inbox_emails_match(profile.inbox_email(), &mailbox)
+                && self.mailbox_has_verified_access(&mailbox)?,
+        )
     }
 
     pub fn get_submission_receipt_by_id(
@@ -209,6 +284,14 @@ impl Database {
             Some(draft) => draft,
             None => return Ok(ReceiptConfirmationOutcome::Ignored),
         };
+        let receipt_id = receipt.id.ok_or_else(|| {
+            DbError::Other(
+                "A receipt must be persisted before it can confirm a submission".to_string(),
+            )
+        })?;
+        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
 
         // Only confirm forms that are currently in Submitted status
         if !matches!(draft.status, FilingStatus::Submitted) {
@@ -221,12 +304,6 @@ impl Database {
             );
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }
-        let receipt_id = receipt.id.ok_or_else(|| {
-            DbError::Other(
-                "A 2551Q receipt must be persisted before it can confirm a submission".to_string(),
-            )
-        })?;
-
         let submitted_at = draft.submitted_at.as_deref().ok_or_else(|| {
             DbError::Other("Submitted 2551Q draft has no submission timestamp".to_string())
         })?;
@@ -296,6 +373,14 @@ impl Database {
             Some(draft) => draft,
             None => return Ok(ReceiptConfirmationOutcome::Ignored),
         };
+        let receipt_id = receipt.id.ok_or_else(|| {
+            DbError::Other(
+                "A receipt must be persisted before it can confirm a submission".to_string(),
+            )
+        })?;
+        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
 
         if !matches!(draft.status, FilingStatus::Submitted) {
             return Ok(ReceiptConfirmationOutcome::Ignored);
@@ -307,12 +392,6 @@ impl Database {
             );
             return Ok(ReceiptConfirmationOutcome::Ignored);
         }
-        let receipt_id = receipt.id.ok_or_else(|| {
-            DbError::Other(
-                "A 1601C receipt must be persisted before it can confirm a submission".to_string(),
-            )
-        })?;
-
         let submitted_at = draft.submitted_at.as_deref().ok_or_else(|| {
             DbError::Other("Submitted 1601C draft has no submission timestamp".to_string())
         })?;
@@ -395,6 +474,30 @@ impl Database {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_second_receipt_never_overwrites_the_stored_raw_body() {
+        let database = Database::open_in_memory_for_tests().unwrap();
+        let mut confirmation = BirReceiptConfirmation {
+            filename: "00000000000000-1601Cv2018-092026.xml".to_string(),
+            date_received: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+            time_received: chrono::NaiveTime::from_hms_opt(14, 30, 0).unwrap(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: "first raw body".to_string(),
+            raw_html: Some("<b>first</b>".to_string()),
+        };
+        let (first, is_new) = database.save_submission_receipt(&confirmation).unwrap();
+        assert!(is_new);
+        confirmation.date_received = chrono::NaiveDate::from_ymd_opt(2026, 9, 11).unwrap();
+        confirmation.raw_text = "replacement raw body".to_string();
+        confirmation.raw_html = Some("<b>replacement</b>".to_string());
+        let (second, is_new) = database.save_submission_receipt(&confirmation).unwrap();
+        assert!(!is_new);
+        assert_eq!(second.id, first.id);
+        assert_eq!(second.raw_text, "first raw body");
+        assert_eq!(second.raw_html.as_deref(), Some("<b>first</b>"));
+    }
+
     use super::*;
     use crate::forms::form_1601c::Form1601CDraft;
 
@@ -415,10 +518,10 @@ mod tests {
         }
     }
 
-    /// #508 review: the original's receipt, read again after the amendment's was stored under the same filename, leaves
-    /// the amendment's receipt as it was; a newer receipt still replaces an older one.
+    /// A second receipt for the same filename is refused either way around: stored raw
+    /// evidence is immutable, whether the second mail is older or newer.
     #[test]
-    fn an_older_receipt_never_replaces_a_newer_one_for_the_same_file() {
+    fn a_later_receipt_never_replaces_the_stored_one_for_the_same_file() {
         let db = Database::open_in_memory_for_tests().unwrap();
         let at = |day: u32, text: &str| BirReceiptConfirmation {
             filename: "123456789000-1601Cv2018-092026.xml".to_string(),
@@ -430,18 +533,19 @@ mod tests {
         };
         let (original, _) = db.save_submission_receipt(&at(10, "original")).unwrap();
         let (amendment, is_new) = db.save_submission_receipt(&at(20, "amendment")).unwrap();
-        assert!(is_new, "the newer receipt replaces the older one");
+        assert!(!is_new, "the newer receipt is refused");
         assert_eq!(amendment.id, original.id);
+        assert_eq!(amendment.raw_text, "original");
 
         let (kept, is_new) = db.save_submission_receipt(&at(10, "original")).unwrap();
         assert!(!is_new);
-        assert_eq!(kept.raw_text, "amendment");
+        assert_eq!(kept.raw_text, "original");
         let stored = db
             .get_submission_receipt_by_id(amendment.id.unwrap())
             .unwrap()
             .unwrap();
-        assert_eq!(stored.raw_text, "amendment");
-        assert_eq!(stored.received_date, "2026-10-20");
+        assert_eq!(stored.raw_text, "original");
+        assert_eq!(stored.received_date, "2026-10-10");
     }
 
     #[test]
@@ -591,7 +695,8 @@ mod tests {
         };
         let (saved, _) = db.save_submission_receipt(&confirmation).unwrap();
         assert_eq!(
-            db.confirm_submission_from_receipt(&saved).unwrap(),
+            db.confirm_simulated_submission_from_receipt(&saved)
+                .unwrap(),
             ReceiptConfirmationOutcome::Confirmed
         );
         let confirmed = db
@@ -603,6 +708,33 @@ mod tests {
         assert_eq!(
             confirmed.submission_filename.as_deref(),
             Some(filename.as_str())
+        );
+    }
+
+    #[test]
+    fn a_receipt_from_another_mailbox_does_not_confirm_the_return() {
+        use crate::forms::FilingStatus;
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.imap_email = Some("right@example.test".to_string());
+        db.save_profile(profile).unwrap();
+        let queued = crate::filing_queue::mandatory_lab_1601c_draft();
+        let submitted = submit_lab_1601c(&db, queued.clone());
+        assert_eq!(submitted.status, FilingStatus::Submitted);
+        let confirmation = BirReceiptConfirmation {
+            filename: queued.default_submission_filename(),
+            date_received: chrono::NaiveDate::from_ymd_opt(2099, 12, 31).unwrap(),
+            time_received: chrono::NaiveTime::from_hms_opt(15, 0, 0).unwrap(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: "test".to_string(),
+            raw_html: None,
+        };
+        let (saved, _) = db.save_submission_receipt(&confirmation).unwrap();
+        db.save_receipt_mail_message(saved.id.unwrap(), 123, 9, "other@example.test")
+            .unwrap();
+        assert_eq!(
+            db.confirm_submission_from_receipt(&saved).unwrap(),
+            ReceiptConfirmationOutcome::Ignored
         );
     }
 
@@ -710,7 +842,8 @@ Time received by BIR: 3:13 PM
         let (saved, _) = db.save_submission_receipt(&confirmation).unwrap();
         assert_eq!(saved.period, "102026");
         assert_eq!(
-            db.confirm_submission_from_receipt(&saved).unwrap(),
+            db.confirm_simulated_submission_from_receipt(&saved)
+                .unwrap(),
             ReceiptConfirmationOutcome::Confirmed
         );
         let confirmed = db
@@ -747,7 +880,8 @@ Time received by BIR: 3:13 PM
         };
         let (saved, _) = db.save_submission_receipt(&confirmation).unwrap();
         assert_eq!(
-            db.confirm_submission_from_receipt(&saved).unwrap(),
+            db.confirm_simulated_submission_from_receipt(&saved)
+                .unwrap(),
             ReceiptConfirmationOutcome::Confirmed
         );
         let confirmed = db
@@ -781,7 +915,8 @@ Time received by BIR: 3:13 PM
         };
         let (saved, _) = db.save_submission_receipt(&confirmation).unwrap();
         assert_eq!(
-            db.confirm_submission_from_receipt(&saved).unwrap(),
+            db.confirm_simulated_submission_from_receipt(&saved)
+                .unwrap(),
             ReceiptConfirmationOutcome::Ignored
         );
 
@@ -792,7 +927,8 @@ Time received by BIR: 3:13 PM
             "2026-09-11T15:17:25+08:00",
         );
         assert_eq!(
-            db.confirm_submission_from_receipt(&saved).unwrap(),
+            db.confirm_simulated_submission_from_receipt(&saved)
+                .unwrap(),
             ReceiptConfirmationOutcome::Confirmed
         );
         let confirmed = db

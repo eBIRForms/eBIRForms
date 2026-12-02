@@ -559,9 +559,13 @@ pub struct TaxpayerProfile {
     #[serde(default)]
     pub imap_app_password: Option<String>,
 
-    /// Fingerprint of the exact app-password credential Verify last proved.
-    /// It is compared with the current mailbox/host/port/password fingerprint;
-    /// a stale value after any later Save simply does not match.
+    /// Random per-install identifier of the current mailbox/host/port/password tuple.
+    /// It contains no password material and never leaves the device.
+    #[serde(default)]
+    pub imap_app_password_credential_id: Option<String>,
+
+    /// The credential identifier Verify last proved. It is compared with the current
+    /// random credential identifier; a stale value after any later Save simply does not match.
     #[serde(default)]
     pub imap_app_password_verified_key: Option<String>,
 
@@ -826,36 +830,92 @@ impl TaxpayerProfile {
             .is_some_and(|token| !token.trim().is_empty())
     }
 
-    /// A non-secret fingerprint of the exact app-password credential this profile currently holds:
-    /// mailbox, host, port and password. The fingerprint is never user-facing and cannot be logged
-    /// with the password; it only lets Verify recognize whether the credential it tested is still there.
+    /// A fingerprint-free identifier of the current app-password credential tuple. The id is random;
+    /// the database save rotates it when mailbox, host, port or password changes.
     pub fn imap_app_password_credential_key(&self) -> Option<String> {
         if self.email_auth_method != EmailAuthMethod::AppPassword {
             return None;
         }
-        let password = self
-            .imap_app_password
+        self.imap_app_password
             .as_deref()
             .filter(|password| !password.is_empty())?;
-        let mailbox = normalize_inbox_email(self.inbox_email());
-        if mailbox.is_empty() {
+        if normalize_inbox_email(self.inbox_email()).is_empty() {
             return None;
         }
-        let host = self
-            .imap_host
-            .as_deref()
-            .unwrap_or("imap.gmail.com")
-            .trim()
-            .to_ascii_lowercase();
-        let port = self.imap_port.unwrap_or(993).to_string();
-        use sha2::Digest;
-        let mut hash = sha2::Sha256::new();
-        hash.update(b"ebirforms-imap-app-password-v1");
-        for part in [mailbox.as_str(), host.as_str(), port.as_str(), password] {
-            hash.update((part.len() as u64).to_be_bytes());
-            hash.update(part.as_bytes());
+        self.imap_app_password_credential_id.clone()
+    }
+
+    /// Ensure this profile has a random credential identifier. Used when a profile is first saved
+    /// and by tests that exercise the credential before persistence.
+    pub fn ensure_imap_app_password_credential_key(&mut self) -> Option<String> {
+        if self.email_auth_method != EmailAuthMethod::AppPassword
+            || self
+                .imap_app_password
+                .as_deref()
+                .is_none_or(|password| password.is_empty())
+            || normalize_inbox_email(self.inbox_email()).is_empty()
+        {
+            self.imap_app_password_credential_id = None;
+            self.imap_app_password_verified_key = None;
+            self.imap_app_password_verified_at = None;
+            return None;
         }
-        Some(hex::encode(hash.finalize()))
+        if self.imap_app_password_credential_id.is_none() {
+            self.imap_app_password_credential_id = Some(uuid::Uuid::new_v4().to_string());
+        }
+        self.imap_app_password_credential_id.clone()
+    }
+
+    pub(crate) fn imap_app_password_tuple_matches(&self, other: &Self) -> bool {
+        let tuple = |profile: &Self| {
+            (
+                normalize_inbox_email(profile.inbox_email()),
+                profile
+                    .imap_host
+                    .as_deref()
+                    .unwrap_or("imap.gmail.com")
+                    .trim()
+                    .to_ascii_lowercase(),
+                profile.imap_port.unwrap_or(993),
+                profile.imap_app_password.clone(),
+                profile.email_auth_method.clone(),
+            )
+        };
+        tuple(self) == tuple(other)
+    }
+
+    /// Rotate the random credential id when the credential tuple changed. Verification of the
+    /// old tuple never carries onto the replacement.
+    pub(crate) fn sync_imap_app_password_credential_identity(&mut self, existing: Option<&Self>) {
+        if self.email_auth_method != EmailAuthMethod::AppPassword
+            || self
+                .imap_app_password
+                .as_deref()
+                .is_none_or(|password| password.is_empty())
+            || normalize_inbox_email(self.inbox_email()).is_empty()
+        {
+            self.imap_app_password_credential_id = None;
+            self.imap_app_password_verified_key = None;
+            self.imap_app_password_verified_at = None;
+            return;
+        }
+        if let Some(existing) =
+            existing.filter(|existing| self.imap_app_password_tuple_matches(existing))
+        {
+            if self.imap_app_password_credential_id.is_none() {
+                self.imap_app_password_credential_id
+                    .clone_from(&existing.imap_app_password_credential_id);
+            }
+            self.ensure_imap_app_password_credential_key();
+            return;
+        }
+        if existing.is_some() {
+            self.imap_app_password_credential_id = Some(uuid::Uuid::new_v4().to_string());
+            self.imap_app_password_verified_key = None;
+            self.imap_app_password_verified_at = None;
+        } else {
+            self.ensure_imap_app_password_credential_key();
+        }
     }
 
     /// Whether the current app-password credential is the exact one Verify proved.
@@ -869,11 +929,13 @@ impl TaxpayerProfile {
         &mut self,
         key: &str,
         at: chrono::DateTime<chrono::Utc>,
-    ) {
+    ) -> bool {
         if self.imap_app_password_credential_key().as_deref() == Some(key) {
             self.imap_app_password_verified_key = Some(key.to_string());
             self.imap_app_password_verified_at = Some(at.to_rfc3339());
+            return true;
         }
+        false
     }
 
     /// Returns BIR form codes applicable to this taxpayer.
@@ -1425,7 +1487,7 @@ impl TaxProfileVersion {
     }
 }
 
-/// The serialized keys of a profile's five credentials, in the order
+/// The serialized keys of a profile's host-only credential fields, in the order
 /// [`ProfileCredentials`] holds them: the authenticator secret, the inbox
 /// app password, the Google access and refresh tokens, and the PIN hash.
 ///
@@ -1433,15 +1495,18 @@ impl TaxProfileVersion {
 /// leaves the host has none of these keys: the shell's page reads profiles
 /// without them, and a profile export writes none of them. A profile import
 /// never stores the file's.
-pub const PROFILE_CREDENTIAL_KEYS: [&str; 5] = [
+pub const PROFILE_CREDENTIAL_KEYS: [&str; 8] = [
     "totp_secret",
     "imap_app_password",
     "oauth_access_token",
     "oauth_refresh_token",
     "profile_pin_hash",
+    "imap_app_password_credential_id",
+    "imap_app_password_verified_key",
+    "imap_app_password_verified_at",
 ];
 
-/// A profile's five credentials while they are out of it, in
+/// A profile's host-only credential fields while they are out of it, in
 /// [`PROFILE_CREDENTIAL_KEYS`] order.
 ///
 /// They are moved, never copied: [`TaxpayerProfile::take_credentials`]
@@ -1451,7 +1516,7 @@ pub const PROFILE_CREDENTIAL_KEYS: [&str; 5] = [
 /// drops. There is no `Clone` or `Debug`, so no copy or log line can carry
 /// one.
 #[derive(Default)]
-pub struct ProfileCredentials([Option<String>; 5]);
+pub struct ProfileCredentials([Option<String>; 8]);
 
 impl Drop for ProfileCredentials {
     fn drop(&mut self) {
@@ -1468,16 +1533,18 @@ fn wipe<'a>(values: impl IntoIterator<Item = &'a mut Option<String>>) {
 }
 
 impl TaxpayerProfile {
-    /// The profile's five credentials, in [`PROFILE_CREDENTIAL_KEYS`] order.
-    /// Taking, putting and wiping all go through this one list, so none of
-    /// the five is skipped.
-    fn credential_fields(&mut self) -> [&mut Option<String>; 5] {
+    /// The profile's host-only credential fields, in [`PROFILE_CREDENTIAL_KEYS`] order.
+    /// Taking, putting and wiping all go through this one list, so none is skipped.
+    fn credential_fields(&mut self) -> [&mut Option<String>; 8] {
         [
             &mut self.totp_secret,
             &mut self.imap_app_password,
             &mut self.oauth_access_token,
             &mut self.oauth_refresh_token,
             &mut self.profile_pin_hash,
+            &mut self.imap_app_password_credential_id,
+            &mut self.imap_app_password_verified_key,
+            &mut self.imap_app_password_verified_at,
         ]
     }
 
@@ -1675,7 +1742,7 @@ mod tests {
         assert_eq!(profile.tracking_mailbox(), None);
     }
 
-    /// The wipe `Drop` runs overwrites all five credentials, the TOTP secret
+    /// The wipe `Drop` runs overwrites all host-only credential fields, the TOTP secret
     /// included. A failure names the field, never its value.
     #[test]
     fn the_drop_wipe_covers_every_credential() {
@@ -1704,12 +1771,15 @@ mod tests {
     /// another profile's. A failure names the key, never a value.
     #[test]
     fn the_credential_helpers_move_the_five_named_fields() {
-        const CREDENTIALS: [&str; 5] = [
+        const CREDENTIALS: [&str; 8] = [
             "keys-totp-K7Q2",
             "keys-pass-W9X4",
             "keys-access-M3R8",
             "keys-refresh-T5V1",
             "keys-pin-hash-H6N3",
+            "keys-credential-id-C1D2",
+            "keys-verified-key-V1E2",
+            "keys-verified-at-R1F2",
         ];
         let mut profile = test_profile();
         profile.totp_secret = Some(CREDENTIALS[0].into());
@@ -1717,6 +1787,9 @@ mod tests {
         profile.oauth_access_token = Some(CREDENTIALS[2].into());
         profile.oauth_refresh_token = Some(CREDENTIALS[3].into());
         profile.profile_pin_hash = Some(CREDENTIALS[4].into());
+        profile.imap_app_password_credential_id = Some(CREDENTIALS[5].into());
+        profile.imap_app_password_verified_key = Some(CREDENTIALS[6].into());
+        profile.imap_app_password_verified_at = Some(CREDENTIALS[7].into());
         let record = serde_json::to_value(&profile).unwrap();
         for (key, value) in PROFILE_CREDENTIAL_KEYS.into_iter().zip(CREDENTIALS) {
             assert!(record[key] == value, "{key} does not name its credential");

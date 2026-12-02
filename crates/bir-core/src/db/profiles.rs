@@ -487,6 +487,8 @@ impl Database {
             }
         }
 
+        profile.sync_imap_app_password_credential_identity(existing_profile.as_ref());
+
         // A caller may already hold a transaction — the profile import
         // writes the whole archive atomically. Then this save rides that
         // transaction (SQLite refuses a nested BEGIN) and only its owner

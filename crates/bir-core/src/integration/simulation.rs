@@ -130,6 +130,7 @@ mod tests {
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
+            imap_app_password_credential_id: None,
             imap_app_password_verified_key: None,
             imap_app_password_verified_at: None,
             oauth_access_token: None,

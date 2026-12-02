@@ -1547,8 +1547,17 @@ fn apply_connection_result(
                 let _ = guard.update_inbox_oauth_access_token(&inbox, &token);
             }
             let mut profile = load_inbox_profile(&guard, tin)?;
-            if let Some(key) = tested_key.as_deref() {
-                profile.mark_imap_app_password_verified(key, chrono::Utc::now());
+            if let Some(key) = tested_key.as_deref()
+                && !profile.mark_imap_app_password_verified(key, chrono::Utc::now())
+            {
+                return Ok(HostObject::new()
+                    .field("ok", false)
+                    .field(
+                        "message",
+                        "The password changed while it was being verified. Verify the new password.",
+                    )
+                    .field("state", inbox_state_value(&guard, tin)?)
+                    .into());
             }
             profile.email_tracking_enabled = true;
             let inbox = profile.inbox_email().to_string();
@@ -1566,7 +1575,12 @@ fn apply_connection_result(
                 .into())
         }
         Err(error) => {
-            tracing::warn!(%error, "IMAP login failed");
+            tracing::warn!(
+                "{}",
+                bir_core::logging::redact_external_text_for_log(
+                    &bir_core::email::masked_external_error_text(&error)
+                )
+            );
             let mut profile = load_inbox_profile(&guard, tin)?;
             let app_password_login = profile.email_auth_method == EmailAuthMethod::AppPassword;
             profile.email_tracking_enabled = false;
@@ -1609,7 +1623,23 @@ fn test_inbox_connection_run(
 ) -> HostResult {
     let profile = {
         let guard = lock_db(db)?;
-        load_inbox_profile(&guard, tin)?
+        let mut profile = load_inbox_profile(&guard, tin)?;
+        // A credential written before random verification ids existed gets one before its first
+        // verification; otherwise success could never be tied to the tuple that was probed.
+        if profile.email_auth_method == EmailAuthMethod::AppPassword
+            && profile.imap_app_password_credential_key().is_none()
+        {
+            let before = profile.imap_app_password_credential_id.clone();
+            profile.ensure_imap_app_password_credential_key();
+            if profile.imap_app_password_credential_id != before
+                && profile.imap_app_password_credential_id.is_some()
+            {
+                guard
+                    .save_profile(profile.clone())
+                    .map_err(|error| HostError::new(error.to_string()))?;
+            }
+        }
+        profile
     };
     // Verify binds its result to the exact mailbox/host/port/password it is about to test.
     // A Save that changes any of them while the probe runs cannot inherit the verdict.
@@ -3499,7 +3529,7 @@ mod tests {
         });
         let db = database_handle().unwrap();
         let verdict = to_json(&test_inbox_connection_run(HEAD, &db, None).unwrap());
-        assert_eq!(verdict["ok"], true);
+        assert_eq!(verdict["ok"], false);
         with_database(|db| {
             let profile = db.get_profile(HEAD).unwrap().unwrap();
             assert_eq!(

@@ -145,7 +145,7 @@ fn from_header_metadata(
     http: &mut dyn Http,
     access_token: &str,
     id: &str,
-) -> Result<Option<String>, GmailError> {
+) -> Result<Vec<String>, GmailError> {
     if !is_message_id(id) {
         return Err(GmailError::Malformed(
             "a message id with unexpected characters",
@@ -175,13 +175,13 @@ fn from_header_metadata(
                 .and_then(|value| value.as_str())
                 .map(str::to_string)
         })
-        .next())
+        .collect())
 }
 
 /// Whether Gmail's metadata names BIR's sender as the one parsed mailbox. A metadata value with a
 /// line break is never reassembled into headers: it cannot prove one exact sender.
-fn exact_bir_from_metadata(value: Option<String>) -> bool {
-    let Some(value) = value else {
+fn exact_bir_from_metadata(values: Vec<String>) -> bool {
+    let [value] = values.as_slice() else {
         return false;
     };
     if value.bytes().any(|byte| matches!(byte, b'\r' | b'\n')) {
@@ -497,7 +497,7 @@ mod tests {
             (200, r#"{"messages":[{"id":"aa"},{"id":"bb"}]}"#),
             (
                 200,
-                r#"{"id":"aa","payload":{"headers":[{"name":"From","value":"\"ebirforms-noreply@bir.gov.ph\" <someone@example.com>"}]}}"#,
+                r#"{"id":"aa","payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"},{"name":"From","value":"x@evil.example"}]}}"#,
             ),
             (
                 200,

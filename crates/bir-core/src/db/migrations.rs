@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-const CURRENT_MIGRATION_VERSION: i32 = 24;
+const CURRENT_MIGRATION_VERSION: i32 = 25;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -142,6 +142,15 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             raw_html TEXT,
             email_received_at TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS receipt_mail_messages (
+            receipt_id INTEGER PRIMARY KEY,
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox)
         );
 
         -- Actionable application health events surfaced in the Notifications
@@ -370,6 +379,9 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         // v24: The user's own setups (owner decision 14): a name and a body
         // of forms and facts, never a date or anything personal.
         SETUPS_TABLE,
+        // v25: Mail-message identity for receipt polling, and removal of the
+        // first build's unsalted inbox-verification markers (Rust-side).
+        "SELECT 1; -- v25 marker: receipt mail identity and inbox verification cleanup",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -444,6 +456,10 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             if version == 23 {
                 migrate_v23_year_facts(conn)?;
             }
+
+            if version == 25 {
+                migrate_v25_receipt_mail_and_inbox_verification(conn)?;
+            }
         } else {
             break;
         }
@@ -495,6 +511,63 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // Heal a database whose v24 table is missing. Idempotent.
     conn.execute_batch(SETUPS_TABLE)?;
 
+    // Heal a database whose v25 table is missing. Idempotent; the data cleanup itself
+    // runs once so a verification consciously erased since is not resurrected or re-erased.
+    ensure_receipt_mail_messages_table(conn)?;
+
+    Ok(())
+}
+
+fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS receipt_mail_messages (
+            receipt_id INTEGER PRIMARY KEY,
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox)
+        );",
+    )?;
+    Ok(())
+}
+
+/// v25: create the mail-message receipt key table and remove unsalted verification markers
+/// written by the first #611 build. Never log profile JSON: it carries personal data.
+fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<(), DbError> {
+    ensure_receipt_mail_messages_table(conn)?;
+    if !table_exists(conn, "profiles")? {
+        return Ok(());
+    }
+    let mut stmt = conn.prepare("SELECT id, data_json FROM profiles")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+    })?;
+    for row in rows {
+        let (id, json) = row?;
+        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) else {
+            continue;
+        };
+        let Some(object) = value.as_object_mut() else {
+            continue;
+        };
+        let had_stored_value = [
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+            "imap_app_password_credential_id",
+        ]
+        .iter()
+        .any(|key| object.get(*key).is_some_and(|value| !value.is_null()));
+        object.remove("imap_app_password_verified_key");
+        object.remove("imap_app_password_verified_at");
+        object.remove("imap_app_password_credential_id");
+        if had_stored_value {
+            conn.execute(
+                "UPDATE profiles SET data_json = ?2 WHERE id = ?1",
+                rusqlite::params![id, serde_json::to_string(&value)?],
+            )?;
+        }
+    }
     Ok(())
 }
 
@@ -508,6 +581,7 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (25, "receipt_mail_messages", None),
     (24, "setups", None),
     (23, "year_facts", None),
     (22, "taxpayers", Some("pin_hash")),
@@ -2019,6 +2093,10 @@ mod tests {
             (22, "ALTER TABLE taxpayers ADD COLUMN pin_hash TEXT;"),
             (23, "CREATE TABLE year_facts (tin TEXT);"),
             (24, "CREATE TABLE setups (id INTEGER PRIMARY KEY);"),
+            (
+                25,
+                "CREATE TABLE receipt_mail_messages (receipt_id INTEGER PRIMARY KEY);",
+            ),
         ] {
             conn.execute_batch(sql).unwrap();
             assert_eq!(version_by_shape(&conn).unwrap(), expected, "{sql}");
@@ -4396,7 +4474,7 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 24);
+        assert_eq!(version, CURRENT_MIGRATION_VERSION);
         let setups: i64 = conn
             .query_row("SELECT count(*) FROM setups", [], |r| r.get(0))
             .unwrap();
@@ -4414,5 +4492,40 @@ mod tests {
             .query_row("SELECT count(*) FROM year_facts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(facts, 1, "v23's records are kept");
+    }
+
+    /// v25 removes the first build's password-derived verification markers and creates
+    /// the receipt-mail key table. The fixture values are invented and are never printed.
+    #[test]
+    fn test_v25_removes_unsalted_inbox_verification_markers() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES ('00000000000000', '{\"imap_app_password_verified_key\":\"old\",\"imap_app_password_verified_at\":\"old\",\"imap_app_password_credential_id\":\"old\"}')",
+            [],
+        )
+        .unwrap();
+        conn.execute_batch("PRAGMA user_version = 24;").unwrap();
+        migrate_database(&conn).unwrap();
+        let json: String = conn
+            .query_row(
+                "SELECT data_json FROM profiles WHERE tin = '00000000000000'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        for key in [
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+            "imap_app_password_credential_id",
+        ] {
+            assert!(!json.contains(key), "migration left {key}");
+        }
+        let rows: i64 = conn
+            .query_row("SELECT count(*) FROM receipt_mail_messages", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 0);
     }
 }
