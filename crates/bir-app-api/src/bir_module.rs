@@ -6403,6 +6403,7 @@ mod tests {
     /// scope in the same host call.
     #[test]
     fn only_a_verified_client_sign_in_replaces_the_scope() {
+        let _turn = crate::session::test_turn();
         setup();
         add_second_taxpayer();
         set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
