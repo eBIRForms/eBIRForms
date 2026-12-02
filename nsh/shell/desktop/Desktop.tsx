@@ -266,7 +266,7 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
             if (seen.chromeOpen) chromeWasOpen = true;
             // A server-ended sign-in closes the shell chrome without a Settings/menu sign-out. Reflect that
             // host notice in the gate signal so every sign-in reset watching the gate runs on this route too.
-            else if (chromeWasOpen && !app.cloudLocked()) app.setCloudLocked(true);
+            else if (chromeWasOpen && !app.cloudLocked() && !(app.ownerLockApplies() && app.ownerGate() !== "open")) app.setCloudLocked(true);
             if (seen.menuRevision !== seenRevision) {
               seenRevision = seen.menuRevision;
               refreshes.update((n) => n + 1);
