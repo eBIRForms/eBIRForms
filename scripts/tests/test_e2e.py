@@ -446,37 +446,40 @@ class SafetyTests(unittest.TestCase):
         recipe = body[body.index("nsh-run-agent target db="):body.index("# Windows: the same in PowerShell")]
         self.assertIn("source scripts/dotenv-skip-guard.sh", recipe)
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
-        self.assertLess(recipe.index("unset BIR_SFTP_LIVE"), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        # the removals live in the shared guard now: the recipe reads the keep list from its file and the
+        # guard runs before the launch, after every env change the mode logic makes.
+        self.assertIn("test-guard-keep-agent.txt", recipe)
+        self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index("source scripts/dotenv-skip-guard.sh"))
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("exec nsh run"))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
+        # the safety names themselves live in the shared guard files, never inline in the recipe
+        names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
                      "BIR_DATABASE_PATH"):
-            self.assertIn(name, recipe)
+            self.assertIn(name, names)
 
     def test_the_windows_nsh_test_recipe_exports_the_dotenv_guard(self):
         body = (ROOT / "justfile").read_text(encoding="utf-8")
         recipe = body[body.index("[windows]\nnsh-test"):body.index("[macos]\nnsh-test") \
             if "[macos]\nnsh-test" in body else len(body)]
-        assignment = "$env:BIR_DOTENV_SKIP = "
-        self.assertIn(assignment, recipe)
-        self.assertLess(recipe.index("Remove-Item Env:BIR_SFTP_LIVE"), recipe.index(assignment))
-        self.assertLess(recipe.index(assignment), recipe.index("cargo test"))
-        for name in ("BIR_SFTP_LIVE", "BIR_DATABASE_PATH", "BUWIZ_NO_KEYCHAIN", "EBIR_TEST_ENV",
-                     "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN", "BUWIZ_SERVER_URL"):
-            self.assertIn(f"'{name}'", recipe)
+        prologue = ". ./scripts/test-guard-prologue.ps1"
+        self.assertIn(prologue, recipe)
+        self.assertLess(recipe.index(prologue), recipe.index("cargo test"))
+        self.assertIn("$env:BIR_GUARD_KEEP", recipe)
 
     def test_the_windows_agent_recipe_exports_the_dotenv_guard_after_its_env_changes(self):
         body = (ROOT / "justfile").read_text(encoding="utf-8")
         recipe = body[body.index("[windows]\nnsh-run-agent target"):body.index("# Starts the app with nsh-run-agent")]
-        self.assertIn("BIR_DOTENV_SKIP", recipe)
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
-        self.assertLess(recipe.index("foreach ($name in 'BIR_SFTP_LIVE'"), recipe.index("BIR_DOTENV_SKIP"))
-        self.assertLess(recipe.index("BIR_DOTENV_SKIP"), recipe.index("nsh run --target"))
+        self.assertIn("test-guard-keep-agent.txt", recipe)
+        self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
+        self.assertLess(recipe.index(". ./scripts/test-guard-prologue.ps1"), recipe.index("nsh run --target"))
         self.assertIn("if ($env:BIR_AUTH_BYPASS)", recipe)
+        names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
                      "BIR_DATABASE_PATH"):
-            self.assertIn(name, recipe)
+            self.assertIn(name, names)
 
 
 class AccountsMockTests(unittest.TestCase):
@@ -4041,7 +4044,9 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertIn("e2e-test-account-marker.sh", recipe)
         self.assertIn("E2E_ACCOUNTS_TEST_RUN_DIR E2E_ACCOUNTS_TEST_RUNNER_FILE E2E_ACCOUNTS_TEST_RUNNER_TOKEN", recipe)
         self.assertIn("must be launched by the e2e runner", recipe)
-        self.assertIn("BIR_RELAY_URL BUWIZ_RELAY_SEND VERIFICATION_CODE", recipe)
+        names = Path("scripts/test-guard-names.txt").read_text(encoding="utf-8")
+        for removed in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "VERIFICATION_CODE"):
+            self.assertIn(removed, names.split(), f"{removed} must be a guard-listed name so the launcher never passes it on")
 
 
 if __name__ == "__main__":
