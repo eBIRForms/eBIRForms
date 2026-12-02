@@ -237,7 +237,13 @@ fn a_locked_legacy_room_refuses_every_filing_path_until_the_admin_check() {
 
             // The lock page itself still answers while the room is locked.
             assert!(auth_state().is_ok(), "auth_state reads the lock page state");
-            assert!(taxpayer_auth(&args(vec![text(ROOT)])).is_ok());
+            assert_eq!(
+                taxpayer_auth(&args(vec![text(ROOT)]))
+                    .unwrap_err()
+                    .message(),
+                crate::account_gate::LOCKED_MESSAGE,
+                "per-TIN credential facts do not answer while locked"
+            );
             assert_eq!(
                 verify_admin_pin(&args(vec![text("0000")])).unwrap(),
                 HostValue::Bool(false),
@@ -515,6 +521,22 @@ fn wrong_admin_pins_are_counted_in_the_device_store() {
 }
 
 #[test]
+fn taxpayer_auth_refuses_per_tin_answers_while_the_room_is_locked() {
+    isolated(
+        "taxpayer_auth_refuses_per_tin_answers_while_the_room_is_locked",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            assert_eq!(
+                taxpayer_auth(&args(vec![text(ROOT)]))
+                    .unwrap_err()
+                    .message(),
+                crate::account_gate::LOCKED_MESSAGE
+            );
+        },
+    );
+}
+
+#[test]
 fn recovery_key_and_mac_login_each_unlock_through_the_real_verbs() {
     isolated(
         "recovery_key_and_mac_login_each_unlock_through_the_real_verbs",
@@ -587,7 +609,7 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         );
         crate::account_gate::lock_room_unlocked();
         assert_eq!(
-            verify_admin_pin(&args(vec![text("0817")])).unwrap(),
+            owner_async("verify_owner_pin", "0817").unwrap(),
             HostValue::Bool(true)
         );
         assert_eq!(
@@ -699,9 +721,11 @@ fn a_client_unlock_is_locked_by_lock_now() {
             owner_async("verify_owner_pin", "0817").unwrap(),
             HostValue::Bool(true)
         );
+        create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+        set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
         crate::account_gate::lock_room_unlocked();
         assert_eq!(
-            verify_taxpayer_pin(&args(vec![text(ROOT), text("0817")])).unwrap(),
+            verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
             HostValue::Bool(true)
         );
         assert!(crate::account_gate::room_unlocked());
@@ -852,6 +876,53 @@ fn a_device_store_read_error_fails_the_owner_lock_closed() {
                     .call("owner_lock_state", &HostArguments::new(vec![]))
                     .is_err(),
                 "a store read error is not a room without a lock"
+            );
+        },
+    );
+}
+
+#[test]
+fn first_email_sign_in_on_an_empty_device_is_not_a_client() {
+    isolated(
+        "first_email_sign_in_on_an_empty_device_is_not_a_client",
+        || {
+            assert!(
+                !crate::bir_module::room_is_open(),
+                "the empty-device case starts before any room or filing database"
+            );
+            let host = module();
+            let future = host.begin(
+                "cloud_account_email_start",
+                &args(vec![text("first@example.com")]),
+            );
+            if let Err(error) = future {
+                panic!(
+                    "the exported first-sign-in verb is refused before any client record can exist: {error}"
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn lock_now_from_an_unlocked_owner_session_leaves_the_owner_lock_state() {
+    isolated(
+        "lock_now_from_an_unlocked_owner_session_leaves_the_owner_lock_state",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            assert_eq!(
+                owner_async("verify_owner_pin", "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_eq!(owner_state()["unlocked"], true);
+            assert!(lock_now());
+            let state = owner_state();
+            assert_eq!(state["room_open"], true, "the room was not signed out");
+            assert_eq!(state["has_pin"], true);
+            assert_eq!(state["unlocked"], false);
+            assert!(
+                crate::session::snapshot().room.is_some(),
+                "lock_now must not close the account room into the signed-out gate"
             );
         },
     );
