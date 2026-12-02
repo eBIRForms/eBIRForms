@@ -351,7 +351,10 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
         || (!crate::bir_module::room_is_open()
             && matches!(
                 name,
-                "cloud_account_gate" | "cloud_account_status" | "migration_state"
+                "cloud_account_gate"
+                    | "cloud_account_status"
+                    | "migration_state"
+                    | "owner_lock_state"
             ))
     {
         return result;
@@ -568,10 +571,22 @@ mod tests {
             .unwrap();
         drop(store);
         let session_open = before("cloud_account_session_opened", &HostArguments::new(vec![]));
+        let lock_state = after(
+            "owner_lock_state",
+            &HostArguments::new(vec![]),
+            Ok(HostValue::Object(vec![(
+                "room_open".into(),
+                HostValue::Bool(false),
+            )])),
+        );
         bir_core::platform::set_device_dir_override(None);
         assert!(
             session_open.is_ok(),
             "the first sign-in was refused as a client before its room opened: {session_open:?}"
+        );
+        assert!(
+            lock_state.is_ok(),
+            "the first-run lock read was refused as a client before its room opened: {lock_state:?}"
         );
     }
 
