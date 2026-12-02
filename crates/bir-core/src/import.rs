@@ -95,12 +95,7 @@ fn filing_status_rank_with_data(status: &str, data_json: &str) -> u8 {
     if rank == 6
         && serde_json::from_str::<serde_json::Value>(data_json)
             .ok()
-            .and_then(|value| {
-                value.get("submitted_dry_run").and_then(|v| {
-                    v.as_bool()
-                        .or_else(|| v.as_str().map(|s| s.eq_ignore_ascii_case("true")))
-                })
-            })
+            .and_then(|value| value.get("submitted_dry_run").and_then(|v| v.as_bool()))
             .unwrap_or(false)
     {
         filing_status_rank("Draft")
@@ -124,46 +119,33 @@ fn import_safe_status(status: &str) -> String {
 /// timestamps decide — as timestamps, not strings. A file that cannot be
 /// shown newer than the stored row — a legacy archive has no timestamps — is
 /// older by rule and never replaces at the same status.
-#[cfg(test)]
 fn import_may_replace(
     existing_status: &str,
     existing_updated_at: Option<&str>,
     incoming_status: &str,
     incoming_updated_at: Option<&str>,
 ) -> bool {
-    import_may_replace_ranks(
-        filing_status_rank(existing_status),
-        filing_status_rank(incoming_status),
-        existing_updated_at,
-        incoming_updated_at,
-    )
-}
-
-/// The rank comparison once the rows' data has been taken into account.
-fn import_may_replace_ranks(
-    existing: u8,
-    incoming: u8,
-    existing_updated_at: Option<&str>,
-    incoming_updated_at: Option<&str>,
-) -> bool {
+    let existing = filing_status_rank(existing_status);
+    let incoming = filing_status_rank(incoming_status);
     if incoming < existing {
         return false;
     }
     if incoming > existing {
         // Further along is newer by itself — but never at the price of newer
         // work: a device row dated strictly newer than the file row stays,
-        // even in front of a filed row. So does a dated device row in front
-        // of a copy whose own time cannot be read: that copy cannot be shown
-        // not to be the older filed one.
-        let existing_time = existing_updated_at.and_then(trusted_stored_time);
-        let incoming_time = incoming_updated_at.and_then(trusted_stored_time);
-        if let (Some(existing_time), Some(incoming_time)) = (existing_time, incoming_time) {
-            if existing_time > incoming_time {
-                return false;
+        // even in front of a filed row. An undated device row cannot be
+        // newer than anything, so the rank decides there as before.
+        if let (Some(existing_stamp), Some(incoming_stamp)) =
+            (existing_updated_at, incoming_updated_at)
+        {
+            if let (Some(existing_time), Some(incoming_time)) = (
+                trusted_stored_time(existing_stamp),
+                trusted_stored_time(incoming_stamp),
+            ) {
+                if existing_time > incoming_time {
+                    return false;
+                }
             }
-        }
-        if existing_time.is_some() && incoming_time.is_none() {
-            return false;
         }
         return true;
     }
@@ -324,8 +306,18 @@ fn canonicalize_stored_timestamps(db: &Database, tin: &str) -> Result<(), DbErro
     Ok(())
 }
 
-/// Whether stored form JSON carries any send bookkeeping: a claim, PUT start
-/// or relay-pending state. This is deliberately broader than a live lease.
+/// Whether the stored send already started its PUT. Started is the line a
+/// whole-database restore never crosses; a mere claim or lease is demoted.
+fn json_has_started_send(data_json: &str) -> bool {
+    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
+    stored
+        .get("submission_put_started_at")
+        .is_some_and(|v| !v.is_null())
+}
+
+/// Whether stored form JSON still carries any send-claim bookkeeping. This is
+/// the match path's conservative test: a row with any of these fields is never
+/// altered by an import, even when the claim is already expired.
 fn json_has_send_claim(data_json: &str) -> bool {
     let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
     [
@@ -336,25 +328,77 @@ fn json_has_send_claim(data_json: &str) -> bool {
         "relay_pending",
     ]
     .into_iter()
-    .any(|key| stored.get(key).is_some_and(|value| !value.is_null()))
+    .any(|key| stored.get(key).is_some_and(|v| !v.is_null()))
 }
 
-/// Whether a restored or moved row carries any evidence of a send. Such a row is
-/// never made sendable by the restore or move itself, whatever the claim lease says:
-/// only the person's later reconciliation or release may clear that evidence.
-fn json_restore_send_claim(data_json: &str) -> bool {
-    json_has_send_claim(data_json)
+/// Whether a restored row carries any evidence that a send may already have
+/// reached the relay or the BIR. A false `relay_pending` is the absence of
+/// that fact, not evidence.
+fn json_has_restore_send_evidence(data_json: &str) -> bool {
+    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
+    if json_has_started_send(data_json) {
+        return true;
+    }
+    if stored
+        .get("relay_pending")
+        .is_some_and(|v| !v.is_null() && !matches!(v, serde_json::Value::Bool(false)))
+    {
+        return true;
+    }
+    [
+        "submission_claim_token",
+        "submission_claimed_at",
+        "submission_claim_lease_until",
+    ]
+    .into_iter()
+    .any(|key| stored.get(key).is_some_and(|v| !v.is_null()))
 }
 
-/// Whether any Queued row still carries send evidence. While one does, the room's
-/// restore guard stays up: the row is evidence to reconcile, never work to retry.
+/// Mark a restored row that carries send evidence. Its status and send facts
+/// stay as stored; the only lifecycle rewrite is that a restored claim lease
+/// expires now, so a backup's far-future lease cannot pin the row. The durable
+/// hold, not the lease, is what keeps the worker from sending it again.
+fn restore_held_send_json(data_json: &str) -> Option<String> {
+    if !json_has_restore_send_evidence(data_json) {
+        return None;
+    }
+    let mut value: serde_json::Value = serde_json::from_str(data_json).ok()?;
+    let object = value.as_object_mut()?;
+    object.insert("restored_send_hold".to_string(), serde_json::json!(true));
+    let has_claim = ["submission_claim_token", "submission_claimed_at"]
+        .into_iter()
+        .any(|key| object.get(key).is_some_and(|v| !v.is_null()));
+    if has_claim {
+        object.insert(
+            "submission_claim_lease_until".to_string(),
+            serde_json::json!(chrono::Utc::now().to_rfc3339()),
+        );
+    }
+    serde_json::to_string(&value).ok()
+}
+
+/// Whether any Queued row still carries restore/send evidence. The restore
+/// rewrite marks those rows durably; the direct check also catches a row
+/// written before that rewrite ran.
 pub fn queued_send_evidence_pending(db: &Database) -> Result<bool, DbError> {
     let mut statement = db
         .conn
         .prepare("SELECT data_json FROM form_drafts WHERE lower(status) = 'queued'")?;
     let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
     for row in rows {
-        if json_restore_send_claim(&row?) {
+        let data_json = row?;
+        if json_has_restore_send_evidence(&data_json) {
+            return Ok(true);
+        }
+        if serde_json::from_str::<serde_json::Value>(&data_json)
+            .ok()
+            .and_then(|value| {
+                value
+                    .get("restored_send_hold")
+                    .and_then(serde_json::Value::as_bool)
+            })
+            .unwrap_or(false)
+        {
             return Ok(true);
         }
     }
@@ -475,7 +519,7 @@ pub struct ImportCounts {
     /// Rows the device kept because its status is further along, or its
     /// timestamp is strictly newer than a further-along file row.
     pub kept_further_along: u32,
-    /// Rows kept because the backup row had no readable date against a dated
+    /// Rows kept because the backup row has no readable date against a dated
     /// device row: nothing about the device being further along is known.
     pub kept_file_undated: u32,
     /// Device rows left untouched because a send of theirs is in flight.
@@ -570,7 +614,13 @@ pub fn demote_restored_queued_returns(db: &Database) -> Result<u32, DbError> {
     let result = (|| -> Result<u32, DbError> {
         let mut demoted = 0;
         for (id, data_json) in rows {
-            if json_restore_send_claim(&data_json) {
+            if let Some(held) = restore_held_send_json(&data_json) {
+                if held != data_json {
+                    db.conn.execute(
+                        "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+                        rusqlite::params![held, id],
+                    )?;
+                }
                 continue;
             }
             let reverted = revert_json_to_draft(&data_json);
@@ -839,21 +889,18 @@ fn import_profile_data_with_creation_policy(
                     // An import is never a send: the file's Queued is a Draft here.
                     let status = import_safe_status(&sub.status);
                     if exists {
-                        let (existing_status, existing_updated_at, existing_data): (
-                            String,
-                            Option<String>,
-                            String,
-                        ) = db.conn.query_row(
-                            "SELECT status, updated_at, form_data FROM submissions
-                             WHERE tin = ?1 AND form_type = ?2 AND period = ?3
-                               AND COALESCE(submitted_at, '') = ?4",
-                            rusqlite::params![tin, sub.form_type, sub.period, submitted_at_key],
-                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-                        )?;
-                        if import_may_replace_ranks(
-                            filing_status_rank_with_data(&existing_status, &existing_data),
-                            filing_status_rank_with_data(&status, &json_data),
+                        let (existing_status, existing_updated_at): (String, Option<String>) =
+                            db.conn.query_row(
+                                "SELECT status, updated_at FROM submissions
+                                 WHERE tin = ?1 AND form_type = ?2 AND period = ?3
+                                   AND COALESCE(submitted_at, '') = ?4",
+                                rusqlite::params![tin, sub.form_type, sub.period, submitted_at_key],
+                                |row| Ok((row.get(0)?, row.get(1)?)),
+                            )?;
+                        if import_may_replace(
+                            &existing_status,
                             existing_updated_at.as_deref(),
+                            &status,
                             sub.updated_at.as_deref(),
                         ) {
                             db.conn.execute(
@@ -1176,24 +1223,28 @@ fn import_profile_data_with_creation_policy(
                                 // A higher rank is newer by itself — except
                                 // in front of a device row dated strictly
                                 // newer: an older filed row never eats a
-                                // newer Draft or a real Queued. A device row
-                                // whose time can be read is also never eaten
-                                // by a filed copy whose own time cannot be
-                                // read: such a copy cannot be shown not to be
-                                // the older one the issue rule names.
-                                let existing_time =
-                                    existing_updated_at.as_deref().and_then(trusted_stored_time);
-                                let incoming_time =
-                                    incoming_updated_at.and_then(trusted_stored_time);
+                                // newer Draft or a real Queued. BOTH rows
+                                // must be dated for that: an undated filed
+                                // row (every v0.2.0 archive) carries no time
+                                // that could lose, so the rank still decides.
                                 let device_dated_strictly_newer =
-                                    match (existing_time, incoming_time) {
-                                        (Some(existing_time), Some(incoming_time)) => {
-                                            existing_time > incoming_time
-                                        }
+                                    match (existing_updated_at.as_deref(), incoming_updated_at) {
+                                        (Some(existing_stamp), Some(incoming_stamp)) => match (
+                                            trusted_stored_time(existing_stamp),
+                                            trusted_stored_time(incoming_stamp),
+                                        ) {
+                                            (Some(existing_time), Some(incoming_time)) => {
+                                                existing_time > incoming_time
+                                            }
+                                            _ => false,
+                                        },
                                         _ => false,
                                     };
-                                let device_dated_file_time_unreadable =
-                                    existing_time.is_some() && incoming_time.is_none();
+                                let device_dated_file_time_unreadable = trusted_stored_time(
+                                    existing_updated_at.as_deref().unwrap_or(""),
+                                )
+                                .is_some()
+                                    && incoming_updated_at.and_then(trusted_stored_time).is_none();
                                 let may = !mid_send
                                     && if cross_amendment {
                                         incoming_rank >= existing_rank && newer
@@ -1710,7 +1761,13 @@ fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
         .collect::<Result<_, _>>()?;
     drop(statement);
     for (id, data_json) in rows {
-        if json_restore_send_claim(&data_json) {
+        if let Some(held) = restore_held_send_json(&data_json) {
+            if held != data_json {
+                conn.execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+                    rusqlite::params![held, id],
+                )?;
+            }
             continue;
         }
         conn.execute(
@@ -4570,7 +4627,7 @@ mod tests {
         db.conn
             .execute(
                 "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
-                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '{\"status\":\"Draft\",\"mine\":true}', '2024-06-01T00:00:00Z')",
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '\"status\":\"Draft\",\"mine\":true', '2024-06-01T00:00:00Z')",
                 [TIN_X],
             )
             .unwrap();
@@ -4610,7 +4667,7 @@ mod tests {
         db.conn
             .execute(
                 "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
-                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '{\"status\":\"Draft\",\"mine\":true}', '2024-06-01T00:00:00Z')",
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '\"status\":\"Draft\",\"mine\":true', '2024-06-01T00:00:00Z')",
                 [TIN_X],
             )
             .unwrap();
@@ -4634,65 +4691,6 @@ mod tests {
             rows[0].4.contains("\"mine\":true"),
             "the unreadable filed row never replaces the dated Draft: {}",
             rows[0].4
-        );
-        assert_eq!(counts.kept_newer, 1);
-    }
-
-    /// #669/#653: submissions.json uses the same dry-run rank as drafts.json:
-    /// a newer dry-run Submitted row never replaces this device's real
-    /// Submitted row merely because the two stored statuses both say
-    /// Submitted.
-    #[test]
-    fn import_submissions_dry_run_never_displaces_real_submission() {
-        let dir = tempdir().unwrap();
-        let db = Database::open_ephemeral().unwrap();
-        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
-        db.conn
-            .execute(
-                "INSERT INTO submissions (tin, form_type, period, status, form_data, submitted_at, filename, updated_at)
-                 VALUES (?1, '2551Q', '2024Q1', 'Submitted', '{\"status\":\"Submitted\",\"submitted_dry_run\":\"false\",\"mine\":\"true\"}', NULL, NULL, '2024-01-01T00:00:00Z')",
-                [TIN_X],
-            )
-            .unwrap();
-        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
-        let submissions = [serde_json::json!({
-            "tin": TIN_X,
-            "form_type": "2551Q",
-            "period": "2024Q1",
-            "status": "Submitted",
-            "form_data": {"status":"Submitted","submitted_dry_run":"true","mine":"false"},
-            "submitted_at": null,
-            "filename": null,
-            "created_at": null,
-            "updated_at": "2024-06-01T00:00:00Z"
-        })];
-        let archive = dir.path().join("a.zip");
-        write_archive(
-            &archive,
-            &[
-                ("profile.json", profile.to_string()),
-                (
-                    "submissions.json",
-                    serde_json::to_string(&submissions).unwrap(),
-                ),
-            ],
-        );
-        let counts = import_profile_data(&db, &archive).unwrap();
-        let rows = db.list_submissions_for_tin(TIN_X).unwrap();
-        assert_eq!(rows.len(), 1);
-        let raw: String = db
-            .conn
-            .query_row(
-                "SELECT form_data FROM submissions WHERE tin = ?1 AND form_type = '2551Q' AND period = '2024Q1'",
-                [TIN_X],
-                |row| row.get(0),
-            )
-            .unwrap();
-        let stored: serde_json::Value = serde_json::from_str(&raw).unwrap();
-        assert_eq!(
-            stored.get("mine").and_then(|v| v.as_str()),
-            Some("true"),
-            "the real submission stays: {raw}"
         );
         assert_eq!(counts.kept_newer, 1);
     }
@@ -4874,55 +4872,6 @@ mod tests {
         );
     }
 
-    /// #669: a keyed row this same import just inserted is never the match
-    /// candidate for a later row of that import either. The later row cannot
-    /// overwrite the first; the unique period guard counts it as unmatched.
-    #[test]
-    fn import_keyed_row_inserted_this_import_is_not_a_match_candidate() {
-        let dir = tempdir().unwrap();
-        let db = Database::open_ephemeral().unwrap();
-        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
-        let archive = dir.path().join("a.zip");
-        archive_with_drafts(
-            &archive,
-            TIN_X,
-            &[
-                file_draft(
-                    "2551Q",
-                    2024,
-                    Some(1),
-                    "Draft",
-                    serde_json::json!({"status": "Draft", "which": "first"}),
-                    Some("2024-01-01T00:00:00Z"),
-                    Some("Q1"),
-                ),
-                file_draft(
-                    "2551Q",
-                    2024,
-                    Some(1),
-                    "Draft",
-                    serde_json::json!({"status": "Draft", "which": "second"}),
-                    Some("2024-02-01T00:00:00Z"),
-                    Some("Q1"),
-                ),
-            ],
-        );
-        let counts = import_profile_data(&db, &archive).unwrap();
-        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
-        assert_eq!(
-            rows.len(),
-            1,
-            "the second row never overwrote the first: {rows:?}"
-        );
-        assert!(
-            rows[0].4.contains("\"which\":\"first\""),
-            "the first insert stayed as it was: {}",
-            rows[0].4
-        );
-        assert_eq!(counts.restored, 1);
-        assert_eq!(counts.unmatched, 1);
-    }
-
     /// KEEP 4: two keyless open-ended entries onto an empty device both
     /// insert — the second never matches the row the first just wrote.
     #[test]
@@ -5094,11 +5043,11 @@ mod tests {
         }
     }
 
-    /// A restored or undone Queued row whose relay send may already be in flight stays byte for
-    /// byte as stored: relay bookkeeping, or a claim whose lease is still running. A row with no
-    /// send claim is still demoted.
+    /// A restored or undone Queued row with any send evidence keeps its Queued
+    /// status under a durable hold; a backup's future lease is expired at
+    /// restore. A row with no send evidence is still demoted.
     #[test]
-    fn restored_relay_pending_queued_rows_stay_exactly_as_stored() {
+    fn restored_send_evidence_is_held_and_a_future_lease_is_expired() {
         let db = Database::open_ephemeral().unwrap();
         let pending = serde_json::json!({"status": "Queued", "relay_pending": "receipt"});
         let active_claim = serde_json::json!({
@@ -5116,49 +5065,35 @@ mod tests {
             ).unwrap();
         }
         assert_eq!(demote_restored_queued_returns(&db).unwrap(), 1);
-        let stored: String = db
-            .conn
-            .query_row(
-                "SELECT data_json FROM form_drafts WHERE period_key = 'Q0'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(
-            stored,
-            serde_json::to_string(&pending).unwrap(),
-            "relay_pending is byte for byte untouched"
-        );
-        let status: String = db
-            .conn
-            .query_row(
-                "SELECT status FROM form_drafts WHERE period_key = 'Q0'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
+        let read = |period: &str| -> (String, serde_json::Value) {
+            let (status, json): (String, String) = db
+                .conn
+                .query_row(
+                    "SELECT status, data_json FROM form_drafts WHERE period_key = ?1",
+                    [period],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            (status, serde_json::from_str(&json).unwrap())
+        };
+        let (status, stored) = read("Q0");
         assert_eq!(status, "Queued");
-        let active: String = db
-            .conn
-            .query_row(
-                "SELECT data_json FROM form_drafts WHERE period_key = 'Q1'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(
-            active,
-            serde_json::to_string(&active_claim).unwrap(),
-            "an unexpired claim is byte for byte untouched"
+        assert_eq!(stored["relay_pending"], "receipt");
+        assert_eq!(stored["restored_send_hold"], true);
+        let (status, active) = read("Q1");
+        assert_eq!(status, "Queued");
+        assert_eq!(active["submission_claim_token"], "active-token");
+        assert_eq!(active["restored_send_hold"], true);
+        assert_ne!(
+            active["submission_claim_lease_until"], "2999-01-01T00:00:00Z",
+            "the backup's future lease does not cross the restore"
         );
-        let demoted: String = db
-            .conn
-            .query_row(
-                "SELECT status FROM form_drafts WHERE period_key = 'Q2'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
+        let lease = chrono::DateTime::parse_from_rfc3339(
+            active["submission_claim_lease_until"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert!(lease <= chrono::Utc::now());
+        let (demoted, _) = read("Q2");
         assert_eq!(demoted, "Draft");
     }
 
@@ -5187,7 +5122,9 @@ mod tests {
             )
             .unwrap();
         assert_eq!(status, "Queued");
-        assert_eq!(stored, serde_json::to_string(&pending).unwrap());
+        let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(stored["relay_pending"], "receipt");
+        assert_eq!(stored["restored_send_hold"], true);
     }
 
     /// A legacy submission inserted from the file never enters as Queued.

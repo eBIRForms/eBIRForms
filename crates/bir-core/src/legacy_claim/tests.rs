@@ -101,8 +101,8 @@ fn zips(install: &Install) -> Vec<String> {
 }
 
 /// F1: the move uses the restore's queue rule. Plain Queued rows come back as Drafts;
-/// every row with send evidence keeps its bytes exactly, and the room-local guard stays up
-/// so the worker cannot recover or PUT it without the person's reconciliation.
+/// every row with send evidence keeps its send facts under the durable restore hold,
+/// and the room-local guard stays up so the worker cannot recover or PUT it.
 #[test]
 fn the_move_holds_send_evidence_and_demotes_only_plain_queued_rows() {
     let install = Install::new();
@@ -162,11 +162,14 @@ fn the_move_holds_send_evidence_and_demotes_only_plain_queued_rows() {
             );
         } else {
             assert_eq!(status, "Queued", "{name}");
-            assert_eq!(
-                json,
-                serde_json::to_string(data).unwrap(),
-                "{name} stays exactly as stored"
-            );
+            let stored: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert_eq!(stored["restored_send_hold"], true, "{name} is held");
+            for (key, expected) in data.as_object().unwrap() {
+                if key == "submission_claim_lease_until" {
+                    continue;
+                }
+                assert_eq!(&stored[key], expected, "{name}.{key} stays as stored");
+            }
         }
     }
 }

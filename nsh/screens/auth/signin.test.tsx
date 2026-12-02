@@ -98,10 +98,10 @@ test("desktop: an authenticator code signs a taxpayer in; Lock app and Log out b
   await app.waitFor("id:auth-card");
   expect(app.shows("id:auth-tp-pin")).toBe(true);
   expect(app.texts()).toContain("session: open");
-  // A taxpayer with no PIN cannot sign in with one; a TIN no taxpayer has says so once the host checks it.
+  // Locked, the host rightly refuses per-TIN credential answers; a wrong or absent PIN is the one plain wrong-PIN line.
   await app.type("id:auth-tin", "000111225");
   await app.type("id:auth-tp-pin", "1111");
-  await app.waitFor("text:That taxpayer has no PIN yet. Ask the admin to open it.");
+  await app.waitFor("text:Wrong TIN or PIN. Try again.");
   await app.clear("id:auth-tin");
   await app.type("id:auth-tin", "000111226");
   await app.type("id:auth-tp-pin", "1111");

@@ -371,6 +371,10 @@ class NshRunAgentWindowsTests(unittest.TestCase):
     def test_with_two_devices_the_token_goes_to_the_one_nsh_launches(self):
         code, output = self.run_recipe(self.env('ok'))
         self.assertEqual(code, 0, output)
+        # The narrow test PATH has no git, and the stand-in cargo means the recipe never asks rustup's proxy for a
+        # toolchain in the test's empty home: the two Windows-runner regressions behind #412 and #480.
+        self.assertIn('unknown (git not found)', output)
+        self.assertIn('cargo 0.0.0 (a stand-in for the tests)', output)
         self.assertEqual((self.state / 'consumed').read_bytes(), TOKEN.encode(), 'byte for byte, on the launched device')
         calls = [call for call in self.adb_calls() if call != ['devices']]
         self.assertTrue(calls)

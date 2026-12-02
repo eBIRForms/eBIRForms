@@ -1036,14 +1036,21 @@ async fn process_queued_1601c_with_transport<T: SubmissionTransport>(
         }
     };
 
+    if loaded_draft.restored_send_hold {
+        if let Some(pending) = loaded_draft.relay_pending.clone() {
+            reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
+        }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded_draft.relay_pending.clone() {
+        reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
+        return;
+    }
+
     let loaded_draft = if loaded_draft.submission_claim_token.is_some()
         || loaded_draft.submission_claimed_at.is_some()
     {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
-        if let Some(pending) = loaded_draft.relay_pending.clone() {
-            reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
-            return;
-        }
         let recovered = {
             let db_guard = match lock_timing::lock(&db) {
                 Ok(guard) => guard,
@@ -1447,13 +1454,22 @@ async fn process_queued_queueable<F: QueueableForm, T: SubmissionTransport>(
         return;
     };
 
-    // A held claim is only recoverable when its lease expired before PUT.
-    let loaded = if !loaded.lifecycle().is_unclaimed() {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if loaded.lifecycle().restored_send_hold {
+        // A restore is never a send. Relay bookkeeping may be reconciled by
+        // its stored id; every other held row waits for the person's action.
         if let Some(pending) = loaded.lifecycle().relay_pending.clone() {
             reconcile_queueable(loaded, pending, profile, db, transport).await;
-            return;
         }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded.lifecycle().relay_pending.clone() {
+        reconcile_queueable(loaded, pending, profile, db, transport).await;
+        return;
+    }
+
+    // A held claim is only recoverable when its lease expired before PUT.
+    let loaded = if !loaded.lifecycle().is_unclaimed() {
         let recovered = lock_timing::lock(&db)
             .ok()
             .and_then(|db_guard| {
@@ -1799,6 +1815,7 @@ async fn reconcile_queueable<F: QueueableForm, T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.lifecycle().submission_claim_token.clone() else {
         return;
     };
@@ -1818,11 +1835,7 @@ async fn reconcile_queueable<F: QueueableForm, T: SubmissionTransport>(
             );
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -1940,13 +1953,20 @@ async fn process_queued_2551q_with_transport<T: SubmissionTransport>(
         (draft, current_profile)
     };
 
-    if loaded_draft.submission_claim_token.is_some() || loaded_draft.submission_claimed_at.is_some()
-    {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if loaded_draft.restored_send_hold {
         if let Some(pending) = loaded_draft.relay_pending.clone() {
             reconcile_2551q(loaded_draft, pending, &current_profile, db_clone, transport).await;
-            return;
         }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded_draft.relay_pending.clone() {
+        reconcile_2551q(loaded_draft, pending, &current_profile, db_clone, transport).await;
+        return;
+    }
+
+    if loaded_draft.submission_claim_token.is_some() || loaded_draft.submission_claimed_at.is_some()
+    {
         let recovered = {
             let db_guard = match lock_timing::lock(&db_clone) {
                 Ok(guard) => guard,
@@ -2314,6 +2334,7 @@ async fn reconcile_2551q<T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.submission_claim_token.clone() else {
         return;
     };
@@ -2324,11 +2345,7 @@ async fn reconcile_2551q<T: SubmissionTransport>(
                 db_guard.note_claimed_2551q_relay_pending(&tin, year, quarter, &claim_token, None);
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -2513,13 +2530,9 @@ async fn process_submission_queue(
     if crate::restore_guard::restored_rows_pending(&database_path) {
         let demoted = lock_timing::lock(&db)
             .ok()
-            .and_then(|db| {
-                crate::import::demote_restored_queued_returns(&db).ok()?;
-                crate::import::queued_send_evidence_pending(&db).ok()
-            })
-            .is_some_and(|evidence_pending| {
-                !evidence_pending
-                    && crate::restore_guard::clear_restored_rows_pending(&database_path).is_ok()
+            .and_then(|db| crate::import::demote_restored_queued_returns(&db).ok())
+            .is_some_and(|_| {
+                crate::restore_guard::clear_restored_rows_pending(&database_path).is_ok()
             });
         if !demoted {
             return;
@@ -3041,6 +3054,7 @@ async fn reconcile_1601c<T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.submission_claim_token.clone() else {
         return;
     };
@@ -3051,11 +3065,7 @@ async fn reconcile_1601c<T: SubmissionTransport>(
                 db_guard.note_claimed_1601c_relay_pending(&tin, year, month, &claim_token, None);
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -6421,89 +6431,196 @@ mod tests {
         assert!(!stored.contains("submitted_dry_run"), "{stored}");
     }
 
-    /// F1 through the worker entry point: a moved or restored row whose expired claim is
-    /// send evidence is never recovered and PUT by this tick. The room-local guard stays up
-    /// until the person reconciles or releases that evidence.
     #[tokio::test]
-    async fn restored_expired_claim_evidence_is_never_recovered_by_the_worker() {
-        let _queue_turn = queue_transport_test_turn().await;
-        let _epoch_turn = crate::session_epoch::test_turn();
-        let dir = tempfile::tempdir().unwrap();
-        let room_file = dir.path().join("bir_data.db");
-        std::fs::write(&room_file, b"").unwrap();
-        crate::restore_guard::mark_restored_rows_pending(&room_file).unwrap();
-        let db = test_db();
-        let mut claim = TestForm::new(6, 10.0);
-        claim
-            .queue(crate::filing_queue::QueueAuthSource::Gui)
-            .unwrap();
-        claim.lifecycle.submission_claim_token = Some("expired-claim".into());
-        claim.lifecycle.submission_claimed_at = Some("2020-01-01T00:00:00Z".into());
-        claim.lifecycle.submission_claim_lease_until = Some("2020-01-01T00:01:00Z".into());
-        let mut put = TestForm::new(7, 10.0);
-        put.queue(crate::filing_queue::QueueAuthSource::Gui)
-            .unwrap();
-        put.lifecycle.submission_put_started_at = Some("2020-01-01T00:01:00Z".into());
-        let mut relay = TestForm::new(8, 10.0);
-        relay
-            .queue(crate::filing_queue::QueueAuthSource::Gui)
-            .unwrap();
-        relay.lifecycle.relay_pending = Some("receipt".into());
-        let mut plain = TestForm::new(9, 10.0);
-        plain
-            .queue(crate::filing_queue::QueueAuthSource::Gui)
-            .unwrap();
-        let forms = vec![claim, put, relay, plain];
-        for form in &forms {
-            db.lock().unwrap().save_queued_queueable(form).unwrap();
-        }
-        let before = forms
-            .iter()
-            .map(|form| stored_test_form(&db, form))
-            .collect::<Vec<_>>();
+    async fn a_restored_relay_pending_row_without_a_claim_is_reconciled_never_sent() {
         let profile = test_profile();
-        temp_env::async_with_vars(
-            [("BIR_DATABASE_PATH", Some(room_file.to_str().unwrap()))],
-            async {
-                process_submission_queue(
-                    &profile,
-                    db.clone(),
-                    FIXED_ROOM_KEY,
-                    crate::account_session::stored_owner(),
-                    crate::session_epoch::current(),
-                )
-                .await;
-            },
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let pending = test_pending(
+            queued.official_payload().unwrap().as_bytes(),
+            false,
+            Utc::now(),
+        );
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.relay_pending = Some(serde_json::to_string(&pending).unwrap());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::buwiz(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
         )
         .await;
-        let after = forms
-            .iter()
-            .map(|form| stored_test_form(&db, form))
-            .collect::<Vec<_>>();
-        for index in 0..3 {
-            assert_eq!(
-                after[index], before[index],
-                "send-evidence row {index} stays exactly as stored"
-            );
-            assert_eq!(after[index].lifecycle.status, FilingStatus::Queued);
-            assert!(
-                after[index].lifecycle.submitted_at.is_none(),
-                "nothing is PUT without a user action"
-            );
-        }
+
+        assert_eq!(transport.asked(), 1, "the stored relay id is asked about");
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        let stored = stored_test_form(&db, &queued);
+        assert!(stored.lifecycle.restored_send_hold);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+    }
+
+    #[tokio::test]
+    async fn a_restored_future_lease_does_not_pin_the_row() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let pending = test_pending(
+            queued.official_payload().unwrap().as_bytes(),
+            false,
+            Utc::now(),
+        );
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.relay_pending = Some(serde_json::to_string(&pending).unwrap());
+        queued.lifecycle.submission_claim_token = Some("restored-claim".into());
+        queued.lifecycle.submission_claimed_at = Some("2026-01-01T00:00:00Z".into());
+        queued.lifecycle.submission_claim_lease_until = Some("2999-01-01T00:00:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::buwiz(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
         assert_eq!(
-            after[3].lifecycle.status,
-            FilingStatus::Draft,
-            "a plain moved Queued row becomes the not-sent Draft"
+            transport.asked(),
+            1,
+            "the future lease does not stop reconciliation"
         );
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        assert_eq!(
+            stored_test_form(&db, &queued).lifecycle.status,
+            FilingStatus::Queued
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restore_held_expired_claim_is_never_recovered_or_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.submission_claim_token = Some("expired-restored-claim".into());
+        queued.lifecycle.submission_claimed_at = Some("2026-01-01T00:00:00Z".into());
+        queued.lifecycle.submission_claim_lease_until = Some("2026-01-01T00:01:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
         assert!(
-            after[3].lifecycle.submitted_at.is_none(),
-            "the plain row is not PUT either"
+            !db.lock()
+                .unwrap()
+                .recover_expired_unstarted_queueable_claim::<TestForm>(
+                    &queued.tin,
+                    queued.taxable_year,
+                    i64::from(queued.month),
+                    Utc::now(),
+                )
+                .unwrap(),
+            "the restore-held fact refuses claim recovery before the worker"
         );
-        assert!(
-            crate::restore_guard::restored_rows_pending(&room_file),
-            "the guard stays up while evidence remains"
+        let transport = RecordingSubmissionTransport::dry_run(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+        assert!(stored.lifecycle.restored_send_hold);
+        assert_eq!(
+            stored.lifecycle.submission_claim_token.as_deref(),
+            Some("expired-restored-claim"),
+            "the expired claim is kept as evidence, not released into a sendable row"
         );
+    }
+
+    #[tokio::test]
+    async fn a_restored_put_started_only_row_is_never_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.submission_put_started_at = Some("2026-01-01T00:00:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::dry_run(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert!(transport.calls().is_empty());
+        assert_eq!(transport.asked(), 0);
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+        assert!(stored.lifecycle.restored_send_hold);
     }
 
     /// A build with nowhere to send (not a dry run, no mock, no `direct-bir`) leaves a queued return exactly as it

@@ -264,20 +264,18 @@ impl Layout {
     /// This is the sign-in/locked-legacy question, never the store-loss or set-aside question:
     /// directory entries do not count. An absent or unreadable store proves nothing here; the
     /// store error path handles that case before this answer is used.
-    pub fn non_practice_rooms_exist(&self) -> bool {
-        let Ok(Some(store)) = DeviceStore::open_existing(self) else {
-            return false;
+    pub fn non_practice_rooms_exist(&self) -> Result<bool, DeviceStoreError> {
+        let Some(store) = DeviceStore::open_existing(self)? else {
+            return Ok(false);
         };
-        match store.rooms() {
-            Ok(rooms) if !rooms.is_empty() => return true,
-            Err(_) => return true,
-            _ => {}
+        if !store.rooms()?.is_empty() {
+            return Ok(true);
         }
         // When no room row is there — before the row write, or because that write or a later
         // close failed — the claim record is the evidence that a real account's room exists. The
         // side effect is deliberate: even a Closed or pre-move record with `room` counts here.
         // A lookup-created empty practice room writes neither it nor a row.
-        match store
+        let raw = store
             .conn()
             .query_row(
                 "SELECT value FROM migration WHERE key = ?1",
@@ -285,15 +283,13 @@ impl Layout {
                 |row| row.get::<_, String>(0),
             )
             .optional()
-            .map_err(DeviceStoreError::from)
-        {
-            Ok(Some(raw)) => serde_json::from_str::<serde_json::Value>(&raw)
+            .map_err(DeviceStoreError::from)?;
+        Ok(raw.is_some_and(|raw| {
+            serde_json::from_str::<serde_json::Value>(&raw)
                 .ok()
                 .and_then(|record| record.get("room")?.as_str().map(str::to_owned))
-                .is_some(),
-            Ok(None) => false,
-            Err(_) => true,
-        }
+                .is_some()
+        }))
     }
 
     /// Make the room's folder (and `rooms/`) inside the device folder, and answer it.
@@ -1145,7 +1141,7 @@ mod tests {
         std::fs::create_dir_all(layout.device_dir()).unwrap();
         let store = DeviceStore::open(&layout).unwrap();
         assert!(
-            !layout.non_practice_rooms_exist(),
+            !layout.non_practice_rooms_exist().unwrap(),
             "negative control: no claim record and no room row is not a room"
         );
         store
@@ -1156,7 +1152,7 @@ mod tests {
             )
             .unwrap();
         assert!(
-            !layout.non_practice_rooms_exist(),
+            !layout.non_practice_rooms_exist().unwrap(),
             "negative control: a claim record without room is not a room"
         );
         for step in ["Closed", "Copied"] {
@@ -1171,7 +1167,7 @@ mod tests {
                 )
                 .unwrap();
             assert!(
-                layout.non_practice_rooms_exist(),
+                layout.non_practice_rooms_exist().unwrap(),
                 "a {step} or pre-move claim record with room counts as a room"
             );
         }
@@ -1628,6 +1624,9 @@ mod tests {
     /// (no rooms here) rather than writing into the removed file. Writes open their own connection (H1).
     #[test]
     fn device_setting_reads_use_one_held_connection() {
+        // Other room tests legitimately replace or forget the process-wide
+        // store; this assertion is about the store while it is the live one.
+        let _turn = crate::db::room_path_test_turn();
         let folder = tempfile::tempdir().unwrap();
         let database = folder.path().join("bir_data.db");
         crate::db::set_database_path_override(Some(database));
