@@ -3902,26 +3902,34 @@ fn refuse_foreign_pre_rooms_backup(
             "This backup belongs to another account. Sign in as the account it belongs to before restoring it.",
         )
     };
+    let unproven = || {
+        HostError::new(
+            "This backup cannot be restored because this device cannot prove the account it belongs to.",
+        )
+    };
     let layout = bir_core::rooms::Layout::here();
     if !layout.device_db().is_file() {
-        return Ok(());
+        return Err(unproven());
     }
     let Ok(claim) = bir_core::legacy_claim::LegacyClaim::at(layout) else {
-        return Ok(());
+        return Err(unproven());
     };
     let Ok(Some(record)) = claim.record() else {
-        return Ok(());
+        return Err(unproven());
     };
     let zip_hash = pre_rooms_archive_sha256(archive);
     let entry_hash = bir_core::legacy_claim::zip_entry_sha256(archive).ok();
-    let is_pre_rooms_backup = zip_hash
+    let zip_matches = zip_hash
         .as_deref()
-        .is_some_and(|hash| record.zip_sha256.as_deref() == Some(hash))
-        || entry_hash
-            .as_deref()
-            .is_some_and(|hash| record.raw_sha256.as_deref() == Some(hash));
-    if !is_pre_rooms_backup {
+        .is_some_and(|hash| record.zip_sha256.as_deref() == Some(hash));
+    let entry_matches = entry_hash
+        .as_deref()
+        .is_some_and(|hash| record.raw_sha256.as_deref() == Some(hash));
+    if !zip_matches && !entry_matches {
         return Ok(());
+    }
+    if entry_matches && !zip_matches && record.zip_sha256.is_some() {
+        return Err(refusal());
     }
     let Some(owner) = owner else {
         return Err(refusal());
@@ -9744,6 +9752,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
+        write_neutral_legacy_claim_record(&layout);
         let source = Database::open(scratch.join("source.db")).unwrap();
         source
             .create_taxpayer(new_taxpayer("987654320", "Restored Holdings Inc"))
@@ -9873,7 +9882,64 @@ mod tests {
             Ok(())
         })
         .unwrap();
+        write_neutral_legacy_claim_record(&layout);
         scratch
+    }
+
+    /// Ordinary restore fixtures carry a completed claim record that matches no archive: with no
+    /// positive legacy-backup proof missing, the content rule below is what the test exercises.
+    pub(super) fn write_neutral_legacy_claim_record(layout: &bir_core::rooms::Layout) {
+        write_legacy_claim_record(layout, legacy_claim_record("not-user-a", None, None));
+    }
+
+    fn legacy_claim_record(
+        user_id: &str,
+        raw_sha256: Option<String>,
+        zip_sha256: Option<String>,
+    ) -> bir_core::legacy_claim::Record {
+        bir_core::legacy_claim::Record {
+            stamp: "stamp".into(),
+            room: None,
+            origin: Some("example.test".into()),
+            user_id: Some(user_id.into()),
+            email: None,
+            unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
+            empty_room_aside: false,
+            empty_room_file: None,
+            os_login_used: false,
+            raw_user_version: None,
+            raw_sha256,
+            zip: Some("bir_data.pre-rooms-test-deadbeef.zip".into()),
+            zip_sha256,
+            hash_checked: false,
+            open_checked: false,
+            step: bir_core::legacy_claim::Step::Done,
+            failure: None,
+            done_at: Some("2026-12-01T00:00:00+00:00".into()),
+            launch_days: Vec::new(),
+            room_opened_since: false,
+            zip_deleted_at: None,
+            legacy_file: None,
+            owner_pin_phc: None,
+        }
+    }
+
+    fn write_legacy_claim_record(
+        layout: &bir_core::rooms::Layout,
+        record: bir_core::legacy_claim::Record,
+    ) {
+        let store = bir_core::rooms::DeviceStore::open(layout).unwrap();
+        drop(store);
+        let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
+        conn.execute(
+            "INSERT INTO migration (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            rusqlite::params![
+                bir_core::legacy_claim::RECORD_KEY,
+                serde_json::to_string(&record).unwrap()
+            ],
+        )
+        .unwrap();
     }
 
     /// A database backup archive of a database holding "Restored Holdings Inc".
@@ -10063,48 +10129,24 @@ mod tests {
             let archive_hash = pre_rooms_archive_sha256(&archive).unwrap();
             let archive_entry_hash = bir_core::legacy_claim::zip_entry_sha256(&archive).unwrap();
             let write_record = |user_id: &str, zip_sha256: Option<String>| {
-                let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
-                let record = bir_core::legacy_claim::Record {
-                    stamp: "stamp".into(),
-                    room: None,
-                    origin: Some("example.test".into()),
-                    user_id: Some(user_id.into()),
-                    email: None,
-                    unlocked_by: Some(bir_core::legacy_claim::UnlockedBy::NoLock),
-                    empty_room_aside: false,
-                    empty_room_file: None,
-                    os_login_used: false,
-                    raw_user_version: None,
-                    raw_sha256: Some(archive_entry_hash.clone()),
-                    zip: Some("bir_data.pre-rooms-test-deadbeef.zip".into()),
-                    zip_sha256,
-                    hash_checked: false,
-                    open_checked: false,
-                    step: bir_core::legacy_claim::Step::Done,
-                    failure: None,
-                    done_at: Some("2026-12-01T00:00:00+00:00".into()),
-                    launch_days: Vec::new(),
-                    room_opened_since: false,
-                    zip_deleted_at: None,
-                    legacy_file: None,
-                    owner_pin_phc: None,
-                };
-                drop(store);
-                let conn = rusqlite::Connection::open(layout.device_db()).unwrap();
-                conn.execute(
-                    "INSERT INTO migration (key, value) VALUES (?1, ?2)
-                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-                    rusqlite::params![
-                        bir_core::legacy_claim::RECORD_KEY,
-                        serde_json::to_string(&record).unwrap()
-                    ],
-                )
-                .unwrap();
+                write_legacy_claim_record(
+                    &layout,
+                    legacy_claim_record(user_id, Some(archive_entry_hash.clone()), zip_sha256),
+                );
             };
 
             write_record("user-b", Some(archive_hash.clone()));
             let error = restore_database_archive(&archive, 41)
                 .expect_err("another account restored the pre-rooms backup");
+            assert!(
+                error.message().contains("belongs to another account"),
+                "{}",
+                error.message()
+            );
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            write_record("user-a", Some("00".repeat(32)));
+            let error = restore_database_archive(&archive, 42)
+                .expect_err("a different zip under the recorded name restored");
             assert!(
                 error.message().contains("belongs to another account"),
                 "{}",
@@ -10120,6 +10162,71 @@ mod tests {
         run_in_scratch_process(
             "a_pre_rooms_backup_restores_only_for_the_account_it_belongs_to",
             &ScratchDir::new("pre-rooms-owner"),
+        );
+    }
+
+    fn assert_restore_refused_without_claim_proof(scratch: &std::path::Path) {
+        let archive = good_database_archive(scratch);
+        let error = restore_database_archive(&archive, 44)
+            .expect_err("a restore without positive claim proof was allowed");
+        assert!(
+            error
+                .message()
+                .contains("cannot prove the account it belongs to"),
+            "{}",
+            error.message()
+        );
+        assert_eq!(profile_names(), ["Kept Trading Corp"]);
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_without_the_device_database() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            std::fs::remove_file(scratch.join("device.db")).unwrap();
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_without_the_device_database",
+            &ScratchDir::new("pre-rooms-no-device-db"),
+        );
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_when_the_claim_store_is_unreadable() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            std::fs::write(scratch.join("device.db"), b"not a sqlite database").unwrap();
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_when_the_claim_store_is_unreadable",
+            &ScratchDir::new("pre-rooms-unreadable-claim"),
+        );
+    }
+
+    #[test]
+    fn pre_rooms_restore_fails_closed_without_a_claim_record() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let conn = rusqlite::Connection::open(scratch.join("device.db")).unwrap();
+            conn.execute(
+                "DELETE FROM migration WHERE key = ?1",
+                rusqlite::params![bir_core::legacy_claim::RECORD_KEY],
+            )
+            .unwrap();
+            drop(conn);
+            assert_restore_refused_without_claim_proof(&scratch);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "pre_rooms_restore_fails_closed_without_a_claim_record",
+            &ScratchDir::new("pre-rooms-no-claim-record"),
         );
     }
 
@@ -10572,6 +10679,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 // Even a single-room name on this thread must not split the import: the open room is
                 // the database slot, so it is the file the archive replaces.
@@ -10618,6 +10726,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
                 FAIL_NEXT_RESTORE_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -10691,6 +10800,7 @@ mod tests {
                     Ok(())
                 })
                 .unwrap();
+                write_neutral_legacy_claim_record(&layout);
                 let archive = good_database_archive(&scratch);
                 FAIL_NEXT_RESTORE_INSTALL.store(true, std::sync::atomic::Ordering::SeqCst);
                 FAIL_NEXT_RESTORE_IN_PLACE.store(true, std::sync::atomic::Ordering::SeqCst);
