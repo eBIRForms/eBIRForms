@@ -968,18 +968,10 @@ pub(crate) fn open_room_owner_pin_exists() -> Result<bool, HostError> {
         .is_some_and(|lock| lock.pin_phc.is_some()))
 }
 
-/// Adopt the owner PIN as the room's owner credential. A room created by account sign-in never went
-/// through the legacy first-run choice: the account owner is not one taxpayer row, so the room uses the
-/// help-desk-shaped mode with client sign-in off. A mode a legacy file already chose is untouched. Then
-/// retire the legacy administrator PIN: the old solo credential is the root taxpayer row, the old
-/// help-desk credential its setting, and the owner PIN replaces both.
-pub(crate) fn adopt_owner_pin_in_room() -> Result<(), HostError> {
+/// Retire the legacy administrator PIN once an owner PIN exists. The old solo credential is the
+/// root taxpayer row; the old help-desk credential is its setting. The owner PIN replaces both.
+pub(crate) fn retire_legacy_admin_pin() -> Result<(), HostError> {
     with_lock_database(|db| {
-        if setting(db, ACCESS_MODE)?.is_none() {
-            db.set_setting(ACCESS_MODE, "helpdesk").map_err(db_error)?;
-            db.delete_setting(ADMIN_TIN_ROOT).map_err(db_error)?;
-            crate::client_handoff_module::write_client_handoff_at_setup(db, false)?;
-        }
         match access_mode(db)? {
             Some(AccessMode::Solo(root)) => {
                 db.set_taxpayer_pin_hash(&root, None).map_err(db_error)?

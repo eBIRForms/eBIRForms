@@ -31,7 +31,9 @@ use std::path::{Path, PathBuf};
 #[cfg(any(not(target_os = "android"), test))]
 use std::sync::Arc;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(target_os = "macos")]
+use std::sync::atomic::AtomicU64;
 #[cfg(any(not(target_os = "android"), test))]
 use std::thread::JoinHandle;
 #[cfg(any(not(target_os = "android"), test))]
@@ -727,14 +729,22 @@ fn guarded_database() -> Option<PathBuf> {
 
 /// Every macOS screen lock or unlock notice heard by this process. Unlock counts too: a notice lost while the screen was
 /// down must never leave filing data visible when the person comes back.
+#[cfg(target_os = "macos")]
 static SCREEN_LOCKS: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(target_os = "macos")]
 fn note_screen_lock() {
     SCREEN_LOCKS.fetch_add(1, Ordering::SeqCst);
 }
 
+#[cfg(target_os = "macos")]
 fn screen_lock_count() -> u64 {
     SCREEN_LOCKS.load(Ordering::SeqCst)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn screen_lock_count() -> u64 {
+    0
 }
 
 #[cfg(target_os = "macos")]
@@ -745,6 +755,11 @@ mod screen_lock_notices {
     use objc2_foundation::NSString;
 
     use super::note_screen_lock;
+
+    /// The undocumented distributed-notification names this build listens for. They are one constant so a typo in
+    /// either name is tested beside the registration that uses it.
+    pub(super) const NOTICE_NAMES: [&str; 2] =
+        ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"];
 
     type CFNotificationCenterRef = *mut c_void;
     type CFTypeRef = *const c_void;
@@ -784,7 +799,7 @@ mod screen_lock_notices {
             if center.is_null() {
                 return;
             }
-            for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+            for name in NOTICE_NAMES {
                 // CFString and NSString are toll-free bridged. The registration is process-lifetime, so the strings are too.
                 let name = Box::leak(Box::new(NSString::from_str(name)));
                 // SAFETY: the center is non-null, the observer and callback/name pointers outlive the process-lifetime
@@ -1008,6 +1023,16 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_screen_lock_observers_use_both_apple_names() {
+        assert_eq!(
+            screen_lock_notices::NOTICE_NAMES,
+            ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
     #[test]
     fn a_screen_lock_or_unlock_notice_counts_as_a_lock_event() {
         let before = screen_lock_count();

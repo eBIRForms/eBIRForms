@@ -376,6 +376,9 @@ const ownerLockFace: LockInterface = {
 
 /** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
 function lockOwnerNow(): boolean {
+  // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
+  // no-op there too; never reset the email page the person was typing into.
+  if (cloudLocked()) return false;
   let locked = false;
   try {
     locked = bir.lock_now();

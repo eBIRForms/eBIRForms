@@ -318,7 +318,7 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
                 return Err(OwnerPinError::LockedMeanwhile);
             }
             write()?;
-            crate::bir_module::adopt_owner_pin_in_room().map_err(|error| {
+            crate::bir_module::retire_legacy_admin_pin().map_err(|error| {
                 OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
                     std::io::Error::other(error.to_string()),
                 ))
@@ -384,7 +384,7 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
                 let adopted = owner_lock::adopt_legacy_pin(&store, &room, &typed, &stored)
                     .map_err(host_error)?;
                 if adopted {
-                    crate::bir_module::adopt_owner_pin_in_room().map_err(|error| {
+                    crate::bir_module::retire_legacy_admin_pin().map_err(|error| {
                         host_error(OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
                             std::io::Error::other(error.to_string()),
                         )))
@@ -428,12 +428,13 @@ fn verify_owner_totp(arguments: &HostArguments) -> HostResult {
 /// unlocked) and this process forgot its unlock; false, and nothing done, in a room with no lock (N5) or with no
 /// room open. B2 makes the host enforce it.
 fn lock_now() -> HostResult {
-    crate::account_gate::lock_room_unlocked();
-    crate::account_gate::ensure_signed_in()?;
-    if !crate::bir_module::room_is_open() || crate::bir_module::open_room_has_no_lock_configured()?
+    if !crate::account_gate::is_unlocked()
+        || !crate::bir_module::room_is_open()
+        || crate::bir_module::open_room_has_no_lock_configured()?
     {
         return Ok(HostValue::Bool(false));
     }
+    crate::account_gate::lock_room_unlocked();
     Ok(HostValue::Bool(true))
 }
 
@@ -869,24 +870,47 @@ mod tests {
     }
 
     #[test]
-    fn the_first_owner_pin_completes_account_room_setup_with_client_signin_off() {
-        let _room = Room::open("user-first-pin-setup");
+    fn lock_now_signed_out_is_a_noop() {
+        let _room = Room::open("user-lock-signed-out");
         call("set_owner_pin", pin("0817")).unwrap();
 
+        let answer = crate::account_gate::force_locked(|| call("lock_now", vec![]));
+        assert_eq!(answer.unwrap(), HostValue::Bool(false));
+        assert_eq!(state()["unlocked"], true);
+    }
+
+    #[test]
+    fn lock_now_in_a_client_session_keeps_the_client_scope_and_hides_owner_state() {
+        const CLIENT: &str = "000123453";
+        let _room = Room::open("user-lock-client-session");
+        call("set_owner_pin", pin("0817")).unwrap();
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("access_mode", "helpdesk")
+                .map_err(|error| HostError::new(error.to_string()))?;
+            crate::client_session::record_taxpayer_sign_in(db, CLIENT)
+        })
+        .unwrap();
+
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some(CLIENT)
+        );
         let host = crate::bir_module::module();
         let auth = crate::bir_module::to_json(
             &host
                 .call("auth_state", &HostArguments::new(vec![]))
                 .unwrap(),
         );
-        assert_eq!(auth["setup_complete"], true);
-        assert_eq!(auth["mode"], "helpdesk");
-        let handoff = crate::bir_module::to_json(
-            &host
-                .call("client_handoff_state", &HostArguments::new(vec![]))
-                .unwrap(),
-        );
-        assert_eq!(handoff["enabled"], false);
+        for key in [
+            "mode",
+            "admin_root",
+            "has_admin_pin",
+            "has_admin_totp",
+            "has_recovery_key",
+        ] {
+            assert!(auth[key].is_null(), "{key} leaked owner state: {auth}");
+        }
     }
 
     #[test]
