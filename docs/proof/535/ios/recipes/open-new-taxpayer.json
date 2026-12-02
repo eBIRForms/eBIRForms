@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "name": "apple-proof-open-new-taxpayer",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "press",
+      "target": "welcome-add-taxpayer"
+    },
+    {
+      "id": "s2",
+      "op": "wait_until",
+      "target": "new-tp-name",
+      "timeout_ms": 5000,
+      "screenshot": true
+    }
+  ]
+}
