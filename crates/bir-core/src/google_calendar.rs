@@ -26,10 +26,27 @@ const KEYCHAIN_SERVICE: &str = "dev.goldcoders.ebirforms.google-calendar";
 /// can neither be read nor overwritten under another. With nobody signed in there is no
 /// entry at all: connect, sync and disconnect fail closed.
 fn keychain_account() -> Result<String, anyhow::Error> {
-    let owner = crate::account_session::stored_owner()
-        .ok_or_else(|| anyhow::anyhow!("Google Calendar needs a signed-in account: the connection is kept per account"))?;
-    let clean = |text: &str| text.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '-' }).collect::<String>();
-    Ok(format!("oauth-{}-{}", clean(&owner.origin), clean(&owner.user_id)))
+    let owner = crate::account_session::stored_owner().ok_or_else(|| {
+        anyhow::anyhow!(
+            "Google Calendar needs a signed-in account: the connection is kept per account"
+        )
+    })?;
+    let clean = |text: &str| {
+        text.chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' || c == '.' {
+                    c
+                } else {
+                    '-'
+                }
+            })
+            .collect::<String>()
+    };
+    Ok(format!(
+        "oauth-{}-{}",
+        clean(&owner.origin),
+        clean(&owner.user_id)
+    ))
 }
 const CONNECTED_EMAIL_SETTING: &str = "google_calendar_connected_email";
 pub(crate) const FORM_SELECTION_SETTING_PREFIX: &str = "google_calendar_form_selection:";
@@ -1359,7 +1376,10 @@ mod tests {
         let entry_a = keychain_account().expect("signed in: an entry");
         crate::account_session::cache_owner(Some(owner_b));
         let entry_b = keychain_account().expect("signed in: an entry");
-        assert_ne!(entry_a, entry_b, "two accounts never share a keychain entry");
+        assert_ne!(
+            entry_a, entry_b,
+            "two accounts never share a keychain entry"
+        );
         assert!(entry_a.contains("user-a"));
         assert!(entry_b.contains("user-b"));
         crate::account_session::cache_owner(None);

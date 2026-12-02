@@ -55,7 +55,10 @@ impl UiQueue {
                 "epoch": bir_core::session_epoch::current(),
                 "command": value,
             });
-            self.inner.lock().expect("agent ui queue").push_back(stamped);
+            self.inner
+                .lock()
+                .expect("agent ui queue")
+                .push_back(stamped);
         }
     }
 

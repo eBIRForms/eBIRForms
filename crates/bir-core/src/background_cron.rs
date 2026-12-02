@@ -3769,12 +3769,17 @@ mod tests {
                 }
             }
             let lock_at = lock_line.unwrap_or_else(|| {
-                panic!("registration at line {} has no room-lock acquisition above it", index + 1)
+                panic!(
+                    "registration at line {} has no room-lock acquisition above it",
+                    index + 1
+                )
             });
             let lock_indent = indent(lines[lock_at]);
             for between in (lock_at + 1)..index {
                 let text = lines[between].trim_end();
-                if indent(text) < lock_indent || (indent(text) == lock_indent && text.starts_with('}')) {
+                if indent(text) < lock_indent
+                    || (indent(text) == lock_indent && text.starts_with('}'))
+                {
                     panic!(
                         "the room lock's scope ends at line {} before the registration at line {}",
                         between + 1,
@@ -5039,21 +5044,20 @@ mod tests {
     fn the_job_log_is_kept_per_account_room() {
         let db_a = Database::open_ephemeral().unwrap();
         let db_b = Database::open_ephemeral().unwrap();
-        db_a
-            .save_job(crate::db::Job {
-                id: None,
-                name: "poller".into(),
-                job_type: "Custom".into(),
-                cron_expr: Some("0 * * * * *".into()),
-                command: None,
-                status: "Done".into(),
-                retries: 0,
-                last_run_at: None,
-                next_run_at: None,
-                created_at: String::new(),
-                output_log: Some("account-a-secret-output".into()),
-            })
-            .unwrap();
+        db_a.save_job(crate::db::Job {
+            id: None,
+            name: "poller".into(),
+            job_type: "Custom".into(),
+            cron_expr: Some("0 * * * * *".into()),
+            command: None,
+            status: "Done".into(),
+            retries: 0,
+            last_run_at: None,
+            next_run_at: None,
+            created_at: String::new(),
+            output_log: Some("account-a-secret-output".into()),
+        })
+        .unwrap();
         assert!(
             db_b.list_jobs().unwrap().is_empty(),
             "another account's room reads no jobs at all"
