@@ -75,6 +75,7 @@ test("android: Back on the client PIN sign-in walks nothing of the hidden app: s
   expect(app.shows("id:auth-card")).toBe(true);
   await app.clear("id:auth-tin");
   await app.type("id:auth-tin", "000123453");
+  await app.clear("id:auth-tp-pin");
   await app.type("id:auth-tp-pin", "1234");
   await app.waitFor("id:frame");
   await app.waitFor("id:calendar-narrow");
