@@ -47,7 +47,6 @@ const DATALESS = new Set([
   "unlock_owner_biometric",
   "shell_set_chrome",
   "system_info",
-  "taxpayer_auth",
   "update_status",
   "use_recovery_key",
   "verify_admin_pin",

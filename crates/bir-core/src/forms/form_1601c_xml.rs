@@ -558,6 +558,7 @@ impl Form1601CDraft {
             submitted_via_relay: false,
             relay_receipt: None,
             relay_pending: None,
+            restored_send_hold: false,
             confirmed_at: None,
             submission_filename: None,
             receipt_id: None,

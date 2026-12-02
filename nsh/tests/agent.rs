@@ -75,6 +75,37 @@ fn with_client<R: Send + 'static>(
     worker.join().expect("the client thread")
 }
 
+
+fn host_args(values: Vec<bir_app_api::host::HostValue>) -> bir_app_api::host::HostArguments {
+    bir_app_api::host::HostArguments::new(values)
+}
+
+fn host_text(text: &str) -> bir_app_api::host::HostValue {
+    bir_app_api::host::HostValue::Str(text.to_owned())
+}
+
+fn host_call(name: &str, values: Vec<bir_app_api::host::HostValue>) {
+    bir_app_api::module()
+        .call(name, &host_args(values))
+        .unwrap_or_else(|error| panic!("{name}: {}", error.message()));
+}
+
+fn make_taxpayer(root: &str, name: &str) -> bir_core::tax_profile::NewTaxpayer {
+    bir_core::tax_profile::NewTaxpayer {
+        tin_root: root.into(),
+        name: name.into(),
+        taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+        birth_date: None,
+        head_office: bir_core::tax_profile::BranchFacts {
+            rdo_code: "040".into(),
+            registered_address: "1 Example Street, Pasig".into(),
+            zip_code: "1600".into(),
+            phone: "0280000000".into(),
+            email: "office@example.com".into(),
+        },
+    }
+}
+
 fn connect(addr: SocketAddr) -> AgentClient {
     AgentClient::connect(addr)
         .with_timeout(Duration::from_secs(20))
@@ -262,7 +293,19 @@ fn the_listener_refuses_a_client_without_the_token_and_a_wrong_one() {
 #[test]
 fn the_listener_answers_nothing_while_the_app_is_locked_or_a_taxpayer_is_signed_in() {
     let runtime = tempfile::tempdir().expect("runtime folder");
-    agent_env(&[], runtime.path(), || {
+    let database_file = runtime.path().join("agent.db");
+    let database_path = database_file.display().to_string();
+    agent_env(&[("BIR_DATABASE_PATH", Some(database_path.as_str()))], runtime.path(), || {
+        let owner = "123456788";
+        let client_tin = "987654321";
+        {
+            let db = bir_core::db::Database::open(&database_file).expect("database");
+            db.create_taxpayer(make_taxpayer(owner, "Owner Trading Corp")).unwrap();
+            db.create_taxpayer(make_taxpayer(client_tin, "Client Trading Corp")).unwrap();
+        }
+        host_call("setup_solo", vec![host_text(owner)]);
+        host_call("set_taxpayer_pin", vec![host_text(owner), host_text("0817")]);
+        host_call("set_taxpayer_pin", vec![host_text(client_tin), host_text("4321")]);
         let listener = agent::listen().expect("not refused").expect("started");
         let hello = |listener: &Listener| {
             with_client(listener, |addr| {
@@ -291,11 +334,14 @@ fn the_listener_answers_nothing_while_the_app_is_locked_or_a_taxpayer_is_signed_
         open_app();
         assert!(hello(&listener).0, "an open frame answers");
         assert!(data(&listener).is_ok());
-        // A taxpayer signs in: the tools are not limited to one taxpayer's data, so none is answered.
+        // A taxpayer signs in through the real host verb: the tools are not limited to one
+        // taxpayer's data, so none is answered.
+        host_call("sign_in_taxpayer_pin", vec![host_text(client_tin), host_text("4321")]);
         Agent::set_access(false, true);
         refused(hello(&listener), agent::TAXPAYER_SESSION_REFUSED);
         assert!(data(&listener).is_err(), "no data in a taxpayer's session");
-        // They sign out and the owner signs in.
+        // They sign out and the owner signs in through the same real verb.
+        host_call("sign_in_taxpayer_pin", vec![host_text(owner), host_text("0817")]);
         Agent::set_access(false, false);
         assert!(hello(&listener).0);
         // Locked again (Lock app, Log out).

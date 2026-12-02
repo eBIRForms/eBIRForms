@@ -402,11 +402,13 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
             owner_lock::verify_owner_pin(&store, &room, &typed, &now).map_err(host_error)?
         };
         let matched = crate::auth_limiter::answer(attempt)?;
-        if matched {
-            crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)
-                .map_err(host_error)?;
-        }
-        Ok(HostValue::Bool(matched))
+        let unlocked = matched
+            && crate::account_gate::unlock_room(
+                locks_then,
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .map_err(host_error)?;
+        Ok(HostValue::Bool(unlocked))
     })
 }
 
@@ -1055,6 +1057,19 @@ mod tests {
             })
         }
 
+        fn windows(proof: OwnerProofResult) -> std::sync::Arc<Self> {
+            std::sync::Arc::new(Self {
+                check: crate::hooks::BiometricCheck {
+                    kind: BiometricKind::WindowsHello,
+                    apple_domain_state: None,
+                },
+                proof,
+                held: None,
+                entered: None,
+                park: false,
+            })
+        }
+
         fn held(
             self: std::sync::Arc<Self>,
         ) -> (
@@ -1130,6 +1145,11 @@ mod tests {
         .unwrap();
     }
 
+    fn enable_windows_biometrics(room: &RoomId) {
+        owner_lock::set_owner_biometrics(&bir_core::rooms::device_store_here(), room, true, None)
+            .unwrap();
+    }
+
     #[test]
     fn a_verified_biometric_unlocks_the_same_account_when_switched_on() {
         let room = Room::open("user-biometric-verified");
@@ -1147,6 +1167,25 @@ mod tests {
         assert_eq!(answer["unlocked"], true);
         assert_eq!(state()["unlocked"], true);
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+    }
+
+    #[test]
+    fn a_windows_hello_only_owner_can_end_a_client_session() {
+        let room = Room::open("user-windows-hello-client-exit");
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_windows_biometrics(&room.id);
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        crate::bir_module::with_lock_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "000123453")
+        })
+        .unwrap();
+        let os = FakeBiometricOs::windows(OwnerProofResult::Verified);
+        let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
+        let answer = crate::bir_module::to_json(&answer);
+        assert_eq!(answer["proof"], "verified");
+        assert_eq!(answer["unlocked"], true);
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        assert_eq!(state()["unlocked"], true);
     }
 
     #[test]
@@ -1496,6 +1535,25 @@ mod tests {
         assert!(hashed_on.iter().all(|thread| *thread != engine));
     }
 
+    #[test]
+    fn verify_owner_pin_reports_a_lock_that_refuses_the_unlock() {
+        let _room = Room::open("user-verify-lock-refusal");
+        call("set_owner_pin", pin("0817")).unwrap();
+        let module = register(HostModule::new("bir"));
+        let release = Hold::on();
+        let future = module
+            .begin("verify_owner_pin", &HostArguments::new(pin("0817")))
+            .unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        drop(release);
+        assert_eq!(
+            futures::executor::block_on(future).unwrap(),
+            HostValue::Bool(false),
+            "a correct PIN whose unlock is refused answers false, not success"
+        );
+        assert_eq!(state()["unlocked"], false);
+    }
+
     /// Holds the worker before its next hash until dropped.
     struct Hold;
 
@@ -1607,7 +1665,8 @@ mod tests {
         drop(held);
         assert_eq!(
             futures::executor::block_on(check).unwrap(),
-            HostValue::Bool(true)
+            HostValue::Bool(false),
+            "the matching PIN reports the refused unlock"
         );
         assert_eq!(state()["unlocked"], false, "the lock won over the check");
         assert_eq!(
