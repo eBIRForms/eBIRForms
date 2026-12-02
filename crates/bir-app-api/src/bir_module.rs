@@ -6597,6 +6597,7 @@ mod tests {
         assert_eq!(
             state(),
             serde_json::json!({
+                "setup_complete": false,
                 "mode": null,
                 "admin_root": null,
                 "has_admin_pin": false,
