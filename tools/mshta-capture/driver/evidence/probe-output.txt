@@ -1,4 +1,4 @@
-probe run 2026-12-02T09:07:36.7899618+00:00
+probe run 2026-12-02T11:48:45.5804329+00:00
 dns bir.brickftp.com -> 0.0.0.0 (null-routed)
 dns bir.gov.ph -> 0.0.0.0 (null-routed)
 dns birdata.ph -> 0.0.0.0 (null-routed)
@@ -13,7 +13,7 @@ dns smtp1.birgovph.org -> 0.0.0.0 (null-routed)
 dns ws1.birgovph.com -> 0.0.0.0 (null-routed)
 dns ws2.birgovph.com -> 0.0.0.0 (null-routed)
 dns www.bir.gov.ph -> 0.0.0.0 (null-routed)
-dns-control example.com -> 172.66.147.243 (resolution works)
+dns-control example.com -> 104.20.23.154 (resolution works)
 rawtcp bir.brickftp.com:443 reachable=False
 rawtcp bir.gov.ph:443 reachable=False
 rawtcp birdata.ph:443 reachable=False
@@ -29,41 +29,41 @@ rawtcp ws1.birgovph.com:443 reachable=False
 rawtcp ws2.birgovph.com:443 reachable=False
 rawtcp www.bir.gov.ph:443 reachable=False
 rawtcp-control example.com:80 reachable=True
-probe-stacks run 12/2/2026 9:07:39 AM
-MSXML2.XMLHTTP [wininet] http://example.com/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://example.com/?cb=4197046160 -> status=200 len=577
-MSXML2.XMLHTTP [wininet] http://bir.brickftp.com/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://bir.brickftp.com/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://bir.gov.ph/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://bir.gov.ph/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://birdata.ph/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://birdata.ph/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://birgovph.com/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://birgovph.com/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://birgovph.org/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://birgovph.org/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://ebirforms.bir.gov.ph/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://ebirforms.bir.gov.ph/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://ebirformsversion.ph/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://ebirformsversion.ph/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://ebirformsversiontest.ph/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://ebirformsversiontest.ph/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://efps-rearch.bir.gov.ph/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://efps-rearch.bir.gov.ph/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://efps.bir.gov.ph/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://efps.bir.gov.ph/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://smtp1.birgovph.org/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://smtp1.birgovph.org/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://ws1.birgovph.com/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://ws1.birgovph.com/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://ws2.birgovph.com/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://ws2.birgovph.com/?cb=4197046160 -> FAIL err=-2147012889
-MSXML2.XMLHTTP [wininet] http://www.bir.gov.ph/?cb=4197046160 -> FAIL err=-2146697211
-MSXML2.ServerXMLHTTP [winhttp] http://www.bir.gov.ph/?cb=4197046160 -> FAIL err=-2147012889
+probe-stacks run 12/2/2026 11:48:46 AM
+MSXML2.XMLHTTP [wininet] http://example.com/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://example.com/?cb=239679217 -> status=200 len=577
+MSXML2.XMLHTTP [wininet] http://bir.brickftp.com/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://bir.brickftp.com/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://bir.gov.ph/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://bir.gov.ph/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://birdata.ph/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birdata.ph/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://birgovph.com/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birgovph.com/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://birgovph.org/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birgovph.org/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ebirforms.bir.gov.ph/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirforms.bir.gov.ph/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ebirformsversion.ph/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirformsversion.ph/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ebirformsversiontest.ph/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirformsversiontest.ph/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://efps-rearch.bir.gov.ph/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://efps-rearch.bir.gov.ph/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://efps.bir.gov.ph/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://efps.bir.gov.ph/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://smtp1.birgovph.org/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://smtp1.birgovph.org/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ws1.birgovph.com/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ws1.birgovph.com/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ws2.birgovph.com/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ws2.birgovph.com/?cb=239679217 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://www.bir.gov.ph/?cb=239679217 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://www.bir.gov.ph/?cb=239679217 -> FAIL err=-2147012889
 probe-stacks-complete
 hashcheck ebfSFTP.exe sha256=a920e26b55a28d01816c8692b4c2df2ae8e69329dba3513bae2e5ad9f6c941e1 not-the-real-binary
 hashcheck cFTPSend.exe sha256=30dcabde7cf351c30058d96be38a38c77994179bd8694135032b74fbd7c31c40 not-the-real-binary
 hashcheck WinSCP.exe sha256=be2be81ac79a5d055165aa8893041840c6c969e0f597b71e9c8c925f0fc9f404 not-the-real-binary
 stub-run exit code=1
-stub-log line: 2026-12-02T09:08:10.4938711+00:00 ebfsftp.exe invoked argc=7 args=probehost 21 *** *** *** *** ***
+stub-log line: 2026-12-02T11:49:18.3746674+00:00 ebfsftp.exe invoked argc=7 args=probehost 21 *** *** *** *** ***
 PROBE-VERDICT: PASS - BIR hosts unreachable on every stack; controls prove the mechanism; copy holds only stubs

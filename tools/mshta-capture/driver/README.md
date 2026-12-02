@@ -46,9 +46,13 @@ starts, in the same session, and refuses to run otherwise.
    and exit non-zero. In the copied `js/eBIRTools.vbs`, both
    `RenameAndSendFile` and `RenameAndSendFile_original` are replaced with a
    log-only stub. In the page, `driver.js` replaces `RenameAndSendFile`,
-   `XMLHttpRequest` and the HTTP `ActiveXObject` classes with logged no-ops,
-   installed at load time before any step and asserted by a self-test: if the
-   stubs are not live, the driver writes SELFTEST-FAIL and runs no step.
+   `XMLHttpRequest` and the HTTP `ActiveXObject` classes, installed at load
+   time before any step and asserted by a self-test: if the stubs are not
+   live, the driver writes SELFTEST-FAIL and runs no step. The replacements
+   are logged no-ops for http(s) URLs only; the forms' own local data-file
+   loads (rdo.xml, the tosa data - never http(s)) pass through to the real
+   object, since a file-local fetch cannot reach the network and the probe
+   plus the hosts null-routes backstop everything regardless.
 4. **Steps never submit.** The step list types into fields and waits only;
    `saveXML`/`saveXMLsubmit`/`saveEncryptedProfile` are local save+encrypt
    calls (verified in the official source: no network token in either body).

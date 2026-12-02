@@ -66,26 +66,82 @@
         log("blocked RenameAndSendFile " + oneLine(Array.prototype.slice.call(arguments).join(',')));
         return false;
     };
+    var __nativeXHR = window.XMLHttpRequest;
+    function __isHttpUrl(u) { return /^\s*https?:/i.test(String(u)); }
     window.XMLHttpRequest = function () {
+        // Local package files (rdo.xml, tosa data) load through XHR too:
+        // anything that is not http(s) is delegated to the real object -
+        // a file-local fetch cannot reach the network, and the probe plus
+        // the hosts null-routes backstop everything regardless. Only
+        // http(s) is the logged no-op.
         var self = { readyState: 0, status: 0, responseText: "" };
-        self.open = function (m, u) { log("blocked XMLHttpRequest.open " + oneLine(m + ' ' + u)); };
-        self.send = function () { log("blocked XMLHttpRequest.send"); };
-        self.setRequestHeader = function () { log("blocked XMLHttpRequest.setRequestHeader"); };
-        self.abort = function () {};
+        var delegate = null;
+        self.open = function (m, u) {
+            if (__isHttpUrl(u)) {
+                log("blocked XMLHttpRequest.open " + oneLine(m + ' ' + u));
+                return;
+            }
+            log("local XMLHttpRequest.open " + oneLine(m + ' ' + u));
+            if (__nativeXHR) {
+                delegate = new __nativeXHR();
+                delegate.open(m, u, true);
+            }
+        };
+        self.send = function () {
+            if (delegate) {
+                delegate.send();
+                self.readyState = delegate.readyState;
+                self.status = delegate.status;
+                self.responseText = delegate.responseText;
+                if (self.onreadystatechange) { self.onreadystatechange(); }
+                if (self.onload) { self.onload(); }
+                return;
+            }
+            log("blocked XMLHttpRequest.send");
+        };
+        self.setRequestHeader = function (name, value) {
+            if (delegate) { delegate.setRequestHeader(name, value); return; }
+            log("blocked XMLHttpRequest.setRequestHeader");
+        };
+        self.abort = function () { if (delegate) { delegate.abort(); } };
         self.addEventListener = function () {};
         return self;
     };
-    var __blockedActiveX = function () {
+    var __blockedActiveX = function (name) {
         var o = {};
-        o.open = function (m, u) { log("blocked ActiveX http open " + oneLine(m + ' ' + u)); };
-        o.send = function () { log("blocked ActiveX http send"); };
-        o.setRequestHeader = function () { log("blocked ActiveX http setRequestHeader"); };
+        var delegate = null;
+        o.open = function (m, u) {
+            if (/^\s*https?:/i.test(String(u))) {
+                log("blocked ActiveX http open " + oneLine(m + ' ' + u));
+                return;
+            }
+            log("local ActiveX http open " + oneLine(m + ' ' + u));
+            if (ActiveXObject.__native) {
+                delegate = new ActiveXObject.__native(name);
+                delegate.open(m, u, true);
+            }
+        };
+        o.send = function () {
+            if (delegate) {
+                delegate.send();
+                o.readyState = delegate.readyState;
+                o.status = delegate.status;
+                o.responseText = delegate.responseText;
+                if (o.onreadystatechange) { o.onreadystatechange(); }
+                return;
+            }
+            log("blocked ActiveX http send");
+        };
+        o.setRequestHeader = function (n, v) {
+            if (delegate) { delegate.setRequestHeader(n, v); return; }
+            log("blocked ActiveX http setRequestHeader");
+        };
         return o;
     };
     window.ActiveXObject = function (name) {
         if (/XMLHTTP|ServerXMLHTTP|WinHttp|MSXML2/i.test(String(name))) {
-            log("blocked ActiveXObject " + oneLine(name));
-            return __blockedActiveX();
+            log("http-class ActiveXObject " + oneLine(name));
+            return __blockedActiveX(name);
         }
         log("ActiveXObject " + oneLine(name));
         if (!ActiveXObject.__native) { throw new Error('ActiveXObject unavailable'); }
