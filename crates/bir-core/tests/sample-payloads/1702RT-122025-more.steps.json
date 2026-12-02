@@ -664,6 +664,22 @@
   "value": "1000"
  },
  {
+  "set": "frm1702RT:txtPg1Pt3I23DebitMemoC1",
+  "value": "Sample Bank"
+ },
+ {
+  "set": "frm1702RT:txtPg1Pt3I23DebitMemoC2",
+  "value": "12345"
+ },
+ {
+  "set": "frm1702RT:txtPg1Pt3I23DebitMemoC3Date",
+  "value": "04/15/2026"
+ },
+ {
+  "set": "frm1702RT:txtPg1Pt3I23DebitMemoC4Amount",
+  "value": "87687"
+ },
+ {
   "set": "frm1702RT:txtPg1Pt2Signatory1",
   "value": "President"
  },

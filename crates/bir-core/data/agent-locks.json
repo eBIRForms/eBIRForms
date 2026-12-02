@@ -825,7 +825,11 @@
   },
   "1702rt-v2018c": {
     "host_written": [
-      "frm1702RT:txtPg1Pt1I10"
+      "frm1702RT:txtPg1Pt1I10",
+      "frm1702RT:txtPg1Pt3I23DebitMemoC3Date",
+      "frm1702RT:txtPg1Pt3I24CheckC3Date",
+      "frm1702RT:txtPg1Pt3I25TaxDebitDate",
+      "frm1702RT:txtPg1Pt3I26OthersC3Date"
     ],
     "occurrence_aliases": {},
     "penalty_groups": [

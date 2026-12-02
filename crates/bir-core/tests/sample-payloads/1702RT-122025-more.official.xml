@@ -47,10 +47,10 @@
             <div>frm1702RT:txtPg1Pt2SignatoryTin1=123456788000frm1702RT:txtPg1Pt2SignatoryTin1=</div>	
             <div>frm1702RT:txtPg1Pt2Signatory2=frm1702RT:txtPg1Pt2Signatory2=</div>	
             <div>frm1702RT:txtPg1Pt2SignatoryTin2=frm1702RT:txtPg1Pt2SignatoryTin2=</div>	
-            <div>frm1702RT:txtPg1Pt3I23DebitMemoC1=frm1702RT:txtPg1Pt3I23DebitMemoC1=</div>	
-            <div>frm1702RT:txtPg1Pt3I23DebitMemoC2=frm1702RT:txtPg1Pt3I23DebitMemoC2=</div>	
-            <div>frm1702RT:txtPg1Pt3I23DebitMemoC3Date=frm1702RT:txtPg1Pt3I23DebitMemoC3Date=</div>	
-            <div>frm1702RT:txtPg1Pt3I23DebitMemoC4Amount=0frm1702RT:txtPg1Pt3I23DebitMemoC4Amount=</div>	
+            <div>frm1702RT:txtPg1Pt3I23DebitMemoC1=SAMPLE BANKfrm1702RT:txtPg1Pt3I23DebitMemoC1=</div>	
+            <div>frm1702RT:txtPg1Pt3I23DebitMemoC2=12345frm1702RT:txtPg1Pt3I23DebitMemoC2=</div>	
+            <div>frm1702RT:txtPg1Pt3I23DebitMemoC3Date=04/15/2026frm1702RT:txtPg1Pt3I23DebitMemoC3Date=</div>	
+            <div>frm1702RT:txtPg1Pt3I23DebitMemoC4Amount=87,687frm1702RT:txtPg1Pt3I23DebitMemoC4Amount=</div>	
             <div>frm1702RT:txtPg1Pt3I24CheckC1=frm1702RT:txtPg1Pt3I24CheckC1=</div>	
             <div>frm1702RT:txtPg1Pt3I24CheckC2=frm1702RT:txtPg1Pt3I24CheckC2=</div>	
             <div>frm1702RT:txtPg1Pt3I24CheckC3Date=frm1702RT:txtPg1Pt3I24CheckC3Date=</div>	

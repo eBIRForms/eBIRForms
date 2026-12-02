@@ -313,26 +313,6 @@ fn validate_reviewed_confirmation_plan(
 /// Delete one branch profile and every row keyed by its TIN. The caller
 /// owns the transaction and re-syncs `taxpayers`.
 pub(super) fn delete_profile_rows(tx: &rusqlite::Connection, tin: &str) -> Result<(), DbError> {
-    let mailbox = tx
-        .query_row(
-            "SELECT data_json FROM profiles WHERE tin = ?1",
-            params![tin],
-            |row| row.get::<_, String>(0),
-        )
-        .optional()?
-        .and_then(|data_json| serde_json::from_str::<TaxpayerProfile>(&data_json).ok())
-        .map(|profile| crate::profile::normalize_inbox_email(profile.inbox_email()))
-        .filter(|mailbox| !mailbox.is_empty());
-    if let Some(mailbox) = mailbox {
-        tx.execute(
-            "DELETE FROM receipt_mail_messages WHERE mailbox = ?1",
-            params![mailbox],
-        )?;
-        tx.execute(
-            "DELETE FROM receipt_mail_skips WHERE mailbox = ?1",
-            params![mailbox],
-        )?;
-    }
     for (table, column) in [
         ("penalties_cache", "tin"),
         ("submissions", "tin"),
@@ -506,8 +486,6 @@ impl Database {
                 validate_reviewed_confirmation_plan(existing_profile.as_ref(), &profile, None)?;
             }
         }
-
-        profile.sync_imap_app_password_credential_identity(existing_profile.as_ref());
 
         // A caller may already hold a transaction — the profile import
         // writes the whole archive atomically. Then this save rides that
@@ -827,69 +805,6 @@ mod tests {
             "business_start_date": "2020-01-01"
         }))
         .unwrap()
-    }
-
-    fn seed_receipt_mail_state(db: &Database, mailbox: &str) {
-        let confirmation = crate::receipt::BirReceiptConfirmation {
-            filename: "123456789000-1601Cv2018-092026.xml".to_string(),
-            date_received: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
-            time_received: chrono::NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
-            source_from: None,
-            raw_text: "receipt".to_string(),
-            raw_html: None,
-        };
-        let (receipt, _) = db.save_submission_receipt(&confirmation).unwrap();
-        db.save_receipt_mail_message(receipt.id.unwrap(), 123, 1, mailbox)
-            .unwrap();
-        db.record_receipt_mail_skip(123, 2, mailbox, "too_large", Some(100))
-            .unwrap();
-    }
-
-    fn receipt_mail_state_rows(db: &Database, mailbox: &str) -> (i64, i64) {
-        let messages = db
-            .conn
-            .query_row(
-                "SELECT COUNT(*) FROM receipt_mail_messages WHERE mailbox = ?1",
-                [crate::profile::normalize_inbox_email(mailbox)],
-                |row| row.get(0),
-            )
-            .unwrap();
-        let skips = db
-            .conn
-            .query_row(
-                "SELECT COUNT(*) FROM receipt_mail_skips WHERE mailbox = ?1",
-                [crate::profile::normalize_inbox_email(mailbox)],
-                |row| row.get(0),
-            )
-            .unwrap();
-        (messages, skips)
-    }
-
-    #[test]
-    fn deleting_a_profile_clears_receipt_mail_state_for_its_mailbox() {
-        let db = Database::open_in_memory_for_tests().unwrap();
-        let mailbox = "inbox@example.test";
-        let mut profile = listing_test_profile("112");
-        profile.imap_email = Some(mailbox.to_string());
-        let tin = db.save_profile(profile).unwrap().tin.full();
-        seed_receipt_mail_state(&db, mailbox);
-        assert_eq!(receipt_mail_state_rows(&db, mailbox), (1, 1));
-
-        db.delete_profile(&tin).unwrap();
-
-        assert_eq!(receipt_mail_state_rows(&db, mailbox), (0, 0));
-    }
-
-    #[test]
-    fn factory_reset_clears_receipt_mail_state() {
-        let db = Database::open_in_memory_for_tests().unwrap();
-        let mailbox = "inbox@example.test";
-        seed_receipt_mail_state(&db, mailbox);
-        assert_eq!(receipt_mail_state_rows(&db, mailbox), (1, 1));
-
-        db.factory_reset().unwrap();
-
-        assert_eq!(receipt_mail_state_rows(&db, mailbox), (0, 0));
     }
 
     /// The 2551Q page's Item 13 question writes the election for the

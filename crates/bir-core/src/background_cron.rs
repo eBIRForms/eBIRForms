@@ -7126,41 +7126,6 @@ mod tests {
         Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()))
     }
 
-    fn mark_test_form_receipt_mailbox(db: &Database, receipt: &crate::db::SubmissionReceipt) {
-        if db.get_profile("12345678800000").unwrap().is_none() {
-            let profile: TaxpayerProfile = serde_json::from_value(serde_json::json!({
-                "id": null,
-                "full_name": "Queueable Mailbox Owner",
-                "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
-                "rdo_code": "018",
-                "line_of_business": "Retail",
-                "registered_address": "Manila",
-                "zip_code": "1000",
-                "phone": "09170000000",
-                "email": "sample@example.com",
-                "default_form_type": "1601Cv2018",
-                "taxpayer_type": "Individual",
-                "business_start_date": "2020-01-01"
-            }))
-            .unwrap();
-            db.save_profile(profile).unwrap();
-        }
-        db.persist_google_oauth_for_inbox(
-            "sample@example.com",
-            "access-fixture",
-            "refresh-fixture",
-            None,
-        )
-        .unwrap();
-        db.save_receipt_mail_message(
-            receipt.id.unwrap(),
-            123,
-            receipt.id.unwrap() as u32,
-            "sample@example.com",
-        )
-        .unwrap();
-    }
-
     #[tokio::test]
     async fn generic_worker_submits_the_exact_official_payload() {
         let profile = test_profile();
@@ -7707,7 +7672,6 @@ mod tests {
         let guard = db.lock().unwrap();
         let (mut saved, _) = guard.save_submission_receipt(&confirmation).unwrap();
         saved.period = "03152025_T123456".to_string();
-        mark_test_form_receipt_mailbox(&guard, &saved);
         assert_eq!(
             guard
                 .confirm_queueable_from_receipt::<TestForm>(&saved)
@@ -7754,7 +7718,6 @@ mod tests {
         };
         let guard = db.lock().unwrap();
         let (saved, _) = guard.save_submission_receipt(&confirmation).unwrap();
-        mark_test_form_receipt_mailbox(&guard, &saved);
         for receipt in [saved.clone(), {
             let mut by_name = saved.clone();
             by_name.period = "03152025_T123456".to_string();

@@ -931,30 +931,35 @@ impl Form1702MXDraft {
 
 fn insert_payment_details(
     fields: &mut BTreeMap<String, String>,
-    _rows: &[Form1702MXPaymentDetail; 4],
+    rows: &[Form1702MXPaymentDetail; 4],
 ) {
-    // Issue #851: the official markup permanently disables every payment
-    // input of Part I items 26-29 (BIR-Form1702MXv2018C.hta lines
-    // 1014-1094; no script ever re-enables them outside the print-only
-    // path), and saveXML serializes each input's value verbatim, so a real
-    // official save always writes these keys as the empty string no matter
-    // what a filer pays. Payload payment-detail data cannot be represented
-    // in the artifact and is dropped here, matching the official artifact.
-    for key in [
-        "frm1702MX:txtPg1Pt1I26CashC1",
-        "frm1702MX:txtPg1Pt1I26CashC2",
-        "frm1702MX:txtPg1Pt1I26CashC3",
-        "frm1702MX:txtPg1Pt1I27CheckC1",
-        "frm1702MX:txtPg1Pt1I27CheckC2",
-        "frm1702MX:txtPg1Pt1I27CheckC3",
-        "frm1702MX:txtPg1Pt1I28TaxDebitC2",
-        "frm1702MX:txtPg1Pt1I28TaxDebitC3",
-        "frm1702MX:txtPg1Pt1I29Others",
-        "frm1702MX:txtPg1Pt1I29OthersC1",
-        "frm1702MX:txtPg1Pt1I29OthersC2",
-        "frm1702MX:txtPg1Pt1I29OthersC3",
+    for (key, value) in [
+        ("frm1702MX:txtPg1Pt1I26CashC1", rows[0].drawee.as_str()),
+        ("frm1702MX:txtPg1Pt1I26CashC2", rows[0].number.as_str()),
+        (
+            "frm1702MX:txtPg1Pt1I26CashC3",
+            rows[0].date_or_amount.as_str(),
+        ),
+        ("frm1702MX:txtPg1Pt1I27CheckC1", rows[1].drawee.as_str()),
+        ("frm1702MX:txtPg1Pt1I27CheckC2", rows[1].number.as_str()),
+        (
+            "frm1702MX:txtPg1Pt1I27CheckC3",
+            rows[1].date_or_amount.as_str(),
+        ),
+        ("frm1702MX:txtPg1Pt1I28TaxDebitC2", rows[2].number.as_str()),
+        (
+            "frm1702MX:txtPg1Pt1I28TaxDebitC3",
+            rows[2].date_or_amount.as_str(),
+        ),
+        ("frm1702MX:txtPg1Pt1I29Others", rows[3].particulars.as_str()),
+        ("frm1702MX:txtPg1Pt1I29OthersC1", rows[3].drawee.as_str()),
+        ("frm1702MX:txtPg1Pt1I29OthersC2", rows[3].number.as_str()),
+        (
+            "frm1702MX:txtPg1Pt1I29OthersC3",
+            rows[3].date_or_amount.as_str(),
+        ),
     ] {
-        insert(fields, key, String::new());
+        insert(fields, key, value);
     }
 }
 
@@ -1504,43 +1509,6 @@ mod tests {
             sha256(&fs::read(attachment_path).expect("read official attachment")),
             super::super::form_1702mx::OFFICIAL_ATTACHMENT_SHA256
         );
-    }
-
-    #[test]
-    fn payment_detail_keys_serialize_empty_as_in_the_official_form() {
-        // Issue #851: every payment input of Part I items 26-29 is disabled
-        // in the official markup (BIR-Form1702MXv2018C.hta lines 1014-1094,
-        // never re-enabled outside the print-only path), so the official
-        // save always writes these keys as the empty string. A draft that
-        // holds payment values must file exactly that artifact.
-        let mut fields = BTreeMap::new();
-        let rows: [Form1702MXPaymentDetail; 4] = std::array::from_fn(|_| Form1702MXPaymentDetail {
-            drawee: "Sample Bank".to_string(),
-            number: "12345".to_string(),
-            date_or_amount: "04/15/2026".to_string(),
-            particulars: "Other".to_string(),
-        });
-        insert_payment_details(&mut fields, &rows);
-        for key in [
-            "frm1702MX:txtPg1Pt1I26CashC1",
-            "frm1702MX:txtPg1Pt1I26CashC2",
-            "frm1702MX:txtPg1Pt1I26CashC3",
-            "frm1702MX:txtPg1Pt1I27CheckC1",
-            "frm1702MX:txtPg1Pt1I27CheckC2",
-            "frm1702MX:txtPg1Pt1I27CheckC3",
-            "frm1702MX:txtPg1Pt1I28TaxDebitC2",
-            "frm1702MX:txtPg1Pt1I28TaxDebitC3",
-            "frm1702MX:txtPg1Pt1I29Others",
-            "frm1702MX:txtPg1Pt1I29OthersC1",
-            "frm1702MX:txtPg1Pt1I29OthersC2",
-            "frm1702MX:txtPg1Pt1I29OthersC3",
-        ] {
-            assert_eq!(
-                fields.get(key).map(String::as_str),
-                Some(""),
-                "{key} files empty as the official form writes it"
-            );
-        }
     }
 
     fn sha256(bytes: &[u8]) -> String {

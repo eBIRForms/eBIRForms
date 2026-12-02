@@ -218,18 +218,11 @@ export function InboxBody(props: { s: PageState }) {
       <Text testID="tp-inbox-status" variant="meta" tone={st()?.tracking_enabled ? "success" : "fg3"} class="mt-2">
         {trackingLine({
           tracking_enabled: Boolean(st()?.tracking_enabled),
-          verification_needed: Boolean(st()?.verification_needed),
-          verification_message: st()?.verification_message ?? "",
           still_pending: Boolean(st()?.still_pending),
           past_window: Boolean(st()?.past_window),
           window_days: st()?.window_days ?? 30,
         })}
       </Text>
-      <If when={(st()?.skipped_too_large ?? 0) + (st()?.skipped_size_unknown ?? 0) > 0}>
-        <Text testID="tp-inbox-skips" variant="meta" tone="fg3" class="mt-1">
-          {`Receipt mail skipped: ${st()?.skipped_too_large ?? 0} too large, ${st()?.skipped_size_unknown ?? 0} size unknown.`}
-        </Text>
-      </If>
     </View>
   );
 }

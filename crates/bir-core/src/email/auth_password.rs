@@ -37,7 +37,7 @@ impl ImapAuthenticator for AppPasswordAuth {
         client
             .login(&self.email, &self.password)
             .map(|session| (session, None))
-            .map_err(|e| anyhow::Error::new(e.0))
+            .map_err(|e| anyhow::anyhow!("IMAP login failed: {}", e.0))
     }
 
     fn host(&self) -> &str {

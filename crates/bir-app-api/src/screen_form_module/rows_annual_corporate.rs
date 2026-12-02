@@ -66,10 +66,16 @@ use serde_json::{Map, Value, json};
 
 use super::{schema_entry, schema_keys, set_draft_path};
 
-/// 1702RT's one fillable date box: Item 10. The Part III payment dates are
-/// shut in the official program (#851) and locked in bir-core's
-/// `RT_PAYMENT_KEYS` like every other payment control.
-const RT_DATES: [(&str, &str); 1] = [("txtPg1Pt1I10", "/incorporation_date")];
+/// 1702RT's date boxes and the draft field each keeps: Item 10 and Part III
+/// rows 23 to 26 (`payment_details[0..4]`, form_1702rt_xml.rs
+/// insert_payment_rows).
+const RT_DATES: [(&str, &str); 5] = [
+    ("txtPg1Pt1I10", "/incorporation_date"),
+    ("txtPg1Pt3I23DebitMemoC3Date", "/payment_details/0/date"),
+    ("txtPg1Pt3I24CheckC3Date", "/payment_details/1/date"),
+    ("txtPg1Pt3I25TaxDebitDate", "/payment_details/2/date"),
+    ("txtPg1Pt3I26OthersC3Date", "/payment_details/3/date"),
+];
 
 /// What a 1702RT date box says when it is not a date.
 pub(super) const RT_DATE_REFUSAL: &str = "Enter the date as MM/DD/YYYY (a real calendar date).";

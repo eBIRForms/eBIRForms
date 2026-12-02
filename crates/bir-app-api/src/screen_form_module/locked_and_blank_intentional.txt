@@ -7,16 +7,3 @@
 1606 frm1606:txtSelling: Items 21 to 26 apply only to an installment sale.
 1606 frm1606:txtTotalN: Items 21 to 26 apply only to an installment sale.
 1606 frm1606:txtTotalP: Items 21 to 26 apply only to an installment sale.
-
-1702RT frm1702RT:txtPg1Pt3I23DebitMemoC1: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I23DebitMemoC2: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I23DebitMemoC3Date: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I24CheckC1: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I24CheckC2: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I24CheckC3Date: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I25TaxDebitC2: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I25TaxDebitDate: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I26Others: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I26OthersC1: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I26OthersC2: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed
-1702RT frm1702RT:txtPg1Pt3I26OthersC3Date: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed

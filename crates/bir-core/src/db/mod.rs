@@ -2213,8 +2213,6 @@ impl Database {
              DELETE FROM form_drafts;
              DELETE FROM data_providers;
              DELETE FROM submission_receipts;
-             DELETE FROM receipt_mail_messages;
-             DELETE FROM receipt_mail_skips;
              DELETE FROM job_queue;
              DELETE FROM settings;",
         )?;
@@ -2863,9 +2861,6 @@ mod tests {
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
-            imap_app_password_credential_id: None,
-            imap_app_password_verified_key: None,
-            imap_app_password_verified_at: None,
             oauth_access_token: None,
             oauth_refresh_token: None,
             profile_versions: vec![],
