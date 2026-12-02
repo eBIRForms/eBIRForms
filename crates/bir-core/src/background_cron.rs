@@ -410,9 +410,9 @@ async fn run_queue_tick_until(
     }
 
     // Task C: Generic Job Queue (Custom Cron & One-off commands)
-    process_generic_jobs_until(db.clone(), stop, room_key).await;
+    process_generic_jobs_until(db.clone(), stop, room_key, tick_owner.clone(), tick_epoch).await;
 
-    process_google_calendar_sync(db.clone(), stop).await;
+    process_google_calendar_sync(db.clone(), stop, tick_owner.clone(), tick_epoch).await;
 
     // Signal the desktop app that the database was modified.
     // On macOS: instant via NSDistributedNotificationCenter.
@@ -420,7 +420,20 @@ async fn run_queue_tick_until(
     crate::ipc::post_db_changed();
 }
 
-async fn process_google_calendar_sync(db: Arc<Mutex<Database>>, stop: &CronStop) {
+async fn process_google_calendar_sync(
+    db: Arc<Mutex<Database>>,
+    stop: &CronStop,
+    tick_owner: Option<crate::account_session::OwnerKey>,
+    tick_epoch: u64,
+) {
+    // #527: the tick is bound to the account and epoch read with its room. A sign-out or
+    // another account's sign-in ends the binding, and the tick drops — its writes (the sync
+    // markers) never land in a session that is not its own, and the calendar credential it
+    // uses is the captured owner's, never the next account's.
+    let binding = crate::google_calendar::CalendarBinding {
+        owner: tick_owner,
+        epoch: tick_epoch,
+    };
     const SIX_HOURS: i64 = 6 * 60 * 60;
     let should_sync = {
         let db = match lock_timing::lock(&db) {
@@ -464,10 +477,13 @@ async fn process_google_calendar_sync(db: Arc<Mutex<Database>>, stop: &CronStop)
     // past the calendar it is on.
     let db_for_sync = Arc::downgrade(&db);
     let stop_for_sync = stop.clone();
+    let binding_for_sync = binding.clone();
     let run = match tokio::task::spawn_blocking(move || {
-        crate::google_calendar::sync_all_profile_calendars_until(db_for_sync, &|| {
-            stop_for_sync.is_stopped()
-        })
+        crate::google_calendar::sync_all_profile_calendars_until(
+            db_for_sync,
+            &|| stop_for_sync.is_stopped(),
+            &binding_for_sync,
+        )
     })
     .await
     {
@@ -483,6 +499,12 @@ async fn process_google_calendar_sync(db: Arc<Mutex<Database>>, stop: &CronStop)
         info!(
             "Google Calendar sync stopped after {} of the linked calendars; not recorded",
             run.results.len()
+        );
+        return;
+    }
+    if !binding.holds() {
+        warn!(
+            "Google Calendar sync dropped: the session changed while it ran; nothing is recorded"
         );
         return;
     }
@@ -2491,6 +2513,9 @@ static BEFORE_JOB_SESSION_CHECK: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex
 #[cfg(test)]
 static SEND_EPOCH_REFUSALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 #[cfg(test)]
+static GENERIC_JOB_SESSION_REFUSALS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+#[cfg(test)]
 static JOB_SESSION_REFUSALS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 async fn process_submission_queue(
@@ -3417,14 +3442,27 @@ fn mark_shell_job_unavailable(job: &mut crate::db::Job) -> bool {
 
 #[cfg(all(test, feature = "mas_build"))]
 async fn process_generic_jobs(db: Arc<Mutex<Database>>) {
-    process_generic_jobs_until(db, &CronStop::new(), FIXED_ROOM_KEY).await;
+    process_generic_jobs_until(
+        db,
+        &CronStop::new(),
+        FIXED_ROOM_KEY,
+        crate::account_session::stored_owner(),
+        crate::session_epoch::current(),
+    )
+    .await;
 }
 
 fn email_poll_failure_for_log(error_text: &str) -> String {
     crate::logging::redact_external_text_for_log(error_text)
 }
 
-async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop, room_key: &str) {
+async fn process_generic_jobs_until(
+    db: Arc<Mutex<Database>>,
+    stop: &CronStop,
+    room_key: &str,
+    tick_owner: Option<crate::account_session::OwnerKey>,
+    tick_epoch: u64,
+) {
     let jobs = {
         let db_guard = match lock_timing::lock(&db) {
             Ok(g) => g,
@@ -3530,7 +3568,30 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop, r
             active_jobs: active_jobs.clone(),
         };
 
+        let owner_at_spawn = tick_owner.clone();
+        let epoch_at_spawn = tick_epoch;
         spawn_job(cleanup, async move {
+            // #527: registered under one account, the job fires only while that account's
+            // session is still the live one — never after a sign-out or another account's
+            // sign-in, however the job's writes are room-safe.
+            if crate::account_session::stored_owner() != owner_at_spawn
+                || crate::session_epoch::current() != epoch_at_spawn
+            {
+                #[cfg(test)]
+                GENERIC_JOB_SESSION_REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                warn!(
+                    "Cron: the session changed since job '{}' was registered; it stays queued for its own account's next tick",
+                    job.name
+                );
+                // Back to Queued in its own room: the registration's "Running" was this
+                // session's, and the job never ran.
+                let mut waiting = job.clone();
+                waiting.status = "Queued".to_string();
+                if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                    let _ = db_guard.save_job(waiting);
+                }
+                return;
+            }
             info!("Cron: Executing job '{}'", job.name);
             let mut success = true;
 
@@ -3744,6 +3805,102 @@ fn job_session_refusals() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    /// #527, the behaviour proof: a job registered under one account never fires after the
+    /// machine's sign-in transition — neither the shell-command kind nor the email-poll
+    /// kind — and the positive control proves the same wiring fires the job when no switch
+    /// happens. The registration scan below stays as the extra over the registration sites.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_job_registered_under_one_account_never_fires_after_the_switch() {
+        use std::sync::{Arc, Mutex};
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let before_epoch = crate::session_epoch::current();
+        GENERIC_JOB_SESSION_REFUSALS.store(0, std::sync::atomic::Ordering::SeqCst);
+        let owner_a = crate::account_session::OwnerKey {
+            origin: "https://account.example".into(),
+            user_id: "user-a".into(),
+        };
+        let owner_b = crate::account_session::OwnerKey {
+            origin: "https://account.example".into(),
+            user_id: "user-b".into(),
+        };
+        let epoch_a = before_epoch + 1;
+        crate::account_session::cache_owner(Some(owner_a.clone()));
+        crate::session_epoch::set(epoch_a);
+
+        let dir = tempfile::tempdir().unwrap();
+        let control_marker = dir.path().join("control-fired");
+        let shell_marker = dir.path().join("shell-fired");
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+
+        // Positive control first: with no switch, the shell job fires through the same wiring.
+        let mut control = shell_job(&format!("touch {}", control_marker.display()));
+        control.cron_expr = None;
+        control.next_run_at = None;
+        db.save_job(control).expect("save control");
+        let db = Arc::new(Mutex::new(db));
+        super::process_generic_jobs_until(
+            db.clone(),
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner_a.clone()),
+            epoch_a,
+        )
+        .await;
+        wait_for_no_active_jobs().await;
+        assert!(
+            control_marker.exists(),
+            "positive control: the job fires when the session never changed"
+        );
+
+        // Now the switch case: a shell job and an email-poll job register under A, and the
+        // machine's sign-in transition lands before the spawns' first poll.
+        for (name, command) in [
+            ("shell", format!("touch {}", shell_marker.display())),
+            ("poll", "bir_poll_email juana@example.com".to_string()),
+        ] {
+            let mut job = shell_job(&command);
+            job.name = name.into();
+            job.cron_expr = None;
+            job.next_run_at = None;
+            db.lock().unwrap().save_job(job).expect("save job");
+        }
+        super::process_generic_jobs_until(
+            db.clone(),
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner_a.clone()),
+            epoch_a,
+        )
+        .await;
+        // A signs out and B signs in before the spawned tasks are polled.
+        crate::account_session::cache_owner(Some(owner_b.clone()));
+        crate::session_epoch::set(epoch_a + 1);
+        wait_for_no_active_jobs().await;
+
+        assert!(
+            !shell_marker.exists(),
+            "the shell job fired after its account's session ended"
+        );
+        assert_eq!(
+            GENERIC_JOB_SESSION_REFUSALS.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "both kinds were refused at fire time"
+        );
+        let jobs = db.lock().unwrap().list_jobs().expect("list");
+        for job in jobs
+            .iter()
+            .filter(|job| job.name == "shell" || job.name == "poll")
+        {
+            assert_eq!(
+                job.status, "Queued",
+                "job '{}' waits for its own account's next tick",
+                job.name
+            );
+        }
+        crate::account_session::cache_owner(None);
+        crate::session_epoch::set(before_epoch);
+    }
+
     /// #527: every active-jobs registration in this module is made while the room lock is
     /// held: the scan walks backwards from each registration to the lock acquisition and
     /// fails if a closing brace ends the lock's scope first. A new job kind that registers
@@ -5203,6 +5360,8 @@ mod tests {
             db.clone(),
             &super::CronStop::new(),
             super::FIXED_ROOM_KEY,
+            crate::account_session::stored_owner(),
+            crate::session_epoch::current(),
         )
         .await;
 

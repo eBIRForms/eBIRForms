@@ -2341,10 +2341,35 @@ fn stored_send_facts(db: &Database, id: Option<i64>) -> Result<SendFacts, String
 
 #[cfg(test)]
 mod tests {
-    /// #527: a command one account queued never applies after a sign-in advances the epoch.
+    /// #527: a command one account queued never applies after another signs in — proven
+    /// through the machine's real verbs: the epoch the queue compares against is advanced
+    /// by `sign_out` and `signed_in` themselves, never set by hand.
     #[test]
     fn a_queued_command_dies_with_its_accounts_session() {
-        let before = bir_core::session_epoch::current();
+        let _turn = crate::session::test_turn();
+        crate::session::join_claim_threads();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        let stored_a = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_a, 1).expect("A signs in");
         let queue = UiQueue::new();
         queue.push(json!({"op": "go", "view": "returns"}));
         assert!(
@@ -2352,12 +2377,37 @@ mod tests {
             "the same session takes its own command"
         );
         queue.push(json!({"op": "go", "view": "returns"}));
-        bir_core::session_epoch::set(before + 1000);
+
+        // The real transition: A signs out, B signs in. Both verbs advance the machine's
+        // epoch exactly as production's do.
+        crate::session::sign_out();
+        let stored_b = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-b".into(),
+            refresh_token: "refresh-b".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-b".into(),
+            email: Some("user-b@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_b, 1).expect("B signs in");
         assert!(
             queue.pop().is_none(),
-            "after the sign-in the queued command is gone"
+            "after the sign-out and the other account's sign-in the queued command is gone"
         );
-        bir_core::session_epoch::set(before);
+
+        // Put the machine back for the next test in the process.
+        crate::session::sign_out();
+        crate::session::join_claim_threads();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
     }
 
     use super::*;
