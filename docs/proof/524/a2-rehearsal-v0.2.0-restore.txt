@@ -3,21 +3,21 @@
 Command: `scripts/a2_old_release_restore.sh v0.2.0 docs/proof/524/zips <work>` with the tag's own `--locked` test harness. The work and target folders were deleted after the run; this file keeps the result lines without machine-local build noise.
 
 ```text
-A2 restore: shape-001.zip by bir-core 0.2.0: raw SHA-256 equal (361945e60160), opens with 4 profiles
-A2 restore: shape-002.zip by bir-core 0.2.0: raw SHA-256 equal (82c5b04658be), opens with 6 profiles
-A2 restore: shape-003.zip by bir-core 0.2.0: raw SHA-256 equal (9cbe2938a8c8), opens with 6 profiles
-A2 restore: shape-004.zip by bir-core 0.2.0: raw SHA-256 equal (4cd6a6bb1a8d), opens with 3 profiles
-A2 restore: shape-006.zip by bir-core 0.2.0: raw SHA-256 equal (9cbe2938a8c8), opens with 6 profiles
-A2 restore: shape-007.zip by bir-core 0.2.0: raw SHA-256 equal (8ebbf4262efc), opens with 3 profiles
-A2 restore: shape-008.zip by bir-core 0.2.0: raw SHA-256 equal (3b727fceee65), opens with 3 profiles
-A2 restore: shape-010.zip by bir-core 0.2.0: raw SHA-256 equal (57a77a61cd81), opens with 3 profiles
-A2 restore: shape-012.zip by bir-core 0.2.0: raw SHA-256 equal (a05e15c0ca24), opens with 1 profiles
-A2 restore: shape-013.zip by bir-core 0.2.0: raw SHA-256 equal (28b4362c9eb4), opens with 1 profiles
-A2 restore: shape-09a.zip by bir-core 0.2.0: raw SHA-256 equal (5405ba970bab), opens with 1 profiles
-A2 restore: shape-09b.zip by bir-core 0.2.0: raw SHA-256 equal (482557c37bb4), opens with 3 profiles
-A2 restore: shape-11a.zip by bir-core 0.2.0: raw SHA-256 equal (6616acf3e7e5), opens with 1 profiles
+A2 restore: shape-001.zip by bir-core 0.2.0: raw SHA-256 equal (824ae2dbf597), opens with 4 profiles
+A2 restore: shape-002.zip by bir-core 0.2.0: raw SHA-256 equal (cde6d5b36c26), opens with 6 profiles
+A2 restore: shape-003.zip by bir-core 0.2.0: raw SHA-256 equal (cde6d5b36c26), opens with 6 profiles
+A2 restore: shape-004.zip by bir-core 0.2.0: raw SHA-256 equal (031ecfa52377), opens with 3 profiles
+A2 restore: shape-006.zip by bir-core 0.2.0: raw SHA-256 equal (591cf0c242d0), opens with 6 profiles
+A2 restore: shape-007.zip by bir-core 0.2.0: raw SHA-256 equal (fd8e2731bb7d), opens with 3 profiles
+A2 restore: shape-008.zip by bir-core 0.2.0: raw SHA-256 equal (1bd857262bc6), opens with 3 profiles
+A2 restore: shape-010.zip by bir-core 0.2.0: raw SHA-256 equal (183c6f637689), opens with 3 profiles
+A2 restore: shape-012.zip by bir-core 0.2.0: raw SHA-256 equal (b6bf3b40d8fe), opens with 1 profiles
+A2 restore: shape-013.zip by bir-core 0.2.0: raw SHA-256 equal (bda8b5795daa), opens with 1 profiles
+A2 restore: shape-09a.zip by bir-core 0.2.0: raw SHA-256 equal (f34a5f841e8f), opens with 1 profiles
+A2 restore: shape-09b.zip by bir-core 0.2.0: raw SHA-256 equal (34a9563c0f33), opens with 3 profiles
+A2 restore: shape-11a.zip by bir-core 0.2.0: raw SHA-256 equal (7a1638881c2f), opens with 1 profiles
 test this_release_restores_each_a2_safety_zip ... ok
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.28s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
 <work>/a2-undo-pairs/shape-001: every table equal (25 tables)
 <work>/a2-undo-pairs/shape-002: every table equal (25 tables)
 <work>/a2-undo-pairs/shape-003: every table equal (25 tables)
