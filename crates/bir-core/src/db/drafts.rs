@@ -1628,6 +1628,9 @@ impl Database {
             return Ok(false);
         };
         let mut draft: Form2551QDraft = serde_json::from_str(&raw_json)?;
+        if draft.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             draft.submission_claimed_at.as_deref(),
             draft.submission_claim_lease_until.as_deref(),
@@ -2906,6 +2909,9 @@ impl Database {
             return Ok(false);
         };
         let mut draft: Form1601CDraft = serde_json::from_str(&raw_json)?;
+        if draft.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             draft.submission_claimed_at.as_deref(),
             draft.submission_claim_lease_until.as_deref(),

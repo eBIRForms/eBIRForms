@@ -1518,6 +1518,15 @@ impl Database {
         })
     }
 
+    /// Whether this connection is SQLite's in-memory database. Ephemeral test databases have
+    /// no file a safety copy could come from, whatever the process's app database path is.
+    pub fn is_in_memory(&self) -> bool {
+        self.conn
+            .query_row("PRAGMA database_list", [], |row| row.get::<_, String>(2))
+            .map(|file: String| file.is_empty())
+            .unwrap_or(false)
+    }
+
     #[cfg(test)]
     pub(crate) fn open_in_memory_for_tests() -> Result<Self, DbError> {
         Self::open_ephemeral()

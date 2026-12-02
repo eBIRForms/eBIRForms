@@ -8,7 +8,9 @@
 //! definitions, messages and behavior match the original; the one addition is
 //! [`HostModule::functions`].
 
-use std::{collections::BTreeMap, fmt, fmt::Write as _, future::Future, pin::Pin, rc::Rc};
+use std::{
+    collections::BTreeMap, fmt, fmt::Write as _, future::Future, pin::Pin, rc::Rc, sync::Arc,
+};
 
 /// Whether a registered function answers directly or with a promise.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -624,6 +626,61 @@ impl HostModule {
             let _ = write!(message, "; declared but not registered: {}", list(&extra));
         }
         Err(HostError::new(message))
+    }
+
+    /// Runs every registered call through two hooks. `before` may refuse the
+    /// call; `after` sees the function's result and may replace it. Asynchronous
+    /// calls run `before` in their synchronous half and `after` when their
+    /// future answers.
+    pub fn hook_functions(
+        self,
+        before: impl Fn(&str, &HostArguments) -> Result<(), HostError> + Send + Sync + 'static,
+        after: impl Fn(&str, &HostArguments, HostResult) -> HostResult + Send + Sync + 'static,
+    ) -> Self {
+        let before = Arc::new(before);
+        let after = Arc::new(after);
+        let functions = self
+            .functions
+            .into_iter()
+            .map(|(name, body)| {
+                let before = before.clone();
+                let after = after.clone();
+                let hook_name = name.clone();
+                let wrapped = Rc::new(move |arguments: &HostArguments| {
+                    before(&hook_name, arguments)?;
+                    after(&hook_name, arguments, body(arguments))
+                }) as HostFunction;
+                (name, wrapped)
+            })
+            .collect();
+        let async_functions = self
+            .async_functions
+            .into_iter()
+            .map(|(name, body)| {
+                let before = before.clone();
+                let after = after.clone();
+                let start_name = name.clone();
+                let wrapped = Rc::new(move |arguments: &HostArguments| {
+                    before(&start_name, arguments)?;
+                    let future = body(arguments)?;
+                    let after = after.clone();
+                    let before = before.clone();
+                    let name = start_name.clone();
+                    let arguments = arguments.clone();
+                    Ok(Box::pin(async move {
+                        before(&name, &arguments)?;
+                        after(&name, &arguments, future.await)
+                    }) as HostFuture)
+                }) as HostAsyncFunction;
+                (name, wrapped)
+            })
+            .collect();
+        Self {
+            name: self.name,
+            functions,
+            async_functions,
+            declarations: self.declarations,
+        }
     }
 
     /// Calls one synchronous function, reporting an unknown name against what

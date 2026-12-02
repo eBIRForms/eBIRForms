@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Instant;
 
-use bir_app_api::hooks::{Hooks, PathAnswer, PathChoice, PreviewProducer, UpdateStatus};
+use bir_app_api::hooks::{
+    BiometricCheck, BiometricKind, Hooks, OwnerProofResult, PathAnswer, PathChoice, PreviewProducer,
+    UpdateStatus,
+};
 use bir_core::db::Database;
 use bir_core::forms::agent::AgentFormKind;
 use nsh_core::file_dialog::{OpenDialog, SaveDialog};
@@ -136,10 +139,48 @@ impl Hooks for NshHooks {
         crate::auth::os_authenticate(reason)
     }
 
+    fn biometric_check(&self) -> BiometricCheck {
+        let check = crate::os_login::biometric_check();
+        BiometricCheck {
+            kind: match check.kind {
+                crate::os_login::BiometricKind::FaceId => BiometricKind::FaceId,
+                crate::os_login::BiometricKind::TouchId => BiometricKind::TouchId,
+                crate::os_login::BiometricKind::WindowsHello => BiometricKind::WindowsHello,
+                crate::os_login::BiometricKind::None => BiometricKind::None,
+            },
+            apple_domain_state: check.apple_domain_state,
+        }
+    }
+
+    fn prove_biometric(&self, reason: &str, window_title: &str) -> OwnerProofResult {
+        map_owner_proof(crate::os_login::prove_biometric(reason, owner_window_title(window_title)))
+    }
+
+    fn prove_device_owner(&self, reason: &str, window_title: &str) -> OwnerProofResult {
+        map_owner_proof(crate::os_login::prove_owner(reason, owner_window_title(window_title)))
+    }
+
     // The global hotkey: this app's listener registers more keys than the old shell's (space, the arrows, punctuation,
     // F13 to F20) and refuses a combo with no Control, Alt or Command. `set_global_hotkey` stores what this accepts.
     fn global_hotkey_registrable(&self, combo: &str) -> bool {
         !cfg!(feature = "mas_build") && crate::desktop::hotkey_shortcut(combo).is_some()
+    }
+}
+
+fn owner_window_title(window_title: &str) -> &str {
+    if window_title.is_empty() {
+        crate::os_login::APP_WINDOW_TITLE
+    } else {
+        window_title
+    }
+}
+
+fn map_owner_proof(result: crate::os_login::OwnerCheckResult) -> OwnerProofResult {
+    match result {
+        crate::os_login::OwnerCheckResult::Verified => OwnerProofResult::Verified,
+        crate::os_login::OwnerCheckResult::Cancelled => OwnerProofResult::Cancelled,
+        crate::os_login::OwnerCheckResult::LockedOut => OwnerProofResult::LockedOut,
+        crate::os_login::OwnerCheckResult::Unavailable => OwnerProofResult::Unavailable,
     }
 }
 
