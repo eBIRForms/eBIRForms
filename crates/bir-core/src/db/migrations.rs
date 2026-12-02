@@ -2212,6 +2212,55 @@ mod tests {
             conn.execute_batch(sql).unwrap();
             assert_eq!(version_by_shape(&conn).unwrap(), expected, "{sql}");
         }
+        conn.execute_batch(
+            "CREATE TABLE submission_receipts (id INTEGER PRIMARY KEY);
+             ALTER TABLE submission_receipts ADD COLUMN auth_trusted_header INTEGER;",
+        )
+        .unwrap();
+        assert_eq!(version_by_shape(&conn).unwrap(), 26);
+    }
+
+    #[test]
+    fn v26_adds_authentication_evidence_columns_once_and_leaves_existing_rows_null() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        let columns: std::collections::BTreeSet<String> = conn
+            .prepare("PRAGMA table_info(submission_receipts)")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        for column in [
+            "auth_trusted_header",
+            "auth_dkim_result",
+            "auth_dkim_domain",
+            "auth_dkim_aligned",
+            "auth_spf_result",
+            "auth_spf_domain",
+            "auth_spf_aligned",
+            "auth_dmarc_result",
+            "auth_dmarc_domain",
+            "auth_dmarc_aligned",
+        ] {
+            assert!(columns.contains(column), "missing {column}");
+        }
+        conn.execute(
+            "INSERT INTO submission_receipts
+             (filename, tin, form_type, period, received_date, received_time, raw_text)
+             VALUES ('legacy.xml', '00012345300000', '1601C', '102026', '2026-11-13', '15:13:00', 'legacy receipt')",
+            [],
+        )
+        .unwrap();
+        migrate_v26_receipt_authentication(&conn).unwrap();
+        let trusted: Option<i64> = conn
+            .query_row(
+                "SELECT auth_trusted_header FROM submission_receipts WHERE filename = 'legacy.xml'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(trusted, None, "no evidence is invented for a pre-v26 row");
     }
 
     /// A copy of a current database that lost its `user_version` (what

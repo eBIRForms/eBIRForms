@@ -10721,6 +10721,20 @@ no bundle
         );
         assert!(!with_text.contains("class=\"receipt-html\""));
         assert!(with_text.contains("class=\"receipt-text\""));
+
+        let unverified = super::ReceiptPage {
+            authentication_line: Some(
+                "Receipt email received, not verified: the mailbox provider did not verify the sender."
+                    .into(),
+            ),
+            ..receipt
+        };
+        let unverified_html =
+            super::filled_document_with_receipt("1601c-2018", &fields, Some(&unverified))
+                .expect("form + unverified receipt");
+        assert!(unverified_html.contains(
+            "Receipt email received, not verified: the mailbox provider did not verify the sender."
+        ));
     }
 
     #[test]
