@@ -157,6 +157,7 @@ const ROOM = new Set([
   "setup_helpdesk",
   "setup_solo",
   "suggest_next_branch_code",
+  "taxpayer_auth",
   "tax_types_for_year",
   "test_inbox_connection",
   "undo_last_import",
