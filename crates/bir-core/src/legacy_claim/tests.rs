@@ -1562,7 +1562,8 @@ fn a_cut_at_every_step_then_a_second_account_signs_in() {
         };
         let total = owner_in(&a_room) + owner_in(&b_room);
         assert_eq!(
-            total, 1,
+            total,
+            1,
             "{point:?}: the owner is exactly once across both rooms (a: {}, b: {})",
             owner_in(&a_room),
             owner_in(&b_room)
@@ -1709,14 +1710,17 @@ fn a_cut_after_the_empty_aside_then_a_second_account_signs_in() {
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(in_b, 1, "the unclaimed file went to the second account's claim");
+    assert_eq!(
+        in_b, 1,
+        "the unclaimed file went to the second account's claim"
+    );
     let names = install.names(&format!("rooms/{a_room}"));
     assert!(
         names.iter().any(|name| name.starts_with("bir_data.empty-")),
         "the set-aside file is still named beside it: {names:?}"
     );
-    let a_has_rows = install.room_file(&a_room).exists()
-        && !files::room_is_empty(&install.room_file(&a_room));
+    let a_has_rows =
+        install.room_file(&a_room).exists() && !files::room_is_empty(&install.room_file(&a_room));
     assert!(
         !a_has_rows,
         "the first account's live room never gained the rows"
@@ -1731,8 +1735,8 @@ fn a_cut_after_the_empty_aside_then_a_second_account_signs_in() {
         Start::Finished(_) | Start::Nothing | Start::NotHere(_) | Start::Locked(_) => {}
         other => panic!("A's later start: {other:?}"),
     }
-    let a_has_rows = install.room_file(&a_room).exists()
-        && !files::room_is_empty(&install.room_file(&a_room));
+    let a_has_rows =
+        install.room_file(&a_room).exists() && !files::room_is_empty(&install.room_file(&a_room));
     assert!(
         !a_has_rows,
         "still no rows in the first account's room after its own later start"

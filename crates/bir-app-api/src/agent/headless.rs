@@ -1793,8 +1793,7 @@ mod tests {
             }
             let _device_reset = DeviceDirReset;
             bir_core::platform::set_device_dir_override(Some(layout.device_dir().to_path_buf()));
-            let log =
-                || std::fs::read_to_string(dir.path().join("serve.log")).unwrap_or_default();
+            let log = || std::fs::read_to_string(dir.path().join("serve.log")).unwrap_or_default();
             let spawn_serve = |wait: bool| {
                 let device = bir_core::platform::capture_device_dir_override();
                 let outcome = std::sync::Arc::new(std::sync::Mutex::new(None));
@@ -1802,8 +1801,7 @@ mod tests {
                 let (tx, rx) = std::sync::mpsc::channel();
                 std::thread::spawn(move || {
                     tx.send(()).unwrap();
-                    *outcome_in_thread.lock().unwrap() =
-                        Some(device.run(|| super::serve(wait)));
+                    *outcome_in_thread.lock().unwrap() = Some(device.run(|| super::serve(wait)));
                 });
                 rx.recv().unwrap();
                 outcome
@@ -1819,7 +1817,11 @@ mod tests {
                     if client.expect_ok(Op::Hello).is_ok() {
                         return;
                     }
-                    assert!(outcome.lock().unwrap().is_none(), "serve died; log: {}", log());
+                    assert!(
+                        outcome.lock().unwrap().is_none(),
+                        "serve died; log: {}",
+                        log()
+                    );
                     assert!(
                         std::time::Instant::now() < deadline,
                         "the daemon never answered; log: {}",
@@ -1872,7 +1874,8 @@ mod tests {
                     .filter_map(|entry| entry.ok())
                     .map(|entry| entry.path())
                     .filter(|path| {
-                        path.extension().is_some_and(|extension| extension == "json")
+                        path.extension()
+                            .is_some_and(|extension| extension == "json")
                     })
                     .collect()
             };
@@ -1900,10 +1903,8 @@ mod tests {
             assert_eq!(pid, std::process::id(), "the pid is this process's");
             let records = record_files();
             assert_eq!(records.len(), 1, "one discovery record: {records:?}");
-            let record: serde_json::Value = serde_json::from_str(
-                &std::fs::read_to_string(&records[0]).unwrap(),
-            )
-            .unwrap();
+            let record: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&records[0]).unwrap()).unwrap();
             assert_eq!(record["app"], super::APP);
             assert_eq!(record["executable"], super::RECORD_EXECUTABLE);
             assert_eq!(record["pid"], std::process::id());
@@ -2012,7 +2013,11 @@ mod tests {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
             assert!(
-                outcome_out.lock().unwrap().as_ref().is_some_and(Result::is_err),
+                outcome_out
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .is_some_and(Result::is_err),
                 "the signed-out serve refuses: {:?}",
                 outcome_out.lock().unwrap()
             );

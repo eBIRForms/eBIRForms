@@ -3941,12 +3941,11 @@ mod tests {
         let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
         *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-            Some((
-                scratch.layout.device_dir().to_path_buf(),
-                parked.clone(),
-                release.clone(),
-            ));
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+            scratch.layout.device_dir().to_path_buf(),
+            parked.clone(),
+            release.clone(),
+        ));
         let owner_b = seed_stored("user-b", false);
         permit_claim_threads();
         begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
@@ -4000,7 +3999,10 @@ mod tests {
             snapshot().phase_kind
         );
         assert!(
-            !matches!(migration_state(), Some(MigrationState::MovedNotOpened { .. })),
+            !matches!(
+                migration_state(),
+                Some(MigrationState::MovedNotOpened { .. })
+            ),
             "B read the moved-not-opened page for A's move: {:?}",
             migration_state()
         );
