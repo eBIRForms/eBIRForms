@@ -535,7 +535,7 @@ for (const { name, size, device } of SIZES) {
     const app = await at({ demo: true, mode: "solo", firstRun: false });
     await toCode(app);
     // Focus is intentionally deferred one tick until the boxes exist; wait for the caret the focus draws, then the first key proves no tap was needed.
-    await app.waitFor("id:gate-code-boxes-caret", { timeout: 5000 });
+    await app.waitFor("id:gate-code-boxes-caret-0", { timeout: 5000 });
     // The first key lands in the boxes, though nothing pressed them: they have the focus.
     await typeKeys(app, "2");
     expect(app.value("id:gate-code-boxes")).toBe("2");
