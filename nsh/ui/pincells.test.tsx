@@ -95,16 +95,15 @@ for (const size of [
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
     await app.type("id:p", "1234");
-    // The kit's truth (the PR body): a key inserts at the tracked caret. mod+A is the platform's select-all,
-    // a real-window gesture the shots lane owns — headless it types nothing, so the digit appends.
+    // Upstream 0.8's headless keyboard carries the platform select-all: mod+A selects the code,
+    // so the digit replaces it. It still arms no edit swallow: out and back in, the next digit appends.
     await app.keyboard.press("mod+a");
     await app.keyboard.press("9");
-    expect(app.value("id:p")).toBe("12349");
-    // And it armed no edit swallow either: out and back in, the next digit still appends.
+    expect(app.value("id:p")).toBe("9");
     await app.keyboard.press("tab");
     await app.keyboard.press("shift+tab");
     await app.keyboard.press("8");
-    expect(app.value("id:p")).toBe("123498");
+    expect(app.value("id:p")).toBe("98");
   });
 
   test(`${size.name}: a code the app clears is the next edit's empty base`, async () => {
