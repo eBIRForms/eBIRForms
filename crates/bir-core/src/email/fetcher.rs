@@ -2530,6 +2530,46 @@ mod tests {
         assert_eq!(draft.status, FilingStatus::Submitted);
     }
 
+    /// Through the real poll: a provider the host mapping does not know gives no
+    /// trusted evidence, even when its top-most header is physically first.
+    #[test]
+    fn an_unknown_provider_receipt_has_no_evidence_through_the_poll() {
+        use crate::forms::FilingStatus;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, base) = exact_bir_fixture_unauthenticated();
+        let unknown_provider = format!(
+            "Authentication-Results: unknown.example; dkim=pass header.d=bir.gov.ph; dmarc=pass header.from=bir.gov.ph\r\n{base}"
+        );
+        let (port, _) = local_imap_fetch_server(identity, look_alike, unknown_provider);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+        let draft = submit_1601c_for_authentication_test(&db, &profile);
+
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the unknown-provider local fetch completes");
+        assert_eq!(receipts.len(), 1);
+        let guard = db.lock().unwrap();
+        let stored = guard
+            .get_submission_receipt_by_filename("00012345300000-1601Cv2018-102026.xml")
+            .unwrap()
+            .unwrap();
+        let verdict = stored.authentication.clone().unwrap_or_default();
+        assert!(!verdict.trusted_header);
+        assert_eq!(
+            crate::receipt_auth::receipt_is_authenticated(&verdict),
+            crate::receipt_auth::Authenticity::NoEvidence
+        );
+        let draft = guard
+            .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(draft.status, FilingStatus::Submitted);
+    }
+
     fn stored_receipt_count(db: &std::sync::Arc<std::sync::Mutex<Database>>) -> i64 {
         db.lock()
             .unwrap()
