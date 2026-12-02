@@ -331,37 +331,50 @@ fn json_has_send_claim(data_json: &str) -> bool {
     .any(|key| stored.get(key).is_some_and(|v| !v.is_null()))
 }
 
-/// Whether a restored row may still be in the relay's hands. PUT start and
-/// relay-pending bookkeeping are always such evidence. A bare claim is such
-/// evidence only while its lease is still running, or when the lease is absent
-/// or unreadable and therefore cannot prove the relay no longer holds it.
-fn json_restore_send_claim(data_json: &str) -> bool {
+/// Whether a restored row carries any evidence that a send may already have
+/// reached the relay or the BIR. A false `relay_pending` is the absence of
+/// that fact, not evidence.
+fn json_has_restore_send_evidence(data_json: &str) -> bool {
+    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
     if json_has_started_send(data_json) {
         return true;
     }
-    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
     if stored
         .get("relay_pending")
         .is_some_and(|v| !v.is_null() && !matches!(v, serde_json::Value::Bool(false)))
     {
         return true;
     }
+    [
+        "submission_claim_token",
+        "submission_claimed_at",
+        "submission_claim_lease_until",
+    ]
+    .into_iter()
+    .any(|key| stored.get(key).is_some_and(|v| !v.is_null()))
+}
+
+/// Mark a restored row that carries send evidence. Its status and send facts
+/// stay as stored; the only lifecycle rewrite is that a restored claim lease
+/// expires now, so a backup's far-future lease cannot pin the row. The durable
+/// hold, not the lease, is what keeps the worker from sending it again.
+fn restore_held_send_json(data_json: &str) -> Option<String> {
+    if !json_has_restore_send_evidence(data_json) {
+        return None;
+    }
+    let mut value: serde_json::Value = serde_json::from_str(data_json).ok()?;
+    let object = value.as_object_mut()?;
+    object.insert("restored_send_hold".to_string(), serde_json::json!(true));
     let has_claim = ["submission_claim_token", "submission_claimed_at"]
         .into_iter()
-        .any(|key| stored.get(key).is_some_and(|v| !v.is_null()));
-    if !has_claim {
-        return false;
+        .any(|key| object.get(key).is_some_and(|v| !v.is_null()));
+    if has_claim {
+        object.insert(
+            "submission_claim_lease_until".to_string(),
+            serde_json::json!(chrono::Utc::now().to_rfc3339()),
+        );
     }
-    let Some(lease_until) = stored
-        .get("submission_claim_lease_until")
-        .and_then(serde_json::Value::as_str)
-    else {
-        return true;
-    };
-    match chrono::DateTime::parse_from_rfc3339(lease_until) {
-        Ok(until) => chrono::Utc::now() < until.with_timezone(&chrono::Utc),
-        Err(_) => true,
-    }
+    serde_json::to_string(&value).ok()
 }
 
 /// Merge exact duplicate return rows older imports left behind. Rows are the
@@ -570,7 +583,13 @@ pub fn demote_restored_queued_returns(db: &Database) -> Result<u32, DbError> {
     let result = (|| -> Result<u32, DbError> {
         let mut demoted = 0;
         for (id, data_json) in rows {
-            if json_restore_send_claim(&data_json) {
+            if let Some(held) = restore_held_send_json(&data_json) {
+                if held != data_json {
+                    db.conn.execute(
+                        "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+                        rusqlite::params![held, id],
+                    )?;
+                }
                 continue;
             }
             let reverted = revert_json_to_draft(&data_json);
@@ -1694,7 +1713,7 @@ pub const RESTORED_QUEUE_NOT_SENT_LINE: &str =
 /// A whole-database restore is never a send: every Queued row in the staged
 /// file becomes the existing refused/not-sent state (a Draft with a reason),
 /// before the file may replace the live database.
-fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
+pub(crate) fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
     let conn = rusqlite::Connection::open(path)?;
     let mut statement =
         conn.prepare("SELECT id, data_json FROM form_drafts WHERE status = 'Queued'")?;
@@ -1703,7 +1722,13 @@ fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
         .collect::<Result<_, _>>()?;
     drop(statement);
     for (id, data_json) in rows {
-        if json_restore_send_claim(&data_json) {
+        if let Some(held) = restore_held_send_json(&data_json) {
+            if held != data_json {
+                conn.execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE id = ?2",
+                    rusqlite::params![held, id],
+                )?;
+            }
             continue;
         }
         conn.execute(
@@ -4939,11 +4964,11 @@ mod tests {
         }
     }
 
-    /// A restored or undone Queued row whose relay send may already be in flight stays byte for
-    /// byte as stored: relay bookkeeping, or a claim whose lease is still running. A row with no
-    /// send claim is still demoted.
+    /// A restored or undone Queued row with any send evidence keeps its Queued
+    /// status under a durable hold; a backup's future lease is expired at
+    /// restore. A row with no send evidence is still demoted.
     #[test]
-    fn restored_relay_pending_queued_rows_stay_exactly_as_stored() {
+    fn restored_send_evidence_is_held_and_a_future_lease_is_expired() {
         let db = Database::open_ephemeral().unwrap();
         let pending = serde_json::json!({"status": "Queued", "relay_pending": "receipt"});
         let active_claim = serde_json::json!({
@@ -4961,49 +4986,35 @@ mod tests {
             ).unwrap();
         }
         assert_eq!(demote_restored_queued_returns(&db).unwrap(), 1);
-        let stored: String = db
-            .conn
-            .query_row(
-                "SELECT data_json FROM form_drafts WHERE period_key = 'Q0'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(
-            stored,
-            serde_json::to_string(&pending).unwrap(),
-            "relay_pending is byte for byte untouched"
-        );
-        let status: String = db
-            .conn
-            .query_row(
-                "SELECT status FROM form_drafts WHERE period_key = 'Q0'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
+        let read = |period: &str| -> (String, serde_json::Value) {
+            let (status, json): (String, String) = db
+                .conn
+                .query_row(
+                    "SELECT status, data_json FROM form_drafts WHERE period_key = ?1",
+                    [period],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            (status, serde_json::from_str(&json).unwrap())
+        };
+        let (status, stored) = read("Q0");
         assert_eq!(status, "Queued");
-        let active: String = db
-            .conn
-            .query_row(
-                "SELECT data_json FROM form_drafts WHERE period_key = 'Q1'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(
-            active,
-            serde_json::to_string(&active_claim).unwrap(),
-            "an unexpired claim is byte for byte untouched"
+        assert_eq!(stored["relay_pending"], "receipt");
+        assert_eq!(stored["restored_send_hold"], true);
+        let (status, active) = read("Q1");
+        assert_eq!(status, "Queued");
+        assert_eq!(active["submission_claim_token"], "active-token");
+        assert_eq!(active["restored_send_hold"], true);
+        assert_ne!(
+            active["submission_claim_lease_until"], "2999-01-01T00:00:00Z",
+            "the backup's future lease does not cross the restore"
         );
-        let demoted: String = db
-            .conn
-            .query_row(
-                "SELECT status FROM form_drafts WHERE period_key = 'Q2'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
+        let lease = chrono::DateTime::parse_from_rfc3339(
+            active["submission_claim_lease_until"].as_str().unwrap(),
+        )
+        .unwrap();
+        assert!(lease <= chrono::Utc::now());
+        let (demoted, _) = read("Q2");
         assert_eq!(demoted, "Draft");
     }
 
@@ -5032,7 +5043,9 @@ mod tests {
             )
             .unwrap();
         assert_eq!(status, "Queued");
-        assert_eq!(stored, serde_json::to_string(&pending).unwrap());
+        let stored: serde_json::Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(stored["relay_pending"], "receipt");
+        assert_eq!(stored["restored_send_hold"], true);
     }
 
     /// A legacy submission inserted from the file never enters as Queued.

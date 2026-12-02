@@ -16,3 +16,9 @@ Before CSVs are the loops from the first timing investigation. justfile, scripts
 | before-loaded-class-4-30.csv | 30 | 300 | 2 | 2 | 14.090 |
 
 The before single-test loops are also included: `test_android_sdk_root_is_used_when_android_home_is_unset` failed once in 100 runs and `test_a_cancelled_launch_stops_the_token_writer` passed 100 of 100. `before-failure-details.txt` shows the Stop-Job/Receive-Job errors. `normal-timeline-after.txt` is a normal traced run; `forced-timeout-example-after.txt` is the new diagnostic failure output.
+
+## Close-out, 2026-12-02
+
+The instrumented runner failure showed rustup's `cargo.exe --version` proxy still running after the recipe's `nsh --version` probe. The test gives the recipe an empty home, so that proxy has no installed toolchain of its own there; the merged test change puts a stand-in `cargo` first on the test PATH, so the recipe never asks that proxy. `test_with_two_devices_the_token_goes_to_the_one_nsh_launches` now asserts both Windows regressions directly: the no-git provenance fallback (#412) and the stand-in cargo line (#480).
+
+`closeout-ci-green-runs.tsv` is the post-fix audit of the latest CI logs checked on 2026-12-02: 40 consecutive Windows jobs in which the class ran had all 12 tests green, with no timeout failure phrase. Rows whose job conclusion is `failure` failed in unrelated tests; the class itself was still 12/12 green. The GitHub-runner quarantine is already absent from main, and this evidence is the ten-green-runs close-out required by #480.

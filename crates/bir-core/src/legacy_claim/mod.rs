@@ -1984,6 +1984,21 @@ impl ReadyClaim {
         }
         cut(Cut::AfterUnlockRecorded);
 
+        // A moved database is no more a send than a restored one. Mark its send
+        // evidence before the safety copy is taken and long before the file is linked:
+        // the copy, the move and the hash all agree on exactly those bytes.
+        if let Err(error) = crate::import::hold_restored_queued_rows(&legacy) {
+            return claim.failed(
+                Transient {
+                    cause: TransientCause::Io,
+                    copy_saved: false,
+                    record_room: false,
+                    detail: error.to_string(),
+                },
+                Step::Unlocked,
+            );
+        }
+
         // 3. The raw safety copy.
         let copy = match files::raw_safety_copy(&claim.layout, &legacy) {
             Ok(copy) => copy,

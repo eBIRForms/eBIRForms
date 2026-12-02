@@ -13,6 +13,16 @@ const ROOT: &str = "123456788";
 const TIN: &str = "12345678800000";
 const OTHER_ROOT: &str = "987654321";
 const OTHER_TIN: &str = "98765432100000";
+const SECRET: &str = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+
+fn current_code(secret: &str) -> String {
+    use totp_rs::{Algorithm, Secret, TOTP};
+    let bytes = Secret::Encoded(secret.to_string()).to_bytes().unwrap();
+    TOTP::new(Algorithm::SHA1, 6, 1, 30, bytes, None, String::new())
+        .unwrap()
+        .generate_current()
+        .unwrap()
+}
 
 struct LegacyRoom {
     _turn: std::sync::MutexGuard<'static, ()>,
@@ -610,7 +620,8 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         crate::account_gate::lock_room_unlocked();
         assert_eq!(
             owner_async("verify_owner_pin", "0817").unwrap(),
-            HostValue::Bool(true)
+            HostValue::Bool(false),
+            "the owner proof ends the client session but lands locked"
         );
         assert_eq!(
             crate::account_gate::client_scope().unwrap(),
@@ -636,7 +647,7 @@ fn client_scope_ends_only_with_a_verified_owner_pin() {
         assert!(set_taxpayer_pin(&args(vec![text(ROOT), text("9999")])).is_err());
         assert_eq!(
             owner_async("verify_owner_pin", "0817").unwrap(),
-            HostValue::Bool(true)
+            HostValue::Bool(false)
         );
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
     });
@@ -885,6 +896,8 @@ fn first_email_sign_in_on_an_empty_device_is_not_a_client() {
     isolated(
         "first_email_sign_in_on_an_empty_device_is_not_a_client",
         || {
+            let folder = tempfile::tempdir().unwrap();
+            bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
             assert!(
                 !crate::bir_module::room_is_open(),
                 "the empty-device case starts before any room or filing database"
@@ -899,30 +912,352 @@ fn first_email_sign_in_on_an_empty_device_is_not_a_client() {
                     "the exported first-sign-in verb is refused before any client record can exist: {error}"
                 );
             }
+            bir_core::platform::set_device_dir_override(None);
+        },
+    );
+}
+
+fn sign_other_client_in() {
+    assert_eq!(
+        owner_async("verify_owner_pin", "0817").unwrap(),
+        HostValue::Bool(true)
+    );
+    create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+    set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
+    crate::account_gate::lock_room_unlocked();
+    assert_eq!(
+        sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+        HostValue::Bool(true)
+    );
+    assert_eq!(
+        crate::account_gate::client_scope().unwrap().as_deref(),
+        Some(OTHER_ROOT)
+    );
+}
+
+fn owner_verb_is_refused_without_an_open_room() {
+    let answer = module().call("set_setting", &args(vec![text("probe"), text("1")]));
+    let refused = match answer {
+        Err(error) => error
+            .message()
+            .contains(crate::client_scope::CLIENT_WRITE_REFUSED),
+        Ok(_) => false,
+    };
+    assert!(
+        refused,
+        "the roomless persisted client scope fails closed, not owner"
+    );
+}
+
+#[test]
+fn a_client_scope_survives_sign_out_as_a_refusal_not_an_owner_view() {
+    isolated(
+        "a_client_scope_survives_sign_out_as_a_refusal_not_an_owner_view",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            crate::session::close(crate::session::Reason::SignOut);
+            assert!(!crate::bir_module::room_is_open());
+            owner_verb_is_refused_without_an_open_room();
         },
     );
 }
 
 #[test]
-fn lock_now_from_an_unlocked_owner_session_leaves_the_owner_lock_state() {
+fn a_client_scope_survives_a_transient_block_as_a_refusal_not_an_owner_view() {
     isolated(
-        "lock_now_from_an_unlocked_owner_session_leaves_the_owner_lock_state",
+        "a_client_scope_survives_a_transient_block_as_a_refusal_not_an_owner_view",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            let epoch = crate::session::snapshot().epoch;
+            assert!(crate::session::block_open_room(
+                epoch,
+                "test transient".into()
+            ));
+            assert!(!crate::bir_module::room_is_open());
+            owner_verb_is_refused_without_an_open_room();
+        },
+    );
+}
+
+#[test]
+fn an_unreadable_room_store_is_not_no_rooms() {
+    isolated("an_unreadable_room_store_is_not_no_rooms", || {
+        let room = locked_account_room_with_filing_pin();
+        sign_other_client_in();
+        crate::session::close(crate::session::Reason::SignOut);
+        let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
+        std::fs::write(layout.device_db(), b"not a sqlite store").unwrap();
+        assert!(crate::account_gate::client_scope().is_err());
+        owner_verb_is_refused_without_an_open_room();
+    });
+}
+
+#[test]
+fn an_owner_pin_retires_legacy_admin_totp_and_open_verbs() {
+    isolated(
+        "an_owner_pin_retires_legacy_admin_totp_and_open_verbs",
         || {
             let _room = locked_account_room_with_filing_pin();
             assert_eq!(
                 owner_async("verify_owner_pin", "0817").unwrap(),
-                HostValue::Bool(true)
+                HostValue::Bool(true),
+                "the legacy PIN is adopted as the owner PIN once"
             );
-            assert_eq!(owner_state()["unlocked"], true);
+            with_database(|db| {
+                db.set_taxpayer_pin_hash(ROOT, Some(&bir_core::crypto::hash_pin("0817")))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                db.set_taxpayer_totp_secret(ROOT, Some(SECRET))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+            let code = current_code(SECRET);
+            let host = module();
+            for (name, values) in [
+                ("verify_admin_totp", vec![text(&code)]),
+                (
+                    "open_taxpayer_with_admin_totp",
+                    vec![text(ROOT), text(&code)],
+                ),
+                (
+                    "open_taxpayer_with_admin_pin",
+                    vec![text(ROOT), text("0817")],
+                ),
+            ] {
+                let answer = host
+                    .call(name, &args(values))
+                    .unwrap_or_else(|error| panic!("{name}: {}", error.message()));
+                assert_eq!(
+                    answer,
+                    HostValue::Bool(false),
+                    "{name}: an owner PIN retires the legacy admin credential"
+                );
+                assert!(
+                    crate::account_gate::room_unlocked(),
+                    "{name}: the refusal neither replaces nor removes the existing owner unlock"
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn owner_lock_state_hides_owner_credential_facts_in_a_client_session() {
+    isolated(
+        "owner_lock_state_hides_owner_credential_facts_in_a_client_session",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            let state = crate::bir_module::to_json(
+                &module()
+                    .call("owner_lock_state", &HostArguments::new(vec![]))
+                    .unwrap(),
+            );
+            for key in [
+                "has_pin",
+                "has_credential",
+                "needs_totp",
+                "totp_proven",
+                "biometrics_on",
+                "set_at",
+            ] {
+                assert!(state[key].is_null(), "{key}: {state}");
+            }
+            assert_eq!(state["room_open"], true);
+        },
+    );
+}
+
+#[test]
+fn verify_admin_totp_reports_a_lock_that_refuses_the_unlock() {
+    isolated(
+        "verify_admin_totp_reports_a_lock_that_refuses_the_unlock",
+        || {
+            let _room = LegacyRoom::open();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            with_database(|db| {
+                db.set_taxpayer_totp_secret(ROOT, Some(SECRET))
+                    .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
             assert!(lock_now());
-            let state = owner_state();
-            assert_eq!(state["room_open"], true, "the room was not signed out");
-            assert_eq!(state["has_pin"], true);
-            assert_eq!(state["unlocked"], false);
+            LOCK_AFTER_ADMIN_TOTP_CHECK.with(|lock| lock.set(true));
+            let answer = module().call(
+                "verify_admin_totp",
+                &args(vec![text(&current_code(SECRET))]),
+            );
+            LOCK_AFTER_ADMIN_TOTP_CHECK.with(|lock| lock.set(false));
+            assert_eq!(
+                answer.unwrap(),
+                HostValue::Bool(false),
+                "a correct TOTP whose unlock is refused answers false, not success"
+            );
+            assert!(!crate::account_gate::room_unlocked());
+        },
+    );
+}
+
+#[test]
+fn use_recovery_key_reports_a_lock_that_refuses_the_unlock() {
+    isolated(
+        "use_recovery_key_reports_a_lock_that_refuses_the_unlock",
+        || {
+            let _room = locked_legacy_room();
+            with_lock_database(|db| {
+                db.set_setting(
+                    RECOVERY_KEY_HASH,
+                    &bir_core::crypto::hash_recovery_key("recovery words"),
+                )
+                .map_err(|error| HostError::new(error.to_string()))?;
+                Ok(())
+            })
+            .unwrap();
+            LOCK_AFTER_RECOVERY_KEY_CHECK.with(|lock| lock.set(true));
+            let answer = module().call("use_recovery_key", &args(vec![text("recovery words")]));
+            LOCK_AFTER_RECOVERY_KEY_CHECK.with(|lock| lock.set(false));
+            assert_eq!(
+                answer.unwrap(),
+                HostValue::Bool(false),
+                "a correct recovery key whose unlock is refused answers false"
+            );
+            assert!(!crate::account_gate::room_unlocked());
+        },
+    );
+}
+
+#[test]
+fn mac_login_reports_a_lock_that_refuses_the_unlock() {
+    isolated("mac_login_reports_a_lock_that_refuses_the_unlock", || {
+        let _room = locked_legacy_room();
+        MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(true));
+        LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.set(true));
+        let future = module()
+            .begin("mac_login", &args(vec![text("unlock")]))
+            .unwrap();
+        let answer = futures::executor::block_on(future);
+        MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(false));
+        LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.set(false));
+        assert_eq!(
+            answer.unwrap(),
+            HostValue::Bool(false),
+            "an OS proof whose unlock is refused answers false"
+        );
+        assert!(!crate::account_gate::room_unlocked());
+    });
+}
+
+#[test]
+fn cloud_sign_in_is_allowed_roomless_but_never_inside_a_client_session() {
+    isolated(
+        "cloud_sign_in_is_allowed_roomless_but_never_inside_a_client_session",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            sign_other_client_in();
+            let active = module().begin(
+                "cloud_account_email_start",
+                &args(vec![text("owner@example.com")]),
+            );
             assert!(
-                crate::session::snapshot().room.is_some(),
-                "lock_now must not close the account room into the signed-out gate"
+                active.is_err_and(|error| error
+                    .message()
+                    .contains(crate::client_scope::CLIENT_WRITE_REFUSED)),
+                "an open client session cannot start account sign-in"
+            );
+            crate::session::close(crate::session::Reason::SignOut);
+            let roomless = module().begin(
+                "cloud_account_email_start",
+                &args(vec![text("owner@example.com")]),
+            );
+            assert!(
+                roomless.is_ok(),
+                "the way back after sign-out is not blocked by the persisted client record"
             );
         },
     );
+}
+
+#[test]
+fn owner_unlock_verbs_in_a_client_session_only_end_it_locked() {
+    for name in ["verify_owner_pin", "use_recovery_key", "mac_login"] {
+        isolated("owner-unlock-client-cut", || {
+            let _room = locked_legacy_room();
+            sign_other_client_in();
+            match name {
+                "verify_owner_pin" => assert_eq!(
+                    module()
+                        .call("verify_owner_pin", &args(vec![text("0817")]))
+                        .unwrap(),
+                    HostValue::Bool(false)
+                ),
+                "use_recovery_key" => {
+                    with_lock_database(|db| {
+                        db.set_setting(
+                            RECOVERY_KEY_HASH,
+                            &bir_core::crypto::hash_recovery_key("recovery words"),
+                        )
+                        .map_err(|e| HostError::new(e.to_string()))
+                    })
+                    .unwrap();
+                    assert_eq!(
+                        module()
+                            .call("use_recovery_key", &args(vec![text("recovery words")]))
+                            .unwrap(),
+                        HostValue::Bool(false)
+                    );
+                }
+                _ => {
+                    MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(true));
+                    let future = module()
+                        .begin("mac_login", &args(vec![text("unlock")]))
+                        .unwrap();
+                    assert_eq!(
+                        futures::executor::block_on(future).unwrap(),
+                        HostValue::Bool(false)
+                    );
+                    MAC_LOGIN_TEST_MATCH.with(|yes| yes.set(false));
+                }
+            }
+            assert!(
+                !crate::account_gate::room_unlocked(),
+                "{name} unlocked the owner"
+            );
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap(),
+                None,
+                "{name} did not end the client"
+            );
+        });
+    }
+}
+
+#[test]
+fn a_refused_recovery_unlock_does_not_burn_the_key() {
+    isolated("refused-recovery-key-not-burned", || {
+        let _room = locked_legacy_room();
+        sign_other_client_in();
+        let hashed = bir_core::crypto::hash_recovery_key("recovery words");
+        with_lock_database(|db| {
+            db.set_setting(RECOVERY_KEY_HASH, &hashed)
+                .map_err(|e| HostError::new(e.to_string()))
+        })
+        .unwrap();
+        assert_eq!(
+            module()
+                .call("use_recovery_key", &args(vec![text("recovery words")]))
+                .unwrap(),
+            HostValue::Bool(false)
+        );
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        sign_other_client_in();
+        assert!(
+            with_lock_database(|db| setting(db, RECOVERY_KEY_HASH))
+                .unwrap()
+                .is_some(),
+            "the refused unlock burned the key"
+        );
+    });
 }
