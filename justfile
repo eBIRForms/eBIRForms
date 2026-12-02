@@ -118,9 +118,34 @@ mock-bir-app db app="/Applications/eBIRForms.app":
 # bir-app-api's agent tests need the `headless` feature (was the shell-check
 # recipe's last line); the four safety variables keep it off keychain, a real
 # database and the BIR.
+[unix]
 headless-agent-test:
-    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; $env:BIR_AUTH_BYPASS='1'; $env:BIR_SFTP_DRY_RUN='1'; $env:BUWIZ_NO_KEYCHAIN='1'; cargo test --locked -p bir-app-api --features headless --lib agent::" } else { "EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1 cargo test --locked -p bir-app-api --features headless --lib agent::" } }}
-    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; $env:BIR_AUTH_BYPASS='1'; $env:BIR_SFTP_DRY_RUN='1'; $env:BUWIZ_NO_KEYCHAIN='1'; cargo test --locked -p bir-cli" } else { "EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1 cargo test --locked -p bir-cli" } }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
+    unset BIR_SFTP_LIVE BIR_DATABASE_PATH
+    source scripts/dotenv-skip-guard.sh
+    cargo test --locked -p bir-app-api --features headless --lib agent::
+    cargo test --locked -p bir-cli
+
+[windows]
+headless-agent-test:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
+    Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
+    Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue
+    # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
+    # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
+    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
+    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL', 'GPUI_AGENT_ALLOW_REMOTE', 'NSH_DESKTOP_TEST_MODE', 'EBIR_RELAXED_VALIDATION', 'BIR_PRINT_OVERRIDES')) {
+        if (",$dotenvSkip," -notlike "*,$name,*") {
+            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
+        }
+    }
+    $env:BIR_DOTENV_SKIP = $dotenvSkip
+    cargo test --locked -p bir-app-api --features headless --lib agent::
+    cargo test --locked -p bir-cli
 
 # bir-core and bir-app-api tests in the plain-SQLite build the NSH app ships (no sqlcipher), with the four safety variables:
 # nothing reaches the keychain, a real database or the BIR.
@@ -205,8 +230,34 @@ unused:
         Write-Warning "cargo-machete is not installed. Run 'cargo install cargo-machete' to enable."
     }
 
-# Run all unit and integration tests
+# Run all unit and integration tests, guarded like core-plain-test: the four safety pins, the removals and
+# the dotenv skip list, so the repository .env (loaded by `set dotenv-load`, and read again by the app at
+# startup) can never reach the test processes (#751).
+[unix]
 test:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
+    unset BIR_SFTP_LIVE BIR_DATABASE_PATH
+    source scripts/dotenv-skip-guard.sh
+    cargo test --locked --workspace
+
+[windows]
+test:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
+    Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
+    Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue
+    # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
+    # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
+    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
+    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL', 'GPUI_AGENT_ALLOW_REMOTE', 'NSH_DESKTOP_TEST_MODE', 'EBIR_RELAXED_VALIDATION', 'BIR_PRINT_OVERRIDES')) {
+        if (",$dotenvSkip," -notlike "*,$name,*") {
+            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
+        }
+    }
+    $env:BIR_DOTENV_SKIP = $dotenvSkip
     cargo test --locked --workspace
 
 # Ask for the test suites on the pull request itself: remove the ci:suite* label if present, then add it again.
@@ -1201,7 +1252,7 @@ nsh-test *args="":
     # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
     # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
     $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
-    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
+    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL', 'GPUI_AGENT_ALLOW_REMOTE', 'NSH_DESKTOP_TEST_MODE', 'EBIR_RELAXED_VALIDATION', 'BIR_PRINT_OVERRIDES')) {
         if (",$dotenvSkip," -notlike "*,$name,*") {
             $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
         }

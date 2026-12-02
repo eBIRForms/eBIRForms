@@ -13,12 +13,30 @@ from shell_util import script_bash
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 
-RECIPES = ("core-plain-test", "nsh-test", "nsh-run", "nsh-run-agent", "nsh-agent-check", "nsh-shots")
+def guarded_recipes():
+    """Every justfile recipe whose body sources the shared dotenv guard, derived from the justfile itself
+    so a new guarded recipe is tested here without being added to a list by hand."""
+    text = (ROOT / "justfile").read_text(encoding="utf-8")
+    guarded = []
+    for match in re.finditer(r"(?m)^([a-z][a-z0-9-]*)[^:\n]*:[^\n]*\n((?:    .*\n|\n)+)", text):
+        name, body = match.group(1), match.group(2)
+        if "source scripts/dotenv-skip-guard.sh" in body:
+            guarded.append(name)
+    return sorted(set(guarded))
+
+
+# Every test or app launch the repository .env must never reach unguarded. `test` and `headless-agent-test`
+# run cargo test directly with `set dotenv-load` applying to them, so they must guard like the others (#751).
+MUST_GUARD = ("core-plain-test", "nsh-test", "nsh-run", "nsh-run-agent", "nsh-agent-check", "nsh-shots",
+              "test", "headless-agent-test")
+RECIPES = tuple(guarded_recipes())
 SHARED_NAMES = ("BUWIZ_NO_KEYCHAIN", "EBIR_TEST_ENV", "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN",
                 "GPUI_AGENT", "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH",
                 "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PORT", "BIR_SFTP_USERNAME",
                 "BIR_SFTP_PASSWORD", "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_RELAY_URL",
-                "BUWIZ_RELAY_SEND", "BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL")
+                "BUWIZ_RELAY_SEND", "BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL",
+                "GPUI_AGENT_ALLOW_REMOTE", "NSH_DESKTOP_TEST_MODE", "EBIR_RELAXED_VALIDATION",
+                "BIR_PRINT_OVERRIDES")
 PLANTED = ("BIR_SFTP_LIVE", "BIR_DATABASE_PATH")
 PLANTED_VALUE = "invented-not-a-real-value"
 
@@ -70,6 +88,12 @@ class DotenvGuardRecipeTests(unittest.TestCase):
             script = recipe_body(name) + "\n" + probe + '\necho "SKIP=$BIR_DOTENV_SKIP"\nexit 0\n'
             return subprocess.run([self.bash(), "-c", script], cwd=ROOT, env=env,
                                   capture_output=True, text=True, timeout=60)
+
+    def test_every_recipe_that_must_be_guarded_is_derived(self):
+        for name in MUST_GUARD:
+            with self.subTest(recipe=name):
+                self.assertIn(name, RECIPES,
+                              f"{name} does not source scripts/dotenv-skip-guard.sh (derived from the justfile)")
 
     def test_every_guarded_recipe_sources_the_shared_list(self):
         for name in RECIPES:
