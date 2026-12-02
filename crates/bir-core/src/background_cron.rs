@@ -2513,9 +2513,13 @@ async fn process_submission_queue(
     if crate::restore_guard::restored_rows_pending(&database_path) {
         let demoted = lock_timing::lock(&db)
             .ok()
-            .and_then(|db| crate::import::demote_restored_queued_returns(&db).ok())
-            .is_some_and(|_| {
-                crate::restore_guard::clear_restored_rows_pending(&database_path).is_ok()
+            .and_then(|db| {
+                crate::import::demote_restored_queued_returns(&db).ok()?;
+                crate::import::queued_send_evidence_pending(&db).ok()
+            })
+            .is_some_and(|evidence_pending| {
+                !evidence_pending
+                    && crate::restore_guard::clear_restored_rows_pending(&database_path).is_ok()
             });
         if !demoted {
             return;
@@ -6415,6 +6419,91 @@ mod tests {
         let stored = stored_json(&db, TestForm::CODE, &queued.tin);
         assert!(stored.contains("\"submitted_at\""), "{stored}");
         assert!(!stored.contains("submitted_dry_run"), "{stored}");
+    }
+
+    /// F1 through the worker entry point: a moved or restored row whose expired claim is
+    /// send evidence is never recovered and PUT by this tick. The room-local guard stays up
+    /// until the person reconciles or releases that evidence.
+    #[tokio::test]
+    async fn restored_expired_claim_evidence_is_never_recovered_by_the_worker() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let room_file = dir.path().join("bir_data.db");
+        std::fs::write(&room_file, b"").unwrap();
+        crate::restore_guard::mark_restored_rows_pending(&room_file).unwrap();
+        let db = test_db();
+        let mut claim = TestForm::new(6, 10.0);
+        claim
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        claim.lifecycle.submission_claim_token = Some("expired-claim".into());
+        claim.lifecycle.submission_claimed_at = Some("2020-01-01T00:00:00Z".into());
+        claim.lifecycle.submission_claim_lease_until = Some("2020-01-01T00:01:00Z".into());
+        let mut put = TestForm::new(7, 10.0);
+        put.queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        put.lifecycle.submission_put_started_at = Some("2020-01-01T00:01:00Z".into());
+        let mut relay = TestForm::new(8, 10.0);
+        relay
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        relay.lifecycle.relay_pending = Some("receipt".into());
+        let mut plain = TestForm::new(9, 10.0);
+        plain
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let forms = vec![claim, put, relay, plain];
+        for form in &forms {
+            db.lock().unwrap().save_queued_queueable(form).unwrap();
+        }
+        let before = forms
+            .iter()
+            .map(|form| stored_test_form(&db, form))
+            .collect::<Vec<_>>();
+        let profile = test_profile();
+        temp_env::async_with_vars(
+            [("BIR_DATABASE_PATH", Some(room_file.to_str().unwrap()))],
+            async {
+                process_submission_queue(
+                    &profile,
+                    db.clone(),
+                    FIXED_ROOM_KEY,
+                    crate::account_session::stored_owner(),
+                    crate::session_epoch::current(),
+                )
+                .await;
+            },
+        )
+        .await;
+        let after = forms
+            .iter()
+            .map(|form| stored_test_form(&db, form))
+            .collect::<Vec<_>>();
+        for index in 0..3 {
+            assert_eq!(
+                after[index], before[index],
+                "send-evidence row {index} stays exactly as stored"
+            );
+            assert_eq!(after[index].lifecycle.status, FilingStatus::Queued);
+            assert!(
+                after[index].lifecycle.submitted_at.is_none(),
+                "nothing is PUT without a user action"
+            );
+        }
+        assert_eq!(
+            after[3].lifecycle.status,
+            FilingStatus::Draft,
+            "a plain moved Queued row becomes the not-sent Draft"
+        );
+        assert!(
+            after[3].lifecycle.submitted_at.is_none(),
+            "the plain row is not PUT either"
+        );
+        assert!(
+            crate::restore_guard::restored_rows_pending(&room_file),
+            "the guard stays up while evidence remains"
+        );
     }
 
     /// A build with nowhere to send (not a dry run, no mock, no `direct-bir`) leaves a queued return exactly as it

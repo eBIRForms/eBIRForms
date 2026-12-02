@@ -184,6 +184,7 @@ export interface ImportResult {
     kept_tie?: number;
     kept_further_along?: number;
     kept_device_mid_send?: number;
+    kept_file_undated?: number;
     undated?: number;
     queued_as_draft?: number;
     duplicates_merged?: number;

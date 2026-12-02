@@ -21,6 +21,13 @@ test("a mixed client import names the profile creation refusal", () => {
 });
 
 test("nothing restored, nothing skipped", () => {
+
+  const fileUndated = importSentence({ kept_newer: 1, kept_file_undated: 1 });
+  expect(fileUndated).toBe(
+    "Nothing was restored. 1 was left as they are because the backup row has no readable date.",
+  );
+  expect(fileUndated).not.toContain("further along");
+
   expect(importSentence({ kept_newer: 5, kept_further_along: 5 })).toBe(
     "Nothing was restored. 5 were left as they are because this device's version is further along or newer.",
   );
@@ -30,8 +37,8 @@ test("nothing restored, nothing skipped", () => {
 });
 
 test("truthful reasons are named separately", () => {
-  expect(importSentence({ kept_newer: 3, kept_tie: 1, kept_further_along: 1, kept_device_mid_send: 1, skipped_mid_send: 2, undated: 2, queued_as_draft: 1, restored: 1 })).toBe(
-    "Restored 1 item from the backup. 1 return came in as a draft instead of queued. 1 was left as they are because this device's version is further along or newer. 1 was left untouched because this device is sending it. 1 was left as they are because the backup was not newer. 2 were skipped because the backup copy was mid-send. 2 rows have no date, so newer cannot be proven from the backup.",
+  expect(importSentence({ kept_newer: 3, kept_tie: 1, kept_further_along: 1, kept_device_mid_send: 1, kept_file_undated: 2, skipped_mid_send: 2, undated: 2, queued_as_draft: 1, restored: 1 })).toBe(
+    "Restored 1 item from the backup. 1 return came in as a draft instead of queued. 1 was left as they are because this device's version is further along or newer. 1 was left untouched because this device is sending it. 2 were left as they are because the backup row has no readable date. 1 was left as they are because the backup was not newer. 2 were skipped because the backup copy was mid-send. 2 rows have no date, so newer cannot be proven from the backup.",
   );
 });
 

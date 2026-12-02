@@ -138,7 +138,8 @@ fn undo(install: &Install, shape: &str) -> Result<String, String> {
     let record = claim.record().unwrap().ok_or("no record")?;
     let zip = install
         .dir()
-        .join("backups")
+        .join("rooms")
+        .join(record.room.as_deref().ok_or("no room")?)
         .join(record.zip.as_ref().ok_or("no zip")?);
     keep_for_the_old_releases(
         shape,

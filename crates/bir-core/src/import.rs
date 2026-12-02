@@ -324,18 +324,8 @@ fn canonicalize_stored_timestamps(db: &Database, tin: &str) -> Result<(), DbErro
     Ok(())
 }
 
-/// Whether the stored send already started its PUT. Started is the line a
-/// whole-database restore never crosses; a mere claim or lease is demoted.
-fn json_has_started_send(data_json: &str) -> bool {
-    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
-    stored
-        .get("submission_put_started_at")
-        .is_some_and(|v| !v.is_null())
-}
-
-/// Whether stored form JSON still carries any send-claim bookkeeping. This is
-/// the match path's conservative test: a row with any of these fields is never
-/// altered by an import, even when the claim is already expired.
+/// Whether stored form JSON carries any send bookkeeping: a claim, PUT start
+/// or relay-pending state. This is deliberately broader than a live lease.
 fn json_has_send_claim(data_json: &str) -> bool {
     let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
     [
@@ -346,40 +336,29 @@ fn json_has_send_claim(data_json: &str) -> bool {
         "relay_pending",
     ]
     .into_iter()
-    .any(|key| stored.get(key).is_some_and(|v| !v.is_null()))
+    .any(|key| stored.get(key).is_some_and(|value| !value.is_null()))
 }
 
-/// Whether a restored row may still be in the relay's hands. PUT start and
-/// relay-pending bookkeeping are always such evidence. A bare claim is such
-/// evidence only while its lease is still running, or when the lease is absent
-/// or unreadable and therefore cannot prove the relay no longer holds it.
+/// Whether a restored or moved row carries any evidence of a send. Such a row is
+/// never made sendable by the restore or move itself, whatever the claim lease says:
+/// only the person's later reconciliation or release may clear that evidence.
 fn json_restore_send_claim(data_json: &str) -> bool {
-    if json_has_started_send(data_json) {
-        return true;
+    json_has_send_claim(data_json)
+}
+
+/// Whether any Queued row still carries send evidence. While one does, the room's
+/// restore guard stays up: the row is evidence to reconcile, never work to retry.
+pub fn queued_send_evidence_pending(db: &Database) -> Result<bool, DbError> {
+    let mut statement = db
+        .conn
+        .prepare("SELECT data_json FROM form_drafts WHERE lower(status) = 'queued'")?;
+    let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+    for row in rows {
+        if json_restore_send_claim(&row?) {
+            return Ok(true);
+        }
     }
-    let stored: serde_json::Value = serde_json::from_str(data_json).unwrap_or_default();
-    if stored
-        .get("relay_pending")
-        .is_some_and(|v| !v.is_null() && !matches!(v, serde_json::Value::Bool(false)))
-    {
-        return true;
-    }
-    let has_claim = ["submission_claim_token", "submission_claimed_at"]
-        .into_iter()
-        .any(|key| stored.get(key).is_some_and(|v| !v.is_null()));
-    if !has_claim {
-        return false;
-    }
-    let Some(lease_until) = stored
-        .get("submission_claim_lease_until")
-        .and_then(serde_json::Value::as_str)
-    else {
-        return true;
-    };
-    match chrono::DateTime::parse_from_rfc3339(lease_until) {
-        Ok(until) => chrono::Utc::now() < until.with_timezone(&chrono::Utc),
-        Err(_) => true,
-    }
+    Ok(false)
 }
 
 /// Merge exact duplicate return rows older imports left behind. Rows are the
@@ -496,6 +475,9 @@ pub struct ImportCounts {
     /// Rows the device kept because its status is further along, or its
     /// timestamp is strictly newer than a further-along file row.
     pub kept_further_along: u32,
+    /// Rows kept because the backup row had no readable date against a dated
+    /// device row: nothing about the device being further along is known.
+    pub kept_file_undated: u32,
     /// Device rows left untouched because a send of theirs is in flight.
     pub kept_device_mid_send: u32,
     /// File rows without a timestamp: the summary names them separately.
@@ -1259,9 +1241,10 @@ fn import_profile_data_with_creation_policy(
                                     counts.kept_newer += 1;
                                     if mid_send {
                                         counts.kept_device_mid_send += 1;
+                                    } else if device_dated_file_time_unreadable {
+                                        counts.kept_file_undated += 1;
                                     } else if incoming_rank < existing_rank
                                         || device_dated_strictly_newer
-                                        || device_dated_file_time_unreadable
                                     {
                                         counts.kept_further_along += 1;
                                     } else {
@@ -4613,6 +4596,8 @@ mod tests {
             rows[0].4
         );
         assert_eq!(counts.kept_newer, 1);
+        assert_eq!(counts.kept_further_along, 0);
+        assert_eq!(counts.kept_file_undated, 1);
     }
 
     /// #669: the cross-rank guard is the same when the backup carries a

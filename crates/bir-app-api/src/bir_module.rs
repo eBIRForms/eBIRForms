@@ -3795,6 +3795,7 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                     .field("kept_tie", counts.kept_tie as i64)
                     .field("kept_further_along", counts.kept_further_along as i64)
                     .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
+                    .field("kept_file_undated", counts.kept_file_undated as i64)
                     .field("undated", counts.undated as i64)
                     .field("queued_as_draft", counts.queued_as_draft as i64)
                     .field("duplicates_merged", counts.duplicates_merged as i64)
@@ -5272,6 +5273,7 @@ export interface ImportResult {
     kept_tie?: number;
     kept_further_along?: number;
     kept_device_mid_send?: number;
+    kept_file_undated?: number;
     undated?: number;
     queued_as_draft?: number;
     duplicates_merged?: number;
@@ -8105,7 +8107,8 @@ mod tests {
         setup();
         let scratch = ScratchDir::new("client-refused");
         let archive = profile_archive(&scratch);
-        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "111222333")).unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "111222333"))
+            .unwrap();
         let error = import_archive_from(&archive).unwrap_err();
         with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);

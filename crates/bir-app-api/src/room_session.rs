@@ -146,6 +146,10 @@ fn legacy_unlock_state() -> HostResult {
             let kinds = offer.kinds();
             (kinds.pin, kinds.authenticator, kinds.recovery_key)
         }
+        bir_core::legacy_claim::Start::Locked(locked) => {
+            let kinds = locked.kinds();
+            (kinds.pin, kinds.authenticator, kinds.recovery_key)
+        }
         _ => (false, false, false),
     };
     let offered = pin || authenticator || recovery_key;
@@ -193,10 +197,12 @@ fn legacy_unlock_try(arguments: &HostArguments) -> Result<HostFuture, HostError>
     let kind = arguments.string(0)?.to_owned();
     let secret = arguments.string(1)?.to_owned();
     let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
+    let device_override = bir_core::platform::capture_device_dir_override();
     std::thread::Builder::new()
         .name("legacy-os-proof".into())
         .spawn(move || {
-            let _ = sender.send(legacy_unlock_try_work(&kind, &secret));
+            let answer = device_override.run(|| legacy_unlock_try_work(&kind, &secret));
+            let _ = sender.send(answer);
         })
         .map_err(|error| HostError::new(error.to_string()))?;
     Ok(Box::pin(async move {
@@ -204,6 +210,24 @@ fn legacy_unlock_try(arguments: &HostArguments) -> Result<HostFuture, HostError>
             .await
             .unwrap_or_else(|_| Err(HostError::new("the legacy unlock ended without an answer")))
     }))
+}
+
+fn claim_outcome_result(outcome: bir_core::legacy_claim::Outcome) -> HostResult {
+    match outcome {
+        bir_core::legacy_claim::Outcome::Done { .. } => Ok(HostObject::new()
+            .field("kind", "ok")
+            .field("wait_secs", 0)
+            .field("profiles", 0)
+            .field("restored", 0)
+            .field("kept", 0)
+            .field("skipped", 0)
+            .into()),
+        bir_core::legacy_claim::Outcome::MovedNotOpened(failure) => {
+            Err(HostError::new(failure.detail))
+        }
+        bir_core::legacy_claim::Outcome::Transient(failure) => Err(HostError::new(failure.detail)),
+        bir_core::legacy_claim::Outcome::Permanent(failure) => Err(HostError::new(failure.detail)),
+    }
 }
 
 fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
@@ -222,6 +246,20 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     };
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
+    if let bir_core::legacy_claim::Start::Locked(locked) = claim.start(&claimant) {
+        let ready = match locked.unlock(&claim, credential) {
+            Ok(ready) => ready,
+            Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
+        };
+        let ready = if kind == "pin" && !crate::bir_module::open_room_owner_pin_exists()? {
+            let phc =
+                bir_core::pin::hash(secret).map_err(|error| HostError::new(error.to_string()))?;
+            ready.with_owner_pin_phc(phc)
+        } else {
+            ready
+        };
+        return claim_outcome_result(ready.claim(&claim));
+    }
     let locked = locked_offer_now(&claim, &claimant)?;
     let offer = match locked.unlock(&claim, credential) {
         Ok(offer) => offer,
@@ -259,6 +297,9 @@ fn legacy_unlock_not_mine() -> HostResult {
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
     match claim.start(&claimant) {
+        bir_core::legacy_claim::Start::Locked(locked) => {
+            locked.not_mine(&claim).map_err(offer_answer_error)?;
+        }
         bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(offer)) => {
             offer.not_mine(&claim).map_err(offer_answer_error)?;
         }
@@ -533,6 +574,12 @@ mod tests {
             release: Mutex::new(release),
         }));
         let caller = std::thread::current().id();
+        assert!(
+            bir_core::cloud_account::load_stored_account()
+                .unwrap()
+                .is_some(),
+            "the direct-claim scratch is signed in before the verb"
+        );
         let future = legacy_unlock_try(&HostArguments::new(vec![
             HostValue::Str("computer_login".into()),
             HostValue::Str(String::new()),
@@ -745,6 +792,108 @@ mod tests {
         let owner_b = crate::session::Owner::of_stored(&stored_b).unwrap();
         crate::session::begin_open(owner_b, 1, crate::session::OpenWhy::SignIn);
         crate::session::join_claim_threads();
+    }
+
+    fn delete_claim_record(scratch: &OfferScratch) {
+        rusqlite::Connection::open(scratch.layout.device_db())
+            .unwrap()
+            .execute(
+                "DELETE FROM migration WHERE key = ?1",
+                [bir_core::legacy_claim::RECORD_KEY],
+            )
+            .unwrap();
+    }
+
+    fn lock_legacy_with_pin(layout: &Layout, root: &str, pin: &str) {
+        let db = Database::open(layout.legacy_database()).unwrap();
+        db.set_setting("access_mode", "solo").unwrap();
+        db.set_setting("admin_tin_root", root).unwrap();
+        db.set_taxpayer_pin_hash(root, Some(&bir_core::crypto::hash_pin(pin)))
+            .unwrap();
+        db.close().unwrap();
+    }
+
+    /// F2: the page's real verbs drive a direct locked first claim, not the test-only
+    /// `LockedClaim::unlock` path. The old PIN opens the old data and becomes the room's
+    /// first owner PIN when the account has none.
+    #[test]
+    fn direct_locked_first_claim_uses_the_real_unlock_verbs() {
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        })
+        .unwrap();
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        let owner = crate::session::Owner {
+            origin: bir_core::rooms::room_origin("https://buwiz.example.test").unwrap(),
+            user_id: "user-a".into(),
+            practice: false,
+        };
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+
+        assert!(
+            bir_core::cloud_account::load_stored_account()
+                .unwrap()
+                .is_some(),
+            "the direct-claim scratch is signed in before the verb"
+        );
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer =
+            futures::executor::block_on(future).expect("the direct locked claim completes");
+        let HostValue::Object(fields) = answer else {
+            panic!("the direct claim answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into()))
+        );
+        assert!(
+            layout.room_database(&room_id).is_file(),
+            "the old data moved into the room"
+        );
+        assert!(
+            !layout.legacy_database().exists(),
+            "the verified original is no longer at the legacy path"
+        );
+        let room = Database::open(layout.room_database(&room_id)).unwrap();
+        let profiles = room.list_profiles().unwrap();
+        assert!(
+            profiles
+                .iter()
+                .any(|profile| profile.tin.full() == "72345678800000"),
+            "the old profile opened in the claiming account"
+        );
+        room.close().unwrap();
     }
 
     /// Add imports the offered file into the account's own room through the real migration verb,

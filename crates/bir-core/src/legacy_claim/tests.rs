@@ -81,11 +81,94 @@ fn done_room(outcome: &Outcome) -> RoomId {
 }
 
 fn zips(install: &Install) -> Vec<String> {
-    install
+    let mut zips = install
         .names("backups")
         .into_iter()
         .filter(|name| name.ends_with(".zip"))
-        .collect()
+        .collect::<Vec<_>>();
+    if let Ok(rooms) = std::fs::read_dir(install.layout.rooms_dir()) {
+        for room in rooms.flatten() {
+            if let Ok(entries) = std::fs::read_dir(room.path()) {
+                zips.extend(entries.flatten().filter_map(|entry| {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    name.ends_with(".zip").then_some(name)
+                }));
+            }
+        }
+    }
+    zips.sort();
+    zips
+}
+
+/// F1: the move uses the restore's queue rule. Plain Queued rows come back as Drafts;
+/// every row with send evidence keeps its bytes exactly, and the room-local guard stays up
+/// so the worker cannot recover or PUT it without the person's reconciliation.
+#[test]
+fn the_move_holds_send_evidence_and_demotes_only_plain_queued_rows() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let cases = [
+        ("plain", serde_json::json!({"status":"Queued"})),
+        (
+            "claim",
+            serde_json::json!({"status":"Queued","submission_claim_token":"old","submission_claimed_at":"2020-01-01T00:00:00Z","submission_claim_lease_until":"2020-01-01T00:01:00Z"}),
+        ),
+        (
+            "put",
+            serde_json::json!({"status":"Queued","submission_claim_token":"old","submission_claimed_at":"2020-01-01T00:00:00Z","submission_put_started_at":"2020-01-01T00:00:30Z"}),
+        ),
+        (
+            "relay",
+            serde_json::json!({"status":"Queued","relay_pending":"pending"}),
+        ),
+    ];
+    {
+        let db = install.open_legacy();
+        for (index, (name, data)) in cases.iter().enumerate() {
+            db.conn.execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES ('12345678800000', '2551Q', 2025, ?1, ?2, 'Queued', ?3, '2025-01-01T00:00:00Z')",
+                rusqlite::params![index as i64 + 1, format!("Q{}", index + 1), serde_json::to_string(data).unwrap()],
+            ).unwrap();
+        }
+        db.close().unwrap();
+    }
+    let who = account("owner");
+    let outcome = claim_unlocked(&install, &who);
+    let room_id = done_room(&outcome);
+    let room_file = install.room_file(&room_id);
+    assert!(
+        crate::restore_guard::restored_rows_pending(&room_file),
+        "send evidence keeps the worker guard up"
+    );
+    let conn = rusqlite::Connection::open(&room_file).unwrap();
+    for (index, (name, data)) in cases.iter().enumerate() {
+        let key = format!("Q{}", index + 1);
+        let (status, json): (String, String) = conn
+            .query_row(
+                "SELECT status, data_json FROM form_drafts WHERE period_key = ?1",
+                [key],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        if *name == "plain" {
+            assert_eq!(status, "Draft");
+            let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+            assert!(
+                value["submission_error"]
+                    .as_str()
+                    .unwrap()
+                    .contains("restored from a copy")
+            );
+        } else {
+            assert_eq!(status, "Queued", "{name}");
+            assert_eq!(
+                json,
+                serde_json::to_string(data).unwrap(),
+                "{name} stays exactly as stored"
+            );
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------- step 3
@@ -107,8 +190,8 @@ fn the_safety_zip_is_the_raw_file() {
     assert_eq!(record.raw_user_version, Some(23));
     assert_eq!(record.raw_sha256.as_deref(), Some(raw_sha.as_str()));
     let zip = install
-        .dir()
-        .join("backups")
+        .layout
+        .room_dir(&RoomId::parse(record.room.as_deref().unwrap()).unwrap())
         .join(record.zip.as_ref().unwrap());
     assert_eq!(
         files::zip_entry_sha256(&zip).unwrap(),
@@ -199,7 +282,7 @@ fn zip_rechecked_before_the_move() {
     let Start::Ready(ready) = claim.start(&who) else {
         panic!("not ready")
     };
-    let backups = install.dir().join("backups");
+    let backups = install.layout.room_dir(&room_of(&claim, &who));
     at_point(Cut::AfterCopyRecorded, move || {
         for entry in std::fs::read_dir(&backups).unwrap().flatten() {
             std::fs::write(entry.path(), b"not the copy any more").unwrap();
@@ -880,9 +963,10 @@ fn second_account_mid_claim_moves_nothing_into_the_first_room() {
 
 // ---------------------------------------------------------------------------------------------- N2 windows
 
-/// N2: cut between the link and the unlink; the resume sees one file under two names and finishes, with no offer.
+/// N2: cut between the copy and the verified removal; the resume sees the same
+/// bytes under both names and finishes, with no offer.
 #[test]
-fn hard_link_window_finishes_the_unlink() {
+fn copy_window_finishes_the_verified_unlink() {
     let install = Install::new();
     close(unlocked(&install));
     let who = account("a");
@@ -893,12 +977,11 @@ fn hard_link_window_finishes_the_unlink() {
         install.legacy().exists() && install.room_file(&room).exists(),
         "both names"
     );
-    if crate::safe_fs::file_id(&install.legacy()).is_ok() {
-        assert_eq!(
-            crate::safe_fs::file_id(&install.legacy()).unwrap(),
-            crate::safe_fs::file_id(&install.room_file(&room)).unwrap()
-        );
-    }
+    assert_eq!(
+        std::fs::read(install.legacy()).unwrap(),
+        std::fs::read(install.room_file(&room)).unwrap(),
+        "the unverified copy is byte for byte the still-protected original"
+    );
     match claim.start(&who) {
         Start::Finished(Outcome::Done { room: done, .. }) => assert_eq!(done, room),
         other => panic!("{other:?}"),
@@ -1052,14 +1135,13 @@ fn step_6_failure_is_moved_not_opened_and_opens_no_empty_room() {
         other => panic!("{other:?}"),
     }
     assert!(path.exists(), "the file stays in the room");
-    assert_eq!(
-        install.names(&format!("rooms/{room}")),
-        ["bir_data.db", "bir_data.db.owner.lock"]
-    );
-    assert_eq!(zips(&install).len(), 1, "the zip is kept");
+    let names = install.names(&format!("rooms/{room}"));
+    assert!(names.contains(&"bir_data.db".to_string()));
+    assert!(names.contains(&"bir_data.db.owner.lock".to_string()));
+    assert_eq!(zips(&install).len(), 1, "the zip is kept inside the room");
     assert!(
-        !install.legacy().exists(),
-        "no legacy file and no empty room beside the data"
+        install.legacy().exists(),
+        "verification failed before the legacy file was renamed or removed"
     );
 }
 

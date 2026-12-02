@@ -199,11 +199,27 @@ pub(super) enum CopyError {
     Transient(Transient),
 }
 
+/// Copy `from` to `to` without replacing, fsync the copy, and answer only after its bytes are durable.
+pub(super) fn copy_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    let mut input = std::fs::File::open(from)?;
+    let mut output = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)?;
+    std::io::copy(&mut input, &mut output)?;
+    output.sync_all()?;
+    Ok(())
+}
+
 /// Step 3 (PLAN §A.3.2, M2): checkpoint with a bare connection, record the version, hash the raw file, and keep one
 /// zip per raw file: an existing `…-<sha16>.zip` whose entry is this file is reused once re-checked; otherwise the
 /// bytes are written as the single top-level `bir_data.db` of a `.partial`, fsynced, renamed without replacing, the
 /// folder fsynced, and read back.
-pub(super) fn raw_safety_copy(layout: &Layout, legacy: &Path) -> Result<SafetyCopy, CopyError> {
+pub(super) fn raw_safety_copy(
+    layout: &Layout,
+    room: &crate::rooms::RoomId,
+    legacy: &Path,
+) -> Result<SafetyCopy, CopyError> {
     match crate::db::database_file_kind(legacy) {
         Ok(crate::db::DatabaseFileKind::Other) => {
             return Err(CopyError::Permanent(Permanent {
@@ -241,16 +257,18 @@ pub(super) fn raw_safety_copy(layout: &Layout, legacy: &Path) -> Result<SafetyCo
         move |error: std::io::Error| CopyError::Transient(io_transient(&what, &error, false))
     };
     let raw_sha256 = sha256_file(legacy).map_err(io("hash"))?;
-    let backups = layout.backups_dir();
+    // The copy belongs to the room from the moment it is written: never a
+    // device-wide plaintext backup of one account's data.
+    let backups = layout.room_dir(room);
     let made_backups = !exists(&backups).map_err(io("backups"))?;
     std::fs::create_dir_all(&backups).map_err(io("backups"))?;
     if made_backups {
-        crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
+        crate::safe_fs::sync_dir(&layout.rooms_dir()).map_err(io("fsync"))?;
     }
     remove_partials(&backups);
 
     let short = &raw_sha256[..16];
-    for existing in pre_rooms_zips(layout) {
+    for existing in pre_rooms_zips_in(&backups) {
         // A zip file name, not a taxpayer name: the log line masks the TIN a
         // copied name may carry, and the scanner reads file_name as operational.
         let file_name = existing
@@ -358,9 +376,9 @@ pub(super) fn zip_entry_sha256(zip_path: &Path) -> std::io::Result<String> {
     Ok(hex::encode(hash.finalize()))
 }
 
-/// The pre-rooms zips in `backups/`, by name.
-pub(super) fn pre_rooms_zips(layout: &Layout) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(layout.backups_dir()) else {
+/// The pre-rooms zips in `backups`, by name.
+pub(super) fn pre_rooms_zips_in(backups: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(backups) else {
         return Vec::new();
     };
     let mut zips: Vec<PathBuf> = entries
@@ -453,8 +471,18 @@ pub(super) fn move_into_room(
     empty_room_aside: bool,
 ) -> Result<Option<String>, Transient> {
     let io = |what: &'static str| move |error: std::io::Error| io_transient(what, &error, true);
+    let rooms = layout.rooms_dir();
+    let made_rooms = !exists(&rooms).map_err(io("rooms"))?;
+    let room_dir = layout.room_dir(room);
+    std::fs::create_dir_all(&room_dir).map_err(io("room folder"))?;
+    if made_rooms {
+        crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
+    }
+    crate::safe_fs::sync_dir(&rooms).map_err(io("fsync"))?;
+    cut(Cut::AfterRoomDir);
+
     // M1: the zip is there and is the one checked.
-    let zip = layout.backups_dir().join(&copy.zip_name);
+    let zip = room_dir.join(&copy.zip_name);
     match sha256_file(&zip) {
         Ok(hash) if hash == copy.zip_sha256 => {}
         Ok(_) | Err(_) => {
@@ -473,16 +501,6 @@ pub(super) fn move_into_room(
         ));
     }
 
-    let rooms = layout.rooms_dir();
-    let made_rooms = !exists(&rooms).map_err(io("rooms"))?;
-    let room_dir = layout.room_dir(room);
-    std::fs::create_dir_all(&room_dir).map_err(io("room folder"))?;
-    if made_rooms {
-        crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
-    }
-    crate::safe_fs::sync_dir(&rooms).map_err(io("fsync"))?;
-    cut(Cut::AfterRoomDir);
-
     let room_file = layout.room_database(room);
     let mut aside = None;
     let mut linked_already = false;
@@ -490,7 +508,12 @@ pub(super) fn move_into_room(
         if crate::safe_fs::file_id(&room_file)
             .ok()
             .is_some_and(|id| crate::safe_fs::file_id(legacy).ok() == Some(id))
+            || (sha256_file(&room_file).ok().is_some()
+                && sha256_file(&room_file).ok() == sha256_file(legacy).ok())
         {
+            // A resume after a cut in the copy window finds the same bytes already
+            // at the room name. It continues that copy; it never mistakes another
+            // room file for it because the bytes must match exactly.
             linked_already = true;
         } else if empty_room_aside {
             aside = Some(set_empty_room_aside(&room_file, &room_dir)?);
@@ -504,14 +527,12 @@ pub(super) fn move_into_room(
         }
     }
 
-    let placed = if linked_already {
-        Placed::Linked
-    } else {
+    if !linked_already {
         if let Some(error) = super::injected(super::Inject::Link) {
-            return Err(io_transient("link", &error, true));
+            return Err(io_transient("copy", &error, true));
         }
-        match crate::safe_fs::link_no_replace(legacy, &room_file) {
-            Ok(placed) => placed,
+        match copy_no_replace(legacy, &room_file) {
+            Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 return Err(transient(
                     TransientCause::RoomFileTaken,
@@ -519,16 +540,14 @@ pub(super) fn move_into_room(
                     "a file appeared where the legacy file would go",
                 ));
             }
-            Err(error) => return Err(io_transient("link", &error, true)),
+            Err(error) => return Err(io_transient("copy", &error, true)),
         }
-    };
+    }
     crate::safe_fs::sync_dir(&room_dir).map_err(io("fsync"))?;
     cut(Cut::AfterLink);
-    if placed == Placed::Linked {
-        remove_and_sync(legacy, layout.device_dir()).map_err(io("unlink"))?;
-    } else {
-        crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
-    }
+    // Verification has not run yet: the raw legacy file stays exactly where it
+    // is. finish_after_move unlinks it only after the room copy opens cleanly.
+    crate::safe_fs::sync_dir(layout.device_dir()).map_err(io("fsync"))?;
     cut(Cut::AfterUnlink);
 
     move_safety_files(layout, &room_dir);
