@@ -685,52 +685,13 @@ impl Form1702RTDraft {
             );
         }
 
-        // Page 1 Part III (validate_nullDescription; the official labels are
-        // numbered three ahead of the items they check).
-        let pay = &self.payment_details;
-        for (index, label, texts) in [
-            (
-                0,
-                "Page 1 Part III Item 26",
-                vec![&pay[0].drawee_bank_or_agency, &pay[0].number],
-            ),
-            (
-                1,
-                "Page 1 Part III Item 27",
-                vec![&pay[1].drawee_bank_or_agency, &pay[1].number],
-            ),
-            (2, "Page 1 Part III Item 28", vec![&pay[2].number]),
-            (
-                3,
-                "Page 1 Part III Item 29",
-                vec![
-                    &pay[3].specification,
-                    &pay[3].drawee_bank_or_agency,
-                    &pay[3].number,
-                ],
-            ),
-        ] {
-            let row = &pay[index];
-            let filled: Vec<bool> = texts
-                .iter()
-                .map(|text| !text.trim().is_empty())
-                .chain(std::iter::once(row.date.is_some()))
-                .collect();
-            if null_description(row.amount, &filled) {
-                err(
-                    &format!("payment_details[{index}]"),
-                    &format!("Please provide data on {label}."),
-                );
-            }
-        }
-        let paid = sum(pay.iter().map(|row| row.amount));
-        if paid.0 != 0 && paid != p2.item_21_total_amount_payable_or_overpayment {
-            err(
-                "payment_details",
-                "Sum of Amount fields in Details of Payment (Page 1 Part III) Segment must be equal to TOTAL AMOUNT PAYABLE",
-            );
-        }
-
+        // Page 1 Part III: no validation. The official markup permanently
+        // disables every payment-detail input (BIR-Form1702RTv2018C.hta lines
+        // 1027-1073, never re-enabled by any script), so the official
+        // validate_nullDescription / payment-sum rules can never fire in real
+        // use and a real save always writes the payment keys empty (issue
+        // #851). Payload payment-detail data is dropped at serialization;
+        // validating it here would judge data the artifact cannot hold.
         // Page 2 Items 53 and 54
         let credits = &self.part_iv.tax_credits;
         for (field, row, label) in [
@@ -1000,7 +961,8 @@ impl Form1702RTDraft {
         .chain(self.schedule_1.source_amounts())
         .chain(self.schedule_1.other.iter().map(|row| row.amount))
         .chain(self.schedule_2.rows.iter().map(|row| row.amount))
-        .chain(self.payment_details.iter().map(|row| row.amount))
+        // payment_details rows are excluded: they are dropped at
+        // serialization (issue #851) and cannot affect the artifact.
         .any(|amount| amount.0 < 0);
         if negative {
             err("amounts", "Amounts are whole pesos and cannot be negative.");
@@ -1889,19 +1851,6 @@ mod tests {
                 d.recompute();
             },
             "Please select an option for Overpayment Radio Button on Page 1 Part II ",
-        );
-        check(
-            &|d| d.payment_details[1].amount = WholePeso(257_500),
-            "Please provide data on Page 1 Part III Item 27.",
-        );
-        check(
-            &|d| {
-                d.payment_details[0].amount = WholePeso(1_000);
-                d.payment_details[0].drawee_bank_or_agency = "BANK".into();
-                d.payment_details[0].number = "123".into();
-                d.payment_details[0].date = Form1702RTDate::new(2026, 1, 5).ok();
-            },
-            "Sum of Amount fields in Details of Payment (Page 1 Part III) Segment must be equal to TOTAL AMOUNT PAYABLE",
         );
         check(
             &|d| {

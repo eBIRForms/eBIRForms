@@ -515,6 +515,14 @@ export interface InboxState {
     google_available: boolean;
     oauth_inbox_email: string | null;
     oauth_updated_at: string | null;
+    /** Tracking is on but this device has no verified credential for the stored app password. */
+    verification_needed: boolean;
+    /** Empty unless verification is needed; person-facing, with no mailbox address. */
+    verification_message: string;
+    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap. */
+    skipped_too_large: number;
+    /** Count of receipt mail skipped because the mail server did not report its size. */
+    skipped_size_unknown: number;
     /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
     still_pending: boolean;
     /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
