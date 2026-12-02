@@ -5752,6 +5752,18 @@ mod tests {
     fn a_send_waiting_for_a_server_left_can_be_cleared_by_hand() {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
+            bir_core::account_session::save_stored(&bir_core::cloud_account::StoredAccount {
+                server_url: "https://server-b.example".into(),
+                access_token: "test-access".into(),
+                refresh_token: "test-refresh".into(),
+                access_expires_at_unix: 4_000_000_000,
+                user_id: "user-a".into(),
+                email: None,
+                offline: false,
+                last_refresh_unix: 0,
+                practice: false,
+            })
+            .unwrap();
             let pending = r#"{"submission_id":"s1","server":"https://server-left.example"}"#;
             for (code, period, reason_key, answer, wanted) in [
                 ("2551Q", 1, "last_error", "received", "Submitted"),
