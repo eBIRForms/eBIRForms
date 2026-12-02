@@ -19535,10 +19535,10 @@ mod tests {
         "1701MS frm1701MS:txtTaxpayerNo16a: Item 12 column A is Exempt or Special/Preferential Rate.",
         // #851: the 1702RT payment rows are disabled in the official markup,
         // so their date boxes are not fillable at all.
-        "1702RT frm1702RT:txtPg1Pt3I23DebitMemoC3Date: cleared to \"\"",
-        "1702RT frm1702RT:txtPg1Pt3I24CheckC3Date: cleared to \"\"",
-        "1702RT frm1702RT:txtPg1Pt3I25TaxDebitDate: cleared to \"\"",
-        "1702RT frm1702RT:txtPg1Pt3I26OthersC3Date: cleared to \"\"",
+        "1702RT frm1702RT:txtPg1Pt3I23DebitMemoC3Date: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed",
+        "1702RT frm1702RT:txtPg1Pt3I24CheckC3Date: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed",
+        "1702RT frm1702RT:txtPg1Pt3I25TaxDebitDate: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed",
+        "1702RT frm1702RT:txtPg1Pt3I26OthersC3Date: the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed",
         "1707 frm1707:txtPg2P4Sch1I8DateCollection: Item 9 transaction is Installment Sale.",
         // PR 8: 1707A's printed row 4 says the form computes it (from the
         // continuation rows), with what it waits for.

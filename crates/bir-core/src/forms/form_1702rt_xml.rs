@@ -1637,6 +1637,35 @@ mod tests {
     }
 
     #[test]
+    fn no_total_includes_the_payment_detail_inputs() {
+        // Issue #851: the payment rows are the bank's own use in the
+        // official program and never feed a computation there - the
+        // official page computes item 21 as item 16 plus the penalties
+        // (BIR-Form1702RTv2018C.hta's computeTotalAmountPayable reads only
+        // those), never the payment rows. Assert the same here: a draft
+        // holding payment values files totals identical to one that does
+        // not.
+        let clean = contract_draft().to_bir_field_map();
+        let mut loaded = contract_draft();
+        for row in loaded.payment_details.iter_mut() {
+            row.drawee_bank_or_agency = "Sample Bank".to_string();
+            row.number = "12345".to_string();
+        }
+        loaded.payment_details[0].amount = WholePeso(999999);
+        let loaded = loaded.to_bir_field_map();
+        for key in clean.keys().chain(loaded.keys()) {
+            if key.contains("Pt3I2") {
+                continue;
+            }
+            assert_eq!(
+                clean.get(key),
+                loaded.get(key),
+                "{key} must not move with payment-detail values"
+            );
+        }
+    }
+
+    #[test]
     fn checked_import_round_trips_negative_whole_pesos_losslessly() {
         let mut source = contract_draft().to_bir_field_map();
         source.insert(
