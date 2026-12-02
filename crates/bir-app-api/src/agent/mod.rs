@@ -295,6 +295,15 @@ pub fn drain_gated(
     if batch.is_empty() {
         return false;
     }
+    // A host with its own taxpayer-session sentence is asked before the shared
+    // client refusal, or the shared one would mask it. The account gate still
+    // runs first for the lock cases inside `admit` below.
+    let gate_answer = gate();
+    if let Err(HostLock::TaxpayerSession(_)) = &gate_answer {
+        let message = gate_answer.as_ref().unwrap_err().message().to_owned();
+        refuse(batch, &message);
+        return false;
+    }
     // Every gpui-agent / bir-mcp tool hits this drain. The account gate is
     // checked on each batch, including after a cached database, so signing
     // out locks the tools again. The test bypass is the gate's own: both
@@ -302,7 +311,7 @@ pub fn drain_gated(
     let Some(mut batch) = admit(batch) else {
         return false;
     };
-    if let Err(lock) = gate() {
+    if let Err(lock) = gate_answer {
         let message = lock.message().to_owned();
         match lock {
             HostLock::Locked(_) => {

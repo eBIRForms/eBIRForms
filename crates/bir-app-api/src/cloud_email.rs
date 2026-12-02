@@ -266,6 +266,7 @@ pub(crate) fn verify_with(http: &mut dyn Http, code: &str, now: i64) -> HostResu
         Ok(tokens) => {
             email_sign_in::clear_pending();
             crate::cloud_account::save_signed_in(http, &pending.server_url, tokens, now)?;
+            crate::owner_lock_module::record_email_sign_in_for_reset();
             check_value("approved", None)
         }
         Err(error) => {

@@ -29,38 +29,49 @@ use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, H
 /// A TOTP proof of the filing file's owner, bound to the session epoch by the same one-writer rule when Set PIN adopts ownership.
 static TOTP_PROVEN: Mutex<Option<(String, u64)>> = Mutex::new(None);
 
-/// A verified Forgot-PIN device-owner proof, bound to the room, sign-in epoch and lock count.
-/// It permits exactly the next Set PIN; it is not a room unlock.
-static DEVICE_OWNER_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
+/// A completed email-code sign-in permits exactly one locked Set PIN for the same account.
+/// It is not a room unlock, and a device-owner prompt never creates one.
+static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<(String, String, u64, u64)>> = Mutex::new(None);
 
-fn prove_device_owner_for_reset(room: &RoomId) {
+pub(crate) fn record_email_sign_in_for_reset() {
     let snapshot = crate::session::snapshot();
-    *DEVICE_OWNER_PROVEN
+    let Some(owner) = snapshot.owner else {
+        return;
+    };
+    *ACCOUNT_SIGN_IN_PROOF
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
-        room.as_str().to_owned(),
+        owner.origin,
+        owner.user_id,
         snapshot.epoch,
         crate::account_gate::room_lock_generation(),
     ));
 }
 
-fn device_owner_proven_for_reset(room: &RoomId) -> bool {
+fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
     let snapshot = crate::session::snapshot();
-    DEVICE_OWNER_PROVEN
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    let same_room = snapshot
+        .room
         .as_ref()
-        .is_some_and(|(proven_room, epoch, locks)| {
-            proven_room == room.as_str()
-                && *epoch == snapshot.epoch
-                && *locks == crate::account_gate::room_lock_generation()
-        })
-}
-
-fn clear_device_owner_proof() {
-    *DEVICE_OWNER_PROVEN
+        .and_then(|room_snap| room_snap.2.clone())
+        .as_ref()
+        == Some(room);
+    let mut proof = ACCOUNT_SIGN_IN_PROOF
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let matches = same_room
+        && proof.as_ref().is_some_and(|(origin, user, epoch, locks)| {
+            snapshot.owner.as_ref().is_some_and(|owner| {
+                owner.origin == *origin
+                    && owner.user_id == *user
+                    && *epoch == snapshot.epoch
+                    && *locks == crate::account_gate::room_lock_generation()
+            })
+        });
+    if matches {
+        *proof = None;
+    }
+    matches
 }
 
 fn totp_proven(room: &RoomId) -> bool {
@@ -300,11 +311,14 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
     let has_credential = owner_pin.is_some() || legacy_pin.is_some() || legacy_totp;
     let adopting_after_totp =
         owner_pin.is_none() && legacy_pin.is_none() && legacy_totp && totp_proven(&room);
-    let resetting_after_device_proof = device_owner_proven_for_reset(&room);
+    let resetting_after_email_sign_in = has_credential
+        && !is_unlocked(&room)
+        && !adopting_after_totp
+        && take_email_sign_in_proof_for_reset(&room);
     if has_credential
         && !is_unlocked(&room)
         && !adopting_after_totp
-        && !resetting_after_device_proof
+        && !resetting_after_email_sign_in
     {
         return Err(HostError::new("Unlock with your current PIN first."));
     }
@@ -323,7 +337,6 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
                     std::io::Error::other(error.to_string()),
                 ))
             })?;
-            clear_device_owner_proof();
             if replacing_existing_pin {
                 crate::account_gate::lock_room_unlocked();
             } else {
@@ -402,11 +415,13 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
             owner_lock::verify_owner_pin(&store, &room, &typed, &now).map_err(host_error)?
         };
         let matched = crate::auth_limiter::answer(attempt)?;
-        if matched {
-            crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)
-                .map_err(host_error)?;
-        }
-        Ok(HostValue::Bool(matched))
+        let unlocked = matched
+            && crate::account_gate::unlock_room(
+                locks_then,
+                crate::account_gate::UnlockSubject::Owner,
+            )
+            .map_err(host_error)?;
+        Ok(HostValue::Bool(unlocked))
     })
 }
 
@@ -639,6 +654,7 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
     let room = open_room()?;
     let store = bir_core::rooms::device_store_here();
     let locks_then = crate::account_gate::room_lock_generation();
+    let epoch_then = crate::session::snapshot().epoch;
     off_the_engine_on_own_thread("owner-biometric-unlock", move || {
         let check = os.check();
         let lock = owner_lock::owner_lock(&store, &room).map_err(host_error)?;
@@ -653,8 +669,19 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
                 .into());
         }
         let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
+        let client_session = crate::client_session::client_session_active_here();
+        let session_bound = same_signed_in_room(&room)
+            && crate::session::snapshot().epoch == epoch_then
+            && crate::account_gate::room_lock_generation() == locks_then;
+        if proof == OwnerProofResult::Verified && client_session && session_bound {
+            crate::bir_module::with_account_database(|db| {
+                crate::client_session::clear_taxpayer_sign_in(db)?;
+                Ok(())
+            })?;
+        }
         let unlocked = proof == OwnerProofResult::Verified
-            && same_signed_in_room(&room)
+            && !client_session
+            && session_bound
             && crate::account_gate::unlock_room(
                 locks_then,
                 crate::account_gate::UnlockSubject::Owner,
@@ -672,21 +699,27 @@ fn unlock_owner_biometric() -> Result<HostFuture, HostError> {
     unlock_owner_biometric_with(Arc::new(HookBiometricOs))
 }
 
-/// Prove the device owner for Forgot PIN, allowing the device passcode where the OS offers it. This proof does not
-/// unlock the room and does not reset anything by itself; package A's reset flow decides what a verified proof may do.
+/// Prove the device owner, allowing the device passcode where the OS offers it. This proof does not unlock the room
+/// and never resets a PIN by itself.
 fn prove_device_owner_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostError> {
     crate::account_gate::ensure_signed_in()?;
     let room = open_room()?;
     let locks_then = crate::account_gate::room_lock_generation();
+    let epoch_then = crate::session::snapshot().epoch;
     off_the_engine_on_own_thread("owner-device-proof", move || {
         let proof = proof_with_timeout(move || {
-            os.prove_device_owner("Confirm it is you to reset the eBIRForms PIN")
+            os.prove_device_owner("Confirm it is you to continue as the owner")
         });
         if proof == OwnerProofResult::Verified
+            && crate::client_session::client_session_active_here()
             && same_signed_in_room(&room)
+            && crate::session::snapshot().epoch == epoch_then
             && crate::account_gate::room_lock_generation() == locks_then
         {
-            prove_device_owner_for_reset(&room);
+            crate::bir_module::with_account_database(|db| {
+                crate::client_session::clear_taxpayer_sign_in(db)?;
+                Ok(())
+            })?;
         }
         Ok(HostObject::new().field("proof", proof_name(proof)).into())
     })
@@ -775,7 +808,7 @@ export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
 export interface DeviceOwnerProof {
     proof: OwnerProof;
 }
-/** Prove the device owner for Forgot PIN, allowing the device passcode where the OS offers it; does not unlock the room. */
+/** Prove the device owner, allowing the device passcode where the OS offers it; it never unlocks the room or resets a PIN by itself. */
 export function prove_device_owner(): Promise<DeviceOwnerProof>;
 "#;
 
@@ -906,14 +939,10 @@ mod tests {
     }
 
     #[test]
-    fn a_verified_device_owner_proof_permits_forgot_pin_reset_without_unlocking() {
+    fn a_device_owner_prompt_alone_never_resets_an_owner_pin() {
         let _room = Room::open("user-device-proof-reset");
         call("set_owner_pin", pin("0817")).unwrap();
         call("lock_now", vec![]).unwrap();
-        assert_eq!(
-            call("set_owner_pin", pin("2468")).unwrap_err().message(),
-            "Unlock with your current PIN first."
-        );
         let proof = futures::executor::block_on(
             prove_device_owner_with(FakeBiometricOs::face(
                 b"enrolled",
@@ -923,16 +952,35 @@ mod tests {
         )
         .unwrap();
         assert_eq!(crate::bir_module::to_json(&proof)["proof"], "verified");
+        assert_eq!(state()["unlocked"], false);
         assert_eq!(
-            state()["unlocked"],
-            false,
-            "the proof itself never opens the room"
+            call("set_owner_pin", pin("2468")).unwrap_err().message(),
+            "Unlock with your current PIN first."
         );
+    }
+
+    #[test]
+    fn a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset() {
+        let _room = Room::open("user-email-proof-reset");
+        call("set_owner_pin", pin("0817")).unwrap();
+        record_email_sign_in_for_reset();
+        call("lock_now", vec![]).unwrap();
+        assert_eq!(
+            call("set_owner_pin", pin("2468")).unwrap_err().message(),
+            "Unlock with your current PIN first.",
+            "a proof from before this lock is stale"
+        );
+        record_email_sign_in_for_reset();
         call("set_owner_pin", pin("2468")).unwrap();
         assert_eq!(
             state()["unlocked"],
             false,
-            "replacing the forgotten PIN still does not reuse the old unlock"
+            "resetting the forgotten PIN never reuses the old unlock"
+        );
+        assert_eq!(
+            call("set_owner_pin", pin("1357")).unwrap_err().message(),
+            "Unlock with your current PIN first.",
+            "the account proof is single use"
         );
         assert_eq!(
             call("verify_owner_pin", pin("2468")).unwrap(),
@@ -1055,6 +1103,19 @@ mod tests {
             })
         }
 
+        fn windows(proof: OwnerProofResult) -> std::sync::Arc<Self> {
+            std::sync::Arc::new(Self {
+                check: crate::hooks::BiometricCheck {
+                    kind: BiometricKind::WindowsHello,
+                    apple_domain_state: None,
+                },
+                proof,
+                held: None,
+                entered: None,
+                park: false,
+            })
+        }
+
         fn held(
             self: std::sync::Arc<Self>,
         ) -> (
@@ -1130,16 +1191,17 @@ mod tests {
         .unwrap();
     }
 
+    fn enable_windows_biometrics(room: &RoomId) {
+        owner_lock::set_owner_biometrics(&bir_core::rooms::device_store_here(), room, true, None)
+            .unwrap();
+    }
+
     #[test]
     fn a_verified_biometric_unlocks_the_same_account_when_switched_on() {
         let room = Room::open("user-biometric-verified");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
         assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
-        crate::bir_module::with_lock_database(|db| {
-            crate::client_session::record_taxpayer_sign_in(db, "000123453")
-        })
-        .unwrap();
         let os = FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified);
         let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
         let answer = crate::bir_module::to_json(&answer);
@@ -1147,6 +1209,47 @@ mod tests {
         assert_eq!(answer["unlocked"], true);
         assert_eq!(state()["unlocked"], true);
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+    }
+
+    #[test]
+    fn a_windows_hello_proof_in_a_client_session_never_unlocks_the_owner() {
+        let room = Room::open("user-windows-hello-client-exit");
+        call("set_owner_pin", pin("0817")).unwrap();
+        enable_windows_biometrics(&room.id);
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        crate::bir_module::with_lock_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "000123453")
+        })
+        .unwrap();
+        let os = FakeBiometricOs::windows(OwnerProofResult::Verified);
+        let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
+        let answer = crate::bir_module::to_json(&answer);
+        assert_eq!(answer["proof"], "verified");
+        assert_eq!(answer["unlocked"], false);
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        assert_eq!(state()["unlocked"], false);
+    }
+
+    #[test]
+    fn a_device_owner_proof_in_a_client_session_ends_it_locked() {
+        let _room = Room::open("user-device-proof-client-exit");
+        call("set_owner_pin", pin("0817")).unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        crate::bir_module::with_lock_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "000123453")
+        })
+        .unwrap();
+        let proof = futures::executor::block_on(
+            prove_device_owner_with(FakeBiometricOs::face(
+                b"face-state",
+                OwnerProofResult::Verified,
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(crate::bir_module::to_json(&proof)["proof"], "verified");
+        assert_eq!(crate::account_gate::client_scope().unwrap(), None);
+        assert_eq!(state()["unlocked"], false);
     }
 
     #[test]
@@ -1496,6 +1599,25 @@ mod tests {
         assert!(hashed_on.iter().all(|thread| *thread != engine));
     }
 
+    #[test]
+    fn verify_owner_pin_reports_a_lock_that_refuses_the_unlock() {
+        let _room = Room::open("user-verify-lock-refusal");
+        call("set_owner_pin", pin("0817")).unwrap();
+        let module = register(HostModule::new("bir"));
+        let release = Hold::on();
+        let future = module
+            .begin("verify_owner_pin", &HostArguments::new(pin("0817")))
+            .unwrap();
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        drop(release);
+        assert_eq!(
+            futures::executor::block_on(future).unwrap(),
+            HostValue::Bool(false),
+            "a correct PIN whose unlock is refused answers false, not success"
+        );
+        assert_eq!(state()["unlocked"], false);
+    }
+
     /// Holds the worker before its next hash until dropped.
     struct Hold;
 
@@ -1607,7 +1729,8 @@ mod tests {
         drop(held);
         assert_eq!(
             futures::executor::block_on(check).unwrap(),
-            HostValue::Bool(true)
+            HostValue::Bool(false),
+            "the matching PIN reports the refused unlock"
         );
         assert_eq!(state()["unlocked"], false, "the lock won over the check");
         assert_eq!(

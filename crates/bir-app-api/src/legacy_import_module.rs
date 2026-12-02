@@ -514,7 +514,10 @@ mod tests {
 
     #[test]
     fn legacy_import_refuses_a_client_session() {
-        let _turn = scan_turn();
+        // A room test closing its session forgets every pending scan. Hold the
+        // same room-test turn across scan and import so this exercises the
+        // client refusal, not that cross-test interruption.
+        let _turn = crate::open_room::room_test_turn();
         use_ephemeral_database();
         let summary = scan(&fixture());
         crate::bir_module::with_database(|db| {

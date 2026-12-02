@@ -50,7 +50,7 @@ on:
       shard:
         description: "Screen-test shard to run (nsh.yml)"
         type: choice
-        options: [ "all", "0", "1", "2" ]
+        options: [ "all", "0", "1", "2", "3" ]
         default: "all"
 
 env:
@@ -241,6 +241,12 @@ jobs:
         }
         
         echo "OPENSSL_DIR=$openssl_dir" >> $env:GITHUB_ENV
+        # openssl-src's vendored build needs a Windows Perl with its core modules.
+        # In the bash test step Git's MSYS perl is first on PATH and cannot load
+        # Params::Check there; the hosted image's Strawberry Perl can.
+        if (Test-Path "C:\Strawberry\perl\bin\perl.exe") {
+            echo "OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe" >> $env:GITHUB_ENV
+        }
         
         # Find the actual library directory
         $lib_file = Get-ChildItem -Path $openssl_dir -Filter "*crypto*.lib" -Recurse | Select-Object -First 1

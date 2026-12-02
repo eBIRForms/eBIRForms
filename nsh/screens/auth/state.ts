@@ -92,16 +92,9 @@ function submitSignIn(): void {
     return fail(message);
   }
   if (!ok) {
-    let none = false;
-    if (!t.admin) {
-      try {
-        const c = store.taxpayerCreds(t.root);
-        none = !c.has_pin && !c.has_totp;
-      } catch {
-        // A client scope being replaced cannot read another taxpayer's credential bits; the wrong-code answer is enough.
-      }
-    }
-    return fail(wrongCode(totp, none));
+    // The lock page gets no per-TIN credential answer while the room is locked.
+    // A refusal is therefore the plain wrong-code line, never a guessed "no PIN".
+    return fail(wrongCode(totp, false));
   }
   begin(t.admin ? { kind: "admin" } : { kind: "taxpayer", root: t.root });
 }
