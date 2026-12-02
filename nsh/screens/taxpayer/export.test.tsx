@@ -51,6 +51,15 @@ test("Android export shows the copy error, not success, and releases the Export 
   expect(app.enabled("id:tp-export-btn")).toBe(true);
 });
 
+test("desktop export names the saved file and offers Open folder", async () => {
+  const app = await open(ENTRY, { width: 1440, height: 900, platform: "windows", host: { params: { card: "export", exportPath: "C:\\Exports\\BIR_Profile.zip" } } });
+  await app.waitFor("id:tp-export-btn");
+  await app.press("id:tp-export-btn");
+  await app.waitFor("text:Saved BIR_Profile.zip.");
+  await app.waitFor("id:toast-action");
+  expect(app.texts()).toContain("Open folder");
+});
+
 test("an empty or cancelled export response stays quiet", async () => {
   const app = await open(ENTRY, { ...ANDROID, host: { params: { card: "export", exportDownload: { cancelled: true } } } });
   await app.waitFor("id:tp-export-btn");

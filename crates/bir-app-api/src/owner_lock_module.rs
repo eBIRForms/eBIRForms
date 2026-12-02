@@ -318,6 +318,11 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
                 return Err(OwnerPinError::LockedMeanwhile);
             }
             write()?;
+            crate::bir_module::retire_legacy_admin_pin().map_err(|error| {
+                OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
+                    std::io::Error::other(error.to_string()),
+                ))
+            })?;
             clear_device_owner_proof();
             if replacing_existing_pin {
                 crate::account_gate::lock_room_unlocked();
@@ -376,7 +381,16 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
                 Err(owner_lock::GuardError::Check(error)) => return Err(host_error(error)),
             };
             let adopted = if attempt == owner_lock::Attempt::Matched && legacy_match {
-                owner_lock::adopt_legacy_pin(&store, &room, &typed, &stored).map_err(host_error)?
+                let adopted = owner_lock::adopt_legacy_pin(&store, &room, &typed, &stored)
+                    .map_err(host_error)?;
+                if adopted {
+                    crate::bir_module::retire_legacy_admin_pin().map_err(|error| {
+                        host_error(OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
+                            std::io::Error::other(error.to_string()),
+                        )))
+                    })?;
+                }
+                adopted
             } else {
                 false
             };
@@ -949,6 +963,99 @@ mod tests {
             call("verify_owner_pin", pin("0817")).unwrap(),
             HostValue::Bool(true),
             "test cleanup: leave the process-wide room unlocked for parallel suites"
+        );
+    }
+
+    /// Once an owner PIN exists, the legacy admin/root PIN is not a second owner credential:
+    /// adoption removes it, replacement never revives it, and every owner path refuses the old PIN.
+    #[test]
+    fn an_owner_pin_retires_the_legacy_admin_pin_on_every_owner_path() {
+        const ROOT: &str = "123456788";
+        let _room = Room::open("user-owner-pin-retires-legacy");
+        crate::bir_module::with_database(|db| {
+            db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                tin_root: ROOT.into(),
+                name: "Example Trading Corp".into(),
+                taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+                birth_date: None,
+                head_office: bir_core::tax_profile::BranchFacts {
+                    rdo_code: "040".into(),
+                    registered_address: "1 Example Street, Pasig".into(),
+                    zip_code: "1600".into(),
+                    phone: "0280000000".into(),
+                    email: "office@example.com".into(),
+                },
+            })
+            .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_setting("admin_tin_root", ROOT)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_setting("access_mode", "solo")
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_taxpayer_pin_hash(ROOT, Some(&bir_core::crypto::hash_pin("0817")))
+                .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+
+        // The legacy credential is adopted once as the owner PIN, then the owner changes it.
+        assert_eq!(
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(true)
+        );
+        call("set_owner_pin", pin("2468")).unwrap();
+        assert_eq!(
+            crate::bir_module::with_lock_database(|db| {
+                Ok(db
+                    .taxpayer_credentials(ROOT)
+                    .map_err(|error| HostError::new(error.to_string()))?
+                    .pin_hash)
+            })
+            .unwrap(),
+            None,
+            "adoption/replacement clears the legacy taxpayer PIN hash"
+        );
+        call("lock_now", vec![]).unwrap();
+
+        let host = crate::bir_module::module();
+        let arguments = |values: Vec<HostValue>| HostArguments::new(values);
+        assert_eq!(
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(false),
+            "the old owner PIN is refused by the owner verb"
+        );
+        assert_eq!(
+            host.call(
+                "verify_admin_pin",
+                &arguments(vec![HostValue::Str("0817".into())])
+            )
+            .unwrap(),
+            HostValue::Bool(false),
+            "the old legacy PIN is refused by verify_admin_pin"
+        );
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "verify_admin_pin did not unlock"
+        );
+        assert_eq!(
+            host.call(
+                "sign_in_taxpayer_pin",
+                &arguments(vec![
+                    HostValue::Str(ROOT.into()),
+                    HostValue::Str("0817".into())
+                ])
+            )
+            .unwrap(),
+            HostValue::Bool(false),
+            "the old root PIN is refused by taxpayer sign-in"
+        );
+        assert!(
+            !crate::account_gate::room_unlocked(),
+            "taxpayer sign-in did not unlock"
+        );
+        assert_eq!(
+            call("verify_owner_pin", pin("2468")).unwrap(),
+            HostValue::Bool(true),
+            "the replacement owner PIN still opens the room"
         );
     }
 

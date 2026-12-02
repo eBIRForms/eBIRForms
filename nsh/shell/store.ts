@@ -443,6 +443,7 @@ export const store = {
   },
   authState() {
     return read("auth_state", () => bir.auth_state(), {
+      setup_complete: false,
       mode: null,
       admin_root: null,
       has_admin_pin: false,
