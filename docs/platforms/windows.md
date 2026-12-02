@@ -185,5 +185,5 @@ The test steps are collected in the Windows verification issue
   earlier process left in Action Center.
 - The separate headless `bir` daemon posts through `notify-rust`'s Windows
   backend. That backend exposes no close verb, so a toast the daemon has already
-  delivered cannot be withdrawn on Windows yet; this is the platform limit for
+  delivered cannot be withdrawn on Windows yet; this is the backend limit for
   daemon-delivered notifications.

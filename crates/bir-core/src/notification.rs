@@ -34,10 +34,15 @@ fn send_notification(kind: NotificationKind) {
             .body(body)
             .show()
         {
-            linux_shown()
+            let mut shown = linux_shown()
                 .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push(handle);
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if shown.len() >= 32 {
+                // The list is only a withdrawal ledger, never a queue whose oldest banner may be
+                // closed early. Past the cap the oldest handle is the one no longer withdrawable.
+                let _ = shown.remove(0);
+            }
+            shown.push(handle);
         }
     }
     #[cfg(all(
@@ -71,6 +76,17 @@ fn notification_id(kind: NotificationKind) -> &'static str {
     }
 }
 
+#[allow(dead_code)]
+fn fixed_notification_ids() -> [&'static str; 5] {
+    [
+        "dev.goldcoders.bir.send",
+        "dev.goldcoders.bir.test-send",
+        "dev.goldcoders.bir.confirmation",
+        "dev.goldcoders.bir.attention",
+        "dev.goldcoders.bir.heartbeat",
+    ]
+}
+
 #[cfg(target_os = "linux")]
 fn linux_shown() -> &'static std::sync::Mutex<Vec<notify_rust::NotificationHandle>> {
     static SHOWN: std::sync::OnceLock<std::sync::Mutex<Vec<notify_rust::NotificationHandle>>> =
@@ -79,20 +95,38 @@ fn linux_shown() -> &'static std::sync::Mutex<Vec<notify_rust::NotificationHandl
 }
 
 /// Withdraw what this process delivered, at the end of the account whose work posted it.
-/// macOS removes every delivered request of this bundle; Linux closes the handles this process
-/// still holds. Windows' notify-rust backend exposes no close verb, Android posts none here, and
-/// the NSH app's own banners are withdrawn through its Notifications.closeAll bridge.
+/// macOS removes the fixed event identifiers' pending and delivered requests; Linux closes the
+/// handles this process still holds. Windows' notify-rust backend exposes no close verb, Android
+/// posts none here, and the NSH app's own banners are withdrawn through its closeAll bridge.
 #[cfg(any(test, feature = "test-support"))]
 static WITHDRAWAL_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(any(test, feature = "test-support"))]
+static WITHDRAWN_IDENTIFIER_SETS: std::sync::LazyLock<std::sync::Mutex<Vec<[&'static str; 5]>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
 
 #[cfg(any(test, feature = "test-support"))]
 pub fn withdrawal_calls_for_tests() -> usize {
     WITHDRAWAL_CALLS.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+#[cfg(any(test, feature = "test-support"))]
+pub fn withdrawn_identifier_sets_for_tests() -> Vec<[&'static str; 5]> {
+    WITHDRAWN_IDENTIFIER_SETS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
 pub fn withdraw_delivered_notifications() {
     #[cfg(any(test, feature = "test-support"))]
-    WITHDRAWAL_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    {
+        WITHDRAWAL_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        WITHDRAWN_IDENTIFIER_SETS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(fixed_notification_ids());
+    }
     #[cfg(target_os = "macos")]
     if macos_native::has_bundle_identifier() {
         macos_native::remove_delivered();
@@ -250,13 +284,8 @@ mod macos_native {
     pub(super) fn remove_delivered() {
         objc2::rc::autoreleasepool(|_| {
             let center = UNUserNotificationCenter::currentNotificationCenter();
-            let ids = NSArray::from_retained_slice(&[
-                NSString::from_str("dev.goldcoders.bir.send"),
-                NSString::from_str("dev.goldcoders.bir.test-send"),
-                NSString::from_str("dev.goldcoders.bir.confirmation"),
-                NSString::from_str("dev.goldcoders.bir.attention"),
-                NSString::from_str("dev.goldcoders.bir.heartbeat"),
-            ]);
+            let fixed = super::fixed_notification_ids();
+            let ids = NSArray::from_retained_slice(&fixed.map(NSString::from_str));
             center.removePendingNotificationRequestsWithIdentifiers(&ids);
             center.removeDeliveredNotificationsWithIdentifiers(&ids);
         });
@@ -331,7 +360,14 @@ mod tests {
     }
 
     #[test]
-    fn notification_identifiers_are_fixed_event_names_with_no_account_data() {
+    fn removal_identifiers_are_fixed_event_names_with_no_account_data() {
+        let expected = [
+            "dev.goldcoders.bir.send",
+            "dev.goldcoders.bir.test-send",
+            "dev.goldcoders.bir.confirmation",
+            "dev.goldcoders.bir.attention",
+            "dev.goldcoders.bir.heartbeat",
+        ];
         assert_eq!(
             [
                 notification_id(NotificationKind::ReturnSent { dry_run: false }),
@@ -340,14 +376,9 @@ mod tests {
                 notification_id(NotificationKind::Attention),
                 notification_id(NotificationKind::Heartbeat),
             ],
-            [
-                "dev.goldcoders.bir.send",
-                "dev.goldcoders.bir.test-send",
-                "dev.goldcoders.bir.confirmation",
-                "dev.goldcoders.bir.attention",
-                "dev.goldcoders.bir.heartbeat",
-            ]
+            expected
         );
+        assert_eq!(fixed_notification_ids(), expected);
     }
 
     #[test]
@@ -392,6 +423,11 @@ mod tests {
                 assert!(!text.contains("Juan Dela Cruz"), "{text}");
                 assert!(!text.contains("000-000-000-00000"), "{text}");
                 assert!(!text.contains("00000000000000"), "{text}");
+                assert!(!text.contains("2551Q"), "{text}");
+                assert!(!text.contains("Percentage Tax Return"), "{text}");
+                assert!(!text.contains("1,234.56"), "{text}");
+                assert!(!text.contains("jane@example.com"), "{text}");
+                assert!(!text.contains("user-a"), "{text}");
             }
         }
     }

@@ -203,9 +203,10 @@ sudo apt-get install -y \
 - The headless `bir` uses `notify-rust`. Signing out closes the notification
   handles that signing-out process still holds, and NSH's `closeAll` closes the
   system notifications this process showed.
-- The freedesktop service gives a notification id only to the process that
-  showed it. A banner left behind by a process that has already exited cannot
-  be closed by a later sign-out yet; that is the platform limit for delivered
+- `notify-rust` exposes close only through the live handle of the process that
+  showed the banner; it has no close-by-stored-id call. A banner left behind
+  by a process that has already exited therefore cannot be closed through the
+  kit by a later sign-out yet; that is the kit limit for delivered
   notifications on Linux.
 
 ## Keyboard shortcuts

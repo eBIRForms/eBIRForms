@@ -2,12 +2,12 @@
 /// tell B about A's filing. The job's captured owner rides its SEND_CONTEXT (scoped at the
 /// spawn); only the same stored owner may see it, however often the epoch moved through a
 /// sign-out and the same account's re-sign-in. The alert row is not here — it is the filing
-/// record the same code writes into the job's own room either way. Outside a job's context
-/// (the interactive paths) there is no gate.
+/// record the same code writes into the job's own room either way. No known owner is no notice:
+/// the gate fails closed.
 pub(crate) fn send_notice(kind: crate::notification::NotificationKind) {
     let stale = crate::account_session::SEND_CONTEXT
         .try_with(|context| crate::account_session::stored_owner().as_ref() != Some(&context.owner))
-        .unwrap_or(false);
+        .unwrap_or(true);
     if stale {
         tracing::info!(
             ?kind,
@@ -3912,6 +3912,26 @@ mod tests {
         crate::session_epoch::set(epoch);
     }
 
+    /// Box 22 fails closed: when the queue cannot know which account started the work, the
+    /// notice posts nothing rather than guessing at the account signed in now.
+    #[test]
+    fn a_notice_with_no_known_owner_posts_nothing() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _turn = crate::session_epoch::test_turn();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        crate::background_cron::send_notice(crate::notification::NotificationKind::Attention);
+        assert!(
+            crate::notification::POSTED_KINDS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "no owner known: no notice"
+        );
+    }
+
     /// Box 21: a send's notice is withheld only while the account changed or no account is
     /// signed in. Signing the SAME account out and back in before the send finishes moves the
     /// epoch, but it does not make the notice another account's.
@@ -4013,6 +4033,117 @@ mod tests {
             crate::email::fetcher::background_poll_contexts_for_tests().as_slice(),
             &[Some(owner)],
             "the mail check inherited the tick owner"
+        );
+    }
+
+    /// Box 22 fails closed end to end: a mail-check job the tick could not tie to an owner runs
+    /// without an owner context, and its real notice entry point posts nothing.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_background_mail_check_with_no_known_owner_posts_no_notice() {
+        use std::sync::{Arc, Mutex};
+        fn raise_attention() {
+            crate::notification::notify_alert_if_newly_active(
+                crate::db::AlertRecordOutcome::Created,
+            );
+        }
+
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let mut job = shell_job("bir_poll_email nobody@example.test");
+        job.cron_expr = None;
+        job.next_run_at = None;
+        db.save_job(job).expect("save");
+        let db = Arc::new(Mutex::new(db));
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        crate::email::fetcher::background_poll_contexts_for_tests().clear();
+        crate::email::fetcher::set_background_poll_hook_for_tests(Some(raise_attention));
+        super::process_generic_jobs_until(
+            db,
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            None,
+            41,
+        )
+        .await;
+        wait_for_no_active_jobs().await;
+        crate::email::fetcher::set_background_poll_hook_for_tests(None);
+        assert_eq!(
+            crate::email::fetcher::background_poll_contexts_for_tests().as_slice(),
+            &[None],
+            "the poll really ran without an owner context"
+        );
+        assert!(
+            crate::notification::POSTED_KINDS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "no owner known: no notice"
+        );
+    }
+
+    /// Box 22 end to end: the queue starts the poll for A, the account becomes B inside the
+    /// poll, and the poll's real notice entry point still posts nothing under B.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_background_mail_checks_notice_is_suppressed_end_to_end_after_a_switch() {
+        use std::sync::{Arc, Mutex};
+        fn switch_to_b_and_raise_attention() {
+            crate::account_session::cache_owner(Some(crate::account_session::OwnerKey {
+                origin: "localhost:3008".into(),
+                user_id: "user-b".into(),
+            }));
+            crate::notification::notify_alert_if_newly_active(
+                crate::db::AlertRecordOutcome::Created,
+            );
+        }
+
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let _reset = use_token_transport();
+        let db = crate::db::Database::open_in_memory_for_tests().expect("db");
+        let mut job = shell_job("bir_poll_email nobody@example.test");
+        job.cron_expr = None;
+        job.next_run_at = None;
+        db.save_job(job).expect("save");
+        let db = Arc::new(Mutex::new(db));
+        let owner = crate::account_session::OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        crate::account_session::cache_owner(Some(owner.clone()));
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        crate::email::fetcher::background_poll_contexts_for_tests().clear();
+        crate::email::fetcher::set_background_poll_hook_for_tests(Some(
+            switch_to_b_and_raise_attention,
+        ));
+        super::process_generic_jobs_until(
+            db,
+            &super::CronStop::new(),
+            super::FIXED_ROOM_KEY,
+            Some(owner.clone()),
+            41,
+        )
+        .await;
+        wait_for_no_active_jobs().await;
+        crate::email::fetcher::set_background_poll_hook_for_tests(None);
+        assert_eq!(
+            crate::email::fetcher::background_poll_contexts_for_tests().as_slice(),
+            &[Some(owner)],
+            "the poll really ran in A's context"
+        );
+        assert!(
+            crate::notification::POSTED_KINDS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "B never sees A's mail-check banner"
         );
     }
 
