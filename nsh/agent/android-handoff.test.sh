@@ -89,7 +89,7 @@ cp "$work/adb.keep" "$sdk/platform-tools/adb"
 
 # The token: only to the chosen device, once the host is installed, and only while the launcher lives.
 adb="$sdk/platform-tools/adb"
-export GPUI_AGENT_TOKEN=handoff-test-token NSH_AGENT_TOKEN_PAUSE=0.05
+export GPUI_AGENT_TOKEN=handoff-test-token NSH_AGENT_TOKEN_PAUSE=0.05 NSH_AGENT_WINDOW_RESTART_PAUSE=0.01
 : >"$FAKE_LOG"
 sleep 30 &
 launcher=$!

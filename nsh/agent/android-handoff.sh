@@ -131,14 +131,6 @@ plug)
                     # folder rather than the static folder beside dev.env.
                     printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > $E2E_ANDROID_DEVICE_DIR/agent-token.new && mv $E2E_ANDROID_DEVICE_DIR/agent-token.new $E2E_ANDROID_DEVICE_DIR/agent-token'" >/dev/null 2>&1 || true
                 fi
-                # The window plane reads its switch and address from the launch intent's extras (AgentBridge
-                # .agentConfig): nsh's first launch carried none. Relaunch the activity on the same dev-server
-                # url. The first process was force-stopped above, before the replacement token was written.
-                "$adb" -s "$serial" shell am start \
-                    -n "$host/com.longbridge.nsh.DevActivity" \
-                    --es url "ws://127.0.0.1:$devport/ws" \
-                    --es GPUI_AGENT 1 \
-                    --es GPUI_AGENT_ADDR "127.0.0.1:$port" >/dev/null 2>&1 || true
                 # Android can consume the one file before the window plane finishes its own start (and a later
                 # process death starts another reader). As on iOS, keep the private token present while this
                 # launcher lives; it is still mode-0600 inside the app's files and never crosses adb's arguments.
@@ -148,6 +140,28 @@ plug)
                         sleep "${NSH_AGENT_TOKEN_PAUSE:-0.5}"
                     done
                 ) &
+                # The window plane reads its switch and address from the launch intent's extras (AgentBridge
+                # .agentConfig): nsh's first launch carried none. Relaunch the activity on the same dev-server
+                # url. The first process was force-stopped above, before the replacement token was written.
+                "$adb" -s "$serial" shell am start \
+                    -n "$host/com.longbridge.nsh.DevActivity" \
+                    --es url "ws://127.0.0.1:$devport/ws" \
+                    --es GPUI_AGENT 1 \
+                    --es GPUI_AGENT_ADDR "127.0.0.1:$port" >/dev/null 2>&1 || true
+                # The first extra-carrying process can still lose its one attach race (the replaced process's
+                # listener is closing while the dev server reconnects). Restart it once after that transient; the
+                # token writer above keeps the private token present, so this start is the deterministic one.
+                sleep "${NSH_AGENT_WINDOW_RESTART_PAUSE:-2}"
+                "$adb" -s "$serial" shell am force-stop "$host" >/dev/null 2>&1 || true
+                for _ in $(seq 50); do
+                    [ -z "$("$adb" -s "$serial" shell pidof "$host" 2>/dev/null | tr -d '[:space:]')" ] && break
+                    sleep 0.1
+                done
+                "$adb" -s "$serial" shell am start \
+                    -n "$host/com.longbridge.nsh.DevActivity" \
+                    --es url "ws://127.0.0.1:$devport/ws" \
+                    --es GPUI_AGENT 1 \
+                    --es GPUI_AGENT_ADDR "127.0.0.1:$port" >/dev/null 2>&1 || true
                 exit 0
             fi
         else
