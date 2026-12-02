@@ -4690,8 +4690,7 @@ fn restore_staged_database(
     #[cfg(not(test))]
     let injected_install_failure = false;
     let install = if injected_install_failure {
-        Err(bir_core::db::DbError::Io(std::io::Error::new(
-            std::io::ErrorKind::Other,
+        Err(bir_core::db::DbError::Io(std::io::Error::other(
             "the test's injected install failure",
         )))
     } else if let Some((start_epoch, start_generation)) = start_room {
