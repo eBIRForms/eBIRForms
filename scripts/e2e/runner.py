@@ -1137,6 +1137,14 @@ def fallback_variant(entry, form_factor):
     return fallback
 
 
+def account_mode_applies(entry, accounts):
+    """Whether a suite entry belongs to this accounts mode."""
+    wanted = entry.get("accounts")
+    if wanted is None:
+        return True
+    return accounts in (wanted if isinstance(wanted, list) else [wanted])
+
+
 def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass"):
     """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
 
@@ -1162,6 +1170,12 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     for index, entry in indexed_entries:
         name = entry.get("name")
         where = f"recipe {index + 1} ({name or 'no name'})"
+        wanted_accounts = entry.get("accounts")
+        allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
+        if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
+            problems.append(f"{where}: accounts names an unknown accounts mode")
+        if not account_mode_applies(entry, accounts):
+            continue
         if not name or name in seen:
             problems.append(f"{where}: needs a unique name")
         seen.add(name)
@@ -1698,6 +1712,10 @@ def recipe_params(suite, entry, context):
 def plan_entry(entry, suite, context):
     """What to do with `entry` on this host: (file or None, note or None, status-if-not-run or None)."""
     form_factor, target = context["form_factor"], context["target"]
+    if not account_mode_applies(entry, context.get("accounts", "bypass")):
+        wanted = entry.get("accounts")
+        wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+        return None, f"needs --accounts {wanted_text}", "skipped"
     file = planned_variant(entry, form_factor, target, context.get("allow_send"))
     if not file:
         return None, f"no {form_factor} variant", "skipped"
