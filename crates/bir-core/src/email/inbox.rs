@@ -74,10 +74,43 @@ fn resolve_inbox_fetch_profile_from(
     db: &Database,
     inbox_email: &str,
     profiles: &[TaxpayerProfile],
-    _google: bool,
+    google: bool,
 ) -> Result<Option<TaxpayerProfile>, crate::db::DbError> {
-    if let Some(chosen) = select_app_password_profile(profiles, inbox_email) {
-        return Ok(Some(chosen));
+    Ok(
+        resolve_inbox_fetch_profiles_from(db, inbox_email, profiles, google)?
+            .into_iter()
+            .next(),
+    )
+}
+
+/// Every credential the check may try for `inbox_email`, in order. App passwords are per-profile:
+/// the most recently verified exact credential first, then the others. The Google grant remains one
+/// inbox-keyed credential set.
+pub(crate) fn resolve_inbox_fetch_profiles(
+    db: &Database,
+    inbox_email: &str,
+) -> Result<Vec<TaxpayerProfile>, crate::db::DbError> {
+    let profiles = db.list_profiles()?;
+    resolve_inbox_fetch_profiles_from(
+        db,
+        inbox_email,
+        &profiles,
+        super::auth_oauth::google_sign_in_available(),
+    )
+}
+
+fn resolve_inbox_fetch_profiles_from(
+    db: &Database,
+    inbox_email: &str,
+    profiles: &[TaxpayerProfile],
+    _google: bool,
+) -> Result<Vec<TaxpayerProfile>, crate::db::DbError> {
+    let app_passwords = ordered_app_password_profiles(profiles, inbox_email);
+    if !app_passwords.is_empty() {
+        return Ok(app_passwords
+            .into_iter()
+            .map(|(_, profile)| profile.clone())
+            .collect());
     }
     let selected = select_imap_auth_profile(profiles, inbox_email);
     let table = db
@@ -85,33 +118,47 @@ fn resolve_inbox_fetch_profile_from(
         .filter(InboxOAuthTokens::has_usable_refresh);
 
     let Some(mut profile) = selected else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
 
     if let Some(tokens) = table {
         overlay_inbox_oauth(&mut profile, &tokens);
     }
 
-    Ok(Some(profile))
+    Ok(vec![profile])
 }
 
-/// The first profile on `inbox_email` (in the order the list gives, as `select_imap_auth_profile` takes) set to read it
-/// with an app password, and holding one.
-fn select_app_password_profile(
-    profiles: &[TaxpayerProfile],
+/// Every usable app-password profile on `inbox_email`, in the order the check tries them:
+/// most recently verified first, then the others in profile-list order.
+fn ordered_app_password_profiles<'a>(
+    profiles: &'a [TaxpayerProfile],
     inbox_email: &str,
-) -> Option<TaxpayerProfile> {
-    profiles
+) -> Vec<(usize, &'a TaxpayerProfile)> {
+    let mut candidates: Vec<(usize, &TaxpayerProfile)> = profiles
         .iter()
-        .filter(|profile| inbox_emails_match(profile.inbox_email(), inbox_email))
-        .find(|profile| {
+        .enumerate()
+        .filter(|(_, profile)| inbox_emails_match(profile.inbox_email(), inbox_email))
+        .filter(|(_, profile)| {
             profile.email_auth_method == crate::profile::EmailAuthMethod::AppPassword
                 && profile
                     .imap_app_password
                     .as_deref()
                     .is_some_and(|password| !password.is_empty())
         })
-        .cloned()
+        .collect();
+    candidates.sort_by(|(left_index, left), (right_index, right)| {
+        right
+            .has_verified_imap_app_password()
+            .cmp(&left.has_verified_imap_app_password())
+            .then_with(|| {
+                right
+                    .imap_app_password_verified_at
+                    .as_deref()
+                    .cmp(&left.imap_app_password_verified_at.as_deref())
+            })
+            .then_with(|| left_index.cmp(right_index))
+    });
+    candidates
 }
 
 fn overlay_inbox_oauth(profile: &mut TaxpayerProfile, tokens: &InboxOAuthTokens) {
@@ -211,6 +258,113 @@ mod tests {
 
     fn save(db: &Database, profile: TaxpayerProfile) -> TaxpayerProfile {
         db.save_profile(profile).expect("profile saves")
+    }
+
+    fn app_password_profile(
+        seg1: &str,
+        name: &str,
+        password: &str,
+        host: &str,
+        verified_at: Option<&str>,
+    ) -> TaxpayerProfile {
+        let mut profile = profile(seg1, name);
+        profile.email_auth_method = EmailAuthMethod::AppPassword;
+        profile.oauth_access_token = None;
+        profile.oauth_refresh_token = None;
+        profile.imap_app_password = Some(password.to_string());
+        profile.imap_host = Some(host.to_string());
+        profile.imap_port = Some(993);
+        if let Some(at) = verified_at {
+            let key = profile.imap_app_password_credential_key().unwrap();
+            let at = chrono::DateTime::parse_from_rfc3339(at)
+                .unwrap()
+                .with_timezone(&chrono::Utc);
+            profile.mark_imap_app_password_verified(&key, at);
+        }
+        profile
+    }
+
+    /// #611: the newest credential Verify proved for this mailbox and host is the one the check uses first,
+    /// even when an earlier profile still holds its replaced password.
+    #[test]
+    fn the_most_recently_verified_app_password_for_the_mailbox_and_host_wins() {
+        let replaced = app_password_profile(
+            "111",
+            "Alejandro",
+            "replaced-fixture-password",
+            "imap.example.test",
+            Some("2026-01-01T00:00:00Z"),
+        );
+        let replacement = app_password_profile(
+            "222",
+            "Jane",
+            "replacement-fixture-password",
+            "imap.example.test",
+            Some("2026-01-02T00:00:00Z"),
+        );
+        let candidates = [replaced, replacement];
+        let selected = ordered_app_password_profiles(&candidates, SHARED_INBOX)
+            .first()
+            .map(|(_, profile)| *profile)
+            .expect("a verified app-password credential");
+        assert_eq!(selected.full_name, "Jane");
+    }
+
+    /// #611: the poll plan itself uses Jane's verified replacement; Alejandro's replaced password does not
+    /// win merely because his profile is first.
+    #[test]
+    fn the_poll_plan_uses_the_verified_replacement_on_one_profile() {
+        let db = Database::open_ephemeral().unwrap();
+        save(
+            &db,
+            app_password_profile(
+                "111",
+                "Alejandro",
+                "replaced-fixture-password",
+                "imap.example.test",
+                Some("2026-01-01T00:00:00Z"),
+            ),
+        );
+        save(
+            &db,
+            app_password_profile(
+                "222",
+                "Jane",
+                "replacement-fixture-password",
+                "imap.example.test",
+                Some("2026-01-02T00:00:00Z"),
+            ),
+        );
+        let plan = plan_email_poll_for_address(&db, SHARED_INBOX, chrono::Utc::now());
+        let auth = plan.auth_profile.expect("an app-password credential");
+        assert_eq!(auth.full_name, "Jane");
+        assert!(auth.has_verified_imap_app_password());
+    }
+
+    /// #611: verification is for the exact mailbox/host/port/password. Changing any of them, or changing
+    /// the sign-in method, makes the stored verification inapplicable.
+    #[test]
+    fn verification_is_bound_to_the_exact_host_port_password_and_method() {
+        let mut profile = app_password_profile(
+            "111",
+            "Alejandro",
+            "fixture-password",
+            "imap.one.test",
+            Some("2026-01-01T00:00:00Z"),
+        );
+        assert!(profile.has_verified_imap_app_password());
+        let original_host = profile.imap_host.clone();
+        profile.imap_host = Some("imap.two.test".to_string());
+        assert!(!profile.has_verified_imap_app_password());
+        profile.imap_host = original_host;
+        profile.imap_port = Some(995);
+        assert!(!profile.has_verified_imap_app_password());
+        profile.imap_port = Some(993);
+        profile.imap_app_password = Some("other-fixture-password".to_string());
+        assert!(!profile.has_verified_imap_app_password());
+        profile.imap_app_password = Some("fixture-password".to_string());
+        profile.email_auth_method = EmailAuthMethod::GoogleOAuth;
+        assert!(!profile.has_verified_imap_app_password());
     }
 
     /// #504/#549 review: a mailbox connected to Google in an earlier build, switched to an app password without pressing

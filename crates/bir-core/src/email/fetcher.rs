@@ -10,7 +10,7 @@ use crate::receipt::parse_bir_receipt_email;
 
 use super::auth_oauth::{GOOGLE_NOT_IN_THIS_VERSION, GoogleOAuthAuth, google_sign_in_available};
 use super::auth_password::AppPasswordAuth;
-use super::inbox::{plan_email_poll_for_address, resolve_inbox_fetch_profile};
+use super::inbox::{plan_email_poll_for_address, resolve_inbox_fetch_profiles};
 
 /// How long one read or write on the IMAP connection may wait. A stalled server ends the poll with an error
 /// instead of holding the poll (and the database handle it was given) for ever.
@@ -205,30 +205,50 @@ fn fetch_and_process_emails_until(
         return Ok(vec![]);
     }
 
-    let fetch_profile = overlay_shared_inbox_credentials(profile, &db);
-    fetch_with_resolved_profile(&fetch_profile, db, stop, since)
+    let fetch_profiles = shared_inbox_fetch_profiles(profile, &db);
+    fetch_with_resolved_profiles(&fetch_profiles, db, stop, since)
 }
 
-fn overlay_shared_inbox_credentials(
+fn shared_inbox_fetch_profiles(
     profile: &TaxpayerProfile,
     db: &std::sync::Arc<std::sync::Mutex<Database>>,
-) -> TaxpayerProfile {
+) -> Vec<TaxpayerProfile> {
     let Ok(db_guard) = lock_timing::lock(db) else {
-        return profile.clone();
+        return vec![profile.clone()];
     };
-    match resolve_inbox_fetch_profile(&db_guard, profile.inbox_email()) {
-        Ok(Some(resolved)) => resolved,
-        _ => profile.clone(),
+    match resolve_inbox_fetch_profiles(&db_guard, profile.inbox_email()) {
+        Ok(resolved) if !resolved.is_empty() => resolved,
+        _ => vec![profile.clone()],
     }
 }
 
-fn fetch_with_resolved_profile(
-    profile: &TaxpayerProfile,
+/// Try the shared inbox's credentials in order. Login refusal moves to the next stored app
+/// password; the first credential that logs in performs the whole check. Any other failure is
+/// a server or mail-path failure, not a reason to try another password.
+fn fetch_with_resolved_profiles(
+    profiles: &[TaxpayerProfile],
     db: std::sync::Arc<std::sync::Mutex<Database>>,
     stop: &dyn Fn() -> bool,
     since: chrono::NaiveDate,
 ) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
-    super::masked_external_result(fetch_with_resolved_profile_inner(profile, db, stop, since))
+    super::masked_external_result((|| {
+        let mut last_login_refusal = None;
+        for (index, profile) in profiles.iter().enumerate() {
+            match fetch_with_resolved_profile_inner(profile, db.clone(), stop, since) {
+                Ok(receipts) => return Ok(receipts),
+                Err(error)
+                    if index + 1 < profiles.len()
+                        && error.downcast_ref::<MailProbeError>().is_some_and(|probe| {
+                            probe.kind() == MailProbeFailureKind::LoginRefused
+                        }) =>
+                {
+                    last_login_refusal = Some(error);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Err(last_login_refusal.unwrap_or_else(|| anyhow::anyhow!("no inbox credential")))
+    })())
 }
 
 fn fetch_with_resolved_profile_inner(
@@ -356,6 +376,39 @@ fn test_connection_with_connector(
 // ── Private ──────────────────────────────────────────────────────────────────
 
 const UNSEEN_SAFE_FETCH_ITEM: &str = "BODY.PEEK[]";
+const SENDER_HEADER_FETCH_ITEM: &str = "BODY.PEEK[HEADER.FIELDS (FROM)]";
+const BIR_SENDER_ADDRESS: &str = "ebirforms-noreply@bir.gov.ph";
+
+/// Whether these header bytes name BIR's sender as the one parsed mailbox.
+/// IMAP's FROM search is a substring search of the whole header, so a display
+/// name containing BIR's address is not enough to open the message.
+pub(crate) fn exact_bir_sender_header(header: &[u8]) -> bool {
+    let Some(parsed) = mail_parser::MessageParser::default().parse(header) else {
+        return false;
+    };
+    let Some(mail_parser::Address::List(addresses)) = parsed.from() else {
+        return false;
+    };
+    addresses.len() == 1
+        && addresses[0]
+            .address
+            .as_deref()
+            .is_some_and(|address| address.eq_ignore_ascii_case(BIR_SENDER_ADDRESS))
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_FETCH_TLS_CONNECTOR: std::cell::RefCell<Option<native_tls::TlsConnector>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn fetch_tls_connector() -> Result<native_tls::TlsConnector, anyhow::Error> {
+    #[cfg(test)]
+    if let Some(connector) = TEST_FETCH_TLS_CONNECTOR.with(|slot| slot.borrow().clone()) {
+        return Ok(connector);
+    }
+    Ok(native_tls::TlsConnector::builder().build()?)
+}
 
 fn fetch_with_auth(
     auth: &dyn ImapAuthenticator,
@@ -365,9 +418,18 @@ fn fetch_with_auth(
     stop: &dyn Fn() -> bool,
     since: chrono::NaiveDate,
 ) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
-    let tls = native_tls::TlsConnector::builder().build()?;
+    let tls = fetch_tls_connector()?;
     let client = imap_connect(host, imap_port(profile), &tls)?;
-    let (mut session, new_access_token) = auth.authenticate(client)?;
+    let (mut session, new_access_token) = match auth.authenticate(client) {
+        Ok(authenticated) => authenticated,
+        Err(error) if profile.email_auth_method == EmailAuthMethod::AppPassword => {
+            return Err(probe_error(
+                MailProbeFailureKind::LoginRefused,
+                format!("the mailbox refused the user name or app password ({error})"),
+            ));
+        }
+        Err(error) => return Err(error),
+    };
 
     // Save the new access token if it was refreshed. Fan-out so siblings and
     // the inbox-keyed row do not keep a stale access token beside a live refresh.
@@ -399,6 +461,14 @@ fn fetch_with_auth(
         if stop() {
             tracing::info!("Email polling stopped early: the queue worker is ending");
             break;
+        }
+        let headers = session.fetch(seq.to_string(), SENDER_HEADER_FETCH_ITEM)?;
+        let exact_bir_sender = headers
+            .iter()
+            .filter_map(|message| message.header())
+            .any(exact_bir_sender_header);
+        if !exact_bir_sender {
+            continue;
         }
         let messages = session.fetch(seq.to_string(), UNSEEN_SAFE_FETCH_ITEM)?;
         for msg in messages.iter() {
@@ -1330,6 +1400,283 @@ mod tests {
         assert!(
             !transcript.contains("fixture-app-password"),
             "the test never logs credentials"
+        );
+    }
+
+    /// One loopback IMAP server with two matching search hits: a display-name look-alike and a real BIR message.
+    /// It records the exact FETCH commands and answers enough of the real fetch path for them.
+    fn local_imap_fetch_server(
+        identity: native_tls::Identity,
+        look_alike: String,
+        bir: String,
+    ) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = commands.clone();
+        std::thread::spawn(move || {
+            let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            let Ok(mut tls) = acceptor.accept(stream) else {
+                return;
+            };
+            use std::io::Write;
+            let _ = tls.write_all(b"* OK local IMAP test server ready\r\n");
+            let header_of = |message: &str| {
+                message
+                    .split("\r\n\r\n")
+                    .next()
+                    .unwrap_or(message)
+                    .to_string()
+                    + "\r\n\r\n"
+            };
+            loop {
+                let line = read_imap_line(&mut tls);
+                if line.trim().is_empty() {
+                    break;
+                }
+                let tag = line.split_whitespace().next().unwrap_or("a").to_string();
+                let upper = line.to_ascii_uppercase();
+                let recorded = if upper.contains(" LOGIN ") {
+                    format!("{tag} LOGIN <redacted>\r\n")
+                } else {
+                    line.clone()
+                };
+                seen.lock().unwrap().push(recorded);
+                let answer = if upper.contains(" LOGIN ") {
+                    format!("{tag} OK login completed\r\n")
+                } else if upper.contains(" EXAMINE ") {
+                    format!(
+                        "* 2 EXISTS\r\n* 0 RECENT\r\n{tag} OK [READ-ONLY] examine completed\r\n"
+                    )
+                } else if upper.contains(" SEARCH ") {
+                    format!("* SEARCH 1 2\r\n{tag} OK search completed\r\n")
+                } else if upper.contains(" FETCH ") {
+                    let seq = upper
+                        .split_whitespace()
+                        .nth(2)
+                        .and_then(|part| part.parse::<u32>().ok())
+                        .unwrap_or(0);
+                    let message = if seq == 1 { &look_alike } else { &bir };
+                    let (section, content) = if upper.contains("HEADER.FIELDS") {
+                        ("BODY[HEADER.FIELDS (FROM)]", header_of(message))
+                    } else {
+                        ("BODY[]", message.clone())
+                    };
+                    format!(
+                        "* {seq} FETCH ({section} {{{}}}\r\n{})\r\n{tag} OK fetch completed\r\n",
+                        content.len(),
+                        content
+                    )
+                } else if upper.contains(" LOGOUT") {
+                    format!("* BYE logging out\r\n{tag} OK logout completed\r\n")
+                } else {
+                    format!("{tag} OK completed\r\n")
+                };
+                let _ = tls.write_all(answer.as_bytes());
+                let _ = tls.flush();
+                if upper.contains(" LOGOUT") {
+                    break;
+                }
+            }
+        });
+        (port, commands)
+    }
+
+    /// A loopback server that refuses every app password except one fixture password. It never records the
+    /// password; only whether each login was accepted, so the real fetch path proves its credential order.
+    fn local_imap_login_matrix_server(
+        identity: native_tls::Identity,
+        accepted_password: String,
+    ) -> (
+        u16,
+        std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
+        std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    ) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let outcomes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let outcomes_thread = outcomes.clone();
+        let commands_thread = commands.clone();
+        std::thread::spawn(move || {
+            let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
+            for _ in 0..2 {
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
+                };
+                let Ok(mut tls) = acceptor.accept(stream) else {
+                    return;
+                };
+                use std::io::Write;
+                let _ = tls.write_all(b"* OK local IMAP test server ready\r\n");
+                let _ = tls.flush();
+                loop {
+                    let line = read_imap_line(&mut tls);
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    let tag = line.split_whitespace().next().unwrap_or("a").to_string();
+                    let upper = line.to_ascii_uppercase();
+                    if upper.contains(" LOGIN ") {
+                        commands_thread
+                            .lock()
+                            .unwrap()
+                            .push(format!("{tag} LOGIN <redacted>\r\n"));
+                        let accepted = line.contains(accepted_password.as_str());
+                        outcomes_thread.lock().unwrap().push(accepted);
+                        if !accepted {
+                            break;
+                        }
+                        let _ = tls.write_all(format!("{tag} OK login completed\r\n").as_bytes());
+                    } else {
+                        commands_thread.lock().unwrap().push(line.clone());
+                        let answer = if upper.contains(" EXAMINE ") {
+                            format!(
+                                "* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n* 0 EXISTS\r\n* 0 RECENT\r\n{tag} OK [READ-ONLY] examine completed\r\n"
+                            )
+                        } else if upper.contains(" SEARCH ") {
+                            format!("* SEARCH\r\n{tag} OK search completed\r\n")
+                        } else if upper.contains(" LOGOUT") {
+                            format!("* BYE logging out\r\n{tag} OK logout completed\r\n")
+                        } else {
+                            format!("{tag} OK completed\r\n")
+                        };
+                        let _ = tls.write_all(answer.as_bytes());
+                    }
+                    let _ = tls.flush();
+                    if upper.contains(" LOGOUT") {
+                        break;
+                    }
+                }
+            }
+        });
+        (port, outcomes, commands)
+    }
+
+    /// #611 through the real mail-check path: the newest verified credential is tried first; when the
+    /// server refuses it, the next stored credential is tried and the check stops at the first login.
+    #[test]
+    fn the_mail_check_tries_verified_credentials_in_order_and_stops_at_the_first_login() {
+        let correct_password = "correct-fixture-password".to_string();
+        let (connector, identity) = local_tls();
+        let (port, outcomes, commands) =
+            local_imap_login_matrix_server(identity, correct_password.clone());
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+
+        let mut first = probe_profile(port);
+        first.full_name = "Alejandro".to_string();
+        first.imap_app_password = Some("refused-fixture-password".to_string());
+        let first_key = first.imap_app_password_credential_key().unwrap();
+        first.mark_imap_app_password_verified(
+            &first_key,
+            chrono::DateTime::parse_from_rfc3339("2026-01-02T00:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        );
+        first.email_tracking_enabled = true;
+
+        let mut second = probe_profile(port);
+        second.full_name = "Jane".to_string();
+        second.tin.segment2 = "124".to_string();
+        second.imap_app_password = Some(correct_password);
+        let second_key = second.imap_app_password_credential_key().unwrap();
+        second.mark_imap_app_password_verified(
+            &second_key,
+            chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        );
+        second.email_tracking_enabled = true;
+
+        let database = Database::open_ephemeral().unwrap();
+        database.save_profile(first.clone()).unwrap();
+        database.save_profile(second).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let result = fetch_and_process_emails_until(&first, db, &|| false, day("2026-11-01"));
+        for _ in 0..80 {
+            if outcomes.lock().unwrap().len() >= 2 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(*outcomes.lock().unwrap(), [false, true], "{result:?}");
+        assert!(result.is_ok(), "{result:?}");
+        let transcript = commands.lock().unwrap().join("");
+        assert!(!transcript.contains("refused-fixture-password"));
+        assert!(!transcript.contains("correct-fixture-password"));
+    }
+
+    /// #604: the real IMAP fetch path reads headers first. A display-name look-alike is never opened; the exact
+    /// BIR address is the only message whose body is fetched, with PEEK in both stages.
+    #[test]
+    fn the_fetch_reads_a_body_only_for_the_exact_bir_sender() {
+        let (connector, identity) = local_tls();
+        let file = "00012345300000-1601Cv2018-102026#filer@example.com#.xml";
+        let at = chrono::DateTime::parse_from_rfc3339("2026-11-13T07:13:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let template = crate::mock_bir::receipt_eml(file, at);
+        let template = template.replacen(
+            &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
+            "From: BIR <ebirforms-noreply@bir.gov.ph>",
+            1,
+        );
+        let look_alike = template.replacen(
+            "From: BIR <ebirforms-noreply@bir.gov.ph>",
+            "From: \"ebirforms-noreply@bir.gov.ph\" <someone@example.com>",
+            1,
+        );
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, template);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let mut profile = probe_profile(port);
+        profile.email_tracking_enabled = true;
+        let db = std::sync::Arc::new(std::sync::Mutex::new(Database::open_ephemeral().unwrap()));
+        let result = fetch_and_process_emails_until(&profile, db, &|| false, day("2026-11-01"));
+        let receipts =
+            result.unwrap_or_else(|error| panic!("the local fetch must complete: {error:?}"));
+        assert_eq!(receipts.len(), 1, "the exact BIR message is read");
+        for _ in 0..80 {
+            if commands
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.contains("LOGOUT"))
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let commands = commands.lock().unwrap();
+        let transcript = commands.join("");
+        assert!(transcript.contains("EXAMINE"), "{transcript}");
+        let fetches: Vec<&String> = commands
+            .iter()
+            .filter(|line| line.to_ascii_uppercase().contains(" FETCH "))
+            .collect();
+        assert_eq!(fetches.len(), 3, "{transcript}");
+        let header_one = fetches.iter().position(|line| {
+            line.contains("FETCH 1") && line.contains("BODY.PEEK[HEADER.FIELDS (FROM)]")
+        });
+        let header_two = fetches.iter().position(|line| {
+            line.contains("FETCH 2") && line.contains("BODY.PEEK[HEADER.FIELDS (FROM)]")
+        });
+        let body_two = fetches
+            .iter()
+            .position(|line| line.contains("FETCH 2") && line.contains("BODY.PEEK[]"));
+        assert!(header_one.is_some(), "{transcript}");
+        assert!(header_two.is_some(), "{transcript}");
+        assert!(
+            body_two.is_some_and(|body| header_two.is_some_and(|header| header < body)),
+            "only the exact sender's body is opened, after its header: {transcript}"
+        );
+        assert!(
+            !fetches
+                .iter()
+                .any(|line| line.contains("FETCH 1") && line.contains("BODY.PEEK[]")),
+            "the display-name look-alike's body is never opened: {transcript}"
         );
     }
 }

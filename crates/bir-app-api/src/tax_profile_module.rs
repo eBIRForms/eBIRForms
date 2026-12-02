@@ -15,7 +15,6 @@ use bir_core::forms::agent::carry;
 use bir_core::forms::registry::canonical_form_code;
 use bir_core::profile::{
     EmailAuthMethod, IncomeTaxElection, TaxClassification, TaxpayerProfile, TaxpayerType,
-    inbox_emails_match,
 };
 use bir_core::tax_profile::{
     BranchFacts, BranchField, BranchUpdate, FieldSetting, FormTemplate, NewBranch, NewTaxpayer,
@@ -1387,24 +1386,8 @@ fn set_inbox_app_password(arguments: &HostArguments) -> HostResult {
         // Choosing app-password sign-in retires the inbox's Google grant, exactly like Disconnect.
         db.disconnect_google_oauth_for_inbox(&inbox)
             .map_err(|error| HostError::new(error.to_string()))?;
-        // One mailbox has one IMAP login. Keep every TIN sharing it on the credential Verify used,
-        // so the inbox-keyed poll cannot pick a sibling with a different server or password.
-        let source = load_inbox_profile(db, tin)?;
-        for mut sibling in db
-            .list_profiles()
-            .map_err(|error| HostError::new(error.to_string()))?
-        {
-            if sibling.tin.full() == tin || !inbox_emails_match(sibling.inbox_email(), &inbox) {
-                continue;
-            }
-            sibling.email_auth_method = EmailAuthMethod::AppPassword;
-            sibling.imap_email = source.imap_email.clone();
-            sibling.imap_host = source.imap_host.clone();
-            sibling.imap_port = source.imap_port;
-            sibling.imap_app_password = source.imap_app_password.clone();
-            db.save_profile(sibling)
-                .map_err(|error| HostError::new(error.to_string()))?;
-        }
+        // Profiles keep their own credentials. The poll orders the credentials already stored on
+        // the mailbox instead of copying this one onto a sibling, another host, or another method.
         // A return still waiting for the BIR's email is watched again through the new way in.
         bir_core::background_cron::reschedule_email_polls_for_inbox(db, &inbox);
         inbox_state_value(db, tin)
@@ -1552,6 +1535,7 @@ fn apply_connection_result(
     tin: &str,
     result: Result<Option<String>, anyhow::Error>,
     generation: Option<u64>,
+    tested_key: Option<String>,
 ) -> HostResult {
     refuse_if_room_changed(generation)?;
     let guard = lock_db(db)?;
@@ -1563,6 +1547,9 @@ fn apply_connection_result(
                 let _ = guard.update_inbox_oauth_access_token(&inbox, &token);
             }
             let mut profile = load_inbox_profile(&guard, tin)?;
+            if let Some(key) = tested_key.as_deref() {
+                profile.mark_imap_app_password_verified(key, chrono::Utc::now());
+            }
             profile.email_tracking_enabled = true;
             let inbox = profile.inbox_email().to_string();
             guard
@@ -1624,9 +1611,12 @@ fn test_inbox_connection_run(
         let guard = lock_db(db)?;
         load_inbox_profile(&guard, tin)?
     };
+    // Verify binds its result to the exact mailbox/host/port/password it is about to test.
+    // A Save that changes any of them while the probe runs cannot inherit the verdict.
+    let tested_key = profile.imap_app_password_credential_key();
     // The IMAP probe runs with the lock released — it can take many seconds.
     let result = run_connection_test(&profile)?;
-    apply_connection_result(db, tin, result, generation)
+    apply_connection_result(db, tin, result, generation, tested_key)
 }
 
 /// The IMAP login probe leg: bir-core's `test_connection`. Tests run only a
@@ -2927,8 +2917,10 @@ mod tests {
         assert!(refused.unwrap_err().contains("inbox email"));
     }
 
+    /// #611: saving credentials on one profile never copies them onto a sibling. In particular a sibling
+    /// using another sign-in method or another IMAP server keeps exactly what it had.
     #[test]
-    fn set_inbox_app_password_clears_google_and_copies_the_credentials_to_every_sibling() {
+    fn set_inbox_app_password_clears_google_without_copying_credentials_to_a_sibling() {
         setup();
         ok(
             create_taxpayer,
@@ -2946,6 +2938,11 @@ mod tests {
                 None,
             )
             .unwrap();
+            let mut sibling = db.get_profile("00012345300000").unwrap().unwrap();
+            sibling.email_auth_method = bir_core::profile::EmailAuthMethod::GoogleOAuth;
+            sibling.imap_host = Some("imap.sibling.test".to_string());
+            sibling.imap_port = Some(995);
+            db.save_profile(sibling).unwrap();
             Ok(())
         })
         .unwrap();
@@ -2963,20 +2960,26 @@ mod tests {
                     .unwrap()
                     .is_none()
             );
-            for tin in [HEAD, "00012345300000"] {
-                let profile = db.get_profile(tin).unwrap().unwrap();
-                assert_eq!(
-                    profile.email_auth_method,
-                    bir_core::profile::EmailAuthMethod::AppPassword
-                );
-                assert_eq!(profile.imap_host.as_deref(), Some("imap.example.test"));
-                assert_eq!(profile.imap_port, Some(993));
-                assert_eq!(
-                    profile.imap_app_password.as_deref(),
-                    Some("fixture-password")
-                );
-                assert!(!profile.has_usable_oauth_refresh());
-            }
+            let profile = db.get_profile(HEAD).unwrap().unwrap();
+            assert_eq!(
+                profile.email_auth_method,
+                bir_core::profile::EmailAuthMethod::AppPassword
+            );
+            assert_eq!(profile.imap_host.as_deref(), Some("imap.example.test"));
+            assert_eq!(profile.imap_port, Some(993));
+            assert_eq!(
+                profile.imap_app_password.as_deref(),
+                Some("fixture-password")
+            );
+
+            let sibling = db.get_profile("00012345300000").unwrap().unwrap();
+            assert_eq!(
+                sibling.email_auth_method,
+                bir_core::profile::EmailAuthMethod::GoogleOAuth
+            );
+            assert_eq!(sibling.imap_host.as_deref(), Some("imap.sibling.test"));
+            assert_eq!(sibling.imap_port, Some(995));
+            assert_eq!(sibling.imap_app_password, None);
             Ok(())
         })
         .unwrap();
@@ -3141,13 +3144,19 @@ mod tests {
     fn apply_connection_result_enables_tracking_on_success_and_clears_on_failure() {
         setup();
         let db = database_handle().unwrap();
-        let success = to_json(&apply_connection_result(&db, HEAD, Ok(None), None).unwrap());
+        let success = to_json(&apply_connection_result(&db, HEAD, Ok(None), None, None).unwrap());
         assert_eq!(success["ok"], true);
         assert_eq!(success["state"]["tracking_enabled"], true);
 
         let failure = to_json(
-            &apply_connection_result(&db, HEAD, Err(anyhow::anyhow!("IMAP login refused")), None)
-                .unwrap(),
+            &apply_connection_result(
+                &db,
+                HEAD,
+                Err(anyhow::anyhow!("IMAP login refused")),
+                None,
+                None,
+            )
+            .unwrap(),
         );
         assert_eq!(failure["ok"], false);
         assert_eq!(
@@ -3189,7 +3198,8 @@ mod tests {
                 kind,
                 "local mock detail",
             ));
-            let failure = to_json(&apply_connection_result(&db, HEAD, Err(error), None).unwrap());
+            let failure =
+                to_json(&apply_connection_result(&db, HEAD, Err(error), None, None).unwrap());
             let expected = if kind == bir_core::email::MailProbeFailureKind::LoginRefused {
                 format!("Connection failed: {name}. Type the app password.")
             } else {
@@ -3432,6 +3442,75 @@ mod tests {
         let verdict = to_json(&test_inbox_connection_run(HEAD, &db, None).unwrap());
         assert_eq!(verdict["ok"], false);
         assert_eq!(verdict["state"]["tracking_enabled"], false);
+    }
+
+    /// #611: a successful Verify marks the exact app-password credential it logged in with.
+    #[test]
+    fn verify_marks_the_exact_app_password_it_tested() {
+        setup();
+        ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "imap_host": "imap.example.test", "imap_port": 993, "app_password": "fixture-password"}),
+            ],
+        );
+        TEST_INBOX_CONNECTION.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|profile| {
+                assert_eq!(profile.imap_host.as_deref(), Some("imap.example.test"));
+                Ok(None)
+            }));
+        });
+        let db = database_handle().unwrap();
+        let verdict = to_json(&test_inbox_connection_run(HEAD, &db, None).unwrap());
+        assert_eq!(verdict["ok"], true);
+        with_database(|db| {
+            let profile = db.get_profile(HEAD).unwrap().unwrap();
+            assert!(profile.has_verified_imap_app_password());
+            assert!(profile.imap_app_password_verified_at.is_some());
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// #611: if Save changes the password while Verify is running, the successful probe of the old
+    /// password must not make the untested replacement count as verified.
+    #[test]
+    fn a_save_during_verify_does_not_make_the_untested_password_verified() {
+        setup();
+        ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "imap_host": "imap.example.test", "imap_port": 993, "app_password": "fixture-password"}),
+            ],
+        );
+        TEST_INBOX_CONNECTION.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_profile| {
+                with_database(|db| {
+                    let mut current = db.get_profile(HEAD).unwrap().unwrap();
+                    current.imap_app_password = Some("untested-fixture-password".to_string());
+                    db.save_profile(current).unwrap();
+                    Ok(())
+                })
+                .unwrap();
+                Ok(None)
+            }));
+        });
+        let db = database_handle().unwrap();
+        let verdict = to_json(&test_inbox_connection_run(HEAD, &db, None).unwrap());
+        assert_eq!(verdict["ok"], true);
+        with_database(|db| {
+            let profile = db.get_profile(HEAD).unwrap().unwrap();
+            assert_eq!(
+                profile.imap_app_password.as_deref(),
+                Some("untested-fixture-password")
+            );
+            assert!(!profile.has_verified_imap_app_password());
+            assert_eq!(profile.imap_app_password_verified_key, None);
+            Ok(())
+        })
+        .unwrap();
     }
 
     /// The browser sign-in refuses without a fake on its thread, through the

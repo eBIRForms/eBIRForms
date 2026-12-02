@@ -559,6 +559,16 @@ pub struct TaxpayerProfile {
     #[serde(default)]
     pub imap_app_password: Option<String>,
 
+    /// Fingerprint of the exact app-password credential Verify last proved.
+    /// It is compared with the current mailbox/host/port/password fingerprint;
+    /// a stale value after any later Save simply does not match.
+    #[serde(default)]
+    pub imap_app_password_verified_key: Option<String>,
+
+    /// RFC 3339 time when that exact credential was verified.
+    #[serde(default)]
+    pub imap_app_password_verified_at: Option<String>,
+
     /// Securely stored OAuth Access Token (encrypted inside DB)
     #[serde(default)]
     pub oauth_access_token: Option<String>,
@@ -814,6 +824,56 @@ impl TaxpayerProfile {
         self.oauth_refresh_token
             .as_deref()
             .is_some_and(|token| !token.trim().is_empty())
+    }
+
+    /// A non-secret fingerprint of the exact app-password credential this profile currently holds:
+    /// mailbox, host, port and password. The fingerprint is never user-facing and cannot be logged
+    /// with the password; it only lets Verify recognize whether the credential it tested is still there.
+    pub fn imap_app_password_credential_key(&self) -> Option<String> {
+        if self.email_auth_method != EmailAuthMethod::AppPassword {
+            return None;
+        }
+        let password = self
+            .imap_app_password
+            .as_deref()
+            .filter(|password| !password.is_empty())?;
+        let mailbox = normalize_inbox_email(self.inbox_email());
+        if mailbox.is_empty() {
+            return None;
+        }
+        let host = self
+            .imap_host
+            .as_deref()
+            .unwrap_or("imap.gmail.com")
+            .trim()
+            .to_ascii_lowercase();
+        let port = self.imap_port.unwrap_or(993).to_string();
+        use sha2::Digest;
+        let mut hash = sha2::Sha256::new();
+        hash.update(b"ebirforms-imap-app-password-v1");
+        for part in [mailbox.as_str(), host.as_str(), port.as_str(), password] {
+            hash.update((part.len() as u64).to_be_bytes());
+            hash.update(part.as_bytes());
+        }
+        Some(hex::encode(hash.finalize()))
+    }
+
+    /// Whether the current app-password credential is the exact one Verify proved.
+    pub fn has_verified_imap_app_password(&self) -> bool {
+        let current = self.imap_app_password_credential_key();
+        current.is_some() && current == self.imap_app_password_verified_key
+    }
+
+    /// Mark the credential fingerprint `key` verified now, when it still is this profile's current one.
+    pub fn mark_imap_app_password_verified(
+        &mut self,
+        key: &str,
+        at: chrono::DateTime<chrono::Utc>,
+    ) {
+        if self.imap_app_password_credential_key().as_deref() == Some(key) {
+            self.imap_app_password_verified_key = Some(key.to_string());
+            self.imap_app_password_verified_at = Some(at.to_rfc3339());
+        }
     }
 
     /// Returns BIR form codes applicable to this taxpayer.
