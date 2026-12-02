@@ -3252,7 +3252,17 @@ fn fourth(tin: String) {
                         .build()
                         .expect("runtime");
                     runtime.block_on(async {
-                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        crate::background_cron::process_generic_jobs_until(
+                            db.clone(),
+                            &crate::background_cron::CronStop::new(),
+                            crate::background_cron::FIXED_ROOM_KEY,
+                            Some(crate::account_session::OwnerKey {
+                                origin: "https://api.buwiz.com".into(),
+                                user_id: "shell-job-test".into(),
+                            }),
+                            1,
+                        )
+                        .await;
                         let mut failed = false;
                         for _ in 0..60 {
                             failed = db
@@ -3329,7 +3339,17 @@ fn fourth(tin: String) {
                         .build()
                         .expect("runtime");
                     runtime.block_on(async {
-                        crate::background_cron::run_queue_tick(db.clone()).await;
+                        crate::background_cron::process_generic_jobs_until(
+                            db.clone(),
+                            &crate::background_cron::CronStop::new(),
+                            crate::background_cron::FIXED_ROOM_KEY,
+                            Some(crate::account_session::OwnerKey {
+                                origin: "https://api.buwiz.com".into(),
+                                user_id: "shell-job-test".into(),
+                            }),
+                            1,
+                        )
+                        .await;
                         let mut output_log = None;
                         for _ in 0..60 {
                             output_log = db

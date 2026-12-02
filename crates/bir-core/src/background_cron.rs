@@ -3440,7 +3440,7 @@ fn email_poll_failure_for_log(error_text: &str) -> String {
     crate::logging::redact_external_text_for_log(error_text)
 }
 
-async fn process_generic_jobs_until(
+pub(crate) async fn process_generic_jobs_until(
     db: Arc<Mutex<Database>>,
     stop: &CronStop,
     room_key: &str,
@@ -5319,7 +5319,10 @@ mod tests {
             db.clone(),
             &super::CronStop::new(),
             super::FIXED_ROOM_KEY,
-            crate::account_session::stored_owner(),
+            Some(crate::account_session::OwnerKey {
+                origin: "https://api.buwiz.com".into(),
+                user_id: "shell-job-test".into(),
+            }),
             crate::session_epoch::current(),
         )
         .await;
