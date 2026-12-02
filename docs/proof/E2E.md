@@ -32,7 +32,7 @@ it is not a way to make a live build.
 
 ## `--accounts test`
 
-`--accounts test` is the one production-account exception. The runner itself launches signed out in rooms mode, then signs in through the real sign-in page only as `jane@buwiz.com`. It requires the fixed code from the organisation's `VERIFICATION_CODE` secret in the runner's environment, passes it to `gpui-agent type --stdin` (never as a recipe parameter or command-line argument), removes it from the app's environment, takes no screenshot while the code is visible, and scans evidence bytes for leaks, deleting a leaking evidence file before the run fails. The account URLs are exactly the production account/API hosts. The API host is required for sign-in and its account session: `POST /auth/email/start`, `/auth/email/resend` and `/auth/email/verify`; then `GET /me`, token refresh at `POST /oauth/token`, device registration at `POST /api/devices`, account TIN reads/writes at `GET` or `POST /api/tax-profiles`, and sign-out at `POST /api/auth/logout`. The account host is the browser/account-site origin used by the sign-in fallback and account links. No filing or relay endpoint is needed. The relay and filing selectors are removed (`BUWIZ_RELAY_SEND`, `BIR_RELAY_URL` and every `BIR_SFTP_*` live-send variable), `BIR_AUTH_BYPASS=1` and `BIR_SFTP_LIVE=1` are refused, and `EBIR_TEST_ENV=1` plus `BIR_SFTP_DRY_RUN=1` force every filing route to dry-run, so no relay or filing call can go to the API host, the production relay or the real BIR. Suite `sign_in` recipes are refused in this mode: sign-in is runner-owned, and no other account may be named. Before stopping, the runner signs out best-effort and records whether the app logged the post-sign-in device registration.
+`--accounts test` is the one production-account exception. The runner itself launches signed out in rooms mode, then signs in through the real sign-in page only as `jane@buwiz.com`. It requires the fixed code from the organisation's `VERIFICATION_CODE` secret in the runner's environment, passes it to `gpui-agent type --stdin` (never as a recipe parameter or command-line argument), removes it from the app's environment, takes no screenshot while the code is visible, and scans uncompressed evidence bytes for the code in UTF-8 and UTF-16 forms, deleting a leaking evidence file before the run fails; compressed evidence is not scanned. The account URLs are exactly the production account/API hosts. The API host is required for sign-in and its account session: `POST /auth/email/start`, `/auth/email/resend` and `/auth/email/verify`; then `GET /me`, token refresh at `POST /oauth/token`, account TIN reads/writes at `GET` or `POST /api/tax-profiles`, and sign-out at `POST /api/auth/logout`. The account host is the browser/account-site origin used by the sign-in fallback and account links. No filing or relay endpoint is needed. Non-host relay and filing selectors are removed (`BUWIZ_RELAY_SEND` and every `BIR_SFTP_*` live-send variable), a caller-set `BIR_RELAY_URL` or `BIR_SFTP_HOST` is refused before launch, `BIR_AUTH_BYPASS=1` and `BIR_SFTP_LIVE=1` are refused, and `EBIR_TEST_ENV=1` plus `BIR_SFTP_DRY_RUN=1` force every filing route to dry-run, so no relay or filing call can go to the API host, the production relay or the real BIR. Suite `sign_in` recipes are refused in this mode: sign-in is runner-owned, and no other account may be named. Before stopping, the runner signs out best-effort. On POSIX the per-run marker is owner-only before the token is written; on Windows the per-run folder's own permissions are the protection (no ACL change is made). If sign-in stops while a request is pending, before or after the code page, the report says `pending, not cancelled`: the run's local pending state is removed, but no server cancel has happened.
 
 ## `--accounts mock`
 
@@ -53,7 +53,10 @@ keeps one scratch database file directly in `~/BuwizNsh/agents/`; it still share
 and this change leaves it alone. Only the mock run's pinned sign-in files are removed: scratch cleanup never touches a sign-in file in the app's
 shared device folder, and a plain bypass-mode run touches no shared sign-in file there. After launch the runner waits a bounded time for the app's real sign-in-gate
 node (`gate-root`) before the first recipe; `setup-root`, `home` or `sign-in` appearing first proves the run is already
-past the gate and refuses at once.
+past the gate and refuses at once. When the suite has no `sign_in` recipe, the runner itself then signs in as the
+invented `$account_a` through the gate: the first mock code goes to `gpui-agent type --stdin` only, never to a recipe
+parameter, command line, screenshot or log, and every mock `$code_N` value is redacted from the evidence files. Suites
+with a `sign_in` recipe keep that recipe-owned boundary instead.
 
 `--accounts mock` on the `android` target is refused before the mock is started, anything is written, or the app is
 launched: `BIR_DEVICE_DIR` cannot reach the app process on the device, and a host path does not exist there.
@@ -95,15 +98,16 @@ marker in the bound is exactly: `this app build has no BIR_DEVICE_DIR seam: mock
 With `BIR_DEVICE_DIR` set, single-room mode is off: `BIR_DATABASE_PATH` and `set_database_path_override` are ignored
 for room choice, and the device and data directories are the named device folder. The runner still passes the
 contained fallback `BIR_DATABASE_PATH` so a pre-seam app stays inside the per-run folder and fails the marker proof.
-After the sign-in recipes and before the first recipe that can write, the runner retries `app.info` for up to 30
+After the runner-owned sign-in or the sign-in recipes and before the first recipe that can write, the runner retries `app.info` for up to 30
 seconds and refuses unless it reports rooms mode in the per-run folder and an existing open database whose
 `database_path` is exactly `<device_dir>/rooms/<one non-empty room id>/bir_data.db` by path components. Any other
 shape, including the fallback `<device_dir>/bir_data.db`, is refused as single-room. Mock mode therefore needs an app
 built with the `BIR_DEVICE_DIR` seam; plain bypass mode is unchanged (single-room, `BIR_DATABASE_PATH`,
 `"database": "test"`).
 
-The account gate locks the data plane as well as the window: even `hello` is refused there. Recipes marked
-`"sign_in": true` are the boundary that may run first (they write account sign-in state, not the filing database).
+The account gate locks the data plane as well as the window: even `hello` is refused there. The runner-owned
+first sign-in, or recipes marked `"sign_in": true` when a suite carries them, is the boundary that may run first
+(they write account sign-in state, not the filing database).
 Such a recipe is allow-listed: only `click`, `press`, `type`, `key`, `assert`, `wait_until` or `scroll`, and only on
 `gate-*`, `sign-in-*`, or selected first-run setup ids. The ids that exist in `nsh/screens/auth/Setup.tsx` are
 `setup-root`, `setup-card`, `setup-solo`, `setup-helpdesk`, `setup-pin-card`, `setup-admin-pin`, `setup-back`,
@@ -320,7 +324,8 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 - A step that scrolled FAILS unless the entry lists its id in `may_scroll`. A recipe written to fail when a layout moves
   its target under something must not pass by scrolling.
 - `may_scroll`: step ids, or a map of them per target or form factor (`{"phone": ["s14"]}`, the money-boxes press
-  under the form's floating section bar). Set it only where a floating cover is expected.
+  under the form's floating section bar). Set it only where a floating cover is expected. `may_scroll_reason` is the
+  suite-file note saying why that cover is expected and which later step proves the intended state.
 
 **Labels.**
 - `known_gap`: a failure there is reported as `known gap` with that text. It can be a map per target or form factor.

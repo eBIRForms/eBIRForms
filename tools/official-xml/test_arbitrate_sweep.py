@@ -22,6 +22,12 @@ def test_runtime_only_key_is_a_difference():
     assert counts['RUNTIME-ONLY'] == 1, counts
     assert counts['AGREE'] == 0, counts
 
+def test_buwiz_only_key_is_a_difference():
+    # key present only in the buwiz plaintext: a difference, never silent AGREE
+    counts, detail = classify(rt={}, oracle={}, buwiz={'k3': 'z'})
+    assert counts['BUWIZ-ONLY'] == 1, counts
+    assert counts['AGREE'] == 0, counts
+
 def test_artifact_classification_still_works():
     counts, _ = classify(rt={'k': '1'}, oracle={'k': '2'}, buwiz={'k': '1'})
     assert counts['MSHTA-ARTIFACT'] == 1, counts
@@ -32,5 +38,6 @@ if __name__ == '__main__':
     test_capture_only_key_is_not_blessed()
     test_missing_capture_key_is_an_error()
     test_runtime_only_key_is_a_difference()
+    test_buwiz_only_key_is_a_difference()
     test_artifact_classification_still_works()
-    print('arbitrate_sweep tests: 4 passed')
+    print('arbitrate_sweep tests: 5 passed')

@@ -132,7 +132,7 @@ export function sheetCap(windowHeight: number, safeTop: number, safeBottom: numb
   // room — exactly what the formula was before it was keyboard-aware, never worse. The same fallback happens
   // on API 30+ while a dialog holds the keyboard and the activity's inset stays 0 (the kit's ModalHost
   // comment): the sheet still positions above the keyboard, since the modal shrinks by the dialog's own
-  // inset; only the height cap cannot see it — that needs the engine scope fix of hexuria/buwiz-forms#645.
+  // inset; only the height cap cannot see it — that needs the engine scope fix of eBIRForms/eBIRForms#645.
   const space = Math.max(0, windowHeight - safeTop - keyboard);
   const floor = Math.min(160, space);
   return Math.min(space, Math.max(floor, space - 24));

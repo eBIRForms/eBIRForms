@@ -37,7 +37,7 @@ ROOT = Path(__file__).resolve().parent.parent
 FINDINGS = ROOT / "docs" / "form-findings"
 PRIORITY = ROOT / "tools" / "form_findings_priority.json"
 LEDGER = ROOT / "tools" / "form_findings_status"
-REPO = "hexuria/buwiz-forms"
+REPO = "eBIRForms/eBIRForms"
 REMOTE = "public"
 INTEGRATION = "integration/findings-fixes"
 

@@ -10,6 +10,14 @@ run strictly offline with outbound network access for mshta blocked by
 Windows Firewall. Fictitious taxpayer data only; nothing was ever
 uploaded or submitted.
 
+One honesty note on what this evidence proves: the driving steps derive
+from buwiz's own fixture corpus, so the INPUTS are not independent of
+buwiz - what is independent is the official program itself: its
+computation, formatting, rounding and serialization chains produced
+these bytes, and they are compared against buwiz's output for the same
+inputs. A defect in a fixture's inputs would not be caught here; a
+defect in buwiz's computation would be.
+
 There is no other evidence class. Earlier revisions of this directory
 carried `<stem>.oracle.xml` files produced by executing the official
 scripts through the jsdom-based `tools/official-xml/runtime.js` emulator;
@@ -52,6 +60,100 @@ pre-encryption plaintext), all on the machine and OS build above:
     back to page 1 (`txtCurrentPage` set to 1 + `goToPage()`), matching
     the state a user is in before saving; every other value was computed
     by the official form itself.
+
+
+## Per-capture provenance
+
+Every capture below compared equal to the buwiz plaintext on every
+key (LF-normalized positional records) at selection time, with zero
+un-allowlisted differences. "Validation successful dialog in driver
+log" means the harness log for that capture records the official
+page's own validation-success dialog text. For captures marked
+"not recorded", the 2026-11-30 harness did not log dialog texts;
+what is true for every row is that the final-save artifacts were
+produced and the capture matches the validated-state computation
+byte for byte - unvalidated or crashed captures compare different
+and were excluded.
+
+| fixture | capture harness / run | validation-success dialog in driver log |
+|---|---|---|
+| 0605-12312025090203 | 2026-11-30 sweep (original driver) | not recorded |
+| 0619E-062025 | 2026-11-30 sweep (original driver) | not recorded |
+| 0619F-062025WF | 2026-11-30 sweep (original driver) | not recorded |
+| 1600PT-062025 | 2026-11-30 sweep (original driver) | yes |
+| 1600PT-072025 | 2026-11-30 sweep (original driver) | yes |
+| 1600PT-082025 | 2026-11-30 sweep (original driver) | yes |
+| 1600VT-062025 | 2026-11-30 sweep (original driver) | yes |
+| 1600VT-072025 | 2026-11-30 sweep (original driver) | yes |
+| 1600VT-082025 | 2026-11-30 sweep (original driver) | yes |
+| 1600WP-06152025 | 2026-11-30 sweep (original driver) | yes |
+| 1600WP-07012025 | 2026-11-30 sweep (original driver) | yes |
+| 1600WP-08312025 | 2026-11-30 sweep (original driver) | yes |
+| 1601C-062025 | 2026-11-30 sweep (original driver) | not recorded |
+| 1601EQ-2025Q1 | 2026-11-30 sweep (original driver) | yes |
+| 1601FQ-2025Q2 | 2026-12-01 fixed driver + final page-back navigation step (altered steps) | yes |
+| 1602Q-2025Q3 | 2026-11-30 sweep (original driver) | yes |
+| 1603Q-2025Q3 | 2026-11-30 sweep (original driver) | yes |
+| 1604C-2025 | 2026-12-01 re-capture (fixed driver) | not recorded |
+| 1604E-2025 | 2026-11-30 sweep (original driver) | not recorded |
+| 1604F-2025 | 2026-11-30 sweep (original driver) | not recorded |
+| 1606-06152025_T123456 | 2026-12-01 fixed driver, txtLess enabled before typing (altered steps) | yes |
+| 1700-2025 | 2026-12-01 re-capture (fixed driver) | yes |
+| 1700-2025-joint | 2026-12-01 re-capture (fixed driver) | yes |
+| 1700-2025-others | 2026-12-01 re-capture (fixed driver) | yes |
+| 1701-122025 | 2026-11-30 sweep (original driver) | not recorded |
+| 1701-122025-joint | 2026-11-30 sweep (original driver) | not recorded |
+| 1701A-122025 | 2026-11-30 sweep (original driver) | yes |
+| 1701A-122025-joint | 2026-12-01 re-capture (fixed driver) | yes |
+| 1701A-122025-joint-many | 2026-12-01 re-capture (fixed driver) | yes |
+| 1701A-122025-joint-more | 2026-12-01 re-capture (fixed driver) | yes |
+| 1701A-122025-more | 2026-11-30 sweep (original driver) | yes |
+| 1701MS-122025 | 2026-11-30 sweep (original driver) | yes |
+| 1701MS-122025-special | 2026-11-30 sweep (original driver) | yes |
+| 1701Q-2025Q2 | 2026-11-30 sweep (original driver) | not recorded |
+| 1702EX-122025 | 2026-11-30 sweep (original driver) | yes |
+| 1702EX-122025-popups | 2026-11-30 sweep (original driver) | yes |
+| 1702MX-0625-fiscal | 2026-11-30 sweep (original driver) | not recorded |
+| 1702MX-1225 | 2026-11-30 sweep (original driver) | not recorded |
+| 1702MX-1225-sched6 | 2026-11-30 sweep (original driver) | not recorded |
+| 1702Q-2025Q2 | 2026-12-01 re-capture (fixed driver) | yes |
+| 1702RT-122025-small-loss | 2026-12-01 re-capture (fixed driver) | not recorded |
+| 1706-03152025_T123456 | 2026-12-01 re-capture (fixed driver) | yes |
+| 1707-06302025 | 2026-11-30 sweep (original driver) | yes |
+| 1707-07152025 | 2026-11-30 sweep (original driver) | yes |
+| 1707-08292025 | 2026-11-30 sweep (original driver) | yes |
+| 1707A-12312023 | 2026-11-30 sweep (original driver) | yes |
+| 1707A-12312024 | 2026-11-30 sweep (original driver) | yes |
+| 1707A-12312025 | 2026-11-30 sweep (original driver) | yes |
+| 1800-03102025 | 2026-11-30 sweep (original driver) | yes |
+| 1800-03112025 | 2026-11-30 sweep (original driver) | yes |
+| 1801-06052025 | 2026-11-30 sweep (original driver) | yes |
+| 1801-09152025 | 2026-11-30 sweep (original driver) | yes |
+| 1801-09162025 | 2026-11-30 sweep (original driver) | yes |
+| 2000-062025 | 2026-12-01 fixed driver, ATC select driven by legacy fireEvent instead of dispatchEvent (altered steps) | not recorded |
+| 2000OT-06152025 | 2026-11-30 sweep (original driver) | yes |
+| 2000OT-06162025 | 2026-11-30 sweep (original driver) | yes |
+| 2200A-03142025 | 2026-12-01 fixed driver, RDO select driven by value-selection instead of the fixture's innerHTML assignment (altered steps) | not recorded |
+| 2200AN-06302025 | 2026-11-30 sweep (original driver) | yes |
+| 2200C-06302025 | 2026-11-30 sweep (original driver) | yes |
+| 2200M-03132025 | 2026-12-01 fixed driver, RDO select driven by value-selection instead of the fixture's innerHTML assignment (altered steps) | not recorded |
+| 2200M-03142025 | 2026-12-01 fixed driver, RDO select driven by value-selection instead of the fixture's innerHTML assignment (altered steps) | not recorded |
+| 2200P-03132025 | 2026-12-01 fixed driver, RDO select driven by value-selection instead of the fixture's innerHTML assignment (altered steps) | not recorded |
+| 2200P-03142025 | 2026-12-01 fixed driver, RDO select driven by value-selection instead of the fixture's innerHTML assignment (altered steps) | not recorded |
+| 2200S-06292025 | 2026-11-30 sweep (original driver) | yes |
+| 2200S-06302025 | 2026-11-30 sweep (original driver) | yes |
+| 2200T-03142025 | 2026-12-01 fixed driver, RDO select driven by value-selection instead of the fixture's innerHTML assignment (altered steps) | not recorded |
+| 2550M-062022 | 2026-11-30 sweep (original driver) | not recorded |
+| 2550M-072022 | 2026-11-30 sweep (original driver) | not recorded |
+| 2550M-082022 | 2026-11-30 sweep (original driver) | not recorded |
+| 2550M-092022 | 2026-11-30 sweep (original driver) | not recorded |
+| 2550Q-122025Q1 | 2026-11-30 sweep (original driver) | not recorded |
+| 2550Q-122025Q1-schedules | 2026-11-30 sweep (original driver) | not recorded |
+| 2550Q-122025Q1-specify | 2026-11-30 sweep (original driver) | not recorded |
+| 2551Q-122025Q1 | 2026-11-30 sweep (original driver) | not recorded |
+| 2552-03122025 | 2026-11-30 sweep (original driver) | not recorded |
+| 2552-03142025 | 2026-11-30 sweep (original driver) | not recorded |
+| 2553-122025Q1 | 2026-11-30 sweep (original driver) | not recorded |
 
 ## Unproven fixtures
 

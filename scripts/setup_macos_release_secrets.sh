@@ -191,7 +191,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 # Target repo for every gh secret set/list below (GH_REPO is honoured by gh).
-export GH_REPO=hexuria/buwiz-forms
+export GH_REPO=eBIRForms/eBIRForms
 
 EXPECTED_IDENTITY="Developer ID Application: Goldcoders Corp (5KZ8MD34QW)"
 

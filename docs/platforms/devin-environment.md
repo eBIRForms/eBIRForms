@@ -10,7 +10,7 @@ docs/platforms/devin-environment.md").
 [`devin-blueprint.yml`](devin-blueprint.yml) is the whole blueprint (Linux, macOS and Windows blocks) and is all you
 need to pass on. On the other account:
 
-1. Connect GitHub and give Devin access to the buwiz-forms repository (for example `hexuria/buwiz-forms`).
+1. Connect GitHub and give Devin access to the buwiz-forms repository (for example `eBIRForms/eBIRForms`).
    `hexuria/nsh` is public, so it needs no access.
 2. Settings > Environment > buwiz-forms > Blueprint: paste `devin-blueprint.yml`, delete the blocks for platforms you
    don't use, and save. Each block builds its own snapshot; the Windows Android build and the Linux NSH sidecar take

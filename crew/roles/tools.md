@@ -4,7 +4,7 @@ title: The crew's own tools: the batch tool, the e2e runner, the recipes around 
 engine: devin
 model: swe-2-1-max
 needs: linux,windows
-repos: hexuria/buwiz-forms
+repos: eBIRForms/eBIRForms
 ---
 
 # Role: tools

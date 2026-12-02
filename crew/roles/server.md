@@ -4,7 +4,7 @@ title: The Buwiz account server (buwiz-com) and its side of the app's contracts
 engine: devin
 model: swe-2-1-max
 needs: linux
-repos: buwiz-com/buwiz-com,hexuria/buwiz-forms
+repos: buwiz-com/buwiz-com,eBIRForms/eBIRForms
 ---
 
 # Role: server

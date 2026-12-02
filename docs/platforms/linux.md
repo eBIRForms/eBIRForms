@@ -40,19 +40,19 @@ installs it with the distro's package manager. Unknown distributions and
 `--tarball` use a per-user install under `~/.local/share/ebirforms`.
 
 ```bash
-curl -fsSL https://github.com/hexuria/buwiz-forms/releases/latest/download/install-linux.sh | sh
+curl -fsSL https://github.com/eBIRForms/eBIRForms/releases/latest/download/install-linux.sh | sh
 ```
 
 To install a specific release:
 
 ```bash
-curl -fsSL https://github.com/hexuria/buwiz-forms/releases/latest/download/install-linux.sh | sh -s -- --version v0.2.0
+curl -fsSL https://github.com/eBIRForms/eBIRForms/releases/latest/download/install-linux.sh | sh -s -- --version v0.2.0
 ```
 
 ### Manual package install
 
 Download the matching package from the
-[Releases](https://github.com/hexuria/buwiz-forms/releases) page, then use your
+[Releases](https://github.com/eBIRForms/eBIRForms/releases) page, then use your
 distro's package manager:
 
 ```bash

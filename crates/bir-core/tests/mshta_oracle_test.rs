@@ -23,8 +23,11 @@ const ALLOWLIST: &[(&str, &str)] = &[];
 
 /// Fixtures with no clean real-mshta capture today. Each row names the
 /// fixture and the reason its captures are not evidence of correctly
-/// driven official behavior. Every row is printed on every test run.
-/// Asserted exactly: a new clean capture without a table update fails.
+/// driven official behavior. The rows are printed with `eprintln!` on
+/// every run - visible in failing output and with `--nocapture` - and,
+/// critically, the accounting is exact: the sample/capture/UNPROVEN
+/// counts must match and any capture appearing for a listed fixture
+/// fails the test, so the table can never pass silently.
 const UNPROVEN: &[(&str, &str)] = &[
     (
         "1702RT-122025",

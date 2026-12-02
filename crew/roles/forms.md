@@ -4,7 +4,7 @@ title: The correctness of every BIR form: what a filer can type, what the app fi
 engine: devin
 model: swe-2-1-max
 needs: linux,macos,windows
-repos: hexuria/buwiz-forms,hexuria/buwiz-forms-html
+repos: eBIRForms/eBIRForms,hexuria/buwiz-forms-html
 ---
 
 # Role: forms
