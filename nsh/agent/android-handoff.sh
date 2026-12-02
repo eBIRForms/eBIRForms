@@ -61,7 +61,7 @@ plug)
     adb="$2" serial="$3" launcher="$4" port="$5" devport="$6"
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || fail "set GPUI_AGENT_TOKEN first"
     tries="${NSH_AGENT_TOKEN_TRIES:-1800}"
-    seen_pid="__unset__" window_token="" forwarded="" device_ready="" saw_uninstalled=""
+    seen_pid="__unset__" window_token="" forwarded="" device_ready="" saw_uninstalled="" stale_stopped=""
     for _ in $(seq "$tries"); do
         if ! kill -0 "$launcher" 2>/dev/null; then
             # The run ended before the relaunch: only forwards this watcher made are removed — a stale one may
@@ -73,6 +73,13 @@ plug)
             exit 0
         fi
         if "$adb" -s "$serial" shell run-as "$host" true >/dev/null 2>&1; then
+            # A host already installed on the emulator can still be the previous run's process while this one is
+            # compiling. Stop it before the first pid sample: the first pid after that is nsh's own launch, not the
+            # stale process the reinstall is about to replace.
+            if [ -z "$stale_stopped" ]; then
+                "$adb" -s "$serial" shell am force-stop "$host" >/dev/null 2>&1 || true
+                stale_stopped=1
+            fi
             # A mock e2e run's device folder and dev.env are private to the host, so they cannot be written before
             # the host is installed. The first launch may not have the agent extras; this watcher prepares both and
             # the relaunch below is the run's real start.
@@ -109,7 +116,7 @@ plug)
                 # per-run folder was created synchronously, so its first launch is not racing this write.
                 should_relaunch=1
             elif [ "$seen_pid" = "__unset__" ]; then
-                if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ] && [ -n "$pid" ]; then
+                if [ -n "$pid" ]; then
                     should_relaunch=1
                 fi
                 seen_pid="$pid"

@@ -157,7 +157,7 @@ case "$*" in
     ;;
 "forward --remove "*) exit 0 ;;
 "forward "*) exit 0 ;;
-"shell am force-stop "*) : >"$FAKE_STATE/pids" ; exit 0 ;;
+"shell am force-stop "*) tail -n +2 "$FAKE_STATE/pids" >"$FAKE_STATE/pids.tmp" 2>/dev/null && mv "$FAKE_STATE/pids.tmp" "$FAKE_STATE/pids" || true ; exit 0 ;;
 "shell am start "*) touch "$FAKE_STATE/am-started" ; exit 0 ;;
 esac
 ADB
@@ -177,7 +177,8 @@ kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$wor
 
 # A mock e2e first launch: even the first pid observed after installation is nsh's own launch without extras,
 # so the watcher prepares the device folder and dev.env and relaunches it instead of waiting for a pid change.
-printf '333
+printf '444
+333
 ' >"$work/pids"
 rm -f "$work/device-dir-made" "$work/dev-env-written"
 sleep 30 &
