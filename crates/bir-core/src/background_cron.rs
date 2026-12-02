@@ -1,3 +1,8 @@
+#[cfg(test)]
+static EMAIL_JOB_CONTEXTS: std::sync::LazyLock<
+    std::sync::Mutex<Vec<Option<(crate::account_session::OwnerKey, u64)>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
+
 /// F9: a notice raised by a job of one account must never show after another account signed in —
 /// the banner would tell B about A's filing. The job's captured owner and epoch ride its SEND_CONTEXT
 /// (scoped at the spawn); a moved epoch posts nothing while the stored account is anybody else, but
@@ -414,7 +419,7 @@ async fn run_queue_tick_until(
     }
 
     // Task C: Generic Job Queue (Custom Cron & One-off commands)
-    process_generic_jobs_until(db.clone(), stop, room_key).await;
+    process_generic_jobs_until(db.clone(), stop, room_key, tick_owner.clone(), tick_epoch).await;
 
     process_google_calendar_sync(db.clone(), stop).await;
 
@@ -3421,14 +3426,27 @@ fn mark_shell_job_unavailable(job: &mut crate::db::Job) -> bool {
 
 #[cfg(all(test, feature = "mas_build"))]
 async fn process_generic_jobs(db: Arc<Mutex<Database>>) {
-    process_generic_jobs_until(db, &CronStop::new(), FIXED_ROOM_KEY).await;
+    process_generic_jobs_until(
+        db,
+        &CronStop::new(),
+        FIXED_ROOM_KEY,
+        crate::account_session::stored_owner(),
+        crate::session_epoch::current(),
+    )
+    .await;
 }
 
 fn email_poll_failure_for_log(error_text: &str) -> String {
     crate::logging::redact_external_text_for_log(error_text)
 }
 
-async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop, room_key: &str) {
+async fn process_generic_jobs_until(
+    db: Arc<Mutex<Database>>,
+    stop: &CronStop,
+    room_key: &str,
+    tick_owner: Option<crate::account_session::OwnerKey>,
+    tick_epoch: u64,
+) {
     let jobs = {
         let db_guard = match lock_timing::lock(&db) {
             Ok(g) => g,
@@ -3530,111 +3548,141 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop, r
             active_jobs: active_jobs.clone(),
         };
 
+        let job_context = tick_owner
+            .clone()
+            .map(|owner| crate::account_session::SendContext::new(owner, tick_epoch));
         spawn_job(cleanup, async move {
-            info!("Cron: Executing job '{}'", job.name);
-            let mut success = true;
+            let work = async move {
+                info!("Cron: Executing job '{}'", job.name);
+                let mut success = true;
 
-            if let Some(ref cmd) = job.command
-                && !cmd.trim().is_empty()
-            {
-                if cmd.starts_with("bir_poll_email ") {
-                    let email = cmd.trim_start_matches("bir_poll_email ").trim();
-                    let (poll_success, still_pending, err_msg) =
-                        crate::email::fetch_and_process_emails_for_address_until(
-                            email,
-                            db_clone.clone(),
-                            &|| job_stop.is_stopped(),
-                        );
-                    if poll_success {
-                        // Stopped early (the worker is ending), the poll read only part of the inbox; what is still
-                        // waiting for its email keeps the job queued (`still_pending` is read back from the database).
-                        let log = if job_stop.is_stopped() {
-                            "Email polling stopped early: the queue worker is ending.".to_string()
+                if let Some(ref cmd) = job.command
+                    && !cmd.trim().is_empty()
+                {
+                    if cmd.starts_with("bir_poll_email ") {
+                        let email = cmd.trim_start_matches("bir_poll_email ").trim();
+                        #[cfg(test)]
+                        EMAIL_JOB_CONTEXTS
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .push(
+                                crate::account_session::SEND_CONTEXT
+                                    .try_with(|context| (context.owner.clone(), context.epoch))
+                                    .ok(),
+                            );
+                        let (poll_success, still_pending, err_msg) =
+                            crate::email::fetch_and_process_emails_for_address_until(
+                                email,
+                                db_clone.clone(),
+                                &|| job_stop.is_stopped(),
+                            );
+                        if poll_success {
+                            // Stopped early (the worker is ending), the poll read only part of the inbox; what is still
+                            // waiting for its email keeps the job queued (`still_pending` is read back from the database).
+                            let log = if job_stop.is_stopped() {
+                                "Email polling stopped early: the queue worker is ending."
+                                    .to_string()
+                            } else {
+                                "Email polling completed successfully.".to_string()
+                            };
+                            info!("Cron: Email polling job '{}': {}", job.name, log);
+                            success = true;
+                            job.output_log = Some(log);
+                            if !still_pending {
+                                job.status = "Archived".to_string(); // Completed processing for this email
+                            }
                         } else {
-                            "Email polling completed successfully.".to_string()
-                        };
-                        info!("Cron: Email polling job '{}': {}", job.name, log);
-                        success = true;
-                        job.output_log = Some(log);
-                        if !still_pending {
-                            job.status = "Archived".to_string(); // Completed processing for this email
+                            let log = err_msg.unwrap_or_else(|| {
+                                "Email polling failed (unknown error).".to_string()
+                            });
+                            let log = email_poll_failure_for_log(&log);
+                            warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
+                            success = false;
+                            job.output_log = Some(log);
+                            // A failure that leaves nothing pending (a Google grant this build cannot renew, an address
+                            // with no profile) ends the job rather than failing the same way every interval.
+                            if !still_pending {
+                                job.status = "Archived".to_string();
+                            }
                         }
                     } else {
-                        let log = err_msg
-                            .unwrap_or_else(|| "Email polling failed (unknown error).".to_string());
-                        let log = email_poll_failure_for_log(&log);
-                        warn!("Cron: Email polling job '{}' failed: {}", job.name, log);
-                        success = false;
-                        job.output_log = Some(log);
-                        // A failure that leaves nothing pending (a Google grant this build cannot renew, an address
-                        // with no profile) ends the job rather than failing the same way every interval.
-                        if !still_pending {
-                            job.status = "Archived".to_string();
+                        // Unreachable in the App Store build (such jobs are
+                        // skipped above); kept so the runner is compiled out.
+                        #[cfg(feature = "mas_build")]
+                        {
+                            job.output_log = Some(SHELL_JOB_UNAVAILABLE_LOG.to_string());
+                            success = false;
                         }
-                    }
-                } else {
-                    // Unreachable in the App Store build (such jobs are
-                    // skipped above); kept so the runner is compiled out.
-                    #[cfg(feature = "mas_build")]
-                    {
-                        job.output_log = Some(SHELL_JOB_UNAVAILABLE_LOG.to_string());
-                        success = false;
-                    }
-                    #[cfg(not(feature = "mas_build"))]
-                    // One byte past the cap, so the redaction below can still tell a
-                    // truncated capture apart from one that fit exactly.
-                    match crate::platform::run_shell_command(cmd, SHELL_CAPTURE_CAP + 1).await {
-                        Ok(output) => {
-                            // Another program's output is external text: a TIN
-                            // written as 13 solid digits there must not ride the
-                            // timestamp exception of the general log masking.
-                            let stdout_str = redact_shell_output_for_log(&output.stdout);
-                            let stderr_str = redact_shell_output_for_log(&output.stderr);
-                            let log = format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
-                            job.output_log = Some(log);
-                            if output.status.success() {
-                                info!("Cron: Job '{}' completed successfully.", job.name);
-                            } else {
-                                warn!(
-                                    "Cron: Job '{}' failed with code: {:?} stderr: {}",
-                                    job.name, output.status, stderr_str
-                                );
+                        #[cfg(not(feature = "mas_build"))]
+                        // One byte past the cap, so the redaction below can still tell a
+                        // truncated capture apart from one that fit exactly.
+                        match crate::platform::run_shell_command(cmd, SHELL_CAPTURE_CAP + 1).await {
+                            Ok(output) => {
+                                // Another program's output is external text: a TIN
+                                // written as 13 solid digits there must not ride the
+                                // timestamp exception of the general log masking.
+                                let stdout_str = redact_shell_output_for_log(&output.stdout);
+                                let stderr_str = redact_shell_output_for_log(&output.stderr);
+                                let log =
+                                    format!("STDOUT:\n{}\n\nSTDERR:\n{}", stdout_str, stderr_str);
+                                job.output_log = Some(log);
+                                if output.status.success() {
+                                    info!("Cron: Job '{}' completed successfully.", job.name);
+                                } else {
+                                    warn!(
+                                        "Cron: Job '{}' failed with code: {:?} stderr: {}",
+                                        job.name, output.status, stderr_str
+                                    );
+                                    success = false;
+                                }
+                            }
+                            Err(e) => {
+                                let err_msg = format!("Failed to start job: {}", e);
+                                warn!("Cron: Job '{}' failed to start: {}", job.name, e);
+                                job.output_log = Some(err_msg);
                                 success = false;
                             }
                         }
-                        Err(e) => {
-                            let err_msg = format!("Failed to start job: {}", e);
-                            warn!("Cron: Job '{}' failed to start: {}", job.name, e);
-                            job.output_log = Some(err_msg);
-                            success = false;
-                        }
                     }
                 }
-            }
 
-            job.last_run_at = Some(now.to_rfc3339());
+                job.last_run_at = Some(now.to_rfc3339());
 
-            if let Some(ref cron_expr) = job.cron_expr {
-                if !cron_expr.trim().is_empty() {
-                    if let Ok(schedule) = cron::Schedule::from_str(cron_expr) {
-                        if let Some(next_run) = schedule.upcoming(Utc).next() {
-                            job.next_run_at = Some(next_run.to_rfc3339());
-                            if job.status != "Archived" && job.status != "Done" {
-                                job.status = "Queued".to_string();
+                if let Some(ref cron_expr) = job.cron_expr {
+                    if !cron_expr.trim().is_empty() {
+                        if let Ok(schedule) = cron::Schedule::from_str(cron_expr) {
+                            if let Some(next_run) = schedule.upcoming(Utc).next() {
+                                job.next_run_at = Some(next_run.to_rfc3339());
+                                if job.status != "Archived" && job.status != "Done" {
+                                    job.status = "Queued".to_string();
+                                }
+                                job.retries = if success { 0 } else { job.retries + 1 };
+                            } else {
+                                job.status = "Done".to_string(); // cron will never run again
                             }
-                            job.retries = if success { 0 } else { job.retries + 1 };
                         } else {
-                            job.status = "Done".to_string(); // cron will never run again
+                            warn!("Cron: Invalid cron expression for job '{}'", job.name);
+                            job.status = "Failed".to_string();
+                        }
+                        if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                            let _ = db_guard.save_job(job.clone());
                         }
                     } else {
-                        warn!("Cron: Invalid cron expression for job '{}'", job.name);
-                        job.status = "Failed".to_string();
-                    }
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.save_job(job.clone());
+                        // Treated as one-off if empty string
+                        if success {
+                            if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                                let _ = db_guard.delete_job(job.id.unwrap());
+                            }
+                        } else {
+                            job.retries += 1;
+                            job.status = "Failed".to_string();
+                            if let Ok(db_guard) = lock_timing::lock(&db_clone) {
+                                let _ = db_guard.save_job(job.clone());
+                            }
+                        }
                     }
                 } else {
-                    // Treated as one-off if empty string
+                    // One-off job
                     if success {
                         if let Ok(db_guard) = lock_timing::lock(&db_clone) {
                             let _ = db_guard.delete_job(job.id.unwrap());
@@ -3647,22 +3695,16 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop, r
                         }
                     }
                 }
-            } else {
-                // One-off job
-                if success {
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.delete_job(job.id.unwrap());
-                    }
-                } else {
-                    job.retries += 1;
-                    job.status = "Failed".to_string();
-                    if let Ok(db_guard) = lock_timing::lock(&db_clone) {
-                        let _ = db_guard.save_job(job.clone());
-                    }
-                }
-            }
 
-            crate::ipc::post_db_changed();
+                crate::ipc::post_db_changed();
+            };
+            if let Some(context) = job_context {
+                crate::account_session::SEND_CONTEXT
+                    .scope(context, work)
+                    .await;
+            } else {
+                work.await;
+            }
         });
     }
 }
@@ -3875,6 +3917,64 @@ mod tests {
             .await;
         crate::account_session::cache_owner(None);
         crate::session_epoch::set(epoch);
+    }
+
+    /// #527 box 22: the confirmation-mail poll is account work too. It must carry the owner and
+    /// epoch of the tick that spawned it, so its notice gate is the same as a send's even when the
+    /// poll itself runs on a background job task.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_mail_poll_carries_its_ticks_owner_and_epoch() {
+        use crate::account_session::OwnerKey;
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        EMAIL_JOB_CONTEXTS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let db = Arc::new(Mutex::new(Database::open_ephemeral().unwrap()));
+        {
+            let guard = lock_timing::lock(&db).unwrap();
+            guard
+                .save_job(crate::db::Job {
+                    id: None,
+                    name: "mail poll".into(),
+                    job_type: "Custom".into(),
+                    cron_expr: None,
+                    command: Some("bir_poll_email nobody@example.test".into()),
+                    status: "Queued".into(),
+                    retries: 0,
+                    last_run_at: None,
+                    next_run_at: None,
+                    created_at: String::new(),
+                    output_log: None,
+                })
+                .unwrap();
+        }
+        let owner = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        run_queue_tick_until(db, &CronStop::new(), "room-a", Some(owner.clone()), epoch).await;
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+        let answer = loop {
+            let answer = EMAIL_JOB_CONTEXTS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .first()
+                .cloned();
+            if let Some(answer) = answer {
+                break answer;
+            }
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "the mail poll never ran"
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        };
+        assert_eq!(answer, Some((owner, epoch)));
+        crate::account_session::cache_owner(None);
     }
 
     /// #527 box 21: the epoch moves on EVERY sign-in, including the same account signing in again.
@@ -5161,6 +5261,8 @@ mod tests {
             db.clone(),
             &super::CronStop::new(),
             super::FIXED_ROOM_KEY,
+            crate::account_session::stored_owner(),
+            crate::session_epoch::current(),
         )
         .await;
 
