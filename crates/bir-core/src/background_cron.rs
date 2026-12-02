@@ -6476,7 +6476,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_restored_future_lease_does_not_pin_the_row() {
+    async fn a_relay_pending_restore_hold_is_reconciled_never_sent() {
         let profile = test_profile();
         let db = test_db();
         let mut queued = TestForm::new(6, 10.0);
