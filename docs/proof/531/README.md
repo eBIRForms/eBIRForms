@@ -15,3 +15,7 @@ The macOS screen-lock implementation is covered by `nsh/src/desktop.rs` test `a_
 ## Fixed runtime pass (2026-12-02)
 
 `fixed-screenlock-pass.png` is the owner PIN lock page after posting only a synthetic distributed `com.apple.screenIsLocked` notification to the unlocked Home reached by the pure empty-device first sign-in. `gate-start` was absent in the agent snapshot. No real screen lock, system password or production service was used. Receipt: `fixed-screenlock-pass-receipt.json`.
+
+## Final-head runtime check (a7a700a5, 2026-12-02)
+
+At commit a7a700a5998da7bb13007f757e6662c59a13d963, synthetic distributed posts of both `com.apple.screenIsLocked` and `com.apple.screenIsUnlocked` independently returned the unlocked Home surface to the owner PIN lock page; `gate-start` was absent in each agent snapshot. Evidence: `a7a700-screenlock-pass.png`, `a7a700-screenunlock-locks-pass.png`, receipt `a7a700-screenlock-pass-receipt.json`. The run used the existing setup-complete scratch room because the pure empty-device sign-in is blocked by the blank-after-Set-PIN defect. No real screen lock or system password was used.

@@ -15,3 +15,7 @@ Mock-account mode only; invented account and PIN. `macos-03-code-redacted.png` i
 ## Fixed runtime pass (2026-12-02)
 
 `fixed-first-signin-*` reruns the same pure empty-scratch-device mock sign-in against the working tree containing the first-owner-pin room-setup fix. No fixture, restart or sqlite workaround was used. The flow reached Home (`fixed-first-signin-05-home.png`); the scratch room then contained `access_mode=helpdesk`, `client_handoff=0` and `client_handoff_migrated=1`. From that same unlocked Home, the visible Lock app action produced the owner PIN lock page (`fixed-lock-pass.png`), not the cloud gate. Receipts: `fixed-first-signin-receipt.json`, `fixed-lock-pass-receipt.json`.
+
+## Final-head runtime check (a7a700a5, 2026-12-02)
+
+`a7a700-first-signin-*` reruns the pure empty-scratch-device mock sign-in at commit a7a700a5998da7bb13007f757e6662c59a13d963. Email, code and Set PIN were reached and the PIN was stored, but Home was not reached: the surface stayed blank and the room still had no `access_mode` (`a7a700-first-signin-05-blank-after-done-fail.png`). Lock app was therefore proven separately on the existing setup-complete scratch room `macos-device10`: it produced the owner PIN lock page, not the cloud gate (`a7a700-lock-pass.png`). Receipts: `a7a700-first-signin-receipt.json`, `a7a700-lock-pass-receipt.json`.
