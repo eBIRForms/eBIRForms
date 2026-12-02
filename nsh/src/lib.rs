@@ -25,8 +25,6 @@ pub mod guards;
 mod hooks;
 #[cfg(any(test, target_os = "ios"))]
 mod ios_log;
-// Inert until A3a-2 registers its host verbs (features/accounts-and-lock/OS-LOGIN-INTERFACE.md).
-#[allow(dead_code)]
 mod os_login;
 #[cfg(target_os = "android")]
 mod phone_android;
@@ -96,7 +94,8 @@ fn native(registry: &mut Registry) {
         .module::<Door>()
         .module::<agent::Agent>()
         .module::<desktop::Desktop>()
-        .module::<print::Print>();
+        .module::<print::Print>()
+        .module::<os_login::OsLogin>();
 }
 
 /// Proof that TSX reaches this crate.

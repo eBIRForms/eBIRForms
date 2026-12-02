@@ -1074,6 +1074,9 @@ impl Database {
         }
         let mut draft: F = serde_json::from_str(&raw_json)?;
         let lifecycle = draft.lifecycle();
+        if lifecycle.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             lifecycle.submission_claimed_at.as_deref(),
             lifecycle.submission_claim_lease_until.as_deref(),
@@ -1312,6 +1315,9 @@ impl Database {
                 F::FORM_CODE
             ))
         })?;
+        if !self.receipt_mailbox_may_confirm(receipt, source)? {
+            return Ok(ReceiptConfirmationOutcome::Ignored);
+        }
         let submitted_at = draft.lifecycle().submitted_at.clone().ok_or_else(|| {
             DbError::Other(format!(
                 "Submitted {} draft has no submission timestamp",
@@ -1489,6 +1495,40 @@ mod tests {
                 .map(|f| f.amount),
             Some(11.0)
         );
+    }
+
+    fn save_profile_with_inbox(db: &Database) {
+        if db.get_profile("12345678800000").unwrap().is_none() {
+            let profile: crate::profile::TaxpayerProfile = serde_json::from_value(serde_json::json!({
+                "id": null,
+                "full_name": "Queueable Mailbox Owner",
+                "tin": {"segment1": "123", "segment2": "456", "segment3": "788", "branch": "00000"},
+                "rdo_code": "018",
+                "line_of_business": "Retail",
+                "registered_address": "Manila",
+                "zip_code": "1000",
+                "phone": "09170000000",
+                "email": "sample@example.com",
+                "default_form_type": "1601Cv2018",
+                "taxpayer_type": "Individual",
+                "business_start_date": "2020-01-01"
+            }))
+            .unwrap();
+            db.save_profile(profile).unwrap();
+        }
+    }
+
+    fn mark_receipt_mailbox(db: &Database, receipt: &SubmissionReceipt, mailbox: &str) {
+        save_profile_with_inbox(db);
+        db.persist_google_oauth_for_inbox(mailbox, "access-fixture", "refresh-fixture", None)
+            .unwrap();
+        db.save_receipt_mail_message(
+            receipt.id.unwrap(),
+            123,
+            receipt.id.unwrap() as u32,
+            mailbox,
+        )
+        .unwrap();
     }
 
     fn rows(db: &Database) -> Vec<(i64, i64, String)> {
@@ -1797,6 +1837,7 @@ mod tests {
         };
         let (mut receipt, _) = db.save_submission_receipt(&confirmation).unwrap();
         receipt.period = "03152025_T123456".to_string();
+        mark_receipt_mailbox(&db, &receipt, "sample@example.com");
         assert_eq!(
             db.confirm_queueable_from_receipt::<TestForm>(&receipt)
                 .unwrap(),
@@ -1823,6 +1864,39 @@ mod tests {
         };
         assert_eq!(status(dry_id), "Submitted");
         assert_eq!(status(real_id), "Confirmed");
+    }
+
+    /// A receipt carried by another mailbox never confirms this profile's queueable return.
+    #[test]
+    fn a_queueable_receipt_confirms_only_the_mailbox_that_received_it() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let real = submitted();
+        let filename = real.lifecycle.submission_filename.clone().unwrap();
+        let id = store(&db, &real);
+        let local_now =
+            chrono::Utc::now() + chrono::Duration::hours(8) + chrono::Duration::minutes(1);
+        let confirmation = crate::receipt::BirReceiptConfirmation {
+            filename: format!("{}.xml", filename.split('#').next().unwrap()),
+            date_received: local_now.date_naive(),
+            time_received: local_now.time(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: "This confirms receipt".to_string(),
+            raw_html: None,
+        };
+        let (mut receipt, _) = db.save_submission_receipt(&confirmation).unwrap();
+        receipt.period = "03152025_T123456".to_string();
+        mark_receipt_mailbox(&db, &receipt, "other@example.com");
+        assert_eq!(
+            db.confirm_queueable_from_receipt::<TestForm>(&receipt)
+                .unwrap(),
+            ReceiptConfirmationOutcome::Ignored
+        );
+        let stored = db
+            .get_queueable_draft::<TestForm>(TIN, 2025, 6)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.id, Some(id));
+        assert_eq!(stored.lifecycle.status, FilingStatus::Submitted);
     }
 
     /// save-009's original: a dry run is none; a real send, a relay send,

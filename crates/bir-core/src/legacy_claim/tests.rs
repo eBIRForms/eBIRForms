@@ -572,7 +572,7 @@ fn computer_login_is_accepted_once_per_claim() {
     };
     assert!(locked.offers_computer_login(&claim));
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     assert_eq!(ready.unlocked_by(), UnlockedBy::ComputerLogin);
     // Cut mid-move (after the copy's record): the resume needs a new unlock, and L1's ruling offers the button
@@ -590,10 +590,31 @@ fn computer_login_is_accepted_once_per_claim() {
     );
     assert!(
         locked
-            .unlock(&claim, LegacyCredential::ComputerLogin)
+            .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
             .is_ok(),
         "the computer login opens the resume"
     );
+}
+
+#[test]
+fn computer_login_without_os_proof_is_wrong_and_counted() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&account("a")) else {
+        panic!("not locked")
+    };
+    assert!(
+        locked
+            .unlock(&claim, LegacyCredential::ComputerLogin { proven: false })
+            .is_err(),
+        "no OS proof never opens the file"
+    );
+    let row = crate::rooms::DeviceStore::open(&install.layout)
+        .unwrap()
+        .attempts(&crate::owner_lock::AttemptKey::legacy())
+        .unwrap();
+    assert_eq!(row.failures, 1, "the unproven try was counted");
 }
 
 /// Ruling 1, the clearances: the computer login is spent once per claim, never once forever. Usable once, refused
@@ -611,7 +632,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
     };
     assert!(locked.offers_computer_login(&claim), "offered first");
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     // Cut mid-move (after the copy's record): the resume needs a new unlock, and L1's ruling offers the button
     // again — a kill before the move never strands the fallback. The refusal that remains is within one live
@@ -628,7 +649,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
         "offered again for the resume (L1)"
     );
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("the computer login opens the resume");
     done_room(&ready.claim(&claim));
     assert!(
@@ -643,7 +664,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
         panic!("not a locked offer for the new round")
     };
     locked_offer
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("usable again in a new round after Done");
 
     // A failure before the move ends the claim: the computer login is not left spent.
@@ -654,7 +675,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
         panic!("not locked")
     };
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     INJECT_AT.with(|at| at.set(Some(Inject::Zip)));
     match ready.claim(&claim) {
@@ -669,7 +690,7 @@ fn computer_login_is_usable_again_when_the_claim_ends() {
         "offered again after a pre-move failure"
     );
     locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("usable again after a pre-move failure");
 }
 
@@ -869,6 +890,47 @@ fn empty_room_aside_window_moves_it_then_links() {
         );
         assert!(!install.legacy().exists());
     }
+}
+
+/// #521 (2): a move cut off after the empty room's file was set aside still records the file
+/// it set aside — the resume's move answers no aside (the file is already aside), so the
+/// record's name comes from the room folder.
+#[test]
+fn a_cut_after_the_empty_aside_still_records_the_aside_file() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("b");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    install.layout.create_room_dir(&room).unwrap();
+    close(Database::open(install.room_file(&room)).unwrap());
+    claim_cut_at(&install, &who, Cut::AfterEmptyAside);
+    // The cut-off run's record never named the aside.
+    let claim = install.claim();
+    match claim.start(&who) {
+        Start::Ready(ready) => done_room(&ready.claim(&claim)),
+        Start::Finished(outcome) => done_room(&outcome),
+        other => panic!("{other:?}"),
+    };
+    let record = claim.record().unwrap().unwrap();
+    let aside = record
+        .empty_room_file
+        .as_deref()
+        .unwrap_or_default()
+        .to_string();
+    assert!(
+        aside.starts_with("bir_data.empty-"),
+        "the record names the set-aside file: {aside:?}"
+    );
+    assert!(
+        install
+            .room_file(&room)
+            .parent()
+            .unwrap()
+            .join(&aside)
+            .exists(),
+        "the named file is there"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------- run-time checks
@@ -1448,6 +1510,42 @@ fn a_cut_at_every_step_resumes_to_the_same_end() {
     }
 }
 
+/// #521 (1): a move cut off before its safety-files step, resumed on the next launch, still
+/// moves the safety files beside the old database into the room — they are part of the data.
+#[test]
+fn a_resumed_move_still_moves_the_safety_files() {
+    for point in [Cut::AfterRoomDir, Cut::AfterLink, Cut::AfterUnlink] {
+        let install = Install::new();
+        close(solo(&install, None, None));
+        std::fs::write(
+            install.dir().join("bir_data.safety-1700000000.db"),
+            b"an import safety copy",
+        )
+        .unwrap();
+        let who = account("a");
+        claim_cut_at(&install, &who, point);
+        let claim = install.claim();
+        let room = match claim.start(&who) {
+            Start::Ready(ready) => done_room(&ready.claim(&claim)),
+            Start::Finished(outcome) => done_room(&outcome),
+            other => panic!("{point:?}: {other:?}"),
+        };
+        assert!(
+            install
+                .dir()
+                .join("rooms")
+                .join(room.as_str())
+                .join("bir_data.safety-1700000000.db")
+                .exists(),
+            "{point:?}: the safety file moved into the room"
+        );
+        assert!(
+            !install.dir().join("bir_data.safety-1700000000.db").exists(),
+            "{point:?}: nothing left beside the old database"
+        );
+    }
+}
+
 use rusqlite::Connection;
 
 // ---------------------------------------------------------------------------------------------- review 1
@@ -1850,7 +1948,7 @@ fn computer_login_offered_again_when_the_unlock_died_before_the_record() {
     };
     assert!(locked.offers_computer_login(&claim), "offered first");
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     // The kill window: the mark is written, the Unlocked record never is.
     drop(ready);
@@ -1982,7 +2080,7 @@ fn a_cut_at_unlocked_offers_the_computer_login_again() {
         "the button stayed hidden after a kill during the copy"
     );
     locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("the computer login opens the resume");
 }
 
@@ -2005,7 +2103,7 @@ fn a_cut_at_copied_with_the_legacy_file_present_offers_the_computer_login_again(
         "the button stayed hidden after a kill before the move"
     );
     locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .expect("the computer login opens the resume");
 }
 
@@ -2022,7 +2120,7 @@ fn a_second_use_within_one_live_claim_is_refused() {
     };
     assert!(locked.offers_computer_login(&claim), "offered first");
     let ready = locked
-        .unlock(&claim, LegacyCredential::ComputerLogin)
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
         .unwrap();
     // The claim is live: no start() since the use. The mark stands, so the page does not offer the
     // button again and the credential is refused while this claim lives.
@@ -2258,4 +2356,36 @@ fn transient_details_never_carry_os_paths() {
         panic!("not moved-not-opened")
     };
     assert!(!detail.contains(&raw), "{detail}");
+}
+
+#[test]
+fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
+    let install = Install::new();
+    let db = solo(&install, None, None);
+    db.conn.execute(
+        "UPDATE form_drafts SET status = 'Queued', data_json = json_patch(data_json, ?1) WHERE form_code = '0619E'",
+        [serde_json::json!({
+            "submission_claim_token":"moved-expired-claim",
+            "submission_claimed_at":"2026-01-01T00:00:00Z",
+            "submission_claim_lease_until":"2026-01-01T00:01:00Z"
+        }).to_string()],
+    ).unwrap();
+    drop(db);
+    let who = account("moved-send-hold");
+    let room = match claim_unlocked(&install, &who) {
+        Outcome::Done { room, .. } => room,
+        other => panic!("not done: {other:?}"),
+    };
+    let conn = rusqlite::Connection::open(install.room_file(&room)).unwrap();
+    let (status, raw): (String, String) = conn
+        .query_row(
+            "SELECT status, data_json FROM form_drafts WHERE form_code = '0619E'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    let data: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(status, "Queued");
+    assert_eq!(data["restored_send_hold"], true);
+    assert_eq!(data["submission_claim_token"], "moved-expired-claim");
 }
