@@ -223,5 +223,30 @@ class EmptiedEnvironmentTests(unittest.TestCase):
                         self.assertIn(pin, visible, f"{name}: pin {pin} missing")
 
 
+class WindowsRecipeEnvironmentTests(unittest.TestCase):
+    """The two batch failures run under the recipe's own environment: the Windows `test` recipe body,
+    its cargo invocation narrowed to exactly those two tests. CI runs cargo directly, so this case is
+    what actually exercises the emptied environment end to end on the Windows job."""
+
+    def test_the_two_batch_failures_pass_under_the_recipe_environment(self):
+        if sys.platform != "win32":
+            self.skipTest("the windows recipe body runs on the Windows CI job")
+        bodies = variant_bodies("test")
+        script = dedent(bodies["windows"])
+        script = "\n".join(line for line in script.splitlines() if not line.strip().startswith("#!")) + "\n"
+        script = script.replace("cargo test --locked --workspace",
+            "cargo test --locked -p bir-core --lib a_logout_failure_is_tagged_instead_of_raw -- --exact --nocapture\n"
+            "    if ($LASTEXITCODE) { exit $LASTEXITCODE }\n"
+            "    cargo test --locked -p bir-app-api --lib every_reviewed_long_box_prints_whole_past_its_boxes -- --exact --nocapture")
+        probe = Path(os.environ.get("TEMP", ".")) / "bir-recipe-env-test.ps1"
+        probe.write_text(script, encoding="utf-8")
+        try:
+            ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT,
+                                 capture_output=True, text=True, timeout=1200)
+        finally:
+            probe.unlink(missing_ok=True)
+        self.assertEqual(ran.returncode, 0, f"{ran.stdout[-500:]} {ran.stderr[-500:]}")
+
+
 if __name__ == "__main__":
     unittest.main()
