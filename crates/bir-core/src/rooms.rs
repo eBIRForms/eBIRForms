@@ -1624,6 +1624,9 @@ mod tests {
     /// (no rooms here) rather than writing into the removed file. Writes open their own connection (H1).
     #[test]
     fn device_setting_reads_use_one_held_connection() {
+        // Other room tests legitimately replace or forget the process-wide
+        // store; this assertion is about the store while it is the live one.
+        let _turn = crate::db::room_path_test_turn();
         let folder = tempfile::tempdir().unwrap();
         let database = folder.path().join("bir_data.db");
         crate::db::set_database_path_override(Some(database));
