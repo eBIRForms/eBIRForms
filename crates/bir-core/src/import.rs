@@ -1115,7 +1115,7 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                 counts.unmatched += 1;
             }
             if let Ok(manifest_json) = receipts_read {
-                let manifest: Vec<String> = match serde_json::from_str(&manifest_json) {
+                let manifest: Vec<serde_json::Value> = match serde_json::from_str(&manifest_json) {
                     Ok(manifest) => manifest,
                     Err(_) => {
                         note_unreadable(&mut counts, format!("{base_dir}receipts_manifest.json"));
@@ -1124,9 +1124,40 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                     }
                 };
 
-                for filename in manifest {
-                    let txt_name = format!("Receipts/{}.txt", filename);
-                    let html_name = format!("Receipts/{}.html", filename);
+                for entry in manifest {
+                    // #860: new archives carry {"file", "as"} — the receipt's real filename
+                    // and the zip entry it is stored under, which differ when an original and
+                    // its amendment share one filename. Legacy archives carry plain strings.
+                    let (filename, entry_base) = match &entry {
+                        serde_json::Value::String(name) => (name.clone(), name.clone()),
+                        serde_json::Value::Object(_) => {
+                            let file = entry.get("file").and_then(|v| v.as_str());
+                            let stored_as = entry.get("as").and_then(|v| v.as_str());
+                            match (file, stored_as) {
+                                (Some(file), Some(stored_as)) => {
+                                    (file.to_string(), stored_as.to_string())
+                                }
+                                _ => {
+                                    note_unreadable(
+                                        &mut counts,
+                                        format!("{base_dir}receipts_manifest.json entry"),
+                                    );
+                                    counts.unmatched += 1;
+                                    continue;
+                                }
+                            }
+                        }
+                        _ => {
+                            note_unreadable(
+                                &mut counts,
+                                format!("{base_dir}receipts_manifest.json entry"),
+                            );
+                            counts.unmatched += 1;
+                            continue;
+                        }
+                    };
+                    let txt_name = format!("Receipts/{}.txt", entry_base);
+                    let html_name = format!("Receipts/{}.html", entry_base);
 
                     if let Ok(raw_text) = read_from_zip(&txt_name) {
                         let raw_html = read_from_zip(&html_name).ok();
@@ -1148,10 +1179,20 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                             period = split.2;
                         }
 
+                        // #860: the conflict target is the receipt row's real key. Every
+                        // distinct receipt mail is kept; an exact copy already stored is
+                        // ignored, and no import ever overwrites a stored receipt.
+                        let content_key = crate::db::receipts::receipt_content_key(
+                            &filename,
+                            &received_date,
+                            &received_time,
+                            &raw_text,
+                            raw_html.as_deref(),
+                        );
                         if let Err(error) = db.conn.execute(
-                            "INSERT INTO submission_receipts (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html)
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-                             ON CONFLICT(filename) DO UPDATE SET raw_text = excluded.raw_text, raw_html = excluded.raw_html",
+                            "INSERT INTO submission_receipts (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, content_key)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                             ON CONFLICT(content_key) DO NOTHING",
                             rusqlite::params![
                                 filename,
                                 tin,
@@ -1161,7 +1202,8 @@ pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCo
                                 received_time,
                                 "Import",
                                 raw_text,
-                                raw_html
+                                raw_html,
+                                content_key,
                             ],
                         ) {
                             note_unreadable(
@@ -5192,6 +5234,93 @@ mod tests {
                 .any(|part| part.contains(filename) && part.contains("write failed")),
             "{counts:?}"
         );
+    }
+
+    /// #860 box 2: an original's and an amendment's receipt share one filename. The archive
+    /// carries each under its own zip entry name; restoring keeps EVERY receipt as its own row.
+    #[test]
+    fn restoring_an_archive_keeps_every_receipt_row() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let archive = dir.path().join("receipts.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let filename = "00012345300000-1601Cv2018-102026.xml";
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "receipts_manifest.json",
+                    serde_json::json!([
+                        {"file": filename, "as": format!("{filename}~1")},
+                        {"file": filename, "as": format!("{filename}~2")},
+                    ])
+                    .to_string(),
+                ),
+                (
+                    format!("Receipts/{filename}~1.txt").as_str(),
+                    "original receipt text".to_string(),
+                ),
+                (
+                    format!("Receipts/{filename}~2.txt").as_str(),
+                    "amendment receipt text".to_string(),
+                ),
+            ],
+        );
+        import_profile_data(&db, &archive).unwrap();
+        let rows: i64 = db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE filename = ?1",
+                [filename],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 2, "every receipt in the archive is kept");
+        let texts: Vec<String> = {
+            let mut stmt = db
+                .conn
+                .prepare("SELECT raw_text FROM submission_receipts ORDER BY id")
+                .unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        assert!(texts.contains(&"original receipt text".to_string()));
+        assert!(texts.contains(&"amendment receipt text".to_string()));
+    }
+
+    /// Legacy archives carry the manifest as plain strings; they still import.
+    #[test]
+    fn a_legacy_string_manifest_still_imports() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let archive = dir.path().join("receipts.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let filename = "2551Q_2024Q1_01012024";
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "receipts_manifest.json",
+                    serde_json::json!([filename]).to_string(),
+                ),
+                (
+                    format!("Receipts/{filename}.txt").as_str(),
+                    "legacy receipt".to_string(),
+                ),
+            ],
+        );
+        import_profile_data(&db, &archive).unwrap();
+        let rows: i64 = db
+            .conn
+            .query_row("SELECT count(*) FROM submission_receipts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 1);
     }
 
     /// Restoring receipts uses the table's filename key, so every distinct
