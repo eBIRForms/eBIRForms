@@ -283,6 +283,16 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(E2E.is_secret_entry({"op": "click", "target": "pin-input"}))
         self.assertFalse(E2E.is_secret_entry({"op": "type", "target": "new-tp-name"}))
 
+    def test_a_mock_run_types_an_invented_digit_pin_into_a_pin_box_only(self):
+        pin = {"op": "type", "target": "owner-lock-pin", "text": "1234"}
+        self.assertFalse(E2E.is_secret_entry(pin, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(pin))
+        self.assertTrue(E2E.is_secret_entry(pin, accounts="bypass"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "owner-lock-pin", "text": "pass"}, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "owner-lock-pin", "text": "123"}, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "login-password", "text": "1234"}, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "paste", "target": "owner-lock-pin", "text": "1234"}, accounts="mock"))
+
     def test_a_send_needs_the_dry_run_test_environment(self):
         self.assertTrue(E2E.send_env_ok({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}))
         self.assertFalse(E2E.send_env_ok({"EBIR_TEST_ENV": "1"}))

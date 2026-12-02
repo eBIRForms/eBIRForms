@@ -1,0 +1,5 @@
+# After the first mock sign-in the owner gate asks for this device's PIN: set it (invented test PIN 1234).
+wait_until set-pin-page --timeout-ms 30000 --screenshot
+type set-pin-first 1234
+type set-pin-again 1234
+wait_until frame --timeout-ms 20000

@@ -691,6 +691,12 @@ def selectors(step, params=None):
     return [bind(item, params) for item in found]
 
 
+def is_pin_box(text):
+    """An id, name or role naming a PIN box: the only secret-ish box a mock-accounts run may type into, and then
+    only the run's own invented digit PIN."""
+    return "pin" in word_list(text)
+
+
 def is_secret_text(text):
     """An id, name or role that says password, PIN, passcode, secret, token, OTP or TOTP, or a code box."""
     listed = word_list(text)
@@ -755,11 +761,15 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     names = names or {}
     mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                  not code_fixture_spilled(step) and is_runner_code_fixture(step.get("text"), params))
+    mock_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                re.fullmatch(r"[0-9]{4,6}", str(step.get("text") or "")) is not None)
     for item in found:
         descriptions = [item] + [described for resolved, described in names.items() if resolved and resolved in item]
         if not any(is_secret_text(described) for described in descriptions):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
+            continue
+        if mock_pin and any(is_pin_box(described) for described in descriptions):
             continue
         return True
     return False
