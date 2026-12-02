@@ -607,7 +607,8 @@ for (const { name, size, device } of SIZES) {
   test(`${name}: a connection error keeps the code; rejected and repeated keys do not check it again`, async () => {
     const app = await at({ demo: true, mode: "solo", firstRun: false, blocked: "html" });
     await toCode(app);
-    await typeKeys(app, "246810");
+    await app.type("id:gate-code-boxes", "2");
+    await typeKeys(app, "46810");
     await app.waitFor("text:Sign-in is not available right now. Try again in a few minutes.", { timeout: 10000 });
     expect(app.value("id:gate-code-boxes")).toBe("246810");
     expect(calls(app).split(",").filter((c) => c.startsWith("cloud_account_email_verify")).length).toBe(1);
