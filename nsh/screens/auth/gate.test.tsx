@@ -605,7 +605,7 @@ for (const { name, size, device } of SIZES) {
   }, 60_000);
 
   test(`${name}: a connection error keeps the code; rejected and repeated keys do not check it again`, async () => {
-    const app = await at({ demo: true, mode: "solo", firstRun: false, blocked: "html" });
+    const app = await at({ blocked: "html" });
     await toCode(app);
     await app.type("id:gate-code-boxes", "2");
     await typeKeys(app, "46810");
