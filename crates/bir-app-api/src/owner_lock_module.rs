@@ -901,6 +901,88 @@ mod tests {
         vec![HostValue::Str(value.into())]
     }
 
+    fn add_taxpayer(root: &str) {
+        crate::bir_module::with_lock_database(|db| {
+            db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
+                tin_root: root.into(),
+                name: "Example Trading Corp".into(),
+                taxpayer_type: bir_core::profile::TaxpayerType::Corporation,
+                birth_date: None,
+                head_office: bir_core::tax_profile::BranchFacts {
+                    rdo_code: "040".into(),
+                    registered_address: "1 Example Street, Pasig".into(),
+                    zip_code: "1600".into(),
+                    phone: "0280000000".into(),
+                    email: "office@example.com".into(),
+                },
+            })
+            .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn the_first_owner_pin_completes_a_brand_new_account_room() {
+        const ROOT: &str = "123456788";
+        let _room = Room::open("user-first-owner-pin-new");
+        add_taxpayer(ROOT);
+        call("set_owner_pin", pin("0817")).unwrap();
+        assert_eq!(
+            state()["unlocked"],
+            true,
+            "the first PIN lands on the frame"
+        );
+        let host = crate::bir_module::module();
+        assert!(
+            host.call("list_profiles", &HostArguments::new(vec![]))
+                .is_ok(),
+            "the frame's first read works after the first PIN"
+        );
+    }
+
+    #[test]
+    fn the_first_owner_pin_completes_without_taking_the_first_run_choice() {
+        const ROOT: &str = "123456788";
+        let _room = Room::open("user-first-owner-pin-legacy-choice");
+        add_taxpayer(ROOT);
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("admin_tin_root", ROOT)
+                .map_err(|error| HostError::new(error.to_string()))?;
+            db.set_taxpayer_pin_hash(ROOT, Some(&bir_core::crypto::hash_pin("0817")))
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        call("set_owner_pin", pin("2468")).unwrap();
+        let (mode, root) = crate::bir_module::with_lock_database(|db| {
+            Ok((
+                db.get_setting("access_mode")
+                    .map_err(|error| HostError::new(error.to_string()))?,
+                db.get_setting("admin_tin_root")
+                    .map_err(|error| HostError::new(error.to_string()))?,
+            ))
+        })
+        .unwrap();
+        assert_eq!(mode, None, "the first-run choice is still owed");
+        assert_eq!(
+            root.as_deref(),
+            Some(ROOT),
+            "admin_tin_root was silently deleted"
+        );
+        let host = crate::bir_module::module();
+        let key = host
+            .call(
+                "setup_helpdesk",
+                &HostArguments::new(vec![HostValue::Str("1234".into())]),
+            )
+            .unwrap();
+        assert!(
+            crate::bir_module::to_json(&key)["recovery_key"]
+                .as_str()
+                .is_some_and(|key| key.contains('-')),
+            "the help-desk choice still returns its recovery key: {key:?}"
+        );
+    }
+
     #[test]
     fn biometric_checks_run_off_the_calling_thread() {
         let _room = Room::open("user-biometric-thread");

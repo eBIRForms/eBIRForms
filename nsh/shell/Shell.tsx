@@ -195,6 +195,23 @@ function WideChrome() {
   );
 }
 
+function DatabaseRecoveryBanner() {
+  const copy = () => app.databaseRecoveryCopy() ?? "";
+  return (
+    <If when={app.databaseRecoveryCopy() !== null}>
+      <View testID="database-recovery-banner" class="shrink-0 gap-2 border-border border-b bg-card px-4 py-3">
+        <Text variant="title">The old database could not be opened</Text>
+        <Text tone="fg2">{() => copy().startsWith("A database copy exists") ? `${copy()}. Nothing was deleted.` : `A copy is at ${copy()}. Nothing was deleted; a new empty database was started.`}</Text>
+        <Text tone="fg2">returns filed before this happened are not shown here; check the copy or your receipts before filing anything again.</Text>
+        <View class="flex-row gap-2">
+          <AppButton testID="database-recovery-open-folder" label="Open folder" onPress={() => app.openRecoveredDatabaseFolder()} />
+          <AppButton testID="database-recovery-dismiss" label="Dismiss" variant="primary" onPress={() => app.dismissRecoveredDatabaseNotice()} />
+        </View>
+      </View>
+    </If>
+  );
+}
+
 /** The signed-in frame. */
 function Frame() {
   return (
@@ -402,6 +419,9 @@ export function Shell(props: ShellProps) {
   effect(() => app.syncAgentAccess());
   return (
     <View testID="shell" class="flex-1 bg-background">
+      <If when={app.booted() && app.databaseRecoveryCopy() !== null}>
+        <DatabaseRecoveryBanner />
+      </If>
       <If when={app.booted()}>
         <If when={app.view() === "lockdebug"} else={
           <If when={app.chromeVisible()} else={<LockedFrame />}>

@@ -394,8 +394,39 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                                     | "totp_proven"
                                     | "biometrics_on"
                                     | "set_at"
+                                    | "failures"
+                                    | "wait_secs"
+                                    | "store_lost"
                             ) {
                                 (key, HostValue::Null)
+                            } else {
+                                (key, value)
+                            }
+                        })
+                        .collect(),
+                ));
+            }
+            ("owner_biometric_state", Ok(HostValue::Object(fields))) => {
+                return Ok(HostValue::Object(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| {
+                            if key == "enabled" {
+                                (key, HostValue::Null)
+                            } else {
+                                (key, value)
+                            }
+                        })
+                        .collect(),
+                ));
+            }
+            ("unlock_owner_biometric", Ok(HostValue::Object(fields))) => {
+                return Ok(HostValue::Object(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| {
+                            if key == "proof" && value.as_str() == Some("unavailable") {
+                                (key, HostValue::Str("cancelled".into()))
                             } else {
                                 (key, value)
                             }
