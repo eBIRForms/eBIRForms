@@ -144,6 +144,7 @@ case "$*" in
     ;;
 "forward --remove "*) exit 0 ;;
 "forward "*) exit 0 ;;
+"shell am force-stop "*) : >"$FAKE_STATE/pids" ; exit 0 ;;
 "shell am start "*) touch "$FAKE_STATE/am-started" ; exit 0 ;;
 esac
 ADB
