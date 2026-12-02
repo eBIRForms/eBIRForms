@@ -184,7 +184,8 @@ class EmptiedEnvironmentTests(unittest.TestCase):
             env.setdefault("SystemRoot", os.environ.get("SystemRoot", r"C:\Windows"))
         env.update(planted)
         allowed_extra = set(PINS) | {"HOME", "XDG_DATA_HOME", "BIR_TEST_REAL_HOME", "CARGO_HOME", "RUSTUP_HOME",
-                                     "PWD", "SHLVL", "_", "OLDPWD", "CARGO_TARGET_DIR", "BIR_DOTENV_SKIP"}
+                                     "PWD", "SHLVL", "_", "OLDPWD", "CARGO_TARGET_DIR", "BIR_DOTENV_SKIP",
+                         "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
         # injected per-exec by the OS or the xcrun shims on macOS, never inheritable from .env because they
         # are already set on any machine that has them: not part of what the recipe inherits.
         os_injected = {"__CF_USER_TEXT_ENCODING", "SDKROOT", "CPATH", "LIBRARY_PATH", "MANPATH", "DEVELOPER_DIR"}
