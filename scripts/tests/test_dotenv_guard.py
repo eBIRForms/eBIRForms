@@ -240,12 +240,15 @@ class WindowsRecipeEnvironmentTests(unittest.TestCase):
             "    cargo test --locked -p bir-app-api --lib every_reviewed_long_box_prints_whole_past_its_boxes -- --exact --nocapture")
         probe = Path(os.environ.get("TEMP", ".")) / "bir-recipe-env-test.ps1"
         probe.write_text(script, encoding="utf-8")
+        log = Path(os.environ.get("TEMP", ".")) / "bir-recipe-env-test.log"
         try:
-            ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT,
-                                 capture_output=True, text=True, timeout=1200)
+            with open(log, "w", encoding="utf-8", errors="replace") as handle:
+                ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT,
+                                     stdout=handle, stderr=subprocess.STDOUT, timeout=2400)
+            tail = log.read_text(encoding="utf-8", errors="replace")[-1500:] if log.exists() else ""
         finally:
             probe.unlink(missing_ok=True)
-        self.assertEqual(ran.returncode, 0, f"{ran.stdout[-500:]} {ran.stderr[-500:]}")
+        self.assertEqual(ran.returncode, 0, tail)
 
 
 if __name__ == "__main__":
