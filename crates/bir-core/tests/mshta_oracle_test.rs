@@ -31,11 +31,11 @@ const ALLOWLIST: &[(&str, &str)] = &[];
 const UNPROVEN: &[(&str, &str)] = &[
     (
         "1702RT-122025",
-        "the official 1702RT page reproducibly crashes with 'Out of stack          space' (BIR-Form1702RTv2018C.hta ~line 7200) partway through the          fixture's driving in real mshta; no capture reaches the save point,          so no real-mshta evidence exists for the full fixture",
+        "the pristine official page loads and runs cleanly in real mshta,          but the harness-instrumented copy throws repeated init-time script          errors (driver artifact: injected shims and modern-JS step snippets          fail in legacy JScript), so no driven capture reaches the save point;          see docs/proof/1702rt-0605-1707-oracle/README.md",
     ),
     (
         "1702RT-122025-more",
-        "same official-page 'Out of stack space' crash as 1702RT-122025;          the smaller 1702RT-122025-small-loss fixture does capture cleanly",
+        "same harness-injection failure as 1702RT-122025; a real user does          not hit these errors (verified on the pristine form), so the blocker          is the capture driver — issue #832 — not the official page",
     ),
 ];
 
