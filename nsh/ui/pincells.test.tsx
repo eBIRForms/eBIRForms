@@ -2,7 +2,7 @@
 // gpui-agent's `type` needs an input AT the id, hexuria/gpui-agent#135); the kit's edit rule (a whole code at once replaces,
 // fewer digits append); the caret (steady with reduced motion, solid for 300 ms after an edit); the masked mode; disabled.
 import { expect, open, test } from "nsh/test";
-import { cellEdit } from "./fields";
+import { cellCorrectionSettles, cellEdit } from "./fields";
 
 const ENTRY = "./pincells.fixture.tsx";
 
@@ -63,12 +63,78 @@ for (const size of [
     expect(app.value("id:p")).toBe("12345");
   });
 
-  test(`${size.name}: a forward Delete at the end leaves no edit armed: tab out and back, a digit appends`, async () => {
+  test(`${size.name}: a fast key burst lands in order`, async () => {
+    const apps = [] as Awaited<ReturnType<typeof open>>[];
+    for (let i = 0; i < 6; i++) apps.push(await open(ENTRY, size.options));
+    // The public driver's fastest burst is key presses back to back, with no test-side wait between them;
+    // parallel copies keep the event loop busy enough to expose a key/selection ordering race.
+    await Promise.all(apps.map(async (app) => {
+      await app.press("id:p");
+      for (let round = 0; round < 6; round++) {
+        for (const key of "246810") await app.keyboard.press(key);
+        expect(app.value("id:p")).toBe("246810");
+        await app.press("id:clear-code");
+      }
+    }));
+  });
+
+  test(`${size.name}: a completed code submits once; rejected and repeated keys do not submit again`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "123456");
+    expect(app.texts()).toContain("DoneCount: 1");
+    await app.type("id:p", "7");
+    expect(app.texts()).toContain("DoneCount: 1");
+    await app.keyboard.press("6");
+    expect(app.texts()).toContain("DoneCount: 1");
+    await app.keyboard.press("Backspace");
+    await app.keyboard.press("6");
+    expect(app.texts()).toContain("DoneCount: 2");
+  });
+
+  test(`${size.name}: a tap inside the code never moves the edit point or the drawn caret`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "1234");
+    // The input covers all six cells, so its middle is a tap inside the code (about the third box).
+    await app.press("id:p");
+    expect(app.shows("id:p-caret-4")).toBe(true);
+    await app.keyboard.press("9");
+    expect(app.value("id:p")).toBe("12349");
+    expect(app.shows("id:p-caret-5")).toBe(true);
+  });
+
+  test(`${size.name}: a single-digit paste leaves the end rule working`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "12345");
+    await app.paste("id:p", { text: "6" });
+    expect(app.value("id:p")).toBe("123456");
+    expect(app.texts()).toContain("DoneCount: 1");
+    await app.keyboard.press("Backspace");
+    await app.keyboard.press("left");
+    await app.keyboard.press("9");
+    expect(app.value("id:p")).toBe("123459");
+  });
+
+  test(`${size.name}: an IME composition is not a code edit`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "12345");
+    await app.compose("id:p", "９");
+    expect(app.value("id:p")).toBe("12345");
+    await app.compose("id:p", "");
+    expect(app.value("id:p")).toBe("12345");
+    await app.keyboard.press("9");
+    expect(app.value("id:p")).toBe("123459");
+  });
+
+  test(`${size.name}: a forward Delete at the end leaves the end rule working: tab out and back, a digit appends`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
     await app.type("id:p", "12345");
     // Forward Delete with the caret at the end changes nothing — macOS even reports it as "Backspace".
-    // It must not arm the edit's selection swallow: the focus report of the way back in is a real caret.
+    // The focus report of the way back in is a real caret.
     await app.keyboard.press("delete");
     expect(app.value("id:p")).toBe("12345");
     await app.keyboard.press("tab");
@@ -78,13 +144,12 @@ for (const size of [
     expect(app.value("id:p")).toBe("123459");
   });
 
-  test(`${size.name}: the disarm needs no refocus: an arrow's report right after a no-change key is a real caret`, async () => {
+  test(`${size.name}: an arrow's report right after a no-change key is a real caret`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
     await app.type("id:p", "12345");
-    // A no-change key, then NO focus leave: the zero-delay disarm is the only thing standing between
-    // the arrow's selection report and the swallow. Swallowed, the caret stays mid-code and the digit
-    // inserts there; answered as the user's own, the snap puts the caret back at the end and it appends.
+    // A no-change key, then NO focus leave: the arrow's selection report is the user's own,
+    // so the snap puts the caret back at the end and the digit appends.
     await app.keyboard.press("delete");
     await app.keyboard.press("left");
     await app.keyboard.press("9");
@@ -95,12 +160,12 @@ for (const size of [
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
     await app.type("id:p", "1234");
-    // The kit's truth (the PR body): a key inserts at the tracked caret. mod+A is the platform's select-all,
-    // a real-window gesture the shots lane owns — headless it types nothing, so the digit appends.
+    // mod+A is the platform's select-all,
+    // a real-window gesture the shots lane owns; headless it types nothing, so the digit appends.
     await app.keyboard.press("mod+a");
     await app.keyboard.press("9");
     expect(app.value("id:p")).toBe("12349");
-    // And it armed no edit swallow either: out and back in, the next digit still appends.
+    // Out and back in, the next digit still appends.
     await app.keyboard.press("tab");
     await app.keyboard.press("shift+tab");
     await app.keyboard.press("8");
@@ -168,7 +233,7 @@ test("the caret is steady with reduced motion", async () => {
   await app.type("id:p", "1");
   // Never blinked: solid at every sample, well past a blink interval.
   for (let i = 0; i < 6; i++) {
-    expect(app.viewStyle("id:p-caret")?.opacity ?? 1).toBe(1);
+    expect(app.viewStyle("id:p-caret-1")?.opacity ?? 1).toBe(1);
     await app.wait(300);
   }
 });
@@ -177,16 +242,24 @@ test("the caret is solid for 300 ms after an edit, then blinks", async () => {
   const app = await open(ENTRY, { clock: {} });
   await app.waitFor("id:p");
   await app.type("id:p", "1");
-  expect(app.viewStyle("id:p-caret")?.opacity ?? 1).toBe(1);
+  expect(app.viewStyle("id:p-caret-1")?.opacity ?? 1).toBe(1);
   await app.wait(200);
-  expect(app.viewStyle("id:p-caret")?.opacity ?? 1).toBe(1);
+  expect(app.viewStyle("id:p-caret-1")?.opacity ?? 1).toBe(1);
   // Past the hold and deep into the first hidden half (500 ms), the caret is off at some point.
   let sawOff = false;
   for (let i = 0; i < 12; i++) {
     await app.wait(150);
-    if ((app.viewStyle("id:p-caret")?.opacity ?? 1) === 0) sawOff = true;
+    if ((app.viewStyle("id:p-caret-1")?.opacity ?? 1) === 0) sawOff = true;
   }
   expect(sawOff).toBe(true);
+});
+
+test("cellCorrectionSettles: Backspace before a rejected digit's correction is the correction, not a real deletion", () => {
+  // "123456" + rejected "7", then Backspace before the 0-ms correction lands: the raw text is the
+  // correction itself. Reading it as an edit would delete the real 6 and leave "12345".
+  expect(cellCorrectionSettles("123456", "123456")).toBe(true);
+  expect(cellCorrectionSettles("123456", "12345")).toBe(false);
+  expect(cellCorrectionSettles(undefined, "123456")).toBe(false);
 });
 
 // The mid-code edit itself, on the pure function the input edits through: the input's caret-at-end snap keeps
