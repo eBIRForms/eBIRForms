@@ -139,6 +139,15 @@ plug)
                     --es url "ws://127.0.0.1:$devport/ws" \
                     --es GPUI_AGENT 1 \
                     --es GPUI_AGENT_ADDR "127.0.0.1:$port" >/dev/null 2>&1 || true
+                # Android can consume the one file before the window plane finishes its own start (and a later
+                # process death starts another reader). As on iOS, keep the private token present while this
+                # launcher lives; it is still mode-0600 inside the app's files and never crosses adb's arguments.
+                (
+                    while kill -0 "$launcher" 2>/dev/null; do
+                        printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token'" >/dev/null 2>&1 || true
+                        sleep "${NSH_AGENT_TOKEN_PAUSE:-0.5}"
+                    done
+                ) &
                 exit 0
             fi
         else

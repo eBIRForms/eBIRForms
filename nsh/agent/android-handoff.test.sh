@@ -7,6 +7,19 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=0
 
+cat >"$work/token-order.py" <<'PYHELPER'
+import sys
+stop = token = start = None
+for number, line in enumerate(open(sys.argv[1]), 1):
+    if "am force-stop" in line and stop is None:
+        stop = number
+    if "files/gpui-agent-token" in line and stop is not None and number > stop and token is None:
+        token = number
+    if "am start" in line and start is None:
+        start = number
+raise SystemExit(0 if stop and token and start and stop < token < start else 1)
+PYHELPER
+
 check() { # name, then a command that must succeed
     local name="$1"
     shift
@@ -186,8 +199,10 @@ E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcode
 check "a mock first install is relaunched without a pid" [ -e "$work/am-started" ]
 check "its device folder was made first" bash -c 'mkdir_line=$(grep -n "mkdir -p /data/data/.*e2e-run" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$mkdir_line" ] && [ -n "$am_line" ] && [ "$mkdir_line" -lt "$am_line" ]'
 check "the data-plane token is written where the rooms-mode app reads it" [ -e "$work/device-agent-token" ]
+check "the window token is rewritten after the first process stops" python3 "$work/token-order.py" "$FAKE_LOG"
 check "the first process is stopped before that token is written" bash -c 'stop_line=$(grep -n "am force-stop" "$FAKE_LOG" | head -1 | cut -d: -f1); token_line=$(grep -n "test-data/e2e-run/agent-token" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$stop_line" ] && [ -n "$token_line" ] && [ -n "$am_line" ] && [ "$stop_line" -lt "$token_line" ] && [ "$token_line" -lt "$am_line" ]'
-check "the window token is rewritten after the first process stops" bash -c 'stop_line=$(grep -n "am force-stop" "$FAKE_LOG" | head -1 | cut -d: -f1); token_line=$(grep -n "files/gpui-agent-token" "$FAKE_LOG" | tail -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$stop_line" ] && [ -n "$token_line" ] && [ -n "$am_line" ] && [ "$stop_line" -lt "$token_line" ] && [ "$token_line" -lt "$am_line" ]'
+sleep 0.2
+check "the window token is kept present after relaunch" bash -c '[ "$(grep -c "files/gpui-agent-token" "$FAKE_LOG")" -gt 2 ]'
 kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"; touch "$work/installed"
 
 # No host ever comes up while the launcher lives: nothing is launched.
