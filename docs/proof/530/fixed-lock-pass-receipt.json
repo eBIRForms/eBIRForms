@@ -1,0 +1,14 @@
+{
+  "working_tree": "merge head b6d73142aab81ae8905181bf10cd0a9e8b6c1e96 plus uncommitted first-owner-pin setup fix",
+  "mode": "loopback mock account server 127.0.0.1:3008",
+  "device": "/tmp/ebir-apple-proof/macos-device10",
+  "secrets": "mock placeholders only; no code, token or password in this receipt",
+  "proof": "visible Lock app from the Home reached by pure first sign-in",
+  "result": "passed",
+  "stages": {
+    "home": "unlocked Home visible",
+    "lock_app": "visible sidebar menu Lock app produced owner-lock-page",
+    "cloud_gate": "absent"
+  },
+  "notes": "Same continuously running device/session as fixed-first-signin; no restart or sqlite workaround."
+}

@@ -26,3 +26,25 @@ test("lockOwnerNow runs the session hooks: print previews close and the recovery
   expect(security.recoveryKey()).toBeNull();
   expect(nativePrintPreviewShown()).toBe(false);
 });
+
+
+test("signed-out lockOwnerNow is a no-op: no screen reset and no owner lock", () => {
+  app.setCloudLocked(true);
+  const gateBefore = app.ownerGate();
+  let resets = 0;
+  const off = app.onSessionChange(() => resets++);
+  const door = bir as unknown as { lock_now: () => boolean };
+  const realLockNow = door.lock_now;
+  door.lock_now = () => {
+    throw new Error("Sign in to Buwiz before using eBIRForms.");
+  };
+  try {
+    expect(app.lockOwnerNow()).toBe(false);
+  } finally {
+    door.lock_now = realLockNow;
+    off();
+    app.setCloudLocked(false);
+  }
+  expect(app.ownerGate()).toBe(gateBefore);
+  expect(resets).toBe(0);
+});
