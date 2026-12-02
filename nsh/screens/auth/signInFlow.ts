@@ -91,6 +91,7 @@ let held: { request: CodeRequest; tooMany: boolean } | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;
 /** Change email was pressed: the email page, when it shows, takes the focus with its whole address selected (once). */
 let reselect = false;
+let openingForPinReset = false;
 const approvedHooks: ((status: CloudAccountStatus) => void)[] = [];
 
 /** The state, with the code page's clock running only while it shows. */
@@ -437,6 +438,16 @@ export function pageOf(now: SignInState, emailOpened: boolean): "start" | "email
 // server-ended session) starts the sign-in over on its first page: nothing of the last sign-in is
 // left behind it. The signal watch catches routes that never call lockCloud's hook list.
 effect(() => {
-  if (app.cloudLocked()) signInFlow.reset();
+  if (!app.cloudLocked()) return;
+  if (openingForPinReset) {
+    openingForPinReset = false;
+    return;
+  }
+  signInFlow.reset();
 });
 app.onCloudLock(() => signInFlow.reset());
+app.onEmailSignInOpen(() => {
+  openingForPinReset = true;
+  signInFlow.reset();
+  signInFlow.openEmail();
+});

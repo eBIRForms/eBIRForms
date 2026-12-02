@@ -29,36 +29,80 @@ use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, H
 /// A TOTP proof of the filing file's owner, bound to the session epoch by the same one-writer rule when Set PIN adopts ownership.
 static TOTP_PROVEN: Mutex<Option<(String, u64)>> = Mutex::new(None);
 
-/// A verified Forgot-PIN device-owner proof, bound to the room, sign-in epoch and lock count.
-/// It permits exactly the next Set PIN; it is not a room unlock.
-static DEVICE_OWNER_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
-
-fn prove_device_owner_for_reset(room: &RoomId) {
-    let snapshot = crate::session::snapshot();
-    *DEVICE_OWNER_PROVEN
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
-        room.as_str().to_owned(),
-        snapshot.epoch,
-        crate::account_gate::room_lock_generation(),
-    ));
+/// A fresh email-code sign-in for the same account, bound to the room, account,
+/// sign-in epoch and lock generation. It permits exactly the next Set PIN; it is
+/// never a room unlock. Ten minutes is the reset page's lifetime, not a persisted grant.
+struct AccountResetProof {
+    room: String,
+    origin: String,
+    user_id: String,
+    epoch: u64,
+    locks: u64,
+    at: std::time::Instant,
 }
 
-fn device_owner_proven_for_reset(room: &RoomId) -> bool {
+static ACCOUNT_RESET_PROOF: Mutex<Option<AccountResetProof>> = Mutex::new(None);
+
+/// The account/room owner before an email-code check starts. Opaque to cloud_email:
+/// it cannot manufacture the proof, only carry the candidate across the real sign-in.
+pub(crate) struct AccountResetCandidate {
+    owner: Option<crate::session::Owner>,
+}
+
+pub(crate) fn capture_account_reset_candidate() -> AccountResetCandidate {
+    AccountResetCandidate {
+        owner: crate::session::snapshot().owner,
+    }
+}
+
+/// The email-code sign-in completed through cloud_email's real verify path. It
+/// counts only when the account that signed in is the account whose room was open
+/// when the code was checked; another account's sign-in proves nothing here.
+pub(crate) fn complete_account_reset_candidate(candidate: AccountResetCandidate) {
     let snapshot = crate::session::snapshot();
-    DEVICE_OWNER_PROVEN
+    let Some(owner) = candidate.owner else {
+        return;
+    };
+    if snapshot.owner.as_ref() != Some(&owner) {
+        return;
+    }
+    let Some(room) = bir_core::db::open_room_id() else {
+        return;
+    };
+    *ACCOUNT_RESET_PROOF
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(AccountResetProof {
+        room: room.as_str().to_owned(),
+        origin: owner.origin,
+        user_id: owner.user_id,
+        epoch: snapshot.epoch,
+        locks: crate::account_gate::room_lock_generation(),
+        at: std::time::Instant::now(),
+    });
+}
+
+fn account_proven_for_reset(room: &RoomId) -> bool {
+    const RESET_PROOF_LIFE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+    let snapshot = crate::session::snapshot();
+    let Some(owner) = snapshot.owner else {
+        return false;
+    };
+    ACCOUNT_RESET_PROOF
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .as_ref()
-        .is_some_and(|(proven_room, epoch, locks)| {
-            proven_room == room.as_str()
-                && *epoch == snapshot.epoch
-                && *locks == crate::account_gate::room_lock_generation()
+        .is_some_and(|proof| {
+            proof.room == room.as_str()
+                && proof.origin == owner.origin
+                && proof.user_id == owner.user_id
+                && proof.epoch == snapshot.epoch
+                && proof.locks == crate::account_gate::room_lock_generation()
+                && proof.at.elapsed() < RESET_PROOF_LIFE
         })
 }
 
-fn clear_device_owner_proof() {
-    *DEVICE_OWNER_PROVEN
+fn clear_account_reset_proof() {
+    *ACCOUNT_RESET_PROOF
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
 }
@@ -142,6 +186,7 @@ fn owner_lock_state() -> HostResult {
             .field("has_credential", false)
             .field("needs_totp", false)
             .field("totp_proven", false)
+            .field("reset_proven", false)
             .field("biometrics_on", false)
             .field("set_at", HostValue::Null)
             .field("unlocked", false)
@@ -174,6 +219,7 @@ fn owner_lock_state() -> HostResult {
         .field("has_credential", has_credential)
         .field("needs_totp", needs_totp)
         .field("totp_proven", proven_totp)
+        .field("reset_proven", account_proven_for_reset(&room))
         .field(
             "biometrics_on",
             lock.as_ref().is_some_and(|lock| lock.biometrics_on),
@@ -300,11 +346,11 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
     let has_credential = owner_pin.is_some() || legacy_pin.is_some() || legacy_totp;
     let adopting_after_totp =
         owner_pin.is_none() && legacy_pin.is_none() && legacy_totp && totp_proven(&room);
-    let resetting_after_device_proof = device_owner_proven_for_reset(&room);
+    let resetting_after_account_proof = account_proven_for_reset(&room);
     if has_credential
         && !is_unlocked(&room)
         && !adopting_after_totp
-        && !resetting_after_device_proof
+        && !resetting_after_account_proof
     {
         return Err(HostError::new("Unlock with your current PIN first."));
     }
@@ -323,7 +369,7 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
                     std::io::Error::other(error.to_string()),
                 ))
             })?;
-            clear_device_owner_proof();
+            clear_account_reset_proof();
             if replacing_existing_pin {
                 crate::account_gate::lock_room_unlocked();
             } else {
@@ -672,22 +718,13 @@ fn unlock_owner_biometric() -> Result<HostFuture, HostError> {
     unlock_owner_biometric_with(Arc::new(HookBiometricOs))
 }
 
-/// Prove the device owner for Forgot PIN, allowing the device passcode where the OS offers it. This proof does not
-/// unlock the room and does not reset anything by itself; package A's reset flow decides what a verified proof may do.
+/// Prove the device owner where the OS offers it. This proof never unlocks the room by itself and never permits
+/// an owner-PIN reset: the reset proof is a fresh email-code sign-in for the same account.
 fn prove_device_owner_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, HostError> {
     crate::account_gate::ensure_signed_in()?;
-    let room = open_room()?;
-    let locks_then = crate::account_gate::room_lock_generation();
+    let _room = open_room()?;
     off_the_engine_on_own_thread("owner-device-proof", move || {
-        let proof = proof_with_timeout(move || {
-            os.prove_device_owner("Confirm it is you to reset the eBIRForms PIN")
-        });
-        if proof == OwnerProofResult::Verified
-            && same_signed_in_room(&room)
-            && crate::account_gate::room_lock_generation() == locks_then
-        {
-            prove_device_owner_for_reset(&room);
-        }
+        let proof = proof_with_timeout(move || os.prove_device_owner("Confirm it is you"));
         Ok(HostObject::new().field("proof", proof_name(proof)).into())
     })
 }
@@ -723,6 +760,8 @@ export interface OwnerLockState {
     needs_totp: boolean;
     /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
     totp_proven: boolean;
+    /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
+    reset_proven: boolean;
     /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
     biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
@@ -775,7 +814,7 @@ export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
 export interface DeviceOwnerProof {
     proof: OwnerProof;
 }
-/** Prove the device owner for Forgot PIN, allowing the device passcode where the OS offers it; does not unlock the room. */
+/** Prove the device owner where the OS offers it; never an owner-PIN reset proof and never a room unlock by itself. */
 export function prove_device_owner(): Promise<DeviceOwnerProof>;
 "#;
 
@@ -905,15 +944,103 @@ mod tests {
         assert_eq!(proof["proof"], "unavailable");
     }
 
+    struct ResetEmailFake;
+
+    impl bir_core::cloud_account::Http for ResetEmailFake {
+        fn exchange(
+            &mut self,
+            request: &bir_core::cloud_account::HttpRequest,
+        ) -> Result<bir_core::cloud_account::HttpResponse, bir_core::cloud_account::CloudError>
+        {
+            const SERVER: &str = "https://api.buwiz.com";
+            let path = request.url.trim_start_matches(SERVER);
+            let body = match path {
+                "/auth/email/start" => {
+                    r#"{"request_id":"reset-request","expires_in":300,"resend_after":300,"code_length":6}"#
+                }
+                "/auth/email/verify" => {
+                    r#"{"access_token":"access-reset","refresh_token":"refresh-reset","expires_in":900}"#
+                }
+                "/me" => r#"{"user_id":"user-account-reset","email":"owner@example.test"}"#,
+                _ => {
+                    return Err(bir_core::cloud_account::CloudError::Network(format!(
+                        "no fake answer for {path}"
+                    )));
+                }
+            };
+            Ok(bir_core::cloud_account::HttpResponse {
+                status: 200,
+                body: body.to_owned(),
+            })
+        }
+    }
+
+    /// The Forgot-PIN proof is a fresh email-code sign-in for the SAME account, through the
+    /// real start/verify host path against a mock account server. It is bound to this room,
+    /// account, sign-in epoch and lock generation, and it is consumed by the next Set PIN.
     #[test]
-    fn a_verified_device_owner_proof_permits_forgot_pin_reset_without_unlocking() {
-        let _room = Room::open("user-device-proof-reset");
+    fn a_fresh_same_account_email_code_sign_in_permits_one_locked_pin_reset() {
+        let _room = Room::open("user-account-reset");
         call("set_owner_pin", pin("0817")).unwrap();
         call("lock_now", vec![]).unwrap();
         assert_eq!(
             call("set_owner_pin", pin("2468")).unwrap_err().message(),
             "Unlock with your current PIN first."
         );
+
+        let mut fake = ResetEmailFake;
+        crate::cloud_email::start_with(
+            &mut fake,
+            "https://api.buwiz.com",
+            "owner@example.test",
+            1_000,
+        )
+        .unwrap();
+        let checked = crate::cloud_email::verify_with(&mut fake, "246810", 1_010).unwrap();
+        assert_eq!(
+            crate::bir_module::to_json(&checked)["outcome"],
+            "approved",
+            "mock host only: the account server's email-code sign-in approved the same account"
+        );
+        assert_eq!(
+            state()["unlocked"],
+            false,
+            "the email proof itself never opens the room"
+        );
+        assert_eq!(
+            state()["reset_proven"],
+            true,
+            "the lock state names the fresh account proof"
+        );
+        call("set_owner_pin", pin("2468")).unwrap();
+        assert_eq!(
+            state()["unlocked"],
+            false,
+            "replacing the forgotten PIN still does not reuse the old unlock"
+        );
+        assert_eq!(
+            state()["reset_proven"],
+            false,
+            "the next Set PIN consumed the proof"
+        );
+        assert_eq!(
+            call("set_owner_pin", pin("9999")).unwrap_err().message(),
+            "Unlock with your current PIN first.",
+            "the account proof is single-use and the lock generation moved"
+        );
+        assert_eq!(
+            call("verify_owner_pin", pin("2468")).unwrap(),
+            HostValue::Bool(true)
+        );
+    }
+
+    /// #530's reset proof is the account, never the device: even a verified Mac/Windows
+    /// device-owner prompt must not permit Set PIN while the owner's room is locked.
+    #[test]
+    fn a_verified_device_owner_proof_never_permits_forgot_pin_reset() {
+        let _room = Room::open("user-device-proof-not-account-reset");
+        call("set_owner_pin", pin("0817")).unwrap();
+        call("lock_now", vec![]).unwrap();
         let proof = futures::executor::block_on(
             prove_device_owner_with(FakeBiometricOs::face(
                 b"enrolled",
@@ -924,19 +1051,13 @@ mod tests {
         .unwrap();
         assert_eq!(crate::bir_module::to_json(&proof)["proof"], "verified");
         assert_eq!(
-            state()["unlocked"],
-            false,
-            "the proof itself never opens the room"
-        );
-        call("set_owner_pin", pin("2468")).unwrap();
-        assert_eq!(
-            state()["unlocked"],
-            false,
-            "replacing the forgotten PIN still does not reuse the old unlock"
+            call("set_owner_pin", pin("2468")).unwrap_err().message(),
+            "Unlock with your current PIN first."
         );
         assert_eq!(
-            call("verify_owner_pin", pin("2468")).unwrap(),
-            HostValue::Bool(true)
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(true),
+            "test cleanup: leave the process-wide room unlocked for parallel suites"
         );
     }
 

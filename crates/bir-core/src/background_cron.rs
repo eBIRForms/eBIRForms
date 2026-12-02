@@ -3524,6 +3524,14 @@ async fn process_generic_jobs_until(
             continue;
         }
 
+        let Some(tick_owner) = tick_owner.clone() else {
+            warn!(
+                "Cron: job '{}' is refused: the tick has no account owner",
+                job.name
+            );
+            continue;
+        };
+
         // Set status to Running
         job.status = "Running".to_string();
         if let Ok(db_guard) = lock_timing::lock(&db) {
@@ -3548,9 +3556,9 @@ async fn process_generic_jobs_until(
             active_jobs: active_jobs.clone(),
         };
 
-        let job_context = tick_owner
-            .clone()
-            .map(|owner| crate::account_session::SendContext::new(owner, tick_epoch));
+        let job_context = Some(crate::account_session::SendContext::new(
+            tick_owner, tick_epoch,
+        ));
         spawn_job(cleanup, async move {
             let work = async move {
                 info!("Cron: Executing job '{}'", job.name);
@@ -3975,6 +3983,56 @@ mod tests {
         };
         assert_eq!(answer, Some((owner, epoch)));
         crate::account_session::cache_owner(None);
+    }
+
+    /// A job with no account owner is not account work at all: it must fail closed rather than
+    /// run outside SEND_CONTEXT, where its notice gate cannot know whose account it belongs to.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_mail_poll_without_a_tick_owner_never_runs() {
+        let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        EMAIL_JOB_CONTEXTS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let db = Arc::new(Mutex::new(Database::open_ephemeral().unwrap()));
+        {
+            let guard = lock_timing::lock(&db).unwrap();
+            guard
+                .save_job(crate::db::Job {
+                    id: None,
+                    name: "ownerless mail poll".into(),
+                    job_type: "Custom".into(),
+                    cron_expr: None,
+                    command: Some("bir_poll_email nobody@example.test".into()),
+                    status: "Queued".into(),
+                    retries: 0,
+                    last_run_at: None,
+                    next_run_at: None,
+                    created_at: String::new(),
+                    output_log: None,
+                })
+                .unwrap();
+        }
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        run_queue_tick_until(db.clone(), &CronStop::new(), "room-a", None, epoch).await;
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        assert!(
+            EMAIL_JOB_CONTEXTS
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty(),
+            "an ownerless job ran without its account context"
+        );
+        let guard = lock_timing::lock(&db).unwrap();
+        let job = guard
+            .list_jobs()
+            .unwrap()
+            .into_iter()
+            .find(|job| job.name == "ownerless mail poll")
+            .unwrap();
+        assert_eq!(job.last_run_at, None, "the ownerless job never started");
     }
 
     /// #527 box 21: the epoch moves on EVERY sign-in, including the same account signing in again.

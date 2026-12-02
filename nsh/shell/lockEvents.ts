@@ -27,6 +27,7 @@ export function ownerGateForLockState(state: {
   has_credential: boolean;
   needs_totp?: boolean;
   totp_proven?: boolean;
+  reset_proven?: boolean;
   unlocked: boolean;
 }): { gate: "open" | "set" | "locked"; pinIsSet: boolean } {
   const pinIsSet = state.room_open && state.has_pin;
@@ -36,7 +37,7 @@ export function ownerGateForLockState(state: {
     if (state.needs_totp) return { gate: state.totp_proven ? "set" : "locked", pinIsSet };
     return { gate: state.has_credential ? "locked" : "set", pinIsSet };
   }
-  return { gate: state.unlocked ? "open" : "locked", pinIsSet };
+  return { gate: state.unlocked ? "open" : state.reset_proven ? "set" : "locked", pinIsSet };
 }
 
 /** The agent is closed whenever any lock is up, including the owner-room lock. */

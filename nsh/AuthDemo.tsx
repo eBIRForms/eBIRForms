@@ -364,6 +364,7 @@ function fakeAccount(p: Params): void {
       store_lost: false,
       has_pin: p.ownerPinSet === true,
       has_credential: p.ownerPinSet === true,
+      reset_proven: false,
       set_at: null,
       unlocked: p.ownerLocked !== true,
       failures: 0,

@@ -19,7 +19,7 @@ import { Door } from "ebirforms/native";
 import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
-import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
+import { answerBiometricOffer, biometricUnlockAction } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
@@ -290,12 +290,16 @@ function ownerLockPageState() {
     waiting = 0;
   }
   let clientSignIn = false;
+  let clientActive = false;
   try {
-    clientSignIn = bir.client_handoff_state().enabled;
+    const handoff = bir.client_handoff_state();
+    clientSignIn = handoff.enabled;
+    clientActive = handoff.client_active;
   } catch {
     clientSignIn = false;
+    clientActive = true;
   }
-  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn };
+  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn, client_session: clientActive };
 }
 
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
@@ -348,10 +352,9 @@ const ownerLockFace: LockInterface = {
       void ownerPinAccepted();
     },
   }),
-  forgot: async () => {
-    const answer = await proveOwnerForForgotPin();
-    if (answer.proof === "verified") ownerGate.set("set");
-    return answer.proof;
+  forgot: () => {
+    cloudLocked.set(true);
+    openEmailSignIn();
   },
   signOut: async () => {
     await flushLeaveHooks();
@@ -1724,10 +1727,20 @@ async function finishUnlock(): Promise<boolean> {
 
 /** What runs each time the account gate comes back (lockCloud): the sign-in flow starts over on its first page. */
 const cloudLockHooks: (() => void)[] = [];
+const emailSignInOpenHooks: (() => void)[] = [];
 
 /** Hears every lockCloud, before the gate shows (screens/auth/signInFlow.ts puts the sign-in back on its first page). */
 function onCloudLock(hook: () => void): void {
   cloudLockHooks.push(hook);
+}
+
+/** screens/auth/signInFlow.ts registers its email page here; app.ts does not import the screen module. */
+function onEmailSignInOpen(hook: () => void): void {
+  emailSignInOpenHooks.push(hook);
+}
+
+function openEmailSignIn(): void {
+  for (const hook of emailSignInOpenHooks) hook();
 }
 
 /**
@@ -1898,6 +1911,7 @@ export const app = {
   watchAccountOpen,
   lockCloud,
   onCloudLock,
+  onEmailSignInOpen,
   signOutAfterSetupChange,
   /** The sign-in and setup screens' dev start-route steps (keys the frame does not know). */
   setAccessSteps: (run: ((key: string, value: string) => void) | null) => {

@@ -11,6 +11,7 @@ export interface LockState {
   has_credential: boolean;
   needs_totp: boolean;
   totp_proven: boolean;
+  reset_proven?: boolean;
   set_at: string | null;
   unlocked: boolean;
   failures: number;
@@ -25,6 +26,8 @@ export interface LockPresentation {
   returns_waiting: number;
   /** Whether the client-handoff switch is on. Package C owns this fact; package A supplies it to the page. */
   client_sign_in: boolean;
+  /** The frame is currently in a taxpayer client session; owner PIN reset is never offered there. */
+  client_session?: boolean;
 }
 
 export type VerifyResult =
@@ -41,7 +44,7 @@ export interface LockInterface {
   verifyTotp(token: string): MaybePromise<VerifyResult>;
   set(pin: string): MaybePromise<void>;
   biometric(): void;
-  forgot(): MaybePromise<"verified" | "cancelled" | "locked_out" | "unavailable" | "not_needed" | void>;
+  forgot(): MaybePromise<void>;
   signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }

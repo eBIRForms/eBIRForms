@@ -65,16 +65,16 @@ test("desktop: six wrong PINs start the host's wait, which even the right PIN wa
   expect(app.shows("id:frame")).toBe(false);
 });
 
-test("desktop: taxpayer, no-PIN and unknown-TIN answers are exact", async () => {
+test("desktop: taxpayer, no-PIN and unknown-TIN answers never enumerate profiles", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: CLIENT } });
   await app.waitFor("id:auth-card");
   await app.type("id:auth-tin", "000111225");
   await app.type("id:auth-tp-pin", "1111");
-  await app.waitFor("text:That taxpayer has no PIN yet. The owner can set one in Settings.");
+  await app.waitFor("text:Wrong TIN or PIN. Try again.");
   await app.clear("id:auth-tin");
   await app.type("id:auth-tin", "000111226");
   await app.type("id:auth-tp-pin", "1111");
-  await app.waitFor("text:No taxpayer has that TIN on this computer.");
+  await app.waitFor("text:Wrong TIN or PIN. Try again.");
 });
 
 test("desktop: Lock app and Log out bring client sign-in back", async () => {

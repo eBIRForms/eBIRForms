@@ -16,8 +16,7 @@ test("the sign-in line is TIN and PIN only", () => {
 test("PINs: length first, then which wrong answer", () => {
   expect(pinLengthError("12")).toBe("Type all 4 digits of the PIN.");
   expect(pinLengthError("1234")).toBe(null);
-  expect(wrongPin(false)).toBe("Wrong TIN or PIN. Try again.");
-  expect(wrongPin(true)).toBe("That taxpayer has no PIN yet. The owner can set one in Settings.");
+  expect(wrongPin()).toBe("Wrong TIN or PIN. Try again.");
 });
 
 test("the test authenticator gives RFC 6238's SHA-1 codes", () => {

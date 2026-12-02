@@ -16,6 +16,6 @@ export function pinLengthError(pin: string): string | null {
   return pin.length === 4 ? null : "Type all 4 digits of the PIN.";
 }
 
-export function wrongPin(taxpayerHasNoPin: boolean): string {
-  return taxpayerHasNoPin ? "That taxpayer has no PIN yet. The owner can set one in Settings." : "Wrong TIN or PIN. Try again.";
+export function wrongPin(): string {
+  return "Wrong TIN or PIN. Try again.";
 }

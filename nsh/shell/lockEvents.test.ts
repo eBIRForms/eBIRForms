@@ -24,6 +24,7 @@ test("close, hide and quit lock; minimise alone does not", () => {
 
 test("a filing-file credential never maps to Set PIN, and pinIsSet follows the owner PIN", () => {
   expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: true, has_credential: true, unlocked: false })).toEqual({ gate: "locked", pinIsSet: true });
+  expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: true, has_credential: true, unlocked: false, reset_proven: true })).toEqual({ gate: "set", pinIsSet: true });
   expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: false, has_credential: true, unlocked: false })).toEqual({ gate: "locked", pinIsSet: false });
   expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: false, has_credential: false, unlocked: false })).toEqual({ gate: "set", pinIsSet: false });
   expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: false, has_credential: true, needs_totp: true, totp_proven: false, unlocked: false })).toEqual({ gate: "locked", pinIsSet: false });

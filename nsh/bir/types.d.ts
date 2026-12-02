@@ -295,6 +295,8 @@ export function cloud_account_email_pending(): CloudEmailStep | null;
 export interface ClientHandoffState {
     /** Whether the device offers client sign-in. */
     enabled: boolean;
+    /** A taxpayer client scope is active now; never which TIN it is. */
+    client_active: boolean;
 }
 /** Read the client-handoff switch. */
 export function client_handoff_state(): ClientHandoffState;
@@ -1021,6 +1023,8 @@ export interface OwnerLockState {
     needs_totp: boolean;
     /** The authenticator proof for this sign-in epoch succeeded; Set PIN is required next. */
     totp_proven: boolean;
+    /** A fresh email-code sign-in for this same account succeeded in this session; the next Set PIN is the reset. */
+    reset_proven: boolean;
     /** Biometric unlock is switched on and still matches the enrolled biometry state stored with it. */
     biometrics_on: boolean;
     /** When the owner PIN was set (RFC 3339), or null. */
@@ -1073,7 +1077,7 @@ export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
 export interface DeviceOwnerProof {
     proof: OwnerProof;
 }
-/** Prove the device owner for Forgot PIN, allowing the device passcode where the OS offers it; does not unlock the room. */
+/** Prove the device owner where the OS offers it; never an owner-PIN reset proof and never a room unlock by itself. */
 export function prove_device_owner(): Promise<DeviceOwnerProof>;
 
 /** The migration state the sign-in flow shows a page for after session_opened. */

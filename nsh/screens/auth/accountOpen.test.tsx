@@ -82,26 +82,26 @@ test("desktop: a locked account names only the masked account, refuses a wrong P
   await app.waitFor("id:frame", { timeout: 5000 });
 }, 30_000);
 
-test("desktop: Lock app locks the account room; Forgot PIN says to try again later", async () => {
+test("desktop: Lock app locks the account room; Forgot PIN opens the same-account email-code sign-in", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
   await app.waitFor("id:frame", { timeout: 5000 });
   await app.keyboard.press("mod+l");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
   await app.press("id:lock-forgot");
-  await app.waitFor("text:PIN reset is not available yet. Try again later. You can sign out below; returns waiting to send stay on this device.", { timeout: 5000 });
+  await app.waitFor("id:gate-email-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
   expect(app.shows("id:set-pin-page")).toBe(false);
 }, 30_000);
 
-test("desktop: a verified device-owner proof leads Forgot PIN to Set PIN without opening the room first", async () => {
+test("desktop: Forgot PIN never asks the device-owner proof before the account email code", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerProof: "verified" } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
   await app.press("id:lock-forgot");
-  await app.waitFor("id:set-pin-page", { timeout: 5000 });
-  expect(app.shows("id:frame")).toBe(false);
-  await app.waitFor("text:calls: prove_device_owner", { timeout: 5000 });
+  await app.waitFor("id:gate-email-page", { timeout: 5000 });
+  expect(app.shows("id:set-pin-page")).toBe(false);
+  expect(app.texts()).not.toContain("calls: prove_device_owner");
 }, 30_000);
 
 test("desktop: Not you? Sign out asks first with the waiting count, then returns to the account gate", async () => {

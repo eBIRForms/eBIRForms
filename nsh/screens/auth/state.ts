@@ -4,7 +4,6 @@ import { batch, signal } from "nsh";
 import { errorText } from "../../lib/errors";
 import { app, store, type Session } from "../../shell";
 import { dismissWaitingNotice } from "../settings/cloud";
-import { deviceCopy } from "../../ui/look";
 import { pinLengthError, signInTarget, wrongPin } from "./logic";
 
 const tin = signal("");
@@ -60,19 +59,12 @@ function submitSignIn(): void {
   } catch (e) {
     const message = errorText(e);
     if (message.startsWith("No taxpayer with TIN ")) {
-      return fail(deviceCopy("No taxpayer has that TIN on this computer."));
+      return fail(wrongPin());
     }
     return fail(message);
   }
   if (!ok) {
-    let none = false;
-    try {
-      const c = store.taxpayerCreds(t.root);
-      none = !c.has_pin;
-    } catch {
-      // A client scope being replaced cannot read another taxpayer's credential bit; the wrong-code answer is enough.
-    }
-    return fail(wrongPin(none));
+    return fail(wrongPin());
   }
   begin({ kind: "taxpayer", root: t.root });
 }
