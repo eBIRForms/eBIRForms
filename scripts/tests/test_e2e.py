@@ -3585,6 +3585,24 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertNotIn("--screenshot", flattened)
         self.assertIn("jane@buwiz.com", flattened)
         self.assertIn("--stdin", flattened)
+        self.assertEqual(calls[1][0], ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"))
+        self.assertEqual(calls[4][0], ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"))
+        self.assertEqual(calls[6][0], ("wait-until", "--id", "frame", "--timeout-ms", "30000"))
+        self.assertIn("wait-until", flattened)
+        self.assertNotIn("wait_until", flattened)
+
+    def test_test_account_sign_out_uses_the_hyphenated_gpui_agent_wait(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append((args, input_text))
+                return 0, "{}", ""
+
+        self.assertTrue(E2E.sign_out_test_account(FakeAgent(), E2E.RunLog(echo=False)))
+        self.assertEqual(calls[2][0],
+                         ("wait-until", "--id", E2E.SIGN_IN_GATE_NODE, "--timeout-ms", "10000"))
+        self.assertNotIn("wait_until", "\n".join(" ".join(map(str, call[0])) for call in calls))
 
     def test_evidence_scanner_covers_report_log_receipt_and_screenshot_bytes(self):
         with tempfile.TemporaryDirectory() as folder:
