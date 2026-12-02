@@ -5194,6 +5194,44 @@ mod tests {
         );
     }
 
+    /// Restoring receipts uses the table's filename key, so every distinct
+    /// receipt file in the archive is kept.
+    #[test]
+    fn import_keeps_every_distinct_receipt_file() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let archive = dir.path().join("receipts.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let first = "2551Q_2024Q1_01012024";
+        let second = "2551Q_2024Q1_02012024";
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "receipts_manifest.json",
+                    serde_json::json!([first, second]).to_string(),
+                ),
+                (
+                    format!("Receipts/{first}.txt").as_str(),
+                    "first receipt".to_string(),
+                ),
+                (
+                    format!("Receipts/{second}.txt").as_str(),
+                    "second receipt".to_string(),
+                ),
+            ],
+        );
+        import_profile_data(&db, &archive).unwrap();
+        let rows: i64 = db
+            .conn
+            .query_row("SELECT count(*) FROM submission_receipts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 2);
+    }
+
     /// Imported timestamps are stored in the one UTC text form that sorts
     /// correctly as text.
     #[test]

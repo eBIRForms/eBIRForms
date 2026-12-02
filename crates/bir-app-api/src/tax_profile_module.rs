@@ -1262,6 +1262,9 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
             .as_deref()
             .is_some_and(|password| !password.trim().is_empty())
         && !profile.has_verified_imap_app_password();
+    let (skipped_too_large, skipped_size_unknown) = db
+        .receipt_mail_skip_counts(&inbox)
+        .map_err(|error| HostError::new(error.to_string()))?;
     Ok(HostObject::new()
         .field("tin", tin)
         .field("inbox_email", inbox.clone())
@@ -1322,18 +1325,8 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
                 .map_or(HostValue::Null, HostValue::Str),
         )
         .field("still_pending", still_pending)
-        .field(
-            "skipped_too_large",
-            db.receipt_mail_skip_counts(&inbox)
-                .map(|counts| counts.0)
-                .unwrap_or(0),
-        )
-        .field(
-            "skipped_size_unknown",
-            db.receipt_mail_skip_counts(&inbox)
-                .map(|counts| counts.1)
-                .unwrap_or(0),
-        )
+        .field("skipped_too_large", skipped_too_large)
+        .field("skipped_size_unknown", skipped_size_unknown)
         .field("past_window", past_window)
         .field("window_days", bir_core::email::BIR_EMAIL_WINDOW_DAYS)
         .field("matching_tins", strings(matching_tins))

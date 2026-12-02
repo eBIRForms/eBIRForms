@@ -355,7 +355,9 @@ fn test_connection_with_connector(
     let (mut session, new_access_token) = authenticator.authenticate(client).map_err(|error| {
         if error
             .downcast_ref::<imap::Error>()
-            .is_some_and(|imap_error| matches!(imap_error, imap::Error::No(_)))
+            .is_some_and(|imap_error| {
+                matches!(imap_error, imap::Error::No(_) | imap::Error::Bad(_))
+            })
         {
             probe_error(
                 MailProbeFailureKind::LoginRefused,
@@ -402,8 +404,10 @@ pub(crate) fn exact_bir_sender_header(header: &[u8]) -> bool {
         .lines()
         .filter(|line| {
             !line.starts_with([' ', '\t'])
-                && line.len() >= 5
-                && line[..5].eq_ignore_ascii_case("from:")
+                && line
+                    .as_bytes()
+                    .get(..5)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"from:"))
         })
         .count();
     if from_headers != 1 {
@@ -489,15 +493,19 @@ fn fetch_with_auth(
             tracing::info!("Email polling stopped early: the queue worker is ending");
             break;
         }
-        let already_stored = lock_timing::lock(&db)
-            .ok()
-            .and_then(|db_guard| {
-                db_guard
-                    .has_receipt_mail_message(uidvalidity, uid, profile.inbox_email())
-                    .ok()
-            })
-            .unwrap_or(false);
-        if already_stored {
+        let stored_receipt_id = {
+            let db_guard =
+                lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+            db_guard.receipt_mail_message_receipt_id(uidvalidity, uid, profile.inbox_email())?
+        };
+        if let Some(receipt_id) = stored_receipt_id {
+            // The mail is already evidence. Do not download it again, but do retry confirmation:
+            // it may have arrived before its return was marked Submitted.
+            let db_guard =
+                lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+            if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
+                let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+            }
             continue;
         }
         let size_messages = session.uid_fetch(uid.to_string(), MESSAGE_SIZE_FETCH_ITEM)?;
@@ -511,15 +519,15 @@ fn fetch_with_auth(
             _ => None,
         };
         if let Some(reason) = skip_reason {
-            if let Ok(db_guard) = lock_timing::lock(&db) {
-                let _ = db_guard.record_receipt_mail_skip(
-                    uidvalidity,
-                    uid,
-                    profile.inbox_email(),
-                    reason,
-                    size,
-                );
-            }
+            let db_guard =
+                lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+            db_guard.record_receipt_mail_skip(
+                uidvalidity,
+                uid,
+                profile.inbox_email(),
+                reason,
+                size,
+            )?;
             continue;
         }
         let headers = session.uid_fetch(uid.to_string(), SENDER_HEADER_FETCH_ITEM)?;
@@ -538,14 +546,11 @@ fn fetch_with_auth(
             continue;
         }
         if let Some(message_id) = message_id.as_deref() {
-            let already_stored = lock_timing::lock(&db)
-                .ok()
-                .and_then(|db_guard| {
-                    db_guard
-                        .has_receipt_mail_message_id(message_id, profile.inbox_email())
-                        .ok()
-                })
-                .unwrap_or(false);
+            let already_stored = {
+                let db_guard = lock_timing::lock(&db)
+                    .map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+                db_guard.has_receipt_mail_message_id(message_id, profile.inbox_email())?
+            };
             if already_stored {
                 continue;
             }
@@ -977,6 +982,33 @@ mod tests {
             .unwrap();
         db.set_sent_at_for_tests(&tin, sent);
         db
+    }
+
+    /// A migrated mailbox whose verification was lost is asked to verify again; an explicit
+    /// check of a still-unconfirmed return is not archived away as a failed job.
+    #[test]
+    fn a_missing_mailbox_verification_never_archives_an_explicit_check() {
+        let db = inbox_with(true, Some("2027-01-20T10:00:00+08:00"));
+        let tin = crate::filing_queue::mandatory_lab_1601c_profile()
+            .tin
+            .full();
+        let mut profile = db.get_profile_by_tin(&tin).unwrap().unwrap();
+        profile.imap_app_password = Some("fixture-password".to_string());
+        profile.imap_host = Some("imap.example.test".to_string());
+        profile.imap_port = Some(993);
+        db.save_profile(profile).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(db));
+        let (error_occurred, still_pending, message) =
+            fetch_and_process_emails_for_address(INBOX, db);
+        assert!(
+            !error_occurred,
+            "missing verification is not a failed mail-check job"
+        );
+        assert!(still_pending, "the unconfirmed return is not archived away");
+        assert_eq!(
+            message.as_deref(),
+            Some("Verify your mailbox again to continue receipt tracking.")
+        );
     }
 
     /// #508 D1: a return sent 40 days ago whose BIR email came late. The background poll no longer searches for it; an
@@ -1795,9 +1827,7 @@ mod tests {
             )
             .as_bytes()
         ));
-        assert!(!exact_bir_sender_header(
-            "Fróm: BIR <x@evil.example>\r\n\r\n".as_bytes()
-        ));
+        assert!(!exact_bir_sender_header("Frééé: x\r\n\r\n".as_bytes()));
     }
 
     /// A network failure is not a server refusal: the check stops instead of trying the next password.
@@ -2181,8 +2211,6 @@ mod external_log_tests {
         let masked = super::masked_probe_error(error);
         assert!(!masked.to_string().contains("payroll.team@example.com"));
         assert!(!masked.to_string().contains("1234567890000"));
-        let missing = "Verify your mailbox again to continue receipt tracking.";
-        assert!(!missing.contains('@'));
     }
 
     #[test]

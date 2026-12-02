@@ -131,7 +131,7 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
 
         CREATE TABLE IF NOT EXISTS submission_receipts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT NOT NULL,
+            filename TEXT UNIQUE NOT NULL,
             tin TEXT NOT NULL,
             form_type TEXT NOT NULL,
             period TEXT NOT NULL,
@@ -562,50 +562,10 @@ fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> 
     Ok(())
 }
 
-fn rebuild_submission_receipts_without_filename_unique(conn: &Connection) -> Result<(), DbError> {
-    if !table_exists(conn, "submission_receipts")? {
-        return Ok(());
-    }
-    let sql: String = conn.query_row(
-        "SELECT sql FROM sqlite_master WHERE type='table' AND name='submission_receipts'",
-        [],
-        |row| row.get(0),
-    )?;
-    if !sql.contains("filename TEXT UNIQUE") {
-        return Ok(());
-    }
-    conn.execute_batch(
-        "CREATE TABLE submission_receipts_v25 (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT NOT NULL,
-            tin TEXT NOT NULL,
-            form_type TEXT NOT NULL,
-            period TEXT NOT NULL,
-            received_date TEXT NOT NULL,
-            received_time TEXT NOT NULL,
-            source_from TEXT,
-            raw_text TEXT NOT NULL,
-            raw_html TEXT,
-            email_received_at TEXT,
-            created_at TEXT NOT NULL DEFAULT (datetime('now'))
-        );
-        INSERT INTO submission_receipts_v25
-            (id, filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at, created_at)
-        SELECT id, filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at, created_at
-        FROM submission_receipts;
-        DROP TABLE submission_receipts;
-        ALTER TABLE submission_receipts_v25 RENAME TO submission_receipts;
-        INSERT OR REPLACE INTO sqlite_sequence(name, seq)
-        SELECT 'submission_receipts', COALESCE(MAX(id), 0) FROM submission_receipts;",
-    )?;
-    Ok(())
-}
-
 /// v25: create the mail-message receipt key table and remove unsalted verification markers
 /// written by the first #611 build. Never log profile JSON: it carries personal data.
 fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<(), DbError> {
     ensure_receipt_mail_messages_table(conn)?;
-    rebuild_submission_receipts_without_filename_unique(conn)?;
     if !table_exists(conn, "profiles")? {
         return Ok(());
     }
@@ -635,7 +595,7 @@ fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<
         if old_marker.is_some() {
             conn.execute(
                 "INSERT INTO app_alerts (tin, kind, severity, title, detail, action)
-                 VALUES (?1, 'mailbox_verification_migration_required', 'Warning', 'Verify your mailbox again', 'This update could not carry over the mailbox verification stored on this device. Receipt tracking stays on, but no mail is read until Verify succeeds again.', 'open_profile_manager')
+                 VALUES (?1, 'mailbox_verification_migration_required', 'Warning', 'Verify your mailbox again', 'This update could not carry over the mailbox verification stored on this device. Your tracking setting was not changed, but no mail is read until Verify succeeds again.', 'open_profile_manager')
                  ON CONFLICT (COALESCE(tin, ''), kind) DO NOTHING",
                 rusqlite::params![tin],
             )?;
@@ -4637,46 +4597,5 @@ mod tests {
             })
             .unwrap();
         assert_eq!(rows, 0);
-    }
-
-    #[test]
-    fn test_v25_rebuild_receipts_allows_multiple_rows_for_one_filename() {
-        let conn = test_conn();
-        migrate_database(&conn).unwrap();
-        conn.execute_batch(
-            "DROP TABLE submission_receipts;
-             CREATE TABLE submission_receipts (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                filename TEXT UNIQUE NOT NULL,
-                tin TEXT NOT NULL,
-                form_type TEXT NOT NULL,
-                period TEXT NOT NULL,
-                received_date TEXT NOT NULL,
-                received_time TEXT NOT NULL,
-                source_from TEXT,
-                raw_text TEXT NOT NULL,
-                raw_html TEXT,
-                email_received_at TEXT,
-                created_at TEXT NOT NULL DEFAULT (datetime('now'))
-             );
-             INSERT INTO submission_receipts (filename,tin,form_type,period,received_date,received_time,raw_text)
-             VALUES ('same.xml','00000000000000','1601C','092026','2026-10-01','10:00:00','original');",
-        )
-        .unwrap();
-        rebuild_submission_receipts_without_filename_unique(&conn).unwrap();
-        conn.execute(
-            "INSERT INTO submission_receipts (filename,tin,form_type,period,received_date,received_time,raw_text)
-             VALUES ('same.xml','00000000000000','1601C','092026','2026-10-20','10:00:00','amendment')",
-            [],
-        )
-        .unwrap();
-        let count: i64 = conn
-            .query_row(
-                "SELECT count(*) FROM submission_receipts WHERE filename = 'same.xml'",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap();
-        assert_eq!(count, 2);
     }
 }
