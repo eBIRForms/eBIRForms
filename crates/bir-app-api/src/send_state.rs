@@ -45,6 +45,8 @@ pub struct SendFacts<'a> {
     /// The worker keeps a relay send it did not see end (`relay_pending`): it
     /// asks Buwiz how it ended.
     pub relay_pending: bool,
+    /// The pending send belongs to a server the saved sign-in has left (or no sign-in remains).
+    pub server_left: bool,
 }
 
 /// What the screens show about a return's send (`send` in `screen_form_open`
@@ -175,7 +177,11 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
             state.code = code.map(str::to_string);
             Some(state)
         }
-        FilingStatus::Queued if facts.claimed => Some(if facts.in_flight {
+        FilingStatus::Queued if facts.claimed => Some(if facts.server_left {
+            let mut state = SendState::new("waiting", "Waiting for the server you left.");
+            state.can_resolve = true;
+            state
+        } else if facts.in_flight {
             SendState::new("sending", SENDING_LINE)
         } else if facts.relay_pending {
             SendState::new("checking", CHECKING_LINE)
@@ -222,6 +228,33 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
     }
 }
 
+/// Whether the saved sign-in has left the server a pending relay send belongs to. A read error
+/// is not evidence of leaving: it never changes what a filing says.
+fn relay_pending_server_left(pending: Option<&str>) -> bool {
+    let saved = bir_core::cloud_account::load_stored_account_shared()
+        .ok()
+        .map(|saved| saved.map(|saved| saved.server_url));
+    relay_pending_server_left_for(pending, saved.as_ref().map(|saved| saved.as_deref()))
+}
+
+/// The pure half of [`relay_pending_server_left`]: `Some(None)` is signed out, `Some(Some(_))`
+/// the saved server, and `None` a read error (never evidence that a server was left).
+fn relay_pending_server_left_for(pending: Option<&str>, saved: Option<Option<&str>>) -> bool {
+    let (Some(pending), Some(saved)) = (pending, saved) else {
+        return false;
+    };
+    let Some(server) = serde_json::from_str::<serde_json::Value>(pending)
+        .ok()
+        .and_then(|value| value.get("server")?.as_str().map(str::to_owned))
+    else {
+        return false;
+    };
+    match saved {
+        Some(saved) => saved.trim_end_matches('/') != server.trim_end_matches('/'),
+        None => true,
+    }
+}
+
 /// The facts of a return on the generic submission path.
 pub fn facts_of_lifecycle(lifecycle: &SubmissionLifecycle, in_flight: bool) -> SendFacts<'_> {
     SendFacts {
@@ -235,6 +268,7 @@ pub fn facts_of_lifecycle(lifecycle: &SubmissionLifecycle, in_flight: bool) -> S
         submitted_dry_run: lifecycle.submitted_dry_run,
         has_relay_receipt: lifecycle.relay_receipt.is_some(),
         relay_pending: lifecycle.relay_pending.is_some(),
+        server_left: relay_pending_server_left(lifecycle.relay_pending.as_deref()),
     }
 }
 
@@ -251,6 +285,7 @@ pub fn facts_of_1601c(draft: &Form1601CDraft, in_flight: bool) -> SendFacts<'_> 
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
         relay_pending: draft.relay_pending.is_some(),
+        server_left: relay_pending_server_left(draft.relay_pending.as_deref()),
     }
 }
 
@@ -267,6 +302,7 @@ pub fn facts_of_2551q(draft: &Form2551QDraft, in_flight: bool) -> SendFacts<'_> 
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
         relay_pending: draft.relay_pending.is_some(),
+        server_left: relay_pending_server_left(draft.relay_pending.as_deref()),
     }
 }
 
@@ -343,6 +379,7 @@ mod tests {
             submitted_dry_run: false,
             has_relay_receipt: false,
             relay_pending: false,
+            server_left: false,
         }
     }
 
@@ -703,6 +740,57 @@ mod tests {
         assert_eq!(split_reason("Text (tin 2)"), ("Text (tin 2)", None));
         assert_eq!(split_reason("Text ()"), ("Text ()", None));
         assert_eq!(split_reason("Text"), ("Text", None));
+    }
+
+    /// #527 box 20: a relay send whose server was left is not an eternal "sending"/"checking"
+    /// row. It is shown as waiting for that server and the person may clear it by hand through
+    /// the existing unknown-send answer. The in-flight positive control keeps its own wording
+    /// when the server was not left.
+    #[test]
+    fn a_send_for_a_server_left_is_waiting_and_manually_resolvable() {
+        for in_flight in [false, true] {
+            let send = send_state(&SendFacts {
+                status: &FilingStatus::Queued,
+                claimed: true,
+                put_started: true,
+                in_flight,
+                relay_pending: true,
+                server_left: true,
+                ..facts(&FilingStatus::Queued)
+            })
+            .expect("a queued claimed send has a state");
+            assert_eq!(send.stage, "waiting");
+            assert_eq!(send.line, "Waiting for the server you left.");
+            assert!(send.can_resolve, "no manual way to clear it");
+        }
+        let control = send_state(&SendFacts {
+            status: &FilingStatus::Queued,
+            claimed: true,
+            put_started: true,
+            in_flight: true,
+            relay_pending: true,
+            server_left: false,
+            ..facts(&FilingStatus::Queued)
+        })
+        .expect("the control has a state");
+        assert_eq!(control.stage, "sending");
+        assert!(!control.can_resolve);
+
+        let pending = r#"{"submission_id":"s1","server":"https://server-a.example"}"#;
+        assert!(relay_pending_server_left_for(
+            Some(pending),
+            Some(Some("https://server-b.example"))
+        ));
+        assert!(relay_pending_server_left_for(Some(pending), Some(None)));
+        assert!(!relay_pending_server_left_for(
+            Some(pending),
+            Some(Some("https://server-a.example/"))
+        ));
+        assert!(!relay_pending_server_left_for(Some(pending), None));
+        assert!(!relay_pending_server_left_for(
+            Some(r#"{"submission_id":"s1"}"#),
+            Some(None)
+        ));
     }
 
     #[test]

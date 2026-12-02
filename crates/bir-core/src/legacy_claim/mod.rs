@@ -43,6 +43,11 @@ use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Database, OwnerLock};
+/// Lowercase hex SHA-256 of a file, as the pre-rooms backup record stores it.
+pub fn file_sha256(path: &std::path::Path) -> std::io::Result<String> {
+    files::sha256_file(path)
+}
+
 use crate::rooms::{DeviceStore, DeviceStoreError, Layout, RoomId, RoomLookup, RoomRecord};
 
 pub use probe::{CredentialKinds, LegacyProbe, probe_legacy};

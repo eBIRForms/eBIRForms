@@ -1402,9 +1402,10 @@ fn outcome_target(layout: &Layout, owner: &Owner, outcome: Outcome) -> (Target, 
 }
 
 /// A locked legacy file that cannot be claimed in this version, said without any account's data.
-/// L3/B1(a): the device store's own unusable cases (lost, unreadable, newer) are the store-error
-/// page; I/O and SQLite moments — busy and locked included — are transient. Neither opens the
-/// legacy file in place; the room-open evidence rule survives for the process.
+/// L3/B1(a) + #527 box 30: the device store's durable/unusable cases and non-retryable SQLite or
+/// I/O failures are the support page; the passing moments named by [`DeviceStoreError::is_transient`]
+/// are Try again. Neither opens the legacy file in place; the room-open evidence rule survives
+/// for the process.
 fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target {
     // The log receives the full error, path included; the page never does — the path contains the
     // OS user's folder. SQLite and I/O errors carry no path of their own.
@@ -1420,13 +1421,13 @@ fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target 
             error.to_string()
         }
     };
-    if error.is_unusable() {
-        Target::Blocked(Blocked::DeviceStore { detail })
-    } else {
+    if error.is_transient() {
         Target::Blocked(Blocked::Transient {
             copy_saved: false,
             detail,
         })
+    } else {
+        Target::Blocked(Blocked::DeviceStore { detail })
     }
 }
 
@@ -1487,7 +1488,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
         && !layout.has_rooms()
     {
         let legacy_present = layout.legacy_database().is_file();
-        let legacy_fallback = |detail: &str| {
+        let unusable_store = |detail: &str| {
             let _ = legacy_present;
             (
                 Target::Blocked(Blocked::Transient {
@@ -1521,12 +1522,12 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
                 }
             }
             Ok(None) if legacy_present => {
-                return legacy_fallback("the device store cannot be used");
+                return unusable_store("the device store cannot be used");
             }
             Ok(None) => {}
             Err(set_aside) => {
                 tracing::warn!("unusable device store not set aside: {set_aside}");
-                return legacy_fallback("the device store could not be set aside");
+                return unusable_store("the device store could not be set aside");
             }
         }
     }
@@ -3334,22 +3335,85 @@ mod tests {
         assert!(refusal.contains("start() has not run"), "{refusal}");
     }
 
-    /// B1(a)'s transient half: busy and locked SQLite answers classify as Transient, never as a
-    /// dead store.
+    /// #527 box 30: every device-store error class lands on exactly one page. Retryable moments
+    /// are the Try again page; a lost, damaged, newer or otherwise inconsistent store is the
+    /// support page. The raw SQLite code list is exercised rather than only busy/locked.
     #[test]
-    fn b1_busy_and_locked_store_errors_are_transient() {
-        for code in [5, 6] {
-            let error = bir_core::rooms::DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(
-                rusqlite::ffi::Error::new(code),
-                Some("database is busy or locked".to_owned()),
-            ));
+    fn every_device_store_error_class_is_try_again_or_needs_support() {
+        let support = |error| {
+            assert!(
+                matches!(
+                    claim_open_error_target(&error),
+                    Target::Blocked(Blocked::DeviceStore { .. })
+                ),
+                "{error:?} is not the support page"
+            );
+        };
+        let try_again = |error| {
             assert!(
                 matches!(
                     claim_open_error_target(&error),
                     Target::Blocked(Blocked::Transient { .. })
                 ),
-                "SQLite code {code} is not transient"
+                "{error:?} is not the Try again page"
             );
+        };
+        let sqlite = |code| {
+            bir_core::rooms::DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(code),
+                None,
+            ))
+        };
+
+        for error in [
+            bir_core::rooms::DeviceStoreError::Lost("device.db".into()),
+            bir_core::rooms::DeviceStoreError::Unreadable {
+                path: "device.db".into(),
+                reason: "not sqlite".into(),
+            },
+            bir_core::rooms::DeviceStoreError::Newer {
+                path: "device.db".into(),
+                version: 99,
+            },
+        ] {
+            support(error);
+        }
+        // busy, locked, out of memory, interrupted, I/O error, disk full and cannot-open are
+        // moments the same store can recover from. Every other SQLite primary code is support.
+        for code in [5, 6, 7, 9, 10, 13, 14] {
+            try_again(sqlite(code));
+        }
+        for code in [
+            0, 1, 2, 3, 4, 8, 11, 12, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26,
+        ] {
+            support(sqlite(code));
+        }
+        support(bir_core::rooms::DeviceStoreError::Sqlite(
+            rusqlite::Error::QueryReturnedNoRows,
+        ));
+
+        for kind in [
+            std::io::ErrorKind::Interrupted,
+            std::io::ErrorKind::WouldBlock,
+            std::io::ErrorKind::TimedOut,
+            std::io::ErrorKind::StorageFull,
+        ] {
+            try_again(bir_core::rooms::DeviceStoreError::Io(std::io::Error::new(
+                kind,
+                "a passing moment",
+            )));
+        }
+        for kind in [
+            std::io::ErrorKind::NotFound,
+            std::io::ErrorKind::PermissionDenied,
+            std::io::ErrorKind::ReadOnlyFilesystem,
+            std::io::ErrorKind::InvalidData,
+            std::io::ErrorKind::UnexpectedEof,
+        ] {
+            support(bir_core::rooms::DeviceStoreError::Io(std::io::Error::new(
+                kind,
+                "not a passing moment",
+            )));
         }
     }
 
