@@ -250,8 +250,9 @@ pub enum LegacyCredential<'a> {
     /// The OS confirmed the computer's owner (LocalAuthentication / Windows Hello, A3a-2). Accepted once per
     /// unlock offer: every use is a fresh OS check, and the used mark is cleared when the claim ends (at Done,
     /// at Closed, in `clear_permanent`, on any failure before the move) and whenever `start()` will offer an
-    /// unlock again, so the fallback is never spent forever.
-    ComputerLogin,
+    /// unlock again, so the fallback is never spent forever. `proven` is the host's fresh OS-owner answer; a false
+    /// try is counted like any other wrong credential.
+    ComputerLogin { proven: bool },
 }
 
 // ------------------------------------------------------------------------------------------------ the record
@@ -709,7 +710,6 @@ impl LegacyClaim {
         }
     }
 
-    #[cfg(test)]
     pub(crate) fn write_offer_consumption(
         &self,
         room_id: &RoomId,
@@ -1172,6 +1172,12 @@ impl LegacyClaim {
     /// hash check runs only before step 6 has changed the file.
     fn finish_after_move(&self, room: &ClaimRoom, mut record: Record) -> Outcome {
         let room_file = self.layout.room_database(&room.room_id);
+        // #521: a move resumed after a cut-off also moves the safety files beside the old
+        // database. The first run already moved them inside move_into_room, so this is a
+        // no-op then; a resume after a cut in the link window or before the safety-files
+        // step never reaches that call, and whatever remains moves here. Never replacing,
+        // one that cannot move stays where it is, logged.
+        files::move_safety_files(&self.layout, &self.layout.room_dir(&room.room_id));
         if let Some(RecordedFailure::MovedNotOpened {
             reason,
             detail,
@@ -1672,19 +1678,14 @@ impl Gate {
     /// recovery key each count in `pin_attempts('', 'legacy')`, in B1's order (refuse during a wait, check, commit,
     /// then answer), so no caller can try without limit. The check reads only the probe's values in memory; nothing
     /// inside it takes a store or another lock (B1's lock-order rule). "Use this computer's login" is the operating
-    /// system's own check, with its own limit, and once per unlock offer: every use is a fresh OS check, and it is
-    /// not counted here. The once is cleared when the claim ends (at Done, at Closed, in `clear_permanent`, on any
+    /// system's own check, with its own limit, and once per unlock offer: every use is a fresh OS check, and a
+    /// missing proof counts here too. The once is cleared when the claim ends (at Done, at Closed, in `clear_permanent`, on any
     /// failure before the move) and whenever `start()` will offer an unlock again, never spent forever.
     fn try_credential(
         &self,
         claim: &LegacyClaim,
         credential: &LegacyCredential<'_>,
     ) -> Result<UnlockedBy, RefusedReason> {
-        if matches!(credential, LegacyCredential::ComputerLogin) {
-            return self
-                .check(claim, credential)
-                .ok_or(RefusedReason::Wrong { wait_started: None });
-        }
         let store = crate::rooms::DeviceStoreRef::File(claim.layout.clone());
         let mut unlocked_by = None;
         let attempt = crate::owner_lock::guarded(
@@ -1722,9 +1723,10 @@ impl Gate {
                 .probe
                 .recovery_key_matches(key)
                 .then_some(UnlockedBy::RecoveryKey),
-            LegacyCredential::ComputerLogin => {
+            LegacyCredential::ComputerLogin { proven } => {
                 let unused = !claim.os_login_used().unwrap_or(true);
-                if unused
+                if *proven
+                    && unused
                     && claim
                         .set_migration_value(OS_LOGIN_USED_KEY, &now_text())
                         .is_ok()
@@ -1951,6 +1953,21 @@ impl ReadyClaim {
         }
         cut(Cut::AfterUnlockRecorded);
 
+        // A moved database is no more a send than a restored one. Mark its send
+        // evidence before the safety copy is taken and long before the file is linked:
+        // the copy, the move and the hash all agree on exactly those bytes.
+        if let Err(error) = crate::import::hold_restored_queued_rows(&legacy) {
+            return claim.failed(
+                Transient {
+                    cause: TransientCause::Io,
+                    copy_saved: false,
+                    record_room: false,
+                    detail: error.to_string(),
+                },
+                Step::Unlocked,
+            );
+        }
+
         // 3. The raw safety copy.
         let copy = match files::raw_safety_copy(&claim.layout, &legacy) {
             Ok(copy) => copy,
@@ -1984,7 +2001,24 @@ impl ReadyClaim {
             Ok(aside) => aside,
             Err(transient) => return claim.failed(transient, Step::Copied),
         };
-        record.empty_room_file = aside;
+        // #521 (2): the record names every file the move set aside, however the run reached
+        // here. A resume after a cut between the aside and the move's end re-runs the move,
+        // which answers no aside — the file is already set aside — so the name is read back
+        // from the room folder when the move did not answer one.
+        record.empty_room_file = aside.or_else(|| {
+            let room_dir = claim.layout.room_dir(&room.room_id);
+            let mut asides: Vec<String> = std::fs::read_dir(&room_dir)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                        .filter(|name| name.starts_with("bir_data.empty-") && name.ends_with(".db"))
+                        .collect()
+                })
+                .unwrap_or_default();
+            asides.sort();
+            asides.pop()
+        });
         record.step = Step::Moved;
         if let Err(error) = claim.write_record(&record) {
             // The files say "moved"; the next start finishes from them.
@@ -2067,9 +2101,9 @@ impl Offer {
     pub const MESSAGE: &'static str =
         "Tax profiles from an older version of eBIRForms were found on this device.";
 
-    /// Test-only remnant of the removed Add path: the whole-profile export of the file imported into
-    /// `room`, then the file renamed aside. Production answers Add with refusal instead.
-    #[cfg(test)]
+    /// The whole-profile export of the file imported into `room`, then the file renamed aside.
+    /// The content-keyed consumption record makes a repeated add, a crash mid-add and another
+    /// account's claim explicit instead of duplicating profiles.
     pub fn add(self, claim: &LegacyClaim, room: &Database) -> Result<Added, Failure> {
         let added = files::add_offered(claim, room, &self.gate.room, self.gate.probe.identity());
         drop(self.gate.lock);

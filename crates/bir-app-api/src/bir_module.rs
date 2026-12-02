@@ -162,6 +162,60 @@ pub fn database_handle() -> Result<std::sync::Arc<std::sync::Mutex<Database>>, H
     open_database_slot()
 }
 
+/// Whether a room — the machine's open room, or legacy mode's single-room slot — is open.
+pub(crate) fn room_is_open() -> bool {
+    crate::session::snapshot().room.is_some()
+        || bir_core::db::open_room_id().is_some()
+        || bir_core::db::single_room_database().is_some()
+        || DATABASE.with(|slot| slot.borrow().is_some())
+}
+
+/// Whether the filing file itself holds a credential a lock page can check: the admin's, or any client's.
+fn database_has_lock_configured(db: &Database, legacy: bool) -> Result<bool, HostError> {
+    let mode = access_mode(db)?;
+    if legacy && mode.is_none() {
+        return Ok(false);
+    }
+    if let Some(mode) = &mode {
+        let credentials = admin_credentials(db, mode)?;
+        if credentials.pin_hash.is_some() || credentials.totp_secret.is_some() {
+            return Ok(true);
+        }
+    }
+    for taxpayer in db.list_taxpayers().map_err(db_error)? {
+        let credentials = taxpayer_credentials(db, &taxpayer.taxpayer.tin_root)?;
+        if credentials.pin_hash.is_some() || credentials.totp_secret.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether the open room has no lock the host could ever check. Rooms mode reads the room's owner lock in
+/// `device.db` and the client credentials in its filing file; legacy mode reads the filing file's access mode.
+/// A lost lock store is a lock, never "no lock".
+pub(crate) fn open_room_has_no_lock_configured() -> Result<bool, HostError> {
+    if let Some(room) = crate::session::snapshot()
+        .room
+        .and_then(|(_, _, room, _)| room)
+        .or_else(bir_core::db::open_room_id)
+    {
+        let store = bir_core::rooms::device_store_here();
+        let lost = bir_core::owner_lock::store_lost(&store, &room).unwrap_or(true);
+        if lost {
+            return Ok(false);
+        }
+        let owner_lock_configured = bir_core::owner_lock::owner_lock(&store, &room)
+            .map_err(|error| HostError::new(error.to_string()))?
+            .is_some_and(|lock| lock.pin_phc.is_some() || lock.biometrics_on);
+        if owner_lock_configured {
+            return Ok(false);
+        }
+        return with_account_database(|db| Ok(!database_has_lock_configured(db, false)?));
+    }
+    with_account_database(|db| Ok(!database_has_lock_configured(db, true)?))
+}
+
 /// The calling thread's own slot when one is filled — a test's ephemeral
 /// database, or single-room mode's handle — re-opened through
 /// [`open_database_slot`] when the worker's end released it. Rooms mode never
@@ -731,6 +785,7 @@ pub fn device_setting(key: &str) -> Option<String> {
 /// the open database, which every reader falls back to (O1).
 fn set_device_setting(key: &str, value: &str) -> Result<(), HostError> {
     crate::account_gate::ensure_unlocked()?;
+    ensure_not_client_scoped()?;
     match bir_core::rooms::set_device_setting(key, value) {
         Ok(()) => Ok(()),
         Err(error) if error.is_unusable() => with_database(|db| {
@@ -849,7 +904,125 @@ pub(crate) fn with_account_database<R>(
     let handle = open_database_slot()?;
     let guard = bir_core::lock_timing::lock(&handle)
         .map_err(|_| HostError::new("database lock poisoned"))?;
+    crate::client_handoff_module::migrate_client_handoff(&guard)?;
     f(&guard)
+}
+
+const CLIENT_SETTINGS_REFUSED: &str = "A taxpayer session cannot change this computer's settings.";
+
+/// Refuse a computer-wide settings change while a taxpayer, not the owner or help desk, is signed in.
+fn ensure_not_client_scoped() -> Result<(), HostError> {
+    if crate::account_gate::client_scope()?.is_some() {
+        Err(HostError::new(CLIENT_SETTINGS_REFUSED))
+    } else {
+        Ok(())
+    }
+}
+
+/// While a client session is unlocked, computer-wide admin overrides stay refused; the new owner PIN proof is the way back.
+fn ensure_owner_proof_allowed() -> Result<(), HostError> {
+    if crate::account_gate::client_scope()?.is_some() && crate::account_gate::room_unlocked() {
+        let helpdesk =
+            with_lock_database(|db| Ok(matches!(access_mode(db)?, Some(AccessMode::Helpdesk))))?;
+        if helpdesk {
+            Ok(())
+        } else {
+            Err(HostError::new(CLIENT_SETTINGS_REFUSED))
+        }
+    } else {
+        Ok(())
+    }
+}
+
+/// The 9-digit taxpayer root of `tin`, by characters rather than bytes. Anything but ASCII digits is no root.
+fn tin_root_chars(tin: &str) -> Option<String> {
+    let root: String = tin.chars().filter(|ch| *ch != '-').take(9).collect();
+    (root.len() == 9 && root.bytes().all(|byte| byte.is_ascii_digit())).then_some(root)
+}
+
+/// Whether `tin` belongs to the signed-in taxpayer scope. No scope means the owner/help desk is in.
+fn client_scope_allows_tin(tin: &str) -> Result<bool, HostError> {
+    Ok(crate::account_gate::client_scope()?
+        .is_none_or(|scope| tin_root_chars(tin).as_deref() == Some(scope.as_str())))
+}
+
+/// Refuse a credential change outside the signed-in taxpayer scope.
+fn ensure_client_scope_allows_tin(tin: &str) -> Result<(), HostError> {
+    if client_scope_allows_tin(tin)? {
+        Ok(())
+    } else {
+        Err(HostError::new(
+            "A taxpayer session cannot change another taxpayer's sign-in.",
+        ))
+    }
+}
+
+/// Whether the open room already has its owner PIN in this device's lock store.
+pub(crate) fn open_room_owner_pin_exists() -> Result<bool, HostError> {
+    let Some(room) = bir_core::db::open_room_id() else {
+        return Ok(false);
+    };
+    let store = bir_core::rooms::device_store_here();
+    Ok(bir_core::owner_lock::owner_lock(&store, &room)
+        .map_err(|error| HostError::new(error.to_string()))?
+        .is_some_and(|lock| lock.pin_phc.is_some()))
+}
+
+/// Retire the legacy administrator PIN once an owner PIN exists. The old solo credential is the
+/// root taxpayer row; the old help-desk credential is its setting. The owner PIN replaces both.
+pub(crate) fn retire_legacy_admin_pin() -> Result<(), HostError> {
+    with_lock_database(|db| {
+        match access_mode(db)? {
+            Some(AccessMode::Solo(root)) => {
+                db.set_taxpayer_pin_hash(&root, None).map_err(db_error)?
+            }
+            Some(AccessMode::Helpdesk) => db.delete_setting(ADMIN_PIN_HASH).map_err(db_error)?,
+            None => {}
+        }
+        Ok(())
+    })
+}
+
+/// Whether `tin_root` is the solo administrator whose legacy PIN is retired by an owner PIN.
+fn retired_solo_admin_pin(db: &Database, tin_root: &str) -> Result<bool, HostError> {
+    Ok(
+        matches!(access_mode(db)?, Some(AccessMode::Solo(root)) if root == tin_root)
+            && open_room_owner_pin_exists()?,
+    )
+}
+
+/// The filing file's administrator PIN hash, readable by the lock page while the room is locked.
+pub(crate) fn filing_admin_pin_hash() -> Result<Option<String>, HostError> {
+    Ok(filing_admin_lock_kinds()?.0)
+}
+
+/// Whether the filing file's administrator has a PIN or an authenticator, without exposing either secret.
+pub(crate) fn filing_admin_lock_kinds() -> Result<(Option<String>, bool), HostError> {
+    with_lock_database(|db| match access_mode(db)? {
+        Some(mode) => {
+            let credentials = admin_credentials(db, &mode)?;
+            Ok((credentials.pin_hash, credentials.totp_secret.is_some()))
+        }
+        None => Ok((None, false)),
+    })
+}
+
+/// Whether the filing file administrator's authenticator accepts `token`, without exposing the secret.
+pub(crate) fn filing_admin_totp_matches(token: &str) -> Result<bool, HostError> {
+    with_lock_database(|db| {
+        Ok(match access_mode(db)? {
+            Some(mode) => totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token),
+            None => false,
+        })
+    })
+}
+
+/// The lock page's database access: signed in, but deliberately not the room unlock it is itself opening.
+pub(crate) fn with_lock_database<R>(
+    f: impl FnOnce(&Database) -> Result<R, HostError>,
+) -> Result<R, HostError> {
+    crate::account_gate::ensure_signed_in()?;
+    with_account_database(f)
 }
 
 /// A read on the read-only connection, so it does not wait for the
@@ -868,6 +1041,15 @@ pub(crate) fn with_reader<R>(
     f: impl FnOnce(&Database) -> Result<R, HostError>,
 ) -> Result<R, HostError> {
     crate::account_gate::ensure_unlocked()?;
+    with_reader_ungated(f)
+}
+
+/// [`with_reader`] without the account gate: the client-scope guard reads the
+/// sign-in record even while the account gate is closed, so a locked account
+/// still fails closed instead of reading as owner.
+pub(crate) fn with_reader_ungated<R>(
+    f: impl FnOnce(&Database) -> Result<R, HostError>,
+) -> Result<R, HostError> {
     // Opens the database, or reopens it after an import, with its reader.
     let handle = open_database_slot()?;
     match READER.with(|slot| slot.borrow().clone()) {
@@ -893,7 +1075,8 @@ pub(crate) fn thread_database_slot_for_tests() -> Option<std::sync::Arc<std::syn
 /// the live database through `BIR_DATABASE_PATH`.
 #[cfg(test)]
 pub(crate) fn use_ephemeral_database() {
-    // Its device settings in memory too: never a device.db in a real folder.
+    // Its device settings in memory too: never a device.db in a real folder. A scratch
+    // database is a new room, never a continuation of a taxpayer session of the last one.
     bir_core::rooms::use_ephemeral_device_store();
     drop_reader();
     DATABASE.with(|slot| {
@@ -1102,6 +1285,9 @@ fn list_profiles() -> HostResult {
         let mut rows = Vec::with_capacity(profiles.len());
         for profile in &profiles {
             let tin = profile.tin.full();
+            if !client_scope_allows_tin(&tin)? {
+                continue;
+            }
             rows.push(
                 HostObject::new()
                     .field("id", profile.id.unwrap_or_default())
@@ -1187,6 +1373,7 @@ fn get_setting(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// Written to `device_settings` (accounts-and-lock A1).
 fn set_setting(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let key = page_setting_key(arguments)?;
     let value = arguments.string(1)?.to_owned();
     set_device_setting(&key, &value)?;
@@ -1275,11 +1462,11 @@ fn profile_detail(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// them. A taxpayer client never calls it: this legacy upsert can create a
 /// profile as well as edit one.
 fn save_profile(arguments: &gpui_shell::HostArguments) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
     let mut profile: bir_core::profile::TaxpayerProfile =
         serde_json::from_value(to_json(arguments.value(0)?))
             .map_err(|error| HostError::new(format!("profile payload: {error}")))?;
     with_database(|db| {
+        crate::client_session::ensure_profile_creation_allowed(db)?;
         keep_stored_credentials(db, &mut profile)?;
         db.save_profile(profile)
             .map_err(|error| HostError::new(error.to_string()))
@@ -1442,6 +1629,30 @@ struct Rehash {
     pin: bir_core::pin::Zeroizing<String>,
 }
 
+fn pin_check_off_engine(
+    stored: &str,
+    pin: &str,
+) -> Result<bir_core::pin::Check, bir_core::pin::PinError> {
+    let stored = stored.to_owned();
+    let pin = pin.to_owned();
+    std::thread::Builder::new()
+        .name("client-pin-check".into())
+        .spawn(move || bir_core::pin::check(&stored, &pin))
+        .map_err(|_| bir_core::pin::PinError("the PIN worker thread failed".into()))?
+        .join()
+        .map_err(|_| bir_core::pin::PinError("the PIN worker thread failed".into()))?
+}
+
+fn pin_hash_off_engine(pin: &str) -> Result<String, bir_core::pin::PinError> {
+    let pin = pin.to_owned();
+    std::thread::Builder::new()
+        .name("client-pin-hash".into())
+        .spawn(move || bir_core::pin::hash(&pin))
+        .map_err(|_| bir_core::pin::PinError("the PIN worker thread failed".into()))?
+        .join()
+        .map_err(|_| bir_core::pin::PinError("the PIN worker thread failed".into()))?
+}
+
 /// A PIN of the room file (`store`) against `pin`, in either form. A match against the old SHA-256 value (or a
 /// cheaper cost) gives the rehash to start once the try is committed ([`Rehash::start`]); the answer never waits
 /// on it.
@@ -1449,7 +1660,7 @@ fn stored_pin_check(store: PinStore, stored: Option<&str>, pin: &str) -> (bool, 
     let Some(stored) = stored else {
         return (false, None);
     };
-    match bir_core::pin::check(stored, pin) {
+    match pin_check_off_engine(stored, pin) {
         Ok(bir_core::pin::Check::Match { upgrade }) => (
             true,
             upgrade.then(|| Rehash {
@@ -1493,15 +1704,6 @@ fn join_last_rehash() {
 }
 
 impl Rehash {
-    /// A PIN just written in the old form by one of the page's synchronous verbs (N3): rehashed to Argon2id at once.
-    fn written(store: PinStore, old_form: &str, pin: &str) -> Self {
-        Self {
-            store,
-            matched: old_form.to_owned(),
-            pin: bir_core::pin::Zeroizing::new(pin.to_owned()),
-        }
-    }
-
     /// The rehash (PLAN §B.1), on a thread of its own: hash the PIN with Argon2id, then store it in place of
     /// `matched` (for a client, clearing the branch copies), unless the PIN changed meanwhile. A failure is logged;
     /// the old value keeps working and its next match tries again.
@@ -1581,6 +1783,7 @@ fn generate_totp_secret(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// fallback cannot bring an old value back.
 fn delete_setting(arguments: &gpui_shell::HostArguments) -> HostResult {
     let key = page_setting_key(arguments)?;
+    ensure_not_client_scoped()?;
     with_database(|db| {
         bir_core::rooms::delete_device_setting(&key)
             .map_err(|error| HostError::new(error.to_string()))?;
@@ -1592,7 +1795,7 @@ fn delete_setting(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 /// What the lock screen and first-launch setup read once per render.
 fn auth_state() -> HostResult {
-    with_database(|db| {
+    with_lock_database(|db| {
         let mode = access_mode(db)?;
         let credentials = match &mode {
             Some(mode) => admin_credentials(db, mode)?,
@@ -1609,6 +1812,7 @@ fn auth_state() -> HostResult {
             None => (HostValue::Null, HostValue::Null),
         };
         Ok(HostObject::new()
+            .field("setup_complete", mode.is_some())
             .field("mode", mode_name)
             .field("admin_root", admin_root)
             .field("has_admin_pin", credentials.pin_hash.is_some())
@@ -1624,7 +1828,13 @@ fn auth_state() -> HostResult {
 
 fn taxpayer_auth(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
-    with_database(|db| {
+    if room_is_open()
+        && !crate::account_gate::room_unlocked()
+        && !open_room_has_no_lock_configured()?
+    {
+        return Err(HostError::new(crate::account_gate::LOCKED_MESSAGE));
+    }
+    with_lock_database(|db| {
         let credentials = taxpayer_credentials(db, &tin_root)?;
         Ok(HostObject::new()
             .field("has_pin", credentials.pin_hash.is_some())
@@ -1636,34 +1846,33 @@ fn taxpayer_auth(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// Set (`pin`) or clear (`null`) a taxpayer's PIN.
 fn set_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    ensure_client_scope_allows_tin(&tin_root)?;
     let pin = pin_argument(arguments.value(1)?)?;
     with_database(|db| write_taxpayer_pin(db, &tin_root, pin.as_deref()))
 }
 
-/// The PIN is stored in the old form so the verb answers at once, then rehashed to Argon2id on its own thread
-/// straight after (N3): the page calls this synchronously, and the engine never waits on the slow hash.
+/// A PIN written from B1 on is Argon2id before it is stored: the old fixed-salt form is only ever read.
 fn write_taxpayer_pin(db: &Database, tin_root: &str, pin: Option<&str>) -> HostResult {
-    let hash = pin.map(bir_core::crypto::hash_pin);
+    let hash = pin
+        .map(pin_hash_off_engine)
+        .transpose()
+        .map_err(|error| HostError::new(error.to_string()))?;
     db.set_taxpayer_pin_hash(tin_root, hash.as_deref())
         .map_err(db_error)?;
-    if let (Some(pin), Some(hash)) = (pin, &hash) {
-        Rehash::written(PinStore::Taxpayer(tin_root.to_owned()), hash, pin).start();
-    }
     Ok(HostValue::Null)
 }
 
-/// The help-desk admin PIN in its setting: the old form at once, then Argon2id on its own thread (N3), as
-/// [`write_taxpayer_pin`].
+/// The help-desk admin PIN in its setting, Argon2id before it is stored like [`write_taxpayer_pin`].
 fn write_admin_setting_pin(db: &Database, pin: &str) -> Result<(), HostError> {
-    let hash = bir_core::crypto::hash_pin(pin);
+    let hash = pin_hash_off_engine(pin).map_err(|error| HostError::new(error.to_string()))?;
     db.set_setting(ADMIN_PIN_HASH, &hash).map_err(db_error)?;
-    Rehash::written(PinStore::Setting(ADMIN_PIN_HASH), &hash, pin).start();
     Ok(())
 }
 
 /// Set (with a current code) or clear (`null`) a taxpayer's authenticator.
 fn set_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    ensure_client_scope_allows_tin(&tin_root)?;
     let secret = totp_argument(arguments, 1)?;
     with_database(|db| {
         db.set_taxpayer_totp_secret(&tin_root, secret.as_deref())
@@ -1674,11 +1883,17 @@ fn set_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 
 fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    ensure_client_scope_allows_tin(&tin_root)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
     let pin = arguments.string(1)?;
     let mut rehash = None;
     let ok = auth_limiter::guarded_client(&tin_root, || {
-        with_database(|db| {
+        with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
+            if retired_solo_admin_pin(db, &tin_root)? {
+                return Ok(false);
+            }
             let (matched, upgrade) =
                 client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
             rehash = upgrade;
@@ -1686,27 +1901,179 @@ fn verify_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
         })
     })?;
     start_rehash_after(ok, rehash);
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
+    }
     Ok(HostValue::Bool(ok))
 }
 
 fn verify_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin_root = tin_root_argument(arguments.string(0)?)?;
+    ensure_client_scope_allows_tin(&tin_root)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
     let token = arguments.string(1)?;
     let ok = auth_limiter::guarded_client(&tin_root, || {
-        with_database(|db| {
+        with_lock_database(|db| {
             let credentials = taxpayer_credentials(db, &tin_root)?;
-            Ok(totp_matches(credentials.totp_secret.as_deref(), token))
+            let matched = totp_matches(credentials.totp_secret.as_deref(), token);
+            Ok(matched)
         })
     })?;
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
+    }
+    Ok(HostValue::Bool(ok))
+}
+
+/// A taxpayer PIN sign-in: the same check as [`verify_taxpayer_pin`], with the
+/// host writing the sign-in record only when that credential matches.
+fn sign_in_taxpayer_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    let tin_root = tin_root_argument(arguments.string(0)?)?;
+    let pin = arguments.string(1)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
+    let mut rehash = None;
+    let ok = auth_limiter::guarded_client(&tin_root, || {
+        with_lock_database(|db| {
+            let credentials = taxpayer_credentials(db, &tin_root)?;
+            if retired_solo_admin_pin(db, &tin_root)? {
+                return Ok(false);
+            }
+            let (matched, upgrade) =
+                client_pin_check(&tin_root, credentials.pin_hash.as_deref(), pin);
+            rehash = upgrade;
+            if matched {
+                crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
+            }
+            Ok(matched)
+        })
+    })?;
+    start_rehash_after(ok, rehash);
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
+    }
+    Ok(HostValue::Bool(ok))
+}
+
+/// A taxpayer authenticator sign-in: the same check as
+/// [`verify_taxpayer_totp`], with the host writing the sign-in record only
+/// when that code matches.
+fn sign_in_taxpayer_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    let tin_root = tin_root_argument(arguments.string(0)?)?;
+    let token = arguments.string(1)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
+    let ok = auth_limiter::guarded_client(&tin_root, || {
+        with_lock_database(|db| {
+            let credentials = taxpayer_credentials(db, &tin_root)?;
+            let matched = totp_matches(credentials.totp_secret.as_deref(), token);
+            if matched {
+                crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
+            }
+            Ok(matched)
+        })
+    })?;
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
+    }
+    Ok(HostValue::Bool(ok))
+}
+
+/// The admin's PIN opens one taxpayer client: check the admin credential and
+/// write that taxpayer's sign-in record in the same host decision.
+fn open_taxpayer_with_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
+    let tin_root = tin_root_argument(arguments.string(0)?)?;
+    let pin = arguments.string(1)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
+    let mut rehash = None;
+    let ok = auth_limiter::guarded_admin(|| {
+        with_database(|db| {
+            taxpayer_credentials(db, &tin_root)?;
+            Ok(match access_mode(db)? {
+                Some(mode) => {
+                    if open_room_owner_pin_exists()? {
+                        return Ok(false);
+                    }
+                    let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
+                    rehash = upgrade;
+                    if matched {
+                        crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
+                    }
+                    matched
+                }
+                None => false,
+            })
+        })
+    })?;
+    start_rehash_after(ok, rehash);
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
+    }
+    Ok(HostValue::Bool(ok))
+}
+
+/// The admin's authenticator code opens one taxpayer client: the same host
+/// decision as [`open_taxpayer_with_admin_pin`].
+fn open_taxpayer_with_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
+    let tin_root = tin_root_argument(arguments.string(0)?)?;
+    let token = arguments.string(1)?;
+    let locks_then = crate::account_gate::room_lock_generation();
+    let locked_before = !crate::account_gate::room_unlocked();
+    let ok = auth_limiter::guarded_admin(|| {
+        with_database(|db| {
+            taxpayer_credentials(db, &tin_root)?;
+            Ok(match access_mode(db)? {
+                Some(mode) => {
+                    if open_room_owner_pin_exists()? {
+                        return Ok(false);
+                    }
+                    let matched =
+                        totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token);
+                    if matched {
+                        crate::client_session::record_taxpayer_sign_in(db, &tin_root)?;
+                    }
+                    matched
+                }
+                None => false,
+            })
+        })
+    })?;
+    if ok && locked_before {
+        let _ = crate::account_gate::unlock_room(
+            locks_then,
+            crate::account_gate::UnlockSubject::Client(tin_root.clone()),
+        )?;
+    }
     Ok(HostValue::Bool(ok))
 }
 
 /// Legacy per-branch entry point: a branch TIN's PIN is its taxpayer's.
 fn set_profile_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
+    ensure_client_scope_allows_tin(&tin)?;
     let pin = pin_argument(arguments.value(1)?)?;
     with_database(|db| {
-        let root = get_profile_by_tin(db, &tin)?.tin.full()[..9].to_string();
+        let root = tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
+            .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
         write_taxpayer_pin(db, &root, pin.as_deref())
     })
 }
@@ -1715,9 +2082,11 @@ fn set_profile_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// taxpayer's. Setting needs a current code; `null` clears.
 fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
     let tin = arguments.string(0)?.to_owned();
+    ensure_client_scope_allows_tin(&tin)?;
     let secret = totp_argument(arguments, 1)?;
     with_database(|db| {
-        let root = get_profile_by_tin(db, &tin)?.tin.full()[..9].to_string();
+        let root = tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
+            .ok_or_else(|| HostError::new("The profile's TIN is not valid."))?;
         db.set_taxpayer_totp_secret(&root, secret.as_deref())
             .map(|_| HostValue::Null)
             .map_err(db_error)
@@ -1725,37 +2094,72 @@ fn set_profile_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
 }
 
 fn verify_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let pin = arguments.string(0)?;
     let mut rehash = None;
-    let ok = auth_limiter::guarded(auth_limiter::ADMIN, || {
-        with_database(|db| {
+    let ok = auth_limiter::guarded_admin(|| {
+        with_lock_database(|db| {
             Ok(match access_mode(db)? {
                 Some(mode) => {
-                    let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
-                    rehash = upgrade;
-                    matched
+                    if open_room_owner_pin_exists()? {
+                        false
+                    } else {
+                        let (matched, upgrade) = admin_pin_check(db, &mode, pin)?;
+                        rehash = upgrade;
+                        if matched {
+                            crate::client_session::clear_taxpayer_sign_in(db)?;
+                        }
+                        matched
+                    }
                 }
                 None => false,
             })
         })
     })?;
     start_rehash_after(ok, rehash);
-    Ok(HostValue::Bool(ok))
+    let unlocked = ok
+        && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
+    Ok(HostValue::Bool(unlocked))
+}
+
+#[cfg(test)]
+thread_local! {
+    static LOCK_AFTER_ADMIN_TOTP_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn verify_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_owner_proof_allowed()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let token = arguments.string(0)?;
-    let ok = auth_limiter::guarded(auth_limiter::ADMIN, || {
-        with_database(|db| {
+    let ok = auth_limiter::guarded_admin(|| {
+        with_lock_database(|db| {
             Ok(match access_mode(db)? {
                 Some(mode) => {
-                    totp_matches(admin_credentials(db, &mode)?.totp_secret.as_deref(), token)
+                    if open_room_owner_pin_exists()? {
+                        false
+                    } else {
+                        let matched = totp_matches(
+                            admin_credentials(db, &mode)?.totp_secret.as_deref(),
+                            token,
+                        );
+                        if matched {
+                            crate::client_session::clear_taxpayer_sign_in(db)?;
+                        }
+                        matched
+                    }
                 }
                 None => false,
             })
         })
     })?;
-    Ok(HostValue::Bool(ok))
+    #[cfg(test)]
+    if ok && LOCK_AFTER_ADMIN_TOTP_CHECK.with(|lock| lock.get()) {
+        crate::account_gate::lock_room_unlocked();
+    }
+    let unlocked = ok
+        && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
+    Ok(HostValue::Bool(unlocked))
 }
 
 const KEEP_ONE_WAY_IN: &str = "The admin must keep at least one way to sign in. Set up the other one (PIN or authenticator) before removing this one.";
@@ -1764,6 +2168,7 @@ const KEEP_ONE_WAY_IN: &str = "The admin must keep at least one way to sign in. 
 /// allowed). Help desk: the settings PIN, refused to clear without an
 /// authenticator. Only the hash is stored; the script never sees it.
 fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let pin = pin_argument(arguments.value(0)?)?;
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => write_taxpayer_pin(db, &root, pin.as_deref()),
@@ -1784,6 +2189,7 @@ fn set_admin_pin(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// Set (with a current code) or clear the admin authenticator, mode-aware
 /// like [`set_admin_pin`].
 fn set_admin_totp(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let secret = totp_argument(arguments, 0)?;
     with_database(|db| match require_access_mode(db)? {
         AccessMode::Solo(root) => db
@@ -1809,6 +2215,7 @@ const ALREADY_SET_UP: &str = "This app is already set up.";
 /// First launch, "Just me or my business": the taxpayer the script just
 /// created is the owner and the admin.
 fn setup_solo(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let root = tin_root_argument(arguments.string(0)?)?;
     with_database(|db| {
         if setting(db, ACCESS_MODE)?.is_some() {
@@ -1820,12 +2227,14 @@ fn setup_solo(arguments: &gpui_shell::HostArguments) -> HostResult {
         }
         db.set_setting(ADMIN_TIN_ROOT, &root).map_err(db_error)?;
         db.set_setting(ACCESS_MODE, "solo").map_err(db_error)?;
+        crate::client_handoff_module::write_client_handoff_at_setup(db, false)?;
         Ok(HostValue::Null)
     })
 }
 
 /// First launch, "I help other taxpayers": admin PIN plus a recovery key.
 fn setup_helpdesk(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let pin =
         pin_argument(arguments.value(0)?)?.ok_or_else(|| HostError::new("A PIN is 4 digits."))?;
     with_database(|db| {
@@ -1834,6 +2243,7 @@ fn setup_helpdesk(arguments: &gpui_shell::HostArguments) -> HostResult {
         }
         write_admin_setting_pin(db, &pin)?;
         db.set_setting(ACCESS_MODE, "helpdesk").map_err(db_error)?;
+        crate::client_handoff_module::write_client_handoff_at_setup(db, true)?;
         db.delete_setting(ADMIN_TIN_ROOT).map_err(db_error)?;
         store_new_recovery_key(db)
     })
@@ -1859,7 +2269,7 @@ fn confirm_admin(
     code: Option<&str>,
 ) -> Result<(), HostError> {
     let mut rehash = None;
-    let matched = auth_limiter::guarded(auth_limiter::ADMIN, || {
+    let matched = auth_limiter::guarded_admin(|| {
         let credentials = admin_credentials(db, mode)?;
         let by_pin = match pin {
             Some(pin) => {
@@ -1927,6 +2337,7 @@ fn check_new_owner(db: &Database, root: &str) -> Result<(), HostError> {
 /// may be `null`). Help desk's admin PIN and authenticator are removed.
 /// Answers a new recovery key.
 fn change_owner(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let root = tin_root_argument(arguments.string(0)?)?;
     let pin = optional_text(arguments, 1);
     let code = optional_text(arguments, 2);
@@ -1952,6 +2363,7 @@ fn change_owner(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// stays an ordinary taxpayer with their own PIN. Answers a new recovery
 /// key.
 fn change_to_helpdesk(arguments: &gpui_shell::HostArguments) -> HostResult {
+    ensure_not_client_scoped()?;
     let pin = optional_text(arguments, 0);
     let code = optional_text(arguments, 1);
     let new_pin =
@@ -1986,6 +2398,7 @@ fn store_new_recovery_key(db: &Database) -> HostResult {
 }
 
 fn create_recovery_key() -> HostResult {
+    ensure_not_client_scoped()?;
     with_database(|db| {
         require_access_mode(db)?;
         store_new_recovery_key(db)
@@ -1994,18 +2407,31 @@ fn create_recovery_key() -> HostResult {
 
 /// Single use: a match answers true and forgets the key. Case, dashes and
 /// spaces do not matter.
+#[cfg(test)]
+thread_local! {
+    static LOCK_AFTER_RECOVERY_KEY_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static MAC_LOGIN_TEST_MATCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static LOCK_AFTER_MAC_LOGIN_CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
+    let locks_then = crate::account_gate::room_lock_generation();
     let typed = bir_core::crypto::hash_recovery_key(arguments.string(0)?);
     let matches = auth_limiter::guarded(auth_limiter::RECOVERY_KEY, || {
-        with_database(|db| {
-            let matches = setting(db, RECOVERY_KEY_HASH)?.is_some_and(|stored| stored == typed);
-            if matches {
-                db.delete_setting(RECOVERY_KEY_HASH).map_err(db_error)?;
-            }
-            Ok(matches)
+        with_lock_database(|db| {
+            Ok(setting(db, RECOVERY_KEY_HASH)?.is_some_and(|stored| stored == typed))
         })
     })?;
-    Ok(HostValue::Bool(matches))
+    #[cfg(test)]
+    if matches && LOCK_AFTER_RECOVERY_KEY_CHECK.with(|lock| lock.get()) {
+        crate::account_gate::lock_room_unlocked();
+    }
+    let unlocked = matches
+        && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
+    if unlocked {
+        with_lock_database(|db| db.delete_setting(RECOVERY_KEY_HASH).map_err(db_error))?;
+    }
+    Ok(HostValue::Bool(unlocked))
 }
 
 fn mac_login_available() -> bool {
@@ -2019,6 +2445,8 @@ fn mac_login_available() -> bool {
 fn mac_login(
     arguments: &gpui_shell::HostArguments,
 ) -> Result<impl std::future::Future<Output = HostResult> + Send + use<>, HostError> {
+    crate::account_gate::ensure_signed_in()?;
+    let locks_then = crate::account_gate::room_lock_generation();
     let reason = arguments
         .get(0)
         .and_then(HostValue::as_str)
@@ -2038,7 +2466,21 @@ fn mac_login(
         let _ = reason;
         let _ = sender.send(false);
     }
-    Ok(async move { Ok(HostValue::Bool(receiver.await.unwrap_or(false))) })
+    Ok(async move {
+        let matched = receiver.await.unwrap_or(false);
+        #[cfg(test)]
+        let matched = matched || MAC_LOGIN_TEST_MATCH.with(|yes| yes.get());
+        #[cfg(test)]
+        if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
+            crate::account_gate::lock_room_unlocked();
+        }
+        let unlocked = matched
+            && crate::account_gate::unlock_room(
+                locks_then,
+                crate::account_gate::UnlockSubject::Owner,
+            )?;
+        Ok(HostValue::Bool(unlocked))
+    })
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -2072,7 +2514,7 @@ fn guard_last_admin_branch(
     let Some(root) = solo_admin_root(db)? else {
         return Ok(());
     };
-    if tin.len() < 9 || tin[..9] != root {
+    if tin_root_chars(tin).as_deref() != Some(root.as_str()) {
         return Ok(());
     }
     let Some(taxpayer) = db.get_taxpayer(&root).map_err(db_error)? else {
@@ -2787,6 +3229,7 @@ fn record_screen_log(arguments: &gpui_shell::HostArguments) -> HostResult {
 /// Today's rotated log (`ebirforms.YYYY-MM-DD.log`), tailed like the painted
 /// Logs tab — it keeps at most the newest 5,000 lines.
 pub(crate) fn job_log_tail() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let logs_path = bir_core::log_files::today_log_path(&bir_core::log_files::log_dir());
     let file_name = logs_path
         .file_name()
@@ -3257,7 +3700,6 @@ pub(crate) fn after_path_prompt(
 fn import_archive(
     arguments: &gpui_shell::HostArguments,
 ) -> Result<gpui_shell::host_modules::HostFuture, HostError> {
-    crate::client_session::ensure_profile_creation_allowed()?;
     if !arguments.is_empty() {
         return Err(HostError::new(
             "import_archive takes no path; the host opens the file dialog",
@@ -3275,7 +3717,6 @@ fn import_archive(
 /// `Profiles/<TIN>/` in a Settings all-profiles backup — is a profile
 /// export, anything else is invalid.
 fn import_archive_from(path: &std::path::Path) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
     // What `import_profile_data` accepts: any `profile.json` — top-level
     // (one profile) or under `Profiles/<TIN>/` (the Settings all-profiles
     // backup). A database backup's marker is a top-level `bir_data.db`.
@@ -3294,6 +3735,14 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
         .any(|name| name.ends_with("profile.json"));
 
     if is_db {
+        with_database(|db| {
+            if crate::client_session::client_scope(db)?.is_some() {
+                return Err(HostError::new(
+                    crate::client_session::RESTORE_DATABASE_REFUSED,
+                ));
+            }
+            Ok(())
+        })?;
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_secs())
@@ -3302,31 +3751,104 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
     }
 
     if is_profile {
-        return with_database(|db| match bir_core::import::import_profile_data(db, path) {
-            Ok(counts) => Ok(HostObject::new()
-                .field("kind", "profile")
-                .field("restored", counts.restored as i64)
-                .field("kept_newer", counts.kept_newer as i64)
-                .field("unmatched", counts.unmatched as i64)
-                .field("skipped_mid_send", counts.skipped_mid_send as i64)
-                .field("kept_tie", counts.kept_tie as i64)
-                .field("kept_further_along", counts.kept_further_along as i64)
-                .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
-                .field("undated", counts.undated as i64)
-                .field("queued_as_draft", counts.queued_as_draft as i64)
-                .field("duplicates_merged", counts.duplicates_merged as i64)
-                .field(
-                    "unreadable_parts",
-                    HostValue::Array(
-                        counts
-                            .unreadable_parts
-                            .iter()
-                            .map(|part| HostValue::Str(part.clone()))
-                            .collect(),
-                    ),
-                )
-                .into()),
-            Err(error) => Err(HostError::new(error.to_string())),
+        return with_database(|db| {
+            // #523: the way back. Before the merge writes anything, the database as it
+            // is now is checkpointed and copied beside itself, exactly as the database
+            // archive path does — undoing the import is putting that copy back. A
+            // database with no file yet (an in-memory one) has nothing to copy.
+            let db_path = db::app_database_path();
+            let mut safety_copy = None;
+            let mut safety_parent = None;
+            let mut previous_copy_record = None;
+            if !db.is_in_memory()
+                && db_path.is_file()
+                && let Some(parent) = db_path.parent()
+            {
+                db.checkpoint().map_err(|error| {
+                    HostError::new(format!(
+                        "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+                    ))
+                })?;
+                let stamp = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|elapsed| elapsed.as_secs())
+                    .unwrap_or(0);
+                let copy = fresh_safety_copy_path(parent, stamp);
+                previous_copy_record =
+                    std::fs::read_to_string(safety_copy_record_path(parent)).ok();
+                if let Err(error) = copy_completed(&db_path, &copy) {
+                    return Err(HostError::new(format!(
+                        "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+                    )));
+                }
+                if let Err(error) = write_safety_copy_record(parent, &copy) {
+                    let _ = std::fs::remove_file(&copy);
+                    return Err(HostError::new(format!(
+                        "Could not record the safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+                    )));
+                }
+                safety_parent = Some(parent.to_path_buf());
+                safety_copy = Some(copy);
+            }
+            let imported = match crate::client_session::client_scope(db)? {
+                Some(client) => bir_core::import::import_profile_data_scoped(db, path, &client),
+                None => bir_core::import::import_profile_data(db, path),
+            };
+            if imported.is_err()
+                && let Some(copy) = &safety_copy
+            {
+                // Only the copy this call created is removed; a pre-existing copy is never
+                // mistaken for it, and a failed merge must not hide the real pre-import copy.
+                let _ = std::fs::remove_file(copy);
+                if let Some(parent) = &safety_parent {
+                    restore_safety_copy_record(parent, previous_copy_record);
+                }
+            }
+            if imported.is_ok()
+                && let (Some(parent), Some(copy)) = (safety_parent, safety_copy)
+            {
+                // Prune only once the import is the reason the copy exists. A failed merge
+                // leaves the pre-import copies exactly as they were.
+                prune_safety_copies(&parent, Some(&copy));
+            }
+            match imported {
+                Ok(counts) if counts.profiles_refused > 0 && counts.profiles_merged == 0 => {
+                    Err(HostError::new(crate::client_session::ADD_PROFILE_REFUSED))
+                }
+                Ok(counts) => Ok(HostObject::new()
+                    .field("kind", "profile")
+                    .field("restored", counts.restored as i64)
+                    .field("kept_newer", counts.kept_newer as i64)
+                    .field("unmatched", counts.unmatched as i64)
+                    .field("skipped_mid_send", counts.skipped_mid_send as i64)
+                    .field("kept_tie", counts.kept_tie as i64)
+                    .field("kept_further_along", counts.kept_further_along as i64)
+                    .field("kept_device_mid_send", counts.kept_device_mid_send as i64)
+                    .field("undated", counts.undated as i64)
+                    .field("queued_as_draft", counts.queued_as_draft as i64)
+                    .field("duplicates_merged", counts.duplicates_merged as i64)
+                    .field("profiles_refused", counts.profiles_refused as i64)
+                    .field("profiles_merged", counts.profiles_merged as i64)
+                    .field(
+                        "unreadable_parts",
+                        HostValue::Array(
+                            counts
+                                .unreadable_parts
+                                .iter()
+                                .map(|part| HostValue::Str(part.clone()))
+                                .collect(),
+                        ),
+                    )
+                    .into()),
+                Err(error) => {
+                    let text = error.to_string();
+                    if text.ends_with(crate::client_session::ADD_PROFILE_REFUSED) {
+                        Err(HostError::new(crate::client_session::ADD_PROFILE_REFUSED))
+                    } else {
+                        Err(HostError::new(text))
+                    }
+                }
+            }
         });
     }
 
@@ -3387,11 +3909,17 @@ static FAIL_NEXT_RESTORE_IN_PLACE: std::sync::atomic::AtomicBool =
 #[cfg(test)]
 static FAIL_NEXT_RESTORE_INSTALL: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_SAFETY_COPY: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 /// §A.3.8: the newest 3 import safety copies per room are kept; the older ones go. The copies are
 /// `bir_data.safety-<stamp>.db` of the one folder — the room's own in rooms mode — so pruning the
 /// folder is pruning the room.
-fn prune_safety_copies(folder: &std::path::Path) {
+fn prune_safety_copies(folder: &std::path::Path, protect: Option<&std::path::Path>) {
     let mut copies: Vec<std::path::PathBuf> = std::fs::read_dir(folder)
         .map(|entries| {
             entries
@@ -3415,8 +3943,18 @@ fn prune_safety_copies(folder: &std::path::Path) {
             })
             .unwrap_or(0)
     });
+    let recorded = read_safety_copy_record(folder);
     while copies.len() > 3 {
-        let eldest = copies.remove(0);
+        // A backward clock can give the copy just taken the oldest stamp. That copy is the
+        // one proof of what this call replaced, so pruning skips it and takes the next eldest.
+        // The recorded copy is still the way back for the newest import or undo; it is never
+        // pruned either, whatever its stamp.
+        let Some(index) = copies.iter().position(|path| {
+            Some(path.as_path()) != protect && Some(path.as_path()) != recorded.as_deref()
+        }) else {
+            break;
+        };
+        let eldest = copies.remove(index);
         // F13: a failed remove is warned, never recorded as deleted — the copy is still there.
         if let Err(error) = std::fs::remove_file(&eldest) {
             tracing::warn!(?eldest, "old import safety copy not pruned: {error}");
@@ -3424,20 +3962,201 @@ fn prune_safety_copies(folder: &std::path::Path) {
     }
 }
 
+/// The collision-safe safety-copy name: a same-second stamp never overwrites the copy that
+/// stamp already names.
+fn fresh_safety_copy_path(folder: &std::path::Path, stamp: u64) -> std::path::PathBuf {
+    let mut stamp = stamp;
+    let mut copy = folder.join(format!("bir_data.safety-{stamp}.db"));
+    while copy.exists() {
+        stamp += 1;
+        copy = folder.join(format!("bir_data.safety-{stamp}.db"));
+    }
+    copy
+}
+
+/// The room-local record of which safety copy belongs to the newest import or undo.
+/// Numeric stamps alone cannot answer that after a backward clock step.
+fn safety_copy_record_path(folder: &std::path::Path) -> std::path::PathBuf {
+    folder.join(".bir_data.last-safety-copy")
+}
+
+fn read_safety_copy_record(folder: &std::path::Path) -> Option<std::path::PathBuf> {
+    let recorded = std::fs::read_to_string(safety_copy_record_path(folder)).ok()?;
+    let name = recorded.lines().next()?.trim();
+    if name.is_empty() || name.contains('/') || name.contains('\\') {
+        return None;
+    }
+    let path = folder.join(name);
+    path.is_file().then_some(path)
+}
+
+fn write_safety_copy_record(
+    folder: &std::path::Path,
+    copy: &std::path::Path,
+) -> std::io::Result<()> {
+    let Some(name) = copy.file_name() else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "safety copy has no file name",
+        ));
+    };
+    let record = safety_copy_record_path(folder);
+    let temp = folder.join(format!(
+        ".bir_data.last-safety-copy.tmp-{}",
+        std::process::id()
+    ));
+    let write = (|| {
+        use std::io::Write;
+        let mut file = std::fs::File::create(&temp)?;
+        file.write_all(format!("{}\n", name.to_string_lossy()).as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temp, &record)?;
+        if let Some(parent) = record.parent()
+            && let Ok(folder) = std::fs::File::open(parent)
+        {
+            let _ = folder.sync_all();
+        }
+        Ok(())
+    })();
+    if write.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    write
+}
+
+fn restore_safety_copy_record(folder: &std::path::Path, previous: Option<String>) {
+    let record = safety_copy_record_path(folder);
+    match previous {
+        Some(contents) => {
+            let temp = folder.join(format!(
+                ".bir_data.last-safety-copy.restore-{}",
+                std::process::id()
+            ));
+            if std::fs::write(&temp, contents).is_ok() {
+                let _ = std::fs::rename(&temp, &record);
+            }
+        }
+        None => {
+            let _ = std::fs::remove_file(record);
+        }
+    }
+}
+
+/// Rolls back the safety copy and last-import record of a database restore on every
+/// early return. Only a successful install disarms it: from then on the copy is the
+/// legitimate way back out of the database now in place.
+struct SafetyCopyRecordGuard {
+    folder: std::path::PathBuf,
+    copy: std::path::PathBuf,
+    previous_record: Option<String>,
+    armed: bool,
+}
+
+impl SafetyCopyRecordGuard {
+    fn new(
+        folder: std::path::PathBuf,
+        copy: std::path::PathBuf,
+        previous_record: Option<String>,
+    ) -> Self {
+        Self {
+            folder,
+            copy,
+            previous_record,
+            armed: true,
+        }
+    }
+
+    fn copy(&self) -> &std::path::Path {
+        &self.copy
+    }
+
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for SafetyCopyRecordGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = std::fs::remove_file(&self.copy);
+            restore_safety_copy_record(&self.folder, self.previous_record.clone());
+        }
+    }
+}
+
+/// Copy `source` to `target` through a complete, fsynced temporary file beside it; only the
+/// rename publishes the copy, so a crash or failure can never leave a truncated safety copy.
+fn copy_completed(source: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
+    let file_name = target
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "copy".to_string());
+    let mut temp = target.with_file_name(format!(".{file_name}.tmp-{}", std::process::id()));
+    for suffix in 0..100u32 {
+        if !temp.exists() {
+            break;
+        }
+        temp = target.with_file_name(format!(".{file_name}.tmp-{}-{suffix}", std::process::id()));
+    }
+    let result = (|| {
+        let mut input = std::fs::File::open(source)?;
+        let mut options = std::fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut output = options.open(&temp)?;
+        std::io::copy(&mut input, &mut output)?;
+        output.set_permissions(input.metadata()?.permissions())?;
+        #[cfg(test)]
+        if FAIL_COMPLETED_COPY_AFTER_WRITE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "the test's injected copy failure",
+            ));
+        }
+        output.sync_all()?;
+        drop(output);
+        std::fs::rename(&temp, target)?;
+        #[cfg(unix)]
+        if let Some(folder) = target.parent()
+            && let Ok(folder) = std::fs::File::open(folder)
+        {
+            let _ = folder.sync_all();
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result
+}
+
 /// R1: sending pauses for the import's check-to-swap span and unpauses on every exit — success,
-/// refusal or failure — re-derived from the session, so a sign-out meanwhile stays paused.
-struct UnpauseOnDrop;
+/// refusal or failure — re-derived from the session unless the restore cannot be proved safe
+/// to unpause; a sign-out meanwhile stays paused either way.
+struct UnpauseOnDrop {
+    lift: bool,
+}
 
 impl UnpauseOnDrop {
     fn new() -> Self {
         bir_core::background_cron::set_submission_paused(true);
-        Self
+        Self { lift: true }
+    }
+
+    /// Safety beats convenience: when a restored database cannot be proved free of
+    /// auto-sendable rows, the pause stays on rather than lifting into that risk.
+    fn keep_paused(&mut self) {
+        self.lift = false;
     }
 }
 
 impl Drop for UnpauseOnDrop {
     fn drop(&mut self) {
-        crate::session::sync_pause();
+        if self.lift {
+            crate::session::sync_pause();
+        }
     }
 }
 
@@ -3491,6 +4210,297 @@ fn reopen_restore_in_place(
     crate::open_room::reopen_in_place(path, room_handle)
 }
 
+/// #523: whether the open room's folder holds a safety copy an undo can put back —
+/// the Settings row's visibility, nothing more. Answers `copies` (their count).
+fn import_safety_copy_status(_arguments: &gpui_shell::HostArguments) -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
+    let db_path = db::app_database_path();
+    let copies = db_path
+        .parent()
+        .and_then(|parent| std::fs::read_dir(parent).ok())
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|entry| {
+                    entry
+                        .file_name()
+                        .to_string_lossy()
+                        .starts_with("bir_data.safety-")
+                })
+                .count()
+        })
+        .unwrap_or(0);
+    Ok(HostObject::new().field("copies", copies as i64).into())
+}
+
+#[cfg(test)]
+static FAIL_NEXT_UNDO_INSTALL_COPY: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_COMPLETED_COPY_AFTER_WRITE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_RESTORE_MARK_WRITE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+static FAIL_NEXT_UNDO_PLACEHOLDER_SWAP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// #523: Undo this import. The newest safety copy of the open room's folder is the
+/// database as it was before the last import that touched it; undoing is putting that
+/// copy back. The undo first keeps the current data as a safety copy itself, so the
+/// undo can be undone. Refused while one of the account's returns is being sent, and
+/// never causes a send: sending is paused for the swap exactly as at an import, and
+/// every Queued row the restored copy holds is given back as a Draft with its reason
+/// before that pause lifts.
+fn undo_last_import(arguments: &gpui_shell::HostArguments) -> HostResult {
+    crate::bir_module::with_database(|db| {
+        crate::client_session::ensure_profile_creation_allowed(db)
+    })?;
+    if !arguments.is_empty() {
+        return Err(HostError::new("undo_last_import takes no arguments"));
+    }
+    let db_path = db::app_database_path();
+    let Some(parent) = db_path.parent().map(|path| path.to_path_buf()) else {
+        return Err(HostError::new(
+            "Nothing to undo: there is no copy of the data from before an import on this device.",
+        ));
+    };
+    let mut copies: Vec<(u64, std::path::PathBuf)> = std::fs::read_dir(&parent)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter_map(|path| {
+                    let name = path.file_name()?.to_string_lossy().into_owned();
+                    let stamp = name
+                        .strip_prefix("bir_data.safety-")
+                        .and_then(|rest| rest.strip_suffix(".db"))
+                        .and_then(|stamp| stamp.parse::<u64>().ok())?;
+                    Some((stamp, path))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    copies.sort_by_key(|(stamp, _)| *stamp);
+    let recorded = read_safety_copy_record(&parent);
+    let way_back = recorded
+        .filter(|recorded| copies.iter().any(|(_, copy)| copy == recorded))
+        .or_else(|| copies.pop().map(|(_, copy)| copy));
+    let Some(way_back) = way_back else {
+        return Err(HostError::new(
+            "Nothing to undo: there is no copy of the data from before an import on this device.",
+        ));
+    };
+    // The same pause-and-refuse rule as the import's own swap: no send may write into
+    // the file while it is replaced, and the pause lifts on every safe exit.
+    let mut unpause = UnpauseOnDrop::new();
+    let open_prefix = crate::open_room::job_key_prefix();
+    if open_room_busy(&open_prefix) {
+        return Err(HostError::new(
+            "A return is being sent. Try the undo again when it has finished.",
+        ));
+    }
+    crate::account_gate::ensure_unlocked()?;
+    let handle = open_database_slot()?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(0);
+    let undo_copy: Option<std::path::PathBuf>;
+    let previous_copy_record = std::fs::read_to_string(safety_copy_record_path(&parent)).ok();
+    {
+        let mut db = bir_core::lock_timing::lock(&handle)
+            .map_err(|_| HostError::new("database lock poisoned"))?;
+        if open_room_busy(&open_prefix) {
+            return Err(HostError::new(
+                "A return is being sent. Try the undo again when it has finished.",
+            ));
+        }
+        db.checkpoint().map_err(|error| {
+            HostError::new(format!(
+                "Could not save a safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
+            ))
+        })?;
+        // Undoing the undo: what is here now is kept first, under the undo's own stamp.
+        // A same-second stamp would overwrite the copy the undo is about to install, so
+        // the copy's stamp never equals an existing one.
+        let copy = fresh_safety_copy_path(&parent, stamp);
+        if db_path.exists()
+            && let Err(error) = copy_completed(&db_path, &copy)
+        {
+            return Err(HostError::new(format!(
+                "Could not save a safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
+            )));
+        }
+        if let Err(error) = write_safety_copy_record(&parent, &copy) {
+            let _ = std::fs::remove_file(&copy);
+            return Err(HostError::new(format!(
+                "Could not record the safety copy of the current database ({error}), so nothing was undone. The current database was left as it is."
+            )));
+        }
+        #[cfg(test)]
+        let mark_write =
+            if FAIL_NEXT_RESTORE_MARK_WRITE.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                Err(std::io::Error::other(
+                    "the test's injected mark-write failure",
+                ))
+            } else {
+                bir_core::restore_guard::mark_restored_rows_pending(&db_path)
+            };
+        #[cfg(not(test))]
+        let mark_write = bir_core::restore_guard::mark_restored_rows_pending(&db_path);
+        if let Err(error) = mark_write {
+            let _ = std::fs::remove_file(&copy);
+            restore_safety_copy_record(&parent, previous_copy_record.clone());
+            return Err(HostError::new(format!(
+                "Could not mark the restored database as unchecked ({error}), so nothing was undone. The current database was left as it is."
+            )));
+        }
+        undo_copy = Some(copy);
+        crate::legacy_import_module::forget_scan();
+        drop_reader();
+        #[cfg(test)]
+        let placeholder_swap =
+            if FAIL_NEXT_UNDO_PLACEHOLDER_SWAP.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                Err(bir_core::db::DbError::Other(
+                    "the test's injected undo placeholder failure".to_string(),
+                ))
+            } else {
+                Database::open_ephemeral()
+            };
+        #[cfg(not(test))]
+        let placeholder_swap = Database::open_ephemeral();
+        *db = match placeholder_swap {
+            Ok(database) => database,
+            Err(error) => {
+                let _ = bir_core::restore_guard::clear_restored_rows_pending(&db_path);
+                return Err(db_error(error));
+            }
+        };
+        RELEASED.set(true);
+    }
+    let undo_copy = undo_copy.expect("the copy was recorded before the lock closed");
+    let remove_failed_copy = || {
+        // A failed undo is not a new way-back point. Remove only the copy this call made
+        // and put the prior newest-copy record back, so a retry cannot restore identical data.
+        let _ = std::fs::remove_file(&undo_copy);
+        restore_safety_copy_record(&parent, previous_copy_record.clone());
+    };
+
+    // The swap itself: the way-back copy goes where the live file was, its -wal and
+    // -shm retired first — they belong to the file being replaced, never to the copy.
+    // The main file is never removed first: the way-back copy is copied complete to a
+    // temporary sibling, fsynced, and only then renamed over the checkpointed live file.
+    // A failed copy or rename therefore leaves the live database file in place.
+    let install = (|| -> Result<(), String> {
+        for suffix in ["-wal", "-shm"] {
+            let file = std::path::PathBuf::from(format!("{}{suffix}", db_path.display()));
+            if file.exists() {
+                std::fs::remove_file(&file).map_err(|error| error.to_string())?;
+            }
+        }
+        #[cfg(test)]
+        if FAIL_NEXT_UNDO_INSTALL_COPY.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err("the test's injected copy failure".to_string());
+        }
+        copy_completed(&way_back, &db_path).map_err(|error| error.to_string())
+    })();
+
+    #[cfg(test)]
+    let fail_undo_reopen =
+        FAIL_NEXT_RESTORE_REOPEN.swap(false, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(not(test))]
+    let fail_undo_reopen = false;
+    let recovery = match restore_room_target() {
+        Some((epoch, room_handle, path)) => {
+            if install.is_ok() {
+                let fresh = if fail_undo_reopen {
+                    Err("the test's injected reopen failure".to_string())
+                } else {
+                    crate::open_room::reopen_fresh(&path)
+                };
+                match fresh {
+                    Ok(handle) => {
+                        if !crate::session::reinstall_room(epoch, handle, path.clone()) {
+                            tracing::warn!(
+                                "the room did not reinstall on the undone file: the session moved on"
+                            );
+                        }
+                        Ok(())
+                    }
+                    Err(error) => {
+                        if fail_undo_reopen {
+                            Err(format!(
+                                "{error}; the test's injected in-place reopen failure"
+                            ))
+                        } else {
+                            crate::open_room::reopen_in_place(&path, &room_handle)
+                                .map_err(|recovery| format!("{error}; {recovery}"))
+                        }
+                    }
+                }
+            } else if fail_undo_reopen {
+                Err("the test's injected in-place reopen failure".to_string())
+            } else {
+                crate::open_room::reopen_in_place(&path, &room_handle)
+            }
+        }
+        None => open_database_slot()
+            .map(|_| ())
+            .map_err(|slot_error| slot_error.to_string()),
+    };
+
+    if let Err(error) = install {
+        let _ = bir_core::restore_guard::clear_restored_rows_pending(&db_path);
+        remove_failed_copy();
+        return if let Err(recovery) = recovery {
+            Err(HostError::new(format!(
+                "Could not put the copy back ({error}); the database was left as it is, but the open room could not be reopened ({recovery})."
+            )))
+        } else {
+            Err(HostError::new(format!(
+                "Could not put the copy back ({error}); the database was left as it is."
+            )))
+        };
+    }
+
+    // Demote the bytes that will actually be open, before any room reinstall or pause
+    // decision. This never depends on whichever database a session slot happens to hold.
+    let demoted = (|| -> Result<u32, HostError> {
+        let restored = Database::open(&db_path).map_err(db_error)?;
+        bir_core::import::demote_restored_queued_returns(&restored).map_err(db_error)
+    })();
+    let demotion_error = match demoted {
+        Ok(_) => bir_core::restore_guard::clear_restored_rows_pending(&db_path)
+            .err()
+            .map(|error| error.to_string()),
+        Err(error) => Some(error.to_string()),
+    };
+    if let Some(error) = demotion_error {
+        remove_failed_copy();
+        unpause.keep_paused();
+        let recovery_note = recovery
+            .as_ref()
+            .err()
+            .map(|recovery| format!(" The open room could not be reopened ({recovery})."))
+            .unwrap_or_default();
+        return Err(HostError::new(format!(
+            "The database was put back, but its restored queued returns could not be made safe ({error}). Sending for this room stays blocked until they can be checked; contact support before queueing or sending them again.{recovery_note}"
+        )));
+    }
+
+    if let Err(recovery) = recovery {
+        remove_failed_copy();
+        return Err(HostError::new(format!(
+            "The database was put back, but the open room could not be reopened ({recovery})."
+        )));
+    }
+
+    prune_safety_copies(&parent, Some(&undo_copy));
+    Ok(HostObject::new().field("kind", "undone").into())
+}
+
 /// Steps 2 and 3 of [`restore_database_archive`] for a database already
 /// staged and checked. The staged file is removed on every path out.
 fn restore_staged_database(
@@ -3513,6 +4523,7 @@ fn restore_staged_database(
     }
     #[cfg(test)]
     AFTER_ACTIVE_JOBS_CHECK.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
+    let mut restore_copy_guard: Option<SafetyCopyRecordGuard> = None;
     if db_path.exists()
         && let Some(parent) = db_path.parent()
     {
@@ -3554,20 +4565,44 @@ fn restore_staged_database(
         })?;
         #[cfg(test)]
         AFTER_RESTORE_CHECKPOINT.with(|hook| hook.borrow_mut().take().map(|hook| hook()));
-        let copy = parent.join(format!("bir_data.safety-{stamp}.db"));
-        if let Err(error) = std::fs::copy(db_path, &copy) {
-            let _ = std::fs::remove_file(&copy);
+        let copy = fresh_safety_copy_path(parent, stamp);
+        #[cfg(test)]
+        if FAIL_NEXT_SAFETY_COPY.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            return Err(HostError::new(
+                "Could not save a safety copy of the current database (the test's injected copy failure), so nothing was imported. The current database was left as it is.",
+            ));
+        }
+        if let Err(error) = copy_completed(db_path, &copy) {
             return Err(HostError::new(format!(
                 "Could not save a safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
             )));
         }
-        prune_safety_copies(parent);
+        let previous_copy_record = std::fs::read_to_string(safety_copy_record_path(parent)).ok();
+        if let Err(error) = write_safety_copy_record(parent, &copy) {
+            let _ = std::fs::remove_file(&copy);
+            return Err(HostError::new(format!(
+                "Could not record the safety copy of the current database ({error}), so nothing was imported. The current database was left as it is."
+            )));
+        }
+        restore_copy_guard = Some(SafetyCopyRecordGuard::new(
+            parent.to_path_buf(),
+            copy,
+            previous_copy_record,
+        ));
         // What `reset_database` does, under the lock already held: the
         // database a folder was scanned against for the eBIRForms import
         // goes away here, so that scan is let go and never imported into the
         // restored one.
         crate::legacy_import_module::forget_scan();
         drop_reader();
+        #[cfg(test)]
+        if FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(HostError::new(
+                "the test's injected database-restore placeholder failure",
+            ));
+        }
         *db = Database::open_ephemeral().map_err(db_error)?;
         RELEASED.set(true);
     } else {
@@ -3586,6 +4621,10 @@ fn restore_staged_database(
     let install = staged.install();
     match install {
         Ok(()) => {
+            if let Some(mut guard) = restore_copy_guard.take() {
+                prune_safety_copies(&guard.folder, Some(guard.copy()));
+                guard.disarm();
+            }
             // F1: in rooms mode nothing may serve the ephemeral placeholder past the install —
             // the room reopens on the restored file at once, a new Arc and a new generation,
             // reinstalled into the machine. §5.8's wider boundary — the importing flag, the
@@ -3623,6 +4662,7 @@ fn restore_staged_database(
             Ok(HostObject::new().field("kind", "database").into())
         }
         Err(error) => {
+            drop(restore_copy_guard.take());
             // Back on the file that is still there, now rather than at the next call. In rooms
             // mode the session's handle itself is reopened: open_database_slot would only answer
             // the same Arc, still holding the ephemeral placeholder.
@@ -3670,6 +4710,11 @@ fn export_profile(
         ));
     }
     let tin = arguments.string(0)?.to_string();
+    if !client_scope_allows_tin(&tin)? {
+        return Err(HostError::new(
+            "A taxpayer session cannot export another taxpayer.",
+        ));
+    }
     let pin = match arguments.get(1) {
         None | Some(HostValue::Null) => None,
         Some(HostValue::Str(pin)) => Some(pin.clone()),
@@ -3681,8 +4726,10 @@ fn export_profile(
     };
     // The profile names its taxpayer's root, the way `set_profile_pin`
     // resolves a branch TIN; an unknown TIN is refused before the dialog.
-    let tin_root =
-        with_database(|db| Ok(get_profile_by_tin(db, &tin)?.tin.full()[..9].to_string()))?;
+    let tin_root = with_database(|db| {
+        tin_root_chars(&get_profile_by_tin(db, &tin)?.tin.full().to_string())
+            .ok_or_else(|| HostError::new("The profile's TIN is not valid."))
+    })?;
     let mut rehash = None;
     let authorized = auth_limiter::guarded_client(&tin_root, || {
         with_database(|db| {
@@ -3763,6 +4810,7 @@ fn list_deadlines() -> HostResult {
 /// which runs the page's Validate before queueing. The server never contacts BIR.
 #[cfg(not(feature = "agent"))]
 fn pull_device_filings() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     Ok(HostValue::Null)
 }
 
@@ -3773,6 +4821,7 @@ fn pull_device_filings() -> HostResult {
 
 #[cfg(feature = "agent")]
 fn pull_device_filings_agent() -> HostResult {
+    crate::account_gate::ensure_unlocked()?;
     let Some((origin, token)) = crate::cloud_account::device_poll_auth() else {
         return Ok(HostValue::Null);
     };
@@ -3878,6 +4927,26 @@ fn accept_device_filing(
         .get("period")
         .and_then(|value| value.as_u64())
         .unwrap_or(0) as u8;
+    if let Some(client) =
+        crate::client_session::client_scope(db).map_err(|error| error.to_string())?
+    {
+        let filing_root: String = tin
+            .chars()
+            .filter(|ch| !matches!(ch, '-' | ' '))
+            .take(9)
+            .collect();
+        if filing_root != client {
+            return Ok(serde_json::json!({
+                "ok": false,
+                "status": "invalid",
+                "pending": false,
+                "queued": false,
+                "filed": false,
+                "form": kind.form_code(),
+                "message": "A client session cannot queue another taxpayer's filing.",
+            }));
+        }
+    }
     if !db
         .has_send_grant(&tin, kind.form_code())
         .map_err(|error| error.to_string())?
@@ -3973,6 +5042,13 @@ pub fn module() -> HostModule {
         .function("set_taxpayer_totp", set_taxpayer_totp)
         .function("verify_taxpayer_pin", verify_taxpayer_pin)
         .function("verify_taxpayer_totp", verify_taxpayer_totp)
+        .function("sign_in_taxpayer_pin", sign_in_taxpayer_pin)
+        .function("sign_in_taxpayer_totp", sign_in_taxpayer_totp)
+        .function("open_taxpayer_with_admin_pin", open_taxpayer_with_admin_pin)
+        .function(
+            "open_taxpayer_with_admin_totp",
+            open_taxpayer_with_admin_totp,
+        )
         .function("verify_admin_pin", verify_admin_pin)
         .function("verify_admin_totp", verify_admin_totp)
         .function("set_admin_pin", set_admin_pin)
@@ -3997,6 +5073,8 @@ pub fn module() -> HostModule {
         .function("resolve_unknown_send", resolve_unknown_send)
         .function("list_deadlines", |_| list_deadlines())
         .async_function("import_archive", import_archive)
+        .function("undo_last_import", undo_last_import)
+        .function("import_safety_copy_status", import_safety_copy_status)
         .async_function("export_profile", export_profile)
         .function("form_print_html", form_print_html)
         .function("list_background_jobs", |_| list_background_jobs())
@@ -4010,6 +5088,7 @@ pub fn module() -> HostModule {
         .function("shell_set_chrome", shell_set_chrome);
     let module = crate::cloud_account::register(module);
     let module = crate::cloud_email::register(module);
+    let module = crate::client_handoff_module::register(module);
     let module = crate::client_session::register(module);
     let module = crate::tax_profile_module::register(module);
     let module = crate::screen_form_module::register(module);
@@ -4018,18 +5097,21 @@ pub fn module() -> HostModule {
     let module = crate::owner_lock_module::register(module);
     let module = crate::room_session::register(module);
     // bir-shell appends its scroll exports (GPUI elements) after these.
-    module.declarations(format!(
-        "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}",
-        crate::cloud_account::DECLARATIONS,
-        crate::cloud_email::DECLARATIONS,
-        crate::client_session::DECLARATIONS,
-        crate::tax_profile_module::DECLARATIONS,
-        crate::screen_form_module::DECLARATIONS,
-        crate::dashboard_module::DECLARATIONS,
-        crate::legacy_import_module::DECLARATIONS,
-        crate::owner_lock_module::DECLARATIONS,
-        crate::room_session::DECLARATIONS,
-    ))
+    module
+        .hook_functions(crate::client_scope::before, crate::client_scope::after)
+        .declarations(format!(
+            "{BASE_DECLARATIONS}{}{}{}{}{}{}{}{}{}{}",
+            crate::cloud_account::DECLARATIONS,
+            crate::cloud_email::DECLARATIONS,
+            crate::client_handoff_module::DECLARATIONS,
+            crate::client_session::DECLARATIONS,
+            crate::tax_profile_module::DECLARATIONS,
+            crate::screen_form_module::DECLARATIONS,
+            crate::dashboard_module::DECLARATIONS,
+            crate::legacy_import_module::DECLARATIONS,
+            crate::owner_lock_module::DECLARATIONS,
+            crate::room_session::DECLARATIONS,
+        ))
 }
 
 /// TypeScript for the functions registered in this file. The tax-profile and
@@ -4107,7 +5189,9 @@ export function get_setting(key: string): string | null;
 export function set_setting(key: string, value: string): null;
 
 export interface AuthState {
-    /** null on a fresh install that has not chosen yet. */
+    /** whether first-run setup has chosen Solo or Help desk; safe for a client to know. */
+    setup_complete: boolean;
+    /** null on a fresh install that has not chosen yet; null in a client session. */
     mode: "solo" | "helpdesk" | null;
     /** solo: the owner's TIN root; helpdesk: "000000000"; null if unset. */
     admin_root: string | null;
@@ -4147,6 +5231,14 @@ export function set_taxpayer_pin(tin_root: string, pin: string | null): null;
 export function set_taxpayer_totp(tin_root: string, secret: string | null, code?: string): null;
 export function verify_taxpayer_pin(tin_root: string, pin: string): boolean;
 export function verify_taxpayer_totp(tin_root: string, code: string): boolean;
+/** Check a taxpayer PIN for sign-in and write the host's taxpayer sign-in record when it matches. */
+export function sign_in_taxpayer_pin(tin_root: string, pin: string): boolean;
+/** Check a taxpayer authenticator code for sign-in and write the host's taxpayer sign-in record when it matches. */
+export function sign_in_taxpayer_totp(tin_root: string, code: string): boolean;
+/** Check the admin PIN and, when it matches, write this taxpayer's host sign-in record for an admin override. */
+export function open_taxpayer_with_admin_pin(tin_root: string, pin: string): boolean;
+/** Check the admin authenticator code and, when it matches, write this taxpayer's host sign-in record for an admin override. */
+export function open_taxpayer_with_admin_totp(tin_root: string, code: string): boolean;
 /** solo: the owner taxpayer's PIN; helpdesk: the admin PIN. false when not set up. */
 export function verify_admin_pin(pin: string): boolean;
 export function verify_admin_totp(code: string): boolean;
@@ -4212,9 +5304,15 @@ export interface ImportResult {
     undated?: number;
     queued_as_draft?: number;
     duplicates_merged?: number;
+    profiles_refused?: number;
+    profiles_merged?: number;
     unreadable_parts?: string[];
 }
 export function import_archive(): Promise<ImportResult>;
+/** #523: Undo this import — the newest safety copy of the open room goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. Refused while one of the account's returns is being sent. */
+export function undo_last_import(): { kind: "undone" };
+/** #523: how many import safety copies the open room's folder holds — the Undo control's visibility. */
+export function import_safety_copy_status(): { copies: number };
 export interface ExportResult {
     kind: "exported" | "cancelled";
     path?: string;
@@ -5151,6 +6249,285 @@ mod tests {
         .unwrap();
     }
 
+    fn add_second_taxpayer() {
+        with_database(|db| {
+            db.create_taxpayer(NewTaxpayer {
+                tin_root: "987654321".into(),
+                name: "Other Client Corp".into(),
+                taxpayer_type: TaxpayerType::Corporation,
+                birth_date: None,
+                head_office: BranchFacts {
+                    rdo_code: "040".into(),
+                    registered_address: "2 Example Street, Pasig".into(),
+                    zip_code: "1600".into(),
+                    phone: "0280000001".into(),
+                    email: "other@example.com".into(),
+                },
+            })
+            .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn client_sign_in() {
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+    }
+
+    /// The central host table refuses owner, PIN, delete, merge and Settings
+    /// writes through the real exported verbs before any of their bodies run.
+    #[test]
+    fn client_host_verbs_refuse_owner_writes_and_allow_only_the_clients_own_tin() {
+        setup();
+        add_second_taxpayer();
+        client_sign_in();
+        let host = module();
+        let refused = crate::client_scope::CLIENT_WRITE_REFUSED;
+        for (name, arguments) in [
+            ("set_admin_pin", args(vec![s("1111")])),
+            ("create_recovery_key", args(vec![])),
+            ("set_taxpayer_pin", args(vec![s("987654321"), s("1111")])),
+            (
+                "set_taxpayer_totp",
+                args(vec![s("987654321"), HostValue::Null]),
+            ),
+            ("delete_taxpayer", args(vec![s("987654321")])),
+            (
+                "set_taxpayer_archived",
+                args(vec![s("987654321"), HostValue::Bool(true)]),
+            ),
+            (
+                "update_taxpayer",
+                args(vec![s("987654321"), HostValue::Object(vec![])]),
+            ),
+            (
+                "move_taxpayer_tin",
+                args(vec![s("987654321"), s("987654322")]),
+            ),
+            ("grant_send", args(vec![s("98765432100000"), s("2551Q")])),
+            (
+                "queue_form_draft",
+                args(vec![
+                    s("98765432100000"),
+                    s("2551Q"),
+                    HostValue::Number(2026.0),
+                    HostValue::Number(1.0),
+                ]),
+            ),
+            ("set_client_handoff", args(vec![HostValue::Bool(false)])),
+            ("set_setting", args(vec![s("theme_preference"), s("dark")])),
+            ("set_global_hotkey", args(vec![s("control+alt+E")])),
+        ] {
+            let error = host.call(name, &arguments).unwrap_err();
+            assert_eq!(error.message(), refused, "{name}");
+        }
+        let error = match host.begin("set_owner_pin", &args(vec![s("1111")])) {
+            Err(error) => error,
+            Ok(_) => panic!("set_owner_pin started inside a client session"),
+        };
+        assert_eq!(error.message(), refused, "set_owner_pin");
+        host.call("set_taxpayer_pin", &args(vec![s(ROOT), s("0817")]))
+            .unwrap();
+        host.call("profile_detail", &args(vec![s(TIN)])).unwrap();
+    }
+
+    /// The sign-in verbs are the controlled exception to the client table: a wrong
+    /// credential changes nothing, and only a verified credential replaces the persisted
+    /// scope in the same host call.
+    #[test]
+    fn only_a_verified_client_sign_in_replaces_the_scope() {
+        setup();
+        add_second_taxpayer();
+        set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
+        set_taxpayer_pin(&args(vec![s("987654321"), s("1111")])).unwrap();
+        let host = module();
+        assert_eq!(
+            host.call("sign_in_taxpayer_pin", &args(vec![s(ROOT), s("4321")]))
+                .unwrap(),
+            HostValue::Bool(true)
+        );
+        assert_eq!(
+            host.call(
+                "sign_in_taxpayer_pin",
+                &args(vec![s("987654321"), s("0000")])
+            )
+            .unwrap(),
+            HostValue::Bool(false)
+        );
+        with_database(|db| {
+            assert_eq!(
+                crate::client_session::client_scope(db)?.as_deref(),
+                Some(ROOT),
+                "a wrong PIN must not replace the scope"
+            );
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            host.call(
+                "sign_in_taxpayer_pin",
+                &args(vec![s("987654321"), s("1111")])
+            )
+            .unwrap(),
+            HostValue::Bool(true)
+        );
+        with_database(|db| {
+            assert_eq!(
+                crate::client_session::client_scope(db)?.as_deref(),
+                Some("987654321"),
+                "the verified PIN replaces the scope"
+            );
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// A real sign-in verb, not a hand-written record, puts the exported host
+    /// into the client scope its next verb sees.
+    #[test]
+    fn a_real_client_sign_in_verb_scopes_the_next_host_write() {
+        setup();
+        setup_helpdesk(&args(vec![s("1234")])).unwrap();
+        set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
+        let host = module();
+        let signed_in = host.call("sign_in_taxpayer_pin", &args(vec![s(ROOT), s("4321")]));
+        assert_eq!(signed_in.unwrap(), HostValue::Bool(true));
+        let error = host
+            .call(
+                "create_taxpayer",
+                &args(vec![json(serde_json::json!({"tin_root": "000-123-453", "name": "Juana Santos", "taxpayer_type": "Individual", "head_office": {}}))]),
+            )
+            .unwrap_err();
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+    }
+
+    /// Reads are scoped on the host: rows naming another TIN never leave the
+    /// exported verb inside the client session.
+    #[test]
+    fn client_host_reads_answer_only_the_clients_own_profile() {
+        setup();
+        add_second_taxpayer();
+        client_sign_in();
+        let host = module();
+        for verb in ["list_taxpayers"] {
+            let answer = to_json(&host.call(verb, &args(vec![])).unwrap());
+            let rows = answer.as_array().unwrap();
+            assert_eq!(rows.len(), 1, "{verb}: {answer}");
+            assert!(
+                rows[0].to_string().contains(ROOT),
+                "{verb} kept the client: {answer}"
+            );
+            assert!(
+                !rows[0].to_string().contains("987654321"),
+                "{verb} leaked the other profile: {answer}"
+            );
+        }
+    }
+
+    /// Neither the end verb nor an owner-less transition clears the client
+    /// record; a verified owner/help-desk credential does.
+    #[test]
+    fn client_exit_needs_verified_owner_proof() {
+        setup();
+        client_sign_in();
+        let host = module();
+        with_database(|db| {
+            assert_eq!(
+                crate::client_session::client_scope(db)?.as_deref(),
+                Some(ROOT)
+            );
+            db.set_setting("access_mode", "helpdesk")
+                .map_err(db_error)?;
+            db.set_setting("app_lock_pin_hash", &bir_core::pin::hash("2468").unwrap())
+                .map_err(db_error)?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(truthy(
+            host.call("verify_admin_pin", &args(vec![s("2468")]))
+        ));
+        with_database(|db| {
+            assert_eq!(crate::client_session::client_scope(db)?, None);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// A PIN written now is a salted Argon2id string immediately, never even
+    /// transiently the old bare SHA-256 form.
+    #[test]
+    fn client_host_pin_writes_store_salted_slow_hashes_immediately() {
+        setup();
+        client_sign_in();
+        let host = module();
+        host.call("set_taxpayer_pin", &args(vec![s(ROOT), s("0817")]))
+            .unwrap();
+        let stored = with_database(|db| Ok(taxpayer_credentials(db, ROOT)?.pin_hash))
+            .unwrap()
+            .unwrap();
+        assert!(stored.starts_with("$argon2id$"), "{stored}");
+        assert_ne!(stored, bir_core::crypto::hash_pin("0817"));
+    }
+
+    /// Route-3 device filing pickup is owner-only: in a client session the exported verb is
+    /// refused by the host table before any network or filing-row work can start.
+    #[test]
+    fn device_filing_pull_is_owner_only_in_a_client_session() {
+        setup();
+        client_sign_in();
+        let error = module()
+            .call("pull_device_filings", &args(vec![]))
+            .unwrap_err();
+        assert_eq!(error.message(), crate::client_scope::CLIENT_WRITE_REFUSED);
+    }
+
+    /// A client sees no owner setup facts: not the mode, not whether an admin PIN exists,
+    /// not the recovery-key or authenticator facts, and not the owner root.
+    #[test]
+    fn client_auth_state_hides_every_owner_credential_fact() {
+        setup();
+        add_second_taxpayer();
+        module().call("setup_solo", &args(vec![s(ROOT)])).unwrap();
+        module()
+            .call("set_taxpayer_pin", &args(vec![s(ROOT), s("0817")]))
+            .unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "987654321"))
+            .unwrap();
+        let answer =
+            crate::bir_module::to_json(&module().call("auth_state", &args(vec![])).unwrap());
+        assert_eq!(
+            answer["setup_complete"], true,
+            "the client still knows setup finished"
+        );
+        for key in [
+            "mode",
+            "admin_root",
+            "has_admin_pin",
+            "has_admin_totp",
+            "has_recovery_key",
+        ] {
+            assert!(answer[key].is_null(), "{key} leaked owner state: {answer}");
+        }
+    }
+
+    /// The biometric/device-owner proofs are the one owner-proof way back from a client
+    /// session. They may fail for want of an account or device proof, but never as a client write.
+    #[test]
+    fn device_owner_proofs_may_only_return_the_owner_from_a_client_session() {
+        setup();
+        client_sign_in();
+        let host = module();
+        for name in ["unlock_owner_biometric", "prove_device_owner"] {
+            if let Err(error) = host.begin(name, &args(vec![])) {
+                assert_ne!(
+                    error.message(),
+                    crate::client_scope::CLIENT_WRITE_REFUSED,
+                    "{name}"
+                );
+            }
+        }
+    }
+
     fn profile_credentials(tin: &str) -> (Option<String>, Option<String>) {
         with_database(|db| {
             let profile = get_profile_by_tin(db, tin)?;
@@ -5163,7 +6540,8 @@ mod tests {
     }
 
     fn truthy(result: HostResult) -> bool {
-        result.unwrap() == HostValue::Bool(true)
+        let answer = result.unwrap() == HostValue::Bool(true);
+        answer
     }
 
     fn state() -> serde_json::Value {
@@ -5246,6 +6624,7 @@ mod tests {
         assert_eq!(
             state(),
             serde_json::json!({
+                "setup_complete": false,
                 "mode": null,
                 "admin_root": null,
                 "has_admin_pin": false,
@@ -5391,6 +6770,10 @@ mod tests {
         assert!(truthy(verify_admin_pin(&args(vec![s("4321")]))));
         assert!(!truthy(verify_admin_pin(&args(vec![s("0817")]))));
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
+        assert!(
+            truthy(verify_admin_pin(&args(vec![s("4321")]))),
+            "back in as admin"
+        );
         // The former owner is no longer protected from archiving.
         set_taxpayer_archived(&args(vec![s(ROOT), HostValue::Bool(true)])).unwrap();
         set_taxpayer_archived(&args(vec![s(ROOT), HostValue::Bool(false)])).unwrap();
@@ -5437,6 +6820,10 @@ mod tests {
         assert!(truthy(verify_admin_pin(&args(vec![s("0817")]))));
         set_admin_pin(&args(vec![s("4321")])).unwrap();
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("4321")]))));
+        assert!(
+            truthy(verify_admin_pin(&args(vec![s("4321")]))),
+            "back in as admin"
+        );
         set_admin_totp(&args(vec![s(SECRET), s(&current_code(SECRET))])).unwrap();
         assert!(has_totp());
         assert!(truthy(verify_admin_totp(&args(vec![s(&current_code(
@@ -5717,11 +7104,41 @@ mod tests {
     }
 
     #[test]
+    fn a_successful_client_sign_in_is_the_host_creation_guard() {
+        setup();
+        setup_helpdesk(&args(vec![s("1234")])).unwrap();
+        set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
+        assert!(truthy(sign_in_taxpayer_pin(&args(vec![
+            s(ROOT),
+            s("4321")
+        ]))));
+
+        let error = save_profile(&args(vec![json(new_profile_payload())])).unwrap_err();
+        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
+    }
+
+    #[test]
+    fn an_admin_override_is_the_host_creation_guard() {
+        setup();
+        setup_helpdesk(&args(vec![s("1234")])).unwrap();
+        assert!(!truthy(open_taxpayer_with_admin_pin(&args(vec![
+            s(ROOT),
+            s("9999")
+        ]))));
+        with_database(|db| Ok(assert!(!crate::client_session::client_session_active(db)))).unwrap();
+        assert!(truthy(open_taxpayer_with_admin_pin(&args(vec![
+            s(ROOT),
+            s("1234")
+        ]))));
+        with_database(|db| Ok(assert!(crate::client_session::client_session_active(db)))).unwrap();
+    }
+
+    #[test]
     fn save_profile_refuses_to_create_in_a_client_session() {
         setup();
-        crate::client_session::set_client_session(true);
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = save_profile(&args(vec![json(new_profile_payload())])).unwrap_err();
-        crate::client_session::set_client_session(false);
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         let profile_exists = with_database(|db| {
             Ok(db
@@ -5918,7 +7335,10 @@ mod tests {
                 save_profile(&args(vec![page])).unwrap();
             }
         };
-        let taxpayer_pin = |pin: &str| truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s(pin)])));
+        let taxpayer_pin = |pin: &str| {
+            let matched = truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s(pin)])));
+            matched
+        };
         let admin_pin = |pin: &str| truthy(verify_admin_pin(&args(vec![s(pin)])));
 
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
@@ -5931,11 +7351,13 @@ mod tests {
         assert!(!taxpayer_pin("0817"), "the PIN set_profile_pin replaced");
 
         setup_solo(&args(vec![s(ROOT)])).unwrap();
+        assert!(admin_pin("2468"), "back in as the solo admin");
         set_admin_pin(&args(vec![s("4321")])).unwrap();
         round_trip("4321");
         assert!(admin_pin("4321"), "set_admin_pin's solo PIN");
         assert!(taxpayer_pin("4321"), "the solo admin PIN is the owner's");
         assert!(!taxpayer_pin("2468"), "the PIN set_admin_pin replaced");
+        assert!(admin_pin("4321"), "back in as admin");
 
         change_to_helpdesk(&args(vec![s("4321"), null(), s("5555")])).unwrap();
         round_trip("5555");
@@ -5945,6 +7367,7 @@ mod tests {
             "the admin PIN change_to_helpdesk replaced"
         );
         assert!(taxpayer_pin("4321"), "the former owner keeps their PIN");
+        assert!(admin_pin("5555"), "back in as admin");
 
         set_admin_pin(&args(vec![s("6666")])).unwrap();
         round_trip("6666");
@@ -6038,8 +7461,8 @@ mod tests {
         assert_eq!(stored_pin(), changed);
     }
 
-    /// N3: a client or help-desk admin PIN set through the page's synchronous verbs is stored in the old form for a
-    /// moment and rehashed to Argon2id on its own thread straight after; it opens either way.
+    /// A client or help-desk admin PIN written now is Argon2id immediately; one an earlier
+    /// version stored in the old SHA-256 form still opens and is upgraded on its first match.
     #[test]
     fn pins_written_from_b1_on_become_argon2id() {
         setup();
@@ -6049,18 +7472,18 @@ mod tests {
                 .unwrap_or_default()
         };
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
-        join_last_rehash();
-        assert!(stored_pin().starts_with("$argon2id$"));
+        assert!(
+            stored_pin().starts_with("$argon2id$"),
+            "a new PIN is never written in the old unsalted form, even before the old rehash pass"
+        );
         assert!(truthy(verify_taxpayer_pin(&args(vec![s(ROOT), s("0817")]))));
 
         setup_helpdesk(&args(vec![s("2468")])).unwrap();
-        join_last_rehash();
         let admin = stored_setting(ADMIN_PIN_HASH).unwrap_or_default();
         assert!(admin.starts_with("$argon2id$"), "setup_helpdesk");
         assert!(truthy(verify_admin_pin(&args(vec![s("2468")]))));
 
         set_admin_pin(&args(vec![s("1357")])).unwrap();
-        join_last_rehash();
         assert!(
             stored_setting(ADMIN_PIN_HASH)
                 .unwrap_or_default()
@@ -6580,6 +8003,7 @@ mod tests {
 
     #[test]
     fn mac_login_answers_without_blocking_the_caller_off_macos() {
+        setup();
         if mac_login_available() {
             return; // would show a real OS prompt
         }
@@ -6704,27 +8128,53 @@ mod tests {
     }
 
     #[test]
-    fn import_archive_refuses_a_client_session_before_the_dialog() {
-        setup();
-        crate::client_session::set_client_session(true);
-        let error = match module().begin("import_archive", &args(vec![])) {
-            Ok(_) => panic!("a client session opened the import dialog"),
-            Err(error) => error,
-        };
-        crate::client_session::set_client_session(false);
-        assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
-    }
-
-    #[test]
     fn import_archive_from_refuses_a_client_session() {
         setup();
         let scratch = ScratchDir::new("client-refused");
         let archive = profile_archive(&scratch);
-        crate::client_session::set_client_session(true);
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = import_archive_from(&archive).unwrap_err();
-        crate::client_session::set_client_session(false);
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
         assert!(!archive_imported(), "a refused import added the profile");
+    }
+
+    /// #523: every import — a profile archive's included — first leaves a
+    /// safety copy of the database as it was, so the import can be undone.
+    /// RED until the profile branch saves one.
+    #[test]
+    fn import_archive_from_a_client_session_merges_an_existing_profile() {
+        setup();
+        let scratch = ScratchDir::new("client-existing");
+        let archive = scratch.path().join("existing.zip");
+        with_database(|db| {
+            bir_core::export::export_profile_data(db, TIN, &archive, None)
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+        let answer = import_archive_from(&archive).unwrap();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
+        assert_eq!(to_json(&answer)["kind"], "profile");
+    }
+
+    #[test]
+    fn import_archive_from_a_client_session_still_refuses_a_database_restore() {
+        setup();
+        let scratch = ScratchDir::new("client-database");
+        let archive = scratch.path().join("database.zip");
+        with_database(|db| {
+            bir_core::export::export_database_zip(db, &archive)
+                .map_err(|error| HostError::new(error.to_string()))
+        })
+        .unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+        let error = import_archive_from(&archive).unwrap_err();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
+        assert_eq!(
+            error.message(),
+            crate::client_session::RESTORE_DATABASE_REFUSED
+        );
     }
 
     /// `import_archive_from` imports a profile archive into the open
@@ -6798,6 +8248,1321 @@ mod tests {
             Ok(())
         })
         .unwrap();
+    }
+
+    /// `import_archive_from` replaces the open database with a database
+    /// archive, after a safety copy of the file it replaces. That path
+    /// writes the app's database file and reads its key, so it runs in a
+    /// child test process whose `BIR_DATABASE_PATH` is a scratch file and
+    /// whose `EBIR_TEST_ENV` keeps the key off the keychain: never the live
+    /// database.
+    #[test]
+    fn a_profile_import_leaves_a_safety_copy() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_PROFILE_COPY_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let file = scratch.join("bir_data.db");
+            assert_eq!(db::app_database_path(), file, "the scratch database");
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-copy-inputs");
+            let archive = profile_archive(&inputs);
+            assert_eq!(
+                to_json(&import_archive_from(&archive).unwrap())["kind"],
+                serde_json::json!("profile")
+            );
+            let copies: Vec<String> = std::fs::read_dir(&scratch)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            assert_eq!(copies.len(), 1, "one safety copy: {copies:?}");
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-profile-copy");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_profile_import_leaves_a_safety_copy",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the profile-copy child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// #523: only the newest three safety copies per account are kept; the
+    /// older ones go, by the stamp's number — never the string, which orders
+    /// 9 before 10.
+    #[test]
+    fn only_the_newest_three_safety_copies_are_kept() {
+        let scratch = ScratchDir::new("prune-copies");
+        for stamp in [9u64, 10, 11, 12, 13] {
+            std::fs::write(
+                scratch.path().join(format!("bir_data.safety-{stamp}.db")),
+                b"x",
+            )
+            .unwrap();
+        }
+        std::fs::write(scratch.path().join("bir_data.db"), b"x").unwrap();
+        prune_safety_copies(scratch.path(), None);
+        let mut left: Vec<String> = std::fs::read_dir(scratch.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("bir_data.safety-"))
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                "bir_data.safety-11.db".to_string(),
+                "bir_data.safety-12.db".to_string(),
+                "bir_data.safety-13.db".to_string()
+            ],
+            "the newest three stay"
+        );
+    }
+
+    /// #523: Undo this import puts back the data from before the import
+    /// exactly, and first keeps the current data as a safety copy itself, so
+    /// the undo can be undone.
+    #[test]
+    fn undo_last_import_puts_back_the_pre_import_data() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_ROUNDTRIP_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(
+                db::app_database_path(),
+                scratch.join("bir_data.db"),
+                "the scratch database"
+            );
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported(), "the import ran");
+            undo_last_import(&args(vec![])).unwrap();
+            assert!(
+                !archive_imported(),
+                "the archived profile is gone after the undo"
+            );
+            assert!(
+                profile_names().contains(&"Example Trading Corp".to_string()),
+                "what was there before is back: {:?}",
+                profile_names()
+            );
+            // The undo itself can be undone: the copy it made first is there.
+            let copies: Vec<String> = std::fs::read_dir(&scratch)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            assert!(copies.len() >= 2, "the undo kept a copy first: {copies:?}");
+            undo_last_import(&args(vec![])).unwrap();
+            assert!(
+                archive_imported(),
+                "the undo of the undo brings the import back"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-roundtrip");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_puts_back_the_pre_import_data",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// #523: the undo is refused while one of the account's returns is being
+    /// sent, with a plain sentence — and with the send finished the same undo
+    /// runs, the positive control that the refusal really is the send.
+    #[test]
+    fn undo_last_import_during_a_send_is_refused() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_BUSY_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(
+                db::app_database_path(),
+                scratch.join("bir_data.db"),
+                "the scratch database"
+            );
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-busy-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported(), "the import ran");
+            let key = bir_core::background_cron::room_job_key(
+                &crate::open_room::job_key_prefix(),
+                "job:undo-race",
+            );
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .insert(key.clone());
+            match undo_last_import(&args(vec![])) {
+                Ok(_) => panic!("the undo swapped under a send"),
+                Err(error) => assert!(
+                    error.message().contains("A return is being sent"),
+                    "{}",
+                    error.message()
+                ),
+            }
+            assert!(archive_imported(), "the refused undo changed nothing");
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .remove(&key);
+            undo_last_import(&args(vec![])).expect("the positive control undoes");
+            assert!(!archive_imported(), "the undo puts the data back");
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-busy");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_during_a_send_is_refused",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo-busy child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok"),
+            "the child ran"
+        );
+    }
+
+    /// #523: a restored database is never a queue the worker may send. The way-back copy here
+    /// holds a queued 2551Q; after Undo the row is a Draft with the person-facing reason before
+    /// the worker is started, so its first tick makes no transport call.
+    #[test]
+    fn undo_gives_back_restored_queued_returns_before_sending_resumes() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_QUEUED_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let _end = EngineEnd;
+                    let mut profile = demo_profile();
+                    profile.tax_elections.push(bir_core::profile::TaxElectionHistory {
+                        taxable_year: 2024,
+                        election: bir_core::profile::IncomeTaxElection::GraduatedUnspecified,
+                        elected_at: chrono::NaiveDateTime::default(),
+                        source_form: "2551Qv2018".to_string(),
+                    });
+                    profile.ensure_profile_version_ledger();
+                    with_database(|db| {
+                        db.save_profile(profile.clone()).map_err(db_error)?;
+                        let mut draft = bir_core::forms::form_2551q::Form2551QDraft::new_from_effective_profile(&profile, 2024, 1);
+                        draft.item_13_election = bir_core::forms::form_2551q::Item13Election::Graduated;
+                        draft.transition_to_queued().map_err(|errors| HostError::new(format!("{errors:?}")))?;
+                        db.save_queued_2551q_draft_and_election(&draft).map_err(db_error)?;
+                        Ok(())
+                    }).unwrap();
+                    let inputs = ScratchDir::new("undo-queued-inputs");
+                    let archive = profile_archive(&inputs);
+                    import_archive_from(&archive).unwrap();
+                    undo_last_import(&args(vec![])).unwrap();
+                    let stored = with_database(|db| {
+                        db.get_2551q_draft(&profile.tin.full(), 2024, 1).map_err(db_error)
+                    }).unwrap().expect("the restored 2551Q");
+                    assert_eq!(stored.status, bir_core::forms::FilingStatus::Draft);
+                    assert_eq!(stored.last_error.as_deref(), Some(bir_core::import::RESTORED_QUEUED_RETURN_NOTE));
+                    let send = crate::send_state::send_state(&crate::send_state::facts_of_2551q(&stored, false)).expect("the visible send line");
+                    assert_eq!(send.stage, "refused");
+                    assert!(send.line.contains("was not sent"), "{}", send.line);
+                    assert!(send.line.contains("queue it again"), "{}", send.line);
+
+                    bir_core::background_cron::reset_token_transport_counts();
+                    bir_core::background_cron::use_token_fetching_transport(true);
+                    let handle = open_database_slot().unwrap();
+                    start_submission_worker(handle);
+                    wake_submission_worker();
+                    std::thread::sleep(std::time::Duration::from_millis(1200));
+                    assert_eq!(bir_core::background_cron::token_transport_counts(), (0, 0));
+                    bir_core::background_cron::use_token_fetching_transport(false);
+                }).join().expect("the undo engine");
+            });
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-queued");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_gives_back_restored_queued_returns_before_sending_resumes",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo-queued child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a failed way-back copy never deletes the live database first. The injected failure
+    /// is at the install copy itself; the post-import file still opens with both profiles, and
+    /// the same undo succeeds once the injection is gone.
+    #[test]
+    fn undo_install_copy_failure_leaves_the_live_database_as_it_is() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_COPY_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-copy-fail-inputs");
+            let archive = profile_archive(&inputs);
+            import_archive_from(&archive).unwrap();
+            assert!(archive_imported());
+            FAIL_NEXT_UNDO_INSTALL_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("Could not put the copy back"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                error.message().contains("left as it is"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                archive_imported(),
+                "the live post-import database is still there"
+            );
+            assert!(profile_names().contains(&"Example Trading Corp".to_string()));
+            assert!(
+                scratch.join("bir_data.db").is_file(),
+                "the live file was not deleted"
+            );
+            undo_last_import(&args(vec![])).expect("the positive control undoes");
+            assert!(!archive_imported());
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-copy-fail");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_install_copy_failure_leaves_the_live_database_as_it_is",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the copy-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a failed profile merge removes only the safety copy that call made; a copy already
+    /// there is never mistaken for it or deleted.
+    #[test]
+    fn a_failed_profile_import_removes_only_its_own_safety_copy() {
+        const SCRATCH: &str = "BIR_SHELL_PROFILE_COPY_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Example Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            for stamp in 1..=3 {
+                std::fs::copy(
+                    scratch.join("bir_data.db"),
+                    scratch.join(format!("bir_data.safety-{stamp}.db")),
+                )
+                .unwrap();
+            }
+            let broken = scratch.join("broken.zip");
+            let mut zip = zip::ZipWriter::new(std::fs::File::create(&broken).unwrap());
+            zip.start_file("profile.json", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            std::io::Write::write_all(&mut zip, b"not json").unwrap();
+            zip.finish().unwrap();
+            assert!(import_archive_from(&broken).is_err());
+            let mut copies: Vec<String> = std::fs::read_dir(&scratch)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            copies.sort();
+            assert_eq!(
+                copies,
+                vec![
+                    "bir_data.safety-1.db".to_string(),
+                    "bir_data.safety-2.db".to_string(),
+                    "bir_data.safety-3.db".to_string()
+                ],
+                "the pre-existing copies stay and the failed call's copy is gone: {copies:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("profile-copy-fail");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_failed_profile_import_removes_only_its_own_safety_copy",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the profile-copy-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: an interrupted safety copy never becomes a truncated newest copy: the failure is
+    /// injected after bytes are written, and neither the target nor its temporary sibling stays.
+    #[test]
+    fn a_failed_safety_copy_is_never_published() {
+        const SCRATCH: &str = "BIR_SHELL_COPY_NOT_PUBLISHED_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let source = scratch.join("source.db");
+            let target = scratch.join("bir_data.safety-9.db");
+            std::fs::write(&source, b"more than zero bytes").unwrap();
+            FAIL_COMPLETED_COPY_AFTER_WRITE.store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(copy_completed(&source, &target).is_err());
+            assert!(!target.exists(), "no partial target");
+            let left: Vec<String> = std::fs::read_dir(&scratch)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.contains(".tmp-"))
+                .collect();
+            assert!(left.is_empty(), "no temporary copy published: {left:?}");
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&source, std::fs::Permissions::from_mode(0o640)).unwrap();
+                copy_completed(&source, &target).unwrap();
+                assert_eq!(
+                    std::fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+                    0o640,
+                    "the complete copy keeps the database file's permissions"
+                );
+            }
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("copy-not-published");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_failed_safety_copy_is_never_published",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the copy-not-published child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a same-second stamp never overwrites a safety copy already there; the next free
+    /// stamp names the new copy, exactly as undo's collision loop does.
+    #[test]
+    fn a_safety_copy_name_skips_stamps_already_in_use() {
+        let scratch = ScratchDir::new("copy-name-collision");
+        std::fs::write(scratch.path().join("bir_data.safety-10.db"), b"old").unwrap();
+        std::fs::write(scratch.path().join("bir_data.safety-11.db"), b"old").unwrap();
+        assert_eq!(
+            fresh_safety_copy_path(scratch.path(), 10),
+            scratch.path().join("bir_data.safety-12.db")
+        );
+    }
+
+    /// #523: a backward clock can make the copy just taken look oldest by stamp. Pruning keeps
+    /// that copy and deletes the next eldest instead.
+    #[test]
+    fn pruning_never_deletes_the_copy_just_taken_after_a_backward_clock_step() {
+        let scratch = ScratchDir::new("prune-backward-clock");
+        for stamp in [20u64, 21, 22, 23] {
+            std::fs::write(
+                scratch.path().join(format!("bir_data.safety-{stamp}.db")),
+                b"x",
+            )
+            .unwrap();
+        }
+        let just_taken = scratch.path().join("bir_data.safety-10.db");
+        std::fs::write(&just_taken, b"new").unwrap();
+        prune_safety_copies(scratch.path(), Some(&just_taken));
+        assert!(just_taken.exists(), "the copy just taken stays");
+        assert!(
+            !scratch.path().join("bir_data.safety-20.db").exists(),
+            "the eldest unprotected copy goes"
+        );
+    }
+
+    /// #523: with no copy on the device the undo is refused in plain words,
+    /// and nothing changes.
+    #[test]
+    fn undo_last_import_without_a_copy_is_refused() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_NO_COPY_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
+            setup();
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("no copy") || error.message().contains("Nothing to undo"),
+                "{}",
+                error.message()
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-no-copy");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_last_import_without_a_copy_is_refused",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("BIR_DATABASE_PATH", scratch.path().join("bir_data.db"))
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the no-copy child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// Final follow-up A: a failure after the database import's copy record is written
+    /// rolls back both halves of that record before the call returns.
+    #[test]
+    fn final_cut2_restore_placeholder_failure_rolls_back_copy_record() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let inputs = ScratchDir::new("cut2a-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let data = db::app_database_path().parent().unwrap().to_path_buf();
+            let record_path = data.join(".bir_data.last-safety-copy");
+            let record_before = std::fs::read_to_string(&record_path).unwrap();
+            let archive = good_database_archive(&scratch);
+            let db_path = db::app_database_path();
+            let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+            FAIL_NEXT_DATABASE_RESTORE_PLACEHOLDER_SWAP
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+
+            assert!(restore_staged_database(staged, &db_path, 9).is_err());
+            assert!(
+                !data.join("bir_data.safety-9.db").exists(),
+                "the copy this failed restore created is gone"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&record_path).unwrap(),
+                record_before,
+                "the previous last-import record is back"
+            );
+            assert!(profile_names().contains(&"Archived Holdings Inc".to_string()));
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut2_restore_placeholder_failure_rolls_back_copy_record",
+            &ScratchDir::new("cut2a-restore-record"),
+        );
+    }
+
+    /// Final follow-up A control: pruning can thin old copies, but never the copy the
+    /// last-import record names, even when it has the oldest stamp.
+    #[test]
+    fn final_cut2_pruning_never_deletes_the_recorded_copy() {
+        let scratch = ScratchDir::new("cut2a-prune-recorded");
+        for stamp in 1..=4 {
+            std::fs::write(
+                scratch.path().join(format!("bir_data.safety-{stamp}.db")),
+                format!("copy {stamp}"),
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            scratch.path().join(".bir_data.last-safety-copy"),
+            "bir_data.safety-1.db\n",
+        )
+        .unwrap();
+        prune_safety_copies(
+            scratch.path(),
+            Some(&scratch.path().join("bir_data.safety-4.db")),
+        );
+        assert!(scratch.path().join("bir_data.safety-1.db").is_file());
+        assert!(scratch.path().join("bir_data.safety-4.db").is_file());
+    }
+
+    /// Final follow-up B: if the undo placeholder swap fails, the live database is still
+    /// the live database — no restore mark and no worker demotion of its queued row.
+    #[test]
+    fn final_cut2_undo_placeholder_failure_clears_mark_and_keeps_live_queue() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let mut profile = demo_profile();
+            profile
+                .tax_elections
+                .push(bir_core::profile::TaxElectionHistory {
+                    taxable_year: 2024,
+                    election: bir_core::profile::IncomeTaxElection::GraduatedUnspecified,
+                    elected_at: chrono::NaiveDateTime::default(),
+                    source_form: "2551Qv2018".to_string(),
+                });
+            profile.ensure_profile_version_ledger();
+            with_database(|db| {
+                db.save_profile(profile.clone()).map_err(db_error)?;
+                let mut draft =
+                    bir_core::forms::form_2551q::Form2551QDraft::new_from_effective_profile(
+                        &profile, 2024, 1,
+                    );
+                draft.item_13_election = bir_core::forms::form_2551q::Item13Election::Graduated;
+                draft
+                    .transition_to_queued()
+                    .map_err(|errors| HostError::new(format!("{errors:?}")))?;
+                db.save_queued_2551q_draft_and_election(&draft)
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("cut2b-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let before = with_database(|db| {
+                db.get_2551q_draft(&profile.tin.full(), 2024, 1)
+                    .map_err(db_error)
+            })
+            .unwrap()
+            .expect("the live queued 2551Q");
+            assert_eq!(before.status, bir_core::forms::FilingStatus::Queued);
+            FAIL_NEXT_UNDO_PLACEHOLDER_SWAP.store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(undo_last_import(&args(vec![])).is_err());
+            let db_path = db::app_database_path();
+            assert!(
+                !bir_core::restore_guard::restored_rows_pending(&db_path),
+                "no restored-rows mark survives the failed placeholder swap"
+            );
+
+            let job_key = bir_core::background_cron::room_job_key(
+                &bir_core::background_cron::fixed_room_key(),
+                &bir_core::background_cron::submission_job_key(
+                    "2551Q",
+                    &profile.tin.full(),
+                    2024,
+                    None,
+                    Some(1),
+                ),
+            );
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .insert(job_key.clone());
+            let handle = open_database_slot().unwrap();
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(bir_core::background_cron::run_queue_tick(handle));
+            runtime.shutdown_timeout(std::time::Duration::from_millis(0));
+            bir_core::background_cron::get_active_jobs()
+                .lock()
+                .unwrap()
+                .remove(&job_key);
+            let after = with_database(|db| {
+                db.get_2551q_draft(&profile.tin.full(), 2024, 1)
+                    .map_err(db_error)
+            })
+            .unwrap()
+            .expect("the live queued 2551Q after the tick");
+            assert_eq!(after.status, bir_core::forms::FilingStatus::Queued);
+            assert_eq!(after.submission_claim_token, before.submission_claim_token);
+            assert_eq!(after.submission_claimed_at, before.submission_claimed_at);
+            assert_eq!(
+                after.submission_put_started_at,
+                before.submission_put_started_at
+            );
+            assert_eq!(after.relay_pending, before.relay_pending);
+            assert_eq!(after.last_error, before.last_error);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut2_undo_placeholder_failure_clears_mark_and_keeps_live_queue",
+            &ScratchDir::new("cut2b-undo-mark"),
+        );
+    }
+
+    /// Final review cut 1: a database import's own safety copy is the copy Undo uses,
+    /// even when an earlier profile import wrote the record first.
+    #[test]
+    fn final_cut_database_import_records_the_copy_undo_uses() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let inputs = ScratchDir::new("cut1-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("111222333", "Edited Before Database Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            import_archive_from(&archive).unwrap();
+            assert_eq!(profile_names(), ["Restored Holdings Inc"]);
+            undo_last_import(&args(vec![])).unwrap();
+            let names = profile_names();
+            assert!(
+                names.contains(&"Edited Before Database Corp".to_string()),
+                "the edit just before the database import is back: {names:?}"
+            );
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "the earlier profile import is part of that state: {names:?}"
+            );
+            assert!(
+                !names.contains(&"Restored Holdings Inc".to_string()),
+                "the database archive itself is undone: {names:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut_database_import_records_the_copy_undo_uses",
+            &ScratchDir::new("cut1-record"),
+        );
+    }
+
+    /// Final review cut 2: a failed database restore does not leave its own copy behind,
+    /// and pruning can never delete the copy the record still names.
+    #[test]
+    fn final_cut_failed_database_restore_removes_its_copy_and_protects_the_record() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let data = db::app_database_path().parent().unwrap().to_path_buf();
+            let db_path = db::app_database_path();
+            with_database(|db| db.checkpoint().map_err(db_error)).unwrap();
+            for stamp in 1..=3 {
+                std::fs::copy(&db_path, data.join(format!("bir_data.safety-{stamp}.db"))).unwrap();
+            }
+            std::fs::write(
+                data.join(".bir_data.last-safety-copy"),
+                "bir_data.safety-1.db\n",
+            )
+            .unwrap();
+            let archive = good_database_archive(&scratch);
+            let staged = bir_core::import::stage_database_zip(&archive, &db_path).unwrap();
+            std::fs::remove_file(staged.path()).unwrap();
+
+            assert!(restore_staged_database(staged, &db_path, 9).is_err());
+            assert!(
+                data.join("bir_data.safety-1.db").is_file(),
+                "the recorded copy survives pruning"
+            );
+            assert!(
+                !data.join("bir_data.safety-9.db").exists(),
+                "the failed restore's own copy is removed"
+            );
+            assert_eq!(
+                std::fs::read_to_string(data.join(".bir_data.last-safety-copy")).unwrap(),
+                "bir_data.safety-1.db\n",
+                "the earlier record is restored"
+            );
+            assert_eq!(profile_names(), ["Kept Trading Corp"]);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "final_cut_failed_database_restore_removes_its_copy_and_protects_the_record",
+            &ScratchDir::new("cut2-failed-restore"),
+        );
+    }
+
+    /// Final review cut 3: the durable mark is written before the live connection is
+    /// swapped away; when that write fails, rooms mode is still open on the data it had.
+    #[test]
+    fn final_cut_mark_write_failure_leaves_the_room_open_on_live_data() {
+        const SCRATCH: &str = "BIR_SHELL_MARK_WRITE_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("cut3-profile-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let db_path = db::app_database_path();
+            let record_before =
+                std::fs::read_to_string(safety_copy_record_path(db_path.parent().unwrap()))
+                    .unwrap();
+            FAIL_NEXT_RESTORE_MARK_WRITE.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("Could not mark"),
+                "{}",
+                error.message()
+            );
+            let names = profile_names();
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "the live post-import data is still open: {names:?}"
+            );
+            assert!(
+                names.contains(&"Kept Trading Corp".to_string()),
+                "the original profile is still open too: {names:?}"
+            );
+            assert!(
+                !bir_core::restore_guard::restored_rows_pending(&db_path),
+                "a failed undo leaves no demotion mark on the live database"
+            );
+            assert_eq!(
+                std::fs::read_to_string(safety_copy_record_path(db_path.parent().unwrap()))
+                    .unwrap(),
+                record_before,
+                "the failed undo restores the previous copy record rather than leaving its own"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("cut3-mark-write");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::final_cut_mark_write_failure_leaves_the_room_open_on_live_data",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the mark-write-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: every restored row with send evidence is restore-held; only a plain row demotes.
+    #[test]
+    fn undo_preserves_send_evidence_and_demotes_plain_rows_before_sending_resumes() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let started = serde_json::json!({
+                "status":"Queued",
+                "submission_claim_token":"started-token",
+                "submission_claimed_at":"2026-06-01T00:00:00Z",
+                "submission_claim_lease_until":"2999-06-01T00:05:00Z",
+                "submission_put_started_at":"2026-06-01T00:01:00Z",
+                "relay_pending":true,
+                "last_error":"outcome pending sentinel"
+            })
+            .to_string();
+            let expired = serde_json::json!({
+                "status":"Queued",
+                "submission_claim_token":"expired-token",
+                "submission_claimed_at":"2020-06-01T00:00:00Z",
+                "submission_claim_lease_until":"2020-06-01T00:05:00Z",
+                "relay_pending":false,
+                "last_error":"expired claim sentinel"
+            })
+            .to_string();
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                &started,
+                "2026-06-01 00:00:00",
+            );
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(2),
+                "Queued",
+                &expired,
+                "2026-06-01 00:00:00",
+            );
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(3),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-send-started-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            let rows = draft_rows("2551Q", 2026);
+            assert_eq!(rows.len(), 3, "{rows:?}");
+            let started_row: serde_json::Value = serde_json::from_str(&rows[0].2).unwrap();
+            assert_eq!(rows[0].1, "Queued");
+            assert_eq!(started_row["submission_claim_token"], "started-token");
+            assert_eq!(
+                started_row["submission_put_started_at"],
+                "2026-06-01T00:01:00Z"
+            );
+            assert_eq!(started_row["relay_pending"], true);
+            assert_eq!(started_row["last_error"], "outcome pending sentinel");
+            let expired_row: serde_json::Value = serde_json::from_str(&rows[1].2).unwrap();
+            assert_eq!(rows[1].1, "Queued", "{expired_row:?}");
+            assert_eq!(expired_row["restored_send_hold"], true);
+            assert_eq!(expired_row["submission_claim_token"], "expired-token");
+            let plain_row: serde_json::Value = serde_json::from_str(&rows[2].2).unwrap();
+            assert_eq!(rows[2].1, "Draft", "{plain_row:?}");
+            assert_eq!(
+                plain_row["submission_error"],
+                bir_core::import::RESTORED_QUEUED_RETURN_NOTE
+            );
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let handle = open_database_slot().unwrap();
+            start_submission_worker(handle);
+            wake_submission_worker();
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            assert_eq!(bir_core::background_cron::token_transport_counts(), (0, 0));
+            bir_core::background_cron::use_token_fetching_transport(false);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "undo_preserves_send_evidence_and_demotes_plain_rows_before_sending_resumes",
+            &ScratchDir::new("undo-send-started"),
+        );
+    }
+
+    /// #523: a room reopen failure cannot skip demotion or make the pause decision on the
+    /// wrong slot: the restored file itself is made safe before the recovery error returns.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn undo_demotes_the_restored_file_before_a_reopen_failure_returns() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_REOPEN_FAIL_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-reopen-fail-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("could not be reopened"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                !error.message().contains("could not be made safe"),
+                "{}",
+                error.message()
+            );
+            let conn = rusqlite::Connection::open(layout.legacy_database()).unwrap();
+            let (status, data_json): (String, String) = conn
+                .query_row(
+                    "SELECT status, data_json FROM form_drafts WHERE form_code = '2551Q' AND taxable_year = 2026",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap();
+            assert_eq!(status, "Draft");
+            let value: serde_json::Value = serde_json::from_str(&data_json).unwrap();
+            assert_eq!(
+                value["submission_error"],
+                bir_core::import::RESTORED_QUEUED_RETURN_NOTE
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-reopen-fail");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::undo_demotes_the_restored_file_before_a_reopen_failure_returns",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the undo-reopen-failure child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: when the copy never went in, no recovery failure may make the error claim that
+    /// it did. The live database remains what it was.
+    #[test]
+    fn a_failed_undo_install_never_says_the_database_was_put_back() {
+        const SCRATCH: &str = "BIR_SHELL_UNDO_FAILED_INSTALL_REOPEN_SCRATCH";
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
+            let scratch = std::path::PathBuf::from(scratch);
+            let _turn = crate::session::test_turn();
+            crate::open_room::reset_for_tests();
+            crate::session::reset_for_tests();
+            bir_core::db::set_open_room_database(None);
+            bir_core::platform::set_device_dir_override(Some(scratch.clone()));
+            let layout = bir_core::rooms::Layout::at(&scratch);
+            std::fs::create_dir_all(layout.device_dir()).unwrap();
+            crate::account_gate::set_unlocked(true);
+            crate::session::open_legacy_in_place_for_test(
+                &layout,
+                "user-a".into(),
+                "example.test".into(),
+            )
+            .unwrap();
+            with_database(|db| {
+                db.create_taxpayer(new_taxpayer("123456788", "Kept Trading Corp"))
+                    .map_err(db_error)?;
+                Ok(())
+            })
+            .unwrap();
+            let inputs = ScratchDir::new("undo-failed-install-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            FAIL_NEXT_UNDO_INSTALL_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
+            FAIL_NEXT_RESTORE_REOPEN.store(true, std::sync::atomic::Ordering::SeqCst);
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("Could not put the copy back"),
+                "{}",
+                error.message()
+            );
+            assert!(
+                !error.message().contains("was put back"),
+                "{}",
+                error.message()
+            );
+            let verify = Database::open(layout.legacy_database()).unwrap();
+            let names: Vec<String> = verify
+                .list_profiles()
+                .unwrap()
+                .into_iter()
+                .map(|profile| profile.full_name.clone())
+                .collect();
+            assert!(
+                names.contains(&"Archived Holdings Inc".to_string()),
+                "{names:?}"
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        let scratch = ScratchDir::new("undo-failed-install-reopen");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "bir_module::tests::a_failed_undo_install_never_says_the_database_was_put_back",
+                "--nocapture",
+            ])
+            .current_dir(scratch.path())
+            .env(SCRATCH, scratch.path())
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .env_remove("BIR_DATABASE_PATH")
+            .env_remove("BIR_DEVICE_DIR")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the failed-install/reopen child failed");
+        assert_eq!(
+            std::fs::read_to_string(scratch.path().join("child-done"))
+                .ok()
+                .as_deref(),
+            Some("ok")
+        );
+    }
+
+    /// #523: a demotion that cannot finish leaves a durable room marker, so restarting the
+    /// process cannot unblock the restored queue; the failed undo's own copy is removed.
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_failed_undo_demotion_blocks_sending_after_restart_and_removes_its_copy() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            insert_draft(
+                "2551Q",
+                2026,
+                Some(1),
+                "Queued",
+                "{\"status\":\"Queued\"}",
+                "2026-06-01 00:00:00",
+            );
+            let inputs = ScratchDir::new("undo-demote-fail-inputs");
+            import_archive_from(&profile_archive(&inputs)).unwrap();
+            let data = db::app_database_path().parent().unwrap().to_path_buf();
+            let copy = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .find(|path| {
+                    path.file_name()
+                        .unwrap()
+                        .to_string_lossy()
+                        .starts_with("bir_data.safety-")
+                })
+                .expect("the import safety copy");
+            let conn = rusqlite::Connection::open(&copy).unwrap();
+            conn.execute_batch(
+                "CREATE TRIGGER fail_undo_demotion BEFORE UPDATE ON form_drafts BEGIN SELECT RAISE(ABORT, 'demote blocked'); END;",
+            ).unwrap();
+            drop(conn);
+            let before: Vec<_> = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            let error = undo_last_import(&args(vec![])).unwrap_err();
+            assert!(
+                error.message().contains("could not be made safe"),
+                "{}",
+                error.message()
+            );
+            let marker = data.join("bir_data.db.restored-rows-pending");
+            assert!(marker.is_file(), "the durable room marker exists");
+            let after: Vec<_> = std::fs::read_dir(&data)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.safety-"))
+                .collect();
+            assert_eq!(
+                after.len(),
+                before.len(),
+                "the failed undo added no way-back copy: {after:?}"
+            );
+            with_database(|db| {
+                db.conn_for_tests()
+                    .execute_batch("DROP TRIGGER fail_undo_demotion;")
+                    .map_err(db_error)
+            })
+            .unwrap();
+            crate::account_gate::set_unlocked(true);
+            bir_core::background_cron::reset_token_transport_counts();
+            bir_core::background_cron::use_token_fetching_transport(true);
+            let handle = open_database_slot().unwrap();
+            start_submission_worker(handle);
+            wake_submission_worker();
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            assert_eq!(bir_core::background_cron::token_transport_counts(), (0, 0));
+            assert!(!marker.exists(), "a successful retry cleared the marker");
+            bir_core::background_cron::use_token_fetching_transport(false);
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "a_failed_undo_demotion_blocks_sending_after_restart_and_removes_its_copy",
+            &ScratchDir::new("undo-demote-fail"),
+        );
+    }
+
+    /// #523: undo follows the copy recorded for the newest import/undo, not the highest
+    /// numeric stamp, so a backward clock cannot make an older copy win.
+    #[test]
+    fn undo_restores_the_recorded_copy_after_a_backward_clock_step() {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            let scratch = import_child(&scratch);
+            let data = db::app_database_path().parent().unwrap().to_path_buf();
+            for (stamp, tin, name) in [
+                (20u32, "111111110", "Wrong High Stamp Corp"),
+                (10u32, "222222220", "Recorded Pre Import Corp"),
+            ] {
+                let seed = data.join(format!("seed-{stamp}.db"));
+                let db = Database::open(&seed).unwrap();
+                db.create_taxpayer(new_taxpayer(tin, name)).unwrap();
+                db.checkpoint().unwrap();
+                drop(db);
+                std::fs::copy(&seed, data.join(format!("bir_data.safety-{stamp}.db"))).unwrap();
+            }
+            std::fs::write(
+                data.join(".bir_data.last-safety-copy"),
+                "bir_data.safety-10.db\n",
+            )
+            .unwrap();
+            undo_last_import(&args(vec![])).unwrap();
+            assert!(
+                profile_names().contains(&"Recorded Pre Import Corp".to_string()),
+                "{:?}",
+                profile_names()
+            );
+            assert!(
+                !profile_names().contains(&"Wrong High Stamp Corp".to_string()),
+                "{:?}",
+                profile_names()
+            );
+            std::fs::write(scratch.join("child-done"), "ok").unwrap();
+            return;
+        }
+        run_in_scratch_process(
+            "undo_restores_the_recorded_copy_after_a_backward_clock_step",
+            &ScratchDir::new("undo-recorded-copy"),
+        );
     }
 
     /// `import_archive_from` replaces the open database with a database
@@ -6948,6 +9713,7 @@ mod tests {
             .env("BIR_AUTH_BYPASS", "1")
             .env("BUWIZ_NO_KEYCHAIN", "1")
             .env("BIR_SFTP_DRY_RUN", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
             .status()
             .unwrap();
         assert!(status.success(), "{name}: the child failed");
@@ -7223,9 +9989,7 @@ mod tests {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
-            // The copy's name is taken by a folder, so copying onto it fails.
-            std::fs::create_dir(open_room_folder().join("bir_data.safety-7.db")).unwrap();
-
+            FAIL_NEXT_SAFETY_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
             match restore_database_archive(&archive, 7) {
                 Ok(_) => panic!("the import went on without a safety copy"),
                 Err(error) => {
@@ -7239,8 +10003,8 @@ mod tests {
             }
             assert_eq!(
                 import_leftovers(&scratch),
-                ["bir_data.safety-7.db"],
-                "only the folder that was in the way"
+                Vec::<String>::new(),
+                "the failed copy leaves nothing behind"
             );
             assert!(!RELEASED.get(), "the live connection was never let go");
             assert_eq!(profile_names(), ["Kept Trading Corp"]);
@@ -7491,33 +10255,60 @@ mod tests {
                 let rows = read_rows(&db);
                 assert_eq!(rows.len(), 2, "{rows:?}");
                 assert_eq!(rows[0].0, 5);
-                assert_eq!(rows[0].1, "Draft");
-                assert!(
-                    rows[0].2.contains("came from a database restore"),
-                    "{rows:?}"
+                let month_five: serde_json::Value = serde_json::from_str(&rows[0].2).unwrap();
+                if month_five_claimed_unstarted {
+                    assert_eq!(rows[0].1, "Queued", "{month_five:?}");
+                    assert_eq!(month_five["restored_send_hold"], true);
+                    assert_eq!(
+                        month_five["submission_claim_token"],
+                        "restore-expired-claim-token"
+                    );
+                } else {
+                    assert_eq!(rows[0].1, "Draft");
+                    assert!(
+                        rows[0].2.contains("came from a database restore"),
+                        "{rows:?}"
+                    );
+                }
+                assert_eq!(rows[1].1, claimed_in_backup.0);
+                assert_eq!(rows[1].3, claimed_in_backup.2);
+                let backup_json: serde_json::Value =
+                    serde_json::from_str(&claimed_in_backup.1).unwrap();
+                let started_json: serde_json::Value = serde_json::from_str(&rows[1].2).unwrap();
+                for key in [
+                    "submission_claim_token",
+                    "submission_claimed_at",
+                    "submission_put_started_at",
+                    "relay_pending",
+                    "submission_error",
+                ] {
+                    assert_eq!(started_json[key], backup_json[key], "{key}");
+                }
+                assert_eq!(started_json["restored_send_hold"], true);
+                assert_ne!(
+                    started_json["submission_claim_lease_until"],
+                    backup_json["submission_claim_lease_until"],
+                    "the restored backup lease does not pin the row into the future"
                 );
-                assert_eq!(
-                    (rows[1].1.clone(), rows[1].2.clone(), rows[1].3.clone()),
-                    claimed_in_backup,
-                    "the started row is byte-for-byte unchanged"
-                );
-                let unstarted_id: i64 = db
-                    .conn_for_tests()
-                    .query_row(
-                        "SELECT id FROM form_drafts
-                         WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter = 5",
-                        [],
-                        |row| row.get(0),
-                    )
-                    .unwrap();
-                let send = crate::send_state::stored_send(&db, unstarted_id).unwrap();
-                assert_eq!(send["stage"], "refused");
-                assert!(
-                    send["line"]
-                        .as_str()
-                        .is_some_and(|line| line.contains("came from a database restore")),
-                    "{send:?}"
-                );
+                if !month_five_claimed_unstarted {
+                    let unstarted_id: i64 = db
+                        .conn_for_tests()
+                        .query_row(
+                            "SELECT id FROM form_drafts
+                             WHERE form_code = '1601C' AND taxable_year = 2024 AND quarter = 5",
+                            [],
+                            |row| row.get(0),
+                        )
+                        .unwrap();
+                    let send = crate::send_state::stored_send(&db, unstarted_id).unwrap();
+                    assert_eq!(send["stage"], "refused");
+                    assert!(
+                        send["line"]
+                            .as_str()
+                            .is_some_and(|line| line.contains("came from a database restore")),
+                        "{send:?}"
+                    );
+                }
                 rows
             };
             bir_core::background_cron::reset_network_transport_counts();
@@ -7554,8 +10345,8 @@ mod tests {
         );
     }
 
-    /// A restored claimed row whose PUT never started is still demoted: an
-    /// expired lease must not let the first worker tick release and send it.
+    /// A restored claimed row whose PUT never started is restore-held too: the
+    /// backup lease is expired at restore, and the worker reconciles but never sends it.
     #[test]
     fn a_restored_claimed_unstarted_queued_row_is_not_sent() {
         restored_queued_rows_case(
@@ -7809,7 +10600,10 @@ mod tests {
 
             assert!(restore_staged_database(staged, &db_path, 9).is_err());
             assert_eq!(profile_names(), ["Kept Trading Corp"]);
-            assert_eq!(import_leftovers(&scratch), ["bir_data.safety-9.db"]);
+            assert!(
+                import_leftovers(&scratch).is_empty(),
+                "a failed restore does not leave the copy it created"
+            );
             std::fs::write(scratch.join("child-done"), "ok").unwrap();
             return;
         }
@@ -9505,7 +12299,17 @@ mod tests {
             "a strictly newer file no longer imports: {rows:?}"
         );
     }
+    #[test]
+    fn client_scope_tin_roots_are_read_by_characters_and_digits() {
+        assert_eq!(tin_root_chars("123456788").as_deref(), Some("123456788"));
+        assert_eq!(tin_root_chars("123-456-788").as_deref(), Some("123456788"));
+        assert_eq!(tin_root_chars("12345678é"), None);
+        assert_eq!(tin_root_chars("12345678a"), None);
+    }
 }
+
+#[cfg(test)]
+mod lock_tests;
 
 #[cfg(test)]
 mod reader_tests;

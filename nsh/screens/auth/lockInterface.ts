@@ -8,6 +8,9 @@ export interface LockState {
   room_open: boolean;
   store_lost: boolean;
   has_pin: boolean;
+  has_credential: boolean;
+  needs_totp: boolean;
+  totp_proven: boolean;
   set_at: string | null;
   unlocked: boolean;
   failures: number;
@@ -18,6 +21,10 @@ export interface LockState {
 export interface LockPresentation {
   account_masked: string;
   biometric: BiometricKind;
+  /** Queued or sending returns that a sign-out would leave waiting. */
+  returns_waiting: number;
+  /** Whether the client-handoff switch is on. Package C owns this fact; package A supplies it to the page. */
+  client_sign_in: boolean;
 }
 
 export type VerifyResult =
@@ -31,10 +38,11 @@ export type MaybePromise<T> = T | Promise<T>;
 export interface LockInterface {
   lockState(): LockState & LockPresentation;
   verify(pin: string): MaybePromise<VerifyResult>;
+  verifyTotp(token: string): MaybePromise<VerifyResult>;
   set(pin: string): MaybePromise<void>;
   biometric(): void;
   forgot(): void;
-  signOut(): void;
+  signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }
 
