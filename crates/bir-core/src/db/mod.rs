@@ -1218,7 +1218,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 }
 
 fn hex_decode(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 2 != 0 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !text.len().is_multiple_of(2) || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     (0..text.len())
@@ -1279,9 +1279,9 @@ fn clear_recovery_intent(database: &Path) -> Result<(), DbError> {
     }
 }
 
-fn read_recovery_intent(
-    database: &Path,
-) -> Result<Option<(PathBuf, usize, u64, Vec<u8>)>, DbError> {
+type RecoveryIntent = (PathBuf, usize, u64, Vec<u8>);
+
+fn read_recovery_intent(database: &Path) -> Result<Option<RecoveryIntent>, DbError> {
     let text = match std::fs::read_to_string(recovery_intent_path(database)) {
         Ok(text) => text,
         Err(error)
