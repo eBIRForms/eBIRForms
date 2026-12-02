@@ -302,8 +302,29 @@ export function Shell(props: ShellProps) {
   });
   // Account-room lock events: mobile background locks at once. Desktop background is ambiguous because minimising alone must
   // not lock, so desktop close/hide/quit lock in their action path, a wake locks before data can be shown again, and Windows
-  // asks the session whether its background came from the OS screen lock (the kit's window receives WTS_SESSION_LOCK/UNLOCK).
+  // asks the session whether its background came from the OS screen lock. The pinned kit receives WTS_SESSION_LOCK/UNLOCK but
+  // exposes only the lifecycle, which is already background for a minimise, so Windows reads the session while background.
+  // 500 ms keeps the locked gap small without a busy poll; a failed read is unknown, not a lock.
+  const WINDOWS_SESSION_LOCK_POLL_MS = 500;
   let wakeWas = untracked(wakeCount);
+  let screenLockPoll: ReturnType<typeof setInterval> | null = null;
+  let screenLockReading = false;
+  const stopScreenLockPoll = () => {
+    if (screenLockPoll) clearInterval(screenLockPoll);
+    screenLockPoll = null;
+  };
+  const readWindowsScreenLock = () => {
+    if (screenLockReading) return;
+    screenLockReading = true;
+    void OsLogin.screenLocked()
+      .then((sessionLocked) => {
+        if (desktopScreenLocks("background", "windows", sessionLocked) && untracked(() => app.lockOwnerNow())) stopScreenLockPoll();
+      })
+      .catch(() => {})
+      .finally(() => {
+        screenLockReading = false;
+      });
+  };
   effect(() => {
     const wakeNow = wakeCount();
     const lockOnWake = wakeLocks(wakeWas, wakeNow);
@@ -312,11 +333,13 @@ export function Shell(props: ShellProps) {
     if (lockOnWake || lifecycleLocks(lifecycleNow, platform.os)) {
       untracked(() => app.lockOwnerNow());
     } else if (lifecycleNow === "background" && platform.os === "windows") {
-      void OsLogin.screenLocked().then((sessionLocked) => {
-        if (desktopScreenLocks("background", "windows", sessionLocked)) untracked(() => app.lockOwnerNow());
-      });
+      readWindowsScreenLock();
+      if (!screenLockPoll) screenLockPoll = setInterval(readWindowsScreenLock, WINDOWS_SESSION_LOCK_POLL_MS);
+    } else {
+      stopScreenLockPoll();
     }
   });
+  cleanup(stopScreenLockPoll);
   // The app draws its own 40-point title bar where the platform has windows (the traffic lights and caption buttons stay).
   // Two rows (Windows, Linux without a Global Menu): the title bar is the 32-point menu row, whose end holds the window's buttons.
   if (desktopAvailable && platform.desktop) {

@@ -55,6 +55,17 @@ test("desktop: the first account sign-in sets the device PIN before Home", async
   await app.waitFor("id:frame", { timeout: 5000 });
 }, 30_000);
 
+test("desktop: an account room with no legacy setup opens the frame after Set PIN", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, mode: undefined, firstRun: true, ownerRoom: true, ownerPinSet: false } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.type("id:set-pin-first", "1234");
+  await app.type("id:set-pin-again", "1234");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
 test("desktop: Lock app after a first sign-in locks the room it opened, not the account gate", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoomAfterSignIn: true, ownerPinSet: false } } });
   await toCode(app);
@@ -110,6 +121,15 @@ test("phone: going to the background locks and the switcher cover is the logo al
   await app.setLifecycle("background");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   await app.waitFor("id:app-switcher-cover", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+test("desktop: a Windows session lock is heard while the app is already minimised", async () => {
+  const app = await open(ENTRY, { width: 1440, height: 900, platform: "windows", clock: {}, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", windowsScreenLockAfterReads: 1 } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.setLifecycle("background");
+  await run(app, 1200);
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
 }, 30_000);
 

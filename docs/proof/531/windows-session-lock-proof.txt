@@ -1,0 +1,9 @@
+Windows device proof, mock-account mode only.
+
+The account room first showed the owner lock with the masked account and PIN boxes (windows-lock-app.png). After the correct harness-generated owner PIN opened Home, the window was minimised, left minimised, and restored: windows-minimise-after.png still shows Home unlocked, so minimise alone did not lock. The Home sidebar's "Local account" label is the legacy local-session label, not proof that the room lacked the owner PIN; the owner lock page in the same run is the account-room evidence.
+
+At the same working tree, a real window close followed by relaunch showed the owner lock (windows-close-lock.png), and low-level Ctrl+Q quit followed by relaunch showed it (windows-quit-lock.png). Low-level Ctrl+H hid the window and the semantic tree reached owner-lock-page; the fully hidden window could not be brought back for a valid new picture, so windows-hide-lock.png remains the earlier visual evidence rather than a refreshed final-head capture.
+
+Real Win+L was not driven on this VM: no passwordless unlock path exists, typing the Windows password is forbidden, and locking the only session could make the machine unrecoverable. No Windows security policy or account security was changed.
+
+The pinned kit receives WTS_SESSION_LOCK but exposes only lifecycle, which is already Background for minimise. The app therefore polls screenLocked() every 500 ms while Windows lifecycle is Background. Upstream kit issue: https://github.com/longbridge/nsh/issues/3975

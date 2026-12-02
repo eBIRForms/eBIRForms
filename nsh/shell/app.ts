@@ -408,7 +408,7 @@ const chromeVisible = computed(
       booted: true,
       cloudLocked: cloudLocked(),
       appLocked: appLocked(),
-      mode: authState().setup_complete ? (authState().mode ?? "solo") : FIRST_RUN_GATE() ? null : "solo",
+      mode: authState().setup_complete ? (authState().mode ?? "solo") : FIRST_RUN_GATE() && !ownerLockApplies() ? null : "solo",
       setupPending: setup().pending,
       setupStep: setup().step,
     }),
