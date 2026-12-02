@@ -512,7 +512,7 @@ fn released_v020_fixture(install: &Install) {
     let source = repo_root().join("docs/proof/524/v0.2.0-release-produced.db");
     std::fs::copy(&source, install.legacy()).unwrap_or_else(|error| {
         panic!(
-            "copy the released-v0.2.0 fixture {}: {error}",
+            "copy the released-v0.2.0 fixture {}: the fixture copy failed",
             source.display()
         )
     });
