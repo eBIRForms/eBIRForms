@@ -6528,6 +6528,63 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_restore_held_expired_claim_is_never_recovered_or_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.submission_claim_token = Some("expired-restored-claim".into());
+        queued.lifecycle.submission_claimed_at = Some("2026-01-01T00:00:00Z".into());
+        queued.lifecycle.submission_claim_lease_until = Some("2026-01-01T00:01:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        assert!(
+            !db.lock()
+                .unwrap()
+                .recover_expired_unstarted_queueable_claim::<TestForm>(
+                    &queued.tin,
+                    queued.taxable_year,
+                    i64::from(queued.month),
+                    Utc::now(),
+                )
+                .unwrap(),
+            "the restore-held fact refuses claim recovery before the worker"
+        );
+        let transport = RecordingSubmissionTransport::dry_run(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+        assert!(stored.lifecycle.restored_send_hold);
+        assert_eq!(
+            stored.lifecycle.submission_claim_token.as_deref(),
+            Some("expired-restored-claim"),
+            "the expired claim is kept as evidence, not released into a sendable row"
+        );
+    }
+
+    #[tokio::test]
     async fn a_restored_put_started_only_row_is_never_sent() {
         let profile = test_profile();
         let db = test_db();

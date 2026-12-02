@@ -343,10 +343,11 @@ fn scoped_value(value: HostValue, client: &str) -> HostValue {
 }
 
 pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResult) -> HostResult {
-    if matches!(name, "verify_owner_pin" | "use_recovery_key" | "mac_login")
-        && matches!(&result, Ok(HostValue::Bool(true)))
-    {
-        crate::bir_module::with_database(|db| {
+    let credential_ended_client =
+        matches!(name, "verify_owner_pin" | "use_recovery_key" | "mac_login")
+            && matches!(&result, Ok(HostValue::Bool(true)));
+    if credential_ended_client {
+        crate::bir_module::with_account_database(|db| {
             crate::client_session::clear_taxpayer_sign_in(db)?;
             Ok(())
         })?;
