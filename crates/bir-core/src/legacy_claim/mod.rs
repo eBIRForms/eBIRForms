@@ -924,6 +924,19 @@ impl LegacyClaim {
                                 .into(),
                         }));
                     }
+                    #[cfg(any(test, feature = "test-support"))]
+                    {
+                        let pause = LINK_FINISH_PAUSE_FOR_TEST
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .clone();
+                        if let Some((dir, parked, release)) = pause
+                            && dir == self.layout.device_dir()
+                        {
+                            parked.wait();
+                            release.wait();
+                        }
+                    }
                     files::remove_and_sync(&legacy, self.layout.device_dir())
                         .map_err(|error| record_room_failure(io_failure(error)))?;
                     drop(lock);
@@ -2317,6 +2330,31 @@ pub(crate) enum Cut {
     AfterHashChecked,
     AfterFixups,
     AfterOpenChecked,
+}
+
+/// #527 test hook: park the link-window finish just before its unlink, so a test can observe
+/// the session while another account's move is mid-finish — the legacy file still present, the
+/// room file already linked. Keyed by the device dir: the test binary's threads run in one
+/// process, so a process-wide pause must fire only for the arming test's own install.
+#[cfg(any(test, feature = "test-support"))]
+pub static LINK_FINISH_PAUSE_FOR_TEST: std::sync::Mutex<
+    Option<(
+        std::path::PathBuf,
+        std::sync::Arc<std::sync::Barrier>,
+        std::sync::Arc<std::sync::Barrier>,
+    )>,
+> = std::sync::Mutex::new(None);
+
+/// Reset the park even when the test fails — a parked hook left armed hangs every later claim.
+#[cfg(any(test, feature = "test-support"))]
+pub struct LinkFinishPauseReset;
+#[cfg(any(test, feature = "test-support"))]
+impl Drop for LinkFinishPauseReset {
+    fn drop(&mut self) {
+        *LINK_FINISH_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
 }
 
 /// Where a test makes the disk full (C3): each step's own write, once.
