@@ -1752,7 +1752,7 @@ pub const RESTORED_QUEUE_NOT_SENT_LINE: &str =
 /// A whole-database restore is never a send: every Queued row in the staged
 /// file becomes the existing refused/not-sent state (a Draft with a reason),
 /// before the file may replace the live database.
-fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
+pub(crate) fn hold_restored_queued_rows(path: &Path) -> Result<(), DbError> {
     let conn = rusqlite::Connection::open(path)?;
     let mut statement =
         conn.prepare("SELECT id, data_json FROM form_drafts WHERE status = 'Queued'")?;

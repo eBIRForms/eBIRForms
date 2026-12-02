@@ -2419,11 +2419,7 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
     let typed = bir_core::crypto::hash_recovery_key(arguments.string(0)?);
     let matches = auth_limiter::guarded(auth_limiter::RECOVERY_KEY, || {
         with_lock_database(|db| {
-            let matches = setting(db, RECOVERY_KEY_HASH)?.is_some_and(|stored| stored == typed);
-            if matches {
-                db.delete_setting(RECOVERY_KEY_HASH).map_err(db_error)?;
-            }
-            Ok(matches)
+            Ok(setting(db, RECOVERY_KEY_HASH)?.is_some_and(|stored| stored == typed))
         })
     })?;
     #[cfg(test)]
@@ -2432,6 +2428,9 @@ fn use_recovery_key(arguments: &gpui_shell::HostArguments) -> HostResult {
     }
     let unlocked = matches
         && crate::account_gate::unlock_room(locks_then, crate::account_gate::UnlockSubject::Owner)?;
+    if unlocked {
+        with_lock_database(|db| db.delete_setting(RECOVERY_KEY_HASH).map_err(db_error))?;
+    }
     Ok(HostValue::Bool(unlocked))
 }
 

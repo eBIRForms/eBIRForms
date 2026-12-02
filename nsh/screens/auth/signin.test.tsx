@@ -180,6 +180,12 @@ test("desktop: Forgot PIN? lets the admin open a taxpayer, and the admin in with
   const key = app.texts().find((t) => t.startsWith("key: "))!.slice(5);
   await app.type("id:auth-recovery", key);
   await app.press("id:auth-recovery-submit");
+  // Inside the taxpayer session the key only ends that session and lands locked;
+  // because it did not unlock, the single-use key is not burned.
+  await app.waitFor("text:session: open");
+  expect(app.texts()).not.toContain("session: taxpayer 000123453");
+  await app.type("id:auth-recovery", key);
+  await app.press("id:auth-recovery-submit");
   await app.waitFor("text:session: admin");
   await app.waitFor("text:Recovery key used. It works only once: set a new admin PIN and make a new key.");
 });

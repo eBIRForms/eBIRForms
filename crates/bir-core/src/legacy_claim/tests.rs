@@ -2489,3 +2489,35 @@ fn transient_details_never_carry_os_paths() {
     };
     assert!(!detail.contains(&raw), "{detail}");
 }
+
+#[test]
+fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
+    let install = Install::new();
+    let db = solo(&install, None, None);
+    db.conn.execute(
+        "UPDATE form_drafts SET status = 'Queued', data_json = json_patch(data_json, ?1) WHERE form_code = '0619E'",
+        [serde_json::json!({
+            "submission_claim_token":"moved-expired-claim",
+            "submission_claimed_at":"2026-01-01T00:00:00Z",
+            "submission_claim_lease_until":"2026-01-01T00:01:00Z"
+        }).to_string()],
+    ).unwrap();
+    drop(db);
+    let who = account("moved-send-hold");
+    let room = match claim_unlocked(&install, &who) {
+        Outcome::Done { room, .. } => room,
+        other => panic!("not done: {other:?}"),
+    };
+    let conn = rusqlite::Connection::open(install.room_file(&room)).unwrap();
+    let (status, raw): (String, String) = conn
+        .query_row(
+            "SELECT status, data_json FROM form_drafts WHERE form_code = '0619E'",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    let data: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(status, "Queued");
+    assert_eq!(data["restored_send_hold"], true);
+    assert_eq!(data["submission_claim_token"], "moved-expired-claim");
+}
