@@ -3711,6 +3711,41 @@ fn import_archive(
     )
 }
 
+pub(crate) const RESTORE_OTHER_ACCOUNT_REFUSED: &str =
+    "This backup was made by another account. It was not restored.";
+
+fn archive_account_owner() -> Option<bir_core::export::ArchiveAccount> {
+    crate::session::snapshot()
+        .owner
+        .map(|owner| bir_core::export::ArchiveAccount {
+            origin: owner.origin,
+            user_id: owner.user_id,
+            practice: owner.practice,
+        })
+}
+
+/// A marked backup may enter only the account that made it. An unmarked backup is an older
+/// backup: the page's explicit cross-account warning is the confirmation, and this host check
+/// cannot improve on it. A different mark is refused no matter what was confirmed.
+fn ensure_archive_is_this_account(path: &std::path::Path) -> Result<(), HostError> {
+    let marked = bir_core::export::read_archive_account(path)
+        .map_err(|error| HostError::new(error.to_string()))?;
+    let Some(marked) = marked else {
+        return Ok(());
+    };
+    let Some(current) = archive_account_owner() else {
+        return Err(HostError::new(RESTORE_OTHER_ACCOUNT_REFUSED));
+    };
+    if marked.origin == current.origin
+        && marked.user_id == current.user_id
+        && marked.practice == current.practice
+    {
+        Ok(())
+    } else {
+        Err(HostError::new(RESTORE_OTHER_ACCOUNT_REFUSED))
+    }
+}
+
 /// Import the archive at `path`; not a verb. Archive handling stays
 /// host-side and mirrors `ImportExportView`: a zip with `bir_data.db` is a
 /// full database backup, one with any `profile.json` — top-level, or under
@@ -3734,6 +3769,7 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
         .iter()
         .any(|name| name.ends_with("profile.json"));
 
+    ensure_archive_is_this_account(path)?;
     if is_db {
         with_database(|db| {
             if crate::client_session::client_scope(db)?.is_some() {
@@ -4788,6 +4824,9 @@ async fn downloaded_export(download: crate::hooks::DownloadExport) -> HostResult
 fn export_profile_to(tin: &str, pin: Option<&str>, path: &std::path::Path) -> HostResult {
     with_database(|db| {
         bir_core::export_profile_data(db, tin, path, pin).map_err(db_error)?;
+        if let Some(account) = archive_account_owner() {
+            bir_core::export::write_archive_account(path, &account).map_err(db_error)?;
+        }
         Ok(HostObject::new()
             .field("kind", "exported")
             .field("path", path.display().to_string())
@@ -9651,6 +9690,22 @@ mod tests {
             .join("../bir-core/tests/legacy-ebirforms");
         crate::legacy_import_module::scan_folder(&legacy_folder).unwrap();
         assert!(crate::legacy_import_module::holds_scan());
+
+        let other_archive = scratch.join("other-account-backup.zip");
+        let other_source = Database::open(scratch.join("source.db")).unwrap();
+        bir_core::export::export_database_zip(&other_source, &other_archive).unwrap();
+        drop(other_source);
+        bir_core::export::write_archive_account(
+            &other_archive,
+            &bir_core::export::ArchiveAccount {
+                origin: "example.test".into(),
+                user_id: "user-b".into(),
+                practice: false,
+            },
+        )
+        .unwrap();
+        let refused = import_archive_from(&other_archive).unwrap_err();
+        assert_eq!(refused.message(), RESTORE_OTHER_ACCOUNT_REFUSED);
 
         assert_eq!(
             to_json(&import_archive_from(&archive).unwrap()),

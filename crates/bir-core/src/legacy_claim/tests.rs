@@ -203,10 +203,39 @@ fn the_safety_zip_is_the_raw_file() {
         "the entry is the raw file"
     );
     assert_eq!(record.zip_sha256, Some(files::sha256_file(&zip).unwrap()));
+    let mark = crate::export::read_archive_account(&zip)
+        .unwrap()
+        .expect("a new backup names the account that made it");
+    assert_eq!(mark.user_id, "a");
+    assert_eq!(
+        mark.origin,
+        crate::rooms::room_origin("https://api.buwiz.com").unwrap()
+    );
     // The format the previous version's Import restores: one top-level bir_data.db, which its check accepts.
     let restore = tempfile::tempdir().unwrap();
     let staged = crate::import::stage_database_zip(&zip, &restore.path().join("bir_data.db"));
     assert!(staged.is_ok(), "{:?}", staged.err());
+}
+
+/// A copy cut before publication leaves a partial temporary file, never a partial room file;
+/// the next copy removes that partial and publishes bytes identical to the source.
+#[test]
+fn a_cut_room_copy_starts_again_and_publishes_verified_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.db");
+    let target = dir.path().join("bir_data.db");
+    let bytes = (0_u8..=255).cycle().take(128 * 1024).collect::<Vec<_>>();
+    std::fs::write(&source, &bytes).unwrap();
+    let temp = files::copying_temp_path(&target);
+    std::fs::write(&temp, &bytes[..1024]).unwrap();
+
+    files::copy_no_replace(&source, &target).unwrap();
+
+    assert_eq!(std::fs::read(&target).unwrap(), bytes);
+    assert!(
+        !temp.exists(),
+        "the temporary name is published, not left behind"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------- resume
@@ -992,6 +1021,48 @@ fn copy_window_finishes_the_verified_unlink() {
     }
     assert!(!install.legacy().exists());
     assert!(matches!(claim.start(&who), Start::Nothing), "no offer");
+}
+
+/// A room file left by the pre-atomic copy window is provably only a truncated prefix of the
+/// legacy file: the resume restarts the copy instead of offering or opening the partial room.
+#[test]
+fn a_truncated_room_copy_from_the_old_window_is_copied_again() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("copy-restart");
+    claim_cut_at(&install, &who, Cut::AfterCopyRecorded);
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    let room_file = install.room_file(&room);
+    std::fs::create_dir_all(room_file.parent().unwrap()).unwrap();
+    let before = counts(&install.legacy());
+    let expected_len = std::fs::metadata(install.legacy()).unwrap().len();
+    let source = std::fs::read(install.legacy()).unwrap();
+    std::fs::write(&room_file, &source[..source.len() / 2]).unwrap();
+
+    let outcome = match claim.start(&who) {
+        Start::Ready(ready) => ready.claim(&claim),
+        Start::Finished(outcome) => outcome,
+        other => panic!("the truncated copy was not resumed: {other:?}"),
+    };
+    match outcome {
+        Outcome::Done { room: done, .. } => assert_eq!(done, room),
+        other => panic!("not done: {other:?}"),
+    }
+    assert_eq!(
+        counts(&room_file)[..3],
+        before[..3],
+        "every row reached the room, so the partial file was not opened as data"
+    );
+    assert!(
+        std::fs::metadata(&room_file).unwrap().len() > expected_len / 2,
+        "the partial prefix itself was never published as the room"
+    );
+    assert!(
+        !files::copying_temp_path(&room_file).exists(),
+        "the verified temporary name was published"
+    );
+    assert!(!install.legacy().exists());
 }
 
 /// N2: an account with an empty room, cut before and after the empty file is set aside: either way the empty file
@@ -2491,8 +2562,8 @@ fn transient_details_never_carry_os_paths() {
     assert!(!detail.contains(&raw), "{detail}");
 }
 
-#[test]
-fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
+#[tokio::test]
+async fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
     let install = Install::new();
     let db = solo(&install, None, None);
     db.conn.execute(
@@ -2509,6 +2580,12 @@ fn a_moved_expired_claim_is_held_before_the_worker_can_send() {
         Outcome::Done { room, .. } => room,
         other => panic!("not done: {other:?}"),
     };
+    let moved = crate::db::Database::open(install.room_file(&room)).unwrap();
+    let handle = std::sync::Arc::new(std::sync::Mutex::new(moved));
+    crate::background_cron::run_queue_tick(handle.clone()).await;
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    drop(handle);
+
     let conn = rusqlite::Connection::open(install.room_file(&room)).unwrap();
     let (status, raw): (String, String) = conn
         .query_row(

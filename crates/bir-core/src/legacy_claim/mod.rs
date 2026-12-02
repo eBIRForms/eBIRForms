@@ -529,6 +529,11 @@ pub enum Outcome {
     Done {
         room: RoomId,
         unlocked_by: UnlockedBy,
+        /// Rows the direct move carried into the room. Kept and skipped are zero here:
+        /// a first claim moves into an empty or absent room rather than merging over rows.
+        restored: u32,
+        kept: u32,
+        skipped: u32,
     },
     /// The file is in the room and this build could not open it: no empty room, the zip kept, the support page.
     MovedNotOpened(MovedNotOpened),
@@ -1016,8 +1021,17 @@ impl LegacyClaim {
         let room_file = self.layout.room_database(&room.room_id);
         let mut empty_room_aside = false;
         if !offer && files::exists(&room_file).map_err(io_failure)? {
+            let truncated_move_copy = record.as_ref().is_some_and(|record| {
+                record.step == Step::Copied
+                    && record.room_id() == Some(room.room_id.clone())
+                    && files::is_truncated_copy_of(&room_file, &legacy)
+            });
             if files::room_is_empty(&room_file) {
                 empty_room_aside = true;
+            } else if truncated_move_copy {
+                // A crash in the pre-atomic copy window left a prefix of this
+                // very legacy file. The move below restarts that copy rather
+                // than offering the partial database as if it were room data.
             } else {
                 offer = true;
             }
@@ -1340,6 +1354,9 @@ impl LegacyClaim {
         Outcome::Done {
             room: room.room_id.clone(),
             unlocked_by: record.unlocked_by.unwrap_or(UnlockedBy::NoLock),
+            restored: files::moved_item_count(&room_file),
+            kept: 0,
+            skipped: 0,
         }
     }
 
@@ -2009,7 +2026,7 @@ impl ReadyClaim {
         }
 
         // 3. The raw safety copy.
-        let copy = match files::raw_safety_copy(&claim.layout, &room.room_id, &legacy) {
+        let copy = match files::raw_safety_copy(&claim.layout, &room, &legacy) {
             Ok(copy) => copy,
             Err(files::CopyError::Permanent(permanent)) => {
                 let _ = claim.record_permanent(&permanent);

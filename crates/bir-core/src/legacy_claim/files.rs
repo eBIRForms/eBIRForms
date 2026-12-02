@@ -199,16 +199,83 @@ pub(super) enum CopyError {
     Transient(Transient),
 }
 
-/// Copy `from` to `to` without replacing, fsync the copy, and answer only after its bytes are durable.
+/// The same-folder temporary name a room copy is written under before it is published.
+pub(super) fn copying_temp_path(to: &Path) -> PathBuf {
+    with_suffix(to, ".copying")
+}
+
+/// Copy `from` to `to` without replacing, atomically: write a same-folder temporary file,
+/// fsync it, verify its size and hash against the source, then rename it without replacing.
+/// A crash in the window leaves only the temporary name; the next attempt reuses a complete
+/// verified temporary file or removes a partial/mismatching one and starts the copy again.
 pub(super) fn copy_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
-    let mut input = std::fs::File::open(from)?;
-    let mut output = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(to)?;
-    std::io::copy(&mut input, &mut output)?;
-    output.sync_all()?;
-    Ok(())
+    let expected_size = std::fs::metadata(from)?.len();
+    let expected_hash = sha256_file(from)?;
+    let temp = copying_temp_path(to);
+    let temp_ready = match (
+        std::fs::metadata(&temp).map(|metadata| metadata.len()),
+        sha256_file(&temp),
+    ) {
+        (Ok(size), Ok(hash)) if size == expected_size && hash == expected_hash => true,
+        (Ok(_), _) => {
+            std::fs::remove_file(&temp)?;
+            false
+        }
+        (Err(error), _) if error.kind() == std::io::ErrorKind::NotFound => false,
+        (Err(error), _) => return Err(error),
+    };
+    if !temp_ready {
+        let mut input = std::fs::File::open(from)?;
+        let mut output = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)?;
+        std::io::copy(&mut input, &mut output)?;
+        output.sync_all()?;
+        drop(output);
+        let copied_size = std::fs::metadata(&temp)?.len();
+        let copied_hash = sha256_file(&temp)?;
+        if copied_size != expected_size || copied_hash != expected_hash {
+            let _ = std::fs::remove_file(&temp);
+            return Err(std::io::Error::other(
+                "the copied room database did not verify",
+            ));
+        }
+    }
+    crate::safe_fs::rename_no_replace(&temp, to)
+}
+
+/// Whether `file` is provably a truncated copy of `source`: shorter, and every byte it has is
+/// the source's prefix. Only that shape may be restarted as the pre-atomic copy's partial output.
+pub(super) fn is_truncated_copy_of(file: &Path, source: &Path) -> bool {
+    let (Ok(file_len), Ok(source_len)) = (
+        std::fs::metadata(file).map(|metadata| metadata.len()),
+        std::fs::metadata(source).map(|metadata| metadata.len()),
+    ) else {
+        return false;
+    };
+    if file_len >= source_len {
+        return false;
+    }
+    let (Ok(mut left), Ok(mut right)) = (std::fs::File::open(file), std::fs::File::open(source))
+    else {
+        return false;
+    };
+    let mut left_buf = [0_u8; 8192];
+    let mut right_buf = [0_u8; 8192];
+    loop {
+        let read = match left.read(&mut left_buf) {
+            Ok(0) => return true,
+            Ok(read) => read,
+            Err(_) => return false,
+        };
+        if right.read_exact(&mut right_buf[..read]).is_err() {
+            return false;
+        }
+        if left_buf[..read] != right_buf[..read] {
+            return false;
+        }
+    }
 }
 
 /// Step 3 (PLAN §A.3.2, M2): checkpoint with a bare connection, record the version, hash the raw file, and keep one
@@ -217,7 +284,7 @@ pub(super) fn copy_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
 /// folder fsynced, and read back.
 pub(super) fn raw_safety_copy(
     layout: &Layout,
-    room: &crate::rooms::RoomId,
+    room: &ClaimRoom,
     legacy: &Path,
 ) -> Result<SafetyCopy, CopyError> {
     match crate::db::database_file_kind(legacy) {
@@ -259,7 +326,7 @@ pub(super) fn raw_safety_copy(
     let raw_sha256 = sha256_file(legacy).map_err(io("hash"))?;
     // The copy belongs to the room from the moment it is written: never a
     // device-wide plaintext backup of one account's data.
-    let backups = layout.room_dir(room);
+    let backups = layout.room_dir(&room.room_id);
     let made_backups = !exists(&backups).map_err(io("backups"))?;
     std::fs::create_dir_all(&backups).map_err(io("backups"))?;
     if made_backups {
@@ -299,7 +366,13 @@ pub(super) fn raw_safety_copy(
     if let Some(error) = super::injected(super::Inject::Zip) {
         return Err(CopyError::Transient(io_transient("zip", &error, false)));
     }
-    let entry_sha256 = write_zip(legacy, &partial).map_err(|error| {
+    let account = crate::export::ArchiveAccount {
+        origin: room.origin.clone(),
+        user_id: room.user_id.clone(),
+        // A practice account never reaches a claim.
+        practice: false,
+    };
+    let entry_sha256 = write_zip(legacy, &partial, &account).map_err(|error| {
         let _ = std::fs::remove_file(&partial);
         CopyError::Transient(io_transient("zip", &error, false))
     })?;
@@ -337,7 +410,11 @@ pub(super) fn raw_safety_copy(
 
 /// Write `database` as the single top-level `bir_data.db` of a zip at `out` (the format the previous version's
 /// Settings › Import restores), fsync it, and answer the entry's SHA-256.
-fn write_zip(database: &Path, out: &Path) -> std::io::Result<String> {
+fn write_zip(
+    database: &Path,
+    out: &Path,
+    account: &crate::export::ArchiveAccount,
+) -> std::io::Result<String> {
     let size = std::fs::metadata(database)?.len();
     let file = std::fs::OpenOptions::new()
         .write(true)
@@ -354,6 +431,10 @@ fn write_zip(database: &Path, out: &Path) -> std::io::Result<String> {
         hash: Sha256::new(),
     };
     std::io::copy(&mut reader, &mut zip)?;
+    zip.start_file("account.json", options)
+        .map_err(std::io::Error::other)?;
+    let account_json = serde_json::to_vec_pretty(account).map_err(std::io::Error::other)?;
+    zip.write_all(&account_json)?;
     let file = zip.finish().map_err(std::io::Error::other)?;
     file.sync_all()?;
     Ok(hex::encode(reader.hash.finalize()))
@@ -363,9 +444,27 @@ fn write_zip(database: &Path, out: &Path) -> std::io::Result<String> {
 pub(super) fn zip_entry_sha256(zip_path: &Path) -> std::io::Result<String> {
     let mut archive =
         zip::ZipArchive::new(std::fs::File::open(zip_path)?).map_err(std::io::Error::other)?;
-    if archive.len() != 1 {
+    let names = (0..archive.len())
+        .filter_map(|index| {
+            archive
+                .by_index(index)
+                .ok()
+                .map(|entry| entry.name().to_owned())
+        })
+        .collect::<Vec<_>>();
+    let expected_len = if names.iter().any(|name| name == "account.json") {
+        2
+    } else {
+        1
+    };
+    if names.len() != expected_len
+        || !names.iter().any(|name| name == ROOM_DB_FILE)
+        || names
+            .iter()
+            .any(|name| name != ROOM_DB_FILE && name != "account.json")
+    {
         return Err(std::io::Error::other(
-            "the safety copy has more than one entry",
+            "the safety copy has an unexpected entry",
         ));
     }
     let mut entry = archive
@@ -460,6 +559,31 @@ pub(super) fn room_is_empty(path: &Path) -> bool {
     true
 }
 
+/// Rows the direct move carries into the room, counted in the units the migration result line
+/// reports. Taxpayer rows back their profiles rather than counting as separate imported items.
+pub(super) fn moved_item_count(path: &Path) -> u32 {
+    const ITEM_TABLES: [&str; 5] = [
+        "profiles",
+        "form_drafts",
+        "submissions",
+        "submission_receipts",
+        "legacy_filed_returns",
+    ];
+    let Ok(db) = crate::db::Database::open(path) else {
+        return 0;
+    };
+    let mut total = 0_u32;
+    for table in ITEM_TABLES {
+        let count: Result<i64, _> =
+            db.conn
+                .query_row(&format!("SELECT count(*) FROM \"{table}\""), [], |row| {
+                    row.get(0)
+                });
+        total = total.saturating_add(count.unwrap_or(0).max(0) as u32);
+    }
+    total
+}
+
 /// Step 4 (PLAN §A.3.2): the zip re-checked, the room folder made, an empty room set aside, the legacy file linked
 /// into the room (a no-replace rename where links are not supported) and unlinked, the safety files moved along, each
 /// act followed by its folder's fsync. Answers the name an empty room's file was set aside under.
@@ -518,6 +642,11 @@ pub(super) fn move_into_room(
         } else if empty_room_aside {
             aside = Some(set_empty_room_aside(&room_file, &room_dir)?);
             cut(Cut::AfterEmptyAside);
+        } else if is_truncated_copy_of(&room_file, legacy) {
+            // The pre-atomic copy window could leave exactly this shape. It is
+            // never data of its own: remove only a proven prefix of the legacy
+            // file, then start the verified temporary copy again.
+            std::fs::remove_file(&room_file).map_err(io("partial room copy"))?;
         } else {
             return Err(transient(
                 TransientCause::RoomFileTaken,

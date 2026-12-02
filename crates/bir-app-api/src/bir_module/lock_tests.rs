@@ -79,6 +79,8 @@ fn isolated(name: &str, body: impl FnOnce()) {
         .env("BUWIZ_NO_KEYCHAIN", "1")
         .env("BIR_SFTP_DRY_RUN", "1")
         .env_remove("BIR_SFTP_LIVE")
+        .env_remove("BIR_DEVICE_DIR")
+        .env_remove("BIR_DATABASE_PATH")
         .status()
         .unwrap();
     assert!(status.success(), "{name}: the child failed");

@@ -214,13 +214,18 @@ fn legacy_unlock_try(arguments: &HostArguments) -> Result<HostFuture, HostError>
 
 fn claim_outcome_result(outcome: bir_core::legacy_claim::Outcome) -> HostResult {
     match outcome {
-        bir_core::legacy_claim::Outcome::Done { .. } => Ok(HostObject::new()
+        bir_core::legacy_claim::Outcome::Done {
+            restored,
+            kept,
+            skipped,
+            ..
+        } => Ok(HostObject::new()
             .field("kind", "ok")
             .field("wait_secs", 0)
             .field("profiles", 0)
-            .field("restored", 0)
-            .field("kept", 0)
-            .field("skipped", 0)
+            .field("restored", restored)
+            .field("kept", kept)
+            .field("skipped", skipped)
             .into()),
         bir_core::legacy_claim::Outcome::MovedNotOpened(failure) => {
             Err(HostError::new(failure.detail))
@@ -246,7 +251,8 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     };
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
-    if let bir_core::legacy_claim::Start::Locked(locked) = claim.start(&claimant) {
+    let started = claim.start(&claimant);
+    if let bir_core::legacy_claim::Start::Locked(locked) = started {
         let ready = match locked.unlock(&claim, credential) {
             Ok(ready) => ready,
             Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
@@ -884,6 +890,26 @@ mod tests {
                 .map(|(_, value)| value),
             Some(&HostValue::Str("ok".into()))
         );
+        let restored = fields
+            .iter()
+            .find(|(key, _)| key == "restored")
+            .and_then(|(_, value)| match value {
+                HostValue::Number(number) => Some(*number),
+                _ => None,
+            })
+            .expect("the direct unlock answers its restored count");
+        assert_eq!(restored, 1.0, "the user is told the real move count");
+        for (key, expected) in [("kept", 0.0), ("skipped", 0.0)] {
+            let value = fields
+                .iter()
+                .find(|(field, _)| field == key)
+                .and_then(|(_, value)| match value {
+                    HostValue::Number(number) => Some(*number),
+                    _ => None,
+                })
+                .expect("the direct unlock answers every move count");
+            assert_eq!(value, expected, "{key}");
+        }
         assert!(
             layout.room_database(&room_id).is_file(),
             "the old data moved into the room"
@@ -901,6 +927,13 @@ mod tests {
             "the old profile opened in the claiming account"
         );
         room.close().unwrap();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
     }
 
     /// Add imports the offered file into the account's own room through the real migration verb,

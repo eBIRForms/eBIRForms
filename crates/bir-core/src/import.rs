@@ -4128,6 +4128,77 @@ mod tests {
         assert_eq!(counts.kept_newer, 1);
     }
 
+    /// Keyed rows are independent within one archive too: the second row for
+    /// the same key must never treat the row this import just inserted as its
+    /// device candidate and overwrite it.
+    #[test]
+    fn import_keyed_row_inserted_this_import_is_not_a_match_candidate() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "first"}),
+                    Some("2024-06-01T00:00:00Z"),
+                    Some("Q1"),
+                ),
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "second"}),
+                    Some("2024-06-02T00:00:00Z"),
+                    Some("Q1"),
+                ),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1, "the second row never overwrote the first");
+        assert!(rows[0].4.contains("\"which\":\"first\""), "{rows:?}");
+        assert_eq!(counts.restored, 1);
+        assert_eq!(counts.unmatched, 1);
+    }
+
+    /// The replacement comparator's rank rule is direct: a lower rank never
+    /// replaces, a higher rank may, and equal ranks fall through to time.
+    #[test]
+    fn import_may_replace_ranks() {
+        assert!(!import_may_replace(
+            "Submitted",
+            Some("2024-01-01T00:00:00Z"),
+            "Draft",
+            Some("2024-06-01T00:00:00Z")
+        ));
+        assert!(import_may_replace(
+            "Draft",
+            Some("2024-01-01T00:00:00Z"),
+            "Submitted",
+            Some("2024-01-01T00:00:00Z")
+        ));
+        assert!(!import_may_replace(
+            "Draft",
+            Some("2024-06-01T00:00:00Z"),
+            "Submitted",
+            Some("2024-01-01T00:00:00Z")
+        ));
+        assert!(!import_may_replace(
+            "Draft",
+            Some("2024-06-01T00:00:00Z"),
+            "Draft",
+            Some("2024-01-01T00:00:00Z")
+        ));
+    }
+
     /// A repeat import keeps the draft it restored the first time: the
     /// backup copy did not newly "come in as a draft" on the second pass.
     #[test]
@@ -4160,7 +4231,7 @@ mod tests {
     /// Rank with dry runs: a newer dry-run Submitted never displaces the
     /// device's real submission.
     #[test]
-    fn import_dry_run_never_displaces_real_submission() {
+    fn import_submissions_dry_run_never_displaces_real_submission() {
         let dir = tempdir().unwrap();
         let db = Database::open_ephemeral().unwrap();
         db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
