@@ -477,6 +477,37 @@ fn zip_plaintext_database(database_path: &Path, zip_path: &Path) -> Result<(), D
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_profile_export_carries_no_inbox_verification_marker() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let archive_path = directory.path().join("profile.zip");
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_auth_method = crate::profile::EmailAuthMethod::AppPassword;
+        profile.imap_app_password = Some("fixture-password".to_string());
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        let tin = profile.tin.full();
+        db.save_profile(profile).unwrap();
+        export_profile_data(&db, &tin, &archive_path, None).unwrap();
+        let archive_file = fs::File::open(&archive_path).unwrap();
+        let mut archive = zip::ZipArchive::new(archive_file).unwrap();
+        let mut json = String::new();
+        archive
+            .by_name("profile.json")
+            .unwrap()
+            .read_to_string(&mut json)
+            .unwrap();
+        for key in [
+            "imap_app_password_credential_id",
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+        ] {
+            assert!(!json.contains(key), "export carried {key}");
+        }
+    }
+
     use super::*;
 
     #[test]

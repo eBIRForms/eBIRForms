@@ -1209,7 +1209,7 @@ fn get_profile_by_tin(
 /// `TaxpayerProfile::record_without_credentials`, which keeps the values out
 /// of the profile while the record is built.
 ///
-/// A profile's five credentials (bir-core's `PROFILE_CREDENTIAL_KEYS`) are
+/// A profile's host-only credential fields (bir-core's `PROFILE_CREDENTIAL_KEYS`) are
 /// host state: the page can neither read them nor set or clear them through
 /// the profile verbs. Each keeps its own host writer instead: the inbox
 /// verbs (`set_inbox_app_password`, the Google grant's persist and
@@ -5572,41 +5572,62 @@ mod tests {
     /// Distinctive values the host stores before each credential test, in
     /// `PROFILE_CREDENTIAL_KEYS` order, so a leak or an overwrite cannot
     /// pass unnoticed.
-    const STORED_CREDENTIALS: [&str; 5] = [
+    const STORED_CREDENTIALS: [&str; 8] = [
         "stored-totp-K7Q2",
         "stored-pass-W9X4",
         "stored-access-M3R8",
         "stored-refresh-T5V1",
         "stored-pin-hash-H6N3",
+        "stored-credential-id-C1D2",
+        "stored-verified-key-V1E2",
+        "stored-verified-at-R1F2",
     ];
 
     /// What a page might forge, in the same order.
-    const FORGED_CREDENTIALS: [&str; 5] = [
+    const FORGED_CREDENTIALS: [&str; 8] = [
         "forged-totp",
         "forged-pass",
         "forged-access",
         "forged-refresh",
         "forged-pin-hash",
+        "forged-credential-id",
+        "forged-verified-key",
+        "forged-verified-at",
     ];
 
     fn store_credentials(tin: &str) {
         with_database(|db| {
             let mut profile = get_profile_by_tin(db, tin)?;
-            let [totp, password, access, refresh, pin_hash] =
-                STORED_CREDENTIALS.map(|value| Some(value.to_string()));
+            let [
+                totp,
+                password,
+                access,
+                refresh,
+                pin_hash,
+                credential_id,
+                verified_key,
+                verified_at,
+            ] = STORED_CREDENTIALS.map(|value| Some(value.to_string()));
+            profile.email_auth_method = bir_core::profile::EmailAuthMethod::AppPassword;
+            profile.imap_app_password = password.clone();
+            db.save_profile(profile).map_err(db_error)?;
+            let mut profile = get_profile_by_tin(db, tin)?;
             profile.totp_secret = totp;
             profile.imap_app_password = password;
             profile.oauth_access_token = access;
             profile.oauth_refresh_token = refresh;
             profile.profile_pin_hash = pin_hash;
+            profile.imap_app_password_credential_id = credential_id;
+            profile.imap_app_password_verified_key = verified_key;
+            profile.imap_app_password_verified_at = verified_at;
             db.save_profile(profile).map_err(db_error)?;
             Ok(())
         })
         .unwrap();
     }
 
-    /// `tin`'s five stored credentials, in `PROFILE_CREDENTIAL_KEYS` order.
-    fn stored_credentials(tin: &str) -> [Option<String>; 5] {
+    /// `tin`'s host-only credential fields, in `PROFILE_CREDENTIAL_KEYS` order.
+    fn stored_credentials(tin: &str) -> [Option<String>; 8] {
         with_database(|db| {
             let mut profile = get_profile_by_tin(db, tin)?;
             Ok([
@@ -5615,6 +5636,9 @@ mod tests {
                 profile.oauth_access_token.take(),
                 profile.oauth_refresh_token.take(),
                 profile.profile_pin_hash.take(),
+                profile.imap_app_password_credential_id.take(),
+                profile.imap_app_password_verified_key.take(),
+                profile.imap_app_password_verified_at.take(),
             ])
         })
         .unwrap()
@@ -5639,7 +5663,7 @@ mod tests {
     /// `verb`'s profile answer carries neither a credential key nor any of
     /// `values` (in `PROFILE_CREDENTIAL_KEYS` order). A failure names the
     /// key, never a value.
-    fn assert_no_credentials(answer: &HostValue, verb: &str, values: [&str; 5]) {
+    fn assert_no_credentials<const N: usize>(answer: &HostValue, verb: &str, values: [&str; N]) {
         let record = to_json(answer);
         let fields = record
             .as_object()
