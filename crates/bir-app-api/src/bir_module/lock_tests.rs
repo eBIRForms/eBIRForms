@@ -811,6 +811,7 @@ fn a_lost_device_store_gives_no_client_unlock() {
         create_taxpayer(OTHER_ROOT, "Other Trading Corp");
         set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
         crate::account_gate::lock_room_unlocked();
+        bir_core::rooms::release_held_device_stores();
         std::fs::remove_file(room.folder.path().join("device.db")).unwrap();
         assert!(
             verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).is_err(),
