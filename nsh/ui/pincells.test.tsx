@@ -63,12 +63,11 @@ for (const size of [
     expect(app.value("id:p")).toBe("12345");
   });
 
-  test(`${size.name}: a forward Delete at the end leaves no edit armed: tab out and back, a digit appends`, async () => {
+  test(`${size.name}: a forward Delete at the end changes nothing: tab out and back, a digit appends`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
     await app.type("id:p", "12345");
     // Forward Delete with the caret at the end changes nothing — macOS even reports it as "Backspace".
-    // It must not arm the edit's selection swallow: the focus report of the way back in is a real caret.
     await app.keyboard.press("delete");
     expect(app.value("id:p")).toBe("12345");
     await app.keyboard.press("tab");
@@ -78,20 +77,18 @@ for (const size of [
     expect(app.value("id:p")).toBe("123459");
   });
 
-  test(`${size.name}: the disarm needs no refocus: an arrow's report right after a no-change key is a real caret`, async () => {
+  test(`${size.name}: a caret inside the code is the user's own: an arrow, then a digit inserts there`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
     await app.type("id:p", "12345");
-    // A no-change key, then NO focus leave: the zero-delay disarm is the only thing standing between
-    // the arrow's selection report and the swallow. Swallowed, the caret stays mid-code and the digit
-    // inserts there; answered as the user's own, the snap puts the caret back at the end and it appends.
+    // The caret is never pinned to the end: pinning it against the lagging binding was the fast-typing fault.
     await app.keyboard.press("delete");
     await app.keyboard.press("left");
     await app.keyboard.press("9");
-    expect(app.value("id:p")).toBe("123459");
+    expect(app.value("id:p")).toBe("123495");
   });
 
-  test(`${size.name}: a shortcut letter leaves no edit armed: mod+A then a digit inserts at the caret`, async () => {
+  test(`${size.name}: a shortcut letter types nothing: mod+A then a digit appends`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
     await app.type("id:p", "1234");
@@ -100,7 +97,7 @@ for (const size of [
     await app.keyboard.press("mod+a");
     await app.keyboard.press("9");
     expect(app.value("id:p")).toBe("12349");
-    // And it armed no edit swallow either: out and back in, the next digit still appends.
+    // Out and back in, the next digit still appends.
     await app.keyboard.press("tab");
     await app.keyboard.press("shift+tab");
     await app.keyboard.press("8");
@@ -189,9 +186,8 @@ test("the caret is solid for 300 ms after an edit, then blinks", async () => {
   expect(sawOff).toBe(true);
 });
 
-// The mid-code edit itself, on the pure function the input edits through: the input's caret-at-end snap keeps
-// headless gestures from ever placing a caret inside the code (a click's caret on a real platform can win the
-// race, the macOS reviewer's case), so the input level cannot drive it.
+// The mid-code edit itself, on the pure function the input edits through. The input leaves the caret where the user
+// puts it, as the kit does: pinning it to the end against the lagging binding was the fast-typing fault.
 test("cellEdit: a full code edited after its first digit keeps the first digit", () => {
   // Typing "9" after the first digit of "123456": the diff carries the old tail in the inserted run.
   expect(cellEdit("123456", 5, "923456", 6)).toBe("192345");
