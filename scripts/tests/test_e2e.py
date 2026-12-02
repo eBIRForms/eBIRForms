@@ -19,7 +19,7 @@ import tempfile
 import textwrap
 import types
 import unittest
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
 
@@ -494,10 +494,16 @@ class AccountsMockTests(unittest.TestCase):
 
     def test_the_android_mock_device_folder_is_device_side_inside_test_data(self):
         db, folder = E2E.default_database("android", "20261202-010203", accounts="mock", unique="u")
-        expected = Path("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261202-010203-u")
+        expected = PurePosixPath("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261202-010203-u")
         self.assertEqual(folder, expected)
         self.assertEqual(db, expected / "test-data" / "bir_data.db")
+        self.assertIsInstance(folder, PurePosixPath)
+        self.assertNotIsInstance(folder, Path)
         self.assertTrue(E2E.is_android_device_path(folder))
+        windows_spelling = PureWindowsPath("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/x")
+        self.assertTrue(E2E.is_android_device_path(windows_spelling))
+        self.assertIsInstance(E2E.mock_layout_path(folder), PurePosixPath)
+        self.assertNotIsInstance(E2E.mock_layout_path(folder), Path)
 
     def test_the_mock_launch_environment_has_no_bypass_and_points_at_the_mock(self):
         env = E2E.launch_env({"PATH": "/bin", "BIR_AUTH_BYPASS": "0", "BIR_SFTP_LIVE": "1",
@@ -1892,7 +1898,10 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.platform_default_data_dir("linux", {"XDG_DATA_HOME": "relative"}, home), home / ".local" / "share" / "dev.goldcoders.bir")
         self.assertEqual(E2E.platform_default_data_dir("windows", {"LOCALAPPDATA": "C:\\Local"}, home), Path("C:\\Local/dev.goldcoders.bir"))
         self.assertEqual(E2E.platform_default_data_dir("windows", {}, home), home / "AppData" / "Local" / "dev.goldcoders.bir")
-        self.assertEqual(E2E.platform_default_data_dir("android", {}, home), Path("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir"))
+        android = E2E.platform_default_data_dir("android", {}, home)
+        self.assertEqual(android, PurePosixPath("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir"))
+        self.assertIsInstance(android, PurePosixPath)
+        self.assertNotIsInstance(android, Path)
 
     def test_the_rooms_layout_proof_requires_the_seam_and_the_per_run_folder(self):
         with tempfile.TemporaryDirectory() as folder:

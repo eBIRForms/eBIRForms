@@ -51,7 +51,7 @@ import subprocess
 import sys
 import time
 import unicodedata
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "agent-recipes"
@@ -1009,8 +1009,10 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         env["BIR_AUTH_BYPASS"] = "0"
         env.pop("BIR_DATABASE_PATH", None)
         if device_dir is not None:
-            device = Path(device_dir).expanduser()
-            database = Path(database_path).expanduser() if database_path is not None else None
+            device = (PurePosixPath(str(device_dir)) if is_android_device_path(device_dir)
+                      else Path(device_dir).expanduser())
+            database = ((PurePosixPath(str(database_path)) if is_android_device_path(database_path)
+                         else Path(database_path).expanduser()) if database_path is not None else None)
             if not device.is_absolute():
                 raise SuiteError(f"--accounts mock needs an absolute BIR_DEVICE_DIR, not {device_dir}")
             if database is None or not database.is_absolute():
@@ -2742,6 +2744,8 @@ def mock_layout_path(path):
     location: `\\\\?\\C:\\x` is `C:\\x`, and `\\\\?\\UNC\\server\\share` is `\\\\server\\share`. Concrete host paths
     are then canonicalised; a pure Windows path is only normalised, for the portability tests."""
     text = str(path)
+    if is_android_device_path(text):
+        return PurePosixPath(text.replace("\\", "/"))
     windows_spelling = text.startswith("\\\\") or bool(re.match(r"[A-Za-z]:[\\/]", text))
     if isinstance(path, PureWindowsPath) or os.name == "nt" or windows_spelling:
         if text.startswith("\\\\?\\UNC\\"):
@@ -2781,7 +2785,7 @@ def platform_default_data_dir(target, env=None, home=None):
             base = str(home / "AppData" / "Local")
         return Path(base) / "dev.goldcoders.bir"
     if target == "android":
-        return Path("/data/data") / ANDROID_HOST / "files" / "nsh" / "dev.goldcoders.bir"
+        return PurePosixPath("/data/data") / ANDROID_HOST / "files" / "nsh" / "dev.goldcoders.bir"
     return None
 
 
@@ -2844,7 +2848,8 @@ def mock_layout_problem(info, folder, default_dir=None, need_database=False):
 
 def is_android_device_path(path):
     """Whether `path` is inside the Android host app's private data, not the runner machine's filesystem."""
-    return str(path).startswith(f"/data/data/{ANDROID_HOST}/")
+    spelling = str(path).replace("\\", "/")
+    return PurePosixPath(spelling).is_relative_to(PurePosixPath(f"/data/data/{ANDROID_HOST}"))
 
 
 def android_prepare_device_dir(adb, serial, folder):
@@ -2870,9 +2875,9 @@ def prepare_mock_device_dir(folder):
     """Create mock mode's per-run device folder only when it is fresh. A pre-existing folder can carry a stale
     launch marker, sign-in state or room, so it is refused before anything is launched. Android's folder is
     device-side: fresh_android proves and creates it there before launch."""
-    folder = Path(folder)
     if is_android_device_path(folder):
-        return folder
+        return PurePosixPath(str(folder))
+    folder = Path(folder)
     if folder.exists():
         marker = folder / DEVICE_MARKER_NAME
         detail = f" with stale marker {DEVICE_MARKER_NAME}" if marker.exists() else ""
@@ -2946,7 +2951,7 @@ def wait_for_android_device_marker(env, folder, proc, log_path, log, timeout_s=1
     serial = env.get("ANDROID_SERIAL") or android_serial(adb)
     if not serial:
         raise SuiteError("--accounts mock on android: no Android emulator is online (adb devices)")
-    marker = Path(folder) / DEVICE_MARKER_NAME
+    marker = PurePosixPath(str(folder)) / DEVICE_MARKER_NAME
     deadline = time.monotonic() + timeout_s
     last_error = None
     while True:
@@ -3163,8 +3168,8 @@ def default_database(target, stamp, accounts="bypass", home=None, unique=None):
 def remove_mock_scratch(folder, log):
     """Remove mock mode's whole per-run device folder. Unlike plain scratch cleanup this owns the folder itself:
     it holds only this run's rooms, device database, install id, device key and pinned sign-in files."""
-    folder = Path(folder)
     if is_android_device_path(folder):
+        folder = PurePosixPath(str(folder))
         adb = android_adb(os.environ)
         serial = adb and (os.environ.get("ANDROID_SERIAL") or android_serial(adb))
         if not adb or not serial:

@@ -641,6 +641,7 @@ pub(crate) fn android_test_database_refusal(path: &Path, data_dir: &Path) -> Opt
 /// [`android_test_database_refusal`] only while single-room mode can obey `BIR_DATABASE_PATH`. Rooms mode ignores
 /// that name by contract; applying the named-file guard to the device database at the device folder's root would
 /// refuse the rooms layout the seam itself chose.
+#[cfg_attr(not(target_os = "android"), allow(dead_code, reason = "called on Android; tested everywhere"))]
 pub(crate) fn android_named_database_refusal(path: &Path, data_dir: &Path, rooms_mode: bool) -> Option<String> {
     if rooms_mode {
         None
