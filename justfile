@@ -1192,7 +1192,7 @@ nsh-test *args="":
     #!/usr/bin/env bash
     set -euo pipefail
     source scripts/test-env-prologue.sh
-    export PATH="$BIR_TEST_REAL_HOME/BuwizNsh/tools/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$BIR_TEST_REAL_HOME/BuwizNsh/target-nsh}"
+    export PATH="${NSH_TOOLS:-$BIR_TEST_REAL_HOME/BuwizNsh/tools}/bin:$PATH" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$BIR_TEST_REAL_HOME/BuwizNsh/target-nsh}"
     # Evidence and packages are built by the pinned toolchain's own cargo, never one that shares a folder between checkouts.
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
@@ -1232,7 +1232,7 @@ nsh-test *args="":
     #!pwsh -NoProfile
     $ErrorActionPreference = 'Stop'
     . ./scripts/test-env-prologue.ps1
-    $tools = "$env:BIR_TEST_REAL_HOME\BuwizNsh\tools"
+    $tools = if ($env:NSH_TOOLS) { $env:NSH_TOOLS } else { "$env:BIR_TEST_REAL_HOME\BuwizNsh\tools" }
     $env:PATH = "$tools\bin;$env:PATH"
     if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = "$env:BIR_TEST_REAL_HOME\BuwizNsh\target-nsh" }
     # The provenance line is information, never a reason to stop: without git on the PATH (a source copy, or a
@@ -1964,8 +1964,8 @@ nsh-agent-handoff-test:
 [windows]
 nsh-agent-handoff-test:
     #!pwsh -NoProfile
-    [Console]::Error.WriteLine('nsh-agent-handoff-test: the hand-off harness is bash-only; run on unix')
-    exit 0
+    [Console]::Error.WriteLine('nsh-agent-handoff-test: the hand-off harness is bash-only; run it on unix. Refusing to pass silently.')
+    exit 1
 
 # Opens real macOS windows for a minute or so. BIR_DATABASE_PATH, if set in the environment, is passed on (and guarded).
 

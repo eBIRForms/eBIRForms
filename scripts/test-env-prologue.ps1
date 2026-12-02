@@ -32,3 +32,11 @@ $env:BIR_TEST_REAL_HOME = $realHome
 if (-not $env:CARGO_HOME) { $env:CARGO_HOME = Join-Path $realHome '.cargo' }
 if (-not $env:RUSTUP_HOME) { $env:RUSTUP_HOME = Join-Path $realHome '.rustup' }
 $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'; $env:BUWIZ_NO_KEYCHAIN = '1'
+# The same skip list the unix prologue builds: a spawned child's own load_dotenv skips every guarded name.
+$skipNames = @()
+foreach ($line in Get-Content (Join-Path $PSScriptRoot 'test-guard-names.txt')) {
+    $line = $line.Trim()
+    if (-not $line -or $line.StartsWith('#')) { continue }
+    foreach ($word in ($line -split '\s+')) { if ($word) { $skipNames += $word } }
+}
+$env:BIR_DOTENV_SKIP = ($skipNames -join ',')

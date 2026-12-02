@@ -66,6 +66,8 @@ class PassThroughTests(unittest.TestCase):
         hits = {}
         sources = list((ROOT / "crates").rglob("*.rs")) + list((ROOT / "nsh" / "src").rglob("*.rs"))
         for rs in sources:
+            if "/tests/" in str(rs) or rs.name.endswith("_test.rs"):
+                continue  # test harnesses are not the app; the scan covers what shipping code reads
             try:
                 text = rs.read_text(encoding="utf-8")
             except (UnicodeDecodeError, OSError):
@@ -168,8 +170,6 @@ class EmptiedEnvironmentTests(unittest.TestCase):
         return "\n".join(out_lines) + "\n", replacements
 
     def test_the_real_recipes_show_exactly_passthrough_plus_recipe_sets(self):
-        if sys.platform == "win32":
-            self.skipTest("the unix bodies run on unix; CI proves the windows bodies on the Windows job")
         planted = {"BUWIZ_RELAY_SEND": "x", "DEVELOPER_MODE": "1", "BIR_LOG_DIR": "/tmp/x",
                    "BIR_GUARD_KEEP": "BUWIZ_RELAY_SEND", "SOMETHING_NEVER_HEARD_OF": "1",
                    "BIR_PRINT_BLESS_INVENTORY": "0", "GOOGLE_CLIENT_SECRET": "x", "HOME": "/invented"}
@@ -177,15 +177,26 @@ class EmptiedEnvironmentTests(unittest.TestCase):
                "TMPDIR": os.environ.get("TMPDIR", "/tmp")}
         env.update(planted)
         allowed_extra = set(PINS) | {"HOME", "XDG_DATA_HOME", "BIR_TEST_REAL_HOME", "CARGO_HOME", "RUSTUP_HOME",
-                                     "PWD", "SHLVL", "_", "OLDPWD", "CARGO_TARGET_DIR"}
+                                     "PWD", "SHLVL", "_", "OLDPWD", "CARGO_TARGET_DIR", "BIR_DOTENV_SKIP"}
         # injected per-exec by the OS or the xcrun shims on macOS, never inheritable from .env because they
         # are already set on any machine that has them: not part of what the recipe inherits.
         os_injected = {"__CF_USER_TEXT_ENCODING", "SDKROOT", "CPATH", "LIBRARY_PATH", "MANPATH", "DEVELOPER_DIR"}
+        windows = sys.platform == "win32"
+        variant = "windows" if windows else "unix"
         for name in ("test", "headless-agent-test", "core-plain-test"):
             with self.subTest(recipe=name):
-                script, replacements = self.stand_in_body(name, "unix")
-                ran = subprocess.run([self.bash(), "-c", script], cwd=ROOT, env=env,
-                                     capture_output=True, text=True, timeout=120)
+                script, replacements = self.stand_in_body(name, variant)
+                if windows:
+                    probe_file = Path(os.environ.get("TEMP", ".")) / "bir-guard-standin.ps1"
+                    probe_file.write_text(script, encoding="utf-8")
+                    try:
+                        ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe_file)], cwd=ROOT, env=env,
+                                             capture_output=True, text=True, timeout=120)
+                    finally:
+                        probe_file.unlink(missing_ok=True)
+                else:
+                    ran = subprocess.run([self.bash(), "-c", script], cwd=ROOT, env=env,
+                                         capture_output=True, text=True, timeout=120)
                 self.assertEqual(ran.returncode, 0, f"{name}: {ran.stdout[-300:]} {ran.stderr[-300:]}")
                 envs = re.findall(r"ENV-BEGIN\n(.*?)\nENV-END", ran.stdout, re.S)
                 self.assertGreaterEqual(len(envs), replacements, f"{name}: stand-in ran {len(envs)} of {replacements}")

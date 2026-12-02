@@ -10,7 +10,9 @@ RUSTUP_TOOLCHAIN  # the pinned toolchain override some CI jobs export
 DEVELOPER_DIR  # the Xcode selection macOS builds need
 ANDROID_HOME  # the SDK location the Android hand-off needs
 ANDROID_SDK_ROOT  # same, the newer name
-ANDROID_NDK_HOME  # the NDK location for Android builds
+ANDROID_NDK_HOME
+NSH_TOOLS  # a developer's own pinned-kit folder override, honored by nsh-test
+CARGO_TARGET_DIR  # a caller's own build folder override, honored by nsh-test  # the NDK location for Android builds
 TMPDIR  # the system scratch folder (unix)
 TEMP  # the system scratch folder (windows)
 TMP  # same
