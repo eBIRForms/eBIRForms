@@ -78,7 +78,7 @@ class PassThroughTests(unittest.TestCase):
                 if m.group(1) in consts:
                     read_names.add(consts[m.group(1)])
             for name in read_names:
-                if name in PASS or any(name.startswith(p) and p in ("LC_", "GITHUB_") for p in PREFIXES):
+                if name in PASS or any(name.startswith(p) for p in PREFIXES):
                     hits.setdefault(name, str(rs))
         self.assertEqual({}, hits, "pass-through names the app itself reads — remove them from the list")
 

@@ -11,6 +11,7 @@ DEVELOPER_DIR  # the Xcode selection macOS builds need
 ANDROID_HOME  # the SDK location the Android hand-off needs
 ANDROID_SDK_ROOT  # same, the newer name
 ANDROID_NDK_HOME
+OPENSSL_*  # the CI-exported prebuilt OpenSSL locations; without them openssl-sys builds from source
 NSH_TOOLS  # a developer's own pinned-kit folder override, honored by nsh-test
 CARGO_TARGET_DIR  # a caller's own build folder override, honored by nsh-test  # the NDK location for Android builds
 TMPDIR  # the system scratch folder (unix)
