@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-receipt-authenticity-linux",
+  "fingerprint": "fnv1a64:7748226e35beb442",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "to-filings",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1517
+    },
+    {
+      "id": "filings",
+      "ok": true,
+      "elapsed_ms": 6
+    },
+    {
+      "id": "unverified-chip",
+      "ok": true,
+      "elapsed_ms": 35,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/receipt850-final/07-receipt-authenticity/003-unverified-chip.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "unverified-reason",
+      "ok": true,
+      "elapsed_ms": 34,
+      "screenshot": {
+        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/receipt850-final/07-receipt-authenticity/004-unverified-reason.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/receipt850-final/07-receipt-authenticity/003-unverified-chip.png",
+      "ok": true
+    },
+    {
+      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/receipt850-final/07-receipt-authenticity/004-unverified-reason.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1593
+}
