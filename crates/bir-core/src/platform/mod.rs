@@ -248,7 +248,6 @@ pub fn device_dir_override() -> Option<std::path::PathBuf> {
     CACHED.get_or_init(device_dir_override_inner).clone()
 }
 
-#[cfg(not(target_os = "android"))]
 fn device_dir_override_inner() -> Option<std::path::PathBuf> {
     let value = crate::config::var(DEVICE_DIR_ENV).ok()?;
     if !(cfg!(debug_assertions) && crate::db::test_environment()) {
@@ -267,12 +266,6 @@ fn device_dir_override_inner() -> Option<std::path::PathBuf> {
             std::process::exit(2);
         }
     }
-}
-
-// Android is out (issue #655): the seam does not exist there at all.
-#[cfg(target_os = "android")]
-fn device_dir_override_inner() -> Option<std::path::PathBuf> {
-    None
 }
 
 /// The seam's validation, pure for the tests: an absolute path to an existing directory.
@@ -296,7 +289,7 @@ pub(crate) fn validate_device_dir(value: &str) -> Result<std::path::PathBuf, Str
 
 /// The seam's marker (contract point 4): `<device dir>/.ebirforms-test-device.json`, written
 /// atomically — a temp file in the device folder, then a rename — as the FIRST action of the
-/// desktop's process preparation, before the keychain switch, the storage preparation, the
+/// app's process preparation, before the keychain switch, the storage preparation, the
 /// hooks or any device_dir use. The runner waits for the window's hello and then retries the
 /// marker briefly, so it must exist before the agent plane answers. Only when the seam is
 /// honoured; a release build writes nothing.

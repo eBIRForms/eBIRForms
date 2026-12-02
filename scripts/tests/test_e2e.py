@@ -19,7 +19,7 @@ import tempfile
 import textwrap
 import types
 import unittest
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import SimpleNamespace
 from unittest import mock
 
@@ -489,12 +489,21 @@ class AccountsMockTests(unittest.TestCase):
             E2E.parse_args(["macos", "smoke", "--accounts", "mock", "--no-launch"])
         self.assertIn("--no-launch", str(raised.exception))
 
-    def test_accounts_mock_on_android_is_refused_before_launch_or_write(self):
-        with self.assertRaises(E2E.SuiteError) as raised:
-            E2E.parse_args(["android", "smoke", "--accounts", "mock"])
-        self.assertIn("not supported", str(raised.exception))
-        self.assertIn("cannot reach the device's app", str(raised.exception))
-        self.assertIn("host path does not exist", str(raised.exception))
+    def test_accounts_mock_on_android_is_accepted(self):
+        self.assertEqual(E2E.parse_args(["android", "smoke", "--accounts", "mock"]).accounts, "mock")
+
+    def test_the_android_mock_device_folder_is_device_side_inside_test_data(self):
+        db, folder = E2E.default_database("android", "20261202-010203", accounts="mock", unique="u")
+        expected = PurePosixPath("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261202-010203-u")
+        self.assertEqual(folder, expected)
+        self.assertEqual(db, expected / "test-data" / "bir_data.db")
+        self.assertIsInstance(folder, PurePosixPath)
+        self.assertNotIsInstance(folder, Path)
+        self.assertTrue(E2E.is_android_device_path(folder))
+        windows_spelling = PureWindowsPath("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/x")
+        self.assertTrue(E2E.is_android_device_path(windows_spelling))
+        self.assertIsInstance(E2E.mock_layout_path(folder), PurePosixPath)
+        self.assertNotIsInstance(E2E.mock_layout_path(folder), Path)
 
     def test_the_mock_launch_environment_has_no_bypass_and_points_at_the_mock(self):
         env = E2E.launch_env({"PATH": "/bin", "BIR_AUTH_BYPASS": "0", "BIR_SFTP_LIVE": "1",
@@ -766,6 +775,9 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn("${account_settings}", android)
         self.assertIn("${device_settings}", android)
         self.assertIn("BIR_DEVICE_DIR=${BIR_DEVICE_DIR", android)
+        self.assertIn("unset BIR_DEVICE_DIR BIR_DATABASE_PATH BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE", android)
+        self.assertLess(android.index("export BUWIZ_ANDROID_DEV_ENV="),
+                        android.index("unset BIR_DEVICE_DIR BIR_DATABASE_PATH"))
         ios_mock, ios_bypass = bash_branch(ios)
         self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=0", ios_mock)
         self.assertIn("export SIMCTL_CHILD_BIR_DEVICE_DIR=", ios_mock)
@@ -1159,23 +1171,38 @@ class AccountsMockTests(unittest.TestCase):
             self.assertIn("the app started past the sign-in gate", str(raised.exception))
             self.assertEqual(entries, [])
 
-    def test_an_android_mock_is_refused_before_any_dev_env_write_or_launch(self):
-        with tempfile.TemporaryDirectory() as folder:
-            write(folder, "x.wants", "click x\n")
-            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "x", "file": "x.wants"}]}))
-            with mock.patch.object(E2E, "fresh_android") as fresh, \
-                    mock.patch.object(E2E, "launch") as launch, \
-                    mock.patch.object(E2E, "start_mock_account") as start_mock:
-                with self.assertRaises(E2E.SuiteError):
-                    E2E.parse_args(["android", str(suite), "--accounts", "mock", "--out", str(Path(folder) / "out")])
-            fresh.assert_not_called()
-            launch.assert_not_called()
-            start_mock.assert_not_called()
+    def test_an_android_mock_device_folder_is_created_before_dev_env(self):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append(command)
+            rc = 1 if command[-2:] == ["-e", "/device/e2e-run"] else 0
+            stdout = "package:/data/app/nsh" if command[4:6] == ["pm", "path"] else ""
+            return subprocess.CompletedProcess(command, rc, stdout, "")
+
+        with mock.patch.object(E2E, "android_adb", return_value="adb"), \
+                mock.patch.object(E2E, "android_serial", return_value="emulator-5554"), \
+                mock.patch.object(E2E.subprocess, "run", side_effect=run):
+            E2E.fresh_android({}, mock.Mock(), dev_env="BIR_DEVICE_DIR=/device/e2e-run\n")
+        flat = [" ".join(command) for command in calls]
+        self.assertTrue(any("test -e /device/e2e-run" in command for command in flat), flat)
+        self.assertTrue(any("mkdir -p /device/e2e-run" in command for command in flat), flat)
+        self.assertLess(next(i for i, command in enumerate(flat) if "mkdir -p /device/e2e-run" in command),
+                        next(i for i, command in enumerate(flat) if "dev.env" in command), flat)
+
+    def test_an_android_mock_device_folder_is_refused_when_not_fresh(self):
+        def run(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(E2E.subprocess, "run", side_effect=run), \
+                self.assertRaises(E2E.SuiteError) as raised:
+            E2E.android_prepare_device_dir("adb", "emulator-5554", "/device/e2e-run")
+        self.assertIn("already exists", str(raised.exception))
 
     def test_mock_parse_refusals_are_one_e2e_line_and_exit_2(self):
         cases = (
             ["macos", "smoke", "--accounts", "mock", "--db", "x"],
-            ["android", "smoke", "--accounts", "mock"],
+            ["android", "smoke", "--accounts", "mock", "--db", "x"],
         )
         for argv in cases:
             with self.subTest(argv=argv):
@@ -1871,7 +1898,10 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.platform_default_data_dir("linux", {"XDG_DATA_HOME": "relative"}, home), home / ".local" / "share" / "dev.goldcoders.bir")
         self.assertEqual(E2E.platform_default_data_dir("windows", {"LOCALAPPDATA": "C:\\Local"}, home), Path("C:\\Local/dev.goldcoders.bir"))
         self.assertEqual(E2E.platform_default_data_dir("windows", {}, home), home / "AppData" / "Local" / "dev.goldcoders.bir")
-        self.assertEqual(E2E.platform_default_data_dir("android", {}, home), Path("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir"))
+        android = E2E.platform_default_data_dir("android", {}, home)
+        self.assertEqual(android, PurePosixPath("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir"))
+        self.assertIsInstance(android, PurePosixPath)
+        self.assertNotIsInstance(android, Path)
 
     def test_the_rooms_layout_proof_requires_the_seam_and_the_per_run_folder(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -2635,7 +2665,8 @@ class SuiteTests(unittest.TestCase):
                              ("queue-linux.json", "nb-new"), ("queue-after-send-desktop.json", "sb-new"),
                              ("queue-after-send-phone.json", "nb-new"), ("queue-after-send-linux.json", "nb-new")):
             steps = json_open(path, opener, 2)
-            check = next(i for i, step in enumerate(steps) if step.get("target") == "fp-check")
+            check = next(i for i, step in enumerate(steps)
+                         if step.get("target") == "fp-check" and step.get("op") == "press")
             precondition = steps[check + 1]
             self.assertEqual((precondition.get("op"), precondition.get("target"), precondition.get("exists")),
                              ("wait_until", "fp-pill-count", False), path)
@@ -2667,7 +2698,8 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual((steps[email_type + 1].get("op"), steps[email_type + 1].get("action")),
                              ("system", "keyboard_hide"), android_file)
             hides = [step for step in steps if step.get("op") == "system" and step.get("action") == "keyboard_hide"]
-            self.assertEqual(len(hides), 2, android_file)
+            expected = 5 if android_file == "queue-android.json" else 2
+            self.assertEqual(len(hides), expected, android_file)
         for linux_file in ("queue-linux.json", "queue-send-linux.json"):
             linux_steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / linux_file)
             self.assertNotIn("system", [step.get("op") for step in linux_steps], linux_file)
@@ -3000,6 +3032,30 @@ class SuiteTests(unittest.TestCase):
             self.assertTrue((recipe_out / "failure-tree.json").exists())
             self.assertEqual(result["screenshot"], str(recipe_out / "failure.png"))
             self.assertEqual(result["tree"], str(recipe_out / "failure-tree.json"))
+
+    def test_an_android_pass_keeps_a_final_png_except_at_the_sign_in_boundary(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "pass.wants", "click save\n")
+            log = E2E.RunLog(root / "run.log", echo=False)
+            for sign_in, expected in ((False, True), (True, False)):
+                with self.subTest(sign_in=sign_in):
+                    folder = root / ("signin" if sign_in else "plain")
+                    folder.mkdir()
+                    result = E2E.finish_recipe(
+                        {"name": "x"}, {"name": "x", "sign_in": sign_in}, recipe, 0, "", "",
+                        {"ok": True, "steps": []}, None, 0,
+                        {"target": "android", "form_factor": "phone"}, FakeDriver(), log, folder)
+                    self.assertEqual(result["status"], "pass")
+                    self.assertEqual((folder / "final.png").exists(), expected)
+                    self.assertEqual("final_png" in result, expected)
 
     def test_an_unwritable_failure_tree_is_recorded_and_the_run_continues(self):
         class FakeDriver:
