@@ -55,7 +55,9 @@ function begin(session: Session): boolean {
 }
 
 function target() {
-  return signInTarget(tin(), app.authState().admin_root ?? null);
+  // The help-desk admin root is a public constant, not an owner fact a client
+  // session can learn anything from; the host still decides whether the PIN is right.
+  return signInTarget(tin(), app.authState().admin_root ?? "000000000");
 }
 
 /** The switch's live host value, read at the decision itself. False when it cannot be read: client sign-in fails closed. */
