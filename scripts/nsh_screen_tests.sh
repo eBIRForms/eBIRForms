@@ -3,8 +3,9 @@
 # real-window verifiers that need the owner's data copy, so it is left out). Run from nsh/. The macOS and Linux jobs of
 # .github/workflows/nsh.yml run it; the Windows job has the same rules in PowerShell (docs/CI.md).
 #
-# SHARD and SHARDS: line k of the sorted list (from 0) belongs to shard k % SHARDS, so every file is in exactly one
-# shard and the shards together run the whole list. LC_ALL=C makes the order the same on every runner.
+# SHARD and SHARDS: scripts/nsh_screen_shards.py cuts the sorted list by the measured times in
+# scripts/nsh_screen_test_times.json, so every selected file is in exactly one shard. LC_ALL=C makes the sort order
+# deterministic before the helper orders the files by cost.
 # SCREENS_FILTER (optional, applied before sharding): a glob such as `screens/form/**`, where * also crosses folders,
 # or a plain file or folder path such as `screens/form`.
 set -euo pipefail
@@ -34,16 +35,25 @@ if [ "${#files[@]}" -eq 0 ]; then
   exit 1
 fi
 
+if ! shard_list=$(printf '%s\n' "${files[@]}" | python3 ../scripts/nsh_screen_shards.py); then
+  echo "::error::could not cut the screen-test shards"
+  exit 1
+fi
+mine=()
+if [ -n "$shard_list" ]; then
+  while IFS= read -r file; do
+    mine+=("$file")
+  done <<< "$shard_list"
+fi
+
 failed=()
 ran=0
-k=0
-while [ "$k" -lt "${#files[@]}" ]; do
-  if [ $((k % shards)) -eq "$shard" ]; then
+if [ "${#mine[@]}" -gt 0 ]; then
+  for file in "${mine[@]}"; do
     ran=$((ran + 1))
-    just test "${files[$k]}" || failed+=("${files[$k]}")
-  fi
-  k=$((k + 1))
-done
+    just test "$file" || failed+=("$file")
+  done
+fi
 echo "shard $shard of $shards ran $ran of ${#files[@]} test files${filter:+ matching $filter}"
 if [ "$ran" -eq 0 ]; then
   # Without a filter every shard has files; with one, a short list can leave a shard empty.
