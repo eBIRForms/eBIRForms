@@ -1,0 +1,114 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "tax-year-narrow",
+  "fingerprint": "fnv1a64:eab1acc8b6db217a",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 941
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 718
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 899
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 831
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 486
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 30
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 432
+    },
+    {
+      "id": "s13",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "s14",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1852
+    },
+    {
+      "id": "s15",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1467
+    },
+    {
+      "id": "s16",
+      "ok": true,
+      "elapsed_ms": 5
+    },
+    {
+      "id": "s17",
+      "ok": true,
+      "elapsed_ms": 165,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/450-ios-allow-send/03-tax-year/017-s17.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/450-ios-allow-send/03-tax-year/017-s17.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 8305
+}
