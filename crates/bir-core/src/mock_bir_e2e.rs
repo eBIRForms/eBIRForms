@@ -134,6 +134,20 @@ impl Harness {
         let (saved, _) = db
             .save_submission_receipt_with_email_date(&receipt, email_received_at.as_deref())
             .unwrap();
+        db.persist_google_oauth_for_inbox(
+            "juana@example.com",
+            "access-fixture",
+            "refresh-fixture",
+            None,
+        )
+        .unwrap();
+        db.save_receipt_mail_message(
+            saved.id.unwrap(),
+            123,
+            saved.id.unwrap() as u32,
+            "juana@example.com",
+        )
+        .unwrap();
         db.confirm_submission_from_receipt(&saved).unwrap()
     }
 

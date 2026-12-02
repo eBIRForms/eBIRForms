@@ -5,6 +5,7 @@ import { batch, signal } from "nsh";
 import { errorText } from "../../lib/errors";
 import { app, go, store, toast, type Session } from "../../shell";
 import { dismissWaitingNotice } from "../settings/cloud";
+import { deviceCopy } from "../../ui/look";
 import { codeLengthError, signInTarget, wrongCode } from "./logic";
 
 // ---------------------------------------------------------------- sign-in
@@ -37,7 +38,7 @@ function fail(message: string): void {
 function begin(session: Session): boolean {
   // Start first, clear after: a refused start keeps the typed TIN, so "Try again" is the PIN
   // again rather than retyping everything. The codes still go: a fresh try types them fresh.
-  if (!app.startSession(session)) {
+  if (!app.startSession(session, session.kind === "taxpayer")) {
     // The refusal replaces whatever the card was saying: a stale error would hide it.
     error.set(null);
     clearCodes();
@@ -54,11 +55,18 @@ function begin(session: Session): boolean {
 }
 
 function target() {
-  return signInTarget(
-    tin(),
-    app.authState().admin_root ?? null,
-    store.taxpayers().map((t) => t.tin_root),
-  );
+  // The help-desk admin root is a public constant, not an owner fact a client
+  // session can learn anything from; the host still decides whether the PIN is right.
+  return signInTarget(tin(), app.authState().admin_root ?? "000000000");
+}
+
+/** The switch's live host value, read at the decision itself. False when it cannot be read: client sign-in fails closed. */
+function clientHandoffNow(): boolean {
+  try {
+    return store.call("client_handoff_state").enabled;
+  } catch {
+    return false;
+  }
 }
 
 /** TIN plus that account's own PIN or authenticator code. */
@@ -66,6 +74,7 @@ function submitSignIn(): void {
   dismissWaitingNotice();
   const t = target();
   if ("error" in t) return fail(t.error);
+  if (!t.admin && !clientHandoffNow()) return fail("Client sign-in is off.");
   const totp = method() === "totp";
   const code = totp ? tpTotp() : tpPin();
   const short = codeLengthError(totp, code);
@@ -73,42 +82,43 @@ function submitSignIn(): void {
   let ok = false;
   try {
     if (t.admin) ok = totp ? store.call("verify_admin_totp", code) : store.call("verify_admin_pin", code);
-    else ok = totp ? store.call("verify_taxpayer_totp", t.root, code) : store.call("verify_taxpayer_pin", t.root, code);
+    else ok = totp ? store.call("sign_in_taxpayer_totp", t.root, code) : store.call("sign_in_taxpayer_pin", t.root, code);
   } catch (e) {
+    const message = errorText(e);
+    if (!t.admin && message.startsWith("No taxpayer with TIN ")) {
+      return fail(deviceCopy("No taxpayer has that TIN on this computer."));
+    }
     // Too many wrong tries (the host's limiter), or the check itself failed: say which.
-    return fail(errorText(e));
+    return fail(message);
   }
   if (!ok) {
-    let none = false;
-    if (!t.admin) {
-      const c = store.taxpayerCreds(t.root);
-      none = !c.has_pin && !c.has_totp;
-    }
-    return fail(wrongCode(totp, none));
+    // The lock page gets no per-TIN credential answer while the room is locked.
+    // A refusal is therefore the plain wrong-code line, never a guessed "no PIN".
+    return fail(wrongCode(totp, false));
   }
   begin(t.admin ? { kind: "admin" } : { kind: "taxpayer", root: t.root });
-}
-
-/** Why the admin's PIN or authenticator code as typed does not open; null when one matches. */
-function adminCodeError(): string | null {
-  const a = app.authState();
-  try {
-    if (a.has_admin_pin && adminPin().length === 4 && store.call("verify_admin_pin", adminPin())) return null;
-    if (a.has_admin_totp && adminTotp().length === 6 && store.call("verify_admin_totp", adminTotp())) return null;
-  } catch (e) {
-    return errorText(e);
-  }
-  return "Wrong admin PIN or code. Try again.";
 }
 
 /** "Forgot PIN? Ask the admin": the admin's code opens the taxpayer typed above. */
 function submitOverride(): void {
   const t = target();
   if ("error" in t) return fail(t.error);
+  if (!t.admin && !clientHandoffNow()) return fail("Client sign-in is off.");
   if (t.admin) return fail("That is the admin's TIN. Use the recovery key or your Mac login below.");
-  const why = adminCodeError();
-  if (why) return fail(why);
-  // The toast belongs to a started session only: a refused start already tells its own story.
+  const a = app.authState();
+  let opened = false;
+  try {
+    if (a.has_admin_pin && adminPin().length === 4) {
+      opened = store.call("open_taxpayer_with_admin_pin", t.root, adminPin());
+    }
+    if (!opened && a.has_admin_totp && adminTotp().length === 6) {
+      opened = store.call("open_taxpayer_with_admin_totp", t.root, adminTotp());
+    }
+  } catch (e) {
+    return fail(errorText(e));
+  }
+  if (!opened) return fail("Wrong admin PIN or code. Try again.");
+  // The host has already written the client sign-in record. The toast belongs to a started session only.
   if (begin({ kind: "taxpayer", root: t.root })) {
     toast("Opened by the admin. Set a new PIN in Settings.", "lock");
   }

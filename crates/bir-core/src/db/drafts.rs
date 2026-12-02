@@ -1628,6 +1628,9 @@ impl Database {
             return Ok(false);
         };
         let mut draft: Form2551QDraft = serde_json::from_str(&raw_json)?;
+        if draft.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             draft.submission_claimed_at.as_deref(),
             draft.submission_claim_lease_until.as_deref(),
@@ -2906,6 +2909,9 @@ impl Database {
             return Ok(false);
         };
         let mut draft: Form1601CDraft = serde_json::from_str(&raw_json)?;
+        if draft.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             draft.submission_claimed_at.as_deref(),
             draft.submission_claim_lease_until.as_deref(),
@@ -4119,7 +4125,17 @@ mod tests {
                 ],
             )
             .unwrap();
-        db.conn.last_insert_rowid()
+        let id = db.conn.last_insert_rowid();
+        db.persist_google_oauth_for_inbox(
+            "test@example.com",
+            "access-fixture",
+            "refresh-fixture",
+            None,
+        )
+        .unwrap();
+        db.save_receipt_mail_message(id, 123, id as u32, "test@example.com")
+            .unwrap();
+        id
     }
 
     fn assert_2551q_confirmation_rejected_without_draft_mutation(

@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-const CURRENT_MIGRATION_VERSION: i32 = 24;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 25;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -14,6 +14,10 @@ const NO_LONGER_VALID_MIGRATION_SUGGESTION_REASON: &str =
 
 pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     let mut version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+
+    if version > CURRENT_MIGRATION_VERSION {
+        return Err(DbError::NewerVersion);
+    }
 
     if version == 0 {
         // Check if this is an existing unversioned database (legacy)
@@ -142,6 +146,27 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             raw_html TEXT,
             email_received_at TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS receipt_mail_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            receipt_id INTEGER NOT NULL,
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            message_id TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox)
+        );
+
+        CREATE TABLE IF NOT EXISTS receipt_mail_skips (
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            size INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox, reason)
         );
 
         -- Actionable application health events surfaced in the Notifications
@@ -370,6 +395,9 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         // v24: The user's own setups (owner decision 14): a name and a body
         // of forms and facts, never a date or anything personal.
         SETUPS_TABLE,
+        // v25: Mail-message identity for receipt polling, and removal of the
+        // first build's unsalted inbox-verification markers (Rust-side).
+        "SELECT 1; -- v25 marker: receipt mail identity and inbox verification cleanup",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -444,6 +472,10 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             if version == 23 {
                 migrate_v23_year_facts(conn)?;
             }
+
+            if version == 25 {
+                migrate_v25_receipt_mail_and_inbox_verification(conn)?;
+            }
         } else {
             break;
         }
@@ -495,6 +527,102 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // Heal a database whose v24 table is missing. Idempotent.
     conn.execute_batch(SETUPS_TABLE)?;
 
+    // Heal a database whose v25 table is missing. Idempotent; the data cleanup itself
+    // runs once so a verification consciously erased since is not resurrected or re-erased.
+    ensure_receipt_mail_messages_table(conn)?;
+
+    Ok(())
+}
+
+fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS receipt_mail_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            receipt_id INTEGER NOT NULL,
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            message_id TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox)
+        );
+        CREATE TABLE IF NOT EXISTS receipt_mail_skips (
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            size INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox, reason)
+        );",
+    )?;
+    if table_exists(conn, "receipt_mail_messages")? {
+        let has_message_id = conn
+            .prepare("PRAGMA table_info(receipt_mail_messages)")?
+            .query_map([], |row| row.get::<_, String>(1))?
+            .any(|name| name.map(|name| name == "message_id").unwrap_or(false));
+        if !has_message_id {
+            conn.execute_batch("ALTER TABLE receipt_mail_messages ADD COLUMN message_id TEXT;")?;
+        }
+    }
+    Ok(())
+}
+
+/// v25: create the mail-message receipt key table and remove unsalted verification markers
+/// written by the first #611 build. Never log profile JSON: it carries personal data.
+fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<(), DbError> {
+    ensure_receipt_mail_messages_table(conn)?;
+    if !table_exists(conn, "profiles")? {
+        return Ok(());
+    }
+    let mut stmt = conn.prepare("SELECT id, tin, data_json FROM profiles")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (id, tin, json) = row?;
+        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) else {
+            continue;
+        };
+        let Some(object) = value.as_object_mut() else {
+            continue;
+        };
+        let old_marker = object
+            .get("imap_app_password_verified_key")
+            .and_then(|value| value.as_str())
+            .map(str::to_string);
+        // The pre-v25 marker is a password-derived hash. Without the password there is no
+        // way to prove it still belongs to the credential now stored here, so verification is
+        // not carried forward: tracking stays as it was, and the user gets one clear notice.
+        if old_marker.is_some() {
+            conn.execute(
+                "INSERT INTO app_alerts (tin, kind, severity, title, detail, action)
+                 VALUES (?1, 'mailbox_verification_migration_required', 'Warning', 'Verify your mailbox again', 'This update could not carry over the mailbox verification stored on this device. Your tracking setting was not changed, but no mail is read until Verify succeeds again.', 'open_profile_manager')
+                 ON CONFLICT (COALESCE(tin, ''), kind) DO NOTHING",
+                rusqlite::params![tin],
+            )?;
+        }
+        let had_stored_value = [
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+            "imap_app_password_credential_id",
+        ]
+        .iter()
+        .any(|key| object.get(*key).is_some_and(|value| !value.is_null()));
+        object.remove("imap_app_password_verified_key");
+        object.remove("imap_app_password_verified_at");
+        object.remove("imap_app_password_credential_id");
+        if had_stored_value {
+            conn.execute(
+                "UPDATE profiles SET data_json = ?2 WHERE id = ?1",
+                rusqlite::params![id, serde_json::to_string(&value)?],
+            )?;
+        }
+    }
     Ok(())
 }
 
@@ -508,6 +636,7 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (25, "receipt_mail_messages", None),
     (24, "setups", None),
     (23, "year_facts", None),
     (22, "taxpayers", Some("pin_hash")),
@@ -2019,6 +2148,10 @@ mod tests {
             (22, "ALTER TABLE taxpayers ADD COLUMN pin_hash TEXT;"),
             (23, "CREATE TABLE year_facts (tin TEXT);"),
             (24, "CREATE TABLE setups (id INTEGER PRIMARY KEY);"),
+            (
+                25,
+                "CREATE TABLE receipt_mail_messages (receipt_id INTEGER PRIMARY KEY);",
+            ),
         ] {
             conn.execute_batch(sql).unwrap();
             assert_eq!(version_by_shape(&conn).unwrap(), expected, "{sql}");
@@ -4396,7 +4529,7 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 24);
+        assert_eq!(version, CURRENT_MIGRATION_VERSION);
         let setups: i64 = conn
             .query_row("SELECT count(*) FROM setups", [], |r| r.get(0))
             .unwrap();
@@ -4414,5 +4547,61 @@ mod tests {
             .query_row("SELECT count(*) FROM year_facts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(facts, 1, "v23's records are kept");
+    }
+
+    /// A pre-v25 verified mailbox cannot be carried forward without the password because
+    /// the old marker was password-derived. Tracking is not switched off or archived away:
+    /// the stale marker is removed and the profile gets one clear re-verification notice.
+    #[test]
+    fn test_v25_keeps_tracking_on_and_notifies_for_a_pre_v25_verified_mailbox() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        let profile = serde_json::json!({
+            "email": "filer@example.com",
+            "email_auth_method": "AppPassword",
+            "email_tracking_enabled": true,
+            "imap_app_password": "fixture-password",
+            "imap_host": "imap.example.test",
+            "imap_port": 993,
+            "imap_app_password_verified_key": "old-password-derived-marker",
+            "imap_app_password_verified_at": "2026-01-02T00:00:00Z"
+        });
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES ('00000000000000', ?1)",
+            rusqlite::params![serde_json::to_string(&profile).unwrap()],
+        )
+        .unwrap();
+        conn.execute_batch("PRAGMA user_version = 24;").unwrap();
+        migrate_database(&conn).unwrap();
+        let json: String = conn
+            .query_row(
+                "SELECT data_json FROM profiles WHERE tin = '00000000000000'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let migrated: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(migrated["email_tracking_enabled"], true);
+        for key in [
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+            "imap_app_password_credential_id",
+        ] {
+            assert!(migrated.get(key).is_none(), "migration left {key}");
+        }
+        let notice: String = conn
+            .query_row(
+                "SELECT title FROM app_alerts WHERE tin = '00000000000000' AND kind = 'mailbox_verification_migration_required'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(notice, "Verify your mailbox again");
+        let rows: i64 = conn
+            .query_row("SELECT count(*) FROM receipt_mail_messages", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 0);
     }
 }

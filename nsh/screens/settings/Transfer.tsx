@@ -4,7 +4,7 @@ import { app } from "../../shell";
 import { AppButton, Card, SettingRow, Text } from "../../ui";
 import { ProfileExportCard } from "../taxpayer";
 import { Labeled } from "./parts";
-import { importResultLine, importing, runImport } from "./importState";
+import { importResultLine, importing, importUndoAvailable, runImport, undoImport } from "./importState";
 import { EbirFormsImport } from "./EbirFormsImport";
 import { safetyCopyLine, safetyCopyStatus } from "../auth/migrationNote";
 
@@ -31,6 +31,17 @@ export function TransferSection(props: { rows: string[] }) {
             </Text>
             <If when={importResultLine() !== null}>
               <Text variant="meta" tone="fg2" testID="settings-import-result">{importResultLine() ?? ""}</Text>
+            </If>
+            {/* #523: Undo this import — while a safety copy is on this device. */}
+            <If when={importUndoAvailable()}>
+              <SettingRow testID="settings-import-undo" title="Undo this import" hint="Puts back the data from before the last import; what is here now is kept as a copy first">
+                <AppButton
+                  testID="settings-import-undo-btn"
+                  label="Undo this import"
+                  size="sm"
+                  onPress={() => undoImport()}
+                />
+              </SettingRow>
             </If>
             <EbirFormsImport />
           {/* The safety copy of the move to this account, while it is kept (§A.3.4). */}

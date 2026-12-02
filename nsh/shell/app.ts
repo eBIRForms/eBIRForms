@@ -16,8 +16,10 @@ import type { Accessor, Signal } from "nsh";
 import { batch, computed, effect, host, platform, setColorScheme, signal, Storage, untracked, windowSize } from "nsh";
 import { Application, isAvailable } from "nsh/desktop";
 import { Door } from "ebirforms/native";
-import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
+import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
+import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
+import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
@@ -29,6 +31,7 @@ import { formUi } from "../screens/form/formUi";
 import { BREAK } from "../theme/tokens";
 import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phoneLayout } from "../ui";
 import { eventToast, takeFresh } from "./events";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
 import { lockPagesDebugCompiled } from "./lockDebug";
 import { isViewName, ROUTES, type Route, type ViewName, type ViewParams } from "./routes";
 import { allowedStart, parseStart, parseStartForm } from "./start";
@@ -143,8 +146,23 @@ const themePref = signal<ThemePreference>("system");
 const session = signal<Session>({ kind: "open" });
 const appLocked = signal(false);
 const cloudLocked = signal(false);
+/** The account room's own gate: checking (fail closed), open, the PIN lock, or the first PIN still to set. */
+type OwnerGate = "checking" | "open" | "locked" | "set" | "offer";
+const ownerGate = signal<OwnerGate>("checking");
+/** The open database is an account room (never a legacy/test single-room database). */
+const ownerLockApplies = signal(false);
+/** Counted signals packages B and C can subscribe to: the lock page came up / the owner PIN opened the room. */
+const ownerUnlockOffered = signal(0);
+const ownerUnlockSucceeded = signal(0);
+/** Whether the open room has an owner PIN, beside the two counted signals packages B/C subscribe to. */
+const pinIsSet = signal(0);
+const pinIsSetSeen = signal(false);
+/** The biometric unlock the OS currently offers. Package B replaces this one owner; the lock pages never hard-code it. */
+const biometricKind = signal<import("../screens/auth/lockInterface").BiometricKind>("none");
+const biometricOffer = signal<import("../screens/auth/lockInterface").BiometricKind | null>(null);
 const setup = signal<{ pending: string | null; step: string }>({ pending: null, step: "choose" });
 const updateStatus = signal<UpdateStatus | null>(null);
+const databaseRecoveryCopy = signal<string | null>(null);
 /** Why the access state (does the admin have a PIN or an authenticator?) could not be read; set, the app stays locked and the lock screen shows it. */
 const accessError = signal<string | null>(null);
 let lockedFrom: Session | null = null;
@@ -221,23 +239,184 @@ const isAdmin = () => session().kind === "admin" || (session().kind === "open" &
 // Never while the app is locked, so no surface can leak it there.
 const canAddTaxpayer = () => !appLocked() && session().kind !== "taxpayer";
 
+/** The owner-lock host state, or null when even it cannot be read. Reading nothing is never "open". */
+function readOwnerLockState() {
+  try {
+    return bir.owner_lock_state();
+  } catch (error) {
+    accessError.set(errorText(error));
+    return null;
+  }
+}
+
+/** The room gate as the host answers it now. A legacy/test single-room database has no account-room PIN gate. */
+function readOwnerGate(): OwnerGate {
+  const state = readOwnerLockState();
+  if (!state) {
+    ownerLockApplies.set(true);
+    return "locked";
+  }
+  ownerLockApplies.set(state.room_open);
+  const decision = ownerGateForLockState(state);
+  if (decision.pinIsSet && !pinIsSetSeen()) pinIsSet.update((n) => n + 1);
+  pinIsSetSeen.set(decision.pinIsSet);
+  return decision.gate;
+}
+
+/** The signed-in account's address, only for the lock page's masked rendering. */
+function ownerAccountMasked(): string {
+  try {
+    return maskAccount(bir.cloud_account_gate().email ?? "");
+  } catch {
+    return "•••";
+  }
+}
+
+/** The page-facing lock state: host facts plus presentation facts the host does not know. */
+function prefetchBiometricKind(): void {
+  void bir.owner_biometric_state()
+    .then((state) => biometricKind.set(state.enabled ? state.kind : "none"))
+    .catch(() => biometricKind.set("none"));
+}
+
+function ownerLockPageState() {
+  const state = readOwnerLockState() ?? {
+    room_open: true,
+    store_lost: true,
+    has_pin: true,
+    has_credential: true,
+    needs_totp: false,
+    totp_proven: false,
+    set_at: null,
+    unlocked: false,
+    failures: 0,
+    wait_secs: 0,
+  };
+  let waiting = 0;
+  try {
+    waiting = bir.returns_waiting_count();
+  } catch {
+    waiting = 0;
+  }
+  let clientSignIn = false;
+  try {
+    clientSignIn = bir.client_handoff_state().enabled;
+  } catch {
+    clientSignIn = false;
+  }
+  return { ...state, account_masked: ownerAccountMasked(), biometric: biometricKind(), returns_waiting: waiting, client_sign_in: clientSignIn };
+}
+
+/** The account room is open now: reload/enter the app through the ordinary account-open path. */
+async function ownerPinAccepted(): Promise<void> {
+  ownerUnlockSucceeded.update((n) => n + 1);
+  await accountOpened(bootStart);
+}
+
+/** The real adapter behind the owner lock and Set PIN components. Packages B/C build on these host verbs and signals. */
+const ownerLockFace: LockInterface = {
+  lockState: ownerLockPageState,
+  verify: async (pin) => {
+    try {
+      const matched = await bir.verify_owner_pin(pin);
+      if (matched) await ownerPinAccepted();
+      return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
+    } catch (error) {
+      const state = readOwnerLockState();
+      if (!state || state.store_lost) return { kind: "lost" as const };
+      if (state.wait_secs > 0) return { kind: "wait" as const, secs: state.wait_secs };
+      throw error;
+    }
+  },
+  verifyTotp: async (token) => {
+    try {
+      const matched = bir.verify_owner_totp(token);
+      if (matched) ownerGate.set(readOwnerGate());
+      return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
+    } catch (error) {
+      const state = readOwnerLockState();
+      if (!state || state.store_lost) return { kind: "lost" as const };
+      if (state.wait_secs > 0) return { kind: "wait" as const, secs: state.wait_secs };
+      throw error;
+    }
+  },
+  set: async (pin) => {
+    await bir.set_owner_pin(pin);
+    pinIsSet.update((n) => n + 1);
+    const offer = await bir.owner_biometric_state().catch(() => ({ kind: "none" as const, enabled: false }));
+    if (offer.kind !== "none" && !offer.enabled) {
+      biometricOffer.set(offer.kind);
+      ownerGate.set("offer");
+    } else {
+      await ownerPinAccepted();
+    }
+  },
+  biometric: biometricUnlockAction({
+    unlockOffered: () => ownerUnlockOffered.update((n) => n + 1),
+    unlockSucceeded: () => {
+      void ownerPinAccepted();
+    },
+  }),
+  forgot: () => {
+    void proveOwnerForForgotPin().then((answer) => {
+      if (answer.proof === "verified") ownerGate.set("set");
+    });
+  },
+  signOut: async () => {
+    await flushLeaveHooks();
+    await bir.cloud_account_sign_out();
+    lockCloud();
+  },
+  clientSignIn: () => {
+    endSession(undefined, true);
+    // Only the page gate opens: the host room stays locked until the client's own verified PIN
+    // signs in through sign_in_taxpayer_pin/totp, which writes exactly that client's scope.
+    ownerGate.set("open");
+  },
+};
+
+/** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
+function lockOwnerNow(): boolean {
+  let locked = false;
+  try {
+    locked = bir.lock_now();
+  } catch {
+    locked = true;
+  }
+  if (!locked) return false;
+  return lockWithSessionReset(() => {
+    if (!locked) return false;
+    formUi.leaveFocused();
+    store.cancelRereads();
+    dismissToast();
+    batch(() => {
+      panel.set(null);
+      overlay.set(null);
+      ownerGate.set("locked");
+      ownerUnlockOffered.update((n) => n + 1);
+    });
+    return true;
+  }, sessionChanged);
+}
+
 /** Toolbar, sidebar, taxpayer picker and filing menus: false on the account gate, first launch and the sign-in screen. */
 const chromeVisible = computed(
   () =>
     booted() &&
     migrationPage() === null &&
+    (ownerGate() === "open" || !ownerLockApplies()) &&
     shellChromeVisible({
       booted: true,
       cloudLocked: cloudLocked(),
       appLocked: appLocked(),
-      mode: authState().mode ?? (FIRST_RUN_GATE() ? null : "solo"),
+      mode: authState().setup_complete ? (authState().mode ?? "solo") : FIRST_RUN_GATE() ? null : "solo",
       setupPending: setup().pending,
       setupStep: setup().step,
     }),
 );
 
 /** First launch has not picked "Just me" or "I help other taxpayers" yet (only where first-run setup is on). */
-const needsSetup = () => FIRST_RUN_GATE() && !authState().mode;
+const needsSetup = () => FIRST_RUN_GATE() && !ownerLockApplies() && !authState().setup_complete;
 
 function applyScope(): void {
   const s = session();
@@ -271,7 +450,7 @@ function retryAccess(): void {
 }
 
 /** The agent host must refuse while the app is locked: the Buwiz gate, the sign-in lock, or not booted yet (first-run setup is not a lock). */
-const agentLocked = () => !booted() || cloudLocked() || appLocked();
+const agentLocked = () => agentLockActive({ booted: booted(), cloudLocked: cloudLocked(), appLocked: appLocked(), ownerGate: ownerGate() });
 
 let agentAccessSent: string | null = null;
 
@@ -289,66 +468,10 @@ function syncAgentAccess(): void {
   }
 }
 
-/** The bit the host is to hold: true only while a taxpayer client is signed in (a lock does not end that). */
-let clientSessionWanted = false;
-let clientSessionSent: boolean | null = null;
-let clientSessionRetry: ReturnType<typeof setTimeout> | null = null;
 /** Why the last taxpayer sign-in was refused, or null (the sign-in card shows it). */
 const clientSessionRefusal = signal<string | null>(null);
+let clientClearRetry: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * The host holds the client-session bit and refuses the add-profile routes while it is true; the frame
- * alone writes it through this one caller of set_client_session (not part of the bir object screens import).
- * The verb is synchronous on purpose: the bit is thread-local state of this engine thread, and an async
- * host call's work would run on another.
- */
-function setClientSession(active: boolean): void {
-  Door.call("set_client_session", [active]);
-}
-
-/**
- * Writes the client-session bit now. A failure is logged and tried again until the host hears it:
- * the bit guards every add-profile route, so a host that has not heard is never treated as non-client.
- */
-function writeClientSession(taxpayerSession: boolean): boolean {
-  clientSessionWanted = taxpayerSession;
-  try {
-    setClientSession(taxpayerSession);
-    clientSessionSent = taxpayerSession;
-    return true;
-  } catch (error) {
-    // A FALSE write is tried once more right away: until it lands the host still holds TRUE,
-    // and the owner would meet the client refusal at every add-profile route. TRUE is never
-    // retried here — a client sign-in must fail closed rather than start unguarded.
-    if (!taxpayerSession) {
-      console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again now`);
-      try {
-        setClientSession(false);
-        clientSessionSent = false;
-        return true;
-      } catch {
-        // The timed retry below carries on.
-      }
-    }
-    console.warn(`the data host did not hear the client-session bit: ${errorText(error)}; trying again`);
-    clientSessionSent = null;
-    if (clientSessionRetry === null) {
-      clientSessionRetry = setTimeout(() => {
-        clientSessionRetry = null;
-        syncClientSession();
-      }, 1000);
-    }
-    return false;
-  }
-}
-
-/**
- * Writes the wanted bit again when the host has not heard it. The bit is not a mirror of the session
- * signal: a lock leaves the client signed in behind it, so only the session transitions write.
- */
-function syncClientSession(): void {
-  if (clientSessionSent !== clientSessionWanted) writeClientSession(clientSessionWanted);
-}
 
 // ---------------------------------------------------------------- selection
 
@@ -1307,9 +1430,9 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
   lockedFrom = s;
   // What the last person queued is read no more: the re-reads of a queue action end with the session they were for.
   store.cancelRereads();
-  // A sign-out ends the session: the bit clears. A lock does not: the same client is still signed in
-  // behind it, and the host keeps refusing the add-profile routes until a non-client session starts.
-  if (!keepClientBit) writeClientSession(false);
+  // The persisted client record is not a frame bit: a sign-out or lock never clears it.
+  // Only a verified owner proof in the host can clear it, so this path deliberately asks nothing.
+  void keepClientBit;
   batch(() => {
     session.set({ kind: "open" });
     panel.set(null);
@@ -1325,16 +1448,9 @@ function endSession(message: string | undefined, keepClientBit: boolean): void {
 }
 
 /** Sign-in succeeded (wave 4's sign-in screens call it): a different person starts from Home, with nothing of the last session. */
-function startSession(next: Session): boolean {
+function startSession(next: Session, hostRecordWritten = false): boolean {
   const same = lockedFrom !== null && lockedFrom.kind === next.kind && (lockedFrom as { root?: string }).root === (next as { root?: string }).root;
   const taxpayer = next.kind === "taxpayer";
-  if (!writeClientSession(taxpayer) && taxpayer) {
-    // The host has not heard TRUE, so it would not guard the add-profile routes yet. Do not open the
-    // session it cannot protect; settle the wanted bit FALSE so the retry cannot later write TRUE by itself.
-    writeClientSession(false);
-    clientSessionRefusal.set("The client sign-in could not be recorded, so the session did not start. Try again.");
-    return false;
-  }
   clientSessionRefusal.set(null);
   batch(() => {
     session.set(next);
@@ -1366,6 +1482,12 @@ function startSession(next: Session): boolean {
 
 function lockApp(): void {
   if (!chromeVisible()) return;
+  // Read the room gate now: the first-launch signal starts false before any room exists.
+  readOwnerGate();
+  if (ownerLockApplies()) {
+    lockOwnerNow();
+    return;
+  }
   endSession(undefined, true);
 }
 
@@ -1419,6 +1541,17 @@ function runStartRoute(raw: string): void {
   }
 }
 
+function rereadDatabaseRecoveryNotice(): void {
+  databasePath = store.systemInfo().database_path ?? "";
+  let recoveryCopy: string | null = null;
+  try {
+    recoveryCopy = databasePath ? recoveredDatabaseNotice(databasePath) : null;
+  } catch {
+    recoveryCopy = null;
+  }
+  databaseRecoveryCopy.set(recoveryCopy);
+}
+
 /** What the app keeps (theme, selection, Recent, read notifications, prefs), and whether sign-in comes first: read once the account gate is open. */
 async function loadKept(start?: string): Promise<void> {
   keptLoaded = true;
@@ -1426,7 +1559,7 @@ async function loadKept(start?: string): Promise<void> {
   loadMigrationNoteShown();
   // Anything read before the frame mounted (a computed made at import, a fixture's own writes) is read again.
   store.bump();
-  databasePath = store.systemInfo().database_path ?? "";
+  rereadDatabaseRecoveryNotice();
   themePref.set(themePreferenceFromStart(start) ?? parseThemePreference(store.setting(THEME_PREF_KEY)));
   setColorScheme(themePref());
   const stored = await readLocal<{ root?: string | null; code?: string | null }>(KEYS.selection, {});
@@ -1500,6 +1633,13 @@ async function accountOpened(start?: string): Promise<void> {
   stopAccountOpenPoll();
   gateError.set(null);
   const wasLocked = cloudLocked();
+  const owner = readOwnerGate();
+  ownerGate.set(owner);
+  if (owner !== "open") {
+    cloudLocked.set(false);
+    if (owner === "locked") ownerUnlockOffered.update((n) => n + 1);
+    return;
+  }
   try {
     if (!keptLoaded) {
       await loadKept(start);
@@ -1573,6 +1713,7 @@ export function boot(requested?: string, opts: { firstRun?: boolean; testEnviron
     FIRST_RUN_GATE.set(opts.firstRun === true);
     bootStart = start;
     initialAccountOpen = true;
+    rereadDatabaseRecoveryNotice();
     let outcome: AccountOpenOutcome;
     try {
       outcome = await watchAccountOpen();
@@ -1641,7 +1782,23 @@ function lockCloud(): void {
   // I4: the room is closed, so the kept values have no database path — storageKey answers null while
   // it is empty, and nothing is read or written between rooms.
   databasePath = "";
+  ownerLockApplies.set(false);
+  ownerGate.set("checking");
+  pinIsSetSeen.set(false);
+  databaseRecoveryCopy.set(null);
   sessionChanged();
+}
+
+function answerOwnerBiometricOffer(yes: boolean): void {
+  const finish = () => {
+    biometricOffer.set(null);
+    void ownerPinAccepted();
+  };
+  if (!yes) {
+    finish();
+    return;
+  }
+  void answerBiometricOffer(true).finally(finish);
 }
 
 // ---------------------------------------------------------------- the public handle
@@ -1689,6 +1846,15 @@ export const app = {
   session: readOnly(session),
   appLocked: readOnly(appLocked),
   cloudLocked: readOnly(cloudLocked),
+  ownerGate: readOnly(ownerGate),
+  ownerLockApplies: readOnly(ownerLockApplies),
+  ownerUnlockOffered: readOnly(ownerUnlockOffered),
+  ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
+  pinIsSet: readOnly(pinIsSet),
+  ownerLockFace,
+  biometricOffer: readOnly(biometricOffer),
+  answerOwnerBiometricOffer,
+  lockOwnerNow,
   /** Why the access state could not be read (the lock screen shows it with Retry), or null. */
   accessError: readOnly(accessError),
   clientSessionRefusal: readOnly(clientSessionRefusal),
@@ -1771,6 +1937,31 @@ export const app = {
   /** The sign-in and setup screens' dev start-route steps (keys the frame does not know). */
   setAccessSteps: (run: ((key: string, value: string) => void) | null) => {
     accessSteps = run;
+  },
+  /** The quarantined database copy the durable notice names, or null. */
+  databaseRecoveryCopy: readOnly(databaseRecoveryCopy),
+  openRecoveredDatabaseFolder: () => {
+    const copy = databaseRecoveryCopy();
+    if (!copy) return;
+    try {
+      let target = copy.split(String.fromCharCode(10))[0];
+      if (copy.startsWith("A database copy exists")) {
+        const cut = Math.max(databasePath.lastIndexOf("/"), databasePath.lastIndexOf("\\"));
+        target = cut > 0 ? databasePath.slice(0, cut) : databasePath;
+      }
+      revealInFolder(target);
+    } catch (error) {
+      toast(errorText(error), "triangle-alert");
+    }
+  },
+  dismissRecoveredDatabaseNotice: () => {
+    if (!databasePath) return;
+    try {
+      clearRecoveredDatabaseNotice(databasePath);
+      databaseRecoveryCopy.set(null);
+    } catch (error) {
+      toast(errorText(error), "triangle-alert");
+    }
   },
   syncShellChrome,
   toast,
