@@ -1675,12 +1675,18 @@ fn a_failed_profile_ask_read_is_an_error() {
     };
     with_database(|db| {
         db.conn_for_tests()
-            .execute_batch("ALTER TABLE settings RENAME TO settings_gone")
-            .expect("rename settings");
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, X'ff')",
+                ["profile_ask:00012345300000:2026:bad_utf8"],
+            )
+            .expect("insert an unreadable remembered answer");
         assert!(crate::screen_form_module::fact_asks::profile_asked(db, kind, &draft).is_err());
         db.conn_for_tests()
-            .execute_batch("ALTER TABLE settings_gone RENAME TO settings")
-            .expect("restore settings");
+            .execute(
+                "DELETE FROM settings WHERE key = ?1",
+                ["profile_ask:00012345300000:2026:bad_utf8"],
+            )
+            .expect("remove the unreadable remembered answer");
         Ok(())
     })
     .unwrap();
@@ -1691,8 +1697,11 @@ fn a_failed_profile_ask_read_opens_with_profile_asks_unknown() {
     setup_juana();
     with_database(|db| {
         db.conn_for_tests()
-            .execute_batch("ALTER TABLE settings RENAME TO settings_gone")
-            .expect("rename settings");
+            .execute(
+                "INSERT INTO settings (key, value) VALUES (?1, X'ff')",
+                ["profile_ask:00012345300000:2026:bad_utf8"],
+            )
+            .expect("insert an unreadable remembered answer");
         Ok(())
     })
     .unwrap();
@@ -1701,13 +1710,6 @@ fn a_failed_profile_ask_read_opens_with_profile_asks_unknown() {
         "screen_form_open",
         vec![JUANA.into(), "1701".into(), 2026i64.into(), 0i64.into()],
     );
-    with_database(|db| {
-        db.conn_for_tests()
-            .execute_batch("ALTER TABLE settings_gone RENAME TO settings")
-            .expect("restore settings");
-        Ok(())
-    })
-    .unwrap();
 
     let opened = result.expect("the form still opens when remembered answers cannot be read");
     assert_eq!(opened["profile_ask_unknown"], true);

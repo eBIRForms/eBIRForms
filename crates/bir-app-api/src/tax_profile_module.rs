@@ -697,7 +697,9 @@ fn reject_wrong_check_digit(tin_root: &str) -> Result<(), HostError> {
 }
 
 fn create_taxpayer(arguments: &HostArguments) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
+    // Fail closed before input validation: a client never learns whether a
+    // would-be profile's fields were otherwise valid.
+    with_database(crate::client_session::ensure_profile_creation_allowed)?;
     let input = object_argument(arguments, 0)?;
     let head = input.get("head_office").cloned().unwrap_or(Value::Null);
     let fact = |key: &str| -> Result<String, HostError> {
@@ -779,7 +781,6 @@ fn move_taxpayer_tin(arguments: &HostArguments) -> HostResult {
 // ---------- branches ----------
 
 fn create_branch(arguments: &HostArguments) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
     let tin_root = arguments.string(0)?;
     let input = object_argument(arguments, 1)?;
     let new = NewBranch {
@@ -788,6 +789,7 @@ fn create_branch(arguments: &HostArguments) -> HostResult {
         fields: field_settings(&input)?,
     };
     with_database(|db| {
+        crate::client_session::ensure_profile_creation_allowed(db)?;
         let branch = db.create_branch(tin_root, new).map_err(host_error)?;
         Ok(branch_record(&branch))
     })
@@ -2274,9 +2276,15 @@ mod tests {
     #[test]
     fn create_taxpayer_refuses_a_client_session() {
         use_ephemeral_database();
-        crate::client_session::set_client_session(true);
-        let error = create_with("000-123-453").unwrap_err();
-        crate::client_session::set_client_session(false);
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+        let error = call(
+            create_taxpayer,
+            vec![
+                json!({"tin_root": "000-123-453", "name": "Juana Santos", "taxpayer_type": "Individual", "head_office": {}}),
+            ],
+        )
+        .unwrap_err();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         let exists =
             with_database(|db| Ok(db.get_taxpayer("000123453").map_err(host_error)?.is_some()))
@@ -2287,7 +2295,7 @@ mod tests {
     #[test]
     fn create_branch_refuses_a_client_session() {
         setup();
-        crate::client_session::set_client_session(true);
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = call(
             create_branch,
             vec![
@@ -2296,7 +2304,7 @@ mod tests {
             ],
         )
         .unwrap_err();
-        crate::client_session::set_client_session(false);
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         let branches = with_database(|db| {
             Ok(db
@@ -2344,6 +2352,7 @@ mod tests {
 
     #[test]
     fn a_wrong_digit_spaced_like_the_store_allows_is_still_refused() {
+        let _turn = crate::open_room::room_test_turn();
         // The store's own normalization drops spaces as well as dashes, so
         // the check sees the same nine digits however they were spaced.
         for typed in ["000 123 454", " 000123454 ", "000-123 454"] {

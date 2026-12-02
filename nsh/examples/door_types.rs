@@ -57,8 +57,12 @@ fn main() {
             FunctionKind::Async => ("callAsync", " (async)"),
         };
         let _ = note;
+        let cast = match kind {
+            FunctionKind::Sync => "as",
+            FunctionKind::Async => "as unknown as",
+        };
         text.push_str(&format!(
-            "export const {name} = (...args: Parameters<typeof Host.{name}>): ReturnType<typeof Host.{name}> =>\n  Door.{call}(\"{name}\", args) as ReturnType<typeof Host.{name}>;\n\n"
+            "export const {name} = (...args: Parameters<typeof Host.{name}>): ReturnType<typeof Host.{name}> =>\n  Door.{call}(\"{name}\", args) {cast} ReturnType<typeof Host.{name}>;\n\n"
         ));
     }
     // The interfaces and type aliases of the declarations, so a screen imports them from nsh/bir too.
