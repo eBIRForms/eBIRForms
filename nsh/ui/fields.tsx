@@ -1126,10 +1126,6 @@ function DigitCellInput(props: DigitCellEditProps) {
   let typed = initial;
   let echoes: string[] = [];
   let input: InputRef | undefined;
-  // A key or paste edit can report its caret before its text: while its ChangeText is outstanding,
-  // that report is the edit's own, not a user-placed caret. Character keys always edit this input (it
-  // has no maxLength of its own; the cells cap the code); Backspace does when the field has text.
-  let outstandingEdits = 0;
   // The change a paste announced is the paste's own: a whole-code one replaces wherever the caret sat.
   // Cleared as the edit's ChangeText arrives, and by a key press of one's own: the edit after it is no paste's.
   let pasteEdit = false;
@@ -1138,7 +1134,9 @@ function DigitCellInput(props: DigitCellEditProps) {
   let correct: ReturnType<typeof setTimeout> | undefined;
   let correcting: string | undefined;
   let completed: string | undefined;
-  let resetFrom: string | undefined;
+  let clearFrom: string | undefined;
+  let clearTo: string | undefined;
+  let clearedCompletion: string | undefined;
   cleanup(() => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
@@ -1164,7 +1162,11 @@ function DigitCellInput(props: DigitCellEditProps) {
       return;
     }
     echoes = [];
-    if (typed !== value) resetFrom = typed;
+    if (typed !== value && typed) {
+      clearFrom = typed;
+      clearTo = value;
+      if ([...typed].length === len()) clearedCompletion = typed;
+    }
     typed = value;
     if (correct) clearTimeout(correct);
     correct = undefined;
@@ -1173,7 +1175,6 @@ function DigitCellInput(props: DigitCellEditProps) {
     if (untracked(field) !== value) field.set(value);
   });
   const change = (raw: string) => {
-    if (outstandingEdits > 0) outstandingEdits--;
     const pasted = pasteEdit;
     pasteEdit = false;
     // Backspace before a rejected digit's correction lands removes the rejected digit, not a real one:
@@ -1189,11 +1190,17 @@ function DigitCellInput(props: DigitCellEditProps) {
     if (correct) clearTimeout(correct);
     correct = undefined;
     correcting = undefined;
-    if (resetFrom !== undefined) {
-      // A key can land after the app cleared a complete code but before that write reaches the native
-      // field: its raw text is the old code plus the key. The clear, not the old code, is the edit's base.
-      if (raw.startsWith(resetFrom)) raw = typed + raw.slice(resetFrom.length);
-      resetFrom = undefined;
+    if (clearFrom !== undefined) {
+      // Keys can keep landing after the app cleared a complete code but before that write reaches the
+      // native field: each raw text is the old code plus the new keys. Keep rebasing them until a raw
+      // text no longer starts from the old code — only then has the clear really reached the input.
+      if (raw.startsWith(clearFrom)) {
+        raw = (clearTo ?? "") + raw.slice(clearFrom.length);
+      } else {
+        clearFrom = undefined;
+        clearTo = undefined;
+        clearedCompletion = undefined;
+      }
     }
     const before = untracked(field);
     const [deleted, inserted] = cellDiff(before, raw);
@@ -1222,7 +1229,7 @@ function DigitCellInput(props: DigitCellEditProps) {
       startBlink(300);
       props.onChange(next);
       if ([...next].length === len()) {
-        if (completed !== next) {
+        if (completed !== next && next !== clearedCompletion) {
           completed = next;
           props.onComplete?.(next);
         }
@@ -1251,7 +1258,7 @@ function DigitCellInput(props: DigitCellEditProps) {
                   <View testID={props.testID ? `${props.testID}-cell-${ix()}` : undefined} class={cellClass(ix())} style={props.cellStyle}>
                     <Text class={props.digitClass}>{code().charAt(ix()) ? (props.masked ? "\u{2022}" : code().charAt(ix())) : ""}</Text>
                     <If when={focused() && !props.disabled && !code().charAt(ix()) && active() === ix()}>
-                      <View testID={props.testID ? `${props.testID}-caret` : undefined} class={props.caretClass} style={{ opacity: caretOn() ? 1 : 0 }} />
+                      <View testID={props.testID ? `${props.testID}-caret-${ix()}` : undefined} class={props.caretClass} style={{ opacity: caretOn() ? 1 : 0 }} />
                     </If>
                   </View>
                 )}
@@ -1268,23 +1275,20 @@ function DigitCellInput(props: DigitCellEditProps) {
         testID={props.testID}
         value={field()}
         onChange={(e) => change(e.value)}
-        onKeyPress={(e) => {
-          const erases = e.key === "Backspace" && untracked(field).length > 0;
-          if ([...e.key].length === 1 || erases) {
-            pasteEdit = false;
-            outstandingEdits++;
-          }
+        onKeyPress={() => {
+          pasteEdit = false;
         }}
         onPaste={(e) => {
-          if (e.text) {
-            pasteEdit = true;
-            outstandingEdits++;
-          }
+          if (e.text) pasteEdit = true;
         }}
         onSelectionChange={(e) => {
-          if (outstandingEdits > 0) return;
+          // A caret beyond the cells' length belongs to an insertion whose ChangeText is still
+          // outstanding (a key, paste, autofill or IME commit); it is never a user-placed caret.
+          if (e.start > typed.length || e.end > typed.length) return;
+          // While a correction or clear has not caught up with the input, its ChangeText owns the caret.
+          if (untracked(field) !== typed) return;
           // The caret stays at the end: nothing is edited in the middle.
-          const end = untracked(field).length;
+          const end = typed.length;
           if (e.start !== end || e.end !== end) input?.setSelection(end, end);
         }}
         onFocus={() => {
