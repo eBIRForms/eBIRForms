@@ -409,14 +409,14 @@ const chromeVisible = computed(
       booted: true,
       cloudLocked: cloudLocked(),
       appLocked: appLocked(),
-      mode: authState().mode ?? (FIRST_RUN_GATE() && !ownerLockApplies() ? null : "solo"),
+      mode: authState().setup_complete ? (authState().mode ?? "solo") : FIRST_RUN_GATE() ? null : "solo",
       setupPending: setup().pending,
       setupStep: setup().step,
     }),
 );
 
 /** First launch has not picked "Just me" or "I help other taxpayers" yet (only where first-run setup is on). */
-const needsSetup = () => FIRST_RUN_GATE() && !ownerLockApplies() && !authState().mode;
+const needsSetup = () => FIRST_RUN_GATE() && !ownerLockApplies() && !authState().setup_complete;
 
 function applyScope(): void {
   const s = session();
@@ -1482,6 +1482,8 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
 
 function lockApp(): void {
   if (!chromeVisible()) return;
+  // Read the room gate now: the first-launch signal starts false before any room exists.
+  readOwnerGate();
   if (ownerLockApplies()) {
     lockOwnerNow();
     return;

@@ -52,7 +52,7 @@ pub(crate) fn client_handoff_enabled(db: &Database) -> Result<bool, HostError> {
 }
 
 fn client_handoff_state() -> HostResult {
-    crate::bir_module::with_database(|db| {
+    crate::bir_module::with_reader_ungated(|db| {
         Ok(HostObject::new()
             .field("enabled", client_handoff_enabled(db)?)
             .into())
@@ -193,6 +193,19 @@ mod tests {
             bir_core::db::set_database_path_override(None);
             bir_core::platform::set_device_dir_override(None);
         }
+    }
+
+    #[test]
+    fn the_lock_page_can_read_the_switch_while_the_room_is_locked() {
+        use_ephemeral_database();
+        with_database(|db| db.set_setting(CLIENT_HANDOFF, "1").map_err(db_error)).unwrap();
+        crate::account_gate::force_locked(|| {
+            assert!(
+                to_json(&client_handoff_state().unwrap())["enabled"]
+                    .as_bool()
+                    .unwrap()
+            );
+        });
     }
 
     #[test]

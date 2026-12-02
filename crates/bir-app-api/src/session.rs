@@ -1490,7 +1490,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
         && !layout.has_rooms()
     {
         let legacy_present = layout.legacy_database().is_file();
-        let device_store_fallback = |detail: &str| {
+        let in_place_fallback = |detail: &str| {
             let _ = legacy_present;
             (
                 Target::Blocked(Blocked::Transient {
@@ -1524,12 +1524,12 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
                 }
             }
             Ok(None) if legacy_present => {
-                return device_store_fallback("the device store cannot be used");
+                return in_place_fallback("the device store cannot be used");
             }
             Ok(None) => {}
             Err(set_aside) => {
                 tracing::warn!("unusable device store not set aside: {set_aside}");
-                return device_store_fallback("the device store could not be set aside");
+                return in_place_fallback("the device store could not be set aside");
             }
         }
     }

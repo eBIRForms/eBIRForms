@@ -2,7 +2,6 @@
 //! sign-in record scopes the host to that TIN; a read error is not "no
 //! client", it is a client whose scope cannot be proven, so guarded calls refuse.
 
-use bir_core::db::Database;
 use gpui_shell::{HostArguments, HostError, HostResult, HostValue};
 
 pub const CLIENT_WRITE_REFUSED: &str =
@@ -84,7 +83,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("job_log_tail", Rule::Owner),
     ("record_screen_log", Rule::Owner),
     ("agent_take", Rule::Owner),
-    ("pull_device_filings", Rule::ScopedRead),
+    ("pull_device_filings", Rule::Owner),
     ("shell_set_chrome", Rule::Owner),
     ("cloud_account_status", Rule::Always),
     ("cloud_account_gate", Rule::Always),
@@ -194,8 +193,8 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("legacy_unlock_not_mine", Rule::Owner),
     ("owner_biometric_state", Rule::Always),
     ("set_owner_biometrics", Rule::Owner),
-    ("unlock_owner_biometric", Rule::Always),
-    ("prove_device_owner", Rule::Always),
+    ("unlock_owner_biometric", Rule::Owner),
+    ("prove_device_owner", Rule::Owner),
     ("verify_owner_totp", Rule::Always),
 ];
 
@@ -247,12 +246,8 @@ fn value_tin_root(value: &HostValue) -> Option<String> {
     }
 }
 
-fn same_or_unknown_client(db: &Database) -> Result<Option<String>, HostError> {
-    crate::client_session::client_scope(db)
-}
-
 fn scope_here() -> Result<Option<String>, HostError> {
-    crate::bir_module::with_reader_ungated(same_or_unknown_client)
+    crate::account_gate::client_scope()
 }
 
 fn live_database_in_use(error: &HostError) -> bool {
@@ -349,17 +344,26 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
             Ok(())
         })?;
     }
-    if let Ok(Some(_client)) = scope_here() {
+    let client = match scope_here() {
+        Ok(client) => client,
+        Err(error) if live_database_in_use(&error) => return Err(error),
+        Err(_) => return Err(HostError::new(CLIENT_WRITE_REFUSED)),
+    };
+    if client.is_some() {
         result = match (name, result) {
             ("auth_state", Ok(HostValue::Object(fields))) => {
-                let helpdesk = fields.iter().any(|(key, value)| {
-                    key == "mode" && matches!(value, HostValue::Str(mode) if mode == "helpdesk")
-                });
                 return Ok(HostValue::Object(
                     fields
                         .into_iter()
                         .map(|(key, value)| {
-                            if key == "admin_root" && !helpdesk {
+                            if matches!(
+                                key.as_str(),
+                                "mode"
+                                    | "admin_root"
+                                    | "has_admin_pin"
+                                    | "has_admin_totp"
+                                    | "has_recovery_key"
+                            ) {
                                 (key, HostValue::Null)
                             } else {
                                 (key, value)
@@ -394,13 +398,7 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
         return result;
     }
     match scope_here() {
-        Ok(Some(client)) => result.map(|value| {
-            scoped_value(
-                value,
-                &client,
-                matches!(name, "list_deadlines" | "list_background_jobs"),
-            )
-        }),
+        Ok(Some(client)) => result.map(|value| scoped_value(value, &client, true)),
         Ok(None) => result,
         Err(error) if live_database_in_use(&error) => Err(error),
         Err(_) => Err(HostError::new(CLIENT_WRITE_REFUSED)),
@@ -449,6 +447,35 @@ mod tests {
         assert!(
             matches!(&filtered[0], HostValue::Object(fields) if fields.iter().any(|(key, value)| key == "name" && value.as_str() == Some("own")))
         );
+    }
+
+    #[test]
+    fn every_scoped_list_drops_rows_without_a_tin_for_a_client() {
+        let rows = HostValue::Array(vec![
+            HostValue::Object(vec![("name".into(), HostValue::Str("owner only".into()))]),
+            HostValue::Object(vec![
+                ("tin_root".into(), HostValue::Str("123456788".into())),
+                ("name".into(), HostValue::Str("client".into())),
+            ]),
+        ]);
+        let scoped = scoped_value(rows, "123456788", true);
+        let HostValue::Array(rows) = scoped else {
+            panic!("array")
+        };
+        assert_eq!(
+            rows.len(),
+            1,
+            "the row without a TIN is dropped even when nothing carries scope"
+        );
+        let all_scopeless = scoped_value(
+            HostValue::Array(vec![HostValue::Object(vec![(
+                "name".into(),
+                HostValue::Str("owner only".into()),
+            )])]),
+            "123456788",
+            true,
+        );
+        assert_eq!(all_scopeless, HostValue::Array(vec![]));
     }
 
     #[test]
