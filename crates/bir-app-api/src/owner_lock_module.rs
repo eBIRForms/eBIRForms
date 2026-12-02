@@ -318,7 +318,7 @@ fn set_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> {
                 return Err(OwnerPinError::LockedMeanwhile);
             }
             write()?;
-            crate::bir_module::retire_legacy_admin_pin().map_err(|error| {
+            crate::bir_module::adopt_owner_pin_in_room().map_err(|error| {
                 OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
                     std::io::Error::other(error.to_string()),
                 ))
@@ -384,7 +384,7 @@ fn verify_owner_pin(arguments: &HostArguments) -> Result<HostFuture, HostError> 
                 let adopted = owner_lock::adopt_legacy_pin(&store, &room, &typed, &stored)
                     .map_err(host_error)?;
                 if adopted {
-                    crate::bir_module::retire_legacy_admin_pin().map_err(|error| {
+                    crate::bir_module::adopt_owner_pin_in_room().map_err(|error| {
                         host_error(OwnerPinError::Store(bir_core::rooms::DeviceStoreError::Io(
                             std::io::Error::other(error.to_string()),
                         )))
@@ -866,6 +866,27 @@ mod tests {
 
     fn pin(value: &str) -> Vec<HostValue> {
         vec![HostValue::Str(value.into())]
+    }
+
+    #[test]
+    fn the_first_owner_pin_completes_account_room_setup_with_client_signin_off() {
+        let _room = Room::open("user-first-pin-setup");
+        call("set_owner_pin", pin("0817")).unwrap();
+
+        let host = crate::bir_module::module();
+        let auth = crate::bir_module::to_json(
+            &host
+                .call("auth_state", &HostArguments::new(vec![]))
+                .unwrap(),
+        );
+        assert_eq!(auth["setup_complete"], true);
+        assert_eq!(auth["mode"], "helpdesk");
+        let handoff = crate::bir_module::to_json(
+            &host
+                .call("client_handoff_state", &HostArguments::new(vec![]))
+                .unwrap(),
+        );
+        assert_eq!(handoff["enabled"], false);
     }
 
     #[test]
