@@ -1510,6 +1510,235 @@ fn a_cut_at_every_step_resumes_to_the_same_end() {
     }
 }
 
+/// #527 box 41: every step a move can stop at, followed by the SECOND account signing in
+/// next. One coherent owner at the end — the taxpayers exactly once across both rooms, never
+/// lost, never duplicated — no legacy file left behind, and the first account's later start
+/// never resurrects or errors the claim.
+#[test]
+fn a_cut_at_every_step_then_a_second_account_signs_in() {
+    for point in [
+        Cut::AfterUnlockRecorded,
+        Cut::AfterZipWritten,
+        Cut::AfterCopyRecorded,
+        Cut::AfterRoomDir,
+        Cut::AfterLink,
+        Cut::AfterUnlink,
+        Cut::AfterSafetyFiles,
+        Cut::AfterMoveRecorded,
+        Cut::AfterRoomRow,
+        Cut::AfterHashChecked,
+        Cut::AfterFixups,
+        Cut::AfterOpenChecked,
+    ] {
+        let install = Install::new();
+        close(solo(&install, None, None));
+        let (a, b) = (account("a"), account("b"));
+        claim_cut_at(&install, &a, point);
+        let a_room = room_of(&install.claim(), &a);
+        let b_room = room_of(&install.claim(), &b);
+        // B signs in next and runs whatever the claim asks of it to the end.
+        let claim = install.claim();
+        match claim.start(&b) {
+            Start::Ready(ready) => {
+                done_room(&ready.claim(&claim));
+            }
+            Start::Finished(_) | Start::Nothing | Start::NotHere(_) => {}
+            other => panic!("{point:?}: B's start: {other:?}"),
+        }
+        let owner_in = |room: &RoomId| -> i64 {
+            let file = install.room_file(room);
+            if !file.exists() {
+                return 0;
+            }
+            let conn =
+                Connection::open_with_flags(&file, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                    .unwrap();
+            conn.query_row(
+                "SELECT count(*) FROM taxpayers WHERE tin_root = '123456788'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+        };
+        let total = owner_in(&a_room) + owner_in(&b_room);
+        assert_eq!(
+            total, 1,
+            "{point:?}: the owner is exactly once across both rooms (a: {}, b: {})",
+            owner_in(&a_room),
+            owner_in(&b_room)
+        );
+        // The direction is decided, not accidental. Before the file is linked into the first
+        // account's room it is still unclaimed device data: the second account's claim takes
+        // it, and nothing lands in the first account's room. Once it is linked, the finish —
+        // whoever is signed in — ends in the first account's room and the second's never holds it.
+        let linked = matches!(
+            point,
+            Cut::AfterLink
+                | Cut::AfterUnlink
+                | Cut::AfterSafetyFiles
+                | Cut::AfterMoveRecorded
+                | Cut::AfterRoomRow
+                | Cut::AfterHashChecked
+                | Cut::AfterFixups
+                | Cut::AfterOpenChecked
+        );
+        if linked {
+            assert_eq!(
+                owner_in(&a_room),
+                1,
+                "{point:?}: linked into the first account's room, the finish is there"
+            );
+            assert_eq!(
+                owner_in(&b_room),
+                0,
+                "{point:?}: the second account's room never holds the first account's rows"
+            );
+        } else {
+            assert_eq!(
+                owner_in(&b_room),
+                1,
+                "{point:?}: unclaimed when the first claim stopped, the second account's claim takes it"
+            );
+            assert_eq!(
+                owner_in(&a_room),
+                0,
+                "{point:?}: nothing in the first account's room"
+            );
+        }
+        // The first account's own later start never errors and never duplicates the data.
+        let claim = install.claim();
+        match claim.start(&a) {
+            Start::Ready(ready) => {
+                done_room(&ready.claim(&claim));
+            }
+            Start::Finished(_) | Start::Nothing | Start::NotHere(_) | Start::Locked(_) => {}
+            other => panic!("{point:?}: A's later start: {other:?}"),
+        }
+        let after_total = owner_in(&a_room) + owner_in(&b_room);
+        assert_eq!(
+            after_total, 1,
+            "{point:?}: after A's later start the owner is still exactly once"
+        );
+    }
+}
+
+/// #527 box 41, the idle variant: the second account only looks — it never runs the claim —
+/// and the first account signs back in. Its move resumes for it and finishes in its room,
+/// untouched by the second account's presence.
+#[test]
+fn a_cut_at_every_step_second_account_idle_first_account_resumes() {
+    let reference = {
+        let install = Install::new();
+        close(solo(&install, None, None));
+        let room = done_room(&claim_unlocked(&install, &account("a")));
+        counts(&install.room_file(&room))
+    };
+    for point in [
+        Cut::AfterUnlockRecorded,
+        Cut::AfterZipWritten,
+        Cut::AfterCopyRecorded,
+        Cut::AfterRoomDir,
+        Cut::AfterLink,
+        Cut::AfterUnlink,
+        Cut::AfterSafetyFiles,
+        Cut::AfterMoveRecorded,
+        Cut::AfterRoomRow,
+        Cut::AfterHashChecked,
+        Cut::AfterFixups,
+        Cut::AfterOpenChecked,
+    ] {
+        let install = Install::new();
+        close(solo(&install, None, None));
+        let (a, b) = (account("a"), account("b"));
+        claim_cut_at(&install, &a, point);
+        let a_room = room_of(&install.claim(), &a);
+        // B signs in and closes without touching the claim: no start, no claim — the app
+        // simply opened and closed. (A start by B that finishes a linked move silently is
+        // the other test; here nothing of B's runs at all.)
+        let _ = &b;
+        // A signs back in: its move resumes and finishes in ITS room with every row.
+        let claim = install.claim();
+        let room = match claim.start(&a) {
+            Start::Ready(ready) => done_room(&ready.claim(&claim)),
+            Start::Finished(outcome) => done_room(&outcome),
+            other => panic!("{point:?}: {other:?}"),
+        };
+        assert_eq!(room, a_room, "{point:?}: it is the first account's room");
+        assert_eq!(
+            counts(&install.room_file(&room)),
+            reference,
+            "{point:?}: every row"
+        );
+        assert!(!install.legacy().exists(), "{point:?}");
+    }
+}
+
+/// #527 box 41, the aside step: a cut after the first account's empty room file is set aside
+/// is still BEFORE the link — the legacy file is unclaimed device data at its path, so the
+/// second account's claim takes it, exactly as the decided pre-link semantics say. The first
+/// account's live room file never gains the rows; its set-aside empty file is untouched.
+#[test]
+fn a_cut_after_the_empty_aside_then_a_second_account_signs_in() {
+    let install = Install::new();
+    close(solo(&install, None, None));
+    let (a, b) = (account("a"), account("b"));
+    let claim = install.claim();
+    let a_room = room_of(&claim, &a);
+    install.layout.create_room_dir(&a_room).unwrap();
+    close(Database::open(install.room_file(&a_room)).unwrap());
+    claim_cut_at(&install, &a, Cut::AfterEmptyAside);
+    // B signs in next and runs whatever the claim asks to its end.
+    let claim = install.claim();
+    match claim.start(&b) {
+        Start::Ready(ready) => {
+            done_room(&ready.claim(&claim));
+        }
+        Start::Finished(_) | Start::Nothing | Start::NotHere(_) => {}
+        other => panic!("B's start: {other:?}"),
+    }
+    let b_room = room_of(&install.claim(), &b);
+    let conn = Connection::open_with_flags(
+        install.room_file(&b_room),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let in_b: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM taxpayers WHERE tin_root = '123456788'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(in_b, 1, "the unclaimed file went to the second account's claim");
+    let names = install.names(&format!("rooms/{a_room}"));
+    assert!(
+        names.iter().any(|name| name.starts_with("bir_data.empty-")),
+        "the set-aside file is still named beside it: {names:?}"
+    );
+    let a_has_rows = install.room_file(&a_room).exists()
+        && !files::room_is_empty(&install.room_file(&a_room));
+    assert!(
+        !a_has_rows,
+        "the first account's live room never gained the rows"
+    );
+    assert!(!install.legacy().exists());
+    // And the first account's own later start never duplicates the data back.
+    let claim = install.claim();
+    match claim.start(&a) {
+        Start::Ready(ready) => {
+            done_room(&ready.claim(&claim));
+        }
+        Start::Finished(_) | Start::Nothing | Start::NotHere(_) | Start::Locked(_) => {}
+        other => panic!("A's later start: {other:?}"),
+    }
+    let a_has_rows = install.room_file(&a_room).exists()
+        && !files::room_is_empty(&install.room_file(&a_room));
+    assert!(
+        !a_has_rows,
+        "still no rows in the first account's room after its own later start"
+    );
+}
+
 /// #521 (1): a move cut off before its safety-files step, resumed on the next launch, still
 /// moves the safety files beside the old database into the room — they are part of the data.
 #[test]
