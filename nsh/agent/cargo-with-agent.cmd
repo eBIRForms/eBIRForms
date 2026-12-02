@@ -27,7 +27,7 @@ rem An older nsh does not, so stop here instead of building that.
 findstr /L /C:"patch.\"https://github.com/hexuria/nsh\"" "%manifest%" >nul 2>&1
 if not errorlevel 1 goto build
 echo cargo-with-agent: "%manifest%" has no [patch."https://github.com/hexuria/nsh"] table. 1>&2
-echo   This nsh is older than the app's NSH pin (NSH_PINNED_REF in .github\workflows\nsh.yml). 1>&2
+echo   This nsh is older than the app's NSH pin (kit_ref in nsh\kit-pins.toml). 1>&2
 echo   Rebuild it from the sibling checkout at that commit: 1>&2
 echo   cargo install --locked --path ..\nsh\crates\nsh-cli --root %%USERPROFILE%%\BuwizNsh\tools 1>&2
 exit /b 1

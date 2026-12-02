@@ -9,7 +9,7 @@
 # (buwiz-nsh-2404) with $HOME mounted. Needs Docker usable without sudo.
 #
 # What it sets up (idempotent; finished pieces are skipped):
-#   - ../nsh checked out at NSH_PINNED_REF (.github/workflows/nsh.yml)
+#   - ../nsh checked out at kit_ref (nsh/kit-pins.toml)
 #   - the buwiz-nsh-2404 image (GTK 4, WebKitGTK 6.0, JDK 17, Noto fonts)
 #   - the nsh CLI in ~/BuwizNsh/tools/bin (or $NSH_TOOLS/bin), built in the image at the pin
 #   - Android (x86_64 host): JDK 17, SDK command-line tools, platform-tools, emulator,
@@ -68,8 +68,8 @@ ANDROID_RUNTIME_DEBUG=0
 SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
 AVD="buwiz"
 
-REF="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$REPO/.github/workflows/nsh.yml" | head -1)"
-[ -n "$REF" ] || die "NSH_PINNED_REF not found in .github/workflows/nsh.yml"
+REF="$(python3 "$REPO/scripts/kit_pins.py" get kit_ref)"
+[ -n "$REF" ] || die "kit_ref not found in nsh/kit-pins.toml"
 
 # The Android platform the app is built against: nsh/nsh.json's android.targetSdk, never a number written here.
 android_api() {

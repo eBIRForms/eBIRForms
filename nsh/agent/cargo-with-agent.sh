@@ -21,7 +21,7 @@ if [ "$1" = "build" ]; then
                 # the app's own [patch] tables over. An older nsh does not, so stop here instead of building that.
                 if ! grep -q 'patch."https://github.com/hexuria/nsh"' "$manifest"; then
                     echo "cargo-with-agent: $manifest has no [patch.\"https://github.com/hexuria/nsh\"] table." >&2
-                    echo "  This nsh is older than the app's NSH pin (NSH_PINNED_REF in .github/workflows/nsh.yml)." >&2
+                    echo "  This nsh is older than the app's NSH pin (kit_ref in nsh/kit-pins.toml)." >&2
                     echo "  Rebuild it from the sibling checkout at that commit:" >&2
                     echo "  cargo install --locked --path ../nsh/crates/nsh-cli --root ~/BuwizNsh/tools" >&2
                     exit 1

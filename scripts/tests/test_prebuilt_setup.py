@@ -983,6 +983,9 @@ class UpdatePrebuiltPinsTests(unittest.TestCase):
             pin_file = scripts / "impeccable.pin"
             shutil.copyfile(UPDATE_PINS, script)
             shutil.copyfile(PIN_FILE, pin_file)
+            nsh_dir = root / "nsh"
+            nsh_dir.mkdir()
+            shutil.copyfile(ROOT / "nsh" / "kit-pins.toml", nsh_dir / "kit-pins.toml")
             payload_file = root / "release.json"
             payload_file.write_text(json.dumps(payload))
             fakebin = root / "fakebin"
@@ -1025,6 +1028,8 @@ cat "$FAKE_GH_PAYLOAD"
                 gh_log.read_text(),
             )
             self.assertEqual(read_pin("GPUI_AGENT_CLI_VERSION", pin_file), version)
+            kit_text = (pin_file.parents[1] / "nsh" / "kit-pins.toml").read_text()
+            self.assertIn(f'gpui_agent_version = "{version}"', kit_text)
             self.assertEqual(read_pin("GPUI_AGENT_CLI_SHA256_FOR", pin_file), version)
             for target in self.TARGETS["gpui-agent-cli"]:
                 key = digest_pin_key("gpui-agent-cli", target)

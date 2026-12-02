@@ -19,7 +19,7 @@ need to pass on. On the other account:
    blueprint's `knowledge` entries tell each session how to start the apps, the emulator or Simulator, and
    `just mock-account` for Sign in.
 
-No secrets are needed. The blueprint reads `scripts/setup-*.sh`/`.ps1`, `just mock-account` and `NSH_PINNED_REF`
+No secrets are needed. The blueprint reads `scripts/setup-*.sh`/`.ps1`, `just mock-account` and `nsh/kit-pins.toml`
 from the checked-out branch, so that branch must include them.
 
 | Platform | Desktop app | Android emulator | iOS simulator |
@@ -28,7 +28,7 @@ from the checked-out branch, so that branch must include them.
 | macOS | `scripts/setup-macos.sh` + NSH CLI | not covered here yet | Xcode + iOS Rust targets |
 | Linux | `scripts/setup-linux.sh` + `scripts/setup-linux-nsh.sh` (NSH sidecar) | `scripts/setup-linux-nsh.sh` (port 8792; see below) | not available |
 
-The NSH checkout is a sibling of this repository (`../nsh`), at `NSH_PINNED_REF` from `.github/workflows/nsh.yml`.
+The NSH checkout is a sibling of this repository (`../nsh`), at `kit_ref` from `nsh/kit-pins.toml`.
 It is read-only: never edit it.
 
 ## Verification tooling (all platforms)
@@ -47,7 +47,7 @@ The Linux blueprint block adds them: it installs `valgrind` in `initialize`, and
 cannot build this workspace. `impeccable doctor` then shows every tool on the host except TLC, which needs Java and
 the TLA+ tools jar and is not installed.
 
-The versions and digests live only in `scripts/impeccable.pin`. Move the impeccable CLI with
+The gpui-agent CLI version lives in `nsh/kit-pins.toml`; its compatibility mirror `GPUI_AGENT_CLI_VERSION` and the remaining versions and digests live in `scripts/impeccable.pin`. Move the impeccable CLI with
 `scripts/update-prebuilt-pins.py` (see "Prebuilt tools" below) and edit the skill commit or cargo-binstall version
 there; nothing else hard-codes them. Linux maintenance re-downloads `cargo-binstall` when its pin moves, runs
 `scripts/setup-impeccable.sh`, and re-syncs the host tools when the CLI or `cargo-binstall` version changes; elsewhere
@@ -82,8 +82,9 @@ On Windows a running `gpui-agent.exe` cannot be replaced: close anything that us
 the pin, or the install (prebuilt or source) fails and says so. Machines whose C library is musl (Alpine) build the CLI
 from source, because its release archives are glibc builds.
 
-The pins live in `scripts/impeccable.pin`: `GPUI_AGENT_CLI_VERSION` for the CLI (separate from the app's `gpui-agent`
-library pin because recipes can need a newer CLI), `IMPECCABLE_VERSION` and `IMPECCABLE_SKILL_COMMIT` for impeccable,
+The gpui-agent CLI version lives in `nsh/kit-pins.toml` (`gpui_agent_version`, mirrored as `GPUI_AGENT_CLI_VERSION`, separate from the app's `gpui-agent`
+library pin because recipes can need a newer CLI); its release digests live in `scripts/impeccable.pin`. The other
+prebuilt pins live in `scripts/impeccable.pin`: `IMPECCABLE_VERSION` and `IMPECCABLE_SKILL_COMMIT` for impeccable,
 and `CARGO_BINSTALL_VERSION` plus the two `CARGO_BINSTALL_SHA256_*_linux_musl` digests for the Linux blueprint's
 impeccable host setup. macOS and Windows do not download cargo-binstall.
 
@@ -276,7 +277,7 @@ The Android app does not read the shell's safety variables at runtime: they are 
 Each step is a new process, so steps after the first reload `Path` from the registry to see what the earlier steps
 installed. The scripts self-elevate only when not already elevated; Devin builds run as Administrator.
 
-Setup checks out `NSH_PINNED_REF`, rebuilds the CLI when the pin changes, installs all three
+Setup checks out `kit_ref` from `nsh/kit-pins.toml`, rebuilds the CLI when the pin changes, installs all three
 Android Rust targets on toolchain 1.99.0, and runs `cargo xtask android --dev` and
 `cargo xtask android --release` in `../nsh`. The outputs are copied into
 `~/BuwizNsh/tools/android/bin-dev` and `android/bin`, respectively, and the CLI's

@@ -28,8 +28,8 @@ case "${1:-}" in --check) check_only=1 ;; --rebuild) rebuild=1 ;; esac
 repo="$(cd "$(dirname "$0")/.." && pwd -P)"
 checkout="$(dirname "$repo")/nsh"
 tools="${NSH_TOOLS:-$HOME/BuwizNsh/tools}"
-pin="$(sed -n 's/^ *NSH_PINNED_REF: *//p' "$repo/.github/workflows/nsh.yml" | head -1)"
-[ -n "$pin" ] || { echo "setup-android-macos: NSH_PINNED_REF not found in .github/workflows/nsh.yml" >&2; exit 1; }
+pin="$(python3 "$repo/scripts/kit_pins.py" get kit_ref)"
+[ -n "$pin" ] || { echo "setup-android-macos: kit_ref not found in nsh/kit-pins.toml" >&2; exit 1; }
 
 step() { printf '\n==> %s\n' "$*"; }
 fail() { echo "setup-android-macos: $*" >&2; exit 1; }
