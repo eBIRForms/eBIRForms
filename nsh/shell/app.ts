@@ -1481,6 +1481,8 @@ function startSession(next: Session, hostRecordWritten = false): boolean {
 
 function lockApp(): void {
   if (!chromeVisible()) return;
+  // Read the room gate now: the first-launch signal starts false before any room exists.
+  readOwnerGate();
   if (ownerLockApplies()) {
     lockOwnerNow();
     return;

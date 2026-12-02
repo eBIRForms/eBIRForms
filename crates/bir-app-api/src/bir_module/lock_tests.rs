@@ -879,3 +879,50 @@ fn a_device_store_read_error_fails_the_owner_lock_closed() {
         },
     );
 }
+
+#[test]
+fn first_email_sign_in_on_an_empty_device_is_not_a_client() {
+    isolated(
+        "first_email_sign_in_on_an_empty_device_is_not_a_client",
+        || {
+            assert!(
+                !crate::bir_module::room_is_open(),
+                "the empty-device case starts before any room or filing database"
+            );
+            let host = module();
+            let future = host.begin(
+                "cloud_account_email_start",
+                &args(vec![text("first@example.com")]),
+            );
+            if let Err(error) = future {
+                panic!(
+                    "the exported first-sign-in verb is refused before any client record can exist: {error}"
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn lock_now_from_an_unlocked_owner_session_leaves_the_owner_lock_state() {
+    isolated(
+        "lock_now_from_an_unlocked_owner_session_leaves_the_owner_lock_state",
+        || {
+            let _room = locked_account_room_with_filing_pin();
+            assert_eq!(
+                owner_async("verify_owner_pin", "0817").unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_eq!(owner_state()["unlocked"], true);
+            assert!(lock_now());
+            let state = owner_state();
+            assert_eq!(state["room_open"], true, "the room was not signed out");
+            assert_eq!(state["has_pin"], true);
+            assert_eq!(state["unlocked"], false);
+            assert!(
+                crate::session::snapshot().room.is_some(),
+                "lock_now must not close the account room into the signed-out gate"
+            );
+        },
+    );
+}
