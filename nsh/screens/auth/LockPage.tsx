@@ -19,7 +19,7 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   const state = signal(props.face.lockState());
   const pin = signal("");
   const wrong = signal(false);
-  const forgotNote = signal(false);
+  const forgotNote = signal<"unavailable" | "cancelled" | "locked_out" | null>(null);
   const signOutAsk = signal(false);
   const reread = () => state.set(props.face.lockState());
   const timer = setInterval(() => {
@@ -49,8 +49,12 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   };
   const biometric = () => state().biometric;
   const forgot = () => {
-    props.face.forgot();
-    forgotNote.set(true);
+    void Promise.resolve(props.face.forgot())
+      .then((proof) => {
+        if (proof === "verified") return;
+        forgotNote.set(proof === "cancelled" || proof === "locked_out" ? proof : "unavailable");
+      })
+      .catch(() => forgotNote.set("unavailable"));
   };
   const signOutPressed = () => {
     if (state().returns_waiting > 0) signOutAsk.set(true);
@@ -97,8 +101,14 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
       </If>
       <View class="items-center gap-1">
         <TextLink testID="lock-forgot" label="Forgot PIN?" onPress={forgot} />
-        <If when={forgotNote()}>
-          <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">PIN reset is not available yet. Try again later.</Text>
+        <If when={forgotNote() === "unavailable"}>
+          <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">PIN reset is not available yet. Try again later. You can sign out below; returns waiting to send stay on this device.</Text>
+        </If>
+        <If when={forgotNote() === "cancelled"}>
+          <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">PIN reset was cancelled. You can try again or sign out below; returns waiting to send stay on this device.</Text>
+        </If>
+        <If when={forgotNote() === "locked_out"}>
+          <Text variant="meta" tone="fg2" class="text-center" testID="lock-forgot-note">The device login is locked. Try again later. You can sign out below; returns waiting to send stay on this device.</Text>
         </If>
         <TextLink testID="lock-sign-out" label="Not you? Sign out" onPress={signOutPressed} />
         <If when={state().client_sign_in}>

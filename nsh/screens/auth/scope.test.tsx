@@ -38,16 +38,10 @@ test("desktop: a taxpayer session sees only its own returns, deadlines, palette 
   expect(app.texts().some((t) => /Sample Trading Corp/.test(t))).toBe(false);
 });
 
-test("phone: the other taxpayer signs in to its own data only; the admin sees both", async () => {
+test("phone: the other taxpayer signs in to its own data only", async () => {
   const app = await open(ENTRY, { host: { params: PARAMS } });
   await signIn(app, "000111225", "5555");
   await app.waitFor("text:session: taxpayer 000111225");
   expect(app.texts()).toContain("returns: 000111225 | deadlines: 000111225 | taxpayers: 000111225");
   expect(app.texts().some((t) => /Juana Santos/.test(t))).toBe(false);
-  await app.press("id:nb-avatar");
-  await app.waitFor("id:nb-menu-logout");
-  await app.press("id:nb-menu-logout");
-  await signIn(app, "000000000", "1234");
-  await app.waitFor("text:session: admin");
-  expect(app.texts()).toContain("returns: 000111225,000123453 | deadlines: 000111225,000123453 | taxpayers: 000111225,000123453");
 });

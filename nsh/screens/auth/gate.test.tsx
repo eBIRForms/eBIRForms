@@ -497,7 +497,7 @@ for (const { name, size, device } of SIZES) {
     expect(calls(app)).toBe("calls: cloud_account_email_start,cloud_account_email_verify 246810,cloud_account_session_opened");
   }, 60_000);
 
-  test(`${name}: signing in puts the keyboard down, on the way Home and on the way to the first-run question`, async () => {
+  test(`${name}: signing in puts the keyboard down on the way Home`, async () => {
     for (const params of [{ demo: true, mode: "solo", firstRun: false }, {}]) {
       // Keyboard.dismiss is the framework's (nsh); its stand-in counts the calls.
       let dismissed = 0;
@@ -514,7 +514,8 @@ for (const { name, size, device } of SIZES) {
       expect(dismissed).toBe(0);
       await app.clear("id:gate-code-boxes");
       await app.type("id:gate-code-boxes", "246810");
-      await app.waitFor(params.firstRun === false ? "id:frame" : "id:setup-card", { timeout: 15000 });
+      await app.waitFor("id:frame", { timeout: 15000 });
+      expect(app.shows("id:setup-card")).toBe(false);
       expect(dismissed).toBe(1);
     }
   }, 120_000);
@@ -622,11 +623,12 @@ for (const { name, size, device } of SIZES) {
   }, 60_000);
 }
 
-test("desktop: a new account's code opens the session, then first launch", async () => {
+test("desktop: a new account's code opens the session without first-launch setup", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { gate: true, readout: true } } });
   await toCode(app);
   await app.type("id:gate-code-boxes", "246810");
-  await app.waitFor("id:setup-card", { timeout: 15000 });
+  await app.waitFor("id:frame", { timeout: 15000 });
+  expect(app.shows("id:setup-card")).toBe(false);
 }, 60_000);
 
 test("desktop: a signed-in owner with a PIN gets the PIN sign-in next", async () => {

@@ -20,21 +20,6 @@ async function signIn(app: App, tin: string, pin: string) {
 }
 
 
-async function clearClientAsAdminDesktop(app: App) {
-  await signIn(app, "000000000", "1234");
-  await app.press("id:account-row");
-  await app.press("id:menu-logout");
-  await app.waitFor("id:auth-card");
-}
-
-async function clearClientAsAdminPhone(app: App) {
-  await signIn(app, "000000000", "1234");
-  await app.press("id:nb-avatar");
-  await app.waitFor("id:nb-menu-logout");
-  await app.press("id:nb-menu-logout");
-  await app.waitFor("id:auth-card");
-}
-
 /** Nothing of the first taxpayer shows: not her name, not her TIN, in any form. */
 function nothingOfA(app: App) {
   expect(app.texts().filter((t) => /Juana|000-123-453|000123453/.test(t))).toEqual([]);
@@ -75,7 +60,6 @@ test("desktop: lock, then another taxpayer signs in: filters, searches and an op
   // Lock, and the other taxpayer signs in.
   await app.keyboard.press("mod+l");
   await app.waitFor("id:auth-card");
-  await clearClientAsAdminDesktop(app);
   await signIn(app, B.tin, B.pin);
   await app.waitFor("text:session: taxpayer " + B.tin);
 
@@ -112,7 +96,6 @@ test("phone: a log out and another taxpayer: the Filings filters and the Form li
   await app.waitFor("id:nb-menu-logout");
   await app.press("id:nb-menu-logout");
   await app.waitFor("id:auth-card");
-  await clearClientAsAdminPhone(app);
   await signIn(app, B.tin, B.pin);
   await app.waitFor("text:session: taxpayer " + B.tin);
   await app.press("id:tab-library");

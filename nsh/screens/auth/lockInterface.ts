@@ -41,7 +41,7 @@ export interface LockInterface {
   verifyTotp(token: string): MaybePromise<VerifyResult>;
   set(pin: string): MaybePromise<void>;
   biometric(): void;
-  forgot(): void;
+  forgot(): MaybePromise<"verified" | "cancelled" | "locked_out" | "unavailable" | "not_needed" | void>;
   signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }

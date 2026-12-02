@@ -1,11 +1,15 @@
-/// F9: a notice raised by a job of one session must never show after the session moved —
-/// the banner would tell B about A's filing. The job's captured epoch rides its SEND_CONTEXT
-/// (scoped at the spawn); a mismatch posts NOTHING. The alert row is not here — it is the
-/// filing record the same code writes into the job's own room either way. Outside a job's
+/// F9: a notice raised by a job of one account must never show after another account signed in —
+/// the banner would tell B about A's filing. The job's captured owner and epoch ride its SEND_CONTEXT
+/// (scoped at the spawn); a moved epoch posts nothing while the stored account is anybody else, but
+/// the same account signing in again does not hide its own send's notice. The alert row is not here —
+/// it is the filing record the same code writes into the job's own room either way. Outside a job's
 /// context (the interactive paths) there is no gate.
 pub(crate) fn send_notice(kind: crate::notification::NotificationKind) {
     let stale = crate::account_session::SEND_CONTEXT
-        .try_with(|context| context.epoch != crate::session_epoch::current())
+        .try_with(|context| {
+            context.epoch != crate::session_epoch::current()
+                && !crate::account_session::stored_is_owner(&context.owner)
+        })
         .unwrap_or(false);
     if stale {
         tracing::info!(
@@ -3851,8 +3855,12 @@ mod tests {
                         }),
                     "positive control: before the switch the notice posts"
                 );
-                // the switch: the epoch moves, the job's context does not
+                // the switch: the epoch moves, the job's context does not, and another owner is stored
                 crate::session_epoch::set(epoch + 1);
+                crate::account_session::cache_owner(Some(OwnerKey {
+                    origin: owner.origin.clone(),
+                    user_id: "user-b".into(),
+                }));
                 crate::background_cron::send_notice(
                     crate::notification::NotificationKind::ConfirmationArrived,
                 );
@@ -3865,6 +3873,44 @@ mod tests {
                 );
             })
             .await;
+        crate::account_session::cache_owner(None);
+        crate::session_epoch::set(epoch);
+    }
+
+    /// #527 box 21: the epoch moves on EVERY sign-in, including the same account signing in again.
+    /// The notice gate is the owner, not the bare epoch: A's finished send is shown when A is the
+    /// account stored now, and withheld only when the stored account is somebody else.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_notice_of_the_same_account_posts_after_a_re_sign_in() {
+        use crate::account_session::{OwnerKey, SEND_CONTEXT, SendContext};
+        let _turn = crate::session_epoch::test_turn();
+        crate::notification::POSTED_KINDS
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clear();
+        let owner = OwnerKey {
+            origin: "localhost:3008".into(),
+            user_id: "user-a".into(),
+        };
+        let epoch = crate::session_epoch::current() + 1;
+        crate::session_epoch::set(epoch);
+        SEND_CONTEXT
+            .scope(SendContext::new(owner.clone(), epoch), async {
+                crate::account_session::cache_owner(Some(owner.clone()));
+                crate::session_epoch::set(epoch + 1);
+                crate::background_cron::send_notice(
+                    crate::notification::NotificationKind::ConfirmationArrived,
+                );
+                assert!(
+                    crate::notification::POSTED_KINDS
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .contains(&crate::notification::NotificationKind::ConfirmationArrived),
+                    "the same account's notice must not be withheld only because its epoch moved"
+                );
+            })
+            .await;
+        crate::account_session::cache_owner(None);
         crate::session_epoch::set(epoch);
     }
 

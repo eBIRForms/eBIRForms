@@ -926,6 +926,32 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_unavailable_device_owner_proof_never_permits_forgot_pin_reset() {
+        let _room = Room::open("user-device-proof-unavailable-reset");
+        call("set_owner_pin", pin("0817")).unwrap();
+        call("lock_now", vec![]).unwrap();
+        let proof = futures::executor::block_on(
+            prove_device_owner_with(FakeBiometricOs::face(
+                b"enrolled",
+                OwnerProofResult::Unavailable,
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(crate::bir_module::to_json(&proof)["proof"], "unavailable");
+        assert_eq!(state()["unlocked"], false);
+        assert_eq!(
+            call("set_owner_pin", pin("2468")).unwrap_err().message(),
+            "Unlock with your current PIN first."
+        );
+        assert_eq!(
+            call("verify_owner_pin", pin("0817")).unwrap(),
+            HostValue::Bool(true),
+            "test cleanup: leave the process-wide room unlocked for parallel suites"
+        );
+    }
+
     struct FakeBiometricOs {
         check: crate::hooks::BiometricCheck,
         proof: OwnerProofResult,

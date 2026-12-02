@@ -42,8 +42,8 @@ function seed(pin: boolean) {
   const taxpayer = createDemoTaxpayer();
   const head = taxpayer.branches[0];
   if (pin && !bir.auth_state().mode) {
-    bir.setup_solo(taxpayer.tin_root);
-    bir.set_admin_pin("1234");
+    bir.setup_helpdesk("1234");
+    bir.set_taxpayer_pin(taxpayer.tin_root, "1234");
   }
   if (bir.list_tax_years(head.tin).length === 0) {
     const year = new Date().getFullYear();
