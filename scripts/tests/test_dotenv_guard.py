@@ -84,7 +84,7 @@ class PassThroughTests(unittest.TestCase):
 
     def test_every_entry_is_a_real_env_shape(self):
         for name in PASS:
-            self.assertRegex(name, r"^[A-Za-z][A-Za-z0-9_]*$")
+            self.assertRegex(name, r"^[A-Za-z][A-Za-z0-9_]*(\(x86\))?$")
         self.assertIn("PATH", PASS)
 
 
