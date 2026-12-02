@@ -253,7 +253,7 @@ pub fn google_calendar_connection_from_db(db: &Database) -> GoogleCalendarConnec
 }
 
 pub fn connect_google_calendar_account(db: Arc<Mutex<Database>>) -> Result<String, anyhow::Error> {
-    connect_google_calendar_account_with(db, || start_calendar_oauth_flow())
+    connect_google_calendar_account_with(db, start_calendar_oauth_flow)
 }
 
 /// The connect with its browser wait chosen by the caller (the tests' fake answers at once,
