@@ -344,6 +344,17 @@ fn scoped_value(value: HostValue, client: &str) -> HostValue {
 }
 
 pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResult) -> HostResult {
+    // Local proof enabler for issue #871, matching fix/first-sign-in-refused-as-client: while no room
+    // is open, the first sign-in's account/migration/lock reads must not re-read the roomless client scope.
+    if cloud_sign_in_verb(name)
+        || (!crate::bir_module::room_is_open()
+            && matches!(
+                name,
+                "cloud_account_gate" | "cloud_account_status" | "migration_state" | "owner_lock_state"
+            ))
+    {
+        return result;
+    }
     let credential_ended_client =
         matches!(name, "verify_owner_pin" | "use_recovery_key" | "mac_login")
             && matches!(&result, Ok(HostValue::Bool(true)));
