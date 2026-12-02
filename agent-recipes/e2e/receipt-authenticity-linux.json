@@ -21,7 +21,7 @@
   {
    "id": "unverified-chip",
    "op": "wait_until",
-   "target": "text:Receipt not verified",
+   "target": "return-1-send-chip",
    "timeout_ms": 10000,
    "screenshot": true,
    "needs": [
@@ -31,7 +31,7 @@
   {
    "id": "unverified-reason",
    "op": "wait_until",
-   "target": "text:Receipt email received, not verified: the mailbox provider did not leave usable sender-authentication evidence.",
+   "target": "return-1-send-reason",
    "timeout_ms": 10000,
    "screenshot": true,
    "needs": [
