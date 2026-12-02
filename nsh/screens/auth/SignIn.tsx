@@ -14,7 +14,7 @@ import { auth } from "./state";
 type CodeBox = "pin" | "totp" | "recovery" | "adminPin" | "adminTotp";
 
 export function SignIn() {
-  const forAdmin = () => auth.tin().length === 9 && auth.tin() === app.authState().admin_root;
+  const forAdmin = () => auth.tin().length === 9 && auth.tin() === (app.authState().admin_root ?? "000000000");
   const line = () => signInLine({ forgot: auth.forgot(), forAdmin: forAdmin(), helpdesk: app.isHelpdesk() });
   const failed = () => Boolean(auth.error());
   // The TIN's ninth digit hands the keys to the code box that shows, and Backspace in an empty code box hands them back (like the

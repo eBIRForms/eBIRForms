@@ -33,6 +33,11 @@ export function hostFunctions(): HostFunction[] {
   return Door.functions();
 }
 
+/** Opens the folder holding a file the app just saved; throws the host's sentence if it cannot. */
+export function revealInFolder(path: string): void {
+  Door.revealInFolder(path);
+}
+
 /**
  * The quit path of the old host: stops the submission worker and closes the database, which frees its owner lock.
  * Call it once, when the app quits: every door call on this engine after it is refused ("eBIRForms is closing.").
