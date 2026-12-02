@@ -1,6 +1,6 @@
 # A2 rehearsal: per-table content digests (M5)
 
-Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 14:43 UTC. Digests by `scripts/a2_table_digests.py` (Python 3.9.6, its own sqlite3). Fixtures made by this build's own code (schema 24, v0.2.0's), in temporary folders, except shape 15's released-v0.2.0 database.
+Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 14:57 UTC. Digests by `scripts/a2_table_digests.py` (Python 3.9.6, its own sqlite3). Fixtures made by this build's own code (schema 24, v0.2.0's), in temporary folders, except shape 15's released-v0.2.0 database.
 
 ## Shape 1: solo (owner PIN, four forms, filed + receipt, eBIRForms BLOB, year facts, overrides, dark theme) (PASS)
 
@@ -11,13 +11,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | f3a513543ee2 / 5 rows | f3a513543ee2 / 5 rows | yes |
+| form_drafts | c3da11900af7 / 5 rows | c3da11900af7 / 5 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
 | inbox_oauth_tokens | 7f4940e4ddf3 / 0 rows | 7f4940e4ddf3 / 0 rows | yes |
 | job_queue | e07a995eaae8 / 0 rows | e07a995eaae8 / 0 rows | yes |
-| legacy_filed_returns | ec714eed9346 / 1 rows | ec714eed9346 / 1 rows | yes |
+| legacy_filed_returns | a18d3b9d4c01 / 1 rows | a18d3b9d4c01 / 1 rows | yes |
 | penalties_cache | 852eb072a4da / 0 rows | 852eb072a4da / 0 rows | yes |
 | per_year_forms | b47abbfb21c1 / 0 rows | b47abbfb21c1 / 0 rows | yes |
 | profile_calendar_events | 8243106005ad / 0 rows | 8243106005ad / 0 rows | yes |
@@ -26,16 +26,16 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | settings | be61f81d6b06 / 4 rows | be61f81d6b06 / 4 rows | yes |
 | setups | b80526df3635 / 0 rows | b80526df3635 / 0 rows | yes |
 | sqlite_sequence | d0b76930ef76 / 6 rows | d0b76930ef76 / 6 rows | yes |
-| submission_receipts | 7b11017ccf5f / 1 rows | 7b11017ccf5f / 1 rows | yes |
-| submissions | 90ed3294072f / 1 rows | 90ed3294072f / 1 rows | yes |
+| submission_receipts | 3f263e7f97ef / 1 rows | 3f263e7f97ef / 1 rows | yes |
+| submissions | a4059b85d0b8 / 1 rows | a4059b85d0b8 / 1 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 11cc789d0e91 / 4 rows | 11cc789d0e91 / 4 rows | yes |
-| year_facts | 16fafaa17320 / 1 rows | 16fafaa17320 / 1 rows | yes |
+| taxpayers | 92ad2c9caba2 / 4 rows | 92ad2c9caba2 / 4 rows | yes |
+| year_facts | 5f837add29df / 1 rows | 5f837add29df / 1 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 27, raw SHA-256 43cdf7d2c6ac
-- after: integrity_check "ok", user_version 24, rows 27, raw SHA-256 6fbb4ca4955e
+- before: integrity_check "ok", user_version 24, rows 27, raw SHA-256 f37b228f15cf
+- after: integrity_check "ok", user_version 24, rows 27, raw SHA-256 043fbf94b29e
 - step-6 keys, before: {"buwiz_server_url":"https://old.example"}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: raw SHA-256 43cdf7d2c6ac equal
+- restored by this build's Import: raw SHA-256 f37b228f15cf equal
 
 ## Shape 2: help desk (admin PIN, authenticator, recovery key, six clients) (PASS)
 
@@ -46,7 +46,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | c0701eb63507 / 6 rows | c0701eb63507 / 6 rows | yes |
+| form_drafts | ae36cc3c6c0e / 6 rows | ae36cc3c6c0e / 6 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -64,13 +64,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 26fbb2802102 / 6 rows | 26fbb2802102 / 6 rows | yes |
+| taxpayers | 7bd481f3d13d / 6 rows | 7bd481f3d13d / 6 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 25, raw SHA-256 36cedf433ef7
-- after: integrity_check "ok", user_version 24, rows 25, raw SHA-256 54913f9fdfb1
+- before: integrity_check "ok", user_version 24, rows 25, raw SHA-256 f19b5588b6ae
+- after: integrity_check "ok", user_version 24, rows 25, raw SHA-256 fcd3d80d1011
 - step-6 keys, before: {}, after: {"hand_to_clients":"on"}
-- restored by this build's Import: raw SHA-256 36cedf433ef7 equal
+- restored by this build's Import: raw SHA-256 f19b5588b6ae equal
 
 ## Shape 3: no saved sign-in, then A (Not mine) and B (admin PIN) (PASS)
 
@@ -81,7 +81,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | c0701eb63507 / 6 rows | c0701eb63507 / 6 rows | yes |
+| form_drafts | ae36cc3c6c0e / 6 rows | ae36cc3c6c0e / 6 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -99,13 +99,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 26fbb2802102 / 6 rows | 26fbb2802102 / 6 rows | yes |
+| taxpayers | 7bd481f3d13d / 6 rows | 7bd481f3d13d / 6 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 25, raw SHA-256 36cedf433ef7
-- after: integrity_check "ok", user_version 24, rows 25, raw SHA-256 54913f9fdfb1
+- before: integrity_check "ok", user_version 24, rows 25, raw SHA-256 f19b5588b6ae
+- after: integrity_check "ok", user_version 24, rows 25, raw SHA-256 fcd3d80d1011
 - step-6 keys, before: {}, after: {"hand_to_clients":"on"}
-- restored by this build's Import: raw SHA-256 36cedf433ef7 equal
+- restored by this build's Import: raw SHA-256 f19b5588b6ae equal
 
 ## Shape 4: queued returns (three Queued, one Submitted awaiting its email) (PASS)
 
@@ -116,7 +116,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | 89737998627d / 6 rows | b1e0340a6098 / 6 rows | NO |
+| form_drafts | 467937ef4ede / 6 rows | f03da6aabd8b / 6 rows | NO |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -134,15 +134,15 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 17a8635e2c2e / 3 rows | 17a8635e2c2e / 3 rows | yes |
+| taxpayers | 5ec4d07190f0 / 3 rows | 5ec4d07190f0 / 3 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 18, raw SHA-256 b514374bd1f9
+- before: integrity_check "ok", user_version 24, rows 18, raw SHA-256 027f2f2b5c3b
 - shape-4 move counts: total 6, started held 1, unsafe queued 0, held drafts 2, submitted 1
 - form_drafts intentionally differs: the move demoted two unstarted queued rows to not-sent Drafts and held the one started send
-- after: integrity_check "ok", user_version 24, rows 18, raw SHA-256 40c8f2b7f0c2
+- after: integrity_check "ok", user_version 24, rows 18, raw SHA-256 16dac71e79d9
 - step-6 keys, before: {"buwiz_server_url":"https://old.example"}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: two untouched queued sends held as Drafts; the one started send stayed Queued exactly as stored (raw SHA-256 intentionally changed)
+- restored by this build's Import: raw SHA-256 14e0f50cf228 equal
 
 ## Shape 6: practice account first, then a real account opens the old lock (PASS)
 
@@ -153,7 +153,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | 010ac6f70a72 / 6 rows | 010ac6f70a72 / 6 rows | yes |
+| form_drafts | 3d0471947edd / 6 rows | 3d0471947edd / 6 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -171,13 +171,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 598216ff7b42 / 6 rows | 598216ff7b42 / 6 rows | yes |
+| taxpayers | a4519f160ce2 / 6 rows | a4519f160ce2 / 6 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 25, raw SHA-256 f7b69a1272c9
-- after: integrity_check "ok", user_version 24, rows 25, raw SHA-256 c88923563786
+- before: integrity_check "ok", user_version 24, rows 25, raw SHA-256 cc9d50713b7d
+- after: integrity_check "ok", user_version 24, rows 25, raw SHA-256 8030c7a8605f
 - step-6 keys, before: {}, after: {"hand_to_clients":"on"}
-- restored by this build's Import: raw SHA-256 f7b69a1272c9 equal
+- restored by this build's Import: raw SHA-256 cc9d50713b7d equal
 
 ## Shape 7: a v22-shaped file (this build's file with the v23/v24 tables dropped and user_version 22) (PASS)
 
@@ -188,7 +188,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | d7f1322cb5d2 / 2 rows | d7f1322cb5d2 / 2 rows | yes |
+| form_drafts | d90cdf68a448 / 2 rows | d90cdf68a448 / 2 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -206,13 +206,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 2f8c26eb28ca / 3 rows | 2f8c26eb28ca / 3 rows | yes |
+| taxpayers | 135b8debb47e / 3 rows | 135b8debb47e / 3 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 14, raw SHA-256 df4d13d901cb
-- after: integrity_check "ok", user_version 24, rows 14, raw SHA-256 d541614a4b7b
+- before: integrity_check "ok", user_version 24, rows 14, raw SHA-256 c061ddcdac78
+- after: integrity_check "ok", user_version 24, rows 14, raw SHA-256 fc3e95d52d9e
 - step-6 keys, before: {"buwiz_server_url":"https://old.example"}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: raw SHA-256 18b33080b6ad equal
+- restored by this build's Import: raw SHA-256 4c5c5af44e20 equal
 
 ## Shape 8: solo with an authenticator and no PIN (PASS)
 
@@ -223,7 +223,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | abc708146d3e / 2 rows | abc708146d3e / 2 rows | yes |
+| form_drafts | d90cdf68a448 / 2 rows | d90cdf68a448 / 2 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -241,13 +241,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 1b093b71ff71 / 3 rows | 1b093b71ff71 / 3 rows | yes |
+| taxpayers | ef7740be00cb / 3 rows | ef7740be00cb / 3 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 14, raw SHA-256 042bdde44dc7
-- after: integrity_check "ok", user_version 24, rows 14, raw SHA-256 d626fc2db595
+- before: integrity_check "ok", user_version 24, rows 14, raw SHA-256 ff3d2c8424ee
+- after: integrity_check "ok", user_version 24, rows 14, raw SHA-256 c74396512d0c
 - step-6 keys, before: {"buwiz_server_url":"https://old.example"}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: raw SHA-256 042bdde44dc7 equal
+- restored by this build's Import: raw SHA-256 ff3d2c8424ee equal
 
 ## Shape 9a: a taxpayer with no access_mode (PASS)
 
@@ -258,7 +258,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | ae8695dcdcb5 / 1 rows | ae8695dcdcb5 / 1 rows | yes |
+| form_drafts | 531e7f4c1c35 / 1 rows | 531e7f4c1c35 / 1 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -276,13 +276,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | dfa697fd5378 / 1 rows | dfa697fd5378 / 1 rows | yes |
+| taxpayers | 79bf03a19535 / 1 rows | 79bf03a19535 / 1 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 6, raw SHA-256 d8287db6214b
-- after: integrity_check "ok", user_version 24, rows 6, raw SHA-256 111bf4180a14
+- before: integrity_check "ok", user_version 24, rows 6, raw SHA-256 d7b73e23458d
+- after: integrity_check "ok", user_version 24, rows 6, raw SHA-256 d4f721819338
 - step-6 keys, before: {}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: raw SHA-256 d8287db6214b equal
+- restored by this build's Import: raw SHA-256 d7b73e23458d equal
 
 ## Shape 9b: solo with no admin_tin_root (PASS)
 
@@ -293,7 +293,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | abc708146d3e / 2 rows | abc708146d3e / 2 rows | yes |
+| form_drafts | d90cdf68a448 / 2 rows | d90cdf68a448 / 2 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -311,13 +311,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 2dab0761723b / 3 rows | 2dab0761723b / 3 rows | yes |
+| taxpayers | 135b8debb47e / 3 rows | 135b8debb47e / 3 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 13, raw SHA-256 0c02caf128e4
-- after: integrity_check "ok", user_version 24, rows 13, raw SHA-256 19a558540493
+- before: integrity_check "ok", user_version 24, rows 13, raw SHA-256 15a9fbb62043
+- after: integrity_check "ok", user_version 24, rows 13, raw SHA-256 0f3064b8c1c2
 - step-6 keys, before: {"buwiz_server_url":"https://old.example"}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: raw SHA-256 0c02caf128e4 equal
+- restored by this build's Import: raw SHA-256 15a9fbb62043 equal
 
 ## Shape 10: a file from an archive restore (foreign help-desk mode and PINs) with two safety files beside it (PASS)
 
@@ -328,7 +328,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | e3beff82d6b9 / 3 rows | e3beff82d6b9 / 3 rows | yes |
+| form_drafts | 75d864519744 / 3 rows | 75d864519744 / 3 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -346,13 +346,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | abcecdb1347a / 3 rows | abcecdb1347a / 3 rows | yes |
+| taxpayers | 5ae5b7f14901 / 3 rows | 5ae5b7f14901 / 3 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 15, raw SHA-256 0d9a14511d91
-- after: integrity_check "ok", user_version 24, rows 15, raw SHA-256 452c5c84b488
+- before: integrity_check "ok", user_version 24, rows 15, raw SHA-256 098a9f53d7c4
+- after: integrity_check "ok", user_version 24, rows 15, raw SHA-256 c9c234af2f88
 - step-6 keys, before: {}, after: {"hand_to_clients":"on"}
-- restored by this build's Import: raw SHA-256 0d9a14511d91 equal
+- restored by this build's Import: raw SHA-256 098a9f53d7c4 equal
 
 ## Shape 11a: an unversioned painted-era file (user_version 0) (PASS)
 
@@ -363,7 +363,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | 6e8b84e9cad5 / 1 rows | 6e8b84e9cad5 / 1 rows | yes |
+| form_drafts | 5575cc2c486a / 1 rows | 5575cc2c486a / 1 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -381,13 +381,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 06a46f43ce3d / 1 rows | 06a46f43ce3d / 1 rows | yes |
+| taxpayers | 3e930c043806 / 1 rows | 3e930c043806 / 1 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 6, raw SHA-256 8d2c22682975
-- after: integrity_check "ok", user_version 24, rows 6, raw SHA-256 d95610ad44d2
+- before: integrity_check "ok", user_version 24, rows 6, raw SHA-256 f3b9592fa7bd
+- after: integrity_check "ok", user_version 24, rows 6, raw SHA-256 a0c9bf89e535
 - step-6 keys, before: {}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: raw SHA-256 959b288f573c equal
+- restored by this build's Import: raw SHA-256 128d9aec2201 equal
 
 ## Shape 12: a crash -wal with real commits in it (PASS)
 
@@ -398,7 +398,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | 6e8b84e9cad5 / 1 rows | 6e8b84e9cad5 / 1 rows | yes |
+| form_drafts | 5575cc2c486a / 1 rows | 5575cc2c486a / 1 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -416,13 +416,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | a6586abac040 / 1 rows | a6586abac040 / 1 rows | yes |
+| taxpayers | 6fad645148ad / 1 rows | 6fad645148ad / 1 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 6, raw SHA-256 45dcd78ed233
-- after: integrity_check "ok", user_version 24, rows 6, raw SHA-256 b03cae953d7a
+- before: integrity_check "ok", user_version 24, rows 6, raw SHA-256 06b921643d2b
+- after: integrity_check "ok", user_version 24, rows 6, raw SHA-256 a3b0911255c5
 - step-6 keys, before: {}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: raw SHA-256 45dcd78ed233 equal
+- restored by this build's Import: raw SHA-256 06b921643d2b equal
 
 ## Shape 13: a debug build's bir_data.dev.db beside the real file (PASS)
 
@@ -433,7 +433,7 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | app_alerts | 95b16f9829d1 / 0 rows | 95b16f9829d1 / 0 rows | yes |
 | bir_notices | f270695fd7ad / 0 rows | f270695fd7ad / 0 rows | yes |
 | data_providers | 1bd377fa1d64 / 0 rows | 1bd377fa1d64 / 0 rows | yes |
-| form_drafts | 6e8b84e9cad5 / 1 rows | 6e8b84e9cad5 / 1 rows | yes |
+| form_drafts | 5575cc2c486a / 1 rows | 5575cc2c486a / 1 rows | yes |
 | form_finalizations | 3a602e34dbc1 / 0 rows | 3a602e34dbc1 / 0 rows | yes |
 | form_rule_migrations | 41aaf465e125 / 0 rows | 41aaf465e125 / 0 rows | yes |
 | form_templates | e36a8ea30504 / 0 rows | e36a8ea30504 / 0 rows | yes |
@@ -451,13 +451,13 @@ Made by `cargo test -p bir-core --lib a2_rehearsal -- --ignored` at 2026-12-02 1
 | submission_receipts | 415ce7fc6a03 / 0 rows | 415ce7fc6a03 / 0 rows | yes |
 | submissions | bcfd1aa11be6 / 0 rows | bcfd1aa11be6 / 0 rows | yes |
 | tax_deadlines | f78246c53fc6 / 0 rows | f78246c53fc6 / 0 rows | yes |
-| taxpayers | 06a46f43ce3d / 1 rows | 06a46f43ce3d / 1 rows | yes |
+| taxpayers | 3e930c043806 / 1 rows | 3e930c043806 / 1 rows | yes |
 | year_facts | 9156dfb8d7ed / 0 rows | 9156dfb8d7ed / 0 rows | yes |
 
-- before: integrity_check "ok", user_version 24, rows 6, raw SHA-256 94daee0c745f
-- after: integrity_check "ok", user_version 24, rows 6, raw SHA-256 7096d7b12096
+- before: integrity_check "ok", user_version 24, rows 6, raw SHA-256 0b1e89b733e8
+- after: integrity_check "ok", user_version 24, rows 6, raw SHA-256 0c8da20f1bb6
 - step-6 keys, before: {}, after: {"hand_to_clients":"off"}
-- restored by this build's Import: raw SHA-256 94daee0c745f equal
+- restored by this build's Import: raw SHA-256 0b1e89b733e8 equal
 
 ## Shape 15: the released v0.2.0 macOS app's own database (one taxpayer, one edited 0619E draft) (PASS)
 

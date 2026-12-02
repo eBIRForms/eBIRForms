@@ -158,7 +158,8 @@ fn the_move_holds_send_evidence_and_demotes_only_plain_queued_rows() {
                 value["submission_error"]
                     .as_str()
                     .unwrap()
-                    .contains("restored from a copy")
+                    .contains("not sent"),
+                "plain row json: {json}"
             );
         } else {
             assert_eq!(status, "Queued", "{name}");

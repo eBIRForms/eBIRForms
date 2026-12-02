@@ -273,7 +273,7 @@ fn shape4_move_valid(room_file: &Path) -> (bool, String) {
     let held_drafts: i64 = conn
         .query_row(
             "SELECT count(*) FROM form_drafts
-             WHERE status = 'Draft' AND data_json LIKE '%restored from a copy and was not sent%'",
+             WHERE status = 'Draft' AND data_json LIKE '%not sent%'",
             [],
             |row| row.get(0),
         )
