@@ -1198,10 +1198,6 @@ mod tests {
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
         assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
-        crate::bir_module::with_lock_database(|db| {
-            crate::client_session::record_taxpayer_sign_in(db, "000123453")
-        })
-        .unwrap();
         let os = FakeBiometricOs::face(b"face-state", OwnerProofResult::Verified);
         let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
         let answer = crate::bir_module::to_json(&answer);
