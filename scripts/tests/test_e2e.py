@@ -1698,6 +1698,39 @@ class AccountsMockTests(unittest.TestCase):
         problems = E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock")
         self.assertEqual(problems, [])
 
+    def test_needs_accounts_skips_a_recipe_outside_its_mode(self):
+        entry = {"name": "account", "file": "account.wants", "needs_accounts": "mock"}
+        base = {"target": "macos", "form_factor": "desktop", "cli_version": "0.5.0", "features": []}
+        for accounts in ("bypass", "test"):
+            file, note, status = E2E.plan_entry(entry, {}, {**base, "accounts": accounts})
+            self.assertEqual((file, status), (None, "skipped"), accounts)
+            self.assertEqual(note, "needs --accounts mock", accounts)
+        self.assertEqual(E2E.plan_entry(entry, {}, {**base, "accounts": "mock"}),
+                         ("account.wants", None, None))
+        bad = {"v": 1, "_dir": ROOT, "recipes": [{"name": "x", "file": "x.wants", "needs_accounts": "production"}]}
+        self.assertTrue(any("needs_accounts" in problem for problem in E2E.check_suite(bad, feature_check=None)))
+
+    def test_smoke_sign_out_is_the_mock_buwiz_sign_out_with_asserted_presses(self):
+        suite = E2E.load_suite("smoke")
+        entry = next(item for item in suite["recipes"] if item["name"] == "sign-out")
+        self.assertEqual(entry.get("needs_accounts"), "mock")
+        self.assertNotIn("known_gap", entry)
+        self.assertNotIn("may_scroll", entry)
+        self.assertEqual((entry.get("desktop"), entry.get("phone"), entry.get("linux")),
+                         ("sign-out-mock-desktop.wants", "sign-out-mock-phone.wants", "sign-out-mock-phone.wants"))
+        for file in (entry["desktop"], entry["phone"]):
+            steps = E2E.recipe_steps(suite["_dir"] / file)
+            targets = [step.get("target") for step in steps]
+            self.assertNotIn("menu-logout", targets, file)
+            self.assertNotIn("nb-menu-logout", targets, file)
+            for index, step in enumerate(steps):
+                if step.get("op") in ("click", "press"):
+                    later = steps[index + 1:]
+                    self.assertTrue(any(next_step.get("op") in ("wait_until", "assert") for next_step in later),
+                                    (file, step))
+            self.assertEqual((steps[-2].get("op"), steps[-2].get("target")), ("wait_until", "gate-start"), file)
+            self.assertEqual((steps[-1].get("op"), steps[-1].get("target")), ("wait_until", "locked-screen"), file)
+
     def test_the_mock_sign_out_recipe_signs_out_of_buwiz_not_the_local_admin_session(self):
         suite = E2E.load_suite("sign-out-mock")
         entry = next(item for item in suite["recipes"] if item["name"] == "sign-out-mock")
