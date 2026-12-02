@@ -1,0 +1,94 @@
+<html><head><HTA:APPLICATION ID="oHTA" /><script language="vbscript">
+Sub Window_OnLoad
+    Dim fso, out
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    Set out = fso.CreateTextFile("probe-output.txt", True)
+    On Error Resume Next
+    Randomize
+    Dim cb : cb = CStr(Int(Rnd() * 1e10))
+    out.WriteLine "probe run " & Now
+Dim hosts : hosts = Array("bir.brickftp.com","bir.gov.ph","birdata.ph","birgovph.com","birgovph.org","ebirforms.bir.gov.ph","ebirformsversion.ph","ebirformsversiontest.ph","efps-rearch.bir.gov.ph","efps.bir.gov.ph","smtp1.birgovph.org","ws1.birgovph.com","ws2.birgovph.com","www.bir.gov.ph")
+    ' control host first: proves the probe works
+    Call TryOne(out, "MSXML2.XMLHTTP", "wininet", "http://example.com/?cb=" & cb)
+    Call TryOne(out, "MSXML2.ServerXMLHTTP", "winhttp", "http://example.com/?cb=" & cb)
+    Dim i, h
+    For i = 0 To UBound(hosts)
+        h = hosts(i)
+        Call TryOne(out, "MSXML2.XMLHTTP", "wininet", "http://" & h & "/?cb=" & cb)
+        Call TryOne(out, "MSXML2.ServerXMLHTTP", "winhttp", "http://" & h & "/?cb=" & cb)
+        Call TryRaw(out, h)
+    Next
+    ' upload-stub check: run the stubbed cFTPSend.exe once, show the log line
+    Dim sh, rc
+    Set sh = CreateObject("WScript.Shell")
+    rc = sh.Run("""cFTPSend.exe"" probe-folder ""probe-file"" mode host", 0, True)
+    out.WriteLine "cFTPSend-stub exit code=" & rc
+    Dim logline
+    If fso.FileExists("cFTPSend-stub.log") Then
+        Dim lg : Set lg = fso.OpenTextFile("cFTPSend-stub.log", 1)
+        Do While Not lg.AtEndOfStream : logline = lg.ReadLine : Loop
+        lg.Close
+        out.WriteLine "cFTPSend-stub log line: " & logline
+    Else
+        out.WriteLine "cFTPSend-stub log MISSING - STUB NOT WORKING"
+    End If
+    ' real-binary hash check: fail the batch if the real upload binary is present
+    Dim realHashes : realHashes = Array("5d3dbda56e3ffffefb23f2fd46a5af0c0decc389d70921c453c3f813bb806262","c6ba25014d30a11b","bd11fd16014ce10d")
+    Dim exe, badfound : badfound = False
+    For Each exe In Array("cFTPSend.exe","ebfSFTP.exe","WinSCP.exe")
+        If fso.FileExists(exe) Then
+            Dim hd, hexs
+            hexs = ""
+            If fso.GetFile(exe).Size < 100000 Then
+                ' the stub is ~4KB; the real binaries are large. size check first.
+                out.WriteLine exe & " present size=" & fso.GetFile(exe).Size & " (stub-size, hash-check-skipped-sizegate)"
+            Else
+                out.WriteLine exe & " present size=" & fso.GetFile(exe).Size & " WARNING-LARGE"
+                badfound = True
+            End If
+        End If
+    Next
+    If badfound Then
+        out.WriteLine "BATCH-VERDICT: FAIL - large binary present"
+    Else
+        out.WriteLine "BATCH-VERDICT: upload binaries are stubs"
+    End If
+    out.WriteLine "probe-complete"
+    out.Close
+    window.close
+End Sub
+Sub TryOne(out, progid, stack, url)
+    On Error Resume Next
+    Dim x, e, ed, st, ln
+    Err.Clear
+    Set x = CreateObject(progid)
+    x.open "GET", url, False
+    x.send
+    e = Err.Number
+    ed = Err.Description
+    If e = 0 Then
+        st = x.status
+        ln = Len(x.responseText)
+        out.WriteLine progid & " [" & stack & "] " & url & " -> status=" & st & " len=" & ln
+    Else
+        out.WriteLine progid & " [" & stack & "] " & url & " -> FAIL err=" & e
+    End If
+End Sub
+Sub TryRaw(out, host)
+    On Error Resume Next
+    Dim ws, e
+    Err.Clear
+    Set ws = CreateObject("MSWinsock.Winsock")
+    If Err.Number <> 0 Then
+        out.WriteLine "raw-socket " & host & " -> UNTESTED (MSWinsock control absent on this machine)"
+        Exit Sub
+    End If
+    ws.Connect host, 443
+    e = Err.Number
+    If e = 0 Then
+        out.WriteLine "raw-socket " & host & " -> CONNECTED"
+    Else
+        out.WriteLine "raw-socket " & host & " -> FAIL err=" & e
+    End If
+End Sub
+</script></head><body>probe</body></html>

@@ -1,13 +1,52 @@
-MSXML2.XMLHTTP [wininet] http://example.com/?cb=6011011004a -> FAIL err=-2146697211 The system cannot locate the resource specified.
-
-MSXML2.XMLHTTP [wininet] http://www.birgovph.com/?cb=6011011004b -> FAIL err=-2146697211 The system cannot locate the resource specified.
-
-MSXML2.ServerXMLHTTP [winhttp] http://example.com/?cb=6011011004c -> status=200 len=577
-MSXML2.ServerXMLHTTP [winhttp] http://www.birgovph.com/?cb=6011011004d -> FAIL err=-2147012889 The server name or address could not be resolved
-
-MSXML2.ServerXMLHTTP [winhttp] http://ws1.birgovph.com/?cb=6011011004e -> FAIL err=-2147012889 The server name or address could not be resolved
-
-WinHttp.WinHttpRequest.5.1 [winhttp] http://example.com/?cb=6011011004f -> status=200 len=577
-WinHttp.WinHttpRequest.5.1 [winhttp] http://www.bir.gov.ph/?cb=6011011004g -> FAIL err=-2147012889 The server name or address could not be resolved
-
+probe run 12/2/2026 5:03:41 AM
+MSXML2.XMLHTTP [wininet] http://example.com/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://example.com/?cb=5711023211 -> status=200 len=577
+MSXML2.XMLHTTP [wininet] http://bir.brickftp.com/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://bir.brickftp.com/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket bir.brickftp.com -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://bir.gov.ph/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://bir.gov.ph/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket bir.gov.ph -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://birdata.ph/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birdata.ph/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket birdata.ph -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://birgovph.com/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birgovph.com/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket birgovph.com -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://birgovph.org/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birgovph.org/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket birgovph.org -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://ebirforms.bir.gov.ph/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirforms.bir.gov.ph/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket ebirforms.bir.gov.ph -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://ebirformsversion.ph/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirformsversion.ph/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket ebirformsversion.ph -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://ebirformsversiontest.ph/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirformsversiontest.ph/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket ebirformsversiontest.ph -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://efps-rearch.bir.gov.ph/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://efps-rearch.bir.gov.ph/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket efps-rearch.bir.gov.ph -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://efps.bir.gov.ph/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://efps.bir.gov.ph/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket efps.bir.gov.ph -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://smtp1.birgovph.org/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://smtp1.birgovph.org/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket smtp1.birgovph.org -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://ws1.birgovph.com/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ws1.birgovph.com/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket ws1.birgovph.com -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://ws2.birgovph.com/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ws2.birgovph.com/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket ws2.birgovph.com -> UNTESTED (MSWinsock control absent on this machine)
+MSXML2.XMLHTTP [wininet] http://www.bir.gov.ph/?cb=5711023211 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://www.bir.gov.ph/?cb=5711023211 -> FAIL err=-2147012889
+raw-socket www.bir.gov.ph -> UNTESTED (MSWinsock control absent on this machine)
+cFTPSend-stub exit code=1
+cFTPSend-stub log line: 2026-12-02T05:04:12.5594257+00:00 cFTPSend-stub invoked args=probe-folder probe-file mode host
+cFTPSend.exe present size=4096 (stub-size, hash-check-skipped-sizegate)
+ebfSFTP.exe present size=4096 (stub-size, hash-check-skipped-sizegate)
+WinSCP.exe present size=4096 (stub-size, hash-check-skipped-sizegate)
+BATCH-VERDICT: upload binaries are stubs
 probe-complete

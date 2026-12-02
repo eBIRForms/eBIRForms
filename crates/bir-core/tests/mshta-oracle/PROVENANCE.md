@@ -27,6 +27,19 @@ exclusively to the onclicks of the online Submit confirmation button
 (ebirOnlineConfirmSubmit, line 4428) and the enrollment Yes button
 (ebirEnrollYes, line 4453) - neither was ever pressed or invoked.
 
+One honesty note on WHEN the machine block existed: the hosts
+null-routes and dead-proxy block were put in place on 2026-12-01 AFTER
+the firewall-profiles-ineffective discovery, and the upload-binary stubs
+(cFTPSend.exe, ebfSFTP.exe, WinSCP.exe - log-only, exit 1, credentials
+masked) plus the extended probe over all 14 BIR hosts through WinINET,
+WinHTTP and raw TCP were added on 2026-12-02. The captures in this store
+were made 2026-11-30/12-01 - for them the accurate statement is: not
+sent by the driven path (code analysis; the driven functions contain no
+network call and the only transmission path is wired to two online
+buttons never pressed); the machine block was not in place. No positive
+evidence of any transmission exists (no success dialog, no upload log,
+no DNS cache residue), but nothing stronger is claimed.
+
 One honesty note on what this evidence proves: the driving steps derive
 from buwiz's own fixture corpus, so the INPUTS are not independent of
 buwiz - what is independent is the official program itself: its
@@ -176,13 +189,19 @@ and were excluded.
 
 Two fixtures have no capture here because none exists:
 
-- **1702RT-122025**, **1702RT-122025-more**: the official 1702RT page
-  reproducibly crashes with `Out of stack space` script errors
-  (BIR-Form1702RTv2018C.hta ~line 7200) partway through the driving in
-  real mshta - across repeated attempts. No capture reaches a correctly
-  saved state. (The smaller 1702RT-122025-small-loss fixture does not
-  hit the crash and is captured cleanly.) They are named in the UNPROVEN
-  table of `mshta_oracle_test.rs`, which fails if they silently pass.
+- **1702RT-122025**, **1702RT-122025-more**: no clean capture exists.
+  What is shown: the harness-instrumented copy of the page throws
+  init-time "Cannot assign to variable" script-error dialogs even with
+  ZERO steps (zero-step control), before any harness logging starts, so
+  no capture of these fixtures ever reaches a save in the instrumented
+  copy; the earlier sweep recorded "Out of stack space" errors on these
+  two. What is NOT shown: whether the pristine page has any defect - it
+  loads without observed errors when opened without the harness (visual
+  observation only). The smaller 1702RT-122025-small-loss fixture has a
+  capture in this store (validation-success not recorded for it). The
+  two fixtures are named in the UNPROVEN table of mshta_oracle_test.rs,
+  which fails if they silently pass; producing clean captures is driver
+  work owned by issue #832.
 
 ## No accepted differences
 

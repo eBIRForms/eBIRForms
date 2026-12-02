@@ -1,0 +1,4 @@
+probe-output.txt -text
+negative-control.txt -text
+control-result.txt -text
+cftpsend-stub.log -text

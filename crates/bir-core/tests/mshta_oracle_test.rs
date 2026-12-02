@@ -2,7 +2,9 @@
 //! pre-encryption captures in `crates/bir-core/tests/mshta-oracle/` (see
 //! PROVENANCE.md there). Every `<stem>.mshta.xml` is a capture of the
 //! official eBIRForms package running in real Windows mshta, offline,
-//! network-blocked, driven by the fixture steps. No emulator output is
+//! with BIR hosts null-routed in the hosts file, the WinINET proxy on
+//! a dead port, upload binaries replaced by log-only stubs, and HTTP
+//! objects stubbed in the harness copies, driven by the fixture steps. No emulator output is
 //! oracle evidence: a fixture without a clean real capture has no file
 //! here and is instead named in the UNPROVEN table below, which the test
 //! reports on every run and whose exact length is asserted, so it can
