@@ -195,7 +195,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("set_owner_biometrics", Rule::Owner),
     ("unlock_owner_biometric", Rule::Owner),
     ("prove_device_owner", Rule::Owner),
-    ("verify_owner_totp", Rule::Always),
+    ("verify_owner_totp", Rule::Owner),
 ];
 
 fn tin_root(raw: &str) -> Option<String> {

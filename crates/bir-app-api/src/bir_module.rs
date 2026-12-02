@@ -6481,8 +6481,8 @@ mod tests {
         }
     }
 
-    /// The biometric/device-owner proofs are owner proofs even while locked, so the client
-    /// table refuses them before their bodies run.
+    /// The biometric/device-owner and legacy owner-credential proofs are owner proofs even while locked,
+    /// so the client table refuses them before their bodies run.
     #[test]
     fn device_owner_proofs_are_owner_only_in_a_client_session() {
         setup();
@@ -6499,6 +6499,10 @@ mod tests {
                 "{name}"
             );
         }
+        let error = host
+            .call("verify_owner_totp", &args(vec![s("000000")]))
+            .unwrap_err();
+        assert_eq!(error.message(), crate::client_scope::CLIENT_WRITE_REFUSED);
     }
 
     fn profile_credentials(tin: &str) -> (Option<String>, Option<String>) {
