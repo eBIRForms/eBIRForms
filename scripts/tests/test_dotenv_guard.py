@@ -1,117 +1,226 @@
-"""Behavioural tests: a recipe's own environment setup, run in a child shell with a planted .env already loaded
-the way `just` (set dotenv-load) loads it, keeps the planted values out of the child and exports BIR_DOTENV_SKIP,
-so the app's own .env read cannot put a removed key back. Invented placeholder values only."""
+"""The test-guard design, end to end: test recipes run in an EMPTIED environment — everything not on
+scripts/test-env-passthrough.txt is removed — so nothing in a developer's .env can reach a test
+process, listed or not (#751). These tests prove: the pass-through list holds no name the app's own
+code reads (scanning crates/ and nsh/src, including names read through constants); every test recipe
+sources the shared prologue before anything else; and the REAL recipes, run with a stand-in for their
+cargo/nsh commands, see exactly the pass-through names plus what the recipe itself sets — no more."""
 
 import os
 import re
+import shutil
 import subprocess
-import tempfile
+import sys
 import unittest
 from pathlib import Path
 
 from shell_util import script_bash
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-
-RECIPES = ("core-plain-test", "nsh-test", "nsh-run", "nsh-run-agent", "nsh-agent-check", "nsh-shots")
-SHARED_NAMES = ("BUWIZ_NO_KEYCHAIN", "EBIR_TEST_ENV", "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN",
-                "GPUI_AGENT", "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH",
-                "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PORT", "BIR_SFTP_USERNAME",
-                "BIR_SFTP_PASSWORD", "BIR_SFTP_ACCEPT_ANY_HOST_KEY", "BIR_RELAY_URL",
-                "BUWIZ_RELAY_SEND", "BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL")
-PLANTED = ("BIR_SFTP_LIVE", "BIR_DATABASE_PATH")
-PLANTED_VALUE = "invented-not-a-real-value"
+JUSTFILE = (ROOT / "justfile").read_text(encoding="utf-8")
+PINS = ("EBIR_TEST_ENV", "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN")
 
 
-def recipe_body(name):
-    """The unix recipe's shell body, from after its shebang line to the dotenv guard source line (inclusive)."""
-    text = (ROOT / "justfile").read_text(encoding="utf-8")
-    for match in re.finditer(r"(?m)^" + re.escape(name) + r"[ :].*$", text):
-        body = text[match.end():]
-        end = body.find("\n    source scripts/dotenv-skip-guard.sh")
-        if end == -1:
+def passthrough():
+    names, prefixes = [], []
+    for line in (ROOT / "scripts" / "test-env-passthrough.txt").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
             continue
-        body = body[: end + len("\n    source scripts/dotenv-skip-guard.sh")]
-        lines = body.splitlines()
-        shebang = next((i for i, line in enumerate(lines) if line.strip().startswith("#!")), None)
-        if shebang is None or ("bash" not in lines[shebang] and "sh" not in lines[shebang]):
-            continue
-        script = "\n".join(line[4:] if line.startswith("    ") else line for line in lines[shebang + 1:])
-        script = script.replace("{{quote(db)}}", "\'\'")
-        for hole in ("{{db}}", "{{args}}", "{{name}}"):
-            script = script.replace(hole, "")
-        script = script.replace("{{target}}", "macos").replace("{{just_executable()}}", "just")
-        return script
-    raise AssertionError(f"no unix body of {name} sources the guard")
+        name = line.split()[0]
+        if name.endswith("*"):
+            prefixes.append(name[:-1])
+        else:
+            names.append(name)
+    return names, prefixes
 
 
-class DotenvGuardRecipeTests(unittest.TestCase):
+PASS, PREFIXES = passthrough()
+
+TEST_RECIPES = ("test", "headless-agent-test", "core-plain-test", "nsh-test", "nsh-agent-handoff-test")
+
+
+def variant_bodies(name):
+    bodies = {}
+    pattern = re.compile(r"(?m)^\[(unix|windows|macos|linux)\]\n^" + re.escape(name) + r"\b[^\n]*\n((?:    .*\n|\n)+)")
+    for match in pattern.finditer(JUSTFILE):
+        bodies[match.group(1)] = match.group(2)
+    bare = re.compile(r"(?m)^" + re.escape(name) + r"\b[^\n]*\n((?:    .*\n|\n)+)")
+    match = bare.search(JUSTFILE)
+    if match and not bodies:
+        bodies["any"] = match.group(1)
+    return bodies
+
+
+def dedent(body):
+    return "\n".join(line[4:] if line.startswith("    ") else line for line in body.splitlines()) + "\n"
+
+
+class PassThroughTests(unittest.TestCase):
+    def test_no_pass_through_name_is_read_by_the_app(self):
+        """The inverted completeness scan: the app's own reads (crates/ and nsh/src, env::var/var_os,
+        bare var(, option_env!, and identifiers resolved through same-file constants) must never name
+        a pass-through variable — or emptying the environment would break the app, not protect it."""
+        literal = re.compile(r'(?:env::var_os|env::var|var_os|var|option_env!)\s*[!\(]?\s*\(?\s*"([A-Z_][A-Z0-9_]+)"')
+        ident = re.compile(r'(?:env::var_os|env::var|var_os|var)\s*\(\s*([A-Z_][A-Z0-9_]+)\s*\)')
+        const = re.compile(r'const\s+([A-Z_][A-Z0-9_]+)\s*:\s*&str\s*=\s*"([A-Z_][A-Z0-9_]+)"')
+        hits = {}
+        sources = list((ROOT / "crates").rglob("*.rs")) + list((ROOT / "nsh" / "src").rglob("*.rs"))
+        for rs in sources:
+            if "/tests/" in str(rs) or rs.name.endswith("_test.rs"):
+                continue  # test harnesses are not the app; the scan covers what shipping code reads
+            try:
+                text = rs.read_text(encoding="utf-8")
+            except (UnicodeDecodeError, OSError):
+                continue
+            consts = dict((m.group(1), m.group(2)) for m in const.finditer(text))
+            read_names = set(m.group(1) for m in literal.finditer(text))
+            for m in ident.finditer(text):
+                if m.group(1) in consts:
+                    read_names.add(consts[m.group(1)])
+            for name in read_names:
+                if name in PASS or any(name.startswith(p) for p in PREFIXES):
+                    hits.setdefault(name, str(rs))
+        self.assertEqual({}, hits, "pass-through names the app itself reads — remove them from the list")
+
+    def test_every_entry_is_a_real_env_shape(self):
+        for name in PASS:
+            self.assertRegex(name, r"^[A-Za-z][A-Za-z0-9_]*$")
+        self.assertIn("PATH", PASS)
+
+
+class RecipeShapeTests(unittest.TestCase):
+    def test_every_test_recipe_sources_the_shared_prologue_first(self):
+        for name in TEST_RECIPES:
+            bodies = variant_bodies(name)
+            with self.subTest(recipe=name):
+                self.assertTrue(bodies, f"{name}: no recipe body")
+                for variant, body in bodies.items():
+                    if variant == "windows" and name == "nsh-agent-handoff-test":
+                        continue  # the windows variant is the asserted refusal below
+                    prologue = ". ./scripts/test-env-prologue.ps1" if variant == "windows" else "source scripts/test-env-prologue.sh"
+                    self.assertIn(prologue, body, f"{name}/{variant}: no shared prologue")
+                    before = body[: body.index(prologue)]
+                    self.assertNotIn("cargo ", before, f"{name}/{variant}: work happens before the prologue")
+
+    def test_no_test_recipe_uses_the_old_deny_list_guard(self):
+        for name in TEST_RECIPES:
+            for variant, body in variant_bodies(name).items():
+                with self.subTest(recipe=name, variant=variant):
+                    self.assertNotIn("dotenv-skip-guard.sh", body)
+                    self.assertNotIn("BIR_GUARD_KEEP", body)
+
+    def test_the_handoff_windows_variant_is_the_asserted_refusal(self):
+        bodies = variant_bodies("nsh-agent-handoff-test")
+        self.assertIn("windows", bodies, "no windows variant: the planting test would fail on the Windows job")
+        self.assertIn("bash-only", bodies["windows"])
+
+    def test_core_plain_test_has_a_windows_variant(self):
+        self.assertIn("windows", variant_bodies("core-plain-test"))
+
+    def test_windows_test_recipes_check_the_exit_code_after_every_cargo_command(self):
+        for name in TEST_RECIPES:
+            bodies = variant_bodies(name)
+            if "windows" not in bodies:
+                continue
+            lines = bodies["windows"].splitlines()
+            for index, line in enumerate(lines):
+                stripped = line.strip()
+                if not re.match(r"^cargo (test|run|check|build|clippy)\b", stripped):
+                    continue
+                following = "\n".join(lines[index + 1: index + 4])
+                with self.subTest(recipe=name, line=stripped):
+                    self.assertTrue(
+                        re.search(r"if \(\$LASTEXITCODE\)\s*\{\s*exit", following) or "$failed += " in following,
+                        f"{name}: `{stripped}` has no real exit-code check")
+
+
+class EmptiedEnvironmentTests(unittest.TestCase):
+    """The real proof: the REAL test recipes' own bodies, run with every cargo/nsh command line
+    replaced by a stand-in that prints its environment, in an environment controlled by the test.
+    The visible names must be exactly the pass-through names plus what the recipe sets — nothing
+    planted can survive, whether it is a known-dangerous name or not."""
+
     def bash(self):
         bash = script_bash()
         if bash is None:
-            self.skipTest("no bash: on Windows only Git Bash can run these fragments, and none was found")
+            self.skipTest("no bash on this machine")
         return bash
 
-    def run_recipe_setup(self, name):
-        with tempfile.TemporaryDirectory() as folder:
-            planted = Path(folder) / ".env"
-            planted.write_bytes("".join(f"{key}={PLANTED_VALUE}\n" for key in PLANTED).encode("utf-8"))
-            # `just` loads the planted .env into the recipe's environment before the first line runs.
-            env = dict(os.environ)
-            for key in PLANTED:
-                env[key] = PLANTED_VALUE
-            env["GPUI_AGENT_TOKEN"] = "invented-not-a-real-token"
-            env.pop("BIR_DOTENV_SKIP", None)
-            probe = "\n".join(
-                f'if [ "${{{key}:-}}" = "{PLANTED_VALUE}" ]; then echo "PLANTED-SURVIVES {key}"; '
-                f'elif [ -n "${{{key}:-}}" ]; then echo "VALUE {key}=other"; fi'
-                for key in PLANTED
-            )
-            script = recipe_body(name) + "\n" + probe + '\necho "SKIP=$BIR_DOTENV_SKIP"\nexit 0\n'
-            return subprocess.run([self.bash(), "-c", script], cwd=ROOT, env=env,
-                                  capture_output=True, text=True, timeout=60)
+    def stand_in_body(self, name, variant):
+        bodies = variant_bodies(name)
+        body = bodies.get(variant) or bodies.get("any")
+        self.assertIsNotNone(body, f"{name}: no {variant} body")
+        script = dedent(body)
+        script = "\n".join(line for line in script.splitlines() if not line.strip().startswith("#!")) + "\n"
+        script = script.replace("{{PYTHON}}", "python" if variant == "windows" else "python3")
+        script = re.sub(r"\{\{[^}]*\}\}", "", script)
+        probe = str(ROOT / "scripts" / "test_env_probe.py")
+        out_lines = []
+        replacements = 0
+        pattern = (r"^(cargo (test|run)\b|bash nsh/agent/android-handoff\.test\.sh|nsh test\b)" if variant != "windows"
+                   else r"^(cargo (test|run)\b|nsh test\b)")
+        for line in script.splitlines():
+            stripped = line.strip()
+            if re.match(pattern, stripped):
+                indent = line[: len(line) - len(line.lstrip())]
+                out_lines.append(indent + f"python3 -I {probe}" if variant != "windows" else indent + f"python -I {probe}")
+                replacements += 1
+            else:
+                out_lines.append(line)
+        return "\n".join(out_lines) + "\n", replacements
 
-    def test_every_guarded_recipe_sources_the_shared_list(self):
-        for name in RECIPES:
+    def test_the_real_recipes_show_exactly_passthrough_plus_recipe_sets(self):
+        planted = {"BUWIZ_RELAY_SEND": "x", "DEVELOPER_MODE": "1", "BIR_LOG_DIR": "/tmp/x",
+                   "BIR_GUARD_KEEP": "BUWIZ_RELAY_SEND", "SOMETHING_NEVER_HEARD_OF": "1",
+                   "BIR_PRINT_BLESS_INVENTORY": "0", "GOOGLE_CLIENT_SECRET": "x", "HOME": "/invented"}
+        # Seed exactly what the pass-through contract promises: the pass-through names the launching
+        # machine actually has (on Windows that is SystemRoot, TEMP, PATHEXT — the child cannot start
+        # or make a temp folder without them), never anything else, plus the planted leak attempts.
+        env = {}
+        for name, value in os.environ.items():
+            if name in PASS or any(name.startswith(prefix) for prefix in PREFIXES):
+                env[name] = value
+        if sys.platform == "win32":
+            env.setdefault("SystemRoot", os.environ.get("SystemRoot", r"C:\Windows"))
+        env.update(planted)
+        allowed_extra = set(PINS) | {"HOME", "XDG_DATA_HOME", "BIR_TEST_REAL_HOME", "CARGO_HOME", "RUSTUP_HOME",
+                                     "PWD", "SHLVL", "_", "OLDPWD", "CARGO_TARGET_DIR", "BIR_DOTENV_SKIP",
+                         "USERPROFILE", "APPDATA", "LOCALAPPDATA"}
+        # injected per-exec by the OS or the xcrun shims on macOS, never inheritable from .env because they
+        # are already set on any machine that has them: not part of what the recipe inherits.
+        os_injected = {"__CF_USER_TEXT_ENCODING", "SDKROOT", "CPATH", "LIBRARY_PATH", "MANPATH", "DEVELOPER_DIR"}
+        windows = sys.platform == "win32"
+        variant = "windows" if windows else "unix"
+        for name in ("test", "headless-agent-test", "core-plain-test"):
             with self.subTest(recipe=name):
-                self.assertIn("source scripts/dotenv-skip-guard.sh", recipe_body(name))
-
-    def test_no_planted_value_survives_and_the_skip_list_is_complete(self):
-        for name in RECIPES:
-            with self.subTest(recipe=name):
-                ran = self.run_recipe_setup(name)
-                self.assertEqual(ran.returncode, 0, f"{name}: {ran.stderr[-400:]}")
-                # A recipe that unsets a planted key (or repins the database to its own scratch path) never
-                # passes the planted value on; nsh-shots alone forwards BIR_DATABASE_PATH for its own db guard.
-                if name == "nsh-shots":
-                    self.assertNotIn("PLANTED-SURVIVES BIR_SFTP_LIVE", ran.stdout, f"{name}: {ran.stdout}")
+                script, replacements = self.stand_in_body(name, variant)
+                if windows:
+                    probe_file = Path(os.environ.get("TEMP", ".")) / "bir-guard-standin.ps1"
+                    probe_file.write_text(script, encoding="utf-8")
+                    try:
+                        ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe_file)], cwd=ROOT, env=env,
+                                             capture_output=True, text=True, timeout=120)
+                    finally:
+                        probe_file.unlink(missing_ok=True)
                 else:
-                    self.assertNotIn("PLANTED-SURVIVES", ran.stdout, f"{name}: {ran.stdout}")
-                # BIR_SFTP_LIVE is removed, never repinned, in every one of these recipes.
-                self.assertNotIn("VALUE BIR_SFTP_LIVE=other", ran.stdout, f"{name}: {ran.stdout}")
-                skip = ""
-                for line in ran.stdout.splitlines():
-                    if line.startswith("SKIP="):
-                        skip = line[len("SKIP="):]
-                names = re.split(r"[,\s]+", skip)
-                for wanted in SHARED_NAMES:
-                    self.assertIn(wanted, names, f"{name}: {wanted} missing from BIR_DOTENV_SKIP")
-
-    def test_the_shared_list_keeps_a_callers_own_names(self):
-        script = ("BIR_DOTENV_SKIP=SENTINEL_CALLER_KEY\n"
-                  "source scripts/dotenv-skip-guard.sh\n"
-                  'echo "SKIP=$BIR_DOTENV_SKIP"\n')
-        ran = subprocess.run([self.bash(), "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertIn("SENTINEL_CALLER_KEY", ran.stdout)
-        self.assertIn("BIR_SFTP_LIVE", ran.stdout)
-
-    def test_in_each_recipe_the_guard_follows_the_unsets(self):
-        for name in RECIPES:
-            with self.subTest(recipe=name):
-                script = recipe_body(name)
-                before = script[: script.index("source scripts/dotenv-skip-guard.sh")]
-                self.assertIn("unset BIR_SFTP_LIVE", before)
+                    ran = subprocess.run([self.bash(), "-c", script], cwd=ROOT, env=env,
+                                         capture_output=True, text=True, timeout=120)
+                self.assertEqual(ran.returncode, 0, f"{name}: {ran.stdout[-300:]} {ran.stderr[-300:]}")
+                envs = re.findall(r"ENV-BEGIN\n(.*?)\nENV-END", ran.stdout, re.S)
+                self.assertGreaterEqual(len(envs), replacements, f"{name}: stand-in ran {len(envs)} of {replacements}")
+                for dump in envs:
+                    visible = set(dump.split())
+                    if windows:
+                        # Windows environment names are case-insensitive and pwsh hands Python the
+                        # machine casing (Path, not PATH): compare uppercase on both sides there.
+                        visible = {n.upper() for n in visible}
+                    pass_cmp = {n.upper() for n in PASS} if windows else set(PASS)
+                    extra_cmp = {n.upper() for n in allowed_extra | os_injected} if windows else (allowed_extra | os_injected)
+                    unexpected = visible - extra_cmp - pass_cmp - {"RUSTUP_TOOLCHAIN"}
+                    unexpected = {n for n in unexpected if not any(n.startswith(p) for p in PREFIXES)}
+                    self.assertEqual(set(), unexpected, f"{name}: names beyond pass-through + recipe sets: {unexpected}")
+                    for pin in PINS:
+                        self.assertIn(pin, visible, f"{name}: pin {pin} missing")
 
 
 if __name__ == "__main__":
