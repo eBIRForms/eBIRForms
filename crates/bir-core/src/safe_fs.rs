@@ -1,7 +1,8 @@
-//! File moves that never replace a file, and folder fsyncs (accounts-and-lock PLAN §A.3.2 step 4).
+//! File moves that never replace a file, the one controlled atomic replacement used to publish a fresh
+//! same-folder record, and folder fsyncs (accounts-and-lock PLAN §A.3.2 step 4).
 //!
-//! `std::fs::rename` replaces its target on every system, so nothing here uses it: a move that finds its target
-//! taken fails with [`std::io::ErrorKind::AlreadyExists`] and changes nothing.
+//! Evidence moves use [`rename_no_replace`]: a move that finds its target taken fails with
+//! [`std::io::ErrorKind::AlreadyExists`] and changes nothing.
 
 use std::io;
 use std::path::Path;
@@ -13,6 +14,12 @@ use std::path::Path;
 /// could replace a file.
 pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     imp::rename_no_replace(from, to)
+}
+
+/// Rename `from` to `to` atomically, replacing an existing `to`. Use this only for a same-folder
+/// write-new-then-replace publication, never for moving evidence away.
+pub fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
+    imp::rename_replace(from, to)
 }
 
 /// Which file a path names: the device and inode on Unix, the volume serial number and file index on Windows (equal
@@ -135,6 +142,17 @@ mod imp {
         }
     }
 
+    pub fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
+        let (from, to) = (c_path(from)?, c_path(to)?);
+        // SAFETY: both are NUL-terminated paths that live across the call.
+        let rc = unsafe { libc::rename(from.as_ptr(), to.as_ptr()) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
     pub fn sync_dir(dir: &Path) -> io::Result<()> {
         // `sync_all` is F_FULLFSYNC on Apple systems.
         std::fs::File::open(dir)?.sync_all()
@@ -186,6 +204,17 @@ mod imp {
         }
     }
 
+    pub fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
+        let (from, to) = (c_path(from)?, c_path(to)?);
+        // SAFETY: both are NUL-terminated paths that live across the call.
+        let rc = unsafe { libc::rename(from.as_ptr(), to.as_ptr()) };
+        if rc == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
     pub fn sync_dir(dir: &Path) -> io::Result<()> {
         std::fs::File::open(dir)?.sync_all()
     }
@@ -207,6 +236,7 @@ mod imp {
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::Path;
 
+    const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
     const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
     const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const FILE_READ_ATTRIBUTES: u32 = 0x80;
@@ -280,6 +310,23 @@ mod imp {
         }
     }
 
+    pub fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
+        let (from, to) = (wide(from), wide(to));
+        // SAFETY: both are NUL-terminated UTF-16 paths that live across the call.
+        let ok = unsafe {
+            MoveFileExW(
+                from.as_ptr(),
+                to.as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+        if ok != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+
     pub fn sync_dir(dir: &Path) -> io::Result<()> {
         std::fs::OpenOptions::new()
             .read(true)
@@ -299,6 +346,13 @@ mod imp {
         Err(io::Error::new(
             io::ErrorKind::Unsupported,
             "no rename that refuses to replace on this system",
+        ))
+    }
+
+    pub fn rename_replace(_from: &Path, _to: &Path) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "no atomic rename replacement on this system",
         ))
     }
 
@@ -334,5 +388,16 @@ mod tests {
         assert!(!from.exists());
         assert_eq!(std::fs::read(&to).unwrap(), b"from");
         sync_dir(folder.path()).unwrap();
+    }
+
+    #[test]
+    fn a_replace_rename_atomically_replaces_its_target() {
+        let folder = tempfile::tempdir().unwrap();
+        let (from, to) = (folder.path().join("a"), folder.path().join("b"));
+        std::fs::write(&from, b"new").unwrap();
+        std::fs::write(&to, b"old").unwrap();
+        rename_replace(&from, &to).unwrap();
+        assert!(!from.exists());
+        assert_eq!(std::fs::read(&to).unwrap(), b"new");
     }
 }

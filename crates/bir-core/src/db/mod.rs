@@ -1107,7 +1107,7 @@ pub fn clear_recovery_notice(database: &Path) -> Result<(), DbError> {
 pub fn recovery_notice_present(database: &Path) -> bool {
     recovery_notice_paths(database)
         .iter()
-        .any(|path| path.is_file())
+        .any(|path| path.exists())
 }
 
 fn sync_parent_dir(path: &Path) -> Result<(), DbError> {
@@ -1205,15 +1205,54 @@ fn recovery_crash_after(step: usize) -> Result<(), DbError> {
     Ok(())
 }
 
+fn recovery_file_identity(database: &Path) -> Result<(u64, Vec<u8>), DbError> {
+    let size = std::fs::metadata(database)?.len();
+    let mut file = File::open(database)?;
+    let mut header = Vec::new();
+    (&mut file).take(100).read_to_end(&mut header)?;
+    Ok((size, header))
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn hex_decode(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 2 != 0 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
+        .collect()
+}
+
 fn write_recovery_intent(database: &Path, copy: &Path, step: usize) -> Result<(), DbError> {
     let path = recovery_intent_path(database);
     if step == 0 {
-        let mut file = File::create(&path)?;
-        file.write_all(database.display().to_string().as_bytes())?;
-        file.write_all(b"\n")?;
-        file.write_all(copy.display().to_string().as_bytes())?;
-        file.write_all(b"\n0")?;
-        file.sync_all()?;
+        let (size, header) = recovery_file_identity(database)?;
+        let temp = append_suffix(database, ".recovery-intent.tmp");
+        match std::fs::remove_file(&temp) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(DbError::Io(error)),
+        }
+        {
+            let mut file = std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&temp)?;
+            file.write_all(database.display().to_string().as_bytes())?;
+            file.write_all(b"\n")?;
+            file.write_all(copy.display().to_string().as_bytes())?;
+            file.write_all(b"\n")?;
+            file.write_all(size.to_string().as_bytes())?;
+            file.write_all(b"\n")?;
+            file.write_all(hex_encode(&header).as_bytes())?;
+            file.write_all(b"\n0")?;
+            file.sync_all()?;
+        }
+        crate::safe_fs::rename_replace(&temp, &path)?;
     } else {
         // The step is one byte at the end, so updating it cannot interleave with
         // another step line or leave a partial number behind.
@@ -1240,36 +1279,43 @@ fn clear_recovery_intent(database: &Path) -> Result<(), DbError> {
     }
 }
 
-fn read_recovery_intent(database: &Path) -> Result<Option<(PathBuf, usize)>, DbError> {
+fn read_recovery_intent(
+    database: &Path,
+) -> Result<Option<(PathBuf, usize, u64, Vec<u8>)>, DbError> {
     let text = match std::fs::read_to_string(recovery_intent_path(database)) {
         Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData
+            ) =>
+        {
+            return Ok(None);
+        }
         Err(error) => return Err(DbError::Io(error)),
     };
-    let mut lines = text.lines();
-    let original = lines
-        .next()
-        .map(PathBuf::from)
-        .ok_or_else(|| DbError::Other("The database recovery intent is unreadable.".to_owned()))?;
+    let lines = text.lines().collect::<Vec<_>>();
+    if lines.len() != 5 {
+        return Ok(None);
+    }
+    let original = PathBuf::from(lines[0]);
     if original != database {
         return Err(DbError::Other(
             "The database recovery intent names another database.".to_owned(),
         ));
     }
-    let copy = lines
-        .next()
-        .map(PathBuf::from)
-        .ok_or_else(|| DbError::Other("The database recovery intent is unreadable.".to_owned()))?;
-    let step = lines
-        .filter_map(|line| line.trim().parse::<usize>().ok())
-        .next_back()
-        .ok_or_else(|| DbError::Other("The database recovery intent is unreadable.".to_owned()))?;
+    let copy = PathBuf::from(lines[1]);
+    let (Ok(size), Some(header), Ok(step)) = (
+        lines[2].parse::<u64>(),
+        hex_decode(lines[3]),
+        lines[4].parse::<usize>(),
+    ) else {
+        return Ok(None);
+    };
     if step > 4 {
-        return Err(DbError::Other(
-            "The database recovery intent names an unknown step.".to_owned(),
-        ));
+        return Ok(None);
     }
-    Ok(Some((copy, step)))
+    Ok(Some((copy, step, size, header)))
 }
 
 fn rename_recovery_file(source: &Path, target: &Path, move_index: usize) -> Result<(), DbError> {
@@ -1311,7 +1357,7 @@ fn move_recovery_sidecar(
 /// Damage was already confirmed when the intent became durable, so the move is
 /// finished forward; nothing is deleted and no fresh file is made here.
 fn reconcile_recovery_intent(database: &Path) -> Result<(), DbError> {
-    let Some((copy, mut step)) = read_recovery_intent(database)? else {
+    let Some((copy, mut step, size, header)) = read_recovery_intent(database)? else {
         return Ok(());
     };
 
@@ -1319,6 +1365,11 @@ fn reconcile_recovery_intent(database: &Path) -> Result<(), DbError> {
         if !database.exists() {
             return Err(DbError::Other(
                 "The database recovery intent could not be reconciled.".to_owned(),
+            ));
+        }
+        if recovery_file_identity(database)? != (size, header) {
+            return Err(DbError::Other(
+                "The database recovery intent names a different file.".to_owned(),
             ));
         }
         rename_recovery_file(database, &copy, 0)?;
@@ -1341,11 +1392,6 @@ fn reconcile_recovery_intent(database: &Path) -> Result<(), DbError> {
         step = 3;
         record_recovery_step(database, &copy, step)?;
     }
-    // A sidecar can reappear after its recorded move (for example a process that
-    // still held the old database wrote it again). It is never left beside the
-    // fresh main file; if the copy already has that sidecar, the conflict is an error.
-    move_recovery_sidecar(database, &copy, "-wal", 1)?;
-    move_recovery_sidecar(database, &copy, "-shm", 2)?;
 
     write_recovery_notice(database, &copy)?;
     clear_recovery_intent(database)?;
@@ -1416,6 +1462,12 @@ pub fn open_serve_database_at(path: &Path) -> Result<(Database, PathBuf), DbErro
     prepare_app_database_file(path);
     let lock = try_acquire_live_owner_lock(path)?;
     let db = Database::open(path)?;
+    if recovery_notice_present(path) {
+        return Err(DbError::Other(
+            "The database recovery notice must be dismissed before serving this database."
+                .to_owned(),
+        ));
+    }
     Ok((db.with_owner_lock(lock), path.to_path_buf()))
 }
 

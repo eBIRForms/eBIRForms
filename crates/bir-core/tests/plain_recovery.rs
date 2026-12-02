@@ -347,7 +347,7 @@ fn database_open_reconciles_an_intent_before_opening() {
 }
 
 #[test]
-fn a_foreign_wal_beside_the_fresh_main_refuses_reconciliation_without_deleting_it() {
+fn a_crash_after_the_fresh_open_with_a_live_wal_reopens_the_fresh_database() {
     let _turn = bir_core::db::room_path_test_turn();
     let folder = tempfile::tempdir().unwrap();
     let path = damaged_path_in(folder.path());
@@ -360,20 +360,131 @@ fn a_foreign_wal_beside_the_fresh_main_refuses_reconciliation_without_deleting_i
     bir_core::db::set_recovery_crash_after_step_for_test(None);
     let copy = quarantine_copy_in(folder.path());
     assert!(path.exists(), "step 4 means the fresh main exists");
-    assert!(append_suffix(&copy, "-wal").exists());
 
-    let foreign = append_suffix(&path, "-wal");
-    std::fs::write(&foreign, b"foreign wal").unwrap();
+    let writer = rusqlite::Connection::open(&path).unwrap();
+    let reader = rusqlite::Connection::open(&path).unwrap();
+    reader.execute_batch("BEGIN").unwrap();
+    let _: i64 = reader
+        .query_row("SELECT count(*) FROM settings", [], |row| row.get(0))
+        .unwrap();
+    writer
+        .execute(
+            "INSERT OR REPLACE INTO settings (key, value) VALUES ('fresh_probe', 'kept')",
+            [],
+        )
+        .unwrap();
+    let wal = append_suffix(&path, "-wal");
+    let shm = append_suffix(&path, "-shm");
+    let preserved = tempfile::tempdir().unwrap();
+    for (source, name) in [(&wal, "wal"), (&shm, "shm")] {
+        std::fs::copy(source, preserved.path().join(name)).unwrap();
+    }
+    reader.execute_batch("COMMIT").unwrap();
+    drop(reader);
+    writer.close().map_err(|(_, error)| error).unwrap();
+    std::fs::copy(preserved.path().join("wal"), &wal).unwrap();
+    std::fs::copy(preserved.path().join("shm"), &shm).unwrap();
+    assert!(wal.exists(), "the live-WAL premise is missing");
+
+    let reopened = Database::open(&path).unwrap();
+    assert_eq!(
+        reopened.get_setting("fresh_probe").unwrap(),
+        Some("kept".to_owned()),
+        "the fresh database lost its own WAL commit"
+    );
+    assert!(copy.exists(), "the set-aside copy did not survive");
+    assert!(append_suffix(&copy, "-wal").exists());
+}
+
+#[test]
+fn an_empty_or_unparseable_intent_is_no_intent_and_leaves_the_database_untouched() {
+    for contents in [
+        b"".as_slice(),
+        b"not a recovery intent".as_slice(),
+        b"\xff\xfe".as_slice(),
+    ] {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("bir_data.db");
+        Database::open(&path).unwrap().close().unwrap();
+        let before = std::fs::read(&path).unwrap();
+        std::fs::write(intent_path(&path), contents).unwrap();
+
+        let opened = Database::open(&path).unwrap();
+        assert!(opened.list_profiles().is_ok());
+        drop(opened);
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(intent_path(&path).exists(), "the bad intent was hidden");
+        assert!(
+            std::fs::read_dir(folder.path())
+                .unwrap()
+                .flatten()
+                .all(|entry| !entry.file_name().to_string_lossy().contains(".corrupt-")),
+            "an invalid intent quarantined the file"
+        );
+    }
+}
+
+#[test]
+fn step_zero_reconciliation_refuses_a_file_the_intent_does_not_name() {
+    let _turn = bir_core::db::room_path_test_turn();
+    let folder = tempfile::tempdir().unwrap();
+    let path = damaged_path_in(folder.path());
+    bir_core::db::set_recovery_open_failures_for_test(2);
+    bir_core::db::set_recovery_crash_after_step_for_test(Some(0));
+    bir_core::db::set_recovery_quick_check_problems_for_test(true);
+    assert!(Database::open_or_recreate(&path).is_err());
+    bir_core::db::set_recovery_quick_check_problems_for_test(false);
+    bir_core::db::set_recovery_open_failures_for_test(0);
+    bir_core::db::set_recovery_crash_after_step_for_test(None);
+
+    std::fs::write(&path, b"a different file, not the damaged database").unwrap();
     assert!(
         Database::open(&path).is_err(),
-        "a foreign WAL beside the fresh main must refuse the open"
+        "a replaced file must not be renamed by the old intent"
     );
-    assert!(foreign.exists(), "the foreign WAL was deleted");
-    assert!(append_suffix(&copy, "-wal").exists());
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        b"a different file, not the damaged database"
+    );
     assert!(
-        intent_path(&path).exists(),
-        "the conflict stays unreconciled"
+        std::fs::read_dir(folder.path())
+            .unwrap()
+            .flatten()
+            .all(|entry| !entry.file_name().to_string_lossy().contains(".corrupt-")),
+        "the replacement was quarantined"
     );
+}
+
+#[test]
+fn serve_refuses_after_reconciliation_writes_the_notice() {
+    let _turn = bir_core::db::room_path_test_turn();
+    let folder = tempfile::tempdir().unwrap();
+    let path = damaged_path_in(folder.path());
+    bir_core::db::set_recovery_open_failures_for_test(2);
+    bir_core::db::set_recovery_crash_after_step_for_test(Some(1));
+    bir_core::db::set_recovery_quick_check_problems_for_test(true);
+    assert!(Database::open_or_recreate(&path).is_err());
+    bir_core::db::set_recovery_quick_check_problems_for_test(false);
+    bir_core::db::set_recovery_open_failures_for_test(0);
+    bir_core::db::set_recovery_crash_after_step_for_test(None);
+    assert!(!bir_core::db::recovery_notice_present(&path));
+
+    assert!(
+        bir_core::db::open_serve_database_at(&path).is_err(),
+        "serve continued in the run that reconciled the quarantine"
+    );
+    assert!(bir_core::db::recovery_notice_present(&path));
+}
+
+#[test]
+fn a_notice_directory_still_blocks_sending() {
+    let _turn = bir_core::db::room_path_test_turn();
+    let db_file = NamedTempFile::new().unwrap();
+    bir_core::db::set_open_room_database(Some(db_file.path().to_path_buf()));
+    std::fs::create_dir(notice_path(db_file.path())).unwrap();
+    assert!(bir_core::background_cron::submission_paused());
+    std::fs::remove_dir(notice_path(db_file.path())).unwrap();
+    bir_core::db::set_open_room_database(None);
 }
 
 #[test]

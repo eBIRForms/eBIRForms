@@ -1426,8 +1426,7 @@ function rereadDatabaseRecoveryNotice(): void {
   try {
     recoveryCopy = databasePath ? recoveredDatabaseNotice(databasePath) : null;
   } catch {
-    const cut = Math.max(databasePath.lastIndexOf("/"), databasePath.lastIndexOf("\\"));
-    recoveryCopy = cut > 0 ? `A database copy exists in ${databasePath.slice(0, cut)}` : "A database copy exists beside the database";
+    recoveryCopy = null;
   }
   databaseRecoveryCopy.set(recoveryCopy);
 }
