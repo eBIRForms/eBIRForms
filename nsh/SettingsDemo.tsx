@@ -187,11 +187,20 @@ function fakeCloud(kind: "out" | "in" | "practice"): void {
 }
 
 function fakeImport(kind: NonNullable<Params["import"]>): void {
+  let copies = 0;
   swap("import_archive", () => async () => {
     note("import_archive");
     if (kind === "fail") throw new Error("The backup's database could not be restored. The current database was left as it is.");
+    if (kind === "cancelled") return { kind: "cancelled" };
+    copies += 1;
     if (kind === "profile") return { kind, restored: 2, kept_newer: 1, kept_further_along: 1, unmatched: 1 };
     return { kind };
+  });
+  swap("import_safety_copy_status", () => () => ({ copies }));
+  swap("undo_last_import", () => () => {
+    note("undo_last_import");
+    if (copies === 0) throw new Error("Nothing to undo: there is no copy of the data from before an import on this device.");
+    return { kind: "undone" };
   });
 }
 

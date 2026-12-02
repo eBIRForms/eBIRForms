@@ -1,14 +1,11 @@
 // The rules of the sign-in, setup and account-gate screens (old app/main.js auth section, the old shell's auth.js, gate.js): pure.
-import { deviceCopy } from "../../ui/look";
-
 /** The TIN typed on the sign-in screen: the admin account, a taxpayer, or why neither. */
 export type SignInTarget = { error: string } | { root: string; admin: boolean };
 
-/** Whose TIN `tin` (digits) is: the admin's root, a taxpayer's root among `roots`, or why neither (old signInTarget). */
-export function signInTarget(tin: string, adminRoot: string | null, roots: readonly string[]): SignInTarget {
+/** Whose TIN `tin` (digits) is: the admin's root, or a taxpayer candidate the host credential check decides. */
+export function signInTarget(tin: string, adminRoot: string | null): SignInTarget {
   if (tin.length !== 9) return { error: "Type all 9 digits of the TIN." };
   if (tin === adminRoot) return { root: tin, admin: true };
-  if (!roots.includes(tin)) return { error: deviceCopy("No taxpayer has that TIN on this computer.") };
   return { root: tin, admin: false };
 }
 
