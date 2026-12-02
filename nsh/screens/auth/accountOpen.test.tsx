@@ -83,6 +83,14 @@ test("desktop: Lock app after a first sign-in locks the room it opened, not the 
   expect(app.shows("id:gate-start")).toBe(false);
 }, 30_000);
 
+test("desktop: a locked account with setup unfinished shows the lock first, then setup after its PIN", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", unlocked: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:setup-card")).toBe(false);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+}, 30_000);
+
 test("desktop: a locked account offers an enabled biometric on the lock page", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerBiometric: true } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
