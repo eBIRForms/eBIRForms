@@ -20,7 +20,6 @@ const CALENDAR_API: &str = "https://www.googleapis.com/calendar/v3";
 const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/userinfo.email";
 #[cfg(not(target_os = "android"))]
 const KEYCHAIN_SERVICE: &str = "dev.goldcoders.ebirforms.google-calendar";
-#[cfg(not(target_os = "android"))]
 /// #527: the keychain entry is scoped to the signed-in account, never device-wide. The
 /// account part carries the owner's origin and user id, so one account's calendar connection
 /// can neither be read nor overwritten under another. With nobody signed in there is no
@@ -1435,12 +1434,12 @@ fn keychain_set(_account: &str, _value: &str) -> Result<(), anyhow::Error> {
 }
 
 #[cfg(target_os = "android")]
-fn keychain_get(account: &str) -> Result<String, anyhow::Error> {
+fn keychain_get(_account: &str) -> Result<String, anyhow::Error> {
     Err(anyhow::anyhow!("Google Calendar account is not connected"))
 }
 
 #[cfg(target_os = "android")]
-fn keychain_delete(account: &str) -> Result<(), anyhow::Error> {
+fn keychain_delete(_account: &str) -> Result<(), anyhow::Error> {
     Ok(())
 }
 
