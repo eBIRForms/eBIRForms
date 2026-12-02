@@ -80,7 +80,6 @@ test("phone: a row amount typed while focused enables Delete row, and the press 
   await app.press(`id:${ATC_TABLE}-add`);
   await app.waitFor("id:fp-txtATCAmt2", { timeout: 5000 });
   expect(app.enabled(`id:${ATC_TABLE}-delete`)).toBe(false);
-  await app.press("id:fp-txtATCAmt2");
   await app.type("id:fp-txtATCAmt2", "1000");
   // No leaving step: the phone sheet's Delete row is pressable while the amount still has the keys.
   expect(app.enabled(`id:${ATC_TABLE}-delete`)).toBe(true);
