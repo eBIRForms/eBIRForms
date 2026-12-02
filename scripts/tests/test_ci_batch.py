@@ -393,6 +393,8 @@ class BuildTests(BatchTestCase):
             ([".github/workflows/nsh.yml"], True),
             (["scripts/ci_plan.py"], True),
             (["scripts/nsh_screen_tests.sh"], True),
+            (["scripts/nsh_screen_shards.py"], True),
+            (["scripts/nsh_screen_test_times.json"], True),
             (["crates/bir-core/src/lib.rs"], True),
             (["crates/bir-app-api/src/lib.rs"], True),
             (["nsh/src/app.tsx"], True),

@@ -16,7 +16,7 @@ import type { Accessor, Signal } from "nsh";
 import { batch, computed, effect, host, platform, setColorScheme, signal, Storage, untracked, windowSize } from "nsh";
 import { Application, isAvailable } from "nsh/desktop";
 import { Door } from "ebirforms/native";
-import { bir, dataChangeToken, doorStatus, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
+import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
 import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
@@ -180,6 +180,7 @@ const biometricKind = signal<import("../screens/auth/lockInterface").BiometricKi
 const biometricOffer = signal<import("../screens/auth/lockInterface").BiometricKind | null>(null);
 const setup = signal<{ pending: string | null; step: string }>({ pending: null, step: "choose" });
 const updateStatus = signal<UpdateStatus | null>(null);
+const databaseRecoveryCopy = signal<string | null>(null);
 /** Why the access state (does the admin have a PIN or an authenticator?) could not be read; set, the app stays locked and the lock screen shows it. */
 const accessError = signal<string | null>(null);
 let lockedFrom: Session | null = null;
@@ -1558,6 +1559,17 @@ function runStartRoute(raw: string): void {
   }
 }
 
+function rereadDatabaseRecoveryNotice(): void {
+  databasePath = store.systemInfo().database_path ?? "";
+  let recoveryCopy: string | null = null;
+  try {
+    recoveryCopy = databasePath ? recoveredDatabaseNotice(databasePath) : null;
+  } catch {
+    recoveryCopy = null;
+  }
+  databaseRecoveryCopy.set(recoveryCopy);
+}
+
 /** What the app keeps (theme, selection, Recent, read notifications, prefs), and whether sign-in comes first: read once the account gate is open. */
 async function loadKept(start?: string): Promise<void> {
   keptLoaded = true;
@@ -1565,7 +1577,7 @@ async function loadKept(start?: string): Promise<void> {
   loadMigrationNoteShown();
   // Anything read before the frame mounted (a computed made at import, a fixture's own writes) is read again.
   store.bump();
-  databasePath = store.systemInfo().database_path ?? "";
+  rereadDatabaseRecoveryNotice();
   themePref.set(themePreferenceFromStart(start) ?? parseThemePreference(store.setting(THEME_PREF_KEY)));
   setColorScheme(themePref());
   const stored = await readLocal<{ root?: string | null; code?: string | null }>(KEYS.selection, {});
@@ -1719,6 +1731,7 @@ export function boot(requested?: string, opts: { firstRun?: boolean; testEnviron
     FIRST_RUN_GATE.set(opts.firstRun === true);
     bootStart = start;
     initialAccountOpen = true;
+    rereadDatabaseRecoveryNotice();
     let outcome: AccountOpenOutcome;
     try {
       outcome = await watchAccountOpen();
@@ -1790,6 +1803,7 @@ function lockCloud(): void {
   ownerLockApplies.set(false);
   ownerGate.set("checking");
   pinIsSetSeen.set(false);
+  databaseRecoveryCopy.set(null);
   sessionChanged();
 }
 
@@ -1942,6 +1956,31 @@ export const app = {
   /** The sign-in and setup screens' dev start-route steps (keys the frame does not know). */
   setAccessSteps: (run: ((key: string, value: string) => void) | null) => {
     accessSteps = run;
+  },
+  /** The quarantined database copy the durable notice names, or null. */
+  databaseRecoveryCopy: readOnly(databaseRecoveryCopy),
+  openRecoveredDatabaseFolder: () => {
+    const copy = databaseRecoveryCopy();
+    if (!copy) return;
+    try {
+      let target = copy.split(String.fromCharCode(10))[0];
+      if (copy.startsWith("A database copy exists")) {
+        const cut = Math.max(databasePath.lastIndexOf("/"), databasePath.lastIndexOf("\\"));
+        target = cut > 0 ? databasePath.slice(0, cut) : databasePath;
+      }
+      revealInFolder(target);
+    } catch (error) {
+      toast(errorText(error), "triangle-alert");
+    }
+  },
+  dismissRecoveredDatabaseNotice: () => {
+    if (!databasePath) return;
+    try {
+      clearRecoveredDatabaseNotice(databasePath);
+      databaseRecoveryCopy.set(null);
+    } catch (error) {
+      toast(errorText(error), "triangle-alert");
+    }
   },
   syncShellChrome,
   toast,

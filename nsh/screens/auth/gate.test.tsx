@@ -55,6 +55,7 @@ async function toCode(app: App, address = "juana@example.com"): Promise<void> {
  * boxes only if the boxes have the focus.
  */
 async function typeKeys(app: App, digits: string): Promise<void> {
+  await app.waitFor("id:gate-code-boxes-caret", { timeout: 5000 });
   for (const digit of digits) await app.keyboard.press(digit);
 }
 
@@ -560,10 +561,8 @@ for (const { name, size, device } of SIZES) {
     await app.waitUntil(() => app.enabled("id:gate-resend"), { timeout: 5000 });
     await app.press("id:gate-resend");
     await app.waitFor("text:We sent a new code to juana@example.com.");
-    // The boxes take the focus one tick after the new code is out (focusWhenOpen): a person reads the line before typing, so the
-    // test lets the app run that tick (no tap, no press on the boxes) rather than typing in the same instant.
+    // The caret is the proof that focusWhenOpen has run: the keys still need no tap.
     await app.waitUntil(() => app.enabled("id:gate-code-boxes"));
-    await app.wait(50);
     await typeKeys(app, "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
   }, 60_000);
@@ -575,10 +574,8 @@ for (const { name, size, device } of SIZES) {
     await app.waitFor(`text:${TOO_MANY}`);
     await app.press("id:gate-resend");
     await app.waitFor("text:We sent a new code to juana@example.com.");
-    // The boxes take the focus one tick after the new code is out (focusWhenOpen): a person reads the line before typing, so the
-    // test lets the app run that tick (no tap, no press on the boxes) rather than typing in the same instant.
+    // The caret is the proof that focusWhenOpen has run: the keys still need no tap.
     await app.waitUntil(() => app.enabled("id:gate-code-boxes"));
-    await app.wait(50);
     await typeKeys(app, "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
   }, 60_000);
@@ -596,10 +593,8 @@ for (const { name, size, device } of SIZES) {
     expect(app.enabled("id:gate-code-boxes")).toBe(false);
     await app.press("id:gate-resend");
     await app.waitFor("text:We sent a new code to juana@example.com.");
-    // The boxes take the focus one tick after the new code is out (focusWhenOpen): a person reads the line before typing, so the
-    // test lets the app run that tick (no tap, no press on the boxes) rather than typing in the same instant.
+    // The caret is the proof that focusWhenOpen has run: the keys still need no tap.
     await app.waitUntil(() => app.enabled("id:gate-code-boxes"));
-    await app.wait(50);
     await typeKeys(app, "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
   }, 60_000);

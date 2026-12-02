@@ -301,7 +301,9 @@ fn format_serve_open_error(path: &std::path::Path, error: db::DbError) -> String
             "failed to open live database {}: {error} \
              (bir will not quarantine or recreate this file; \
              shell GUI uses open_or_recreate on the same default path)",
-            path.display()
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "database".to_owned())
         )
     }
 }
@@ -1382,6 +1384,20 @@ mod tests {
                     "the refusal names the read error, got: {err}"
                 );
             },
+        );
+    }
+
+    #[test]
+    fn a_serve_open_error_names_the_file_not_the_home_path() {
+        let path = std::path::PathBuf::from("C:/private/bir_data.db");
+        let error = super::format_serve_open_error(
+            &path,
+            bir_core::db::DbError::Other("cannot read".to_owned()),
+        );
+        assert!(error.contains("bir_data.db"), "{error}");
+        assert!(
+            !error.contains("private") && !error.contains("Users"),
+            "{error}"
         );
     }
 

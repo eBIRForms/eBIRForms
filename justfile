@@ -118,9 +118,25 @@ mock-bir-app db app="/Applications/eBIRForms.app":
 # bir-app-api's agent tests need the `headless` feature (was the shell-check
 # recipe's last line); the four safety variables keep it off keychain, a real
 # database and the BIR.
+[unix]
 headless-agent-test:
-    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; $env:BIR_AUTH_BYPASS='1'; $env:BIR_SFTP_DRY_RUN='1'; $env:BUWIZ_NO_KEYCHAIN='1'; cargo test --locked -p bir-app-api --features headless --lib agent::" } else { "EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1 cargo test --locked -p bir-app-api --features headless --lib agent::" } }}
-    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; $env:BIR_AUTH_BYPASS='1'; $env:BIR_SFTP_DRY_RUN='1'; $env:BUWIZ_NO_KEYCHAIN='1'; cargo test --locked -p bir-cli" } else { "EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1 cargo test --locked -p bir-cli" } }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
+    cargo test --locked -p bir-app-api --features headless --lib agent::
+    cargo test --locked -p bir-cli
+
+# Two cargo commands in one pwsh script: each is followed by its own exit-code check, because pwsh does
+# not stop at a failing native command and a failing first command must never hide behind the second.
+[windows]
+headless-agent-test:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    $env:EBIR_TEST_ENV='1'; $env:BIR_AUTH_BYPASS='1'; $env:BIR_SFTP_DRY_RUN='1'; $env:BUWIZ_NO_KEYCHAIN='1'
+    cargo test --locked -p bir-app-api --features headless --lib agent::
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    cargo test --locked -p bir-cli
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # bir-core and bir-app-api tests in the plain-SQLite build the NSH app ships (no sqlcipher), with the four safety variables:
 # nothing reaches the keychain, a real database or the BIR.
@@ -208,6 +224,18 @@ unused:
 # Run all unit and integration tests
 test:
     cargo test --locked --workspace
+
+
+# Exit-code discipline proof for the Windows recipes: the first command fails, so the recipe must fail
+# before the second command prints. scripts/tests/test_windows_exit_codes.py runs it on Windows.
+[private]
+[windows]
+_test-exit-standin:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    {{PYTHON}} -c "import sys; sys.exit(1)"
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+    {{PYTHON}} -c "print('STANDIN-REACHED')"
 
 # Ask for the test suites on the pull request itself: remove the ci:suite* label if present, then add it again.
 # No system: Linux and Windows. Prints the pull request's checks page.
@@ -1835,7 +1863,9 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
                 & $adb -s $serial shell run-as $pkg true 2>$null | Out-Null
                 if ($LASTEXITCODE -eq 0) {
                     & $adb -s $serial forward "tcp:$port" "tcp:$port" 2>$null | Out-Null
+                    if ($LASTEXITCODE) { [Console]::Error.WriteLine("nsh-run-agent: adb forward failed for $serial"); exit 1 }
                     & $adb -s $serial forward "tcp:$($port + 1)" "tcp:$($port + 1)" 2>$null | Out-Null
+                    if ($LASTEXITCODE) { [Console]::Error.WriteLine("nsh-run-agent: adb forward failed for $serial"); exit 1 }
                     $forwarded = $true
                     & $storeToken "run-as $pkg sh -c 'umask 077 && [ -f files/gpui-agent-token ] || { cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token; }'"
                     # `nsh run` launches with `am start -S`: the process it starts has a pid not yet seen —
@@ -1846,6 +1876,10 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
                     elseif ($hostPid -and $hostPid -ne $seenPid) {
                         & $storeToken "run-as $pkg sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'"
                         & $adb -s $serial shell am start -S -n "$pkg/com.longbridge.nsh.DevActivity" --es url "ws://127.0.0.1:$devport/ws" --es GPUI_AGENT 1 --es GPUI_AGENT_ADDR "127.0.0.1:$port" 2>$null | Out-Null
+                        if ($LASTEXITCODE) {
+                            [Console]::Error.WriteLine("nsh-run-agent: am start failed for $serial")
+                            exit 1
+                        }
                         return
                     }
                 }

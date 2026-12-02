@@ -148,6 +148,7 @@ pub fn set_submission_paused(paused: bool) {
 
 pub fn submission_paused() -> bool {
     SUBMISSION_PAUSED.load(Ordering::SeqCst)
+        || crate::db::recovery_notice_present(&crate::db::app_database_path())
 }
 
 pub fn wake() {
@@ -1037,14 +1038,21 @@ async fn process_queued_1601c_with_transport<T: SubmissionTransport>(
         }
     };
 
+    if loaded_draft.restored_send_hold {
+        if let Some(pending) = loaded_draft.relay_pending.clone() {
+            reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
+        }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded_draft.relay_pending.clone() {
+        reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
+        return;
+    }
+
     let loaded_draft = if loaded_draft.submission_claim_token.is_some()
         || loaded_draft.submission_claimed_at.is_some()
     {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
-        if let Some(pending) = loaded_draft.relay_pending.clone() {
-            reconcile_1601c(loaded_draft, pending, profile, db, transport).await;
-            return;
-        }
         let recovered = {
             let db_guard = match lock_timing::lock(&db) {
                 Ok(guard) => guard,
@@ -1448,13 +1456,22 @@ async fn process_queued_queueable<F: QueueableForm, T: SubmissionTransport>(
         return;
     };
 
-    // A held claim is only recoverable when its lease expired before PUT.
-    let loaded = if !loaded.lifecycle().is_unclaimed() {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if loaded.lifecycle().restored_send_hold {
+        // A restore is never a send. Relay bookkeeping may be reconciled by
+        // its stored id; every other held row waits for the person's action.
         if let Some(pending) = loaded.lifecycle().relay_pending.clone() {
             reconcile_queueable(loaded, pending, profile, db, transport).await;
-            return;
         }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded.lifecycle().relay_pending.clone() {
+        reconcile_queueable(loaded, pending, profile, db, transport).await;
+        return;
+    }
+
+    // A held claim is only recoverable when its lease expired before PUT.
+    let loaded = if !loaded.lifecycle().is_unclaimed() {
         let recovered = lock_timing::lock(&db)
             .ok()
             .and_then(|db_guard| {
@@ -1800,6 +1817,7 @@ async fn reconcile_queueable<F: QueueableForm, T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.lifecycle().submission_claim_token.clone() else {
         return;
     };
@@ -1819,11 +1837,7 @@ async fn reconcile_queueable<F: QueueableForm, T: SubmissionTransport>(
             );
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -1941,13 +1955,20 @@ async fn process_queued_2551q_with_transport<T: SubmissionTransport>(
         (draft, current_profile)
     };
 
-    if loaded_draft.submission_claim_token.is_some() || loaded_draft.submission_claimed_at.is_some()
-    {
-        // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if loaded_draft.restored_send_hold {
         if let Some(pending) = loaded_draft.relay_pending.clone() {
             reconcile_2551q(loaded_draft, pending, &current_profile, db_clone, transport).await;
-            return;
         }
+        return;
+    }
+    // A relay send this worker noted and did not see end (the app was stopped during it): Buwiz knows.
+    if let Some(pending) = loaded_draft.relay_pending.clone() {
+        reconcile_2551q(loaded_draft, pending, &current_profile, db_clone, transport).await;
+        return;
+    }
+
+    if loaded_draft.submission_claim_token.is_some() || loaded_draft.submission_claimed_at.is_some()
+    {
         let recovered = {
             let db_guard = match lock_timing::lock(&db_clone) {
                 Ok(guard) => guard,
@@ -2315,6 +2336,7 @@ async fn reconcile_2551q<T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.submission_claim_token.clone() else {
         return;
     };
@@ -2325,11 +2347,7 @@ async fn reconcile_2551q<T: SubmissionTransport>(
                 db_guard.note_claimed_2551q_relay_pending(&tin, year, quarter, &claim_token, None);
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -3038,6 +3056,7 @@ async fn reconcile_1601c<T: SubmissionTransport>(
     db: Arc<Mutex<Database>>,
     transport: &T,
 ) {
+    let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.submission_claim_token.clone() else {
         return;
     };
@@ -3048,11 +3067,7 @@ async fn reconcile_1601c<T: SubmissionTransport>(
                 db_guard.note_claimed_1601c_relay_pending(&tin, year, month, &claim_token, None);
         }
     };
-    match reconcile_step(
-        transport.settle_pending(&pending).await,
-        &pending,
-        Utc::now(),
-    ) {
+    match reconcile_step(answer, &pending, Utc::now()) {
         Reconcile::Keep => return,
         Reconcile::Clear => clear(&db),
         Reconcile::Finish(report) => {
@@ -5309,6 +5324,103 @@ mod tests {
         });
     }
 
+    /// A recovery notice is enforced by the worker loop itself: the source is never asked for the
+    /// room, so no transport is opened or called. The first half is the positive control that the
+    /// same loop really sends and counts transport use without the notice.
+    #[test]
+    fn a_recovery_notice_pauses_a_real_worker_tick_before_any_transport_call() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        temp_env::with_vars(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            || {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                runtime.block_on(async {
+                    let _transport = use_token_transport();
+                    let stored = cron_stored_for("recovery-user");
+                    crate::account_session::save_stored(&stored).unwrap();
+                    let owner = crate::account_session::OwnerKey::of(&stored).unwrap();
+                    crate::account_session::cache_owner(Some(owner));
+                    crate::session_epoch::set(crate::session_epoch::current() + 1);
+
+                    async fn one_worker_pass(
+                        db: Arc<Mutex<Database>>,
+                        wait_for_send: bool,
+                    ) -> (Form2551QDraft, (usize, usize)) {
+                        let (queued, _) = stored_queued_2551q(&db);
+                        let stop = CronStop::new();
+                        let worker = tokio::spawn(run_cron_jobs(
+                            fixed_room_source(db.clone()),
+                            stop.clone(),
+                        ));
+                        wake();
+                        if wait_for_send {
+                            let deadline = tokio::time::Instant::now()
+                                + std::time::Duration::from_secs(10);
+                            loop {
+                                if token_transport_counts().1 > 0 {
+                                    break;
+                                }
+                                assert!(
+                                    tokio::time::Instant::now() < deadline,
+                                    "the positive-control worker made no transport call"
+                                );
+                                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                            }
+                            wait_for_no_active_jobs().await;
+                        } else {
+                            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                        }
+                        stop.stop();
+                        tokio::time::timeout(std::time::Duration::from_secs(5), worker)
+                            .await
+                            .expect("the loop stopped on its signal")
+                            .unwrap();
+                        (queued, token_transport_counts())
+                    }
+
+                    let control_db = test_db();
+                    let (_, control_counts) = one_worker_pass(control_db, true).await;
+                    assert!(
+                        control_counts.0 > 0 && control_counts.1 > 0,
+                        "positive control: the transport was not opened and used: {control_counts:?}"
+                    );
+
+                    let notice_db = tempfile::NamedTempFile::new().unwrap();
+                    let mut notice = notice_db.path().as_os_str().to_owned();
+                    notice.push(".recovery-notice");
+                    std::fs::write(std::path::PathBuf::from(notice), b"copy\n").unwrap();
+                    crate::db::set_open_room_database(Some(notice_db.path().to_path_buf()));
+                    reset_token_transport_counts();
+                    let paused_db = test_db();
+                    let (queued, paused_counts) = one_worker_pass(paused_db.clone(), false).await;
+                    assert_eq!(
+                        paused_counts,
+                        (0, 0),
+                        "the recovery notice reached the transport layer"
+                    );
+                    let stored_draft = paused_db
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(stored_draft.status, FilingStatus::Queued);
+                    crate::db::set_open_room_database(None);
+                });
+            },
+        );
+    }
+
     /// §A.8: the worker's tick uses the room the source answers THAT tick — the queue, the email poll,
     /// the generic jobs and the calendar all read it. The observable here is the generic jobs' cron
     /// self-heal write (no external service needed): room A's legacy cron string is healed on A's tick,
@@ -6748,6 +6860,198 @@ mod tests {
         let stored = stored_json(&db, TestForm::CODE, &queued.tin);
         assert!(stored.contains("\"submitted_at\""), "{stored}");
         assert!(!stored.contains("submitted_dry_run"), "{stored}");
+    }
+
+    #[tokio::test]
+    async fn a_restored_relay_pending_row_without_a_claim_is_reconciled_never_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let pending = test_pending(
+            queued.official_payload().unwrap().as_bytes(),
+            false,
+            Utc::now(),
+        );
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.relay_pending = Some(serde_json::to_string(&pending).unwrap());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::buwiz(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert_eq!(transport.asked(), 1, "the stored relay id is asked about");
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        let stored = stored_test_form(&db, &queued);
+        assert!(stored.lifecycle.restored_send_hold);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+    }
+
+    #[tokio::test]
+    async fn a_relay_pending_restore_hold_is_reconciled_never_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let pending = test_pending(
+            queued.official_payload().unwrap().as_bytes(),
+            false,
+            Utc::now(),
+        );
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.relay_pending = Some(serde_json::to_string(&pending).unwrap());
+        queued.lifecycle.submission_claim_token = Some("restored-claim".into());
+        queued.lifecycle.submission_claimed_at = Some("2026-01-01T00:00:00Z".into());
+        queued.lifecycle.submission_claim_lease_until = Some("2999-01-01T00:00:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::buwiz(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert_eq!(
+            transport.asked(),
+            1,
+            "the future lease does not stop reconciliation"
+        );
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        assert_eq!(
+            stored_test_form(&db, &queued).lifecycle.status,
+            FilingStatus::Queued
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restore_held_expired_claim_is_never_recovered_or_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.submission_claim_token = Some("expired-restored-claim".into());
+        queued.lifecycle.submission_claimed_at = Some("2026-01-01T00:00:00Z".into());
+        queued.lifecycle.submission_claim_lease_until = Some("2026-01-01T00:01:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        assert!(
+            !db.lock()
+                .unwrap()
+                .recover_expired_unstarted_queueable_claim::<TestForm>(
+                    &queued.tin,
+                    queued.taxable_year,
+                    i64::from(queued.month),
+                    Utc::now(),
+                )
+                .unwrap(),
+            "the restore-held fact refuses claim recovery before the worker"
+        );
+        let transport = RecordingSubmissionTransport::dry_run(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert!(transport.calls().is_empty(), "no PUT/send happens");
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+        assert!(stored.lifecycle.restored_send_hold);
+        assert_eq!(
+            stored.lifecycle.submission_claim_token.as_deref(),
+            Some("expired-restored-claim"),
+            "the expired claim is kept as evidence, not released into a sendable row"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_restored_put_started_only_row_is_never_sent() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.submission_put_started_at = Some("2026-01-01T00:00:00Z".into());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport = RecordingSubmissionTransport::dry_run(TestTransportOutcome::Success);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert!(transport.calls().is_empty());
+        assert_eq!(transport.asked(), 0);
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Queued);
+        assert!(stored.lifecycle.restored_send_hold);
     }
 
     /// A build with nowhere to send (not a dry run, no mock, no `direct-bir`) leaves a queued return exactly as it
