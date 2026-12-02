@@ -187,10 +187,20 @@ pub fn clear_room_unlocked() {
     lock_room_unlocked();
 }
 
+fn client_scope_in_open_room(
+    room_open: bool,
+    read: impl FnOnce() -> Result<Option<String>, HostError>,
+) -> Result<Option<String>, HostError> {
+    if room_open { read() } else { Ok(None) }
+}
+
 /// The one client-scope read: the persisted taxpayer sign-in record in the open room's database.
-/// A read failure is returned so every caller fails closed; there is no process-memory copy.
+/// Before the first room opens there is no record to read; once one is open a read failure is
+/// returned so every caller fails closed. There is no process-memory copy.
 pub fn client_scope() -> Result<Option<String>, HostError> {
-    crate::bir_module::with_reader_ungated(crate::client_session::client_scope)
+    client_scope_in_open_room(crate::bir_module::room_is_open(), || {
+        crate::bir_module::with_reader_ungated(crate::client_session::client_scope)
+    })
 }
 
 /// The account gate as it was before the room lock: signed in, with no filing-data or room check.
@@ -262,6 +272,14 @@ mod tests {
     #[test]
     fn release_builds_ignore_the_bypass() {
         assert!(!auth_bypass_enabled());
+    }
+
+    #[test]
+    fn no_open_room_has_no_client_scope_and_reads_nothing() {
+        let read = client_scope_in_open_room(false, || {
+            panic!("a roomless client-scope question must not open a database")
+        });
+        assert_eq!(read, Ok(None));
     }
 
     #[test]

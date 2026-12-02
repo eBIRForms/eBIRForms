@@ -27,6 +27,7 @@ tracing = "0.1"
 log = "0.4"
 tracing-log = "0.2"
 tracing-core = "0.1"
+open = "5.3.4"
 # Print preview (src/print.rs): the PDF is made from the same sheet as the printer gets; bir-print merges the pages.
 bir-print = { path = "../crates/bir-print", default-features = false }
 lopdf = "0.34"

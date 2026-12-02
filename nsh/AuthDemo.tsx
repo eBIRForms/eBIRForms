@@ -71,6 +71,8 @@ interface Params extends EmailParams {
   keptThrow?: boolean;
   /** Account-room owner lock fake: the room exists, optionally with its PIN already set/locked. */
   ownerRoom?: boolean;
+  /** The account sign-in opens the room: before it there is no room at all, as on first launch. */
+  ownerRoomAfterSignIn?: boolean;
   ownerPin?: string;
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
@@ -353,7 +355,7 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
-  if (p.ownerRoom === true) {
+  if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
     const expected = p.ownerPin ?? "1234";
     const owner = {
       room_open: p.ownerRoom === true,
@@ -365,7 +367,7 @@ function fakeAccount(p: Params): void {
       failures: 0,
       wait_secs: 0,
     };
-    h.owner_lock_state = () => ({ ...owner });
+    h.owner_lock_state = () => ({ ...owner, room_open: p.ownerRoom === true || gateOpen });
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
       owner.has_pin = true;
