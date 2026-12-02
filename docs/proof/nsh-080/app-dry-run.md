@@ -88,6 +88,32 @@ Visible results:
 - Print preview opened correctly as a separate `BIR Form 2551Q` window and rendered the two-page demo sheet. The Window menu listed the main and preview windows and refocused the preview correctly.
 - The real Lock app action returned to the sign-in page, as the app's own tests expect. The debug owner-lock page rendered PIN/account/Face ID UI; the preview was closed by then.
 
+## Building this branch on Windows
+
+The app branch is `kit/nsh-080-dry-run`. The kit is `hexuria/nsh` `line/0.8.0` at exactly `fc94695ccd0ef18cb93ed7e6b89d59ea9bc9ee1f`. Build the CLI without the agent feature (its default features):
+
+```powershell
+git clone https://github.com/hexuria/nsh.git C:\w\nsh
+Set-Location C:\w\nsh
+git checkout fc94695ccd0ef18cb93ed7e6b89d59ea9bc9ee1f
+$env:RUSTUP_TOOLCHAIN = "1.99.0"
+$env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"
+$env:RUST_MIN_STACK = "268435456"
+cargo install --locked --path crates/nsh-cli --root "$HOME\BuwizNsh\tools"
+
+git clone https://github.com/eBIRForms/eBIRForms.git C:\w\ebirforms
+Set-Location C:\w\ebirforms
+git checkout kit/nsh-080-dry-run
+$env:Path = "$HOME\BuwizNsh\tools\bin;C:\Strawberry\perl\bin;C:\Strawberry\perl\site\bin;C:\Strawberry\c\bin;C:\Program Files\NASM;$env:Path"
+$env:BUWIZ_NO_KEYCHAIN = "1"; $env:EBIR_TEST_ENV = "1"; $env:BIR_AUTH_BYPASS = "1"; $env:BIR_SFTP_DRY_RUN = "1"
+Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
+just nsh-check
+Set-Location .\nsh
+nsh build
+```
+
+The prerequisites are the repository's Windows prerequisites: MSVC Build Tools with the C++ workload and Windows SDK, LLVM/libclang, Strawberry Perl, NASM, WebView2, PowerShell 7, Rust 1.99.0 and `just`. Use a scratch database for any real run and never set `BIR_SFTP_LIVE`.
+
 ## Mechanical pin-PR blockers found today
 
 1. Fix or repackage `hexuria/nsh-global-menu` so its `#[native_module]` root exists when upstream builds/describes non-Linux targets; then wire it with `dependencies` + `targets: ["linux"]` and replace `Menu.inGlobalMenu`/`Tray.available` through a small reactive app wrapper.
