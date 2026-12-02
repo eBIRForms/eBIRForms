@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { agentLockActive, desktopActionLocks, desktopScreenLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
+import { agentLockActive, desktopActionLocks, desktopScreenLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks, windowsScreenLockPollDelay } from "./lockEvents";
 
 test("mobile background locks; desktop minimising or other background does not", () => {
   expect(lifecycleLocks("background", "ios")).toBe(true);
@@ -22,13 +22,19 @@ test("close, hide and quit lock; minimise alone does not", () => {
   expect(desktopActionLocks("minimize")).toBe(false);
 });
 
-test("only a Windows background the OS says is the locked screen locks", () => {
-  expect(desktopScreenLocks("background", "windows", true)).toBe(true);
-  expect(desktopScreenLocks("background", "windows", false)).toBe(false);
-  expect(desktopScreenLocks("background", "macos", true)).toBe(false);
-  expect(desktopScreenLocks("background", "linux", true)).toBe(false);
-  expect(desktopScreenLocks("inactive", "windows", true)).toBe(false);
-  expect(desktopScreenLocks("active", "windows", true)).toBe(false);
+test("a Windows session lock locks in every lifecycle; other desktop platforms do not", () => {
+  expect(desktopScreenLocks("windows", true)).toBe(true);
+  expect(desktopScreenLocks("windows", false)).toBe(false);
+  expect(desktopScreenLocks("macos", true)).toBe(false);
+  expect(desktopScreenLocks("linux", true)).toBe(false);
+});
+
+test("a refused Windows session lock backs the poll off from the foreground interval", () => {
+  expect(windowsScreenLockPollDelay(0)).toBe(500);
+  expect(windowsScreenLockPollDelay(1)).toBe(1000);
+  expect(windowsScreenLockPollDelay(2)).toBe(2000);
+  expect(windowsScreenLockPollDelay(6)).toBe(30_000);
+  expect(windowsScreenLockPollDelay(20)).toBe(30_000);
 });
 
 test("a filing-file credential never maps to Set PIN, and pinIsSet follows the owner PIN", () => {

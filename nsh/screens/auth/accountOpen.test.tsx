@@ -124,6 +124,14 @@ test("phone: going to the background locks and the switcher cover is the logo al
   expect(app.shows("id:frame")).toBe(false);
 }, 30_000);
 
+test("desktop: a Windows session lock is heard while the app is foreground", async () => {
+  const app = await open(ENTRY, { width: 1440, height: 900, platform: "windows", clock: {}, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", windowsScreenLockAfterReads: 1 } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await run(app, 1200);
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
 test("desktop: a Windows session lock is heard while the app is already minimised", async () => {
   const app = await open(ENTRY, { width: 1440, height: 900, platform: "windows", clock: {}, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234", windowsScreenLockAfterReads: 1 } } });
   await app.waitFor("id:frame", { timeout: 5000 });

@@ -15,7 +15,7 @@ import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
 import { app, boot, startPolling, startQueuedWatch, warmLibrary } from "./app";
-import { desktopScreenLocks, lifecycleLocks, wakeLocks } from "./lockEvents";
+import { desktopScreenLocks, lifecycleLocks, wakeLocks, windowsScreenLockPollDelay } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
 import { NarrowBar, PanelSheets, TabBar } from "./Narrow";
@@ -302,29 +302,58 @@ export function Shell(props: ShellProps) {
   });
   // Account-room lock events: mobile background locks at once. Desktop background is ambiguous because minimising alone must
   // not lock, so desktop close/hide/quit lock in their action path, a wake locks before data can be shown again, and Windows
-  // asks the session whether its background came from the OS screen lock. The pinned kit receives WTS_SESSION_LOCK/UNLOCK but
-  // exposes only the lifecycle, which is already background for a minimise, so Windows reads the session while background.
-  // 500 ms keeps the locked gap small without a busy poll; a failed read is unknown, not a lock.
-  const WINDOWS_SESSION_LOCK_POLL_MS = 500;
+  // watches the OS session lock. The pinned kit receives WTS_SESSION_LOCK/UNLOCK but exposes only lifecycle, which is already
+  // background for a minimise; polling is the fallback (500 ms so a foreground Win+L is seen before the locked session stalls JS).
+  // A lock refusal (no account room/PIN yet) backs off exponentially to 30 seconds; a failed read is unknown, not a lock.
   let wakeWas = untracked(wakeCount);
-  let screenLockPoll: ReturnType<typeof setInterval> | null = null;
+  let screenLockPoll: ReturnType<typeof setTimeout> | null = null;
+  let screenLockPolling = false;
   let screenLockReading = false;
+  let screenLockRefusals = 0;
   const stopScreenLockPoll = () => {
-    if (screenLockPoll) clearInterval(screenLockPoll);
+    screenLockPolling = false;
+    if (screenLockPoll) clearTimeout(screenLockPoll);
     screenLockPoll = null;
   };
+  const scheduleScreenLockRead = (delay: number) => {
+    if (!screenLockPolling || screenLockPoll) return;
+    screenLockPoll = setTimeout(() => {
+      screenLockPoll = null;
+      readWindowsScreenLock();
+    }, delay);
+  };
+  const startScreenLockPoll = () => {
+    if (platform.os !== "windows" || screenLockPolling) return;
+    screenLockPolling = true;
+    scheduleScreenLockRead(0);
+  };
   const readWindowsScreenLock = () => {
-    if (screenLockReading) return;
+    if (!screenLockPolling || screenLockReading) return;
     screenLockReading = true;
     void OsLogin.screenLocked()
       .then((sessionLocked) => {
-        if (desktopScreenLocks("background", "windows", sessionLocked) && untracked(() => app.lockOwnerNow())) stopScreenLockPoll();
+        if (!desktopScreenLocks("windows", sessionLocked)) {
+          screenLockRefusals = 0;
+          return;
+        }
+        if (untracked(() => app.lockOwnerNow())) {
+          screenLockRefusals = 0;
+          stopScreenLockPoll();
+        } else {
+          screenLockRefusals += 1;
+        }
       })
       .catch(() => {})
       .finally(() => {
         screenLockReading = false;
+        scheduleScreenLockRead(windowsScreenLockPollDelay(screenLockRefusals));
       });
   };
+  effect(() => {
+    // Reading ownerGate makes the poll start again after the owner PIN opens the room and stop for a manual Lock app too.
+    if (app.ownerGate() === "locked") stopScreenLockPoll();
+    else startScreenLockPoll();
+  });
   effect(() => {
     const wakeNow = wakeCount();
     const lockOnWake = wakeLocks(wakeWas, wakeNow);
@@ -332,11 +361,6 @@ export function Shell(props: ShellProps) {
     const lifecycleNow = lifecycle();
     if (lockOnWake || lifecycleLocks(lifecycleNow, platform.os)) {
       untracked(() => app.lockOwnerNow());
-    } else if (lifecycleNow === "background" && platform.os === "windows") {
-      readWindowsScreenLock();
-      if (!screenLockPoll) screenLockPoll = setInterval(readWindowsScreenLock, WINDOWS_SESSION_LOCK_POLL_MS);
-    } else {
-      stopScreenLockPoll();
     }
   });
   cleanup(stopScreenLockPoll);

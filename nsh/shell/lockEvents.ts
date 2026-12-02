@@ -20,8 +20,14 @@ export function desktopActionLocks(action: LockDesktopAction): boolean {
 }
 
 /** Windows locks on its own screen lock only: the OS must say the session is locked, because desktop background can also be a minimise. */
-export function desktopScreenLocks(state: LockLifecycle, platform: LockPlatform, sessionLocked: boolean): boolean {
-  return state === "background" && platform === "windows" && sessionLocked;
+export function desktopScreenLocks(platform: LockPlatform, sessionLocked: boolean): boolean {
+  return platform === "windows" && sessionLocked;
+}
+
+/** Windows screen-lock poll delay after `refusals` refused locks: the unanswered state backs off instead of polling forever at the foreground interval. */
+export function windowsScreenLockPollDelay(refusals: number): number {
+  if (refusals <= 0) return 500;
+  return Math.min(30_000, 500 * 2 ** refusals);
 }
 
 /** The owner-lock decision and the PIN state exposed to packages B/C, from the host's lock state. */
