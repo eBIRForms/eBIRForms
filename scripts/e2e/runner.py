@@ -996,6 +996,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
                 raise SuiteError(f"--accounts mock refuses {name}={value}: the account server must be loopback "
                                  "(127.0.0.1, [::1] or localhost)")
     env = dict(environ)
+    env.pop(VERIFICATION_CODE_ENV, None)
     env.update({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1", "BUWIZ_NO_KEYCHAIN": "1",
                 "GPUI_AGENT_TOKEN": token, "GPUI_AGENT_ADDR": addr, ACCOUNTS_ENV: accounts})
     for name in LIVE_SEND_VARS:

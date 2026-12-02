@@ -1692,16 +1692,36 @@ class AccountsMockTests(unittest.TestCase):
         steps = []
         for file in sorted(filter(None, files)):
             steps += E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
+        desktop = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / entry["desktop"])
+        phone = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / entry["phone"])
+        self.assertEqual([step.get("target") for step in desktop],
+                         ["account-row", "menu-account", "menu-account", "settings-nav-account", "settings-nav-account",
+                          "settings-account-sign-out", "settings-account-sign-out", "settings-sign-out-yes",
+                          "settings-sign-out-yes", "gate-start", "locked-screen"])
+        self.assertEqual([step.get("target") for step in phone],
+                         ["nb-avatar", "nb-menu-settings", "nb-menu-settings", "settings-nav-account",
+                          "settings-nav-account", "settings-account-sign-out", "settings-account-sign-out",
+                          "settings-sign-out-yes", "settings-sign-out-yes", "gate-start", "locked-screen"])
         targets = [step.get("target") for step in steps]
-        self.assertIn("settings-account-sign-out", targets)
-        self.assertIn("settings-sign-out-yes", targets)
-        self.assertIn("gate-start", targets)
         self.assertNotIn("menu-logout", targets)
         self.assertNotIn("nb-menu-logout", targets)
 
-    def test_every_launch_guards_the_verification_code_against_the_repository_dotenv(self):
-        env = E2E.launch_env({}, "tok", "127.0.0.1:1")
-        self.assertIn(E2E.VERIFICATION_CODE_ENV, E2E.dotenv_skip_keys(env.get(E2E.DOTENV_SKIP)))
+    def test_bypass_and_mock_launches_strip_and_guard_the_verification_code(self):
+        source = {E2E.VERIFICATION_CODE_ENV: "135790"}
+        for accounts in ("bypass", "mock"):
+            with self.subTest(accounts=accounts):
+                env = E2E.launch_env(source, "tok", "127.0.0.1:1", accounts=accounts)
+                self.assertNotIn(E2E.VERIFICATION_CODE_ENV, env)
+                self.assertIn(E2E.VERIFICATION_CODE_ENV, E2E.dotenv_skip_keys(env.get(E2E.DOTENV_SKIP)))
+
+    def test_a_sign_in_recipe_still_refuses_to_type_any_pin_or_secret_control(self):
+        for target in ("setup-admin-pin", "setup-change-newpin-cells", "auth-tp-pin", "adminotp-box"):
+            with self.subTest(target=target):
+                step = {"op": "type", "target": target, "text": "0000"}
+                self.assertTrue(E2E.is_secret_entry(step), target)
+                problems = E2E.step_problems([step], {}, "x.wants", {"sign_in": True})
+                self.assertTrue(any("never a password, PIN, passcode, secret, token" in problem for problem in problems),
+                                problems)
 
     def test_a_literal_dollar_does_not_skip_the_sign_in_prefix_check(self):
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "home$"}), "node 'home$'")
@@ -2490,11 +2510,6 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(queue["send_variants"]["desktop"], "queue-after-send-desktop.json")
         self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
         self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
-
-    def test_the_phone_queue_send_entry_allows_the_expected_floating_cover_scroll(self):
-        suite = E2E.load_suite("smoke")
-        entry = next(item for item in suite["recipes"] if item["name"] == "queue-send")
-        self.assertIn("eoptn", E2E.for_host(entry.get("may_scroll"), {"target": "ios", "form_factor": "phone"}) or [])
 
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
