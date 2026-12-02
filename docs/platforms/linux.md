@@ -198,8 +198,16 @@ sudo apt-get install -y \
 
 ## Notifications
 
-- Notifications are in-app (the drawer and toasts). The headless `bir`
-  uses `notify-rust`.
+- Notifications are in-app (the drawer and toasts); the rows belong to the open
+  account's room.
+- The headless `bir` uses `notify-rust`. Signing out closes the notification
+  handles that signing-out process still holds, and NSH's `closeAll` closes the
+  system notifications this process showed.
+- `notify-rust` exposes close only through the live handle of the process that
+  showed the banner; it has no close-by-stored-id call. A banner left behind
+  by a process that has already exited therefore cannot be closed through the
+  kit by a later sign-out yet; that is the kit limit for delivered
+  notifications on Linux.
 
 ## Keyboard shortcuts
 
