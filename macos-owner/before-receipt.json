@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "sign-in-mock",
+  "fingerprint": "fnv1a64:f145c40904381af0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 528
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 15
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 654
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 409
+    },
+    {
+      "id": "s5",
+      "ok": false,
+      "error": "wait_until timed out: node `gate-code-boxes` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 20013
+    }
+  ],
+  "elapsed_ms": 21620
+}
