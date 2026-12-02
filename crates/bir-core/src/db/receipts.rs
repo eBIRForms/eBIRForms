@@ -213,7 +213,7 @@ impl Database {
         self.conn.execute(
             "INSERT INTO receipt_mail_messages (receipt_id, uidvalidity, uid, mailbox, message_id)
              VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(receipt_id) DO NOTHING",
+             ON CONFLICT(uidvalidity, uid, mailbox) DO NOTHING",
             params![
                 receipt_id,
                 uidvalidity,
@@ -634,6 +634,35 @@ mod tests {
             .unwrap();
         assert_eq!(stored.raw_text, "amendment");
         assert_eq!(stored.received_date, "2026-10-20");
+    }
+
+    #[test]
+    fn two_mail_identities_can_point_to_one_receipt_row() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let confirmation = BirReceiptConfirmation {
+            filename: "123456789000-1601Cv2018-092026.xml".to_string(),
+            date_received: chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+            time_received: chrono::NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+            source_from: None,
+            raw_text: "receipt".to_string(),
+            raw_html: None,
+        };
+        let (saved, _) = db.save_submission_receipt(&confirmation).unwrap();
+        let receipt_id = saved.id.unwrap();
+        db.save_receipt_mail_message(receipt_id, 123, 1, "inbox@example.test")
+            .unwrap();
+        db.save_receipt_mail_message(receipt_id, 123, 2, "inbox@example.test")
+            .unwrap();
+        assert_eq!(
+            db.receipt_mail_message_receipt_id(123, 1, "inbox@example.test")
+                .unwrap(),
+            Some(receipt_id)
+        );
+        assert_eq!(
+            db.receipt_mail_message_receipt_id(123, 2, "inbox@example.test")
+                .unwrap(),
+            Some(receipt_id)
+        );
     }
 
     #[test]

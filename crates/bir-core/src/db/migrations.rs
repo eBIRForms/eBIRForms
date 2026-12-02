@@ -145,7 +145,8 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         );
 
         CREATE TABLE IF NOT EXISTS receipt_mail_messages (
-            receipt_id INTEGER PRIMARY KEY,
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            receipt_id INTEGER NOT NULL,
             uidvalidity INTEGER NOT NULL,
             uid INTEGER NOT NULL,
             mailbox TEXT NOT NULL,
@@ -532,7 +533,8 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
 fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS receipt_mail_messages (
-            receipt_id INTEGER PRIMARY KEY,
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            receipt_id INTEGER NOT NULL,
             uidvalidity INTEGER NOT NULL,
             uid INTEGER NOT NULL,
             mailbox TEXT NOT NULL,
