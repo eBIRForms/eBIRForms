@@ -27,6 +27,7 @@ interface Params {
   filed?: boolean;
   show?: "setting" | "update";
   firstRun?: boolean;
+  database?: string;
 }
 
 // A start route that opens the library, a form or the palette builds every form's schema in the frame's first render (the host does it lazily,
