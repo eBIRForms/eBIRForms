@@ -1426,7 +1426,8 @@ function rereadDatabaseRecoveryNotice(): void {
   try {
     recoveryCopy = databasePath ? recoveredDatabaseNotice(databasePath) : null;
   } catch {
-    recoveryCopy = null;
+    const cut = Math.max(databasePath.lastIndexOf("/"), databasePath.lastIndexOf("\\"));
+    recoveryCopy = cut > 0 ? `A database copy exists in ${databasePath.slice(0, cut)}` : "A database copy exists beside the database";
   }
   databaseRecoveryCopy.set(recoveryCopy);
 }
@@ -1658,11 +1659,6 @@ function lockCloud(): void {
   sessionChanged();
 }
 
-/** Test fixtures set the recovery banner directly; the shipped app only reads the durable notice in `loadKept`. */
-export function testSetDatabaseRecoveryCopy(copy: string | null): void {
-  databaseRecoveryCopy.set(copy);
-}
-
 // ---------------------------------------------------------------- the public handle
 
 /** The app state for the frame and for screens: read-only accessors, and the actions that change them. */
@@ -1797,7 +1793,12 @@ export const app = {
     const copy = databaseRecoveryCopy();
     if (!copy) return;
     try {
-      revealInFolder(copy);
+      let target = copy.split(String.fromCharCode(10))[0];
+      if (copy.startsWith("A database copy exists")) {
+        const cut = Math.max(databasePath.lastIndexOf("/"), databasePath.lastIndexOf("\\"));
+        target = cut > 0 ? databasePath.slice(0, cut) : databasePath;
+      }
+      revealInFolder(target);
     } catch (error) {
       toast(errorText(error), "triangle-alert");
     }

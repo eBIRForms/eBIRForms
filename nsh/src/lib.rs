@@ -275,6 +275,14 @@ impl Door {
         door::use_database(&path)
     }
 
+    /// Writes a recovery notice beside a test database (`EBIR_TEST_ENV` only), so shell tests read it from disk.
+    pub fn write_recovery_notice(database: String, copy: String, unreadable: bool, system: System) -> Result<(), String> {
+        door::enter(&system.locals)?;
+        #[cfg(target_os = "android")]
+        door::prepare_android(system.data_dir)?;
+        door::write_recovery_notice_for_test(&database, &copy, unreadable)
+    }
+
     /// The quit path: stops the submission worker and closes the database. Call it once, when the app quits; every
     /// door call from this engine after it is refused. A later engine boots again, on any thread.
     pub fn shutdown(system: System) {

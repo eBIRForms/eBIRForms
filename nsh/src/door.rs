@@ -333,6 +333,28 @@ fn newest_change(path: &Path) -> Option<std::time::SystemTime> {
     Some(newest)
 }
 
+/// Write one recovery notice line for a disk-backed banner test (`EBIR_TEST_ENV` only).
+pub fn write_recovery_notice_for_test(
+    database: &str,
+    copy: &str,
+    unreadable: bool,
+) -> Result<(), String> {
+    if !test_environment() {
+        return Err("writeRecoveryNotice is for test environments (EBIR_TEST_ENV=1).".into());
+    }
+    let database = PathBuf::from(database);
+    let mut notice = database.as_os_str().to_owned();
+    notice.push(".recovery-notice");
+    if let Some(parent) = database.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    if unreadable {
+        std::fs::write(notice, [0xff, 0xfe, 0xfd]).map_err(|error| error.to_string())
+    } else {
+        std::fs::write(notice, format!("{copy}\n")).map_err(|error| error.to_string())
+    }
+}
+
 /// Name the database this thread opens (`EBIR_TEST_ENV` only, and before the first call). Returns the path.
 /// The database guard applies.
 pub fn use_database(path: &str) -> Result<String, String> {
@@ -659,9 +681,16 @@ pub fn data_change_token() -> Result<Option<String>, String> {
 /// The quarantined copy named by this database's durable recovery notice.
 pub(crate) fn recovered_database_notice(database: String) -> Result<Option<String>, String> {
     booted()?;
-    bir_core::db::recovery_notice(&PathBuf::from(database))
-        .map(|copy| copy.map(|path| path.display().to_string()))
-        .map_err(|error| format!("The database recovery note could not be read: {error}"))
+    let database = PathBuf::from(database);
+    match bir_core::db::recovery_notice(&database) {
+        Ok(copy) => Ok(copy),
+        Err(_) => Ok(database.parent().map(|folder| {
+            format!(
+                "A database copy exists in {}",
+                folder.display()
+            )
+        })),
+    }
 }
 
 /// Dismisses this database's durable recovery notice.

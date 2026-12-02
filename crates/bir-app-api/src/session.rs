@@ -3475,6 +3475,74 @@ mod tests {
 
     /// N3: a real account's lookup-created room writes its store row at once, so later routing
     /// knows the install has a non-practice room even before the room file has user data.
+    /// The durable recovery notice is keyed to the device as well as the old single file, so the
+    /// claim moving that file into the account's room cannot hide it from the room-keyed worker.
+    #[test]
+    fn a_recovery_notice_survives_the_legacy_claim_into_the_room() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        create_device_store(&scratch);
+        std::fs::create_dir_all(scratch.layout.device_dir()).unwrap();
+        let legacy = scratch.layout.legacy_database();
+        Database::open(&legacy).unwrap().close().unwrap();
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .open(&legacy)
+            .unwrap();
+        use std::io::{Seek, SeekFrom, Write};
+        file.seek(SeekFrom::Start(100)).unwrap();
+        file.write_all(&[0; 2048]).unwrap();
+        drop(file);
+        bir_core::db::set_recovery_quick_check_problems_for_test(true);
+        let (_fresh, backup) = Database::open_or_recreate(&legacy).unwrap();
+        bir_core::db::set_recovery_quick_check_problems_for_test(false);
+        let backup = backup.unwrap();
+        assert!(backup.exists());
+        assert!(bir_core::db::recovery_notice_present(&legacy));
+        drop(_fresh);
+
+        let owner = seed_stored("user-a", false);
+        permit_claim_threads();
+        begin_open(owner.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(
+            snapshot().phase_kind,
+            PhaseKind::Open,
+            "claim blocked: {:?}",
+            migration_state()
+        );
+        let (_, _, room_id, room_path) = snapshot().room.expect("the claimed room open");
+        assert_eq!(
+            room_id.expect("a room id"),
+            bir_core::rooms::room_id_for(&owner.origin, &owner.user_id)
+        );
+        assert_ne!(
+            room_path, legacy,
+            "the claim did not move the legacy data into a room"
+        );
+        assert!(
+            bir_core::db::recovery_notice_present(&room_path),
+            "the room path cannot see the device recovery notice"
+        );
+        let banner_source = bir_core::db::recovery_notice(&room_path)
+            .unwrap()
+            .expect("the banner source after the claim");
+        assert!(
+            banner_source.contains(&backup.display().to_string()),
+            "the banner source lost the quarantined copy: {banner_source}"
+        );
+        assert!(
+            bir_core::background_cron::submission_paused(),
+            "the worker was not paused after the claim"
+        );
+        bir_core::db::clear_recovery_notice(&room_path).unwrap();
+        assert!(!bir_core::db::recovery_notice_present(&room_path));
+        assert!(
+            !bir_core::background_cron::submission_paused(),
+            "the worker stayed paused after the notice was dismissed"
+        );
+    }
+
     #[test]
     fn n3_a_lookup_created_non_practice_room_writes_its_store_row() {
         let _turn = test_turn();

@@ -4963,6 +4963,103 @@ mod tests {
         });
     }
 
+    /// A recovery notice is enforced by the worker loop itself: the source is never asked for the
+    /// room, so no transport is opened or called. The first half is the positive control that the
+    /// same loop really sends and counts transport use without the notice.
+    #[test]
+    fn a_recovery_notice_pauses_a_real_worker_tick_before_any_transport_call() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let dir = tempfile::tempdir().unwrap();
+        let account_path = dir.path().join("buwiz-cloud-account.json");
+        temp_env::with_vars(
+            [(
+                crate::cloud_account::ENV_ACCOUNT_FILE,
+                Some(account_path.to_str().unwrap().to_owned()),
+            )],
+            || {
+                let runtime = tokio::runtime::Builder::new_multi_thread()
+                    .worker_threads(2)
+                    .enable_all()
+                    .build()
+                    .unwrap();
+                runtime.block_on(async {
+                    let _transport = use_token_transport();
+                    let stored = cron_stored_for("recovery-user");
+                    crate::account_session::save_stored(&stored).unwrap();
+                    let owner = crate::account_session::OwnerKey::of(&stored).unwrap();
+                    crate::account_session::cache_owner(Some(owner));
+                    crate::session_epoch::set(crate::session_epoch::current() + 1);
+
+                    async fn one_worker_pass(
+                        db: Arc<Mutex<Database>>,
+                        wait_for_send: bool,
+                    ) -> (Form2551QDraft, (usize, usize)) {
+                        let (queued, _) = stored_queued_2551q(&db);
+                        let stop = CronStop::new();
+                        let worker = tokio::spawn(run_cron_jobs(
+                            fixed_room_source(db.clone()),
+                            stop.clone(),
+                        ));
+                        wake();
+                        if wait_for_send {
+                            let deadline = tokio::time::Instant::now()
+                                + std::time::Duration::from_secs(10);
+                            loop {
+                                if token_transport_counts().1 > 0 {
+                                    break;
+                                }
+                                assert!(
+                                    tokio::time::Instant::now() < deadline,
+                                    "the positive-control worker made no transport call"
+                                );
+                                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                            }
+                            wait_for_no_active_jobs().await;
+                        } else {
+                            tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+                        }
+                        stop.stop();
+                        tokio::time::timeout(std::time::Duration::from_secs(5), worker)
+                            .await
+                            .expect("the loop stopped on its signal")
+                            .unwrap();
+                        (queued, token_transport_counts())
+                    }
+
+                    let control_db = test_db();
+                    let (_, control_counts) = one_worker_pass(control_db, true).await;
+                    assert!(
+                        control_counts.0 > 0 && control_counts.1 > 0,
+                        "positive control: the transport was not opened and used: {control_counts:?}"
+                    );
+
+                    let notice_db = tempfile::NamedTempFile::new().unwrap();
+                    let mut notice = notice_db.path().as_os_str().to_owned();
+                    notice.push(".recovery-notice");
+                    std::fs::write(std::path::PathBuf::from(notice), b"copy\n").unwrap();
+                    crate::db::set_open_room_database(Some(notice_db.path().to_path_buf()));
+                    reset_token_transport_counts();
+                    let paused_db = test_db();
+                    let (queued, paused_counts) = one_worker_pass(paused_db.clone(), false).await;
+                    assert_eq!(
+                        paused_counts,
+                        (0, 0),
+                        "the recovery notice reached the transport layer"
+                    );
+                    let stored_draft = paused_db
+                        .lock()
+                        .unwrap()
+                        .get_2551q_draft(&queued.tin, queued.taxable_year, queued.quarter)
+                        .unwrap()
+                        .unwrap();
+                    assert_eq!(stored_draft.status, FilingStatus::Queued);
+                    crate::db::set_open_room_database(None);
+                });
+            },
+        );
+    }
+
     /// §A.8: the worker's tick uses the room the source answers THAT tick — the queue, the email poll,
     /// the generic jobs and the calendar all read it. The observable here is the generic jobs' cron
     /// self-heal write (no external service needed): room A's legacy cron string is healed on A's tick,
