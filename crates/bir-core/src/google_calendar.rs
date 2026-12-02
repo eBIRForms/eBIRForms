@@ -21,7 +21,16 @@ const CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.app.creat
 #[cfg(not(target_os = "android"))]
 const KEYCHAIN_SERVICE: &str = "dev.goldcoders.ebirforms.google-calendar";
 #[cfg(not(target_os = "android"))]
-const KEYCHAIN_ACCOUNT: &str = "global-oauth";
+/// #527: the keychain entry is scoped to the signed-in account, never device-wide. The
+/// account part carries the owner's origin and user id, so one account's calendar connection
+/// can neither be read nor overwritten under another. With nobody signed in there is no
+/// entry at all: connect, sync and disconnect fail closed.
+fn keychain_account() -> Result<String, anyhow::Error> {
+    let owner = crate::account_session::stored_owner()
+        .ok_or_else(|| anyhow::anyhow!("Google Calendar needs a signed-in account: the connection is kept per account"))?;
+    let clean = |text: &str| text.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' { c } else { '-' }).collect::<String>();
+    Ok(format!("oauth-{}-{}", clean(&owner.origin), clean(&owner.user_id)))
+}
 const CONNECTED_EMAIL_SETTING: &str = "google_calendar_connected_email";
 pub(crate) const FORM_SELECTION_SETTING_PREFIX: &str = "google_calendar_form_selection:";
 
@@ -1260,7 +1269,7 @@ fn keychain_set(value: &str) -> Result<(), anyhow::Error> {
         &NativeKeychain,
         &SecurityCli,
         KEYCHAIN_SERVICE,
-        KEYCHAIN_ACCOUNT,
+        &keychain_account()?,
         value,
     )
     .map_err(|error| anyhow::anyhow!("Failed to save Google Calendar credentials: {error}"))
@@ -1273,7 +1282,7 @@ fn keychain_get() -> Result<String, anyhow::Error> {
         &NativeKeychain,
         &SecurityCli,
         KEYCHAIN_SERVICE,
-        KEYCHAIN_ACCOUNT,
+        &keychain_account()?,
     ) {
         Lookup::Found(value) => Ok(value),
         Lookup::Missing => Err(anyhow::anyhow!("Google Calendar account is not connected")),
@@ -1290,25 +1299,25 @@ fn keychain_delete() -> Result<(), anyhow::Error> {
         &NativeKeychain,
         &SecurityCli,
         KEYCHAIN_SERVICE,
-        KEYCHAIN_ACCOUNT,
+        &keychain_account()?,
     )
     .map_err(|error| anyhow::anyhow!("Failed to remove Google Calendar credentials: {error}"))
 }
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
 fn keychain_set(value: &str) -> Result<(), anyhow::Error> {
-    keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)?.set_password(value)?;
+    keyring::Entry::new(KEYCHAIN_SERVICE, &keychain_account()?)?.set_password(value)?;
     Ok(())
 }
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
 fn keychain_get() -> Result<String, anyhow::Error> {
-    Ok(keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)?.get_password()?)
+    Ok(keyring::Entry::new(KEYCHAIN_SERVICE, &keychain_account()?)?.get_password()?)
 }
 
 #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
 fn keychain_delete() -> Result<(), anyhow::Error> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT)?;
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &keychain_account()?)?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(error.into()),
@@ -1334,6 +1343,32 @@ fn keychain_delete() -> Result<(), anyhow::Error> {
 
 #[cfg(test)]
 mod tests {
+    /// #527: the keychain entry is scoped per account — two owners never share a connection,
+    /// and with nobody signed in there is no entry at all.
+    #[test]
+    fn the_keychain_entry_is_per_account() {
+        let owner_a = crate::account_session::OwnerKey {
+            origin: "https://account.example".to_string(),
+            user_id: "user-a".to_string(),
+        };
+        let owner_b = crate::account_session::OwnerKey {
+            origin: "https://account.example".to_string(),
+            user_id: "user-b".to_string(),
+        };
+        crate::account_session::cache_owner(Some(owner_a));
+        let entry_a = keychain_account().expect("signed in: an entry");
+        crate::account_session::cache_owner(Some(owner_b));
+        let entry_b = keychain_account().expect("signed in: an entry");
+        assert_ne!(entry_a, entry_b, "two accounts never share a keychain entry");
+        assert!(entry_a.contains("user-a"));
+        assert!(entry_b.contains("user-b"));
+        crate::account_session::cache_owner(None);
+        assert!(
+            keychain_account().is_err(),
+            "with nobody signed in there is no calendar connection at all"
+        );
+    }
+
     use super::*;
     use crate::calendar_rules::DeadlinePeriod;
     use crate::forms::{FilingPeriod, FormSetSource, PerYearFormsSet};

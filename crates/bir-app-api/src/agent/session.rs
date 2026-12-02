@@ -48,7 +48,14 @@ impl UiQueue {
 
     pub fn push(&self, value: Value) {
         if !self.discard {
-            self.inner.lock().expect("agent ui queue").push_back(value);
+            // #527: the command is stamped with the session epoch of the account that
+            // asked for it. A sign-in advances the epoch, and `pop` drops every entry
+            // stamped before it, so one account's queued actions never apply under another.
+            let stamped = json!({
+                "epoch": bir_core::session_epoch::current(),
+                "command": value,
+            });
+            self.inner.lock().expect("agent ui queue").push_back(stamped);
         }
     }
 
@@ -59,9 +66,19 @@ impl UiQueue {
 
     pub fn pop(&self) -> Option<Value> {
         if self.discard {
-            None
-        } else {
-            self.inner.lock().expect("agent ui queue").pop_front()
+            return None;
+        }
+        let mut queue = self.inner.lock().expect("agent ui queue");
+        loop {
+            let front = queue.pop_front()?;
+            // Entries stamped before the current session never apply: a sign-in or
+            // sign-out advances the epoch, and the account they belonged to is gone.
+            let stamped_epoch = front.get("epoch").and_then(Value::as_u64);
+            if stamped_epoch == Some(bir_core::session_epoch::current())
+                && let Some(command) = front.get("command").cloned()
+            {
+                return Some(command);
+            }
         }
     }
 }
@@ -2321,6 +2338,25 @@ fn stored_send_facts(db: &Database, id: Option<i64>) -> Result<SendFacts, String
 
 #[cfg(test)]
 mod tests {
+    /// #527: a command one account queued never applies after a sign-in advances the epoch.
+    #[test]
+    fn a_queued_command_dies_with_its_accounts_session() {
+        let before = bir_core::session_epoch::current();
+        let queue = UiQueue::new();
+        queue.push(json!({"op": "go", "view": "returns"}));
+        assert!(
+            queue.pop().is_some(),
+            "the same session takes its own command"
+        );
+        queue.push(json!({"op": "go", "view": "returns"}));
+        bir_core::session_epoch::set(before + 1000);
+        assert!(
+            queue.pop().is_none(),
+            "after the sign-in the queued command is gone"
+        );
+        bir_core::session_epoch::set(before);
+    }
+
     use super::*;
     use gpui_agent::protocol::{Op, Request, ScreenshotMode};
     use gpui_agent::{handle_request, screenshot_unavailable};

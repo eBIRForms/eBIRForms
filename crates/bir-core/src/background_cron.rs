@@ -3502,15 +3502,19 @@ async fn process_generic_jobs_until(db: Arc<Mutex<Database>>, stop: &CronStop, r
             continue;
         }
 
-        // Set status to Running
+        // #527: set status to Running and register under the one room lock, as the send path
+        // does (A6). A restore holds the same lock across its placeholder swap, so a generic
+        // job's registration — and every write the spawn then makes — lands either before the
+        // swap on the real database or after it on the new one, never in the placeholder.
         job.status = "Running".to_string();
-        if let Ok(db_guard) = lock_timing::lock(&db) {
-            let _ = db_guard.save_job(job.clone());
-        }
-
         let job_key = room_job_key(room_key, &format!("job:{}", job.id.unwrap_or(0)));
         let active_jobs = get_active_jobs();
         {
+            let Ok(db_guard) = lock_timing::lock(&db) else {
+                warn!("Cron: the room lock is poisoned; this job stays queued for the next tick");
+                continue;
+            };
+            let _ = db_guard.save_job(job.clone());
             let mut active = active_jobs
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -3740,6 +3744,52 @@ fn job_session_refusals() -> u64 {
 
 #[cfg(test)]
 mod tests {
+    /// #527: every active-jobs registration in this module is made while the room lock is
+    /// held: the scan walks backwards from each registration to the lock acquisition and
+    /// fails if a closing brace ends the lock's scope first. A new job kind that registers
+    /// without the lock fails here, and one that registers with it still fails until its
+    /// author writes the rule down — the friction is the point.
+    #[test]
+    fn every_job_kind_registers_under_the_room_lock() {
+        let source = include_str!("background_cron.rs");
+        let production = source.split("mod tests {").next().unwrap();
+        let lines: Vec<&str> = production.lines().collect();
+        let indent = |line: &str| line.len() - line.trim_start().len();
+        let mut sites = 0;
+        for (index, line) in lines.iter().enumerate() {
+            if !(line.contains(".insert(job_key") && !line.trim_start().starts_with("//")) {
+                continue;
+            }
+            sites += 1;
+            let mut lock_line = None;
+            for back in (0..index).rev() {
+                if lines[back].contains("lock_timing::lock(&db)") {
+                    lock_line = Some(back);
+                    break;
+                }
+            }
+            let lock_at = lock_line.unwrap_or_else(|| {
+                panic!("registration at line {} has no room-lock acquisition above it", index + 1)
+            });
+            let lock_indent = indent(lines[lock_at]);
+            for between in (lock_at + 1)..index {
+                let text = lines[between].trim_end();
+                if indent(text) < lock_indent || (indent(text) == lock_indent && text.starts_with('}')) {
+                    panic!(
+                        "the room lock's scope ends at line {} before the registration at line {}",
+                        between + 1,
+                        index + 1
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            sites, 2,
+            "job kinds with an active-jobs registration: the send and the generic job. \
+             A new kind registers nowhere until its rule is written down here."
+        );
+    }
+
     use super::{queue_transport_test_turn, queue_transport_test_turn_blocking};
 
     struct SubmissionPauseReset;
@@ -4982,6 +5032,40 @@ mod tests {
     /// the generic jobs and the calendar all read it. The observable here is the generic jobs' cron
     /// self-heal write (no external service needed): room A's legacy cron string is healed on A's tick,
     /// room B's stays untouched until the source answers B — and B's heal never lands in A.
+    /// #527 box 8: the job log is kept per account room — a job written into one room's
+    /// database, output and all, reads as nothing in another room's database, which is the
+    /// only database `list_background_jobs` ever opens.
+    #[test]
+    fn the_job_log_is_kept_per_account_room() {
+        let db_a = Database::open_ephemeral().unwrap();
+        let db_b = Database::open_ephemeral().unwrap();
+        db_a
+            .save_job(crate::db::Job {
+                id: None,
+                name: "poller".into(),
+                job_type: "Custom".into(),
+                cron_expr: Some("0 * * * * *".into()),
+                command: None,
+                status: "Done".into(),
+                retries: 0,
+                last_run_at: None,
+                next_run_at: None,
+                created_at: String::new(),
+                output_log: Some("account-a-secret-output".into()),
+            })
+            .unwrap();
+        assert!(
+            db_b.list_jobs().unwrap().is_empty(),
+            "another account's room reads no jobs at all"
+        );
+        let log_in_b = db_b
+            .list_jobs()
+            .unwrap()
+            .iter()
+            .any(|job| job.output_log.as_deref() == Some("account-a-secret-output"));
+        assert!(!log_in_b, "the log never crosses rooms");
+    }
+
     #[test]
     fn email_poll_and_calendar_use_the_tick_room() {
         let _queue_turn = queue_transport_test_turn_blocking();
