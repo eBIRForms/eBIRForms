@@ -4237,6 +4237,8 @@ mod tests {
     async fn the_background_mail_check_runs_in_its_own_accounts_context() {
         use std::sync::{Arc, Mutex};
         let _queue_turn = queue_transport_test_turn().await;
+        let _epoch_turn = crate::session_epoch::test_turn();
+        let epoch = crate::session_epoch::current();
         let db = crate::db::Database::open_in_memory_for_tests().expect("db");
         let mut job = shell_job("bir_poll_email nobody@example.test");
         job.cron_expr = None;
@@ -4248,12 +4250,13 @@ mod tests {
             user_id: "user-a".into(),
         };
         crate::email::fetcher::background_poll_contexts_for_tests().clear();
+        crate::account_session::cache_owner(Some(owner.clone()));
         super::process_generic_jobs_until(
             db,
             &super::CronStop::new(),
             super::FIXED_ROOM_KEY,
             Some(owner.clone()),
-            41,
+            epoch,
         )
         .await;
         wait_for_no_active_jobs().await;
@@ -4262,6 +4265,7 @@ mod tests {
             &[Some(owner)],
             "the mail check inherited the tick owner"
         );
+        crate::account_session::cache_owner(None);
     }
 
     /// Box 22 fails closed end to end: a mail-check job the tick could not tie to an owner runs
@@ -4277,6 +4281,7 @@ mod tests {
 
         let _queue_turn = queue_transport_test_turn().await;
         let _epoch_turn = crate::session_epoch::test_turn();
+        let epoch = crate::session_epoch::current();
         let _reset = use_token_transport();
         let db = crate::db::Database::open_in_memory_for_tests().expect("db");
         let mut job = shell_job("bir_poll_email nobody@example.test");
@@ -4295,7 +4300,7 @@ mod tests {
             &super::CronStop::new(),
             super::FIXED_ROOM_KEY,
             None,
-            41,
+            epoch,
         )
         .await;
         wait_for_no_active_jobs().await;
@@ -4331,6 +4336,7 @@ mod tests {
 
         let _queue_turn = queue_transport_test_turn().await;
         let _epoch_turn = crate::session_epoch::test_turn();
+        let epoch = crate::session_epoch::current();
         let _reset = use_token_transport();
         let db = crate::db::Database::open_in_memory_for_tests().expect("db");
         let mut job = shell_job("bir_poll_email nobody@example.test");
@@ -4356,7 +4362,7 @@ mod tests {
             &super::CronStop::new(),
             super::FIXED_ROOM_KEY,
             Some(owner.clone()),
-            41,
+            epoch,
         )
         .await;
         wait_for_no_active_jobs().await;
