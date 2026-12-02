@@ -96,6 +96,8 @@ SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
 # `setup-pin-submit` writes a PIN and `setup-key-done` completes that secret flow, so both stay outside.
 SIGN_IN_SETUP_CONTAINERS = ("setup-root", "setup-card", "setup-pin-card", "setup-key-card", "setup-taxpayer")
 SIGN_IN_SETUP_ACTING_IDS = ("setup-helpdesk", "setup-admin-pin", "setup-back", "setup-key")
+SIGN_IN_SETUP_FORBIDDEN_IDS = ("setup-pin-submit", "setup-key-done", "setup-change-confirm-btn", "setup-change-pin",
+                               "setup-solo-card", "setup-helpdesk-card")
 SIGN_IN_SETUP_SOLO = "setup-solo"
 SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
 # `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.

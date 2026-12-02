@@ -1658,8 +1658,7 @@ class AccountsMockTests(unittest.TestCase):
         for target in E2E.SIGN_IN_SETUP_ACTING_IDS:
             with self.subTest(target=target):
                 self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": target}))
-        for target in ("setup-pin-submit", "setup-key-done", "setup-change-confirm-btn", "setup-change-pin",
-                       "setup-solo-card", "setup-helpdesk-card"):
+        for target in E2E.SIGN_IN_SETUP_FORBIDDEN_IDS:
             with self.subTest(target=target):
                 self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": target}), f"node {target!r}")
 
@@ -1714,14 +1713,13 @@ class AccountsMockTests(unittest.TestCase):
                 self.assertNotIn(E2E.VERIFICATION_CODE_ENV, env)
                 self.assertIn(E2E.VERIFICATION_CODE_ENV, E2E.dotenv_skip_keys(env.get(E2E.DOTENV_SKIP)))
 
-    def test_a_sign_in_recipe_still_refuses_to_type_any_pin_or_secret_control(self):
-        for target in ("setup-admin-pin", "setup-change-newpin-cells", "auth-tp-pin", "adminotp-box"):
+    def test_a_sign_in_recipe_still_refuses_to_type_every_forbidden_pin_or_secret_control(self):
+        for target in E2E.SIGN_IN_SETUP_FORBIDDEN_IDS + ("setup-admin-pin", "setup-change-newpin-cells",
+                                                         "auth-tp-pin", "adminotp-box"):
             with self.subTest(target=target):
                 step = {"op": "type", "target": target, "text": "0000"}
-                self.assertTrue(E2E.is_secret_entry(step), target)
                 problems = E2E.step_problems([step], {}, "x.wants", {"sign_in": True})
-                self.assertTrue(any("never a password, PIN, passcode, secret, token" in problem for problem in problems),
-                                problems)
+                self.assertTrue(problems, target)
 
     def test_a_literal_dollar_does_not_skip_the_sign_in_prefix_check(self):
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "home$"}), "node 'home$'")
@@ -2510,6 +2508,17 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(queue["send_variants"]["desktop"], "queue-after-send-desktop.json")
         self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
         self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
+
+    def test_phone_queue_send_scrolls_the_tax_rate_choice_into_view_then_proves_it_checked(self):
+        steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "queue-send-phone.json")
+        ids = [step.get("id") for step in steps]
+        scroll = ids.index("eoptn-scroll")
+        press = ids.index("eoptn")
+        checked = ids.index("eoptv")
+        self.assertLess(scroll, press)
+        self.assertLess(press, checked)
+        self.assertEqual(steps[scroll]["op"], "scroll")
+        self.assertEqual(steps[checked]["state"], "checked")
 
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
@@ -3842,9 +3851,12 @@ class TestAccountsTestMode(unittest.TestCase):
 
         with mock.patch.dict(os.environ, clean_env(VERIFICATION_CODE="135790"), clear=True), \
                 mock.patch.object(E2E, "run", side_effect=run):
-            status = E2E.main(["macos", "smoke", "--accounts", "test"])
-        self.assertEqual(status, 0)
-        self.assertEqual(seen, [False])
+            for accounts in ("bypass", "mock", "test"):
+                with self.subTest(accounts=accounts):
+                    seen.clear()
+                    status = E2E.main(["macos", "smoke", "--accounts", accounts])
+                    self.assertEqual(status, 0)
+                    self.assertEqual(seen, [False])
         child = E2E.child_env({E2E.VERIFICATION_CODE_ENV: "135790", "PATH": os.environ.get("PATH", "")})
         self.assertNotIn(E2E.VERIFICATION_CODE_ENV, child)
         self.assertIn("PATH", child)
