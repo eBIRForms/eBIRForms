@@ -867,20 +867,25 @@ fn spawn_revocation_watch(
     epoch: u64,
     shutdown: Arc<std::sync::atomic::AtomicBool>,
 ) {
+    // The watch reads the sign-in of the install the serve thread runs against: carry its
+    // device-folder override down (thread-local; a pass-through in production).
+    let device = bir_core::platform::capture_device_dir_override();
     thread::spawn(move || {
-        let Ok(runtime) = tokio::runtime::Runtime::new() else {
-            redacted_eprintln!("Failed to initialize Tokio runtime for sign-in validation");
-            return;
-        };
-        runtime.block_on(async move {
-            let mut next_check = std::time::Instant::now() + REVOCATION_WATCH_INTERVAL;
-            while !shutdown.load(std::sync::atomic::Ordering::SeqCst) {
-                if std::time::Instant::now() >= next_check {
-                    validate_sign_in_once(owner.clone(), epoch).await;
-                    next_check = std::time::Instant::now() + REVOCATION_WATCH_INTERVAL;
+        device.run(|| {
+            let Ok(runtime) = tokio::runtime::Runtime::new() else {
+                redacted_eprintln!("Failed to initialize Tokio runtime for sign-in validation");
+                return;
+            };
+            runtime.block_on(async move {
+                let mut next_check = std::time::Instant::now() + REVOCATION_WATCH_INTERVAL;
+                while !shutdown.load(std::sync::atomic::Ordering::SeqCst) {
+                    if std::time::Instant::now() >= next_check {
+                        validate_sign_in_once(owner.clone(), epoch).await;
+                        next_check = std::time::Instant::now() + REVOCATION_WATCH_INTERVAL;
+                    }
+                    tokio::time::sleep(REVOCATION_WATCH_STEP).await;
                 }
-                tokio::time::sleep(REVOCATION_WATCH_STEP).await;
-            }
+            });
         });
     });
 }
@@ -977,16 +982,22 @@ fn serve(wait: bool) -> Result<(), ExitCode> {
             expected_account.clone(),
             account_close.clone(),
         );
+        // The same install as the serve thread: the cron reads the account file every tick,
+        // and a test's device-folder override is thread-local — pass it down, as the session's
+        // own claim threads do. In production there is no override and this is a pass-through.
+        let cron_device = bir_core::platform::capture_device_dir_override();
         thread::spawn(move || {
-            if let Ok(rt) = tokio::runtime::Runtime::new() {
-                rt.block_on(async move {
-                    bir_core::background_cron::start_cron_jobs(cron_source).await;
-                });
-            } else {
-                redacted_eprintln!(
-                    "Failed to initialize Tokio runtime for headless background tasks"
-                );
-            }
+            cron_device.run(|| {
+                if let Ok(rt) = tokio::runtime::Runtime::new() {
+                    rt.block_on(async move {
+                        bir_core::background_cron::start_cron_jobs(cron_source).await;
+                    });
+                } else {
+                    redacted_eprintln!(
+                        "Failed to initialize Tokio runtime for headless background tasks"
+                    );
+                }
+            });
         });
         if let Some((owner, _)) = expected_account.as_ref() {
             spawn_revocation_watch(
@@ -1725,8 +1736,8 @@ mod tests {
         use bir_core::rooms::{DeviceStore, Layout, RoomRecord, room_id_for};
         use gpui_agent::Op;
         let dir = tempfile::tempdir().unwrap();
-        let account_path = dir.path().join("account.json");
         let layout = Layout::at(dir.path().join("device"));
+        let account_path = layout.device_dir().join("buwiz-cloud-account.json");
         std::fs::create_dir_all(layout.device_dir()).unwrap();
 
         let seed_room = |server: &str, user: &str| -> bir_core::rooms::RoomId {
@@ -1758,11 +1769,11 @@ mod tests {
         let serve_addr = holder.local_addr().unwrap().to_string();
         let pid_path = dir.path().join("serve.pid");
         let runtime_dir = dir.path().join("rt");
+        // No ENV_ACCOUNT_FILE here, deliberately: the device-folder override already scopes the
+        // account file to this install, and a process-wide variable would invite every parallel
+        // test's clear_stored or save_stored to delete or overwrite it (the first parallel-run
+        // failure mode). What little env remains is inert for the other tests in this binary.
         let env: Vec<(&str, Option<String>)> = vec![
-            (
-                bir_core::cloud_account::ENV_ACCOUNT_FILE,
-                Some(account_path.to_str().unwrap().to_owned()),
-            ),
             ("EBIR_TEST_ENV", Some("1".into())),
             ("BUWIZ_NO_KEYCHAIN", Some("1".into())),
             ("GPUI_AGENT", Some("1".into())),
