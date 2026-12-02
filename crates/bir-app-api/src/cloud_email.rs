@@ -256,7 +256,6 @@ pub(crate) fn verify_with(http: &mut dyn Http, code: &str, now: i64) -> HostResu
         );
     };
     let code: String = code.chars().filter(char::is_ascii_digit).collect();
-    let reset_candidate = crate::owner_lock_module::capture_account_reset_candidate();
     match email_sign_in::verify(
         http,
         &pending.server_url,
@@ -267,7 +266,7 @@ pub(crate) fn verify_with(http: &mut dyn Http, code: &str, now: i64) -> HostResu
         Ok(tokens) => {
             email_sign_in::clear_pending();
             crate::cloud_account::save_signed_in(http, &pending.server_url, tokens, now)?;
-            crate::owner_lock_module::complete_account_reset_candidate(reset_candidate);
+            crate::owner_lock_module::record_email_sign_in_for_reset();
             check_value("approved", None)
         }
         Err(error) => {

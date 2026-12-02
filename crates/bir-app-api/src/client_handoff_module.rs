@@ -47,7 +47,7 @@ pub(crate) fn write_client_handoff_at_setup(db: &Database, enabled: bool) -> Res
 }
 
 pub(crate) fn client_handoff_enabled(db: &Database) -> Result<bool, HostError> {
-    migrate_client_handoff(db)?;
+    // Reads never migrate: absent is off. The migration/write paths opt in explicitly.
     Ok(setting(db, CLIENT_HANDOFF)?.as_deref() == Some("1"))
 }
 
@@ -203,13 +203,13 @@ mod tests {
 
     #[test]
     fn the_lock_page_can_read_the_switch_while_the_room_is_locked() {
-        use_ephemeral_database();
-        with_database(|db| db.set_setting(CLIENT_HANDOFF, "1").map_err(db_error)).unwrap();
+        let _room = OwnerRoom::open("client-handoff-locked-read");
         crate::account_gate::force_locked(|| {
             assert!(
-                to_json(&client_handoff_state().unwrap())["enabled"]
+                !to_json(&client_handoff_state().unwrap())["enabled"]
                     .as_bool()
-                    .unwrap()
+                    .unwrap(),
+                "an unmigrated file reads absent as off, even locked"
             );
         });
     }

@@ -1077,7 +1077,7 @@ export function unlock_owner_biometric(): Promise<OwnerBiometricUnlock>;
 export interface DeviceOwnerProof {
     proof: OwnerProof;
 }
-/** Prove the device owner where the OS offers it; never an owner-PIN reset proof and never a room unlock by itself. */
+/** Prove the device owner, allowing the device passcode where the OS offers it; it never unlocks the room or resets a PIN by itself. */
 export function prove_device_owner(): Promise<DeviceOwnerProof>;
 
 /** The migration state the sign-in flow shows a page for after session_opened. */
