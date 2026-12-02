@@ -123,7 +123,6 @@ headless-agent-test:
     #!/usr/bin/env bash
     set -euo pipefail
     export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
-    unset BIR_SFTP_LIVE BIR_DATABASE_PATH
     source scripts/dotenv-skip-guard.sh
     cargo test --locked -p bir-app-api --features headless --lib agent::
     cargo test --locked -p bir-cli
@@ -133,19 +132,12 @@ headless-agent-test:
     #!pwsh -NoProfile
     $ErrorActionPreference = 'Stop'
     $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
-    Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
-    Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue
-    # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
-    # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
-    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
-    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL', 'GPUI_AGENT_ALLOW_REMOTE', 'NSH_DESKTOP_TEST_MODE', 'EBIR_RELAXED_VALIDATION', 'BIR_PRINT_OVERRIDES')) {
-        if (",$dotenvSkip," -notlike "*,$name,*") {
-            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
-        }
-    }
-    $env:BIR_DOTENV_SKIP = $dotenvSkip
+    # One shared guard with Unix: scripts/test-guard-names.txt, removals, pins and the skip list (#751).
+    . ./scripts/test-guard-prologue.ps1
     cargo test --locked -p bir-app-api --features headless --lib agent::
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
     cargo test --locked -p bir-cli
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # bir-core and bir-app-api tests in the plain-SQLite build the NSH app ships (no sqlcipher), with the four safety variables:
 # nothing reaches the keychain, a real database or the BIR.
@@ -154,7 +146,6 @@ core-plain-test:
     #!/usr/bin/env bash
     set -euo pipefail
     export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
-    unset BIR_SFTP_LIVE BIR_DATABASE_PATH
     source scripts/dotenv-skip-guard.sh
     cargo test -p bir-core --no-default-features
     cargo test -p bir-app-api --no-default-features
@@ -238,7 +229,6 @@ test:
     #!/usr/bin/env bash
     set -euo pipefail
     export EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1 BUWIZ_NO_KEYCHAIN=1
-    unset BIR_SFTP_LIVE BIR_DATABASE_PATH
     source scripts/dotenv-skip-guard.sh
     cargo test --locked --workspace
 
@@ -247,18 +237,35 @@ test:
     #!pwsh -NoProfile
     $ErrorActionPreference = 'Stop'
     $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
-    Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
-    Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue
-    # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
-    # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
-    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
-    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL', 'GPUI_AGENT_ALLOW_REMOTE', 'NSH_DESKTOP_TEST_MODE', 'EBIR_RELAXED_VALIDATION', 'BIR_PRINT_OVERRIDES')) {
-        if (",$dotenvSkip," -notlike "*,$name,*") {
-            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
-        }
-    }
-    $env:BIR_DOTENV_SKIP = $dotenvSkip
+    # One shared guard with Unix: scripts/test-guard-names.txt, removals, pins and the skip list (#751).
+    . ./scripts/test-guard-prologue.ps1
     cargo test --locked --workspace
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+
+# Guard probes for scripts/tests/test_dotenv_guard.py: the guarded one must show no guard-listed variable,
+# the unguarded control proves just's dotenv-load really exports a planted .env (it MUST show them).
+[private]
+[unix]
+_test-guard-probe:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/dotenv-skip-guard.sh
+    python3 -I scripts/test_guard_probe.py
+
+[private]
+[unix]
+_test-guard-probe-unguarded:
+    #!/usr/bin/env bash
+    python3 -I scripts/test_guard_probe.py
+
+[private]
+[windows]
+_test-guard-probe:
+    #!pwsh -NoProfile
+    . ./scripts/test-guard-prologue.ps1
+    python3 -I scripts/test_guard_probe.py
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # Ask for the test suites on the pull request itself: remove the ci:suite* label if present, then add it again.
 # No system: Linux and Windows. Prints the pull request's checks page.
@@ -1247,17 +1254,8 @@ nsh-test *args="":
     $tool = (nsh --version) 2>$null; $cargoVersion = (cargo --version) 2>$null
     [Console]::Error.WriteLine("build: app $app, nsh $kit beside it, tool $tool, $cargoVersion, folder $env:CARGO_TARGET_DIR")
     $env:BUWIZ_NO_KEYCHAIN = '1'; $env:EBIR_TEST_ENV = '1'; $env:BIR_AUTH_BYPASS = '1'; $env:BIR_SFTP_DRY_RUN = '1'
-    Remove-Item Env:BIR_SFTP_LIVE -ErrorAction SilentlyContinue
-    Remove-Item Env:BIR_DATABASE_PATH -ErrorAction SilentlyContinue
-    # The test processes may read the repository .env again at startup. Every safety name this recipe pinned or
-    # removed is listed (names only, never values), so that read cannot put a removed key back or replace a pin.
-    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
-    foreach ($name in @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL', 'GPUI_AGENT_ALLOW_REMOTE', 'NSH_DESKTOP_TEST_MODE', 'EBIR_RELAXED_VALIDATION', 'BIR_PRINT_OVERRIDES')) {
-        if (",$dotenvSkip," -notlike "*,$name,*") {
-            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
-        }
-    }
-    $env:BIR_DOTENV_SKIP = $dotenvSkip
+    # One shared guard with Unix: scripts/test-guard-names.txt, removals, pins and the skip list (#751).
+    . ./scripts/test-guard-prologue.ps1
     Set-Location nsh
     $given = @'
     {{args}}
@@ -1469,6 +1467,7 @@ nsh-run db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_nsh-db-guard 
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
     unset BIR_SFTP_LIVE
     if [ -n "{{db}}" ]; then export BIR_DATABASE_PATH="{{db}}"; else unset BIR_DATABASE_PATH; fi
+    export BIR_GUARD_KEEP="BIR_DATABASE_PATH"
     source scripts/dotenv-skip-guard.sh
     cd nsh
     exec nsh run --target macos {{args}}
@@ -1539,6 +1538,9 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # The app may read the repository .env again at startup. Every safety name this recipe pinned or removed is listed
     # (names only, never values), so that read cannot put a removed key back or replace a pinned one. A launching
     # runner can add names of its own through the same variable. The shared list already names every removable key.
+    # The guard unsets every listed name dotenv-load exported except the ones this recipe manages itself: its
+    # mode-dependent sign-in bypass and account servers, the database it resolved, and the agent caller's token.
+    export BIR_GUARD_KEEP="BIR_AUTH_BYPASS BIR_DATABASE_PATH GPUI_AGENT GPUI_AGENT_TOKEN GPUI_AGENT_ADDR BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL"
     source scripts/dotenv-skip-guard.sh
     port="${GPUI_AGENT_ADDR##*:}"
     run_args=()
@@ -1759,16 +1761,13 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
         }
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
-    # The app may read the repository .env again at startup. Every safety name this recipe pinned or removed is listed
-    # (names only, never values), so that read cannot put a removed key back or replace a pinned one. A launching
-    # runner can add names of its own through the same variable.
-    $dotenvSkip = if ($env:BIR_DOTENV_SKIP) { $env:BIR_DOTENV_SKIP -replace '\s', ',' } else { '' }
-    foreach ($name in $launchRemove + @('BUWIZ_NO_KEYCHAIN', 'EBIR_TEST_ENV', 'BIR_AUTH_BYPASS', 'BIR_SFTP_DRY_RUN', 'GPUI_AGENT', 'GPUI_AGENT_TOKEN', 'GPUI_AGENT_ADDR', 'BIR_DATABASE_PATH', 'BIR_SFTP_LIVE', 'BIR_SFTP_HOST', 'BIR_SFTP_PORT', 'BIR_SFTP_USERNAME', 'BIR_SFTP_PASSWORD', 'BIR_SFTP_ACCEPT_ANY_HOST_KEY', 'BIR_SFTP_USER', 'BIR_SFTP_FOLDER', 'BIR_SFTP_HOST_KEY_SHA256', 'BIR_RELAY_URL', 'BUWIZ_RELAY_SEND', 'BUWIZ_SERVER_URL', 'BUWIZ_ACCOUNT_URL')) {
-        if (",$dotenvSkip," -notlike "*,$name,*") {
-            $dotenvSkip = if ($dotenvSkip) { "$dotenvSkip,$name" } else { $name }
-        }
-    }
-    $env:BIR_DOTENV_SKIP = $dotenvSkip
+    # One shared guard with Unix: scripts/test-guard-names.txt, the removals, the pins and the skip list,
+    # so the app's own .env read can neither put a removed key back nor replace a pin. The names this recipe
+    # manages itself (its mode-dependent sign-in bypass and account servers, the database it resolved, the
+    # agent caller's token) are kept exactly as set; every other listed name dotenv-load exported is removed.
+    $env:BIR_GUARD_KEEP = 'BIR_AUTH_BYPASS BIR_DATABASE_PATH GPUI_AGENT GPUI_AGENT_TOKEN GPUI_AGENT_ADDR BUWIZ_SERVER_URL BUWIZ_ACCOUNT_URL'
+    . ./scripts/test-guard-prologue.ps1
+    Remove-Item Env:BIR_GUARD_KEEP -ErrorAction SilentlyContinue
     if ('{{target}}' -eq 'android') {
         # Same Android hand-off as the Unix recipe: the dry-run switches and the data plane's switch and address are baked
         # into the development build (nsh/src/dev_env.rs); the token is not — it goes into the host's private files with
@@ -2006,7 +2005,7 @@ nsh-shots name="base" *args="":
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
-    unset BIR_SFTP_LIVE
+    export BIR_GUARD_KEEP="BIR_DATABASE_PATH"
     source scripts/dotenv-skip-guard.sh
     {{just_executable()}} _nsh-db-guard "${BIR_DATABASE_PATH:-}"
     test_file="$(pwd -P)/nsh/shots/{{name}}.test.tsx"

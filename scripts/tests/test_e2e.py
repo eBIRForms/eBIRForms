@@ -400,9 +400,6 @@ class SafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             write(folder, "primary.wants", "click fp-queue\n")
-            write(folder, "fallback.wants", 'type fp-search x\nkey_delay placeholder\n')
-            # a JSON fallback gives the step a real feature requirement: type is paced with key_delay_ms,
-            # but simpler: use an op that needs a feature. `wait` needs nothing; use a step with press_within.
             write(folder, "fallback.json", json.dumps({"name": "f", "steps": [
                 {"id": "p", "op": "press", "target": "fp-row", "within": "fp-list"}]}))
             entry = {"name": "m", "phone": "primary.wants", "needs_feature": {"phone": "software_keyboard"},
@@ -412,8 +409,8 @@ class SafetyTests(unittest.TestCase):
             problems = "\n".join(E2E.check_suite(suite, feature_check=live))
             self.assertIn("fallback.json", problems)
             self.assertIn("press_within", problems)
-            # and the primary is NOT validated for this host (its press is ordinary; make it need a feature
-            # and assert no problem names it)
+            # and the primary is NOT validated for this host: it carries the same press_within step,
+            # yet no problem names it, because plan_entry never selects it here.
             write(folder, "primary.json", json.dumps({"name": "p", "steps": [
                 {"id": "p", "op": "press", "target": "fp-row", "within": "fp-list"}]}))
             entry2 = {"name": "m2", "phone": "primary.json", "needs_feature": {"phone": "software_keyboard"},
@@ -424,6 +421,29 @@ class SafetyTests(unittest.TestCase):
             suite2 = suite_of(folder, [entry2])
             problems2 = "\n".join(E2E.check_suite(suite2, feature_check=live))
             self.assertNotIn("primary.json", problems2)
+
+    def test_live_check_suite_validates_the_unpaced_primary_a_send_variant_hides(self):
+        # No allow_send in this context: plan_entry runs the unpaced primary, never the send variant.
+        # The send variant's newer send_needs_cli must not poison the selection into validating only the
+        # fallback while the primary runs unvalidated (#753 review).
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            write(folder, "primary.json", json.dumps({"name": "p", "steps": [
+                {"id": "p", "op": "press", "target": "fp-row", "within": "fp-list"}]}))
+            write(folder, "sendv.json", json.dumps({"name": "s", "steps": [
+                {"id": "t", "op": "type", "target": "fp-field", "text": "x", "key_delay_ms": 30}]}))
+            write(folder, "fallback.json", json.dumps({"name": "f", "steps": [
+                {"id": "a", "op": "wait", "target": "fp-home"}]}))
+            entry = {"name": "m", "phone": "primary.json",
+                     "send_variants": {"phone": "sendv.json"}, "send_needs_cli": "0.4.1",
+                     "fallback": "fallback.json"}
+            suite = suite_of(folder, [entry])
+            live = {"target": "android", "form_factor": "phone", "features": [], "cli_version": "0.4.0"}
+            problems = "\n".join(E2E.check_suite(suite, feature_check=live))
+            # the primary's press_within step needs a feature the host does not list: it is what runs,
+            # so the problem must be reported against primary.json.
+            self.assertIn("primary.json", problems)
+            self.assertIn("press_within", problems)
 
     def test_a_send_variant_pacing_advice_drops_the_fallback_word(self):
         # send_needs_cli already reports needs on older clients, so the advice names no fallback (#753).
@@ -504,24 +524,29 @@ class SafetyTests(unittest.TestCase):
         body = (ROOT / "justfile").read_text(encoding="utf-8")
         recipe = body[body.index("[windows]\nnsh-test"):body.index("[macos]\nnsh-test") \
             if "[macos]\nnsh-test" in body else len(body)]
-        assignment = "$env:BIR_DOTENV_SKIP = "
-        self.assertIn(assignment, recipe)
-        self.assertLess(recipe.index("Remove-Item Env:BIR_SFTP_LIVE"), recipe.index(assignment))
-        self.assertLess(recipe.index(assignment), recipe.index("cargo test"))
-        for name in ("BIR_SFTP_LIVE", "BIR_DATABASE_PATH", "BUWIZ_NO_KEYCHAIN", "EBIR_TEST_ENV",
-                     "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN", "BUWIZ_SERVER_URL"):
-            self.assertIn(f"'{name}'", recipe)
+        # the Windows guard is the shared prologue reading scripts/test-guard-names.txt (#751): one
+        # source with Unix, never a second inline list in the recipe.
+        prologue = ". ./scripts/test-guard-prologue.ps1"
+        self.assertIn(prologue, recipe)
+        self.assertLess(recipe.index(prologue), recipe.index("cargo test"))
+        for pin in ("$env:BUWIZ_NO_KEYCHAIN = '1'", "$env:EBIR_TEST_ENV = '1'",
+                    "$env:BIR_AUTH_BYPASS = '1'", "$env:BIR_SFTP_DRY_RUN = '1'"):
+            self.assertIn(pin, recipe)
+        self.assertNotIn("foreach ($name in @(", recipe)
 
     def test_the_windows_agent_recipe_exports_the_dotenv_guard_after_its_env_changes(self):
         body = (ROOT / "justfile").read_text(encoding="utf-8")
         recipe = body[body.index("[windows]\nnsh-run-agent target"):body.index("# Starts the app with nsh-run-agent")]
-        self.assertIn("BIR_DOTENV_SKIP", recipe)
+        # the shared prologue, after the recipe's own env changes (the launch-remove loop), before the launch;
+        # the names the recipe manages itself are kept through BIR_GUARD_KEEP.
+        prologue = ". ./scripts/test-guard-prologue.ps1"
+        self.assertIn(prologue, recipe)
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
-        self.assertLess(recipe.index("foreach ($name in 'BIR_SFTP_LIVE'"), recipe.index("BIR_DOTENV_SKIP"))
-        self.assertLess(recipe.index("BIR_DOTENV_SKIP"), recipe.index("nsh run --target"))
+        self.assertIn("BIR_GUARD_KEEP", recipe)
+        self.assertLess(recipe.index("$launchRemove"), recipe.index(prologue))
+        self.assertLess(recipe.index(prologue), recipe.index("nsh run --target"))
         self.assertIn("if ($env:BIR_AUTH_BYPASS)", recipe)
-        for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
-                     "BIR_DATABASE_PATH"):
+        for name in ("BIR_AUTH_BYPASS", "BIR_DATABASE_PATH", "GPUI_AGENT_TOKEN", "BUWIZ_SERVER_URL"):
             self.assertIn(name, recipe)
 
 

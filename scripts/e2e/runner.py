@@ -1191,18 +1191,14 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                     # The static matrix validates the primaries and the fallback everywhere, whichever runs.
                     selected = primaries | ({fallback} if fallback else set())
                 else:
-                    # A live host runs exactly the file plan_entry selects: the fallback when the entry's
-                    # needs_feature is missing or the CLI is too old for the primary, otherwise the primary.
-                    needed = for_host(entry.get("needs_feature"), context)
-                    needed = [needed] if isinstance(needed, str) else list(needed) if needed else []
-                    missing = [feature for feature in needed if feature not in features]
-                    cli_bad = any(file_needs_cli(entry, primary)
-                                  and not version_at_least(context.get("cli_version"), file_needs_cli(entry, primary))
-                                  for primary in primaries)
-                    if (missing or cli_bad) and fallback:
-                        selected = {fallback}
-                    else:
-                        selected = primaries
+                    # A live host runs exactly the file plan_entry selects, so exactly that file is validated:
+                    # the send variant only with allow_send, the unpaced primary otherwise, the fallback when
+                    # the selected file's own CLI or feature need fails, and nothing when the entry is skipped
+                    # or refused. Guessing here once validated the fallback while the unpaced primary ran
+                    # unvalidated, because the send variant's send_needs_cli poisoned cli_bad for a run that
+                    # never uses it (#753).
+                    planned, _note, _status = plan_entry(entry, None, {"env": {}, **context})
+                    selected = {planned} if planned else set()
                 if file not in selected:
                     continue
                 fallback_only = file == fallback and file not in primaries
