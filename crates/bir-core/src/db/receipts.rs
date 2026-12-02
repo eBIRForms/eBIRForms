@@ -43,8 +43,8 @@ impl Database {
         self.save_submission_receipt_with_email_date(receipt, None)
     }
 
-    /// `email_received_at` is the message's `Date` header as RFC 3339. A
-    /// re-save without it keeps the stored value.
+    /// `email_received_at` is the message's `Date` header as RFC 3339. Every distinct
+    /// receipt mail is its own row; exact redelivery is filtered by its mail identity before this.
     pub fn save_submission_receipt_with_email_date(
         &self,
         receipt: &BirReceiptConfirmation,
@@ -53,41 +53,10 @@ impl Database {
         let (tin, form_type, period) = split_bir_filename(&receipt.filename)
             .unwrap_or_else(|| ("".to_string(), "".to_string(), "".to_string()));
 
-        let received_date_str = receipt.date_received.to_string();
-        let received_time_str = receipt.time_received.format("%H:%M:%S").to_string();
-
-        if let Some(existing) = self.get_submission_receipt_by_filename(&receipt.filename)?
-            && existing.received_date == received_date_str
-            && existing.received_time == received_time_str
-        {
-            // The exact receipt we already processed. Rows from before the
-            // email date was kept still learn it here, since every poll
-            // re-reads the last 30 days of BIR mail.
-            if existing.email_received_at.is_none()
-                && let Some(email_received_at) = email_received_at
-            {
-                self.conn.execute(
-                    "UPDATE submission_receipts SET email_received_at = ?2 WHERE id = ?1",
-                    params![existing.id, email_received_at],
-                )?;
-                let healed = self
-                    .get_submission_receipt_by_filename(&receipt.filename)?
-                    .unwrap_or(existing);
-                return Ok((healed, false));
-            }
-            return Ok((existing, false));
-        }
-        // A stored receipt's raw text is immutable. A second, different mail for the same
-        // filename is refused rather than replacing evidence the user may already have read.
-        if let Some(existing) = self.get_submission_receipt_by_filename(&receipt.filename)? {
-            return Ok((existing, false));
-        }
-
         self.conn.execute(
             "INSERT INTO submission_receipts
                 (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-             ON CONFLICT(filename) DO NOTHING",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 receipt.filename,
                 tin,
@@ -102,8 +71,9 @@ impl Database {
             ],
         )?;
 
+        let id = self.conn.last_insert_rowid();
         let saved = self
-            .get_submission_receipt_by_filename(&receipt.filename)?
+            .get_submission_receipt_by_id(id)?
             .expect("receipt should exist after save");
         Ok((saved, true))
     }
@@ -134,18 +104,84 @@ impl Database {
         uid: u32,
         mailbox: &str,
     ) -> Result<(), DbError> {
+        self.save_receipt_mail_message_with_id(receipt_id, uidvalidity, uid, mailbox, None)
+    }
+
+    /// Whether this mailbox already stored a message with this RFC Message-ID.
+    pub fn has_receipt_mail_message_id(
+        &self,
+        message_id: &str,
+        mailbox: &str,
+    ) -> Result<bool, DbError> {
+        self.conn
+            .query_row(
+                "SELECT 1 FROM receipt_mail_messages WHERE message_id = ?1 AND mailbox = ?2",
+                params![message_id, crate::profile::normalize_inbox_email(mailbox)],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|row| row.is_some())
+            .map_err(DbError::from)
+    }
+
+    /// Remember which mailbox, IMAP key and Message-ID produced a stored receipt.
+    pub fn save_receipt_mail_message_with_id(
+        &self,
+        receipt_id: i64,
+        uidvalidity: u32,
+        uid: u32,
+        mailbox: &str,
+        message_id: Option<&str>,
+    ) -> Result<(), DbError> {
         self.conn.execute(
-            "INSERT INTO receipt_mail_messages (receipt_id, uidvalidity, uid, mailbox)
-             VALUES (?1, ?2, ?3, ?4)
+            "INSERT INTO receipt_mail_messages (receipt_id, uidvalidity, uid, mailbox, message_id)
+             VALUES (?1, ?2, ?3, ?4, ?5)
              ON CONFLICT(receipt_id) DO NOTHING",
             params![
                 receipt_id,
                 uidvalidity,
                 uid,
-                crate::profile::normalize_inbox_email(mailbox)
+                crate::profile::normalize_inbox_email(mailbox),
+                message_id
             ],
         )?;
         Ok(())
+    }
+
+    /// Count a skipped receipt mail by reason, with no addresses, subjects, TINs or body text.
+    pub fn record_receipt_mail_skip(
+        &self,
+        uidvalidity: u32,
+        uid: u32,
+        mailbox: &str,
+        reason: &str,
+        size: Option<u32>,
+    ) -> Result<(), DbError> {
+        self.conn.execute(
+            "INSERT INTO receipt_mail_skips (uidvalidity, uid, mailbox, reason, size)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(uidvalidity, uid, mailbox, reason) DO NOTHING",
+            params![
+                uidvalidity,
+                uid,
+                crate::profile::normalize_inbox_email(mailbox),
+                reason,
+                size
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// `(too large, size unknown)` skipped receipt mail counts for a mailbox.
+    pub fn receipt_mail_skip_counts(&self, mailbox: &str) -> Result<(i64, i64), DbError> {
+        let count = |reason: &str| {
+            self.conn.query_row(
+                "SELECT COUNT(*) FROM receipt_mail_skips WHERE mailbox = ?1 AND reason = ?2",
+                params![crate::profile::normalize_inbox_email(mailbox), reason],
+                |row| row.get::<_, i64>(0),
+            )
+        };
+        Ok((count("too_large")?, count("size_unknown")?))
     }
 
     fn receipt_mailbox(&self, receipt_id: i64) -> Result<Option<String>, DbError> {
@@ -234,7 +270,7 @@ impl Database {
         let mut stmt = self.conn.prepare(
             "SELECT id, filename, tin, form_type, period, received_date, received_time,
                     source_from, raw_text, raw_html, created_at, email_received_at
-             FROM submission_receipts WHERE filename = ?1",
+             FROM submission_receipts WHERE filename = ?1 ORDER BY id DESC",
         )?;
         let mut rows = stmt.query(params![filename])?;
         if let Some(row) = rows.next()? {
@@ -476,7 +512,7 @@ impl Database {
 mod tests {
 
     #[test]
-    fn a_second_receipt_never_overwrites_the_stored_raw_body() {
+    fn every_receipt_mail_is_its_own_row_and_never_overwrites_raw_body() {
         let database = Database::open_in_memory_for_tests().unwrap();
         let mut confirmation = BirReceiptConfirmation {
             filename: "00000000000000-1601Cv2018-092026.xml".to_string(),
@@ -489,13 +525,18 @@ mod tests {
         let (first, is_new) = database.save_submission_receipt(&confirmation).unwrap();
         assert!(is_new);
         confirmation.date_received = chrono::NaiveDate::from_ymd_opt(2026, 9, 11).unwrap();
-        confirmation.raw_text = "replacement raw body".to_string();
-        confirmation.raw_html = Some("<b>replacement</b>".to_string());
+        confirmation.raw_text = "amended raw body".to_string();
+        confirmation.raw_html = Some("<b>amended</b>".to_string());
         let (second, is_new) = database.save_submission_receipt(&confirmation).unwrap();
-        assert!(!is_new);
-        assert_eq!(second.id, first.id);
-        assert_eq!(second.raw_text, "first raw body");
-        assert_eq!(second.raw_html.as_deref(), Some("<b>first</b>"));
+        assert!(is_new);
+        assert_ne!(second.id, first.id);
+        assert_eq!(second.raw_text, "amended raw body");
+        let first_stored = database
+            .get_submission_receipt_by_id(first.id.unwrap())
+            .unwrap()
+            .unwrap();
+        assert_eq!(first_stored.raw_text, "first raw body");
+        assert_eq!(first_stored.raw_html.as_deref(), Some("<b>first</b>"));
     }
 
     use super::*;
@@ -518,10 +559,10 @@ mod tests {
         }
     }
 
-    /// A second receipt for the same filename is refused either way around: stored raw
-    /// evidence is immutable, whether the second mail is older or newer.
+    /// An amended return is its own filing: a newer receipt is stored beside the original,
+    /// never refused and never used to overwrite the original evidence.
     #[test]
-    fn a_later_receipt_never_replaces_the_stored_one_for_the_same_file() {
+    fn a_later_amendment_receipt_is_stored_beside_the_original() {
         let db = Database::open_in_memory_for_tests().unwrap();
         let at = |day: u32, text: &str| BirReceiptConfirmation {
             filename: "123456789000-1601Cv2018-092026.xml".to_string(),
@@ -533,19 +574,16 @@ mod tests {
         };
         let (original, _) = db.save_submission_receipt(&at(10, "original")).unwrap();
         let (amendment, is_new) = db.save_submission_receipt(&at(20, "amendment")).unwrap();
-        assert!(!is_new, "the newer receipt is refused");
-        assert_eq!(amendment.id, original.id);
-        assert_eq!(amendment.raw_text, "original");
-
-        let (kept, is_new) = db.save_submission_receipt(&at(10, "original")).unwrap();
-        assert!(!is_new);
-        assert_eq!(kept.raw_text, "original");
-        let stored = db
-            .get_submission_receipt_by_id(amendment.id.unwrap())
+        assert!(is_new);
+        assert_ne!(amendment.id, original.id);
+        assert_eq!(amendment.raw_text, "amendment");
+        assert_eq!(amendment.received_date, "2026-10-20");
+        let original_stored = db
+            .get_submission_receipt_by_id(original.id.unwrap())
             .unwrap()
             .unwrap();
-        assert_eq!(stored.raw_text, "original");
-        assert_eq!(stored.received_date, "2026-10-10");
+        assert_eq!(original_stored.raw_text, "original");
+        assert_eq!(original_stored.received_date, "2026-10-10");
     }
 
     #[test]
@@ -582,7 +620,7 @@ mod tests {
     }
 
     #[test]
-    fn a_receipt_stored_before_the_email_date_learns_it_on_the_next_poll() {
+    fn email_date_is_saved_on_the_second_message_as_its_own_row() {
         let db = Database::open_in_memory_for_tests().unwrap();
         let confirmation = BirReceiptConfirmation {
             filename: "123456789000-1601Cv2018-112026.xml".to_string(),
@@ -595,16 +633,16 @@ mod tests {
         let (first, _) = db.save_submission_receipt(&confirmation).unwrap();
         assert!(first.email_received_at.is_none());
 
-        let (healed, is_new) = db
+        let (second, is_new) = db
             .save_submission_receipt_with_email_date(
                 &confirmation,
                 Some("2026-09-12T14:59:00+08:00"),
             )
             .unwrap();
-        assert!(!is_new, "same receipt, not a new one");
-        assert_eq!(healed.id, first.id);
+        assert!(is_new);
+        assert_ne!(second.id, first.id);
         assert_eq!(
-            healed.email_received_at.as_deref(),
+            second.email_received_at.as_deref(),
             Some("2026-09-12T14:59:00+08:00")
         );
     }

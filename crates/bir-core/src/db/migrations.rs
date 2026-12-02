@@ -131,7 +131,7 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
 
         CREATE TABLE IF NOT EXISTS submission_receipts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT UNIQUE NOT NULL,
+            filename TEXT NOT NULL,
             tin TEXT NOT NULL,
             form_type TEXT NOT NULL,
             period TEXT NOT NULL,
@@ -149,8 +149,19 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             uidvalidity INTEGER NOT NULL,
             uid INTEGER NOT NULL,
             mailbox TEXT NOT NULL,
+            message_id TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             UNIQUE(uidvalidity, uid, mailbox)
+        );
+
+        CREATE TABLE IF NOT EXISTS receipt_mail_skips (
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            size INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox, reason)
         );
 
         -- Actionable application health events surfaced in the Notifications
@@ -525,9 +536,67 @@ fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> 
             uidvalidity INTEGER NOT NULL,
             uid INTEGER NOT NULL,
             mailbox TEXT NOT NULL,
+            message_id TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             UNIQUE(uidvalidity, uid, mailbox)
+        );
+        CREATE TABLE IF NOT EXISTS receipt_mail_skips (
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            size INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox, reason)
         );",
+    )?;
+    if table_exists(conn, "receipt_mail_messages")? {
+        let has_message_id = conn
+            .prepare("PRAGMA table_info(receipt_mail_messages)")?
+            .query_map([], |row| row.get::<_, String>(1))?
+            .any(|name| name.map(|name| name == "message_id").unwrap_or(false));
+        if !has_message_id {
+            conn.execute_batch("ALTER TABLE receipt_mail_messages ADD COLUMN message_id TEXT;")?;
+        }
+    }
+    Ok(())
+}
+
+fn rebuild_submission_receipts_without_filename_unique(conn: &Connection) -> Result<(), DbError> {
+    if !table_exists(conn, "submission_receipts")? {
+        return Ok(());
+    }
+    let sql: String = conn.query_row(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='submission_receipts'",
+        [],
+        |row| row.get(0),
+    )?;
+    if !sql.contains("filename TEXT UNIQUE") {
+        return Ok(());
+    }
+    conn.execute_batch(
+        "CREATE TABLE submission_receipts_v25 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            filename TEXT NOT NULL,
+            tin TEXT NOT NULL,
+            form_type TEXT NOT NULL,
+            period TEXT NOT NULL,
+            received_date TEXT NOT NULL,
+            received_time TEXT NOT NULL,
+            source_from TEXT,
+            raw_text TEXT NOT NULL,
+            raw_html TEXT,
+            email_received_at TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO submission_receipts_v25
+            (id, filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at, created_at)
+        SELECT id, filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at, created_at
+        FROM submission_receipts;
+        DROP TABLE submission_receipts;
+        ALTER TABLE submission_receipts_v25 RENAME TO submission_receipts;
+        INSERT OR REPLACE INTO sqlite_sequence(name, seq)
+        SELECT 'submission_receipts', COALESCE(MAX(id), 0) FROM submission_receipts;",
     )?;
     Ok(())
 }
@@ -536,21 +605,41 @@ fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> 
 /// written by the first #611 build. Never log profile JSON: it carries personal data.
 fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<(), DbError> {
     ensure_receipt_mail_messages_table(conn)?;
+    rebuild_submission_receipts_without_filename_unique(conn)?;
     if !table_exists(conn, "profiles")? {
         return Ok(());
     }
-    let mut stmt = conn.prepare("SELECT id, data_json FROM profiles")?;
+    let mut stmt = conn.prepare("SELECT id, tin, data_json FROM profiles")?;
     let rows = stmt.query_map([], |row| {
-        Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+        ))
     })?;
     for row in rows {
-        let (id, json) = row?;
+        let (id, tin, json) = row?;
         let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) else {
             continue;
         };
         let Some(object) = value.as_object_mut() else {
             continue;
         };
+        let old_marker = object
+            .get("imap_app_password_verified_key")
+            .and_then(|value| value.as_str())
+            .map(str::to_string);
+        // The pre-v25 marker is a password-derived hash. Without the password there is no
+        // way to prove it still belongs to the credential now stored here, so verification is
+        // not carried forward: tracking stays as it was, and the user gets one clear notice.
+        if old_marker.is_some() {
+            conn.execute(
+                "INSERT INTO app_alerts (tin, kind, severity, title, detail, action)
+                 VALUES (?1, 'mailbox_verification_migration_required', 'Warning', 'Verify your mailbox again', 'This update could not carry over the mailbox verification stored on this device. Receipt tracking stays on, but no mail is read until Verify succeeds again.', 'open_profile_manager')
+                 ON CONFLICT (COALESCE(tin, ''), kind) DO NOTHING",
+                rusqlite::params![tin],
+            )?;
+        }
         let had_stored_value = [
             "imap_app_password_verified_key",
             "imap_app_password_verified_at",
@@ -4494,15 +4583,26 @@ mod tests {
         assert_eq!(facts, 1, "v23's records are kept");
     }
 
-    /// v25 removes the first build's password-derived verification markers and creates
-    /// the receipt-mail key table. The fixture values are invented and are never printed.
+    /// A pre-v25 verified mailbox cannot be carried forward without the password because
+    /// the old marker was password-derived. Tracking is not switched off or archived away:
+    /// the stale marker is removed and the profile gets one clear re-verification notice.
     #[test]
-    fn test_v25_removes_unsalted_inbox_verification_markers() {
+    fn test_v25_keeps_tracking_on_and_notifies_for_a_pre_v25_verified_mailbox() {
         let conn = test_conn();
         migrate_database(&conn).unwrap();
+        let profile = serde_json::json!({
+            "email": "filer@example.com",
+            "email_auth_method": "AppPassword",
+            "email_tracking_enabled": true,
+            "imap_app_password": "fixture-password",
+            "imap_host": "imap.example.test",
+            "imap_port": 993,
+            "imap_app_password_verified_key": "old-password-derived-marker",
+            "imap_app_password_verified_at": "2026-01-02T00:00:00Z"
+        });
         conn.execute(
-            "INSERT INTO profiles (tin, data_json) VALUES ('00000000000000', '{\"imap_app_password_verified_key\":\"old\",\"imap_app_password_verified_at\":\"old\",\"imap_app_password_credential_id\":\"old\"}')",
-            [],
+            "INSERT INTO profiles (tin, data_json) VALUES ('00000000000000', ?1)",
+            rusqlite::params![serde_json::to_string(&profile).unwrap()],
         )
         .unwrap();
         conn.execute_batch("PRAGMA user_version = 24;").unwrap();
@@ -4514,18 +4614,69 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
+        let migrated: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(migrated["email_tracking_enabled"], true);
         for key in [
             "imap_app_password_verified_key",
             "imap_app_password_verified_at",
             "imap_app_password_credential_id",
         ] {
-            assert!(!json.contains(key), "migration left {key}");
+            assert!(migrated.get(key).is_none(), "migration left {key}");
         }
+        let notice: String = conn
+            .query_row(
+                "SELECT title FROM app_alerts WHERE tin = '00000000000000' AND kind = 'mailbox_verification_migration_required'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(notice, "Verify your mailbox again");
         let rows: i64 = conn
             .query_row("SELECT count(*) FROM receipt_mail_messages", [], |row| {
                 row.get(0)
             })
             .unwrap();
         assert_eq!(rows, 0);
+    }
+
+    #[test]
+    fn test_v25_rebuild_receipts_allows_multiple_rows_for_one_filename() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        conn.execute_batch(
+            "DROP TABLE submission_receipts;
+             CREATE TABLE submission_receipts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT UNIQUE NOT NULL,
+                tin TEXT NOT NULL,
+                form_type TEXT NOT NULL,
+                period TEXT NOT NULL,
+                received_date TEXT NOT NULL,
+                received_time TEXT NOT NULL,
+                source_from TEXT,
+                raw_text TEXT NOT NULL,
+                raw_html TEXT,
+                email_received_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );
+             INSERT INTO submission_receipts (filename,tin,form_type,period,received_date,received_time,raw_text)
+             VALUES ('same.xml','00000000000000','1601C','092026','2026-10-01','10:00:00','original');",
+        )
+        .unwrap();
+        rebuild_submission_receipts_without_filename_unique(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO submission_receipts (filename,tin,form_type,period,received_date,received_time,raw_text)
+             VALUES ('same.xml','00000000000000','1601C','092026','2026-10-20','10:00:00','amendment')",
+            [],
+        )
+        .unwrap();
+        let count: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE filename = 'same.xml'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 2);
     }
 }

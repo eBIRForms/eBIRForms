@@ -141,11 +141,16 @@ pub fn raw_message(
 
 /// One message's `From` header through Gmail's metadata format. Only the header is read;
 /// the raw message is downloaded separately after the parsed sender matches BIR exactly.
-fn from_header_metadata(
+struct GmailMessageMetadata {
+    from: Vec<String>,
+    size_estimate: Option<u64>,
+}
+
+fn message_metadata(
     http: &mut dyn Http,
     access_token: &str,
     id: &str,
-) -> Result<Vec<String>, GmailError> {
+) -> Result<GmailMessageMetadata, GmailError> {
     if !is_message_id(id) {
         return Err(GmailError::Malformed(
             "a message id with unexpected characters",
@@ -161,7 +166,7 @@ fn from_header_metadata(
         .and_then(|payload| payload.get("headers"))
         .and_then(|headers| headers.as_array())
         .ok_or(GmailError::Malformed("metadata without payload headers"))?;
-    Ok(headers
+    let from = headers
         .iter()
         .filter(|header| {
             header
@@ -175,7 +180,12 @@ fn from_header_metadata(
                 .and_then(|value| value.as_str())
                 .map(str::to_string)
         })
-        .collect())
+        .collect();
+    let size_estimate = body.get("sizeEstimate").and_then(|value| value.as_u64());
+    Ok(GmailMessageMetadata {
+        from,
+        size_estimate,
+    })
 }
 
 /// Whether Gmail's metadata names BIR's sender as the one parsed mailbox. A metadata value with a
@@ -206,8 +216,11 @@ pub fn read_bir_messages(
         if stop() {
             return Err(GmailError::Stopped);
         }
-        let from = from_header_metadata(http, access_token, &id)?;
-        if exact_bir_from_metadata(from) {
+        let metadata = message_metadata(http, access_token, &id)?;
+        let size_allowed = metadata
+            .size_estimate
+            .is_some_and(|size| size <= u64::from(crate::email::fetcher::MAX_RECEIPT_EMAIL_BYTES));
+        if size_allowed && exact_bir_from_metadata(metadata.from) {
             messages.push(raw_message(http, access_token, &id)?);
         }
     }
@@ -497,11 +510,11 @@ mod tests {
             (200, r#"{"messages":[{"id":"aa"},{"id":"bb"}]}"#),
             (
                 200,
-                r#"{"id":"aa","payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"},{"name":"From","value":"x@evil.example"}]}}"#,
+                r#"{"id":"aa","sizeEstimate":100,"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"},{"name":"From","value":"x@evil.example"}]}}"#,
             ),
             (
                 200,
-                r#"{"id":"bb","payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#,
+                r#"{"id":"bb","sizeEstimate":100,"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#,
             ),
             (200, &format!(r#"{{"raw":"{raw}"}}"#)),
         ]);
@@ -529,11 +542,52 @@ mod tests {
         assert_eq!(http.seen.len(), 4, "the look-alike is never opened raw");
     }
 
+    /// Gmail closes the same size door as IMAP: unknown or over-cap mail is never downloaded raw.
+    #[test]
+    fn reading_skips_unknown_or_oversized_gmail_messages_before_downloading_raw() {
+        let raw = b64url(b"small bir message");
+        let oversized = crate::email::fetcher::MAX_RECEIPT_EMAIL_BYTES as u64 + 1;
+        let metadata_for = |id: &str, size: Option<u64>| {
+            let size = size
+                .map(|size| format!(r#","sizeEstimate":{size}"#))
+                .unwrap_or_default();
+            format!(
+                r#"{{"id":"{id}"{size},"payload":{{"headers":[{{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}}]}}}}"#
+            )
+        };
+        let mut http = Scripted::new(&[
+            (200, r#"{"messages":[{"id":"aa"},{"id":"bb"},{"id":"cc"}]}"#),
+            (200, &metadata_for("aa", None)),
+            (200, &metadata_for("bb", Some(oversized))),
+            (200, &metadata_for("cc", Some(100))),
+            (200, &format!(r#"{{"raw":"{raw}"}}"#)),
+        ]);
+        let messages = read_bir_messages(&mut http, TOKEN, date("2026-11-01"), &never).unwrap();
+        assert_eq!(messages, [b"small bir message".to_vec()]);
+        assert!(
+            http.seen
+                .iter()
+                .any(|seen| seen.url.ends_with("/messages/cc?format=raw"))
+        );
+        assert!(
+            !http
+                .seen
+                .iter()
+                .any(|seen| seen.url.ends_with("/messages/aa?format=raw"))
+        );
+        assert!(
+            !http
+                .seen
+                .iter()
+                .any(|seen| seen.url.ends_with("/messages/bb?format=raw"))
+        );
+    }
+
     #[test]
     fn reading_fetches_each_listed_message_in_order() {
         let first = b64url(b"first");
         let second = b64url(b"second");
-        let metadata = r#"{"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#;
+        let metadata = r#"{"sizeEstimate":100,"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#;
         let mut http = Scripted::new(&[
             (200, r#"{"messages":[{"id":"aa"},{"id":"bb"}]}"#),
             (200, metadata),
@@ -555,7 +609,7 @@ mod tests {
             calls.get() > 2
         };
         let raw = b64url(b"one");
-        let metadata = r#"{"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#;
+        let metadata = r#"{"sizeEstimate":100,"payload":{"headers":[{"name":"From","value":"BIR <ebirforms-noreply@bir.gov.ph>"}]}}"#;
         let mut http = Scripted::new(&[
             (200, r#"{"messages":[{"id":"aa"},{"id":"bb"}]}"#),
             (200, metadata),

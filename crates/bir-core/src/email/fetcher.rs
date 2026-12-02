@@ -29,7 +29,7 @@ pub enum MailProbeFailureKind {
 impl MailProbeFailureKind {
     pub fn name(self) -> &'static str {
         match self {
-            Self::ServerNotReached => "server not reached",
+            Self::ServerNotReached => "could not reach the mail server, try again",
             Self::SecureConnectionFailed => "secure connection failed",
             Self::LoginRefused => "login refused",
             Self::NotMailServer => "not a mail server",
@@ -214,12 +214,9 @@ fn shared_inbox_fetch_profiles(
     db: &std::sync::Arc<std::sync::Mutex<Database>>,
 ) -> Vec<TaxpayerProfile> {
     let Ok(db_guard) = lock_timing::lock(db) else {
-        return vec![profile.clone()];
+        return Vec::new();
     };
-    match resolve_inbox_fetch_profiles(&db_guard, profile.inbox_email()) {
-        Ok(resolved) if !resolved.is_empty() => resolved,
-        _ => vec![profile.clone()],
-    }
+    resolve_inbox_fetch_profiles(&db_guard, profile.inbox_email()).unwrap_or_default()
 }
 
 /// Try the shared inbox's credentials in order. Login refusal moves to the next stored app
@@ -308,7 +305,7 @@ fn masked_probe_error(error: anyhow::Error) -> anyhow::Error {
     if let Some(probe) = error.downcast_ref::<MailProbeError>() {
         return probe_error(
             probe.kind(),
-            crate::logging::redact_external_text_for_note(&probe.detail),
+            crate::logging::redact_external_text_for_log(&probe.detail),
         );
     }
     super::masked_external_error(error)
@@ -356,10 +353,20 @@ fn test_connection_with_connector(
         };
     let client = imap_connect(&host, imap_port(profile), tls)?;
     let (mut session, new_access_token) = authenticator.authenticate(client).map_err(|error| {
-        probe_error(
-            MailProbeFailureKind::LoginRefused,
-            format!("the mailbox refused the user name or app password ({error})"),
-        )
+        if error
+            .downcast_ref::<imap::Error>()
+            .is_some_and(|imap_error| matches!(imap_error, imap::Error::No(_)))
+        {
+            probe_error(
+                MailProbeFailureKind::LoginRefused,
+                format!("the mailbox refused the user name or app password ({error})"),
+            )
+        } else {
+            probe_error(
+                MailProbeFailureKind::ServerNotReached,
+                format!("could not reach the mail server, try again ({error})"),
+            )
+        }
     })?;
     session.examine("INBOX").map_err(|error| {
         probe_error(
@@ -379,9 +386,9 @@ fn test_connection_with_connector(
 // ── Private ──────────────────────────────────────────────────────────────────
 
 const UNSEEN_SAFE_FETCH_ITEM: &str = "BODY.PEEK[]";
-const SENDER_HEADER_FETCH_ITEM: &str = "BODY.PEEK[HEADER.FIELDS (FROM)]";
+const SENDER_HEADER_FETCH_ITEM: &str = "BODY.PEEK[HEADER.FIELDS (FROM MESSAGE-ID)]";
 const MESSAGE_SIZE_FETCH_ITEM: &str = "RFC822.SIZE";
-const MAX_RECEIPT_EMAIL_BYTES: u32 = 2 * 1024 * 1024;
+pub(crate) const MAX_RECEIPT_EMAIL_BYTES: u32 = 2 * 1024 * 1024;
 const BIR_SENDER_ADDRESS: &str = "ebirforms-noreply@bir.gov.ph";
 
 /// Whether these header bytes name BIR's sender as the one parsed mailbox.
@@ -498,16 +505,50 @@ fn fetch_with_auth(
             .iter()
             .filter_map(|message| message.size)
             .max();
-        if size.is_some_and(|size| size > MAX_RECEIPT_EMAIL_BYTES) {
+        let skip_reason = match size {
+            None => Some("size_unknown"),
+            Some(size) if size > MAX_RECEIPT_EMAIL_BYTES => Some("too_large"),
+            _ => None,
+        };
+        if let Some(reason) = skip_reason {
+            if let Ok(db_guard) = lock_timing::lock(&db) {
+                let _ = db_guard.record_receipt_mail_skip(
+                    uidvalidity,
+                    uid,
+                    profile.inbox_email(),
+                    reason,
+                    size,
+                );
+            }
             continue;
         }
         let headers = session.uid_fetch(uid.to_string(), SENDER_HEADER_FETCH_ITEM)?;
-        let exact_bir_sender = headers
-            .iter()
-            .filter_map(|message| message.header())
-            .any(exact_bir_sender_header);
+        let mut exact_bir_sender = false;
+        let mut message_id = None;
+        for header in headers.iter().filter_map(|message| message.header()) {
+            if exact_bir_sender_header(header) {
+                exact_bir_sender = true;
+                message_id = mail_parser::MessageParser::default()
+                    .parse(header)
+                    .and_then(|parsed| parsed.message_id().map(str::to_string));
+                break;
+            }
+        }
         if !exact_bir_sender {
             continue;
+        }
+        if let Some(message_id) = message_id.as_deref() {
+            let already_stored = lock_timing::lock(&db)
+                .ok()
+                .and_then(|db_guard| {
+                    db_guard
+                        .has_receipt_mail_message_id(message_id, profile.inbox_email())
+                        .ok()
+                })
+                .unwrap_or(false);
+            if already_stored {
+                continue;
+            }
         }
         let messages = session.uid_fetch(uid.to_string(), UNSEEN_SAFE_FETCH_ITEM)?;
         for msg in messages.iter() {
@@ -546,11 +587,12 @@ fn fetch_with_auth(
                                 )
                         {
                             if let Some(receipt_id) = submission_receipt.id {
-                                let _ = db_guard.save_receipt_mail_message(
+                                let _ = db_guard.save_receipt_mail_message_with_id(
                                     receipt_id,
                                     uidvalidity,
                                     uid,
                                     profile.inbox_email(),
+                                    message_id.as_deref(),
                                 );
                             }
                             // Always attempt confirm. A previous poll may have
@@ -702,7 +744,7 @@ fn poll_inbox(
     stop: &dyn Fn() -> bool,
     explicit: bool,
 ) -> (bool, bool, Option<String>) {
-    let (profile, still_pending, since) = {
+    let (profile, still_pending, since, verification_missing) = {
         let db_guard = match lock_timing::lock(&db) {
             Ok(g) => g,
             // Still pending: a lock failure says nothing about the inbox, so the job keeps its place.
@@ -712,23 +754,39 @@ fn poll_inbox(
         let now = chrono::Utc::now();
         let plan = plan_email_poll_for_address(&db_guard, email_address, now);
         let since = search_since(&db_guard, email_address, now, explicit);
-        (plan.auth_profile, plan.still_pending, since)
+        let verification_missing = db_guard
+            .list_profiles()
+            .unwrap_or_default()
+            .into_iter()
+            .any(|profile| {
+                inbox_emails_match(profile.inbox_email(), email_address)
+                    && profile.email_tracking_enabled
+                    && profile.email_auth_method == crate::profile::EmailAuthMethod::AppPassword
+                    && profile
+                        .imap_app_password
+                        .as_deref()
+                        .is_some_and(|password| !password.trim().is_empty())
+                    && !profile.has_verified_imap_app_password()
+            });
+        (
+            plan.auth_profile,
+            plan.still_pending,
+            since,
+            verification_missing,
+        )
     };
 
     let Some(since) = since else {
         return (true, false, None);
     };
 
-    if let Some(mut profile) = profile {
+    if let Some(profile) = profile {
         // A Google grant in a build that cannot renew it: said once (one alert, one banner), and the poll stops rather
         // than failing the same way every interval. Only a grant that is really stored: after Disconnect the method
         // may still read GoogleOAuth with no grant, and that is not a connection to warn about.
         if google_grant_unusable(&profile, google_sign_in_available()) {
             return google_unavailable_poll(&db, &profile);
         }
-        // Sibling Submitted drafts (Jane) must still be polled even when the
-        // grant lives on Juan and Juan's tracking toggle is off.
-        profile.email_tracking_enabled = true;
         match fetch_and_process_emails_until(&profile, db.clone(), stop, since) {
             Ok(_) => {
                 let db_guard = match lock_timing::lock(&db) {
@@ -782,6 +840,12 @@ fn poll_inbox(
                 (false, still_pending, Some(err_msg))
             }
         }
+    } else if verification_missing {
+        (
+            false,
+            true,
+            Some("Verify your mailbox again to continue receipt tracking.".to_string()),
+        )
     } else {
         (
             false,
@@ -1094,7 +1158,10 @@ mod tests {
     #[test]
     fn probe_failures_have_the_four_person_facing_names() {
         for (kind, name) in [
-            (MailProbeFailureKind::ServerNotReached, "server not reached"),
+            (
+                MailProbeFailureKind::ServerNotReached,
+                "could not reach the mail server, try again",
+            ),
             (
                 MailProbeFailureKind::SecureConnectionFailed,
                 "secure connection failed",
@@ -1463,6 +1530,16 @@ mod tests {
         bir: String,
         reported_size: u32,
     ) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        local_imap_fetch_server_shifted(identity, look_alike, bir, reported_size, 0)
+    }
+
+    fn local_imap_fetch_server_shifted(
+        identity: native_tls::Identity,
+        look_alike: String,
+        bir: String,
+        reported_size: u32,
+        uid_shift: u32,
+    ) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -1505,7 +1582,11 @@ mod tests {
                         "* 2 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 123] uid validity\r\n{tag} OK [READ-ONLY] examine completed\r\n"
                     )
                 } else if upper.contains(" UID SEARCH ") {
-                    format!("* SEARCH 1 2\r\n{tag} OK search completed\r\n")
+                    format!(
+                        "* SEARCH {} {}\r\n{tag} OK search completed\r\n",
+                        1 + uid_shift,
+                        2 + uid_shift
+                    )
                 } else if upper.contains(" UID FETCH ") {
                     let uid = upper
                         .split_whitespace()
@@ -1514,11 +1595,19 @@ mod tests {
                         .unwrap_or(0);
                     let seq = uid;
                     if upper.contains("RFC822.SIZE") {
-                        format!(
-                            "* {seq} FETCH (UID {uid} RFC822.SIZE {reported_size})\r\n{tag} OK fetch completed\r\n"
-                        )
+                        if reported_size == 0 {
+                            format!("* {seq} FETCH (UID {uid})\r\n{tag} OK fetch completed\r\n")
+                        } else {
+                            format!(
+                                "* {seq} FETCH (UID {uid} RFC822.SIZE {reported_size})\r\n{tag} OK fetch completed\r\n"
+                            )
+                        }
                     } else {
-                        let message = if uid == 1 { &look_alike } else { &bir };
+                        let message = if uid == 1 + uid_shift {
+                            &look_alike
+                        } else {
+                            &bir
+                        };
                         let (section, content) = if upper.contains("HEADER.FIELDS") {
                             ("BODY[HEADER.FIELDS (FROM)]", header_of(message))
                         } else {
@@ -1706,6 +1795,9 @@ mod tests {
             )
             .as_bytes()
         ));
+        assert!(!exact_bir_sender_header(
+            "Fróm: BIR <x@evil.example>\r\n\r\n".as_bytes()
+        ));
     }
 
     /// A network failure is not a server refusal: the check stops instead of trying the next password.
@@ -1784,6 +1876,75 @@ mod tests {
         assert_eq!(*outcomes.lock().unwrap(), [false]);
     }
 
+    fn verified_probe_profile(port: u16, database: &Database) -> TaxpayerProfile {
+        let mut profile = probe_profile(port);
+        profile.tin.segment2 = format!(
+            "{:03}",
+            200 + database
+                .list_profiles()
+                .map(|profiles| profiles.len())
+                .unwrap_or(0)
+        );
+        profile.email_tracking_enabled = true;
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        database.save_profile(profile.clone()).unwrap();
+        profile
+    }
+
+    /// An unverified app password is never used as the caller's own fallback.
+    #[test]
+    fn an_unverified_credential_is_not_used_even_for_the_calling_profile() {
+        let correct_password = "correct-fixture-password".to_string();
+        let (connector, identity) = local_tls();
+        let (port, outcomes, _) =
+            local_imap_login_matrix_server(identity, correct_password.clone(), true);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let mut profile = probe_profile(port);
+        profile.email_tracking_enabled = true;
+        profile.imap_app_password = Some(correct_password);
+        let database = Database::open_ephemeral().unwrap();
+        database.save_profile(profile.clone()).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let result = fetch_and_process_emails_until(&profile, db, &|| false, day("2026-11-01"));
+        assert!(
+            result.is_err(),
+            "an unverified credential must not be tried"
+        );
+        assert!(outcomes.lock().unwrap().is_empty());
+    }
+
+    /// A verified credential whose tracking switch is off is never forced back on or used.
+    #[test]
+    fn tracking_off_is_not_forced_on_and_the_credential_is_not_used() {
+        let correct_password = "correct-fixture-password".to_string();
+        let (connector, identity) = local_tls();
+        let (port, outcomes, _) =
+            local_imap_login_matrix_server(identity, correct_password.clone(), true);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let mut profile = probe_profile(port);
+        profile.email_tracking_enabled = false;
+        profile.imap_app_password = Some(correct_password);
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        let database = Database::open_ephemeral().unwrap();
+        database.save_profile(profile.clone()).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let result =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"));
+        assert!(result.unwrap().is_empty(), "tracking off is a no-op");
+        assert!(outcomes.lock().unwrap().is_empty());
+        assert!(
+            !db.lock()
+                .unwrap()
+                .list_profiles()
+                .unwrap()
+                .first()
+                .unwrap()
+                .email_tracking_enabled
+        );
+    }
+
     /// #604: the real IMAP fetch path reads headers first. A display-name look-alike is never opened; the exact
     /// BIR address is the only message whose body is fetched, with PEEK in both stages.
     #[test]
@@ -1806,9 +1967,9 @@ mod tests {
         );
         let (port, commands) = local_imap_fetch_server(identity, look_alike, template);
         TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
-        let mut profile = probe_profile(port);
-        profile.email_tracking_enabled = true;
-        let db = std::sync::Arc::new(std::sync::Mutex::new(Database::open_ephemeral().unwrap()));
+        let database = Database::open_ephemeral().unwrap();
+        let profile = verified_probe_profile(port, &database);
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
         let result = fetch_and_process_emails_until(&profile, db, &|| false, day("2026-11-01"));
         let receipts =
             result.unwrap_or_else(|error| panic!("the local fetch must complete: {error:?}"));
@@ -1833,10 +1994,10 @@ mod tests {
             .collect();
         assert_eq!(fetches.len(), 5, "{transcript}");
         let header_one = fetches.iter().position(|line| {
-            line.contains("UID FETCH 1") && line.contains("BODY.PEEK[HEADER.FIELDS (FROM)]")
+            line.contains("UID FETCH 1") && line.contains("BODY.PEEK[HEADER.FIELDS")
         });
         let header_two = fetches.iter().position(|line| {
-            line.contains("UID FETCH 2") && line.contains("BODY.PEEK[HEADER.FIELDS (FROM)]")
+            line.contains("UID FETCH 2") && line.contains("BODY.PEEK[HEADER.FIELDS")
         });
         let body_two = fetches
             .iter()
@@ -1880,16 +2041,50 @@ mod tests {
         let (port, commands) =
             local_imap_fetch_server_sized(identity, look_alike, bir, MAX_RECEIPT_EMAIL_BYTES + 1);
         TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
-        let mut profile = probe_profile(port);
-        profile.email_tracking_enabled = true;
-        let db = std::sync::Arc::new(std::sync::Mutex::new(Database::open_ephemeral().unwrap()));
-        let receipts = fetch_and_process_emails_until(&profile, db, &|| false, day("2026-11-01"))
-            .expect("oversize mail is skipped, not a fetch failure");
+        let database = Database::open_ephemeral().unwrap();
+        let profile = verified_probe_profile(port, &database);
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("oversize mail is skipped, not a fetch failure");
         assert!(receipts.is_empty());
         let transcript = commands.lock().unwrap().join("");
         assert!(transcript.contains("RFC822.SIZE"), "{transcript}");
         assert!(!transcript.contains("HEADER.FIELDS"), "{transcript}");
         assert!(!transcript.contains("BODY.PEEK[]"), "{transcript}");
+        assert_eq!(
+            db.lock()
+                .unwrap()
+                .receipt_mail_skip_counts("inbox@example.test")
+                .unwrap(),
+            (2, 0)
+        );
+    }
+
+    #[test]
+    fn a_message_without_a_size_is_never_opened_and_is_counted() {
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture();
+        let (port, commands) = local_imap_fetch_server_sized(identity, look_alike, bir, 0);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let database = Database::open_ephemeral().unwrap();
+        let profile = verified_probe_profile(port, &database);
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("unknown-size mail is skipped, not a fetch failure");
+        assert!(receipts.is_empty());
+        let transcript = commands.lock().unwrap().join("");
+        assert!(transcript.contains("RFC822.SIZE"), "{transcript}");
+        assert!(!transcript.contains("HEADER.FIELDS"), "{transcript}");
+        assert!(!transcript.contains("BODY.PEEK[]"), "{transcript}");
+        assert_eq!(
+            db.lock()
+                .unwrap()
+                .receipt_mail_skip_counts("inbox@example.test")
+                .unwrap(),
+            (0, 2)
+        );
     }
 
     #[test]
@@ -1901,8 +2096,10 @@ mod tests {
             let (look_alike, bir) = exact_bir_fixture();
             let (port, commands) = local_imap_fetch_server(identity, look_alike, bir);
             TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
-            let mut profile = probe_profile(port);
-            profile.email_tracking_enabled = true;
+            let profile = {
+                let guard = db.lock().unwrap();
+                verified_probe_profile(port, &guard)
+            };
             let receipts =
                 fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
                     .expect("the local fetch completes");
@@ -1923,6 +2120,42 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn the_same_message_id_is_not_downloaded_again_under_a_new_uid() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (look_alike, bir) = exact_bir_fixture();
+        for (round, shift) in [(0, 0), (1, 2)] {
+            let (connector, identity) = local_tls();
+            let (port, commands) = local_imap_fetch_server_shifted(
+                identity,
+                look_alike.clone(),
+                bir.clone(),
+                100,
+                shift,
+            );
+            TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+            let profile = {
+                let guard = db.lock().unwrap();
+                verified_probe_profile(port, &guard)
+            };
+            let receipts =
+                fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                    .expect("the local fetch completes");
+            let transcript = commands.lock().unwrap().join("");
+            let bodies = transcript.matches("BODY.PEEK[]").count();
+            if round == 0 {
+                assert_eq!(receipts.len(), 1);
+                assert_eq!(bodies, 1, "first poll downloads the body: {transcript}");
+            } else {
+                assert!(receipts.is_empty());
+                assert_eq!(
+                    bodies, 0,
+                    "same Message-ID is not opened again: {transcript}"
+                );
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1937,6 +2170,19 @@ mod external_log_tests {
         });
         assert!(!text.contains("1234567890000"), "{text}");
         assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    #[test]
+    fn verify_and_no_profile_error_strings_never_reach_the_log_raw() {
+        let error = super::probe_error(
+            super::MailProbeFailureKind::ServerNotReached,
+            "could not reach payroll.team@example.com for TIN 1234567890000",
+        );
+        let masked = super::masked_probe_error(error);
+        assert!(!masked.to_string().contains("payroll.team@example.com"));
+        assert!(!masked.to_string().contains("1234567890000"));
+        let missing = "Verify your mailbox again to continue receipt tracking.";
+        assert!(!missing.contains('@'));
     }
 
     #[test]
