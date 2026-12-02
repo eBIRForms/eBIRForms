@@ -536,7 +536,7 @@ for (const { name, size, device } of SIZES) {
     const app = await at({ demo: true, mode: "solo", firstRun: false });
     await toCode(app);
     // Focus is intentionally deferred one tick until the boxes exist; wait for the caret the focus draws, then the first key proves no tap was needed.
-    await app.waitFor("id:gate-code-boxes-caret-0", { timeout: 5000 });
+    await app.waitFor("id:gate-code-boxes-caret", { timeout: 5000 });
     // The first key lands in the boxes, though nothing pressed them: they have the focus.
     await typeKeys(app, "2");
     expect(app.value("id:gate-code-boxes")).toBe("2");
@@ -607,7 +607,8 @@ for (const { name, size, device } of SIZES) {
     await app.waitFor("text:Sign-in is not available right now. Try again in a few minutes.", { timeout: 10000 });
     expect(app.value("id:gate-code-boxes")).toBe("246810");
     expect(calls(app).split(",").filter((c) => c.startsWith("cloud_account_email_verify")).length).toBe(1);
-    await typeKeys(app, "7");
+    // Full boxes draw no empty-cell caret, so these rejected keys need no caret wait.
+    await app.keyboard.press("7");
     await app.keyboard.press("6");
     await app.wait(300);
     expect(app.value("id:gate-code-boxes")).toBe("246810");

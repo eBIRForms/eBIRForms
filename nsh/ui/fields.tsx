@@ -1238,7 +1238,7 @@ function DigitCellInput(props: DigitCellEditProps) {
                   <View testID={props.testID ? `${props.testID}-cell-${ix()}` : undefined} class={cellClass(ix())} style={props.cellStyle}>
                     <Text class={props.digitClass}>{code().charAt(ix()) ? (props.masked ? "\u{2022}" : code().charAt(ix())) : ""}</Text>
                     <If when={focused() && !props.disabled && !code().charAt(ix()) && active() === ix()}>
-                      <View testID={props.testID ? `${props.testID}-caret-${ix()}` : undefined} class={props.caretClass} style={{ opacity: caretOn() ? 1 : 0 }} />
+                      <View testID={props.testID ? `${props.testID}-caret` : undefined} class={props.caretClass} style={{ opacity: caretOn() ? 1 : 0 }} />
                     </If>
                   </View>
                 )}

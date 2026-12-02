@@ -98,10 +98,10 @@ for (const size of [
     await app.type("id:p", "1234");
     // The input covers all six cells, so its middle is a tap inside the code (about the third box).
     await app.press("id:p");
-    expect(app.shows("id:p-caret-4")).toBe(true);
+    expect(app.shows("id:p-cell-4 >> id:p-caret")).toBe(true);
     await app.keyboard.press("9");
     expect(app.value("id:p")).toBe("12349");
-    expect(app.shows("id:p-caret-5")).toBe(true);
+    expect(app.shows("id:p-cell-5 >> id:p-caret")).toBe(true);
   });
 
   test(`${size.name}: a single-digit paste leaves the end rule working`, async () => {
@@ -233,7 +233,7 @@ test("the caret is steady with reduced motion", async () => {
   await app.type("id:p", "1");
   // Never blinked: solid at every sample, well past a blink interval.
   for (let i = 0; i < 6; i++) {
-    expect(app.viewStyle("id:p-caret-1")?.opacity ?? 1).toBe(1);
+    expect(app.viewStyle("id:p-cell-1 >> id:p-caret")?.opacity ?? 1).toBe(1);
     await app.wait(300);
   }
 });
@@ -242,14 +242,14 @@ test("the caret is solid for 300 ms after an edit, then blinks", async () => {
   const app = await open(ENTRY, { clock: {} });
   await app.waitFor("id:p");
   await app.type("id:p", "1");
-  expect(app.viewStyle("id:p-caret-1")?.opacity ?? 1).toBe(1);
+  expect(app.viewStyle("id:p-cell-1 >> id:p-caret")?.opacity ?? 1).toBe(1);
   await app.wait(200);
-  expect(app.viewStyle("id:p-caret-1")?.opacity ?? 1).toBe(1);
+  expect(app.viewStyle("id:p-cell-1 >> id:p-caret")?.opacity ?? 1).toBe(1);
   // Past the hold and deep into the first hidden half (500 ms), the caret is off at some point.
   let sawOff = false;
   for (let i = 0; i < 12; i++) {
     await app.wait(150);
-    if ((app.viewStyle("id:p-caret-1")?.opacity ?? 1) === 0) sawOff = true;
+    if ((app.viewStyle("id:p-cell-1 >> id:p-caret")?.opacity ?? 1) === 0) sawOff = true;
   }
   expect(sawOff).toBe(true);
 });
