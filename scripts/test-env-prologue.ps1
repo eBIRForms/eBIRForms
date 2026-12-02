@@ -22,7 +22,9 @@ foreach ($var in (Get-ChildItem Env:).Name) {
     if ($pass -contains 'SystemRoot' -and $var -ieq 'SystemRoot') { $drop = $false }
     if ($drop) { Remove-Item "Env:$var" -ErrorAction SilentlyContinue }
 }
-$tmp = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("birtest-" + [guid]::NewGuid().ToString('N'))) -Force
+$tempRoot = $env:TEMP
+if (-not $tempRoot) { $tempRoot = [System.IO.Path]::GetTempPath() }
+$tmp = New-Item -ItemType Directory -Path (Join-Path $tempRoot ("birtest-" + [guid]::NewGuid().ToString('N'))) -Force
 $env:HOME = $tmp.FullName
 $env:USERPROFILE = $tmp.FullName
 $env:LOCALAPPDATA = Join-Path $tmp.FullName 'AppData\Local'

@@ -173,8 +173,15 @@ class EmptiedEnvironmentTests(unittest.TestCase):
         planted = {"BUWIZ_RELAY_SEND": "x", "DEVELOPER_MODE": "1", "BIR_LOG_DIR": "/tmp/x",
                    "BIR_GUARD_KEEP": "BUWIZ_RELAY_SEND", "SOMETHING_NEVER_HEARD_OF": "1",
                    "BIR_PRINT_BLESS_INVENTORY": "0", "GOOGLE_CLIENT_SECRET": "x", "HOME": "/invented"}
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", "/invented"),
-               "TMPDIR": os.environ.get("TMPDIR", "/tmp")}
+        # Seed exactly what the pass-through contract promises: the pass-through names the launching
+        # machine actually has (on Windows that is SystemRoot, TEMP, PATHEXT — the child cannot start
+        # or make a temp folder without them), never anything else, plus the planted leak attempts.
+        env = {}
+        for name, value in os.environ.items():
+            if name in PASS or any(name.startswith(prefix) for prefix in PREFIXES):
+                env[name] = value
+        if sys.platform == "win32":
+            env.setdefault("SystemRoot", os.environ.get("SystemRoot", r"C:\Windows"))
         env.update(planted)
         allowed_extra = set(PINS) | {"HOME", "XDG_DATA_HOME", "BIR_TEST_REAL_HOME", "CARGO_HOME", "RUSTUP_HOME",
                                      "PWD", "SHLVL", "_", "OLDPWD", "CARGO_TARGET_DIR", "BIR_DOTENV_SKIP"}
@@ -202,7 +209,13 @@ class EmptiedEnvironmentTests(unittest.TestCase):
                 self.assertGreaterEqual(len(envs), replacements, f"{name}: stand-in ran {len(envs)} of {replacements}")
                 for dump in envs:
                     visible = set(dump.split())
-                    unexpected = visible - allowed_extra - os_injected - set(PASS) - {"RUSTUP_TOOLCHAIN"}
+                    if windows:
+                        # Windows environment names are case-insensitive and pwsh hands Python the
+                        # machine casing (Path, not PATH): compare uppercase on both sides there.
+                        visible = {n.upper() for n in visible}
+                    pass_cmp = {n.upper() for n in PASS} if windows else set(PASS)
+                    extra_cmp = {n.upper() for n in allowed_extra | os_injected} if windows else (allowed_extra | os_injected)
+                    unexpected = visible - extra_cmp - pass_cmp - {"RUSTUP_TOOLCHAIN"}
                     unexpected = {n for n in unexpected if not any(n.startswith(p) for p in PREFIXES)}
                     self.assertEqual(set(), unexpected, f"{name}: names beyond pass-through + recipe sets: {unexpected}")
                     for pin in PINS:
