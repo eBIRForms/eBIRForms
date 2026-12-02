@@ -8105,7 +8105,7 @@ mod tests {
         setup();
         let scratch = ScratchDir::new("client-refused");
         let archive = profile_archive(&scratch);
-        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, "111222333")).unwrap();
         let error = import_archive_from(&archive).unwrap_err();
         with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error.message(), crate::client_session::ADD_PROFILE_REFUSED);
