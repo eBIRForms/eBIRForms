@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-const CURRENT_MIGRATION_VERSION: i32 = 24;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 24;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -14,6 +14,10 @@ const NO_LONGER_VALID_MIGRATION_SUGGESTION_REASON: &str =
 
 pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     let mut version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+
+    if version > CURRENT_MIGRATION_VERSION {
+        return Err(DbError::NewerVersion);
+    }
 
     if version == 0 {
         // Check if this is an existing unversioned database (legacy)

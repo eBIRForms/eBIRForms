@@ -84,16 +84,24 @@ CODE_KIND_WORDS = {"authenticator", "verification", "security", "confirmation", 
                    "digit", "access", "one"}
 SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # A recipe marked sign_in is only the account-gate boundary: observation and ordinary presses/typing there, never the
-# app's filing or data planes. Every targeted step must stay on these prefixes or the explicit non-writing setup ids.
+# app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
+# or the observation-only frame proof.
 SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
-# The first-run page's own ids (nsh/screens/auth/Setup.tsx) that do not finish admin set-up. The containers hold
-# writing children: press/click/long_press/scroll may never act on one because gpui-agent's `--within` or virtual
-# delivery can hit a child; assert and wait_until may only observe them. The leaf ids here do not write. setup-solo
-# and setup-pin-submit write; setup-key-done only signs the admin in after that write, and all three stay outside.
+# The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
+# long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
+# and wait_until may only observe them. The leaf ids here do not write. `setup-solo` is the one setup-writing control
+# a mock sign-in recipe may press: it names no secret. A suite that needs that one choice to finish first-run setup
+# seeds exactly one fixture taxpayer (`plant: legacy-fixture`); without one it only opens taxpayer creation.
+# `setup-pin-submit` writes a PIN and `setup-key-done` completes that secret flow, so both stay outside.
 SIGN_IN_SETUP_CONTAINERS = ("setup-root", "setup-card", "setup-pin-card", "setup-key-card", "setup-taxpayer")
 SIGN_IN_SETUP_ACTING_IDS = ("setup-helpdesk", "setup-admin-pin", "setup-back", "setup-key")
-SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS
+SIGN_IN_SETUP_FORBIDDEN_IDS = ("setup-pin-submit", "setup-key-done", "setup-change-confirm-btn", "setup-change-pin",
+                               "setup-solo-card", "setup-helpdesk-card")
+SIGN_IN_SETUP_SOLO = "setup-solo"
+SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
+# `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
+SIGN_IN_COMPLETION_IDS = ("frame",)
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -843,8 +851,13 @@ def sign_in_recipe_problem(step, params=None):
         item = bind(item, params or {})
         if placeholders_in_text(item):
             continue
-        allowed = item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS
+        allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
+                   item in SIGN_IN_COMPLETION_IDS)
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
+            allowed = False
+        if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
+            allowed = False
+        if item in SIGN_IN_COMPLETION_IDS and op not in ("assert", "wait_until"):
             allowed = False
         if not allowed:
             return f"node {item!r}"
@@ -860,8 +873,8 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
             boundary = sign_in_recipe_problem(step, params)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
-                                f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the non-writing "
-                                "first-run setup nodes")
+                                f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
+                                "first-run setup boundary")
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
                             "\"send\": true")
@@ -985,6 +998,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
                 raise SuiteError(f"--accounts mock refuses {name}={value}: the account server must be loopback "
                                  "(127.0.0.1, [::1] or localhost)")
     env = dict(environ)
+    env.pop(VERIFICATION_CODE_ENV, None)
     env.update({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1", "BUWIZ_NO_KEYCHAIN": "1",
                 "GPUI_AGENT_TOKEN": token, "GPUI_AGENT_ADDR": addr, ACCOUNTS_ENV: accounts})
     for name in LIVE_SEND_VARS:
@@ -1036,7 +1050,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         for name in ACCOUNT_VARS:
             if not is_loopback_url(env.get(name)):
                 env.pop(name, None)
-    guard_dotenv_keys(env, PINNED_LAUNCH_VARS + LIVE_SEND_VARS + ACCOUNT_VARS)
+    guard_dotenv_keys(env, PINNED_LAUNCH_VARS + LIVE_SEND_VARS + ACCOUNT_VARS + (VERIFICATION_CODE_ENV,))
     return env
 
 
@@ -1123,6 +1137,14 @@ def fallback_variant(entry, form_factor):
     return fallback
 
 
+def account_mode_applies(entry, accounts):
+    """Whether a suite entry belongs to this accounts mode."""
+    wanted = entry.get("accounts")
+    if wanted is None:
+        return True
+    return accounts in (wanted if isinstance(wanted, list) else [wanted])
+
+
 def check_suite(suite, feature_check="static", indexed_entries=None, extra_params=None, accounts="bypass"):
     """Every problem of `suite` that would stop it before a host sees it, as sentences (empty: it can run).
 
@@ -1148,6 +1170,12 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     for index, entry in indexed_entries:
         name = entry.get("name")
         where = f"recipe {index + 1} ({name or 'no name'})"
+        wanted_accounts = entry.get("accounts")
+        allowed_accounts = wanted_accounts if isinstance(wanted_accounts, list) else [wanted_accounts] if wanted_accounts else []
+        if wanted_accounts is not None and (not allowed_accounts or any(item not in ("bypass", "mock", "test") for item in allowed_accounts)):
+            problems.append(f"{where}: accounts names an unknown accounts mode")
+        if not account_mode_applies(entry, accounts):
+            continue
         if not name or name in seen:
             problems.append(f"{where}: needs a unique name")
         seen.add(name)
@@ -1231,6 +1259,13 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 cli_key = "send_needs_cli" if file in send_files else "needs_cli"
                 problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"{cli_key}\": \"0.4.1\" "
                                 "with a fallback")
+        needed_accounts = entry.get("needs_accounts")
+        valid_modes = ("bypass", "mock", "test")
+        valid = isinstance(needed_accounts, str) and needed_accounts in valid_modes
+        valid = valid or (isinstance(needed_accounts, list) and bool(needed_accounts) and
+                          all(isinstance(mode, str) and mode in valid_modes for mode in needed_accounts))
+        if needed_accounts is not None and not valid:
+            problems.append(f"{where}: needs_accounts is one of bypass, mock, test, or a non-empty list of them")
         may_scroll = entry.get("may_scroll")
         lists = may_scroll.values() if isinstance(may_scroll, dict) else [may_scroll] if may_scroll is not None else []
         known_ids = set()
@@ -1677,9 +1712,18 @@ def recipe_params(suite, entry, context):
 def plan_entry(entry, suite, context):
     """What to do with `entry` on this host: (file or None, note or None, status-if-not-run or None)."""
     form_factor, target = context["form_factor"], context["target"]
+    if not account_mode_applies(entry, context.get("accounts", "bypass")):
+        wanted = entry.get("accounts")
+        wanted_text = "/".join(wanted) if isinstance(wanted, list) else str(wanted)
+        return None, f"needs --accounts {wanted_text}", "skipped"
     file = planned_variant(entry, form_factor, target, context.get("allow_send"))
     if not file:
         return None, f"no {form_factor} variant", "skipped"
+    needed_accounts = entry.get("needs_accounts")
+    if needed_accounts:
+        modes = [needed_accounts] if isinstance(needed_accounts, str) else list(needed_accounts)
+        if context.get("accounts", "bypass") not in modes:
+            return None, "needs --accounts " + " or --accounts ".join(modes), "skipped"
     reasons = []
     need_cli = file_needs_cli(entry, file)
     if need_cli and not version_at_least(context.get("cli_version"), need_cli):
@@ -2294,7 +2338,7 @@ def evidence_file_with_secret(folder, secret):
     return found[0] if found else None
 
 
-def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=False):
+def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=False, accounts="test"):
     """One direct gpui-agent sign-in step. The verification code never appears in `args`; failures name only the step,
     because gpui-agent error output can quote what a field contains."""
     code, out, err = agent.run(*args, timeout=90, input_text=input_text)
@@ -2304,7 +2348,36 @@ def sign_in_step(agent, label, *args, input_text=None, log=None, blank_detail=Fa
             detail = log.redact(detail)
         if input_text is not None or blank_detail:
             detail = ""
-        raise SuiteError(f"--accounts test sign-in failed at {label}: {detail[-240:] or 'gpui-agent refused the step'}")
+        raise SuiteError(f"--accounts {accounts} sign-in failed at {label}: {detail[-240:] or 'gpui-agent refused the step'}")
+
+
+def sign_in_log_target(args):
+    """The target a direct sign-in step names in the evidence log, rather than its CLI option."""
+    if len(args) >= 3 and args[0] == "wait-until" and args[1] == "--id":
+        return args[2]
+    return args[1] if len(args) > 1 else args[0]
+
+
+def sign_in_mock_account(agent, log):
+    """Sign the mock-mode app in as the runner's invented first account. The deterministic mock code reaches
+    gpui-agent only on stdin and is never a recipe parameter, command argument or log line here."""
+    t0 = time.monotonic()
+    steps = [
+        ("start", ("click", "gate-start-continue"), None),
+        ("email page", ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"), None),
+        ("email", ("type", "gate-email", mock_account_params()["account_a"], "--no-read-back"), None),
+        ("continue", ("click", "gate-continue"), None),
+        ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
+        ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), mock_account_params()["code_1"]),
+        ("signed in", ("wait-until", "--id", "setup-solo", "--timeout-ms", "30000"), None),
+    ]
+    for label, args, stdin in steps:
+        step_t0 = time.monotonic()
+        sign_in_step(agent, label, *args, input_text=stdin, log=log,
+                     blank_detail=label in ("code", "signed in"), accounts="mock")
+        log.line("sign-in-mock", sign_in_log_target(args), label,
+                 (time.monotonic() - step_t0) * 1000)
+    return {"name": "sign-in-mock", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
 
 
 def sign_in_test_account(agent, code, log, before_code=None, pending=None):
@@ -2313,12 +2386,12 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
     t0 = time.monotonic()
     steps = [
         ("start", ("click", "gate-start-continue"), None),
-        ("email page", ("wait_until", "gate-email", "--timeout-ms", "10000"), None),
+        ("email page", ("wait-until", "--id", "gate-email", "--timeout-ms", "10000"), None),
         ("email", ("type", "gate-email", TEST_ACCOUNT_EMAIL, "--no-read-back"), None),
         ("continue", ("click", "gate-continue"), None),
-        ("code page", ("wait_until", "gate-code-boxes", "--timeout-ms", "20000"), None),
+        ("code page", ("wait-until", "--id", "gate-code-boxes", "--timeout-ms", "20000"), None),
         ("code", ("type", "gate-code-boxes", "--stdin", "--no-read-back"), code),
-        ("signed in", ("wait_until", "frame", "--timeout-ms", "30000"), None),
+        ("signed in", ("wait-until", "--id", "frame", "--timeout-ms", "30000"), None),
     ]
     for label, args, stdin in steps:
         if label == "code" and before_code is not None:
@@ -2330,7 +2403,7 @@ def sign_in_test_account(agent, code, log, before_code=None, pending=None):
             pending(True)
         if pending is not None and label == "signed in":
             pending(False)
-        log.line("sign-in-test", args[1] if len(args) > 1 else args[0], label,
+        log.line("sign-in-test", sign_in_log_target(args), label,
                  (time.monotonic() - step_t0) * 1000)
     return {"name": "sign-in-test", "status": "pass", "ms": int((time.monotonic() - t0) * 1000), "steps": []}
 
@@ -2353,7 +2426,7 @@ def sign_out_test_account(agent, log):
     try:
         sign_in_step(agent, "account row", "click", "account-row")
         sign_in_step(agent, "sign out", "click", "menu-logout")
-        sign_in_step(agent, "signed out", "wait_until", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
+        sign_in_step(agent, "signed out", "wait-until", "--id", SIGN_IN_GATE_NODE, "--timeout-ms", "10000")
         log.line("sign-in-test", "sign-out", "signed out", 0)
         return True
     except SuiteError as error:
@@ -2397,6 +2470,9 @@ def run(args):
                                if os.environ.get(name)]
     if verification_code:
         secret_values.append(verification_code)
+    if args.accounts == "mock":
+        fixtures = mock_account_params()
+        secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
@@ -2497,6 +2573,15 @@ def run(args):
                                extra_params=account_params, accounts=args.accounts)
         if problems:
             raise SuiteError("the suite cannot run on this host:\n  " + "\n  ".join(problems))
+        if args.accounts == "mock" and not any(entry.get("sign_in") for entry in suite["recipes"]):
+            try:
+                sign_in = sign_in_mock_account(window, log)
+            except SuiteError as error:
+                redacted = log.redact(str(error))
+                results.append({"name": "sign-in-mock", "status": "fail", "ms": 0, "steps": [],
+                                "error": redacted})
+                raise SuiteError(redacted) from None
+            results.append(sign_in)
         if args.accounts == "test":
             def arm_test_signout():
                 nonlocal test_signin_done

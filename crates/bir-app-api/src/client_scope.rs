@@ -84,6 +84,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("record_screen_log", Rule::Owner),
     ("agent_take", Rule::Owner),
     ("pull_device_filings", Rule::Owner),
+    ("accept_device_filing", Rule::Owner),
     ("shell_set_chrome", Rule::Owner),
     ("cloud_account_status", Rule::Always),
     ("cloud_account_gate", Rule::Always),
@@ -92,11 +93,11 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
     ("welcome_first_time", Rule::Owner),
-    ("cloud_account_email_start", Rule::Owner),
-    ("cloud_account_email_verify", Rule::Owner),
-    ("cloud_account_email_resend", Rule::Owner),
-    ("cloud_account_email_cancel", Rule::Owner),
-    ("cloud_account_email_pending", Rule::Owner),
+    ("cloud_account_email_start", Rule::Always),
+    ("cloud_account_email_verify", Rule::Always),
+    ("cloud_account_email_resend", Rule::Always),
+    ("cloud_account_email_cancel", Rule::Always),
+    ("cloud_account_email_pending", Rule::Always),
     ("client_handoff_state", Rule::Always),
     ("set_client_handoff", Rule::Owner),
     ("list_taxpayers", Rule::ScopedRead),
@@ -193,8 +194,8 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("legacy_unlock_not_mine", Rule::Owner),
     ("owner_biometric_state", Rule::Always),
     ("set_owner_biometrics", Rule::Owner),
-    ("unlock_owner_biometric", Rule::Owner),
-    ("prove_device_owner", Rule::Owner),
+    ("unlock_owner_biometric", Rule::Always),
+    ("prove_device_owner", Rule::Always),
     ("verify_owner_totp", Rule::Always),
 ];
 
@@ -277,7 +278,29 @@ fn allow(root: &str, found: Option<String>) -> Result<(), HostError> {
     }
 }
 
+fn cloud_sign_in_verb(name: &str) -> bool {
+    matches!(
+        name,
+        "cloud_account_email_start"
+            | "cloud_account_email_verify"
+            | "cloud_account_email_resend"
+            | "cloud_account_email_cancel"
+            | "cloud_account_email_pending"
+    )
+}
+
 pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostError> {
+    // Account sign-in is the way back from every signed-out state, even one whose closed room still
+    // holds a client record. Inside an open client session it is not a way out: only an owner proof is.
+    if cloud_sign_in_verb(name) {
+        if !crate::bir_module::room_is_open() {
+            return Ok(());
+        }
+        return match scope_for_guard()? {
+            Some(_) => Err(HostError::new(CLIENT_WRITE_REFUSED)),
+            None => Ok(()),
+        };
+    }
     let rule = RULES
         .iter()
         .find_map(|(n, rule)| (*n == name).then_some(*rule))
@@ -305,41 +328,26 @@ fn object_scoped_root(value: &HostValue) -> Option<String> {
     value_tin_root(value)
 }
 
-fn scoped_value(value: HostValue, client: &str, strict: bool) -> HostValue {
+fn scoped_value(value: HostValue, client: &str) -> HostValue {
     match value {
-        HostValue::Array(values) => {
-            let carries_scope = values
-                .iter()
-                .any(|value| object_scoped_root(value).is_some());
-            HostValue::Array(
-                values
-                    .into_iter()
-                    .filter(|value| {
-                        if strict {
-                            object_scoped_root(value).as_deref() == Some(client)
-                        } else {
-                            !carries_scope || object_scoped_root(value).as_deref() == Some(client)
-                        }
-                    })
-                    .map(|value| scoped_value(value, client, strict))
-                    .collect(),
-            )
-        }
-        HostValue::Object(fields) => HostValue::Object(
-            fields
+        // Only the returned list itself is a list of scoped rows. Arrays inside a row are its data
+        // (years, branches, fields), not more row lists, and are never filtered away.
+        HostValue::Array(values) => HostValue::Array(
+            values
                 .into_iter()
-                .map(|(name, value)| (name, scoped_value(value, client, strict)))
+                .filter(|value| object_scoped_root(value).as_deref() == Some(client))
                 .collect(),
         ),
-        scalar => scalar,
+        value => value,
     }
 }
 
 pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResult) -> HostResult {
-    if matches!(name, "verify_owner_pin" | "use_recovery_key" | "mac_login")
-        && matches!(&result, Ok(HostValue::Bool(true)))
-    {
-        crate::bir_module::with_database(|db| {
+    let credential_ended_client =
+        matches!(name, "verify_owner_pin" | "use_recovery_key" | "mac_login")
+            && matches!(&result, Ok(HostValue::Bool(true)));
+    if credential_ended_client {
+        crate::bir_module::with_account_database(|db| {
             crate::client_session::clear_taxpayer_sign_in(db)?;
             Ok(())
         })?;
@@ -347,6 +355,7 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
     let client = match scope_here() {
         Ok(client) => client,
         Err(error) if live_database_in_use(&error) => return Err(error),
+        Err(_) if matches!(result, Ok(HostValue::Null)) => return result,
         Err(_) => return Err(HostError::new(CLIENT_WRITE_REFUSED)),
     };
     if client.is_some() {
@@ -365,6 +374,59 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                                     | "has_recovery_key"
                             ) {
                                 (key, HostValue::Null)
+                            } else {
+                                (key, value)
+                            }
+                        })
+                        .collect(),
+                ));
+            }
+            ("owner_lock_state", Ok(HostValue::Object(fields))) => {
+                return Ok(HostValue::Object(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| {
+                            if matches!(
+                                key.as_str(),
+                                "has_pin"
+                                    | "has_credential"
+                                    | "needs_totp"
+                                    | "totp_proven"
+                                    | "biometrics_on"
+                                    | "set_at"
+                                    | "failures"
+                                    | "wait_secs"
+                                    | "store_lost"
+                            ) {
+                                (key, HostValue::Null)
+                            } else {
+                                (key, value)
+                            }
+                        })
+                        .collect(),
+                ));
+            }
+            ("owner_biometric_state", Ok(HostValue::Object(fields))) => {
+                return Ok(HostValue::Object(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| {
+                            if key == "enabled" {
+                                (key, HostValue::Null)
+                            } else {
+                                (key, value)
+                            }
+                        })
+                        .collect(),
+                ));
+            }
+            ("unlock_owner_biometric", Ok(HostValue::Object(fields))) => {
+                return Ok(HostValue::Object(
+                    fields
+                        .into_iter()
+                        .map(|(key, value)| {
+                            if key == "proof" && value.as_str() == Some("unavailable") {
+                                (key, HostValue::Str("cancelled".into()))
                             } else {
                                 (key, value)
                             }
@@ -398,7 +460,7 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
         return result;
     }
     match scope_here() {
-        Ok(Some(client)) => result.map(|value| scoped_value(value, &client, true)),
+        Ok(Some(client)) => result.map(|value| scoped_value(value, &client)),
         Ok(None) => result,
         Err(error) if live_database_in_use(&error) => Err(error),
         Err(_) => Err(HostError::new(CLIENT_WRITE_REFUSED)),
@@ -431,6 +493,15 @@ mod tests {
         assert_eq!(value_tin_root(&profile).as_deref(), Some("123456788"));
     }
 
+    fn scoped_rows_after(rows: HostValue) -> HostValue {
+        crate::bir_module::use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        after("list_deadlines", &HostArguments::new(vec![]), Ok(rows)).unwrap()
+    }
+
     #[test]
     fn strict_scoped_reads_drop_elements_without_a_tin() {
         let rows = HostValue::Array(vec![
@@ -440,7 +511,7 @@ mod tests {
                 ("name".into(), HostValue::Str("own".into())),
             ]),
         ]);
-        let HostValue::Array(filtered) = scoped_value(rows, "123456788", true) else {
+        let HostValue::Array(filtered) = scoped_rows_after(rows) else {
             panic!("an array stays an array");
         };
         assert_eq!(filtered.len(), 1);
@@ -458,7 +529,7 @@ mod tests {
                 ("name".into(), HostValue::Str("client".into())),
             ]),
         ]);
-        let scoped = scoped_value(rows, "123456788", true);
+        let scoped = scoped_rows_after(rows);
         let HostValue::Array(rows) = scoped else {
             panic!("array")
         };
@@ -467,15 +538,33 @@ mod tests {
             1,
             "the row without a TIN is dropped even when nothing carries scope"
         );
-        let all_scopeless = scoped_value(
-            HostValue::Array(vec![HostValue::Object(vec![(
-                "name".into(),
-                HostValue::Str("owner only".into()),
-            )])]),
-            "123456788",
-            true,
-        );
+        let all_scopeless = scoped_rows_after(HostValue::Array(vec![HostValue::Object(vec![(
+            "name".into(),
+            HostValue::Str("owner only".into()),
+        )])]));
         assert_eq!(all_scopeless, HostValue::Array(vec![]));
+    }
+
+    #[test]
+    fn scoped_rows_keep_their_nested_arrays_whole() {
+        let nested = HostValue::Array(vec![
+            HostValue::Object(vec![("name".into(), HostValue::Str("nested".into()))]),
+            HostValue::Str("scalar".into()),
+        ]);
+        let rows = HostValue::Array(vec![HostValue::Object(vec![
+            ("tin_root".into(), HostValue::Str("123456788".into())),
+            ("items".into(), nested.clone()),
+        ])]);
+        let HostValue::Array(scoped) = scoped_rows_after(rows) else {
+            panic!("an array stays an array");
+        };
+        let HostValue::Object(row) = &scoped[0] else {
+            panic!("the client row stays an object");
+        };
+        assert_eq!(
+            row.iter().find(|(key, _)| key == "items"),
+            Some(&("items".into(), nested))
+        );
     }
 
     #[test]
@@ -483,9 +572,12 @@ mod tests {
         let module = crate::bir_module::module();
         let registered = module.function_names().into_iter().collect::<BTreeSet<_>>();
         let ruled = RULES.iter().map(|(name, _)| *name).collect::<BTreeSet<_>>();
-        assert_eq!(
-            ruled, registered,
-            "one rule for every name module() registers"
+        for name in &registered {
+            assert!(ruled.contains(name), "{name} has no client-scope rule");
+        }
+        assert!(
+            ruled.contains("accept_device_filing"),
+            "the agent filing acceptance helper stays owner-only even where the feature registers no verb"
         );
     }
 }

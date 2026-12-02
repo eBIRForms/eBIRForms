@@ -61,14 +61,44 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// begin_open hold it (§12.2 item 4). Migrations and the checkpoint run inside `Database::open`,
 /// outside SESSION, serialised against other opens on OPEN_SERIAL so the check-insert race stays
 /// closed without holding the registry.
-fn owner_lock_error(path: &std::path::Path, error: bir_core::db::DbError) -> String {
-    tracing::warn!(path = %path.display(), "room owner lock not taken: {error}");
+fn owner_lock_error(_path: &std::path::Path, _error: bir_core::db::DbError) -> String {
+    tracing::warn!("room owner lock not taken");
     "the room database is open elsewhere".to_string()
+}
+
+fn database_error_kind(error: &bir_core::db::DbError) -> &'static str {
+    match error {
+        bir_core::db::DbError::Sqlite(_) => "sqlite",
+        bir_core::db::DbError::Io(_) => "io",
+        bir_core::db::DbError::NewerVersion => "newer-version",
+        bir_core::db::DbError::InUseElsewhere(_) => "in-use-elsewhere",
+        _ => "other",
+    }
+}
+
+fn database_open_error(error: bir_core::db::DbError) -> String {
+    tracing::warn!(
+        kind = database_error_kind(&error),
+        "room database not opened"
+    );
+    if matches!(&error, bir_core::db::DbError::NewerVersion) {
+        error.to_string()
+    } else {
+        "the room database cannot be opened".to_string()
+    }
 }
 
 pub(crate) fn open_path(
     path: &std::path::Path,
     room_id: Option<&bir_core::rooms::RoomId>,
+) -> Result<Arc<Mutex<Database>>, String> {
+    open_path_with_recovery(path, room_id, true)
+}
+
+fn open_path_with_recovery(
+    path: &std::path::Path,
+    room_id: Option<&bir_core::rooms::RoomId>,
+    allow_recovery: bool,
 ) -> Result<Arc<Mutex<Database>>, String> {
     // G1 (I4): the whole room-open rule on the room's real path — Database::open below migrates
     // and checkpoints, so a room never opens before start() ran or while its move evidence is
@@ -81,6 +111,7 @@ pub(crate) fn open_path(
             .and_then(|name| name.to_str())
             .and_then(bir_core::rooms::RoomId::parse)
     });
+    let is_room = room.is_some();
     if let Some(room) = room {
         let device_dir = bir_core::db::room_device_dir(path)
             .ok_or_else(|| "the room path is not inside the device folder".to_string())?;
@@ -114,10 +145,12 @@ pub(crate) fn open_path(
         None => {
             let owner_lock = bir_core::db::hold_owner_lock(path)
                 .map_err(|error| owner_lock_error(path, error))?;
-            let database = Database::open(path).map_err(|error| {
-                tracing::warn!(path = %path.display(), "room database not opened: {error}");
-                "the room database cannot be opened".to_string()
-            })?;
+            let database = if is_room || !allow_recovery {
+                Database::open(path)
+            } else {
+                Database::open_or_recreate(path).map(|(database, _)| database)
+            }
+            .map_err(database_open_error)?;
             let handle = Arc::new(Mutex::new(database));
             lock(&REGISTRY).insert(path.to_path_buf(), (Arc::downgrade(&handle), owner_lock));
             Ok(handle)
@@ -132,7 +165,7 @@ pub(crate) fn open_path(
 /// against it, as ever.
 pub(crate) fn reopen_fresh(path: &std::path::Path) -> Result<Arc<Mutex<Database>>, String> {
     lock(&REGISTRY).remove(path);
-    open_path(path, None)
+    open_path_with_recovery(path, None, false)
 }
 
 /// Reopen `path` inside the room handle already installed in the session, after that handle's
@@ -164,10 +197,7 @@ pub(crate) fn reopen_in_place(
     } else {
         Some(bir_core::db::hold_owner_lock(path).map_err(|error| owner_lock_error(path, error))?)
     };
-    let database = Database::open(path).map_err(|error| {
-        tracing::warn!(path = %path.display(), "room database not reopened in place: {error}");
-        "the room database cannot be opened".to_string()
-    })?;
+    let database = Database::open(path).map_err(database_open_error)?;
     *lock(handle) = database;
     if let Some(owner_lock) = owner_lock {
         lock(&REGISTRY).insert(path.to_path_buf(), (Arc::downgrade(handle), owner_lock));
@@ -293,6 +323,70 @@ mod tests {
             bir_core::db::DbError::LiveDatabaseInUse(live.clone()),
         );
         assert!(!error.contains(&live.to_string_lossy().as_ref()), "{error}");
+    }
+
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_newer_database_is_refused_with_the_update_sentence() {
+        let _turn = room_test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("legacy.db");
+        Database::open(&path).unwrap().close().unwrap();
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        conn.pragma_update(None, "user_version", 999i32).unwrap();
+        drop(conn);
+        let before = std::fs::read(&path).unwrap();
+
+        let error = match open_path(&path, None) {
+            Ok(_) => panic!("a newer database opened"),
+            Err(error) => error,
+        };
+        assert!(error.contains("newer version"), "{error}");
+        assert!(error.contains("Update the app"), "{error}");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "the file is untouched"
+        );
+        assert!(
+            !std::fs::read_dir(folder.path())
+                .unwrap()
+                .flatten()
+                .any(|entry| entry.file_name().to_string_lossy().contains(".corrupt-")),
+            "a newer database is never quarantined"
+        );
+    }
+
+    #[cfg(not(feature = "sqlcipher"))]
+    #[test]
+    fn a_failed_restore_reopen_is_an_error_and_never_quarantines() {
+        let _turn = room_test_turn();
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("restored.db");
+        Database::open(&path).unwrap().close().unwrap();
+        use std::io::{Seek, SeekFrom, Write};
+        let mut file = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        file.seek(SeekFrom::Start(100)).unwrap();
+        file.write_all(&[0; 2048]).unwrap();
+        drop(file);
+        let before = std::fs::read(&path).unwrap();
+
+        assert!(
+            reopen_fresh(&path).is_err(),
+            "the failed reopen is an error"
+        );
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "the file is untouched"
+        );
+        assert!(
+            !std::fs::read_dir(folder.path())
+                .unwrap()
+                .flatten()
+                .any(|entry| entry.file_name().to_string_lossy().contains(".corrupt-")),
+            "the restore path never quarantines"
+        );
     }
 
     #[test]
