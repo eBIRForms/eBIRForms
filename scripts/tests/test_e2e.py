@@ -1658,10 +1658,50 @@ class AccountsMockTests(unittest.TestCase):
         for target in E2E.SIGN_IN_SETUP_ACTING_IDS:
             with self.subTest(target=target):
                 self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": target}))
-        for target in ("setup-solo", "setup-pin-submit", "setup-key-done", "setup-change-confirm-btn", "setup-change-pin",
+        for target in ("setup-pin-submit", "setup-key-done", "setup-change-confirm-btn", "setup-change-pin",
                        "setup-solo-card", "setup-helpdesk-card"):
             with self.subTest(target=target):
                 self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": target}), f"node {target!r}")
+
+    def test_the_mock_sign_in_boundary_allows_only_the_non_secret_solo_choice(self):
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": "setup-solo"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "press", "target": "setup-solo"}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "type", "target": "setup-solo", "text": "x"}),
+                         "node 'setup-solo'")
+
+    def test_the_mock_sign_in_recipe_uses_the_runner_code_and_answers_first_run_setup(self):
+        steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "sign-in-mock.wants")
+        typed = [(step.get("target"), step.get("text")) for step in steps if step.get("op") == "type"]
+        self.assertIn(("gate-email", "$account_a"), typed)
+        self.assertIn(("gate-code-boxes", "$code_1"), typed)
+        clicks = [step.get("target") for step in steps if step.get("op") in ("click", "press")]
+        self.assertIn("setup-solo", clicks)
+        waits = [step.get("target") for step in steps if step.get("op") == "wait_until"]
+        self.assertIn("frame", waits)
+
+    def test_the_sign_out_mock_suite_is_statically_runnable_in_mock_mode(self):
+        suite = E2E.load_suite("sign-out-mock")
+        problems = E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock")
+        self.assertEqual(problems, [])
+
+    def test_the_mock_sign_out_recipe_signs_out_of_buwiz_not_the_local_admin_session(self):
+        suite = E2E.load_suite("sign-out-mock")
+        entry = next(item for item in suite["recipes"] if item["name"] == "sign-out-mock")
+        files = {entry.get("desktop"), entry.get("phone"), entry.get("file")}
+        self.assertNotIn("sign-out.wants", files)
+        steps = []
+        for file in sorted(filter(None, files)):
+            steps += E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
+        targets = [step.get("target") for step in steps]
+        self.assertIn("settings-account-sign-out", targets)
+        self.assertIn("settings-sign-out-yes", targets)
+        self.assertIn("gate-start", targets)
+        self.assertNotIn("menu-logout", targets)
+        self.assertNotIn("nb-menu-logout", targets)
+
+    def test_every_launch_guards_the_verification_code_against_the_repository_dotenv(self):
+        env = E2E.launch_env({}, "tok", "127.0.0.1:1")
+        self.assertIn(E2E.VERIFICATION_CODE_ENV, E2E.dotenv_skip_keys(env.get(E2E.DOTENV_SKIP)))
 
     def test_a_literal_dollar_does_not_skip_the_sign_in_prefix_check(self):
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "home$"}), "node 'home$'")
@@ -2450,6 +2490,11 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(queue["send_variants"]["desktop"], "queue-after-send-desktop.json")
         self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
         self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
+
+    def test_the_phone_queue_send_entry_allows_the_expected_floating_cover_scroll(self):
+        suite = E2E.load_suite("smoke")
+        entry = next(item for item in suite["recipes"] if item["name"] == "queue-send")
+        self.assertIn("eoptn", E2E.for_host(entry.get("may_scroll"), {"target": "ios", "form_factor": "phone"}) or [])
 
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):

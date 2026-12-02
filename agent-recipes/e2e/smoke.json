@@ -123,7 +123,12 @@
    "phone": "queue-send-phone.json",
    "send": true,
    "precondition": "Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
-   "android": "queue-send-android.json"
+   "android": "queue-send-android.json",
+   "may_scroll": {
+    "phone": [
+     "eoptn"
+    ]
+   }
   },
   {
    "name": "queue",
