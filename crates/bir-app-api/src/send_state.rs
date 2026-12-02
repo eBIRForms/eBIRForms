@@ -249,10 +249,16 @@ fn relay_pending_server_left_for(pending: Option<&str>, saved: Option<Option<&st
     else {
         return false;
     };
-    match saved {
-        Some(saved) => saved.trim_end_matches('/') != server.trim_end_matches('/'),
-        None => true,
-    }
+    let Some(saved) = saved else {
+        return false;
+    };
+    let (Ok(saved), Ok(pending)) = (
+        bir_core::rooms::room_origin(saved),
+        bir_core::rooms::room_origin(&server),
+    ) else {
+        return false;
+    };
+    saved != pending
 }
 
 /// The facts of a return on the generic submission path.
@@ -775,17 +781,31 @@ mod tests {
         .expect("the control has a state");
         assert_eq!(control.stage, "sending");
         assert!(!control.can_resolve);
+        let neutral = send_state(&SendFacts {
+            status: &FilingStatus::Queued,
+            claimed: true,
+            put_started: true,
+            in_flight: false,
+            relay_pending: true,
+            server_left: false,
+            ..facts(&FilingStatus::Queued)
+        })
+        .expect("the neutral relay-pending state exists");
+        assert_eq!(neutral.stage, "checking");
+        assert!(!neutral.can_resolve);
 
         let pending = r#"{"submission_id":"s1","server":"https://server-a.example"}"#;
         assert!(relay_pending_server_left_for(
             Some(pending),
             Some(Some("https://server-b.example"))
         ));
-        assert!(relay_pending_server_left_for(Some(pending), Some(None)));
-        assert!(!relay_pending_server_left_for(
-            Some(pending),
-            Some(Some("https://server-a.example/"))
-        ));
+        assert!(!relay_pending_server_left_for(Some(pending), Some(None)));
+        for same in ["https://server-a.example/", "https://SERVER-A.example:443"] {
+            assert!(!relay_pending_server_left_for(
+                Some(pending),
+                Some(Some(same))
+            ));
+        }
         assert!(!relay_pending_server_left_for(Some(pending), None));
         assert!(!relay_pending_server_left_for(
             Some(r#"{"submission_id":"s1"}"#),

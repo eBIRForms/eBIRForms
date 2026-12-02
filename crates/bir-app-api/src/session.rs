@@ -1401,11 +1401,42 @@ fn outcome_target(layout: &Layout, owner: &Owner, outcome: Outcome) -> (Target, 
     }
 }
 
+const DEVICE_STORE_TRIES_BEFORE_SUPPORT: u32 = 3;
+static DEVICE_STORE_OPEN_FAILURES: std::sync::Mutex<std::collections::BTreeMap<String, u32>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+fn device_store_retry_key(error: &bir_core::rooms::DeviceStoreError) -> Option<String> {
+    if !error.is_sqlite_io_or_cantopen() {
+        return None;
+    }
+    let path = Layout::here().device_db();
+    Some(format!("{}:{error}", path.display()))
+}
+
+fn note_device_store_open_failure(error: &bir_core::rooms::DeviceStoreError) -> u32 {
+    let Some(key) = device_store_retry_key(error) else {
+        return 1;
+    };
+    let mut failures = DEVICE_STORE_OPEN_FAILURES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let count = failures.entry(key).or_insert(0);
+    *count += 1;
+    *count
+}
+
+fn clear_device_store_open_failures() {
+    DEVICE_STORE_OPEN_FAILURES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clear();
+}
+
 /// A locked legacy file that cannot be claimed in this version, said without any account's data.
 /// L3/B1(a) + #527 box 30: the device store's durable/unusable cases and non-retryable SQLite or
 /// I/O failures are the support page; the passing moments named by [`DeviceStoreError::is_transient`]
-/// are Try again. Neither opens the legacy file in place; the room-open evidence rule survives
-/// for the process.
+/// are Try again, except SQLITE_IOERR and CANTOPEN after repeated failed tries. Neither opens the
+/// legacy file in place; the room-open evidence rule survives for the process.
 fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target {
     // The log receives the full error, path included; the page never does — the path contains the
     // OS user's folder. SQLite and I/O errors carry no path of their own.
@@ -1421,7 +1452,8 @@ fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target 
             error.to_string()
         }
     };
-    if error.is_transient() {
+    let tries = note_device_store_open_failure(error);
+    if error.is_transient() && tries < DEVICE_STORE_TRIES_BEFORE_SUPPORT {
         Target::Blocked(Blocked::Transient {
             copy_saved: false,
             detail,
@@ -1532,7 +1564,10 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
         }
     }
     let claim = match opened {
-        Ok(claim) => claim,
+        Ok(claim) => {
+            clear_device_store_open_failures();
+            claim
+        }
         Err(error) => {
             tracing::warn!("legacy claim not opened ({error})");
             return (claim_open_error_target(&error), None);
@@ -3340,6 +3375,8 @@ mod tests {
     /// support page. The raw SQLite code list is exercised rather than only busy/locked.
     #[test]
     fn every_device_store_error_class_is_try_again_or_needs_support() {
+        let _turn = test_turn();
+        clear_device_store_open_failures();
         let support = |error| {
             assert!(
                 matches!(
@@ -3415,6 +3452,45 @@ mod tests {
                 "not a passing moment",
             )));
         }
+        clear_device_store_open_failures();
+    }
+
+    /// SQLITE_IOERR and CANTOPEN may be a passing moment, but after repeated failed tries the
+    /// person needs the support page rather than another loop through Try again.
+    #[test]
+    fn repeated_ioerr_and_cantopen_open_failures_become_needs_support() {
+        let _turn = test_turn();
+        clear_device_store_open_failures();
+        for code in [10, 14] {
+            let error = || {
+                bir_core::rooms::DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(
+                    rusqlite::ffi::Error::new(code),
+                    None,
+                ))
+            };
+            assert!(
+                matches!(
+                    claim_open_error_target(&error()),
+                    Target::Blocked(Blocked::Transient { .. })
+                ),
+                "code {code} first failure is Try again"
+            );
+            assert!(
+                matches!(
+                    claim_open_error_target(&error()),
+                    Target::Blocked(Blocked::Transient { .. })
+                ),
+                "code {code} second failure is Try again"
+            );
+            assert!(
+                matches!(
+                    claim_open_error_target(&error()),
+                    Target::Blocked(Blocked::DeviceStore { .. })
+                ),
+                "code {code} third failure is needs support"
+            );
+        }
+        clear_device_store_open_failures();
     }
 
     /// B1(b): with rooms present, a locked legacy file is only a note in the account's own room —

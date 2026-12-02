@@ -48,6 +48,11 @@ pub fn file_sha256(path: &std::path::Path) -> std::io::Result<String> {
     files::sha256_file(path)
 }
 
+/// Lowercase hex SHA-256 of the one `bir_data.db` inside a pre-rooms safety zip.
+pub fn zip_entry_sha256(path: &std::path::Path) -> std::io::Result<String> {
+    files::zip_entry_sha256(path)
+}
+
 use crate::rooms::{DeviceStore, DeviceStoreError, Layout, RoomId, RoomLookup, RoomRecord};
 
 pub use probe::{CredentialKinds, LegacyProbe, probe_legacy};

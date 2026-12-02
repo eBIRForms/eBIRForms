@@ -383,6 +383,18 @@ impl DeviceStoreError {
         )
     }
 
+    /// SQLITE_IOERR or SQLITE_CANTOPEN: perhaps transient once, permanent when it keeps failing.
+    pub fn is_sqlite_io_or_cantopen(&self) -> bool {
+        matches!(
+            self,
+            Self::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
+                if matches!(
+                    failure.code,
+                    rusqlite::ErrorCode::SystemIoFailure | rusqlite::ErrorCode::CannotOpen
+                )
+        )
+    }
+
     /// #527 box 30: whether this is a passing moment the person may try again, or a store state
     /// support must sort out. The durable states are never transient. Of SQLite's own answers,
     /// only contention, interruption, memory pressure and OS/storage moments are retryable; a

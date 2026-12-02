@@ -3867,36 +3867,37 @@ fn refuse_foreign_pre_rooms_backup(
     archive: &std::path::Path,
     owner: Option<&crate::session::Owner>,
 ) -> Result<(), HostError> {
-    let Some(name) = archive.file_name().map(|name| name.to_string_lossy()) else {
-        return Ok(());
-    };
-    if !name.starts_with(bir_core::legacy_claim::ZIP_PREFIX) || !name.ends_with(".zip") {
-        return Ok(());
-    }
     let refusal = || {
         HostError::new(
             "This backup belongs to another account. Sign in as the account it belongs to before restoring it.",
         )
     };
+    let layout = bir_core::rooms::Layout::here();
+    if !layout.device_db().is_file() {
+        return Ok(());
+    }
+    let Ok(claim) = bir_core::legacy_claim::LegacyClaim::at(layout) else {
+        return Ok(());
+    };
+    let Ok(Some(record)) = claim.record() else {
+        return Ok(());
+    };
+    let zip_hash = pre_rooms_archive_sha256(archive);
+    let entry_hash = bir_core::legacy_claim::zip_entry_sha256(archive).ok();
+    let is_pre_rooms_backup = zip_hash
+        .as_deref()
+        .is_some_and(|hash| record.zip_sha256.as_deref() == Some(hash))
+        || entry_hash
+            .as_deref()
+            .is_some_and(|hash| record.raw_sha256.as_deref() == Some(hash));
+    if !is_pre_rooms_backup {
+        return Ok(());
+    }
     let Some(owner) = owner else {
         return Err(refusal());
     };
-    let layout = bir_core::rooms::Layout::here();
-    if !layout.device_db().is_file() {
-        return Err(refusal());
-    }
-    let Ok(claim) = bir_core::legacy_claim::LegacyClaim::at(layout) else {
-        return Err(refusal());
-    };
-    let Ok(Some(record)) = claim.record() else {
-        return Err(refusal());
-    };
-    let archive_hash = pre_rooms_archive_sha256(archive);
-    let owns = record.zip.as_deref() == Some(name.as_ref())
-        && record.origin.as_deref() == Some(owner.origin.as_str())
-        && record.user_id.as_deref() == Some(owner.user_id.as_str())
-        && archive_hash.as_deref() == record.zip_sha256.as_deref()
-        && archive_hash.is_some();
+    let owns = record.origin.as_deref() == Some(owner.origin.as_str())
+        && record.user_id.as_deref() == Some(owner.user_id.as_str());
     if owns { Ok(()) } else { Err(refusal()) }
 }
 
@@ -10014,12 +10015,15 @@ mod tests {
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let good = good_database_archive(&scratch);
-            let archive = scratch
+            let original_name = scratch
                 .join("inputs")
                 .join("bir_data.pre-rooms-test-deadbeef.zip");
-            std::fs::copy(&good, &archive).unwrap();
+            std::fs::copy(&good, &original_name).unwrap();
+            let archive = scratch.join("inputs").join("renamed-backup.zip");
+            std::fs::copy(&original_name, &archive).unwrap();
             let layout = bir_core::rooms::Layout::at(&scratch);
             let archive_hash = pre_rooms_archive_sha256(&archive).unwrap();
+            let archive_entry_hash = bir_core::legacy_claim::zip_entry_sha256(&archive).unwrap();
             let write_record = |user_id: &str, zip_sha256: Option<String>| {
                 let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
                 let record = bir_core::legacy_claim::Record {
@@ -10033,7 +10037,7 @@ mod tests {
                     empty_room_file: None,
                     os_login_used: false,
                     raw_user_version: None,
-                    raw_sha256: None,
+                    raw_sha256: Some(archive_entry_hash.clone()),
                     zip: Some("bir_data.pre-rooms-test-deadbeef.zip".into()),
                     zip_sha256,
                     hash_checked: false,
@@ -10063,15 +10067,6 @@ mod tests {
             write_record("user-b", Some(archive_hash.clone()));
             let error = restore_database_archive(&archive, 41)
                 .expect_err("another account restored the pre-rooms backup");
-            assert!(
-                error.message().contains("belongs to another account"),
-                "{}",
-                error.message()
-            );
-            assert_eq!(profile_names(), ["Kept Trading Corp"]);
-            write_record("user-a", Some("00".repeat(32)));
-            let error = restore_database_archive(&archive, 42)
-                .expect_err("a different zip under the recorded name restored");
             assert!(
                 error.message().contains("belongs to another account"),
                 "{}",
