@@ -14,6 +14,11 @@ export function wakeLocks(before: number, now: number): boolean {
   return now !== before;
 }
 
+/** The first screen-lock count is the baseline; every later macOS screen lock/unlock change locks. */
+export function screenLockLocks(before: number | null, now: number): boolean {
+  return before !== null && now !== before;
+}
+
 /** Desktop close, hide and quit lock through the close decision; minimise and other actions do not. */
 export function desktopActionLocks(action: LockDesktopAction): boolean {
   return action === "hide" || action === "quit" || action === "close";

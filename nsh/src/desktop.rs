@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 #[cfg(any(not(target_os = "android"), test))]
 use std::sync::Arc;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(any(not(target_os = "android"), test))]
 use std::thread::JoinHandle;
 #[cfg(any(not(target_os = "android"), test))]
@@ -666,10 +666,103 @@ fn guarded_database() -> Option<PathBuf> {
         .then_some(database)
 }
 
+// ---------------------------------------------------------------- macOS screen lock
+
+/// Every macOS screen lock or unlock notice heard by this process. Unlock counts too: a notice lost while the screen was
+/// down must never leave filing data visible when the person comes back.
+static SCREEN_LOCKS: AtomicU64 = AtomicU64::new(0);
+
+fn note_screen_lock() {
+    SCREEN_LOCKS.fetch_add(1, Ordering::SeqCst);
+}
+
+fn screen_lock_count() -> u64 {
+    SCREEN_LOCKS.load(Ordering::SeqCst)
+}
+
+#[cfg(target_os = "macos")]
+mod screen_lock_notices {
+    use std::ffi::c_void;
+    use std::sync::Once;
+
+    use objc2_foundation::NSString;
+
+    use super::note_screen_lock;
+
+    type CFNotificationCenterRef = *mut c_void;
+    type CFTypeRef = *const c_void;
+    type Callback =
+        extern "C" fn(CFNotificationCenterRef, *mut c_void, CFTypeRef, CFTypeRef, CFTypeRef);
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFNotificationCenterGetDistributedCenter() -> CFNotificationCenterRef;
+        fn CFNotificationCenterAddObserver(
+            center: CFNotificationCenterRef,
+            observer: *const c_void,
+            callback: Callback,
+            name: CFTypeRef,
+            object: CFTypeRef,
+            suspension_behavior: isize,
+        );
+    }
+
+
+    extern "C" fn heard(
+        _center: CFNotificationCenterRef,
+        _observer: *mut c_void,
+        _name: CFTypeRef,
+        _object: CFTypeRef,
+        _info: CFTypeRef,
+    ) {
+        note_screen_lock();
+    }
+
+    fn install_registered() {
+        static ONCE: Once = Once::new();
+        static OBSERVER: u8 = 0;
+        ONCE.call_once(|| {
+            // SAFETY: CoreFoundation's process-wide distributed center is safe to ask for; null is handled before use.
+            let center = unsafe { CFNotificationCenterGetDistributedCenter() };
+            if center.is_null() {
+                return;
+            }
+            for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
+                // CFString and NSString are toll-free bridged. The registration is process-lifetime, so the strings are too.
+                let name = Box::leak(Box::new(NSString::from_str(name)));
+                // SAFETY: the center is non-null, the observer and callback/name pointers outlive the process-lifetime
+                // registration, and the constants are CoreFoundation's own distributed-notification suspension behavior.
+                unsafe {
+                    CFNotificationCenterAddObserver(
+                        center,
+                        (&OBSERVER as *const u8).cast_mut().cast(),
+                        heard,
+                        (&**name as &NSString) as *const NSString as CFTypeRef,
+                        std::ptr::null(),
+                        4, // CFNotificationSuspensionBehaviorDeliverImmediately
+                    );
+                }
+            }
+        });
+    }
+
+    /// Distributed-notification callbacks run in the registering thread's run loop. Register on the main queue:
+    /// the module itself loads on an engine thread whose run loop is not the app's event loop.
+    pub(super) fn install() {
+        dispatch2::DispatchQueue::main().exec_async(install_registered);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod screen_lock_notices {
+    pub(super) fn install() {}
+}
+
 /// The launch's guard, from the registration of the native module (before any window opens): a second copy on
 /// the same database tells the first to come forward and ends here.
 #[cfg(any(not(target_os = "android"), test))]
 pub(crate) fn prepare_process() {
+    screen_lock_notices::install();
     let Some(database) = guarded_database() else {
         let _ = INSTANCE.set((InstanceState::NotNeeded, None));
         return;
@@ -696,6 +789,8 @@ pub struct DesktopPoll {
     pub menu_revision: u32,
     /// The script last said the main window is up (`shell_set_chrome`).
     pub chrome_open: bool,
+    /// Counts macOS screen lock/unlock notices heard by this process.
+    pub screen_locks: u64,
 }
 
 /// How the one-copy guard stands in this process.
@@ -811,6 +906,7 @@ impl Desktop {
             update_commands: mailbox.take_commands(),
             menu_revision: mailbox.menu_revision,
             chrome_open: mailbox.chrome_open,
+            screen_locks: screen_lock_count(),
         })
     }
 
@@ -855,6 +951,13 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_screen_lock_or_unlock_notice_counts_as_a_lock_event() {
+        let before = screen_lock_count();
+        note_screen_lock();
+        assert_eq!(screen_lock_count(), before + 1);
+    }
+
     #[test]
     fn the_dock_icon_follows_the_window_but_never_brings_a_background_run_forward() {
         use super::next_policy;
