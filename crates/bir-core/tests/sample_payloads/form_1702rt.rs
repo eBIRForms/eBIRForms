@@ -72,12 +72,6 @@ pub(crate) fn sample_1702rt() -> Form1702RTDraft {
     p2.item_19_compromise = WholePeso(1_000);
     draft.keep_entered_penalties();
     draft.recompute();
-    let cash = &mut draft.payment_details[0];
-    cash.drawee_bank_or_agency = "Sample Bank".to_string();
-    cash.number = "12345".to_string();
-    cash.date = Form1702RTDate::new(2026, 4, 15).ok();
-    cash.amount = draft.part_ii.item_21_total_amount_payable_or_overpayment;
-    draft.recompute();
     draft
 }
 
@@ -104,7 +98,7 @@ fn form_1702rt_sample_payload_is_current() {
         .map(|b| format!("{b:02x}"))
         .collect();
     assert_eq!(
-        digest, "2946796a183bea2a2830c8ab020694ce0a699c70f097d6bd03c78222fccaf1b8",
+        digest, "721aab429d14dde9f8d165a55cc02f67a39fffb6ae0a5f9a040319cd56b53f2e",
         "{stem}: not the official Encrypt.exe output"
     );
     assert_eq!(
@@ -187,8 +181,6 @@ pub(crate) fn sample_1702rt_more_rows() -> Form1702RTDraft {
         - draft.schedule_5.item_10_net_taxable_income_or_loss.0;
     draft.schedule_5.item_1_net_income_or_loss_per_books.0 += gap;
     draft.recompute();
-    draft.payment_details[0].amount = draft.part_ii.item_21_total_amount_payable_or_overpayment;
-    draft.recompute();
     draft
 }
 
@@ -215,7 +207,7 @@ fn form_1702rt_more_rows_sample_payload_is_current() {
         "1702RT-122025-more",
         &layout,
         &payload,
-        "62bf0aec0324d90a04ff9f313c03479181b540046b350ce0775753c5d2b704ed",
+        "30010a3cda7b20710c1fc4571ffdb3cfc889b9d6eeec2c9a956f75b7e0b3d4ff",
     );
 }
 
@@ -289,13 +281,11 @@ fn form_1702rt_small_loss_is_dropped_as_the_official_page_drops_it() {
     );
 }
 
-/// The sample before its payment is recorded: Part III must equal Item 21,
-/// which moves with the computed penalties.
+/// The sample as a penalty-check fixture. Payment-detail rows carry no
+/// meaning here: the official markup disables every Part III payment input,
+/// so they are dropped at serialization (issue #851).
 pub(crate) fn sample_1702rt_unpaid() -> Form1702RTDraft {
-    let mut draft = sample_1702rt();
-    draft.payment_details[0] = Default::default();
-    draft.recompute();
-    draft
+    sample_1702rt()
 }
 
 /// Calendar year 2025: due 15 April 2026.
