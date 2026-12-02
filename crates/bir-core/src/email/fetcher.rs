@@ -1578,88 +1578,90 @@ mod tests {
         let seen = commands.clone();
         std::thread::spawn(move || {
             let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
-            let Ok((stream, _)) = listener.accept() else {
-                return;
-            };
-            let Ok(mut tls) = acceptor.accept(stream) else {
-                return;
-            };
-            use std::io::Write;
-            let _ = tls.write_all(b"* OK local IMAP test server ready\r\n");
-            let header_of = |message: &str| {
-                message
-                    .split("\r\n\r\n")
-                    .next()
-                    .unwrap_or(message)
-                    .to_string()
-                    + "\r\n\r\n"
-            };
             loop {
-                let line = read_imap_line(&mut tls);
-                if line.trim().is_empty() {
-                    break;
-                }
-                let tag = line.split_whitespace().next().unwrap_or("a").to_string();
-                let upper = line.to_ascii_uppercase();
-                let recorded = if upper.contains(" LOGIN ") {
-                    format!("{tag} LOGIN <redacted>\r\n")
-                } else {
-                    line.clone()
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
                 };
-                seen.lock().unwrap().push(recorded);
-                let answer = if upper.contains(" LOGIN ") {
-                    format!("{tag} OK login completed\r\n")
-                } else if upper.contains(" EXAMINE ") {
-                    format!(
-                        "* 2 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 123] uid validity\r\n{tag} OK [READ-ONLY] examine completed\r\n"
-                    )
-                } else if upper.contains(" UID SEARCH ") {
-                    format!(
-                        "* SEARCH {} {}\r\n{tag} OK search completed\r\n",
-                        1 + uid_shift,
-                        2 + uid_shift
-                    )
-                } else if upper.contains(" UID FETCH ") {
-                    let uid = upper
-                        .split_whitespace()
-                        .nth(3)
-                        .and_then(|part| part.parse::<u32>().ok())
-                        .unwrap_or(0);
-                    let seq = uid;
-                    if upper.contains("RFC822.SIZE") {
-                        if reported_size == 0 {
-                            format!("* {seq} FETCH (UID {uid})\r\n{tag} OK fetch completed\r\n")
+                let Ok(mut tls) = acceptor.accept(stream) else {
+                    return;
+                };
+                use std::io::Write;
+                let _ = tls.write_all(b"* OK local IMAP test server ready\r\n");
+                let header_of = |message: &str| {
+                    message
+                        .split("\r\n\r\n")
+                        .next()
+                        .unwrap_or(message)
+                        .to_string()
+                        + "\r\n\r\n"
+                };
+                loop {
+                    let line = read_imap_line(&mut tls);
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    let tag = line.split_whitespace().next().unwrap_or("a").to_string();
+                    let upper = line.to_ascii_uppercase();
+                    let recorded = if upper.contains(" LOGIN ") {
+                        format!("{tag} LOGIN <redacted>\r\n")
+                    } else {
+                        line.clone()
+                    };
+                    seen.lock().unwrap().push(recorded);
+                    let answer = if upper.contains(" LOGIN ") {
+                        format!("{tag} OK login completed\r\n")
+                    } else if upper.contains(" EXAMINE ") {
+                        format!(
+                            "* 2 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 123] uid validity\r\n{tag} OK [READ-ONLY] examine completed\r\n"
+                        )
+                    } else if upper.contains(" UID SEARCH ") {
+                        format!(
+                            "* SEARCH {} {}\r\n{tag} OK search completed\r\n",
+                            1 + uid_shift,
+                            2 + uid_shift
+                        )
+                    } else if upper.contains(" UID FETCH ") {
+                        let uid = upper
+                            .split_whitespace()
+                            .nth(3)
+                            .and_then(|part| part.parse::<u32>().ok())
+                            .unwrap_or(0);
+                        let seq = uid;
+                        if upper.contains("RFC822.SIZE") {
+                            if reported_size == 0 {
+                                format!("* {seq} FETCH (UID {uid})\r\n{tag} OK fetch completed\r\n")
+                            } else {
+                                format!(
+                                    "* {seq} FETCH (UID {uid} RFC822.SIZE {reported_size})\r\n{tag} OK fetch completed\r\n"
+                                )
+                            }
                         } else {
+                            let message = if uid == 1 + uid_shift {
+                                &look_alike
+                            } else {
+                                &bir
+                            };
+                            let (section, content) = if upper.contains("HEADER.FIELDS") {
+                                ("BODY[HEADER.FIELDS (FROM)]", header_of(message))
+                            } else {
+                                ("BODY[]", message.clone())
+                            };
                             format!(
-                                "* {seq} FETCH (UID {uid} RFC822.SIZE {reported_size})\r\n{tag} OK fetch completed\r\n"
+                                "* {seq} FETCH (UID {uid} {section} {{{}}}\r\n{})\r\n{tag} OK fetch completed\r\n",
+                                content.len(),
+                                content
                             )
                         }
+                    } else if upper.contains(" LOGOUT") {
+                        format!("* BYE logging out\r\n{tag} OK logout completed\r\n")
                     } else {
-                        let message = if uid == 1 + uid_shift {
-                            &look_alike
-                        } else {
-                            &bir
-                        };
-                        let (section, content) = if upper.contains("HEADER.FIELDS") {
-                            ("BODY[HEADER.FIELDS (FROM)]", header_of(message))
-                        } else {
-                            ("BODY[]", message.clone())
-                        };
-                        format!(
-                            "* {seq} FETCH (UID {uid} {section} {{{}}}\r\n{})\r\n{tag} OK fetch completed\r\n",
-                            content.len(),
-                            content
-                        )
+                        format!("{tag} OK completed\r\n")
+                    };
+                    let _ = tls.write_all(answer.as_bytes());
+                    let _ = tls.flush();
+                    if upper.contains(" LOGOUT") {
+                        break;
                     }
-                } else if upper.contains(" LOGOUT") {
-                    format!("* BYE logging out\r\n{tag} OK logout completed\r\n")
-                } else {
-                    format!("{tag} OK completed\r\n")
-                };
-                let _ = tls.write_all(answer.as_bytes());
-                let _ = tls.flush();
-                if upper.contains(" LOGOUT") {
-                    break;
                 }
             }
         });
@@ -2115,6 +2117,110 @@ mod tests {
                 .unwrap(),
             (0, 2)
         );
+    }
+
+    /// Through the real poll: a receipt stored before its return is Submitted is
+    /// re-evaluated from the database on the next poll without downloading the body again.
+    #[test]
+    fn a_receipt_arriving_before_submission_confirms_on_a_later_poll() {
+        use crate::db::Claim1601CSubmissionResult;
+        use crate::forms::FilingStatus;
+        use crate::forms::form_1601c::Form1601CDraft;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, bir_template) = exact_bir_fixture();
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, bir_template.clone());
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = {
+            let guard = db.lock().unwrap();
+            let mut profile = probe_profile(port);
+            profile.email_tracking_enabled = true;
+            let key = profile.ensure_imap_app_password_credential_key().unwrap();
+            profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+            guard.save_profile(profile.clone()).unwrap();
+            profile
+        };
+        let first =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the first local fetch completes");
+        assert_eq!(first.len(), 1);
+
+        let mut draft = Form1601CDraft::new_from_profile(&profile, 2026, 10);
+        draft.is_amended = false;
+        draft.any_taxes_withheld = false;
+        draft.category_of_agent = "P".to_string();
+        draft.compute();
+        {
+            let guard = db.lock().unwrap();
+            guard.save_1601c_draft(&draft).unwrap();
+            draft.transition_to_queued().unwrap();
+            guard.save_queued_1601c_draft(&draft).unwrap();
+            let claim = guard
+                .claim_queued_1601c_submission(
+                    &draft.tin,
+                    draft.taxable_year,
+                    draft.month,
+                    &draft.queued_submission_fingerprint,
+                    &draft.next_retry_at,
+                    0,
+                )
+                .unwrap();
+            let Claim1601CSubmissionResult::Claimed {
+                draft: mut claimed,
+                token,
+            } = claim
+            else {
+                panic!("expected a claim");
+            };
+            claimed.transition_to_submitted(draft.default_submission_filename(), false);
+            guard
+                .finish_claimed_1601c_submission(&claimed, &token)
+                .unwrap();
+            let mut stored = guard
+                .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+                .unwrap()
+                .unwrap();
+            stored
+                .queue_authorization
+                .as_mut()
+                .expect("queued fixture records authorization")
+                .authorized_at = "2026-11-13T07:00:00Z".to_string();
+            stored.submitted_at = Some("2026-11-13T07:05:00Z".to_string());
+            let json = serde_json::to_string(&stored).unwrap();
+            guard
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1
+                     WHERE tin = ?2 AND form_code = '1601C' AND taxable_year = ?3 AND quarter = ?4",
+                    rusqlite::params![
+                        json,
+                        stored.tin,
+                        i64::from(stored.taxable_year),
+                        i64::from(stored.month)
+                    ],
+                )
+                .unwrap();
+        }
+
+        let second =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the second local fetch completes");
+        assert!(second.is_empty());
+        let transcript = commands.lock().unwrap().join("");
+        assert_eq!(
+            transcript.matches("BODY.PEEK[]").count(),
+            1,
+            "the second poll uses the stored receipt: {transcript}"
+        );
+        let confirmed = db
+            .lock()
+            .unwrap()
+            .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(confirmed.status, FilingStatus::Confirmed);
     }
 
     #[test]
