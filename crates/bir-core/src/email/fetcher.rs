@@ -764,11 +764,8 @@ fn poll_inbox(
         let now = chrono::Utc::now();
         let plan = plan_email_poll_for_address(&db_guard, email_address, now);
         let since = search_since(&db_guard, email_address, now, explicit);
-        let verification_missing = db_guard
-            .list_profiles()
-            .unwrap_or_default()
-            .into_iter()
-            .any(|profile| {
+        let verification_missing = match db_guard.list_profiles() {
+            Ok(profiles) => profiles.into_iter().any(|profile| {
                 inbox_emails_match(profile.inbox_email(), email_address)
                     && profile.email_tracking_enabled
                     && profile.email_auth_method == crate::profile::EmailAuthMethod::AppPassword
@@ -777,7 +774,15 @@ fn poll_inbox(
                         .as_deref()
                         .is_some_and(|password| !password.trim().is_empty())
                     && !profile.has_verified_imap_app_password()
-            });
+            }),
+            Err(_) => {
+                return (
+                    true,
+                    false,
+                    Some("The mail check could not read the filing state; try again.".to_string()),
+                );
+            }
+        };
         (
             plan.auth_profile,
             plan.still_pending,
@@ -805,15 +810,34 @@ fn poll_inbox(
                 };
                 let mut remaining_pending = false;
                 let now = chrono::Utc::now();
-                let profiles = db_guard.list_profiles().unwrap_or_default();
+                let profiles = match db_guard.list_profiles() {
+                    Ok(profiles) => profiles,
+                    Err(_) => {
+                        return (
+                            true,
+                            false,
+                            Some(
+                                "The mail check could not read the filing state; try again."
+                                    .to_string(),
+                            ),
+                        );
+                    }
+                };
                 for p in profiles {
                     // A dry run waits for no email: only a real send keeps the poll on.
-                    if inbox_emails_match(p.inbox_email(), email_address)
-                        && db_guard
-                            .has_return_awaiting_bir_email(&p.tin.full(), now)
-                            .unwrap_or(false)
-                    {
-                        remaining_pending = true;
+                    if inbox_emails_match(p.inbox_email(), email_address) {
+                        match db_guard.has_return_awaiting_bir_email(&p.tin.full(), now) {
+                            Ok(true) => remaining_pending = true,
+                            Ok(false) => {}
+                            Err(_) => return (
+                                true,
+                                false,
+                                Some(
+                                    "The mail check could not read the filing state; try again."
+                                        .to_string(),
+                                ),
+                            ),
+                        }
                     }
                 }
                 // The connection works, so clear any standing alert for every
