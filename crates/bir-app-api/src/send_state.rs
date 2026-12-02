@@ -351,9 +351,9 @@ fn send_of_stored_with_receipts(
     let flying = in_flight(summary);
     match summary.form_code.as_str() {
         "2551Q" => crate::screen_form_module::out_of_line(|| {
-            let draft: Form2551QDraft = serde_json::from_str(json).ok().ok_or_else(|| {
-                bir_core::db::DbError::Other("stored 2551Q JSON cannot be read".to_string())
-            })?;
+            let Ok(draft) = serde_json::from_str::<Form2551QDraft>(json) else {
+                return Ok(None);
+            };
             if let Some(state) =
                 unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
             {
@@ -362,9 +362,9 @@ fn send_of_stored_with_receipts(
             Ok(send_state(&facts_of_2551q(&draft, flying)))
         }),
         "1601C" => crate::screen_form_module::out_of_line(|| {
-            let draft: Form1601CDraft = serde_json::from_str(json).ok().ok_or_else(|| {
-                bir_core::db::DbError::Other("stored 1601C JSON cannot be read".to_string())
-            })?;
+            let Ok(draft) = serde_json::from_str::<Form1601CDraft>(json) else {
+                return Ok(None);
+            };
             if let Some(state) =
                 unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
             {
@@ -377,11 +377,9 @@ fn send_of_stored_with_receipts(
                 return Ok(None);
             };
             let _ = kind;
-            let lifecycle: SubmissionLifecycle = serde_json::from_str(json).map_err(|error| {
-                bir_core::db::DbError::Other(format!(
-                    "stored queueable lifecycle cannot be read: {error}"
-                ))
-            })?;
+            let Ok(lifecycle) = serde_json::from_str::<SubmissionLifecycle>(json) else {
+                return Ok(None);
+            };
             if let Some(state) = unverified_receipt_send(
                 db,
                 &lifecycle.status,
