@@ -82,6 +82,20 @@ fn session_info_locks(session_flags: i32) -> bool {
     session_flags == SESSION_FLAG_LOCKED
 }
 
+// `WM_WTSSESSION_CHANGE` events. The app window already receives them for the kit; the small subclass below remembers
+// the same state for this module because the pinned kit exposes it only as the ambiguous background lifecycle.
+const SESSION_LOCK_MESSAGE: u32 = 7;
+const SESSION_UNLOCK_MESSAGE: u32 = 8;
+
+/// The lock state a session-change message sets, or `None` for a session event that is neither lock nor unlock.
+fn session_message_locks(event: u32) -> Option<bool> {
+    match event {
+        SESSION_LOCK_MESSAGE => Some(true),
+        SESSION_UNLOCK_MESSAGE => Some(false),
+        _ => None,
+    }
+}
+
 /// One verification result as the page's answer. `DeviceBusy`, `DeviceNotPresent`, `NotConfiguredForUser`,
 /// `DisabledByPolicy` and anything unknown are `Unavailable`: the PIN or the page's own path stays.
 fn map_result(result: i32) -> OwnerCheckResult {
@@ -129,10 +143,11 @@ pub(super) fn prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult 
     )
 }
 
-/// Whether Windows says this session is locked now (`WTSSessionInfoEx`, the same state the kit's window follows).
+/// Whether Windows says this session is locked now: the window's own session-change notification when it has been
+/// heard, with `WTSSessionInfoEx` as the query fallback. Unknown is not a lock.
 #[cfg(windows)]
 pub(super) fn screen_locked() -> bool {
-    os::screen_locked()
+    os::screen_locked(super::APP_WINDOW_TITLE)
 }
 
 #[cfg(windows)]
@@ -140,7 +155,7 @@ mod os {
     use ::windows::Security::Credentials::UI::{
         UserConsentVerificationResult, UserConsentVerifier,
     };
-    use ::windows::Win32::Foundation::{HWND, LPARAM};
+    use ::windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use ::windows::Win32::System::RemoteDesktop::{
         WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSFreeMemory, WTSINFOEXW,
         WTSQuerySessionInformationW, WTSSessionInfoEx,
@@ -149,10 +164,13 @@ mod os {
     use ::windows::Win32::System::WinRT::{
         IUserConsentVerifierInterop, RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize,
     };
+    use ::windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
     use ::windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetWindow,
-        GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible,
+        GetWindowThreadProcessId, InternalGetWindowText, IsWindowVisible, WM_NCDESTROY,
+        WM_WTSSESSION_CHANGE,
     };
+    use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
     use ::windows::core::{BOOL, HSTRING, PWSTR, factory};
     use windows_future::IAsyncOperation;
 
@@ -192,9 +210,78 @@ mod os {
             .is_ok_and(|availability| availability.0 == AVAILABLE)
     }
 
+    const SESSION_SUBCLASS: usize = 0x4549_5231;
+    static SESSION_MESSAGE_LOCKED: AtomicBool = AtomicBool::new(false);
+    static SESSION_WATCH_HWND: AtomicIsize = AtomicIsize::new(0);
+    static SESSION_WATCH_QUEUED: AtomicBool = AtomicBool::new(false);
+
+    /// Whether this session is locked. The subclass of the app's one main window remembers the session-change message
+    /// the window receives; the WTS query remains the fallback before the window is found and the guard against a
+    /// missed message. A query failure or an unknown state is not a lock.
+    pub(super) fn screen_locked(expected_title: &str) -> bool {
+        install_session_watch(expected_title);
+        SESSION_MESSAGE_LOCKED.load(Ordering::SeqCst) || query_screen_locked()
+    }
+
+    /// Installs the session-message subclass once the app's main window exists. A window can be subclassed only on
+    /// its own UI thread, so the engine-thread poll hands this to the kit's main-thread queue. Minimised and covered
+    /// windows are still visible top-level windows, so the first foreground poll normally installs it before either
+    /// proof state.
+    fn install_session_watch(expected_title: &str) {
+        if SESSION_WATCH_HWND.load(Ordering::SeqCst) != 0
+            || SESSION_WATCH_QUEUED.swap(true, Ordering::SeqCst)
+        {
+            return;
+        }
+        let expected_title = expected_title.to_owned();
+        drop(nsh_core::prelude::run_on_main_thread(move || {
+            SESSION_WATCH_QUEUED.store(false, Ordering::SeqCst);
+            if SESSION_WATCH_HWND.load(Ordering::SeqCst) != 0 {
+                return;
+            }
+            let Some(hwnd) = lock_window(&expected_title) else {
+                return;
+            };
+            let hwnd = HWND(hwnd as *mut _);
+            // SAFETY: this is the window's own UI thread; the subclass removes itself at WM_NCDESTROY and otherwise
+            // only records the lock bit before deferring to the window's previous handling.
+            let installed =
+                unsafe { SetWindowSubclass(hwnd, Some(session_lock_proc), SESSION_SUBCLASS, 0) }.as_bool();
+            if installed {
+                SESSION_WATCH_HWND.store(hwnd.0 as isize, Ordering::SeqCst);
+            }
+        }));
+    }
+
+    /// The main window's subclass: the kit's registration means the real session lock/unlock notification reaches this
+    /// window; this only mirrors that bit for `OsLogin.screenLocked()` and leaves every message to the kit's handling.
+    unsafe extern "system" fn session_lock_proc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        id: usize,
+        _: usize,
+    ) -> LRESULT {
+        if msg == WM_WTSSESSION_CHANGE {
+            if let Some(locked) = super::session_message_locks(wparam.0 as u32) {
+                SESSION_MESSAGE_LOCKED.store(locked, Ordering::SeqCst);
+            }
+        }
+        if msg == WM_NCDESTROY {
+            SESSION_WATCH_HWND.store(0, Ordering::SeqCst);
+            // SAFETY: removes the subclass this module installed, while the window is being destroyed.
+            unsafe {
+                let _ = RemoveWindowSubclass(hwnd, Some(session_lock_proc), id);
+            }
+        }
+        // SAFETY: continues the window's previous subclass chain exactly as the kit's own subclasses do.
+        unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
+    }
+
     /// Whether this session's own `WTSSessionInfoEx` flags say it is locked. A query failure or an unknown state
     /// is not a lock: lifecycle background is also what a minimise can cause, and minimising alone must never lock.
-    pub(super) fn screen_locked() -> bool {
+    fn query_screen_locked() -> bool {
         let mut buffer = PWSTR::null();
         let mut bytes = 0u32;
         // SAFETY: the system allocates the buffer, freed before every return after a successful call; it holds a
@@ -434,6 +521,14 @@ mod tests {
     }
 
     #[test]
+    fn only_session_lock_and_unlock_messages_change_the_notified_state() {
+        assert_eq!(session_message_locks(7), Some(true));
+        assert_eq!(session_message_locks(8), Some(false));
+        assert_eq!(session_message_locks(0), None);
+        assert_eq!(session_message_locks(99), None);
+    }
+
+    #[test]
     fn not_available_or_no_window_never_asks() {
         let mut asked = false;
         assert_eq!(
@@ -482,10 +577,13 @@ mod tests {
         use ::windows::Win32::System::RemoteDesktop::{
             WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNKNOWN, WTS_SESSIONSTATE_UNLOCK,
         };
+        use ::windows::Win32::UI::WindowsAndMessaging::{WTS_SESSION_LOCK, WTS_SESSION_UNLOCK};
         assert_eq!(UserConsentVerifierAvailability::Available.0, AVAILABLE);
         assert_eq!(WTS_SESSIONSTATE_LOCK as i32, SESSION_FLAG_LOCKED);
         assert_eq!(WTS_SESSIONSTATE_UNLOCK as i32, SESSION_FLAG_UNLOCKED);
         assert_eq!(WTS_SESSIONSTATE_UNKNOWN as i32, SESSION_FLAG_UNKNOWN);
+        assert_eq!(WTS_SESSION_LOCK, SESSION_LOCK_MESSAGE);
+        assert_eq!(WTS_SESSION_UNLOCK, SESSION_UNLOCK_MESSAGE);
         assert_eq!(UserConsentVerificationResult::Verified.0, VERIFIED);
         assert_eq!(
             UserConsentVerificationResult::RetriesExhausted.0,
