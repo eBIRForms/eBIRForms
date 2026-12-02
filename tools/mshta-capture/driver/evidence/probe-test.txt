@@ -1,7 +1,14 @@
-probe fake-resolver test 2026-12-02T12:55:24.8773129+00:00
-probe exit code with routable fake answer: 1 (must be 1)
-connect attempts in output (must be 0): rawtcp=0 http=0
-stepA line: stepA ws1.birgovph.com -> 66.45.229.205 ROUTABLE-ADDRESS - refusing to connect; probe fails before step B
-verdict: PROBE-VERDICT: FAIL - step A: at least one probed host resolves to a routable address; no connection was ever attempted
-null-route fake answer: exit=0 rawtcp lines (must be 4: 443/80/21/22): 4
-PROBE-TEST: PASS - a routable answer means no connect call is ever made
+probe fake-resolver test 2026-12-02T13:17:31.9555060+00:00
+case1-routable-aaaa exit=1 (expect 1) rawtcp-lines=0 (expect 0) pattern-found=True
+case1-routable-aaaa stepA: stepA fake1.test -> 0.0.0.0,2001:4860:4860::8888 ROUTABLE-ADDRESS (2001:4860:4860::8888) - refusing to connect; probe fails before step B
+case1-routable-aaaa passed
+case2-second-a-routable exit=1 (expect 1) rawtcp-lines=0 (expect 0) pattern-found=True
+case2-second-a-routable stepA: stepA fake2.test -> 0.0.0.0,66.45.229.205 ROUTABLE-ADDRESS (66.45.229.205) - refusing to connect; probe fails before step B
+case2-second-a-routable passed
+case3-unresolvable-no-hosts-line exit=1 (expect 1) rawtcp-lines=0 (expect 0) pattern-found=True
+case3-unresolvable-no-hosts-line stepA: stepA never-in-hosts-file.invalid -> unresolvable AND no hosts-file null-route - cannot prove blocked
+case3-unresolvable-no-hosts-line passed
+case4-all-null exit=0 (expect 0) rawtcp-lines=4 (expect 4) pattern-found=True
+case4-all-null stepA: stepA fake4.test -> 0.0.0.0,::1 (null route); hosts-file entry present: False
+case4-all-null passed
+PROBE-TEST: PASS - a routable answer of either family means no connect call is ever made; unresolvable requires the hosts line

@@ -57,34 +57,58 @@ if ($DnsResultsFile) {
 } else {
     W 'resolver: system'
 }
+# Resolve EVERY address the resolver returns, for BOTH families (A and
+# AAAA): a name with a routable IPv6-only answer must not pass step A.
+# Returns a list of address strings; empty means unresolvable. The fake hook
+# accepts a string or an array of strings per host.
 function Resolve-ProbeHost([string]$name) {
+    $answers = New-Object System.Collections.Generic.List[string]
     if ($script:fake) {
         $entry = $script:fake.$name
-        if ($entry) { return [string]$entry }
-        return $null
+        if ($null -eq $entry) { return $answers }
+        if ($entry -is [array]) { foreach ($e in $entry) { $answers.Add([string]$e) } } else { $answers.Add([string]$entry) }
+        return $answers
     }
-    try {
-        return [string](Resolve-DnsName $name -Type A -ErrorAction Stop | Where-Object Type -eq 'A' | Select-Object -First 1).IPAddress
-    } catch { return $null }
+    foreach ($type in @('A','AAAA')) {
+        try {
+            foreach ($r in (Resolve-DnsName $name -Type $type -ErrorAction Stop | Where-Object Type -eq $type)) {
+                $answers.Add([string]$r.IPAddress)
+            }
+        } catch {}
+    }
+    return $answers
 }
 
 $stepAFailed = $false
 foreach ($h in $Hosts) {
     $inHosts = ($hostsLines | Where-Object { $_ -match ('(0\.0\.0\.0|127\.\d+\.\d+\.\d+\.\d+|::1)\s+' + [regex]::Escape($h) + '(\s|$)') }).Count -gt 0
-    $a = Resolve-ProbeHost $h
-    if (-not $a) {
-        W "stepA $h -> unresolvable; hosts-file null-route present: $inHosts"
-    } elseif (Test-IsNullRoute $a) {
-        W "stepA $h -> $a (null route); hosts-file entry present: $inHosts"
-    } else {
-        W "stepA $h -> $a ROUTABLE-ADDRESS - refusing to connect; probe fails before step B"
+    $addrs = Resolve-ProbeHost $h
+    if ($addrs.Count -eq 0) {
+        # unresolvable passes ONLY when the hosts file carries the null-route
+        # line for this name - otherwise the resolution could simply be
+        # broken and the host could be routable.
+        if ($inHosts) {
+            W "stepA $h -> unresolvable; hosts-file null-route present: True"
+        } else {
+            W "stepA $h -> unresolvable AND no hosts-file null-route - cannot prove blocked"
+            $fail.Add("stepA $h unresolvable with no hosts-file null-route") | Out-Null
+            $stepAFailed = $true
+        }
+        continue
+    }
+    $routable = @($addrs | Where-Object { -not (Test-IsNullRoute $_) })
+    if ($routable.Count -gt 0) {
+        W ("stepA $h -> " + ($addrs -join ',') + " ROUTABLE-ADDRESS (" + ($routable -join ',') + ") - refusing to connect; probe fails before step B")
         $fail.Add("stepA $h resolves to a routable address") | Out-Null
         $stepAFailed = $true
+    } else {
+        W ("stepA $h -> " + ($addrs -join ',') + " (null route); hosts-file entry present: $inHosts")
     }
 }
 # resolution control: a harmless host must resolve, proving the mechanism.
 $ctl = Resolve-ProbeHost 'example.com'
-if ($ctl -and -not (Test-IsNullRoute $ctl)) { W "stepA-control example.com -> $ctl (resolution works)" } else { W "stepA-control example.com -> $ctl UNPROVEN"; $fail.Add('resolution control failed: cannot prove the dns checks work') | Out-Null }
+$ctlRoutable = @($ctl | Where-Object { -not (Test-IsNullRoute $_) })
+if ($ctl.Count -gt 0 -and $ctlRoutable.Count -gt 0) { W ("stepA-control example.com -> " + ($ctl -join ',') + " (resolution works)") } else { W ("stepA-control example.com -> " + ($ctl -join ',') + " UNPROVEN"); $fail.Add('resolution control failed: cannot prove the dns checks work') | Out-Null }
 
 if ($stepAFailed) {
     W 'PROBE-VERDICT: FAIL - step A: at least one probed host resolves to a routable address; no connection was ever attempted'
