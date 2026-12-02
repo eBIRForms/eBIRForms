@@ -92,16 +92,6 @@ for (const size of [
     expect(app.texts()).toContain("DoneCount: 2");
   });
 
-  test(`${size.name}: keys landing before a completion clear reaches the input start the next code once`, async () => {
-    const app = await open(ENTRY, size.options);
-    await app.waitFor("id:p-auto");
-    await app.type("id:p-auto", "12345678");
-    expect(app.value("id:p-auto")).toBe("5678");
-    expect(app.texts()).toContain("Done: 5678");
-    expect(app.texts()).toContain("DoneCount: 2");
-  });
-
-
   test(`${size.name}: a tap inside the code never moves the edit point or the drawn caret`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");

@@ -1134,9 +1134,6 @@ function DigitCellInput(props: DigitCellEditProps) {
   let correct: ReturnType<typeof setTimeout> | undefined;
   let correcting: string | undefined;
   let completed: string | undefined;
-  let clearFrom: string | undefined;
-  let clearTo: string | undefined;
-  let clearedCompletion: string | undefined;
   cleanup(() => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
@@ -1162,11 +1159,6 @@ function DigitCellInput(props: DigitCellEditProps) {
       return;
     }
     echoes = [];
-    if (typed !== value && typed) {
-      clearFrom = typed;
-      clearTo = value;
-      if ([...typed].length === len()) clearedCompletion = typed;
-    }
     typed = value;
     if (correct) clearTimeout(correct);
     correct = undefined;
@@ -1190,18 +1182,6 @@ function DigitCellInput(props: DigitCellEditProps) {
     if (correct) clearTimeout(correct);
     correct = undefined;
     correcting = undefined;
-    if (clearFrom !== undefined) {
-      // Keys can keep landing after the app cleared a complete code but before that write reaches the
-      // native field: each raw text is the old code plus the new keys. Keep rebasing them until a raw
-      // text no longer starts from the old code — only then has the clear really reached the input.
-      if (raw.startsWith(clearFrom)) {
-        raw = (clearTo ?? "") + raw.slice(clearFrom.length);
-      } else {
-        clearFrom = undefined;
-        clearTo = undefined;
-        clearedCompletion = undefined;
-      }
-    }
     const before = untracked(field);
     const [deleted, inserted] = cellDiff(before, raw);
     const shown = typed;
@@ -1229,7 +1209,7 @@ function DigitCellInput(props: DigitCellEditProps) {
       startBlink(300);
       props.onChange(next);
       if ([...next].length === len()) {
-        if (completed !== next && next !== clearedCompletion) {
+        if (completed !== next) {
           completed = next;
           props.onComplete?.(next);
         }
