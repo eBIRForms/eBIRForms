@@ -118,6 +118,9 @@ pub struct SubmissionReceipt {
     pub raw_html: Option<String>,
     /// The confirmation email's own `Date` header (RFC 3339), when known.
     pub email_received_at: Option<String>,
+    /// Sender-authentication evidence read from the receiving provider's own
+    /// Authentication-Results header. `None` is a pre-v26 row, not a pass.
+    pub authentication: Option<crate::receipt_auth::ReceiptAuthenticationVerdict>,
     pub created_at: Option<String>,
 }
 impl_pii_format!(SubmissionReceipt, filename, tin; id, form_type, period, received_date, received_time, email_received_at, created_at);

@@ -6362,6 +6362,7 @@ mod tests {
             raw_text: "unpersisted receipt".to_string(),
             raw_html: None,
             email_received_at: None,
+            authentication: Some(crate::receipt_auth::verified_bir_authentication_for_tests()),
             created_at: None,
         };
 

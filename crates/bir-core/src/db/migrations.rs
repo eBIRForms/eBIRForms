@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 25;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 26;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -398,6 +398,8 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         // v25: Mail-message identity for receipt polling, and removal of the
         // first build's unsalted inbox-verification markers (Rust-side).
         "SELECT 1; -- v25 marker: receipt mail identity and inbox verification cleanup",
+        // v26: Sender-authentication evidence on stored receipt mail (Rust-side).
+        "SELECT 1; -- v26 marker: receipt authentication evidence",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -476,6 +478,10 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             if version == 25 {
                 migrate_v25_receipt_mail_and_inbox_verification(conn)?;
             }
+
+            if version == 26 {
+                migrate_v26_receipt_authentication(conn)?;
+            }
         } else {
             break;
         }
@@ -531,6 +537,11 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // runs once so a verification consciously erased since is not resurrected or re-erased.
     ensure_receipt_mail_messages_table(conn)?;
 
+    // Heal partially upgraded v26 databases. Nullable columns keep every existing
+    // Confirmed return exactly as it was; old receipt bodies did not retain the
+    // Authentication-Results header, so no verdict is invented for them.
+    ensure_receipt_authentication_columns(conn)?;
+
     Ok(())
 }
 
@@ -566,6 +577,50 @@ fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> 
         }
     }
     Ok(())
+}
+
+fn column_exists(conn: &Connection, table: &str, column: &str) -> Result<bool, DbError> {
+    if !table_exists(conn, table)? {
+        return Ok(false);
+    }
+    let exists = conn
+        .prepare(&format!("PRAGMA table_info({table})"))?
+        .query_map([], |row| row.get::<_, String>(1))?
+        .any(|name| name.map(|name| name == column).unwrap_or(false));
+    Ok(exists)
+}
+
+fn ensure_receipt_authentication_columns(conn: &Connection) -> Result<(), DbError> {
+    if !table_exists(conn, "submission_receipts")? {
+        return Ok(());
+    }
+    for (column, definition) in [
+        ("auth_trusted_header", "INTEGER"),
+        ("auth_dkim_result", "TEXT"),
+        ("auth_dkim_domain", "TEXT"),
+        ("auth_dkim_aligned", "INTEGER"),
+        ("auth_spf_result", "TEXT"),
+        ("auth_spf_domain", "TEXT"),
+        ("auth_spf_aligned", "INTEGER"),
+        ("auth_dmarc_result", "TEXT"),
+        ("auth_dmarc_domain", "TEXT"),
+        ("auth_dmarc_aligned", "INTEGER"),
+    ] {
+        if !column_exists(conn, "submission_receipts", column)? {
+            conn.execute_batch(&format!(
+                "ALTER TABLE submission_receipts ADD COLUMN {column} {definition};"
+            ))?;
+        }
+    }
+    Ok(())
+}
+
+/// v26: evidence columns only. A return already Confirmed before this migration stays
+/// Confirmed; because pre-v26 rows did not store the receiving provider's header, their
+/// evidence columns stay NULL and their receipts are shown as without evidence rather
+/// than either promoted or demoted.
+fn migrate_v26_receipt_authentication(conn: &Connection) -> Result<(), DbError> {
+    ensure_receipt_authentication_columns(conn)
 }
 
 /// v25: create the mail-message receipt key table and remove unsalted verification markers
@@ -636,6 +691,7 @@ fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (26, "submission_receipts", Some("auth_trusted_header")),
     (25, "receipt_mail_messages", None),
     (24, "setups", None),
     (23, "year_facts", None),
