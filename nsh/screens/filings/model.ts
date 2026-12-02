@@ -123,7 +123,9 @@ export const SEND_CHIPS: Readonly<Record<string, { label: string; tone: "neutral
 export function sendChip(r: ReturnRow): { label: string; tone: "neutral" | "warning" | "danger"; line: string } | null {
   if (isDryRun(r)) return null;
   const chip = r.send ? SEND_CHIPS[r.send.stage] : undefined;
-  return chip && r.send ? { ...chip, line: r.send.line } : null;
+  if (!chip || !r.send) return null;
+  // A waiting row the person may resolve is the server-left case (#527), not a timed retry.
+  return { ...chip, label: r.send.stage === "waiting" && r.send.can_resolve ? "Server left" : chip.label, line: r.send.line };
 }
 
 /** What a screen reader says of a card. */
