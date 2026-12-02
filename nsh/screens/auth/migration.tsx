@@ -226,7 +226,7 @@ export function moveCountsSentence(input: unknown): string {
   const parts: string[] = [];
   if (restored > 0) parts.push(`Restored ${restored} ${restored === 1 ? "item" : "items"}.`);
   if (kept > 0) parts.push(`Kept ${kept} ${kept === 1 ? "item" : "items"} already in this account.`);
-  if (skipped > 0) parts.push(`Skipped ${skipped} ${skipped === 1 ? "item" : "items"} that could not be matched or read.`);
+  if (skipped > 0) parts.push(`Skipped ${skipped} ${skipped === 1 ? "item" : "items"}.`);
   return parts.length === 0 ? "Nothing was restored, kept, or skipped." : parts.join(" ");
 }
 

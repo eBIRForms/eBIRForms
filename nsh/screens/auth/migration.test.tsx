@@ -71,7 +71,7 @@ test("the offer: all three answers, desktop", async () => {
 
 test("the older-data move result line reports restored, kept and skipped counts", () => {
   expect(moveCountsSentence({ restored: 2, kept: 1, skipped: 3 })).toBe(
-    "Restored 2 items. Kept 1 item already in this account. Skipped 3 items that could not be matched or read.",
+    "Restored 2 items. Kept 1 item already in this account. Skipped 3 items.",
   );
   expect(moveCountsSentence({ restored: 1, kept: 0, skipped: 0 })).toBe("Restored 1 item.");
 });
