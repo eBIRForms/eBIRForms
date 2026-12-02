@@ -489,12 +489,15 @@ class AccountsMockTests(unittest.TestCase):
             E2E.parse_args(["macos", "smoke", "--accounts", "mock", "--no-launch"])
         self.assertIn("--no-launch", str(raised.exception))
 
-    def test_accounts_mock_on_android_is_refused_before_launch_or_write(self):
-        with self.assertRaises(E2E.SuiteError) as raised:
-            E2E.parse_args(["android", "smoke", "--accounts", "mock"])
-        self.assertIn("not supported", str(raised.exception))
-        self.assertIn("cannot reach the device's app", str(raised.exception))
-        self.assertIn("host path does not exist", str(raised.exception))
+    def test_accounts_mock_on_android_is_accepted(self):
+        self.assertEqual(E2E.parse_args(["android", "smoke", "--accounts", "mock"]).accounts, "mock")
+
+    def test_the_android_mock_device_folder_is_device_side_inside_test_data(self):
+        db, folder = E2E.default_database("android", "20261202-010203", accounts="mock", unique="u")
+        expected = Path("/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-android-20261202-010203-u")
+        self.assertEqual(folder, expected)
+        self.assertEqual(db, expected / "test-data" / "bir_data.db")
+        self.assertTrue(E2E.is_android_device_path(folder))
 
     def test_the_mock_launch_environment_has_no_bypass_and_points_at_the_mock(self):
         env = E2E.launch_env({"PATH": "/bin", "BIR_AUTH_BYPASS": "0", "BIR_SFTP_LIVE": "1",
@@ -766,6 +769,9 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn("${account_settings}", android)
         self.assertIn("${device_settings}", android)
         self.assertIn("BIR_DEVICE_DIR=${BIR_DEVICE_DIR", android)
+        self.assertIn("unset BIR_DEVICE_DIR BIR_DATABASE_PATH BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE", android)
+        self.assertLess(android.index("export BUWIZ_ANDROID_DEV_ENV="),
+                        android.index("unset BIR_DEVICE_DIR BIR_DATABASE_PATH"))
         ios_mock, ios_bypass = bash_branch(ios)
         self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=0", ios_mock)
         self.assertIn("export SIMCTL_CHILD_BIR_DEVICE_DIR=", ios_mock)
@@ -1159,23 +1165,38 @@ class AccountsMockTests(unittest.TestCase):
             self.assertIn("the app started past the sign-in gate", str(raised.exception))
             self.assertEqual(entries, [])
 
-    def test_an_android_mock_is_refused_before_any_dev_env_write_or_launch(self):
-        with tempfile.TemporaryDirectory() as folder:
-            write(folder, "x.wants", "click x\n")
-            suite = write(folder, "s.json", json.dumps({"v": 1, "recipes": [{"name": "x", "file": "x.wants"}]}))
-            with mock.patch.object(E2E, "fresh_android") as fresh, \
-                    mock.patch.object(E2E, "launch") as launch, \
-                    mock.patch.object(E2E, "start_mock_account") as start_mock:
-                with self.assertRaises(E2E.SuiteError):
-                    E2E.parse_args(["android", str(suite), "--accounts", "mock", "--out", str(Path(folder) / "out")])
-            fresh.assert_not_called()
-            launch.assert_not_called()
-            start_mock.assert_not_called()
+    def test_an_android_mock_device_folder_is_created_before_dev_env(self):
+        calls = []
+
+        def run(command, **kwargs):
+            calls.append(command)
+            rc = 1 if command[-2:] == ["-e", "/device/e2e-run"] else 0
+            stdout = "package:/data/app/nsh" if command[4:6] == ["pm", "path"] else ""
+            return subprocess.CompletedProcess(command, rc, stdout, "")
+
+        with mock.patch.object(E2E, "android_adb", return_value="adb"), \
+                mock.patch.object(E2E, "android_serial", return_value="emulator-5554"), \
+                mock.patch.object(E2E.subprocess, "run", side_effect=run):
+            E2E.fresh_android({}, mock.Mock(), dev_env="BIR_DEVICE_DIR=/device/e2e-run\n")
+        flat = [" ".join(command) for command in calls]
+        self.assertTrue(any("test -e /device/e2e-run" in command for command in flat), flat)
+        self.assertTrue(any("mkdir -p /device/e2e-run" in command for command in flat), flat)
+        self.assertLess(next(i for i, command in enumerate(flat) if "mkdir -p /device/e2e-run" in command),
+                        next(i for i, command in enumerate(flat) if "dev.env" in command), flat)
+
+    def test_an_android_mock_device_folder_is_refused_when_not_fresh(self):
+        def run(command, **kwargs):
+            return subprocess.CompletedProcess(command, 0, "", "")
+
+        with mock.patch.object(E2E.subprocess, "run", side_effect=run), \
+                self.assertRaises(E2E.SuiteError) as raised:
+            E2E.android_prepare_device_dir("adb", "emulator-5554", "/device/e2e-run")
+        self.assertIn("already exists", str(raised.exception))
 
     def test_mock_parse_refusals_are_one_e2e_line_and_exit_2(self):
         cases = (
             ["macos", "smoke", "--accounts", "mock", "--db", "x"],
-            ["android", "smoke", "--accounts", "mock"],
+            ["android", "smoke", "--accounts", "mock", "--db", "x"],
         )
         for argv in cases:
             with self.subTest(argv=argv):
