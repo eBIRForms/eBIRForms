@@ -1145,6 +1145,7 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", return_value=AliveProcess()), \
                     mock.patch.object(E2E, "wait_for_device_marker", return_value={}), \
                     mock.patch.object(E2E, "Agent", FakeAgent), \
@@ -1207,6 +1208,10 @@ class AccountsMockTests(unittest.TestCase):
             def snapshot(self):
                 return {"tree": {"nodes": [{"id": "gate-root", "role": "group"}]}}
 
+            def run(self, *args, **kwargs):
+                events.append("sign-in:" + (args[1] if len(args) > 1 else args[0]))
+                return 0, "", ""
+
             def json(self, *args, **kwargs):
                 events.append("app.info")
                 device = self.env.get("BIR_DEVICE_DIR", "")
@@ -1244,6 +1249,7 @@ class AccountsMockTests(unittest.TestCase):
                    mock.patch.object(E2E, "port_answers", return_value=False),
                    mock.patch.object(E2E, "default_database", side_effect=default_database_for_test),
                    mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()),
+                   mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}),
                    mock.patch.object(E2E, "launch", side_effect=launch),
                    mock.patch.object(E2E, "Agent", FakeAgent),
                    mock.patch.object(E2E, "installed_cli_version", return_value="test"),
@@ -1299,6 +1305,7 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", side_effect=launch), \
                     mock.patch.object(E2E, "Agent", FakeAgent), \
                     mock.patch.object(E2E, "installed_cli_version", return_value="test"), \
@@ -1364,6 +1371,7 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", return_value=AliveProcess()), \
                     mock.patch.object(E2E, "wait_for", side_effect=wait_for), \
                     mock.patch.object(E2E, "wait_for_device_marker", side_effect=marker), \
@@ -1477,6 +1485,7 @@ class AccountsMockTests(unittest.TestCase):
                     mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", return_value=AliveProcess()), \
                     mock.patch.object(E2E, "wait_for_device_marker", return_value={}), \
                     mock.patch.object(E2E, "Agent", FakeAgent), \
@@ -1725,6 +1734,7 @@ class AccountsMockTests(unittest.TestCase):
             with mock.patch.object(E2E, "port_answers", return_value=False), \
                     mock.patch.object(E2E, "default_database", side_effect=database), \
                     mock.patch.object(E2E, "start_mock_account", return_value=AliveProcess()), \
+                    mock.patch.object(E2E, "sign_in_mock_account", return_value={"name": "sign-in-mock", "status": "pass", "ms": 0}), \
                     mock.patch.object(E2E, "launch", side_effect=launch), \
                     mock.patch.object(E2E, "Agent", FakeAgent), \
                     mock.patch.object(E2E, "installed_cli_version", return_value="0.5.0"), \
@@ -2660,11 +2670,24 @@ class SuiteTests(unittest.TestCase):
             self.assertNotIn("keyboard_hide",
                              [step.get("action") for step in steps if step.get("op") == "system"], phone_file)
         money = next(entry for entry in suite["recipes"] if entry["name"] == "money-boxes")
-        self.assertNotIn("ios", money)
-        self.assertEqual((money.get("needs_feature") or {}).get("ios"), "system.keyboard_hide")
+        self.assertEqual(money.get("ios"), "money-boxes-paced-ios.json")
+        self.assertNotIn("needs_feature", money)
         ios_path = ROOT / "agent-recipes" / "e2e" / "money-boxes-paced-ios.json"
-        self.assertFalse(ios_path.exists(), "the unproven iOS money-box variant stays cut")
+        ios_steps = E2E.recipe_steps(ios_path)
+        self.assertNotIn("system", [step.get("op") for step in ios_steps])
+        self.assertIn(("press", "fp-frm2551Qv2018:amendedRtn_1"),
+                      [(step.get("op"), step.get("target")) for step in ios_steps])
         self.assertEqual(E2E.check_suite(suite), [])
+
+    def test_sheet_press_has_a_phone_variant_that_waits_for_the_form(self):
+        suite = E2E.load_suite("smoke")
+        entry = next(entry for entry in suite["recipes"] if entry["name"] == "sheet-press")
+        self.assertEqual(entry.get("phone"), "sheet-press-phone.json")
+        steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / "sheet-press-phone.json")
+        self.assertEqual((steps[0].get("op"), steps[0].get("target"), steps[0].get("timeout_ms")),
+                         ("wait_until", "form-page", 20000))
+        self.assertIn(("click", "fp-table-drpATC1-done"),
+                      [(step.get("op"), step.get("target")) for step in steps])
 
     def test_delete_row_navigates_to_schedule_one_before_resolving_its_table(self):
         suite = E2E.load_suite("smoke")
@@ -3521,6 +3544,28 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertNotEqual(outside_run.returncode, 0)
             self.assertIn("outside its run folder", outside_run.stderr)
 
+    def test_mock_account_sign_in_uses_stdin_and_no_screenshot_or_command_line_code(self):
+        calls = []
+
+        class FakeAgent:
+            def run(self, *args, timeout=600, input_text=None):
+                calls.append((args, input_text))
+                return 0, "{}", ""
+
+        result = E2E.sign_in_mock_account(FakeAgent(), E2E.RunLog(echo=False))
+        code = E2E.mock_account_params()["code_1"]
+        self.assertEqual(result["status"], "pass")
+        self.assertEqual(calls[5][1], code)
+        self.assertEqual(sum(call[1] == code for call in calls), 1)
+        flattened = "\n".join(" ".join(map(str, call[0])) for call in calls)
+        self.assertNotIn(code, flattened)
+        self.assertNotIn("--screenshot", flattened)
+        self.assertIn("account-a@example.com", flattened)
+        self.assertIn("--stdin", flattened)
+        self.assertIn("setup-solo", flattened)
+        self.assertIn("wait-until", flattened)
+        self.assertNotIn("wait_until", flattened)
+
     def test_test_account_sign_in_uses_stdin_and_no_screenshot_or_command_line_secret(self):
         calls = []
 
@@ -3538,6 +3583,8 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertNotIn("--screenshot", flattened)
         self.assertIn("jane@buwiz.com", flattened)
         self.assertIn("--stdin", flattened)
+        self.assertIn("wait-until", flattened)
+        self.assertNotIn("wait_until", flattened)
 
     def test_evidence_scanner_covers_report_log_receipt_and_screenshot_bytes(self):
         with tempfile.TemporaryDirectory() as folder:

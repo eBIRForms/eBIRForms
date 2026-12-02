@@ -14,24 +14,24 @@
       "id": "s2",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 719
+      "elapsed_ms": 697
     },
     {
       "id": "s3",
       "ok": true,
-      "elapsed_ms": 9
+      "elapsed_ms": 5
     },
     {
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 644
+      "elapsed_ms": 619
     },
     {
       "id": "s5",
       "ok": true,
-      "elapsed_ms": 7
+      "elapsed_ms": 6
     }
   ],
-  "elapsed_ms": 1387
+  "elapsed_ms": 1335
 }

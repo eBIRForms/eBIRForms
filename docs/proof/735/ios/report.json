@@ -1,10 +1,10 @@
 {
  "suite": "smoke",
  "target": "ios",
- "started": "20261130-143519",
- "out": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519",
+ "started": "20261201-183841",
+ "out": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841",
  "cli_version": "0.5.0",
- "app_commit": "703894e2",
+ "app_commit": "9d55267d",
  "platform": "mobile",
  "os": "ios",
  "features": [
@@ -25,138 +25,126 @@
   "screenshot_inline"
  ],
  "form_factor": "phone",
- "data_plane": true,
- "database": "test",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261201-183841-f7bfcca0",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261201-183841-f7bfcca0/rooms/dd0215768289493b760b2246663443b4/bir_data.db",
  "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 6479,
+   "steps": []
+  },
   {
    "name": "setup-start",
    "status": "pass",
-   "ms": 1859,
+   "ms": 1714,
    "note": null,
    "file": "agent-recipes/e2e/setup-start.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/01-setup-start/recording.mp4"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/01-setup-start/recording.mp4"
   },
   {
    "name": "sign-up",
    "status": "pass",
-   "ms": 25898,
+   "ms": 23979,
    "note": null,
    "file": "agent-recipes/e2e/sign-up-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/02-sign-up/recording.mp4"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/02-sign-up/recording.mp4"
   },
   {
    "name": "tax-year",
    "status": "pass",
-   "ms": 13372,
+   "ms": 15046,
    "note": null,
    "file": "agent-recipes/e2e/tax-year-narrow.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/03-tax-year/recording.mp4"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/03-tax-year/recording.mp4"
   },
   {
    "name": "navigate",
    "status": "pass",
-   "ms": 3435,
+   "ms": 3722,
    "note": null,
    "file": "agent-recipes/e2e/navigate-phone.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/04-navigate/recording.mp4"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/04-navigate/recording.mp4"
   },
   {
    "name": "open-2551q",
    "status": "pass",
-   "ms": 3830,
+   "ms": 3871,
    "note": null,
    "file": "agent-recipes/e2e/open-2551q-phone.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/05-open-2551q/recording.mp4"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/05-open-2551q/recording.mp4"
   },
   {
    "name": "money-boxes",
    "status": "pass",
-   "ms": 18731,
-   "note": "fallback: needs a host listing system.keyboard_hide",
-   "file": "agent-recipes/e2e/money-boxes-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/06-money-boxes/recording.mp4",
+   "ms": 21096,
+   "note": null,
+   "file": "agent-recipes/e2e/money-boxes-paced-ios.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/06-money-boxes/recording.mp4",
    "scrolled": {
     "s1": 1
    }
   },
   {
    "name": "sheet-press",
-   "status": "skipped",
-   "ms": 0,
-   "note": "no phone variant",
-   "file": null
+   "status": "pass",
+   "ms": 12590,
+   "note": null,
+   "file": "agent-recipes/e2e/sheet-press-phone.json",
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/07-sheet-press/recording.mp4",
+   "scrolled": {
+    "s2": 1
+   }
   },
   {
    "name": "delete-row",
-   "status": "known gap",
-   "ms": 12456,
+   "status": "pass",
+   "ms": 14843,
    "note": null,
    "file": "agent-recipes/e2e/delete-row.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/08-delete-row/recording.mp4",
-   "step": "s10",
-   "error": "`node 8170` is disabled",
-   "error_code": "host_error",
-   "line": null,
-   "known_gap": "gap 1: the row drawer is a sheet on a phone",
-   "screenshot": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/08-delete-row/failure.png",
-   "tree": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/08-delete-row/failure-tree.json"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/08-delete-row/recording.mp4"
   },
   {
    "name": "queue-send",
-   "status": "fail",
-   "ms": 1419,
-   "note": "precondition: Explicit dry-run send rehearsal. Without --allow-send the runner reports this entry skipped (needs --allow-send); with it the runner requires EBIR_TEST_ENV=1, BIR_SFTP_DRY_RUN=1, no BIR_SFTP_LIVE and a test database.",
+   "status": "pass",
+   "ms": 39011,
+   "note": null,
    "file": "agent-recipes/e2e/queue-send-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/09-queue-send/recording.mp4",
-   "step": "s0a",
-   "error": "occluded_by: n395",
-   "error_code": "host_error",
-   "line": null,
-   "screenshot": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/09-queue-send/failure.png",
-   "tree": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/09-queue-send/failure-tree.json"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/09-queue-send/recording.mp4"
   },
   {
    "name": "queue",
-   "status": "fail",
-   "ms": 1419,
-   "note": "precondition: Stops before the Queue control after Check reports no problems. The send rehearsal is queue-send, which runs just before this entry, refused unless --allow-send is explicitly passed.",
+   "status": "pass",
+   "ms": 32776,
+   "note": null,
    "file": "agent-recipes/e2e/queue-after-send-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/10-queue/recording.mp4",
-   "step": "s0a",
-   "error": "occluded_by: n395",
-   "error_code": "host_error",
-   "line": null,
-   "screenshot": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/10-queue/failure.png",
-   "tree": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/10-queue/failure-tree.json"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/10-queue/recording.mp4"
   },
   {
    "name": "birth-date",
-   "status": "fail",
-   "ms": 1391,
+   "status": "pass",
+   "ms": 9359,
    "note": null,
    "file": "agent-recipes/e2e/birth-date-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/11-birth-date/recording.mp4",
-   "step": "s1",
-   "error": "occluded_by: n395",
-   "error_code": "host_error",
-   "line": null,
-   "screenshot": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/11-birth-date/failure.png",
-   "tree": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/11-birth-date/failure-tree.json"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/11-birth-date/recording.mp4"
   },
   {
    "name": "sign-out",
-   "status": "fail",
-   "ms": 1402,
+   "status": "known gap",
+   "ms": 13415,
    "note": null,
    "file": "agent-recipes/e2e/sign-out-phone.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/12-sign-out/recording.mp4",
-   "step": "s1",
-   "error": "occluded_by: n395",
-   "error_code": "host_error",
-   "line": "click nb-avatar",
-   "known_gap": "blocked by #802: occluded by the row sheet left open; the click on nb-avatar was refused before Log out, so the #450 lock-screen gap never applied",
-   "screenshot": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/12-sign-out/failure.png",
-   "tree": "$HOME/BuwizNsh/evidence/e2e/ios-20261130-143519/12-sign-out/failure-tree.json"
+   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/12-sign-out/recording.mp4",
+   "step": "s4",
+   "error": "wait_until timed out: node `locked-screen` not found",
+   "error_code": "timeout",
+   "line": "wait_until locked-screen --timeout-ms 10000 --screenshot",
+   "known_gap": "issue #450: a fresh database has no local PIN or authenticator, so Log out cannot lock it, and the suite safety rules forbid typing into a PIN box",
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/12-sign-out/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-183841/12-sign-out/failure-tree.json"
   }
  ]
 }
