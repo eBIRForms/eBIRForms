@@ -18,8 +18,12 @@ app:
 - `BIR_SFTP_LIVE`, `BUWIZ_SERVER_URL` and `BUWIZ_ACCOUNT_URL` are absent even
   though the planted `.env` named all three.
 - `skip` is the shared `BIR_DOTENV_SKIP` list — the pinned, live-send and
-  account names plus their `SIMCTL_CHILD_` twins — proving the app read the
-  repository `.env` through the guarded loader with the full list.
+  account names plus their `SIMCTL_CHILD_` twins — proving the launch
+  exported the full list into the app's environment. The probe reports the
+  skip list and variable presence only; it does not by itself prove the
+  app's loader read the repository `.env` — what proves the guard end to
+  end is that the planted `BIR_SFTP_LIVE`, `BUWIZ_SERVER_URL` and
+  `BUWIZ_ACCOUNT_URL` are absent despite the planted file.
 
 The planted `.env` was deleted after the probe; no real secret was read or
 used at any step.

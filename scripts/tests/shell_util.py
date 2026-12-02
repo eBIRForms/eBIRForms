@@ -32,7 +32,7 @@ def git_bash_candidates(git_exe, environ):
     return candidates
 
 
-def script_bash(os_name=None, environ=None, which=shutil.which, is_file=None):
+def script_bash(os_name=None, environ=None, which=shutil.which, is_file=None, realpath=os.path.realpath):
     """The bash these shell fragments expect: on Windows, Git Bash rather than WSL's System32 bash.
     Parameters are injectable so the Windows resolution logic is unit-tested on any OS."""
     os_name = os.name if os_name is None else os_name
@@ -41,6 +41,10 @@ def script_bash(os_name=None, environ=None, which=shutil.which, is_file=None):
     if os_name != "nt":
         return which("bash")
     git = which("git")
+    if git:
+        # A git on PATH can be a symlink or shim outside the installation; the bash candidates come
+        # from the installation it resolves to, never from the shim's own folder.
+        git = realpath(git)
     for candidate in git_bash_candidates(git, environ):
         if is_file(candidate):
             return candidate

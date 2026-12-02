@@ -40,6 +40,17 @@ class ScriptBashTests(unittest.TestCase):
         )
         self.assertEqual(resolved, "C:\\Program Files\\Git\\usr\\bin\\bash.exe")
 
+    def test_a_symlinked_git_is_resolved_to_its_installation_first(self):
+        # A git reached through a symlink (a user shim folder) sits in no cmd/, but its target does (#753).
+        resolved = script_bash(
+            os_name="nt",
+            environ={},
+            which=lambda name: "C:\\shims\\git.exe" if name == "git" else None,
+            is_file=lambda path: path == "C:\\Program Files\\Git\\bin\\bash.exe",
+            realpath=lambda path: "C:\\Program Files\\Git\\cmd\\git.exe" if path == "C:\\shims\\git.exe" else path,
+        )
+        self.assertEqual(resolved, "C:\\Program Files\\Git\\bin\\bash.exe")
+
     def test_on_windows_without_any_candidate_it_is_none_never_wsl(self):
         resolved = script_bash(os_name="nt", environ={}, which=lambda name: None,
                                is_file=lambda path: False)

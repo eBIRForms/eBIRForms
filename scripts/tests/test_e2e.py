@@ -393,6 +393,52 @@ class SafetyTests(unittest.TestCase):
                     problems = "\n".join(E2E.check_suite(suite))
                     self.assertIn("sign_in recipes may use only", problems)
 
+    def test_live_check_suite_validates_the_fallback_plan_entry_selects(self):
+        # The primary needs a feature the live host lacks, so plan_entry runs the fallback: check_suite must
+        # validate the fallback's steps against the live features, never the primary's (#507/#753). The fallback
+        # here needs a feature the host does not list, which is a problem only when the selected file is read.
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            write(folder, "primary.wants", "click fp-queue\n")
+            write(folder, "fallback.wants", 'type fp-search x\nkey_delay placeholder\n')
+            # a JSON fallback gives the step a real feature requirement: type is paced with key_delay_ms,
+            # but simpler: use an op that needs a feature. `wait` needs nothing; use a step with press_within.
+            write(folder, "fallback.json", json.dumps({"name": "f", "steps": [
+                {"id": "p", "op": "press", "target": "fp-row", "within": "fp-list"}]}))
+            entry = {"name": "m", "phone": "primary.wants", "needs_feature": {"phone": "software_keyboard"},
+                     "fallback": "fallback.json"}
+            suite = suite_of(folder, [entry])
+            live = {"target": "android", "form_factor": "phone", "features": [], "cli_version": "0.5.0"}
+            problems = "\n".join(E2E.check_suite(suite, feature_check=live))
+            self.assertIn("fallback.json", problems)
+            self.assertIn("press_within", problems)
+            # and the primary is NOT validated for this host (its press is ordinary; make it need a feature
+            # and assert no problem names it)
+            write(folder, "primary.json", json.dumps({"name": "p", "steps": [
+                {"id": "p", "op": "press", "target": "fp-row", "within": "fp-list"}]}))
+            entry2 = {"name": "m2", "phone": "primary.json", "needs_feature": {"phone": "software_keyboard"},
+                      "fallback": "fallback.json"}
+            write(folder, "fallback-clean.json", json.dumps({"name": "f", "steps": [
+                {"id": "a", "op": "wait", "target": "fp-home"}]}))
+            entry2["fallback"] = "fallback-clean.json"
+            suite2 = suite_of(folder, [entry2])
+            problems2 = "\n".join(E2E.check_suite(suite2, feature_check=live))
+            self.assertNotIn("primary.json", problems2)
+
+    def test_a_send_variant_pacing_advice_drops_the_fallback_word(self):
+        # send_needs_cli already reports needs on older clients, so the advice names no fallback (#753).
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            write(folder, "paced.json", json.dumps({"name": "p", "steps": [
+                {"id": "t", "op": "type", "target": "fp-field", "text": "x", "key_delay_ms": 30}]}))
+            entry = {"name": "s", "phone": "paced.json",
+                     "send_variants": {"phone": "paced.json"}}
+            suite = suite_of(folder, [entry])
+            problems = "\n".join(E2E.check_suite(suite))
+            self.assertIn('send_needs_cli', problems)
+            line = next(ln for ln in problems.splitlines() if 'key_delay' in ln or 'paces typing' in ln)
+            self.assertNotIn("fallback", line)
+
     def test_a_sign_in_recipe_target_param_is_checked_in_both_directions(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "param.wants", "click $target\n")

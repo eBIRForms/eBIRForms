@@ -1185,11 +1185,27 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 if isinstance(entry.get("send_variants"), dict):
                     primaries.add(variant(entry["send_variants"], form_factor, target))
                 primaries.discard(None)
-                fallback = fallback_variant(entry, form_factor) if feature_check == "static" else None
-                if file not in primaries | {fallback}:
+                fallback = fallback_variant(entry, form_factor)
+                features = set(context.get("features") or ())
+                if feature_check == "static":
+                    # The static matrix validates the primaries and the fallback everywhere, whichever runs.
+                    selected = primaries | ({fallback} if fallback else set())
+                else:
+                    # A live host runs exactly the file plan_entry selects: the fallback when the entry's
+                    # needs_feature is missing or the CLI is too old for the primary, otherwise the primary.
+                    needed = for_host(entry.get("needs_feature"), context)
+                    needed = [needed] if isinstance(needed, str) else list(needed) if needed else []
+                    missing = [feature for feature in needed if feature not in features]
+                    cli_bad = any(file_needs_cli(entry, primary)
+                                  and not version_at_least(context.get("cli_version"), file_needs_cli(entry, primary))
+                                  for primary in primaries)
+                    if (missing or cli_bad) and fallback:
+                        selected = {fallback}
+                    else:
+                        selected = primaries
+                if file not in selected:
                     continue
                 fallback_only = file == fallback and file not in primaries
-                features = set(context.get("features") or ())
                 for position, step in enumerate(steps, 1):
                     feature = step_feature(step)
                     if not feature or feature in features:
@@ -1229,8 +1245,11 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 send_files = [send_variants[key] for key in VARIANT_KEYS if send_variants.get(key)] \
                     if isinstance(send_variants, dict) else []
                 cli_key = "send_needs_cli" if file in send_files else "needs_cli"
-                problems.append(f"{where}: {file} paces typing (key_delay_ms): mark it \"{cli_key}\": \"0.4.1\" "
-                                "with a fallback")
+                advice = (f"{where}: {file} paces typing (key_delay_ms): mark it \"{cli_key}\": \"0.4.1\"")
+                if cli_key == "needs_cli":
+                    advice += " with a fallback"
+                # send_needs_cli already reports needs on older clients, so a send variant names no fallback.
+                problems.append(advice)
         may_scroll = entry.get("may_scroll")
         lists = may_scroll.values() if isinstance(may_scroll, dict) else [may_scroll] if may_scroll is not None else []
         known_ids = set()

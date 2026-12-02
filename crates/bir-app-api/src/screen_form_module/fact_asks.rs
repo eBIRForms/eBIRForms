@@ -1349,6 +1349,7 @@ mod debug_masking_tests {
         };
         let debug = format!("{value:?}");
         assert!(!debug.contains("1985-07-21"), "{debug}");
-        assert!(debug.contains("•••"), "{debug}");
+        // The birth_date field itself is masked: a bare contains("•••") would pass on the name mask alone (#769).
+        assert!(debug.contains("birth_date: Some(\"•••\")"), "{debug}");
     }
 }
