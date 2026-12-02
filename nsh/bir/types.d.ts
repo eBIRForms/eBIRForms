@@ -72,7 +72,9 @@ export function get_setting(key: string): string | null;
 export function set_setting(key: string, value: string): null;
 
 export interface AuthState {
-    /** null on a fresh install that has not chosen yet. */
+    /** whether first-run setup has chosen Solo or Help desk; safe for a client to know. */
+    setup_complete: boolean;
+    /** null on a fresh install that has not chosen yet; null in a client session. */
     mode: "solo" | "helpdesk" | null;
     /** solo: the owner's TIN root; helpdesk: "000000000"; null if unset. */
     admin_root: string | null;
