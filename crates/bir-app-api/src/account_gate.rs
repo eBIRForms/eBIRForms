@@ -136,7 +136,8 @@ fn env_flag(name: &str) -> bool {
 
 #[cfg(debug_assertions)]
 pub fn auth_bypass_enabled() -> bool {
-    bypass_from_flags(env_flag("EBIR_TEST_ENV"), env_flag("BIR_AUTH_BYPASS"))
+    !FORCE_LOCKED.with(Cell::get)
+        && bypass_from_flags(env_flag("EBIR_TEST_ENV"), env_flag("BIR_AUTH_BYPASS"))
 }
 
 #[cfg(not(debug_assertions))]
@@ -288,6 +289,7 @@ mod tests {
         assert!(is_unlocked());
         force_locked(|| {
             assert!(!is_unlocked());
+            assert!(!auth_bypass_enabled());
             assert!(ensure_signed_in().is_err());
         });
         assert!(is_unlocked());
