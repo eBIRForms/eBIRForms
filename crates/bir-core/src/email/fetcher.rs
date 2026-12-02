@@ -546,12 +546,17 @@ fn fetch_with_auth(
             continue;
         }
         if let Some(message_id) = message_id.as_deref() {
-            let already_stored = {
+            let stored_receipt_id = {
                 let db_guard = lock_timing::lock(&db)
                     .map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
-                db_guard.has_receipt_mail_message_id(message_id, profile.inbox_email())?
+                db_guard.receipt_mail_message_id_receipt_id(message_id, profile.inbox_email())?
             };
-            if already_stored {
+            if let Some(receipt_id) = stored_receipt_id {
+                let db_guard = lock_timing::lock(&db)
+                    .map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+                if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
+                    let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                }
                 continue;
             }
         }

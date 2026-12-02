@@ -185,6 +185,22 @@ impl Database {
             .map_err(DbError::from)
     }
 
+    /// The receipt stored for this RFC Message-ID, when one exists.
+    pub fn receipt_mail_message_id_receipt_id(
+        &self,
+        message_id: &str,
+        mailbox: &str,
+    ) -> Result<Option<i64>, DbError> {
+        self.conn
+            .query_row(
+                "SELECT receipt_id FROM receipt_mail_messages WHERE message_id = ?1 AND mailbox = ?2",
+                params![message_id, crate::profile::normalize_inbox_email(mailbox)],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(DbError::from)
+    }
+
     /// Remember which mailbox, IMAP key and Message-ID produced a stored receipt.
     pub fn save_receipt_mail_message_with_id(
         &self,
