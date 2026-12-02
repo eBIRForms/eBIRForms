@@ -87,7 +87,7 @@ fn host_text(text: &str) -> bir_app_api::host::HostValue {
 fn host_call(name: &str, values: Vec<bir_app_api::host::HostValue>) {
     bir_app_api::module()
         .call(name, &host_args(values))
-        .unwrap_or_else(|error| panic!("host call failed: {}", error.message()));
+        .unwrap_or_else(|error| panic!("host call failed"));
 }
 
 fn make_taxpayer(root: &str, name: &str) -> bir_core::tax_profile::NewTaxpayer {
