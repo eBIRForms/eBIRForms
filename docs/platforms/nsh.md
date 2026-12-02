@@ -19,7 +19,7 @@ The Logs screen in the app tails today's file.
 
 | Platform | Status |
 |---|---|
-| macOS | Built and tested (NSH 0.6.1, hexuria/nsh `buwiz-next` @ `c47f05ef`, pinned by `NSH_PINNED_REF` in [.github/workflows/nsh.yml](../../.github/workflows/nsh.yml)): type check, build, headless tests, real-window screenshots; CI on `macos-15`. |
+| macOS | Built and tested (the NSH kit pinned by [nsh/kit-pins.toml](../../nsh/kit-pins.toml)): type check, build, headless tests, real-window screenshots; CI on `macos-15`. |
 | Windows | Built and tested in CI on `windows-2025` (nsh.yml `NSH app (Windows)` jobs: `nsh check`, `nsh build`, crate tests, headless TSX tests). A real window has not been tried. |
 | Linux | Built and tested in CI on `ubuntu-24.04`, including a dev-host build and real-window screenshots (nsh.yml `NSH app (Linux)` jobs). |
 | iOS | Builds and runs in the iOS Simulator (`nsh run --target ios` from `nsh/`, iPhone 17, Xcode 26). Print preview is the system print sheet. Sending goes through the local mock relay ([docs/relay.md](../relay.md)). Store packaging is in progress. |
@@ -60,7 +60,7 @@ All systems:
 - Rust 1.99.0 with `rustfmt` and `clippy` (`rust-toolchain.toml`), and a C compiler (SQLite and `ring` are C; OpenSSL is built from source, which needs Perl).
 - [huacnlee/cargo](https://github.com/huacnlee/cargo): what the owner's Mac and NSH's own CI use (`curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh`). Building the app with stock cargo has not been tried.
 - `just` 1.45.0 (the recipes are `[unix]`: bash).
-- **The NSH checkout beside this repository**: `<parent>/buwiz-forms` and `<parent>/nsh`. `nsh/Cargo.toml` names the NSH crates as `../../nsh/crates/...`. The commit is `NSH_PINNED_REF` in `.github/workflows/nsh.yml` (hexuria/nsh branch `buwiz-next`, `c47f05efb2aa2f3f8e6028400a51a060d24e16a6`).
+- **The NSH checkout beside this repository**: `<parent>/buwiz-forms` and `<parent>/nsh`. `nsh/Cargo.toml` names the NSH crates as `../../nsh/crates/...`. The repository, branch, version and commit are the kit keys of `nsh/kit-pins.toml`.
 - The `nsh` command line, built from that checkout: `cargo install --locked --path <parent>/nsh/crates/nsh-cli --root ~/BuwizNsh/tools` (10 minutes cold on the owner's Mac). The recipes call `~/BuwizNsh/tools/bin/nsh`.
 - Network on the first `nsh check`: it downloads the TypeScript 7.0.2 compiler from npm.
 
@@ -91,7 +91,7 @@ On Windows, as on macOS, a test environment's scratch database needs no `BIR_DAT
 CI ([docs/CI.md](../CI.md)): a pull request that touches `nsh/` or the crates it uses runs `just nsh-check -v` on
 Linux (ci.yml's `NSH app type check (Linux)`). `.github/workflows/nsh.yml` runs the steps above on `macos-15`,
 `windows-2025` and `ubuntu-24.04`, but only when they are asked for: on a push to `test/...` (`just ci-test`), in a
-manual run, and nightly on `main`. It checks out hexuria/nsh at `NSH_PINNED_REF` (with `NSH_REPO_TOKEN` when the
+manual run, and nightly on `main`. It checks out hexuria/nsh at the `kit_ref` of `nsh/kit-pins.toml` (with `NSH_REPO_TOKEN` when the
 fork is private) and has run and passed.
 
 ## Parked

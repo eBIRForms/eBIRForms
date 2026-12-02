@@ -31,7 +31,7 @@ initialize: |
   echo "ANDROID_SDK_ROOT=$HOME/Android/Sdk" >> $ENVRC
 maintenance: |
   # Re-pins ../nsh and rebuilds the nsh CLI and Android runtime only when
-  # NSH_PINNED_REF changed.
+  # kit_ref in nsh/kit-pins.toml changed.
   bash scripts/setup-linux-nsh.sh
   # impeccable: everything lives here, not in initialize, because an inherited
   # workspace runs only maintenance and $ENVRC is reset on every build.
@@ -93,7 +93,7 @@ initialize: |
 maintenance: |
   export PATH="/opt/homebrew/opt/rustup/bin:$PATH" CARGO_INCREMENTAL=0
   # NSH at the commit CI pins; the nsh CLI must be built from the same checkout.
-  ref=$(sed -n 's/^ *NSH_PINNED_REF: *//p' .github/workflows/nsh.yml)
+  ref=$(python3 scripts/kit_pins.py get kit_ref)
   (cd ../nsh && git fetch origin "$ref" && git checkout --detach "$ref")
   ~/BuwizNsh/tools/bin/nsh --version 2>/dev/null | grep -q "(${ref:0:7})" || (cd ../nsh && cargo install --locked --path crates/nsh-cli --root ~/BuwizNsh/tools)
   # Free disk for the GPUI + NSH macOS/iOS-sim builds.
@@ -133,7 +133,7 @@ maintenance:
   - name: NSH checkout and nsh CLI at a new pin
     run: |
       $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
-      $pin = ((Select-String -Path .github\workflows\nsh.yml -Pattern 'NSH_PINNED_REF:\s*(\S+)').Matches[0].Groups[1].Value)
+      $pin = (& python scripts\kit_pins.py get kit_ref | Select-Object -First 1)
       git -C ..\nsh fetch origin $pin
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       git -C ..\nsh checkout --detach $pin

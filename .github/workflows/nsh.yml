@@ -4,9 +4,8 @@ name: NSH app
 # tests on macOS, Linux and Windows; on Linux also the Linux development host and the first real-window test, on
 # Windows also the Windows development host; plus the plain-SQLite tests of the two crates the app is built on.
 #
-# The app depends on NSH 0.5.1 by relative path (nsh/Cargo.toml, ../../nsh/crates/...), so CI checks NSH out next to
-# this repository. The commit it needs is the hexuria/nsh fork with upstream v0.5.1 merged and two Windows fixes:
-# 87e0a4ea4, the tip of the `buwiz` branch since hexuria/nsh#13. It runs on GitHub's hosted runners (macos-15 for the
+# The app depends on the NSH kit by relative path (nsh/Cargo.toml, ../../nsh/crates/...), so CI checks the pinned
+# repository and commit of nsh/kit-pins.toml out next to this repository. It runs on GitHub's hosted runners (macos-15 for the
 # app, windows-2025 for the app on Windows, ubuntu-24.04 for the plain-SQLite tests) and has run and passed there; its
 # steps are the ones that pass on the owner's Mac (nsh/AGENTS.md "Commands"), and the Windows job's those that pass by
 # hand on Windows Server 2022.
@@ -72,14 +71,8 @@ env:
   # No debug info in CI's debug builds, as NSH's own CI: faster builds and much smaller dependency caches (the
   # repository's cache storage is full); panics still name their file and line.
   CARGO_PROFILE_DEV_DEBUG: "0"
-  # THE PIN: the NSH commit every job builds against. Change it here and nowhere else.
-  # c47f05efb2aa2f3f8e6028400a51a060d24e16a6 = hexuria/nsh, branch buwiz-next: upstream v0.6.1, the doors the window's
-  # control plane plugs into (branch gpui-agent, SOCKET.md there), the app's own changes, Taffy 0.16 with its compat
-  # backport, and the headless paste fix (paste/insertText replace the selection, the caret after the inserted text).
-  # The control plane itself is hexuria/nsh-gpui-agent, pinned in nsh/Cargo.toml. The release workflows and their
-  # policy test name this commit too.
-  NSH_PINNED_REF: c47f05efb2aa2f3f8e6028400a51a060d24e16a6
-  NSH_REPOSITORY: hexuria/nsh
+  # THE PIN: nsh/kit-pins.toml is the one source. Each job that checks out or caches the kit reads it through
+  # ./buwiz-forms/.github/actions/kit-pins, so a pin move changes no workflow.
   # The four safety variables: nothing reaches the keychain, a real database or the BIR.
   BUWIZ_NO_KEYCHAIN: "1"
   EBIR_TEST_ENV: "1"
@@ -176,11 +169,17 @@ jobs:
         with:
           path: buwiz-forms
 
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -216,7 +215,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -321,11 +320,17 @@ jobs:
         with:
           path: buwiz-forms
 
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -395,7 +400,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -556,11 +561,17 @@ jobs:
         with:
           path: buwiz-forms
 
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -597,7 +608,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'
@@ -671,11 +682,17 @@ jobs:
         with:
           path: buwiz-forms
 
+      - name: Read the kit pins
+        id: kit-pins
+        uses: ./buwiz-forms/.github/actions/kit-pins
+        with:
+          file: buwiz-forms/nsh/kit-pins.toml
+
       - name: Check out NSH (the pinned commit, beside buwiz-forms)
         uses: actions/checkout@v4
         with:
-          repository: ${{ env.NSH_REPOSITORY }}
-          ref: ${{ env.NSH_PINNED_REF }}
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           token: ${{ secrets.NSH_REPO_TOKEN || github.token }}
           path: nsh
           persist-credentials: false
@@ -712,7 +729,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/BuwizNsh/tools
-          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ env.NSH_PINNED_REF }}
+          key: nsh-cli-${{ runner.os }}-${{ runner.arch }}-${{ steps.kit-pins.outputs.kit_ref }}
 
       - name: Build the nsh command line
         if: steps.nsh-cli.outputs.cache-hit != 'true'

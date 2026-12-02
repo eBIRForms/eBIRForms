@@ -204,12 +204,17 @@ jobs:
       - name: Check out the manifest script
         uses: actions/checkout@v4
 
+      - name: Read the kit pins
+        id: kit-pins
+        if: env.NSH_UPDATE_KEY != ''
+        uses: ./.github/actions/kit-pins
+
       - name: Check out pinned NSH CLI
         if: env.NSH_UPDATE_KEY != ''
         uses: actions/checkout@v4
         with:
-          repository: hexuria/nsh
-          ref: c47f05efb2aa2f3f8e6028400a51a060d24e16a6
+          repository: ${{ steps.kit-pins.outputs.kit_repository }}
+          ref: ${{ steps.kit-pins.outputs.kit_ref }}
           path: .ci-nsh
           persist-credentials: false
 
