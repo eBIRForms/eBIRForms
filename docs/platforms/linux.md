@@ -198,8 +198,15 @@ sudo apt-get install -y \
 
 ## Notifications
 
-- Notifications are in-app (the drawer and toasts). The headless `bir`
-  uses `notify-rust`.
+- Notifications are in-app (the drawer and toasts); the rows belong to the open
+  account's room.
+- The headless `bir` uses `notify-rust`. Signing out closes the notification
+  handles that signing-out process still holds, and NSH's `closeAll` closes the
+  system notifications this process showed.
+- The freedesktop service gives a notification id only to the process that
+  showed it. A banner left behind by a process that has already exited cannot
+  be closed by a later sign-out yet; that is the platform limit for delivered
+  notifications on Linux.
 
 ## Keyboard shortcuts
 

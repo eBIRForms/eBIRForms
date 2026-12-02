@@ -33,6 +33,7 @@ import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phon
 import { eventToast, takeFresh } from "./events";
 import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
 import { lockPagesDebugCompiled } from "./lockDebug";
+import { systemNotificationWithdrawals, withdrawSystemNotifications } from "./systemNotifications";
 import { isViewName, ROUTES, type Route, type ViewName, type ViewParams } from "./routes";
 import { allowedStart, parseStart, parseStartForm } from "./start";
 import { POLL_KEYS, store, WORKER_KEYS } from "./store";
@@ -1749,6 +1750,7 @@ function onCloudLock(hook: () => void): void {
  */
 function lockCloud(): void {
   stopAccountOpenPoll();
+  withdrawSystemNotifications();
   try {
     bir.cloud_account_session_closed();
   } catch {
@@ -1826,6 +1828,7 @@ export const app = {
   themePref: readOnly(themePref),
   notifications,
   unreadCount,
+  systemNotificationWithdrawals,
   // Session and the gate.
   session: readOnly(session),
   appLocked: readOnly(appLocked),

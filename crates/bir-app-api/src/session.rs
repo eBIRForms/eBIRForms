@@ -393,6 +393,9 @@ pub fn join_device_forget_threads() {
 }
 
 fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
+    if outcome.owner_ended {
+        bir_core::notification::withdraw_delivered_notifications();
+    }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
     // re-checked INSIDE the lock by forget_device_key_at_epoch itself: a newer epoch means a
@@ -1487,7 +1490,7 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
         && !layout.has_rooms()
     {
         let legacy_present = layout.legacy_database().is_file();
-        let legacy_fallback = |detail: &str| {
+        let device_store_fallback = |detail: &str| {
             let _ = legacy_present;
             (
                 Target::Blocked(Blocked::Transient {
@@ -1521,12 +1524,12 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
                 }
             }
             Ok(None) if legacy_present => {
-                return legacy_fallback("the device store cannot be used");
+                return device_store_fallback("the device store cannot be used");
             }
             Ok(None) => {}
             Err(set_aside) => {
                 tracing::warn!("unusable device store not set aside: {set_aside}");
-                return legacy_fallback("the device store could not be set aside");
+                return device_store_fallback("the device store could not be set aside");
             }
         }
     }
@@ -2501,6 +2504,23 @@ mod tests {
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
         assert_invariants();
+    }
+
+    /// Box 2/35: ending the account withdraws what that account's work delivered to the OS,
+    /// through the real sign-out close, before the room is forgotten.
+    #[test]
+    fn closing_the_account_withdraws_system_notifications() {
+        let _turn = test_turn();
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        close(Reason::SignOut);
+        assert_eq!(
+            bir_core::notification::withdrawal_calls_for_tests(),
+            before + 1,
+            "the owner-ending close withdraws delivered notices"
+        );
+        crate::account_gate::set_unlocked(true);
     }
 
     /// begin_open is a no-op for the same owner already opening or open (X1), and refuses while

@@ -10,23 +10,41 @@
 /// fallback for a bare binary (`cargo run`, a loose `bir-headless`): the
 /// notification center aborts the process when there is no bundle, and the
 /// App Sandbox blocks `osascript`, which only matters for bundled builds.
-fn send_notification(title: &str, body: &str) {
+fn send_notification(kind: NotificationKind) {
     if !delivery_enabled() {
         tracing::debug!(
-            title,
+            ?kind,
             "desktop notification suppressed: delivery not enabled"
         );
         return;
     }
+    let (title, body) = banner_text(kind);
     #[cfg(target_os = "macos")]
     {
         if macos_native::has_bundle_identifier() {
-            macos_native::post(title, body);
+            macos_native::post(title, body, notification_id(kind));
         } else {
             display_via_osascript(title, body);
         }
     }
-    #[cfg(all(not(target_os = "macos"), not(target_os = "android")))]
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(handle) = notify_rust::Notification::new()
+            .summary(title)
+            .body(body)
+            .show()
+        {
+            linux_shown()
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .push(handle);
+        }
+    }
+    #[cfg(all(
+        not(target_os = "macos"),
+        not(target_os = "linux"),
+        not(target_os = "android")
+    ))]
     {
         let _ = notify_rust::Notification::new()
             .summary(title)
@@ -39,6 +57,54 @@ fn send_notification(title: &str, body: &str) {
         body,
         "desktop notifications are not available on Android"
     );
+}
+
+/// The stable system-notification identifier of a kind. It names the event, never the account,
+/// taxpayer, room or server, and a second banner of the same kind replaces the first.
+fn notification_id(kind: NotificationKind) -> &'static str {
+    match kind {
+        NotificationKind::ReturnSent { dry_run: false } => "dev.goldcoders.bir.send",
+        NotificationKind::ReturnSent { dry_run: true } => "dev.goldcoders.bir.test-send",
+        NotificationKind::ConfirmationArrived => "dev.goldcoders.bir.confirmation",
+        NotificationKind::Attention => "dev.goldcoders.bir.attention",
+        NotificationKind::Heartbeat => "dev.goldcoders.bir.heartbeat",
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn linux_shown() -> &'static std::sync::Mutex<Vec<notify_rust::NotificationHandle>> {
+    static SHOWN: std::sync::OnceLock<std::sync::Mutex<Vec<notify_rust::NotificationHandle>>> =
+        std::sync::OnceLock::new();
+    SHOWN.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+/// Withdraw what this process delivered, at the end of the account whose work posted it.
+/// macOS removes every delivered request of this bundle; Linux closes the handles this process
+/// still holds. Windows' notify-rust backend exposes no close verb, Android posts none here, and
+/// the NSH app's own banners are withdrawn through its Notifications.closeAll bridge.
+#[cfg(any(test, feature = "test-support"))]
+static WITHDRAWAL_CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn withdrawal_calls_for_tests() -> usize {
+    WITHDRAWAL_CALLS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+pub fn withdraw_delivered_notifications() {
+    #[cfg(any(test, feature = "test-support"))]
+    WITHDRAWAL_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    if macos_native::has_bundle_identifier() {
+        macos_native::remove_delivered();
+    }
+    #[cfg(target_os = "linux")]
+    for handle in std::mem::take(
+        &mut *linux_shown()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()),
+    ) {
+        handle.close();
+    }
 }
 
 /// The only OS-banner events the app posts. A kind carries no taxpayer data:
@@ -90,8 +156,7 @@ pub fn notify(kind: NotificationKind) {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .push(kind);
-    let (title, body) = banner_text(kind);
-    send_notification(title, body);
+    send_notification(kind);
 }
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -116,7 +181,7 @@ pub fn delivery_enabled() -> bool {
 mod macos_native {
     use block2::RcBlock;
     use objc2::runtime::Bool;
-    use objc2_foundation::{NSBundle, NSError, NSString};
+    use objc2_foundation::{NSArray, NSBundle, NSError, NSString};
     use objc2_user_notifications::{
         UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest,
         UNUserNotificationCenter,
@@ -153,7 +218,7 @@ mod macos_native {
         });
     }
 
-    pub(super) fn post(title: &str, body: &str) {
+    pub(super) fn post(title: &str, body: &str, identifier: &str) {
         // Callers include tokio worker threads, which have no autorelease
         // pool of their own.
         objc2::rc::autoreleasepool(|_| {
@@ -165,7 +230,7 @@ mod macos_native {
             content.setBody(&NSString::from_str(body));
             // A nil trigger delivers immediately.
             let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-                &NSString::from_str(&uuid::Uuid::new_v4().to_string()),
+                &NSString::from_str(identifier),
                 &content,
                 None,
             );
@@ -179,6 +244,21 @@ mod macos_native {
                 }
             });
             center.addNotificationRequest_withCompletionHandler(&request, Some(&completion));
+        });
+    }
+
+    pub(super) fn remove_delivered() {
+        objc2::rc::autoreleasepool(|_| {
+            let center = UNUserNotificationCenter::currentNotificationCenter();
+            let ids = NSArray::from_retained_slice(&[
+                NSString::from_str("dev.goldcoders.bir.send"),
+                NSString::from_str("dev.goldcoders.bir.test-send"),
+                NSString::from_str("dev.goldcoders.bir.confirmation"),
+                NSString::from_str("dev.goldcoders.bir.attention"),
+                NSString::from_str("dev.goldcoders.bir.heartbeat"),
+            ]);
+            center.removePendingNotificationRequestsWithIdentifiers(&ids);
+            center.removeDeliveredNotificationsWithIdentifiers(&ids);
         });
     }
 }
@@ -233,7 +313,7 @@ pub fn notify_alert_if_newly_active(outcome: crate::db::AlertRecordOutcome) {
     if !outcome.is_newly_active() {
         return;
     }
-    notify(NotificationKind::Attention);
+    crate::background_cron::send_notice(NotificationKind::Attention);
 }
 
 #[cfg(test)]
@@ -248,6 +328,26 @@ mod tests {
         assert_eq!(applescript_string("say \"hi\""), "\"say \\\"hi\\\"\"");
         assert_eq!(applescript_string("a\\b"), "\"a\\\\b\"");
         assert_eq!(applescript_string("line1\nline2"), "\"line1\nline2\"");
+    }
+
+    #[test]
+    fn notification_identifiers_are_fixed_event_names_with_no_account_data() {
+        assert_eq!(
+            [
+                notification_id(NotificationKind::ReturnSent { dry_run: false }),
+                notification_id(NotificationKind::ReturnSent { dry_run: true }),
+                notification_id(NotificationKind::ConfirmationArrived),
+                notification_id(NotificationKind::Attention),
+                notification_id(NotificationKind::Heartbeat),
+            ],
+            [
+                "dev.goldcoders.bir.send",
+                "dev.goldcoders.bir.test-send",
+                "dev.goldcoders.bir.confirmation",
+                "dev.goldcoders.bir.attention",
+                "dev.goldcoders.bir.heartbeat",
+            ]
+        );
     }
 
     #[test]
@@ -300,7 +400,7 @@ mod tests {
     #[test]
     fn delivery_is_off_unless_a_binary_enables_it() {
         assert!(!delivery_enabled());
-        send_notification("must not appear", "test suite");
+        send_notification(NotificationKind::Attention);
     }
 
     /// The cron re-reports every 60s. This must post nothing.
