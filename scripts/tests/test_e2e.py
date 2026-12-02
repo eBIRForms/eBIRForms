@@ -3022,6 +3022,30 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual(result["screenshot"], str(recipe_out / "failure.png"))
             self.assertEqual(result["tree"], str(recipe_out / "failure-tree.json"))
 
+    def test_an_android_pass_keeps_a_final_png_except_at_the_sign_in_boundary(self):
+        class FakeDriver:
+            def run(self, *args, timeout=600):
+                if args and args[0] == "screenshot":
+                    Path(args[args.index("--out") + 1]).write_bytes(b"\x89PNG")
+                    return 0, "", ""
+                return 1, "", "unexpected"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            recipe = write(root, "pass.wants", "click save\n")
+            log = E2E.RunLog(root / "run.log", echo=False)
+            for sign_in, expected in ((False, True), (True, False)):
+                with self.subTest(sign_in=sign_in):
+                    folder = root / ("signin" if sign_in else "plain")
+                    folder.mkdir()
+                    result = E2E.finish_recipe(
+                        {"name": "x"}, {"name": "x", "sign_in": sign_in}, recipe, 0, "", "",
+                        {"ok": True, "steps": []}, None, 0,
+                        {"target": "android", "form_factor": "phone"}, FakeDriver(), log, folder)
+                    self.assertEqual(result["status"], "pass")
+                    self.assertEqual((folder / "final.png").exists(), expected)
+                    self.assertEqual("final_png" in result, expected)
+
     def test_an_unwritable_failure_tree_is_recorded_and_the_run_continues(self):
         class FakeDriver:
             def run(self, *args, timeout=600):

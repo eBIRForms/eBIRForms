@@ -1666,6 +1666,18 @@ def capture_failure_evidence(result, folder, agent, log):
         result["evidence_error"] = str(err)
 
 
+def capture_final_evidence(result, entry, folder, agent, context):
+    """Android proof's terminal PNG after a passing recipe. The sign-in boundary keeps its no-screenshot rule."""
+    if context.get("target") != "android" or entry.get("sign_in"):
+        return
+    shot = Path(folder) / "final.png"
+    for extra in (["--inline"], []):
+        code, _, _ = agent.run("screenshot", "--out", shot, *extra, timeout=60)
+        if code == 0 and shot.exists():
+            result["final_png"] = str(shot)
+            return
+
+
 def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log, folder,
                   step_hint=None):
     """Fill `result` from a recipe's terminal receipt, exactly as an unsplit run reports it."""
@@ -1682,6 +1694,7 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
         result["status"] = "pass"
+        capture_final_evidence(result, entry, folder, agent, context)
         log.line("recipe", entry["name"], "pass" + (f" ({note})" if note else ""), result["ms"])
         return result
     step, error, error_code = failing_step(receipt)
