@@ -1,21 +1,20 @@
-# No-bypass sign-out proof
+# Mock-account sign-in and sign-out
 
-`agent-recipes/e2e/sign-out-mock.json` is deliberately outside the default smoke suite. `just e2e` always launches with `BIR_AUTH_BYPASS=1`, and with `--no-launch` its runner refuses `sign_in` recipes, so this variant cannot be run by the current suite runner without changing code outside this PR's permitted paths.
+`agent-recipes/e2e/sign-out-mock.json` is the mock-only proof for issues #450, #663 and #734. It is outside `smoke.json` because the smoke launcher always uses `BIR_AUTH_BYPASS=1`; this suite uses `--accounts mock`, which removes that bypass only while every account-server address is pinned to the loopback mock.
 
-Run it with gpui-agent only, on macOS, against the loopback mock account server:
+Run it on macOS or the iPhone Simulator with:
 
 ```sh
-just mock-account --auto-approve &
-token=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
-GPUI_AGENT=1 GPUI_AGENT_TOKEN="$token" GPUI_AGENT_ADDR=127.0.0.1:17421 \
-EBIR_TEST_ENV=1 BUWIZ_NO_KEYCHAIN=1 BIR_AUTH_BYPASS=0 BIR_SFTP_DRY_RUN=1 \
-CARGO="$PWD/nsh/agent/cargo-with-agent.sh" nsh run --target macos &
-GPUI_AGENT_TOKEN="$token" gpui-agent-cli recipe run agent-recipes/e2e/sign-in-mock.wants
-GPUI_AGENT_TOKEN="$token" gpui-agent-cli recipe run agent-recipes/e2e/sign-out.wants
+just e2e macos sign-out-mock --accounts mock
+just e2e ios sign-out-mock --accounts mock
 ```
 
-For a phone-sized run, launch the iOS development host without the bypass (`SIMCTL_CHILD_BIR_AUTH_BYPASS=0`, with the same dry-run test settings and the iOS token handoff described by `just nsh-run-agent`) and run `sign-out-phone.wants` after `sign-in-mock.wants`. The iOS Simulator reaches the mock on the host's loopback.
+What the suite proves:
 
-The sign-in recipe uses only the loopback mock account server. The sign-out recipe ends by waiting for `locked-screen`, which exists only when the bypass is absent.
+1. The runner starts `mock_account` on loopback, pins the database and sign-in files inside a per-run scratch device folder, and removes stale sign-in state before launch.
+2. The suite's `plant: legacy-fixture` writes the invented fixture taxpayer into that scratch database before the app starts. No real taxpayer or production account is used.
+3. `sign-in-mock` types the runner-owned `$account_a` and exactly the runner-generated `$code_1` into `gate-code-boxes`. The mock generates that deterministic first code; the value is not a password, token or production code.
+4. The recipe answers first-run setup with the non-secret `setup-solo` choice. The writing help-desk PIN controls remain outside the sign-in boundary.
+5. `sign-out-mock` uses Settings › Account's “Sign out of Buwiz”, not the local admin “Log out”. A successful run ends at `gate-start` inside `locked-screen`.
 
-Known gaps, marked in `agent-recipes/e2e/sign-out-mock.json`: the mock's `--auto-approve` does not approve the email sign-in code, and the driver cannot type it because the focusable code box has no test id (#608); after that, a fresh database has no local PIN or authenticator, so `endSession` refuses to lock the admin session and the suite may not type either secret (#450). Until both close, the commands above are the manual rehearsal harness, not a passing proof.
+The older failure recorded as #608 is stale: the code box has the stable `gate-code-boxes` test id and the runner now supplies deterministic mock codes. The relevant design citation is #663, and the end-to-end coverage is #734.

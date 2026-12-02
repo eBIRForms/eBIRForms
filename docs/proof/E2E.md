@@ -53,7 +53,10 @@ keeps one scratch database file directly in `~/BuwizNsh/agents/`; it still share
 and this change leaves it alone. Only the mock run's pinned sign-in files are removed: scratch cleanup never touches a sign-in file in the app's
 shared device folder, and a plain bypass-mode run touches no shared sign-in file there. After launch the runner waits a bounded time for the app's real sign-in-gate
 node (`gate-root`) before the first recipe; `setup-root`, `home` or `sign-in` appearing first proves the run is already
-past the gate and refuses at once.
+past the gate and refuses at once. When the suite has no `sign_in` recipe, the runner itself then signs in as the
+invented `$account_a` through the gate: the first mock code goes to `gpui-agent type --stdin` only, never to a recipe
+parameter, command line, screenshot or log, and every mock `$code_N` value is redacted from the evidence files. Suites
+with a `sign_in` recipe keep that recipe-owned boundary instead.
 
 `--accounts mock` on the `android` target is refused before the mock is started, anything is written, or the app is
 launched: `BIR_DEVICE_DIR` cannot reach the app process on the device, and a host path does not exist there.
@@ -95,15 +98,16 @@ marker in the bound is exactly: `this app build has no BIR_DEVICE_DIR seam: mock
 With `BIR_DEVICE_DIR` set, single-room mode is off: `BIR_DATABASE_PATH` and `set_database_path_override` are ignored
 for room choice, and the device and data directories are the named device folder. The runner still passes the
 contained fallback `BIR_DATABASE_PATH` so a pre-seam app stays inside the per-run folder and fails the marker proof.
-After the sign-in recipes and before the first recipe that can write, the runner retries `app.info` for up to 30
+After the runner-owned sign-in or the sign-in recipes and before the first recipe that can write, the runner retries `app.info` for up to 30
 seconds and refuses unless it reports rooms mode in the per-run folder and an existing open database whose
 `database_path` is exactly `<device_dir>/rooms/<one non-empty room id>/bir_data.db` by path components. Any other
 shape, including the fallback `<device_dir>/bir_data.db`, is refused as single-room. Mock mode therefore needs an app
 built with the `BIR_DEVICE_DIR` seam; plain bypass mode is unchanged (single-room, `BIR_DATABASE_PATH`,
 `"database": "test"`).
 
-The account gate locks the data plane as well as the window: even `hello` is refused there. Recipes marked
-`"sign_in": true` are the boundary that may run first (they write account sign-in state, not the filing database).
+The account gate locks the data plane as well as the window: even `hello` is refused there. The runner-owned
+first sign-in, or recipes marked `"sign_in": true` when a suite carries them, is the boundary that may run first
+(they write account sign-in state, not the filing database).
 Such a recipe is allow-listed: only `click`, `press`, `type`, `key`, `assert`, `wait_until` or `scroll`, and only on
 `gate-*`, `sign-in-*`, or selected first-run setup ids. The ids that exist in `nsh/screens/auth/Setup.tsx` are
 `setup-root`, `setup-card`, `setup-solo`, `setup-helpdesk`, `setup-pin-card`, `setup-admin-pin`, `setup-back`,
@@ -320,7 +324,8 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 - A step that scrolled FAILS unless the entry lists its id in `may_scroll`. A recipe written to fail when a layout moves
   its target under something must not pass by scrolling.
 - `may_scroll`: step ids, or a map of them per target or form factor (`{"phone": ["s14"]}`, the money-boxes press
-  under the form's floating section bar). Set it only where a floating cover is expected.
+  under the form's floating section bar). Set it only where a floating cover is expected. `may_scroll_reason` is the
+  suite-file note saying why that cover is expected and which later step proves the intended state.
 
 **Labels.**
 - `known_gap`: a failure there is reported as `known gap` with that text. It can be a map per target or form factor.
@@ -329,6 +334,7 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
 **Flow.**
 - `required`: a failure stops the suite.
 - `send`, `sign_in`: see Safety.
+- `needs_accounts`: the accounts mode the recipe needs (`mock` here means the loopback mock sign-in); on another mode the entry is skipped with that note instead of run against the wrong session.
 - `send_variants`: variant files to use only in an `--allow-send` run, in the same target/form-factor shape as the
   entry's variants. Use it when an earlier send rehearsal has already answered one-shot profile cards the no-send
   variant still has to answer. `send_needs_cli` is the CLI requirement of those after-send files alone, so an older
@@ -370,7 +376,7 @@ closed swallows every later press). The `queue` and `queue-send` recipes need a 
 | 8 | `queue` | a fresh Q2 return validated; Queue visible but not pressed | `queue-desktop.json`; Windows `queue-windows.wants` | `queue-linux.json` | `queue-phone.json`; Android `queue-android.json` |
 | 9 | `queue-send` | a fresh Q3 return validated, then the explicit dry-run Queue/Continue rehearsal | `queue-send-desktop.json`; Windows `queue-send-windows.wants` | `queue-send-linux.json` | `queue-send-phone.json`; Android `queue-send-android.json` |
 | 10 | `birth-date` | the birth date, typed in the date box / the date sheet, read back, saved | `birth-date.wants` | `birth-date-phone.json` | `birth-date-phone.json` |
-| 11 | `sign-out` | Log out; the lock screen | `sign-out.wants` | `sign-out-phone.wants` | `sign-out-phone.wants` |
+| 11 | `sign-out` | sign out of the mock Buwiz account; the account gate inside the lock-screen shell | `sign-out-mock-desktop.wants` | `sign-out-mock-phone.wants` | `sign-out-mock-phone.wants` |
 
 Why the recipes look as they do (each from a machine's run on the real app, `proof/e2e-fixes-*/README.md`):
 - After Create the app is on the taxpayer's own page (Forms tab, Add year band open), not Home. Home tiles are
@@ -390,7 +396,7 @@ Why the recipes look as they do (each from a machine's run on the real app, `pro
   recipes click a box before typing into it (sign-up's name, the birth date, delete-row's amount).
 - 2551Q's Schedule 1 pre-holds row 1, and Delete row is disabled on an empty row: delete-row fills the new row's
   amount, deletes it and checks the row-2 line is gone (`$table-none` never shows).
-- Log out on a phone is `nb-menu-logout` in the header's account menu (`nsh/shell/Narrow.tsx`).
+- Buwiz account sign-out is Settings › Account (`settings-account-sign-out`) and ends at the account gate inside the lock-screen shell; it is not the local admin `nb-menu-logout` path.
 - On Android every press inside a bottom sheet is refused (gap 1), so Android's sign-up leaves the ZIP and RDO empty
   (valid) instead of failing the required recipe; iOS and every desktop keep the pickers. Linux's window is narrow
   enough to need the phone layout, but its desktop host has no system keyboard actions, so the Linux queue recipes share
@@ -496,8 +502,6 @@ In gpui-agent and the plug (nsh-gpui-agent):
   entry falls back to `money-boxes-phone.json` there; neither phone recipe waits for a software-keyboard node.
 
 In the app and this repo:
-- **sign-out under `BIR_AUTH_BYPASS=1`** (#450): no lock screen exists after Log out, and on Windows Log out needs an
-  admin PIN the suite may not type. A suite-design question.
 - **queue** (#451): needs a taxpayer whose profile validates for 2551Q (business start date, income-tax election, Part I
   answers, schedule amounts). Windows sets the facts in `open-2551q-windows.wants` and `queue-windows.wants`; carry
   them to the other desktops once proven there.
