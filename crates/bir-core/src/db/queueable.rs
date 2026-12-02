@@ -1074,6 +1074,9 @@ impl Database {
         }
         let mut draft: F = serde_json::from_str(&raw_json)?;
         let lifecycle = draft.lifecycle();
+        if lifecycle.restored_send_hold {
+            return Ok(false);
+        }
         if !crate::filing_queue::claim_is_recoverable(
             lifecycle.submission_claimed_at.as_deref(),
             lifecycle.submission_claim_lease_until.as_deref(),
