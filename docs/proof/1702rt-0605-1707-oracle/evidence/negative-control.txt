@@ -1,0 +1,7 @@
+--- negative control run 2026-12-02T03:52:50 (+00:00) ---
+before: ProxyEnable=1 ProxyServer=127.0.0.1:9
+with-block: FAIL err=-2146697211
+block-removed: status=200 len=577
+block-restored: FAIL err=-2146697211
+after: ProxyEnable=1 ProxyServer=127.0.0.1:9
+done

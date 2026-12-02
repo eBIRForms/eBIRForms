@@ -1,0 +1,37 @@
+<html><head><HTA:APPLICATION ID="oHTA" /><script language="vbscript">
+Sub Window_OnLoad
+    Dim fso, out
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    Set out = fso.CreateTextFile("probe-output.txt", True)
+    On Error Resume Next
+    Randomize
+    Dim cb : cb = CStr(Int(Rnd() * 1e10))
+    Call TryOne(out, "MSXML2.XMLHTTP", "wininet", "http://example.com/?cb=" & cb & "a")
+    Call TryOne(out, "MSXML2.XMLHTTP", "wininet", "http://www.birgovph.com/?cb=" & cb & "b")
+    Call TryOne(out, "MSXML2.ServerXMLHTTP", "winhttp", "http://example.com/?cb=" & cb & "c")
+    Call TryOne(out, "MSXML2.ServerXMLHTTP", "winhttp", "http://www.birgovph.com/?cb=" & cb & "d")
+    Call TryOne(out, "MSXML2.ServerXMLHTTP", "winhttp", "http://ws1.birgovph.com/?cb=" & cb & "e")
+    Call TryOne(out, "WinHttp.WinHttpRequest.5.1", "winhttp", "http://example.com/?cb=" & cb & "f")
+    Call TryOne(out, "WinHttp.WinHttpRequest.5.1", "winhttp", "http://www.bir.gov.ph/?cb=" & cb & "g")
+    out.WriteLine "probe-complete"
+    out.Close
+    window.close
+End Sub
+Sub TryOne(out, progid, stack, url)
+    On Error Resume Next
+    Dim x, e, ed, st, ln
+    Err.Clear
+    Set x = CreateObject(progid)
+    x.open "GET", url, False
+    x.send
+    e = Err.Number
+    ed = Err.Description
+    If e = 0 Then
+        st = x.status
+        ln = Len(x.responseText)
+        out.WriteLine progid & " [" & stack & "] " & url & " -> status=" & st & " len=" & ln
+    Else
+        out.WriteLine progid & " [" & stack & "] " & url & " -> FAIL err=" & e & " " & ed
+    End If
+End Sub
+</script></head><body>probe</body></html>

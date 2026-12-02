@@ -7,8 +7,25 @@ LF-normalized. The official package is the publicly downloadable BIR
 offline package (BIRForms.exe sha256
 b02be415704875d890e9d8b197ab46cf2d1554de5d0ed1b9a4887c312297346e),
 run strictly offline with outbound network access for mshta blocked by
-Windows Firewall. Fictitious taxpayer data only; nothing was ever
-uploaded or submitted.
+three independent mechanisms (no Windows Firewall involvement - the
+firewall profiles on these machines are disabled, which makes
+per-program firewall rules inert): (1) every BIR host the package names
+is null-routed to 0.0.0.0 in the hosts file, so no HTTP stack can
+resolve them; (2) the WinINET proxy is set to the dead local port
+127.0.0.1:9, which the MSXML2.XMLHTTP / native XMLHttpRequest stack
+honours; (3) in the harness's script copies the upload helper
+RenameAndSendFile and every HTTP object are stubbed to logged no-ops,
+which covers the WinHTTP-based stacks that bypass the proxy. The block
+is proven before capture batches by a probe that must fail (probe
+script, outputs and a negative control are committed in
+docs/proof/1702rt-0605-1707-oracle/evidence/). Fictitious taxpayer data
+only; nothing was ever uploaded or submitted - the driven paths
+(saveXMLsubmit(true), saveEncryptedProfile(isFromSubmit)) contain no
+network call, and the only transmission path in the package,
+RenameAndSendFile (called once, inside sendEmail, line 9266) is wired
+exclusively to the onclicks of the online Submit confirmation button
+(ebirOnlineConfirmSubmit, line 4428) and the enrollment Yes button
+(ebirEnrollYes, line 4453) - neither was ever pressed or invoked.
 
 One honesty note on what this evidence proves: the driving steps derive
 from buwiz's own fixture corpus, so the INPUTS are not independent of

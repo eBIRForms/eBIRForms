@@ -31,11 +31,11 @@ const ALLOWLIST: &[(&str, &str)] = &[];
 const UNPROVEN: &[(&str, &str)] = &[
     (
         "1702RT-122025",
-        "the pristine official page loads and runs cleanly in real mshta,          but the harness-instrumented copy throws repeated init-time script          errors (driver artifact: injected shims and modern-JS step snippets          fail in legacy JScript), so no driven capture reaches the save point;          see docs/proof/1702rt-0605-1707-oracle/README.md",
+        "the harness-instrumented copy throws repeated init-time script          errors even with zero fixture steps, so no driven capture reaches the          save point; the pristine page itself loads cleanly. The init-time          trigger is not isolated; see docs/proof/1702rt-0605-1707-oracle/README.md",
     ),
     (
         "1702RT-122025-more",
-        "same harness-injection failure as 1702RT-122025; a real user does          not hit these errors (verified on the pristine form), so the blocker          is the capture driver — issue #832 — not the official page",
+        "same harness-copy init-time failure as 1702RT-122025; whether a          hand-driven user run hits any error is not shown either way — the          blocker for machine captures is the driver, issue #832",
     ),
 ];
 
