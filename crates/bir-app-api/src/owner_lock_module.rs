@@ -903,6 +903,9 @@ mod tests {
             bir_core::db::set_database_path_override(None);
             bir_core::platform::set_device_dir_override(None);
             crate::account_gate::lock_room_unlocked();
+            *ACCOUNT_SIGN_IN_PROOF
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
         }
     }
 
