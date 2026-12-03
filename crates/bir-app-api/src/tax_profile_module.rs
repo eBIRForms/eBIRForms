@@ -4847,6 +4847,9 @@ mod tests {
     /// machine snapshot, the room Arc the verb uses is that room, never a test database slot.
     #[test]
     fn account_room_snapshot_uses_the_open_room_handle() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::open_room::room_test_turn();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
@@ -5016,6 +5019,9 @@ mod tests {
     /// Without a client installed, a test reaches no account server.
     #[test]
     fn the_account_verbs_reach_no_server_in_tests() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         assert_eq!(
             call_verb("account_tins", vec![json!(0)]),
@@ -5027,6 +5033,9 @@ mod tests {
     /// in A's room, even though the thread still holds A's Arc.
     #[test]
     fn oauth_grant_is_not_written_after_the_room_changed() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::open_room::room_test_turn();
         let folder = tempfile::tempdir().unwrap();
         bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));

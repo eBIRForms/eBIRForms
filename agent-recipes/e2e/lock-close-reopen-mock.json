@@ -1,0 +1,28 @@
+{
+ "v": 1,
+ "description": "#531 macOS hide/reopen lock proof: sign in through the loopback mock, hide the window through the application menu keybinding, activate the same hidden process again through a frame keybinding, and prove the owner PIN page is first. Close uses the same desktop action lock path; no idle timer is driven or needed.",
+ "plant": "legacy-fixture",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "lock-close-reopen",
+   "file": "lock-close-reopen.wants",
+   "required": true,
+   "resolve": {
+    "hide_key": {
+     "keybinding_chords": ["cmd-h", "ctrl-h"],
+     "before_first_use": true
+    },
+    "reopen_key": {
+     "keybinding_chords": ["cmd-b", "ctrl-b"],
+     "before_first_use": true
+    }
+   }
+  }
+ ]
+}
