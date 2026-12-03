@@ -1,0 +1,17 @@
+2026-12-03T14:49:03.706Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-03T14:49:04.722Z	mock-account	127.0.0.1:3008	listening	1015ms
+2026-12-03T14:49:04.723Z	launch	nsh-run-agent macos <scratch-device>	started	0ms
+2026-12-03T14:50:31.692Z	wait	window plane	ready	86966ms
+2026-12-03T14:50:31.693Z	device-marker	<scratch-device>	rooms-mode device marker proved	0ms
+2026-12-03T14:50:37.173Z	recipe	store-sign-in	pass	5431ms
+2026-12-03T14:50:37.216Z	app.info	info	answered	43ms
+2026-12-03T14:50:37.871Z	recipe	setup-start	pass	655ms
+2026-12-03T14:50:38.835Z	resolve	$tin_field	new-tp-tin	62ms
+2026-12-03T14:50:46.416Z	recipe	sign-up	pass	8544ms
+2026-12-03T14:50:52.838Z	recipe	tax-year	pass	6422ms
+2026-12-03T14:50:54.874Z	recipe	open-2551q	pass	2037ms
+2026-12-03T14:51:16.885Z	recipe	money-boxes	pass	22011ms
+2026-12-03T14:51:23.861Z	recipe	store-capture	pass	6975ms
+2026-12-03T14:51:24.054Z	stop	app	stopped	193ms
+2026-12-03T14:51:24.059Z	stop	mock-account	stopped	4ms
+2026-12-03T14:51:24.061Z	clean	<scratch-device>	mock device store and scratch database removed	0ms

@@ -4,10 +4,10 @@ App 7b900d71, gpui-agent-cli 0.5.0, host desktop (desktop), features: press, scr
 
 | # | recipe | result | ms | failing step | error / note |
 |---|---|---|---|---|---|
-| 1 | store-sign-in | pass | 4983 |  |  |
-| 2 | setup-start | pass | 654 |  |  |
-| 3 | sign-up | pass | 7745 |  |  |
-| 4 | tax-year | pass | 6102 |  |  |
-| 5 | open-2551q | pass | 1849 |  |  |
-| 6 | money-boxes | pass | 22289 |  |  |
-| 7 | store-capture | fail | 1915 | home1 | target_gone: tab-home [screenshot](07-store-capture/failure.png) |
+| 1 | store-sign-in | pass | 5083 |  |  |
+| 2 | setup-start | pass | 609 |  |  |
+| 3 | sign-up | pass | 8257 |  |  |
+| 4 | tax-year | pass | 6660 |  |  |
+| 5 | open-2551q | pass | 1955 |  |  |
+| 6 | money-boxes | pass | 22374 |  |  |
+| 7 | store-capture | pass | 6966 |  |  |

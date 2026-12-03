@@ -1,0 +1,20 @@
+python3 scripts/e2e 'macos' store-shots-apple --accounts mock --record --out <run2>
+2026-12-03T14:51:57.226Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-03T14:51:58.246Z	mock-account	127.0.0.1:3008	listening	1018ms
+2026-12-03T14:51:58.247Z	launch	nsh-run-agent macos <scratch-device>	started	0ms
+2026-12-03T14:52:02.470Z	wait	window plane	ready	4219ms
+2026-12-03T14:52:02.473Z	device-marker	<scratch-device>	rooms-mode device marker proved	0ms
+2026-12-03T14:52:07.619Z	recipe	store-sign-in	pass	5083ms
+2026-12-03T14:52:07.652Z	app.info	info	answered	32ms
+2026-12-03T14:52:08.261Z	recipe	setup-start	pass	609ms
+2026-12-03T14:52:09.306Z	resolve	$tin_field	new-tp-tin	85ms
+2026-12-03T14:52:16.519Z	recipe	sign-up	pass	8257ms
+2026-12-03T14:52:23.179Z	recipe	tax-year	pass	6660ms
+2026-12-03T14:52:25.134Z	recipe	open-2551q	pass	1955ms
+2026-12-03T14:52:47.509Z	recipe	money-boxes	pass	22374ms
+2026-12-03T14:52:54.475Z	recipe	store-capture	pass	6966ms
+2026-12-03T14:52:54.666Z	stop	app	stopped	191ms
+2026-12-03T14:52:54.668Z	stop	mock-account	stopped	1ms
+2026-12-03T14:52:54.670Z	clean	<scratch-device>	mock device store and scratch database removed	0ms
+e2e store-shots-apple on macos: 7 pass. Report: <run2>/report.md
+rc:0

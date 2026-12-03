@@ -1,0 +1,88 @@
+{
+  "suite": "store-shots-apple",
+  "target": "macos",
+  "started": "20261203-065157",
+  "out": "<run2>",
+  "cli_version": "0.5.0",
+  "app_commit": "7b900d71",
+  "platform": "desktop",
+  "os": "macos",
+  "features": [
+    "press",
+    "scroll",
+    "hover",
+    "drag",
+    "viewport",
+    "press_within",
+    "assert_states",
+    "snapshot_since",
+    "snapshot_compact",
+    "expect_fingerprint",
+    "secret_redaction",
+    "screenshot_inline"
+  ],
+  "form_factor": "desktop",
+  "data_plane": false,
+  "database": null,
+  "rooms_mode": true,
+  "device_dir": "<scratch-device>",
+  "database_path": "<scratch-device>",
+  "recipes": [
+    {
+      "name": "store-sign-in",
+      "status": "pass",
+      "ms": 5083,
+      "note": null,
+      "file": "agent-recipes/e2e/store-sign-in-mock.json",
+      "video": null
+    },
+    {
+      "name": "setup-start",
+      "status": "pass",
+      "ms": 609,
+      "note": null,
+      "file": "agent-recipes/e2e/setup-start.wants",
+      "video": null
+    },
+    {
+      "name": "sign-up",
+      "status": "pass",
+      "ms": 8257,
+      "note": null,
+      "file": "agent-recipes/e2e/sign-up.wants",
+      "video": null
+    },
+    {
+      "name": "tax-year",
+      "status": "pass",
+      "ms": 6660,
+      "note": null,
+      "file": "agent-recipes/e2e/tax-year.wants",
+      "video": null
+    },
+    {
+      "name": "open-2551q",
+      "status": "pass",
+      "ms": 1955,
+      "note": null,
+      "file": "agent-recipes/e2e/open-2551q.wants",
+      "video": null
+    },
+    {
+      "name": "money-boxes",
+      "status": "pass",
+      "ms": 22374,
+      "note": null,
+      "file": "agent-recipes/e2e/store-money-phone.json",
+      "video": null
+    },
+    {
+      "name": "store-capture",
+      "status": "pass",
+      "ms": 6966,
+      "note": null,
+      "file": "agent-recipes/e2e/store-capture-desktop.json",
+      "video": null
+    }
+  ]
+}
