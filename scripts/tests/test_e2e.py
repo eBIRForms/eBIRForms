@@ -2267,21 +2267,30 @@ class SignInBoundaryParserTests(unittest.TestCase):
 
     def test_sign_in_steps_refuse_step_level_flags_on_acting_ops(self):
         with tempfile.TemporaryDirectory() as folder:
-            for line in ("click --screenshot setup-helpdesk", "click --fp 9 setup-helpdesk",
-                         "type --key-delay-ms 20 setup-helpdesk secret"):
+            for line in ("click --screenshot setup-helpdesk", "click --fp 9 setup-helpdesk"):
                 with self.subTest(line=line):
                     self.assertIn("sign_in recipes may use only", self.problems_for(folder, line))
         for field, step in (
             ("screenshot", {"op": "click", "target": "setup-helpdesk", "screenshot": True}),
-            ("key_delay_ms", {"op": "type", "target": "setup-helpdesk", "text": "x", "key_delay_ms": 20}),
             ("expect_fingerprint", {"op": "click", "target": "setup-helpdesk", "expect_fingerprint": 9}),
         ):
             with self.subTest(field=field):
                 self.assertIn("sign_in recipes may use only",
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
 
+    def test_mock_sign_in_evidence_may_pace_and_screenshot_but_other_modes_may_not(self):
+        step = {"op": "type", "target": "gate-code-boxes", "text": "$code_1", "key_delay_ms": 120}
+        self.assertIsNone(E2E.sign_in_recipe_problem(step, {"code_1": "123456"}, accounts="mock"))
+        self.assertEqual(E2E.sign_in_recipe_problem(step, {"code_1": "123456"}), "flag 'key-delay-ms'")
+        shot = {"op": "wait_until", "target": "gate-code-said", "screenshot": True}
+        self.assertIsNone(E2E.sign_in_recipe_problem(shot, accounts="mock"))
+        self.assertEqual(E2E.sign_in_recipe_problem(shot), "flag 'screenshot'")
+        value = {"op": "assert", "target": "gate-code-boxes", "value": "$code_1"}
+        self.assertIsNone(E2E.sign_in_recipe_problem(value, accounts="mock"))
+        self.assertEqual(E2E.sign_in_recipe_problem(value), "flag 'value'")
+
     def test_json_sign_in_assertions_refuse_unmodeled_assertion_fields(self):
-        for field in ("screenshot", "value", "role", "checked", "exists", "visible", "in_viewport", "absent", "state",
+        for field in ("value", "role", "checked", "exists", "visible", "in_viewport", "absent", "state",
                       "states", "fp", "key_delay_ms"):
             step = {"op": "assert", "target": "gate-root", field: True}
             with self.subTest(field=field):

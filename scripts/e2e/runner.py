@@ -782,7 +782,7 @@ def is_sign_in_step(step, params=None):
     return False
 
 
-def sign_in_recipe_problem(step, params=None):
+def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     """Why a step cannot be in a recipe marked sign_in, or None. The rule is allow-list based because the runner's own
     gpui-agent op names and the app's stable id prefixes are not recipe-chosen strings: a recipe can name gate-root or
     fpQueue, but cannot make `fp-*` begin with `gate-`, `sign-in-` or `setup-`. An unresolved placeholder is checked
@@ -807,27 +807,41 @@ def sign_in_recipe_problem(step, params=None):
     # `--delivery` at lines 2311-2321, assert's `--id`, `--target`, `--name`, `--value`, `--role`, `--checked`,
     # `--exists`, `--absent`, `--visible`, `--in-viewport`/`--in_viewport` and key=value forms (including
     # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
-    # runner models only target selection; assertion state, screenshots, fingerprints and pacing hide semantics
-    # this boundary does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused.
+    # runner models only target selection; assertion state, fingerprints and pacing hide semantics this boundary
+    # does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused. Mock mode uses
+    # only invented example.com accounts and runner-supplied codes, so unambiguous JSON evidence may pace typing,
+    # screenshot it and assert the mock code.
+    mock_evidence = accounts == "mock" and not step.get("tokens")
+    mock_pace = mock_evidence and op == "type"
+    mock_shot = mock_evidence and op in ("assert", "wait_until")
     for flag in ("--screenshot", "--fp", "--key-delay-ms"):
-        if flag in tokens:
+        allowed = (flag == "--key-delay-ms" and mock_pace) or (flag == "--screenshot" and mock_shot)
+        if flag in tokens and not allowed:
             return f"flag {flag!r}"
     for field in ("screenshot", "key_delay_ms", "expect_fingerprint"):
-        if field in step:
+        allowed = (field == "key_delay_ms" and mock_pace) or (field == "screenshot" and mock_shot)
+        if field in step and not allowed:
             return f"flag {field.replace('_', '-')!r}"
     if op in ("assert", "wait_until"):
         allowed = {"--id", "--target", "--name"}
         if op == "wait_until":
             allowed |= {"--timeout-ms", "--timeout_ms"}
+        if mock_evidence:
+            allowed.add("--screenshot")
+            if op == "assert":
+                allowed.add("--value")
         for token in tokens:
             if token.startswith("--") and token not in allowed:
                 return f"flag {token!r}"
             if "=" in token and not token.startswith("-"):
                 key = token.split("=", 1)[0].replace("-", "_")
-                if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
+                allowed_keys = {"id", "target", "name"} | ({"value"} if mock_evidence and op == "assert" else set())
+                if key not in allowed_keys and not (op == "wait_until" and key == "timeout_ms"):
                     return f"flag {key!r}"
-        unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
-                     "state", "states", "screenshot", "fp", "key_delay_ms"}
+        unmodeled = {"role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
+                     "state", "states", "fp"}
+        if not mock_evidence:
+            unmodeled |= {"value", "screenshot", "key_delay_ms"}
         for field in unmodeled & set(step):
             if field in step and step.get(field) is not None:
                 return f"flag {field.replace('_', '-')!r}"
@@ -870,7 +884,7 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
     for step in steps:
         what = step.get("target") or step.get("name") or step.get("op")
         if entry.get("sign_in"):
-            boundary = sign_in_recipe_problem(step, params)
+            boundary = sign_in_recipe_problem(step, params, accounts=accounts)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "

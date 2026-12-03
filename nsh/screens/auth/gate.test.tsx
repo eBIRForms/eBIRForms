@@ -553,6 +553,10 @@ for (const { name, size, device } of SIZES) {
     expect(app.value("id:gate-code-boxes") ?? "").toBe("");
     await typeKeys(app, "246810");
     await app.waitFor("id:frame", { timeout: 15000 });
+    expect(calls(app).split(",").filter((c) => c.startsWith("cloud_account_email_verify"))).toEqual([
+      "cloud_account_email_verify 123456",
+      "cloud_account_email_verify 246810",
+    ]);
   }, 60_000);
 
   test(`${name}: after Resend, six digits typed with no tap sign in`, async () => {
