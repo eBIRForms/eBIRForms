@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../../.."
 out="${1:-/tmp/linux-lock-recording.mp4}"
 
 rm -f /tmp/.X11-unix/X99
-/home/ubuntu/BuwizNsh/nsh2404-lock.sh sh -lc "export XDG_RUNTIME_DIR=/tmp/xdg && Xvfb :99 -screen 0 1280x900x24" &
+"$HOME/BuwizNsh"/nsh2404-lock.sh sh -lc "export XDG_RUNTIME_DIR=/tmp/xdg && Xvfb :99 -screen 0 1280x900x24" &
 xvfb_pid=$!
 trap 'kill $xvfb_pid 2>/dev/null || true' EXIT
 
@@ -23,7 +23,7 @@ fi
 ffmpeg -y -f x11grab -video_size 1280x900 -framerate 12 -i :99 -pix_fmt yuv420p "$out" </dev/null >/dev/null 2>&1 &
 ff_pid=$!
 
-DISPLAY=:99 /home/ubuntu/BuwizNsh/nsh2404-lock.sh sh -lc "export XDG_RUNTIME_DIR=/tmp/xdg GSK_RENDERER=cairo BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 && cd /home/ubuntu/repos/buwiz-forms-lock && bash docs/proof/531/drive-linux-lock.sh" || true
+DISPLAY=:99 "$HOME/BuwizNsh"/nsh2404-lock.sh sh -lc "export XDG_RUNTIME_DIR=/tmp/xdg GSK_RENDERER=cairo BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_SFTP_DRY_RUN=1 && cd \"$(pwd)\" && bash docs/proof/531/drive-linux-lock.sh" || true
 
 sleep 2
 kill -INT $ff_pid 2>/dev/null || true
