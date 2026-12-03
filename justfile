@@ -1533,7 +1533,11 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # recipe manages itself — its mode-dependent sign-in bypass and account servers, the database it resolved, the
     # device folder and account files a mock or test sign-in needs, the agent caller's token — are kept exactly as
     # set; every other listed name dotenv-load exported is removed (#751).
-    export BIR_GUARD_KEEP="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
+    keep="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
+    if [ "${E2E_ACCOUNTS:-bypass}" = mock ] && [ "${BUWIZ_RELAY_SEND:-}" = 1 ] && [ -n "${BUWIZ_TRUST_KEYS:-}" ]; then
+        keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"
+    fi
+    export BIR_GUARD_KEEP="$keep"
     source scripts/dotenv-skip-guard.sh
     port="${GPUI_AGENT_ADDR##*:}"
     run_args=()
@@ -1772,7 +1776,9 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # itself (its mode-dependent sign-in bypass and account servers, the database it resolved, the device folder
     # and account files a mock or test sign-in needs, the agent caller's token) are kept exactly as set; every
     # other listed name dotenv-load exported is removed (#751).
-    $env:BIR_GUARD_KEEP = (Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }) -join ' '
+    $keep = @((Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }))
+    if ($env:E2E_ACCOUNTS -eq 'mock' -and $env:BUWIZ_RELAY_SEND -eq '1' -and $env:BUWIZ_TRUST_KEYS) { $keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS') }
+    $env:BIR_GUARD_KEEP = $keep -join ' '
     . ./scripts/test-guard-prologue.ps1
     if ('{{target}}' -eq 'android') {
         # Same Android hand-off as the Unix recipe: the dry-run switches and the data plane's switch and address are baked

@@ -450,6 +450,8 @@ class SafetyTests(unittest.TestCase):
         # guard runs before the launch, after every env change the mode logic makes.
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        self.assertIn('keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"', recipe)
+        self.assertLess(recipe.index('keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"'), recipe.index("source scripts/dotenv-skip-guard.sh"))
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("exec nsh run"))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
@@ -477,6 +479,8 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
+        self.assertIn("$keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS')", recipe)
+        self.assertLess(recipe.index("$keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS')"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
         self.assertLess(recipe.index(". ./scripts/test-guard-prologue.ps1"), recipe.index("nsh run --target"))
         self.assertIn("if ($env:BIR_AUTH_BYPASS)", recipe)
         names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")

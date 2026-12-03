@@ -72,6 +72,16 @@
    ]
   },
   {
+   "id": "toast-gone",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 10000,
+   "needs": [
+    "queue-after"
+   ]
+  },
+  {
    "id": "refusal",
    "op": "wait_until",
    "target": "fp-send-notice-text",
@@ -79,7 +89,7 @@
    "timeout_ms": 90000,
    "screenshot": true,
    "needs": [
-    "queue-after"
+    "toast-gone"
    ]
   }
  ]
