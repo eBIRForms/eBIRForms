@@ -8,7 +8,7 @@ import { signal, View } from "nsh";
 import { OsLogin } from "ebirforms/native";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
-import { app } from "../../shell";
+import { app, toast } from "../../shell";
 import { PinCells, Spinner, Text, TextField } from "../../ui";
 import { OpenPage, PageButton, PageHeading, SoftLine, TextLink } from "./parts";
 
@@ -215,6 +215,25 @@ export function MovedNotOpenedPage(props: { detail: string }) {
   );
 }
 
+
+/** The older-data move's result line: exactly what the import counted as restored, kept or skipped. */
+export function moveCountsSentence(input: unknown): string {
+  const counts = input as Record<string, unknown>;
+  const numberOf = (key: string) => Number(counts[key] ?? 0);
+  const restored = numberOf("restored");
+  const kept = numberOf("kept");
+  const skipped = numberOf("skipped");
+  const parts: string[] = [];
+  if (restored > 0) parts.push(`Restored ${restored} ${restored === 1 ? "item" : "items"}.`);
+  if (kept > 0) parts.push(`Kept ${kept} ${kept === 1 ? "item" : "items"} already in this account.`);
+  if (skipped > 0) parts.push(`Skipped ${skipped} ${skipped === 1 ? "item" : "items"}.`);
+  return parts.length === 0 ? "Nothing was restored, kept, or skipped." : parts.join(" ");
+}
+
+function noteMoveCounts(counts: unknown): void {
+  toast(moveCountsSentence(counts), "upload");
+}
+
 /** The locked older-data page: the old PIN, authenticator or recovery key opens it; Not mine never touches it. */
 export function LegacyUnlockPage() {
   const read = () => {
@@ -235,6 +254,7 @@ export function LegacyUnlockPage() {
     if (result.kind === "ok") {
       error.set(null);
       wait.set(0);
+      noteMoveCounts(result);
       rereadMigration();
     } else if (result.kind === "wrong") {
       wait.set(result.wait_secs);
@@ -337,7 +357,8 @@ export function OfferPage() {
     busy.set(true);
     error.set(null);
     try {
-      await bir.migration_offer_answer(answer);
+      const counts = await bir.migration_offer_answer(answer);
+      if (answer === "add") noteMoveCounts(counts);
       rereadMigration();
     } catch (e) {
       error.set(errorText(e));
