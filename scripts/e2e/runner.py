@@ -2299,6 +2299,7 @@ def parse_args(argv):
     parser.add_argument("--accounts", choices=("bypass", "mock", "test"), default="bypass",
                         help="bypass the account gate (default), or run signed out against the loopback mock")
     parser.add_argument("--keep-data", action="store_true", help="Android: keep the emulator's test database")
+    parser.add_argument("--android-no-captures", action="store_true", help="Android: leave FLAG_SECURE on in the test run")
     parser.add_argument("--allow-send", action="store_true",
                         help="run recipes marked send (Queue): also needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1")
     parser.add_argument("--only", action="append", default=[], help="run only this recipe (repeatable)")
@@ -2568,7 +2569,7 @@ def run(args):
                 if args.accounts != "mock":
                     assert_android_dev_env_not_mock(env, log)
                 if not args.keep_data:
-                    dev_env = android_mock_dev_env(addr, mock_device_dir) if args.accounts == "mock" else None
+                    dev_env = android_mock_dev_env(addr, mock_device_dir, captures=not args.android_no_captures) if args.accounts == "mock" else None
                     if dev_env is not None:
                         env["E2E_ANDROID_DEV_ENV"] = dev_env
                     fresh_android(env, log, dev_env=dev_env, dev_env_state=android_dev_env_state)
@@ -3230,7 +3231,7 @@ def remove_scratch(db, log):
         log.line("clean", db, "scratch database removed", 0)
 
 
-def android_mock_dev_env(addr, device_dir=None):
+def android_mock_dev_env(addr, device_dir=None, captures=True):
     """The private Android dev.env of a mock run: the same pinned settings baked into the development build, with the
     bypass set to 0 (set, but not exactly 1) so an old file cannot re-open the account gate."""
     return "\n".join((
@@ -3242,7 +3243,8 @@ def android_mock_dev_env(addr, device_dir=None):
         f"BUWIZ_ACCOUNT_URL={MOCK_ACCOUNT_URL}",
         "GPUI_AGENT=1",
         f"GPUI_AGENT_ADDR={addr}",
-    ) + (("BIR_DEVICE_DIR=" + str(device_dir),) if device_dir is not None else ())) + "\n"
+    ) + (("BIR_ANDROID_CAPTURES=1",) if captures else ())
+    + (("BIR_DEVICE_DIR=" + str(device_dir),) if device_dir is not None else ())) + "\n"
 
 
 def android_host_installed(adb, serial):
