@@ -1,0 +1,10 @@
+{
+ "v": 1,
+ "name": "ipad531-finish-setpin",
+ "params": ["owner_pin"],
+ "steps": [
+  {"id":"s1","op":"type","target":"set-pin-first","text":"$owner_pin"},
+  {"id":"s2","op":"type","target":"set-pin-again","text":"$owner_pin"},
+  {"id":"s3","op":"click","target":"set-pin-done"}
+ ]
+}

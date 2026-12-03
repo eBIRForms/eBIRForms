@@ -1,0 +1,7 @@
+{
+ "v": 1,
+ "name": "ipad531-capture-setpin",
+ "steps": [
+  {"id":"s1","op":"wait_until","target":"set-pin-page","timeout_ms":10000,"screenshot":true}
+ ]
+}

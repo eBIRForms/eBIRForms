@@ -1,0 +1,464 @@
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "tree": {
+    "app": "Native Shell",
+    "platform": "mobile",
+    "ready": true,
+    "nodes": [
+      {
+        "id": "n1",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 1210.0,
+          "h": 834.0
+        },
+        "children": [
+          {
+            "id": "n2",
+            "role": "generic",
+            "name": "",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 1210.0,
+              "h": 834.0
+            },
+            "children": [
+              {
+                "id": "shell",
+                "role": "generic",
+                "name": "shell",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "w": 1210.0,
+                  "h": 834.0
+                },
+                "children": [
+                  {
+                    "id": "locked-frame",
+                    "role": "generic",
+                    "name": "locked-frame",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                      "x": 0.0,
+                      "y": 0.0,
+                      "w": 1210.0,
+                      "h": 834.0
+                    },
+                    "children": [
+                      {
+                        "id": "title-bar",
+                        "role": "generic",
+                        "name": "title-bar",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 0.0,
+                          "w": 1210.0,
+                          "h": 32.0
+                        }
+                      },
+                      {
+                        "id": "locked-screen",
+                        "role": "generic",
+                        "name": "locked-screen",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 32.0,
+                          "w": 1210.0,
+                          "h": 802.0
+                        },
+                        "children": [
+                          {
+                            "id": "open-page",
+                            "role": "generic",
+                            "name": "open-page",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 0.0,
+                              "y": 32.0,
+                              "w": 1210.0,
+                              "h": 802.0
+                            },
+                            "children": [
+                              {
+                                "id": "open-back-row",
+                                "role": "generic",
+                                "name": "open-back-row",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 0.0,
+                                  "y": 32.0,
+                                  "w": 1210.0,
+                                  "h": 44.0
+                                }
+                              },
+                              {
+                                "id": "n340",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 0.0,
+                                  "y": 76.0,
+                                  "w": 1210.0,
+                                  "h": 758.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "auth-scroll",
+                                    "role": "scroll",
+                                    "name": "auth-scroll",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 0.0,
+                                      "y": 76.0,
+                                      "w": 1210.0,
+                                      "h": 758.0
+                                    },
+                                    "children": [
+                                      {
+                                        "id": "n344",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                          "x": 0.0,
+                                          "y": 76.0,
+                                          "w": 1210.0,
+                                          "h": 758.0
+                                        },
+                                        "children": [
+                                          {
+                                            "id": "set-pin-page",
+                                            "role": "generic",
+                                            "name": "set-pin-page",
+                                            "enabled": true,
+                                            "focused": false,
+                                            "bounds": {
+                                              "x": 381.0,
+                                              "y": 188.0,
+                                              "w": 448.0,
+                                              "h": 534.0
+                                            },
+                                            "children": [
+                                              {
+                                                "id": "n440",
+                                                "role": "generic",
+                                                "name": "",
+                                                "enabled": true,
+                                                "focused": false,
+                                                "bounds": {
+                                                  "x": 405.0,
+                                                  "y": 204.0,
+                                                  "w": 400.0,
+                                                  "h": 180.0
+                                                },
+                                                "children": [
+                                                  {
+                                                    "id": "brand-logo",
+                                                    "role": "generic",
+                                                    "name": "Buwiz Forms",
+                                                    "enabled": true,
+                                                    "focused": false,
+                                                    "bounds": {
+                                                      "x": 522.0,
+                                                      "y": 204.0,
+                                                      "w": 166.0,
+                                                      "h": 180.0
+                                                    }
+                                                  }
+                                                ]
+                                              },
+                                              {
+                                                "id": "n348",
+                                                "role": "generic",
+                                                "name": "",
+                                                "enabled": true,
+                                                "focused": false,
+                                                "bounds": {
+                                                  "x": 405.0,
+                                                  "y": 384.0,
+                                                  "w": 400.0,
+                                                  "h": 297.0
+                                                },
+                                                "children": [
+                                                  {
+                                                    "id": "n350",
+                                                    "role": "generic",
+                                                    "name": "",
+                                                    "enabled": true,
+                                                    "focused": false,
+                                                    "bounds": {
+                                                      "x": 405.0,
+                                                      "y": 408.0,
+                                                      "w": 400.0,
+                                                      "h": 273.0
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "id": "set-pin-heading",
+                                                        "role": "note",
+                                                        "name": "Set a PIN for this device",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 405.0,
+                                                          "y": 408.0,
+                                                          "w": 400.0,
+                                                          "h": 27.0
+                                                        }
+                                                      },
+                                                      {
+                                                        "id": "n356",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 405.0,
+                                                          "y": 451.0,
+                                                          "w": 400.0,
+                                                          "h": 76.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "n358",
+                                                            "role": "note",
+                                                            "name": "PIN",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 405.0,
+                                                              "y": 451.0,
+                                                              "w": 400.0,
+                                                              "h": 20.0
+                                                            }
+                                                          },
+                                                          {
+                                                            "id": "n362",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 405.0,
+                                                              "y": 479.0,
+                                                              "w": 400.0,
+                                                              "h": 48.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "set-pin-first",
+                                                                "role": "textbox",
+                                                                "name": "PIN, 4 digits",
+                                                                "value": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 405.0,
+                                                                  "y": 479.0,
+                                                                  "w": 400.0,
+                                                                  "h": 48.0
+                                                                },
+                                                                "states": [
+                                                                  "masked"
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "n394",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 405.0,
+                                                          "y": 543.0,
+                                                          "w": 400.0,
+                                                          "h": 76.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "n396",
+                                                            "role": "note",
+                                                            "name": "Enter it again",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 405.0,
+                                                              "y": 543.0,
+                                                              "w": 400.0,
+                                                              "h": 20.0
+                                                            }
+                                                          },
+                                                          {
+                                                            "id": "n400",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 405.0,
+                                                              "y": 571.0,
+                                                              "w": 400.0,
+                                                              "h": 48.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "set-pin-again",
+                                                                "role": "textbox",
+                                                                "name": "Enter it again, 4 digits",
+                                                                "value": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 405.0,
+                                                                  "y": 571.0,
+                                                                  "w": 400.0,
+                                                                  "h": 48.0
+                                                                },
+                                                                "states": [
+                                                                  "masked"
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "n432",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 405.0,
+                                                          "y": 635.0,
+                                                          "w": 400.0,
+                                                          "h": 46.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "set-pin-done",
+                                                            "role": "button",
+                                                            "name": "Done",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 405.0,
+                                                              "y": 635.0,
+                                                              "w": 400.0,
+                                                              "h": 46.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n436",
+                                                                "role": "note",
+                                                                "name": "Done",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 586.0,
+                                                                  "y": 648.5,
+                                                                  "w": 38.5,
+                                                                  "h": 19.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "n16",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "visible": false,
+                "bounds": {
+                  "x": 0.0,
+                  "y": 834.0,
+                  "w": 1210.0,
+                  "h": 0.0
+                }
+              }
+            ]
+          },
+          {
+            "id": "toaster",
+            "role": "generic",
+            "name": "toaster",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+              "x": 0.0,
+              "y": 733.0,
+              "w": 1210.0,
+              "h": 101.0
+            },
+            "children": [
+              {
+                "id": "n14",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                  "x": 385.0,
+                  "y": 733.0,
+                  "w": 440.0,
+                  "h": 0.0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

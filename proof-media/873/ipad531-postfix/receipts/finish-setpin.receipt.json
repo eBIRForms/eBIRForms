@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "ipad531-finish-setpin",
+  "fingerprint": "fnv1a64:514cd87ac2537c02",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1912
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1541
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 477
+    }
+  ],
+  "elapsed_ms": 3930
+}

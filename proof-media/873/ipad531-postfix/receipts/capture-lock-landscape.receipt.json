@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "ipad531-capture-lock",
+  "fingerprint": "fnv1a64:cb89c69cbfdf7ef4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 491,
+      "screenshot": {
+        "path": "shots/001-s1.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "shots/001-s1.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 491
+}
