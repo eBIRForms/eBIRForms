@@ -76,7 +76,6 @@ MACHINERY_TESTS = {
     ("crates/bir-app-api/src/logging.rs", "screen_errors_core_warnings_and_panics_reach_the_log_the_logs_tab_reads"),
     ("crates/bir-core/src/account_session.rs", "account_tokens_carries_the_context_epoch_onto_the_blocking_thread"),
     ("crates/bir-core/src/account_session.rs", "assert_sign_out_in_the_check_save_gap_never_resurrects"),
-    ("crates/bir-core/src/background_cron.rs", "a_build_with_nowhere_to_send_leaves_the_queue_alone"),
     ("crates/bir-core/src/background_cron.rs", "a_locked_reappeared_file_never_sends_a_second_copy_of_as_return"),
     ("crates/bir-core/src/background_cron.rs", "a_recovery_notice_pauses_a_real_worker_tick_before_any_transport_call"),
     ("crates/bir-core/src/background_cron.rs", "a_same_owner_epoch_bump_after_the_spawn_sends_nothing"),

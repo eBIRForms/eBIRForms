@@ -7092,7 +7092,7 @@ mod tests {
     /// A build with nowhere to send (not a dry run, no mock, no `direct-bir`) leaves a queued return exactly as it
     /// is: no job starts for it, no attempt is counted and it does not go back to Draft.
     #[cfg(not(feature = "direct-bir"))]
-    #[tokio::test]
+    #[tokio::test(flavor = "current_thread")]
     async fn a_build_with_nowhere_to_send_leaves_the_queue_alone() {
         let _queue_turn = queue_transport_test_turn().await;
         let _epoch_turn = crate::session_epoch::test_turn();
@@ -7108,7 +7108,7 @@ mod tests {
                 queued.quarter
             ),
         );
-        bir_core::test_env::async_with_vars_scoped(
+        bir_core::test_env::async_with_vars(
             [
                 ("EBIR_TEST_ENV", None),
                 ("BIR_SFTP_DRY_RUN", None),
