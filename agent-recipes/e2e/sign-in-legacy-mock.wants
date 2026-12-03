@@ -1,0 +1,18 @@
+# Sign in through the loopback mock account server, then answer the locked pre-rooms migration page.
+# $legacy_pin is the runner-owned invented fixture value; the field is masked and the value is never logged.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_a
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_1
+wait_until legacy-unlock-pin --timeout-ms 30000
+type legacy-unlock-pin $legacy_pin
+wait_until set-pin-page --timeout-ms 20000
+type set-pin-first $owner_pin
+type set-pin-again $owner_pin
+click set-pin-done
+wait_until owner-lock-pin --timeout-ms 20000
+type owner-lock-pin $owner_pin
+wait_until frame --timeout-ms 30000
+wait_until home-tile-drafts --timeout-ms 20000

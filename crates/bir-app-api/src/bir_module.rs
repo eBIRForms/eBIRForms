@@ -150,8 +150,9 @@ fn install_reader(database: &mut Database) {
     READER.with(|slot| *slot.borrow_mut() = reader.map(std::rc::Rc::new));
 }
 
-fn drop_reader() {
+pub(crate) fn drop_reader() {
     READER.with(|slot| slot.borrow_mut().take());
+    READER_GENERATION.with(|slot| slot.set(0));
 }
 
 /// The shared handle behind [`with_database`]. Refuses while the Buwiz

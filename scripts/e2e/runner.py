@@ -101,10 +101,10 @@ SIGN_IN_SETUP_FORBIDDEN_IDS = ("setup-pin-submit", "setup-key-done", "setup-chan
 SIGN_IN_SETUP_SOLO = "setup-solo"
 SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
 # `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
-SIGN_IN_COMPLETION_IDS = ("frame",)
+SIGN_IN_COMPLETION_IDS = ("frame", "home-tile-drafts")
 # The first account sign-in may ask for this device's owner PIN before setup or migration. Mock mode supplies one
 # invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
-SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done")
+SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done", "owner-lock-pin")
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -784,7 +784,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
             continue
         if legacy_pin and any(str(described).strip() == "legacy-unlock-pin" for described in descriptions):
             continue
-        if mock_owner_pin and item in ("set-pin-first", "set-pin-again"):
+        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "owner-lock-pin"):
             continue
         return True
     return False
@@ -877,7 +877,9 @@ def sign_in_recipe_problem(step, params=None):
         if placeholders_in_text(item):
             continue
         allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
-                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS)
+                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS or
+                   (item.startswith("legacy-unlock") and op in ("assert", "wait_until") or
+                    (item == "legacy-unlock-pin" and op == "type")))
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
             allowed = False
         if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
@@ -886,7 +888,7 @@ def sign_in_recipe_problem(step, params=None):
             allowed = False
         if item == "set-pin-page" and op not in ("assert", "wait_until"):
             allowed = False
-        if item in ("set-pin-first", "set-pin-again") and op not in ("assert", "type", "wait_until"):
+        if item in ("set-pin-first", "set-pin-again", "owner-lock-pin") and op not in ("assert", "type", "wait_until"):
             allowed = False
         if item == "set-pin-done" and op not in ("assert", "click", "press", "wait_until"):
             allowed = False
@@ -905,7 +907,7 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
-                                "first-run setup boundary")
+                                "first-run setup boundary, or observes the legacy-unlock boundary")
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
                             "\"send\": true")

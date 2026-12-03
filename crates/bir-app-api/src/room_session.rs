@@ -196,6 +196,11 @@ fn refusal_fields(reason: bir_core::legacy_claim::RefusedReason) -> HostObject {
 fn legacy_unlock_try(arguments: &HostArguments) -> Result<HostFuture, HostError> {
     let kind = arguments.string(0)?.to_owned();
     let secret = arguments.string(1)?.to_owned();
+    // The direct first-claim move swaps the open room's writer connection on the worker below.
+    // Drop this thread's read-only second connection first: WAL truncation is impossible while
+    // it still has the empty room open. The generation reset makes the next ordinary read install
+    // a fresh reader, whether this credential succeeds or is refused.
+    crate::bir_module::drop_reader();
     let (sender, receiver) = futures::channel::oneshot::channel::<HostResult>();
     let device_override = bir_core::platform::capture_device_dir_override();
     std::thread::Builder::new()
@@ -264,7 +269,46 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         } else {
             ready
         };
-        return claim_outcome_result(ready.claim(&claim));
+        let snap = crate::session::snapshot();
+        let outcome = if let Some((handle, _, _, path)) = snap.room.clone() {
+            // The first sign-in opens the account's empty room before asking for the legacy PIN.
+            // The direct move below must checkpoint, rename aside, and replace that room file, so
+            // swap the live connection for the same placeholder pattern a database restore uses.
+            // The room handle itself stays installed; after the move it is reopened in place on
+            // the moved legacy file. The migration page blocks user writes for the short swap.
+            let placeholder = bir_core::db::Database::open_ephemeral()
+                .map_err(|error| HostError::new(error.to_string()))?;
+            {
+                let mut room = handle
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let previous = std::mem::replace(&mut *room, placeholder);
+                drop(previous);
+            }
+            let outcome = ready.claim(&claim);
+            if matches!(outcome, bir_core::legacy_claim::Outcome::Done { .. }) {
+                crate::open_room::reopen_in_place(&path, &handle).map_err(|error| {
+                    HostError::new(format!(
+                        "the older data moved, but the room did not reopen: {error}"
+                    ))
+                })?;
+                crate::session::reinstall_room(snap.epoch, handle.clone(), path.clone());
+            } else if path.is_file() {
+                // Before the room file is set aside, put its connection back so a transient
+                // failure leaves the session exactly as usable as it was. Once the empty room
+                // is already aside there is nothing useful to reopen; a retry completes the move
+                // and reopens the moved file in this same handle.
+                let _ = crate::open_room::reopen_in_place(&path, &handle);
+            }
+            outcome
+        } else {
+            ready.claim(&claim)
+        };
+        if matches!(outcome, bir_core::legacy_claim::Outcome::Done { .. }) {
+            crate::session::clear_offer_note();
+            crate::session::post_menu_notice();
+        }
+        return claim_outcome_result(outcome);
     }
     let locked = locked_offer_now(&claim, &claimant)?;
     let offer = match locked.unlock(&claim, credential) {
@@ -824,6 +868,102 @@ mod tests {
         db.set_taxpayer_pin_hash(root, Some(&bir_core::crypto::hash_pin(pin)))
             .unwrap();
         db.close().unwrap();
+    }
+
+    /// The first sign-in's empty room is already open when the legacy unlock is answered:
+    /// the rows enter that live room instead of the room file being checkpointed out from under it.
+    #[test]
+    fn open_empty_room_locked_first_claim_uses_the_live_room() {
+        let _turn = crate::session::test_turn();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = Layout::at(folder.path().to_path_buf());
+        std::fs::create_dir_all(layout.device_dir()).unwrap();
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        let stored = write_stored("user-a");
+        let legacy_db = Database::open(layout.legacy_database()).unwrap();
+        add_taxpayer(&legacy_db, "723456788", "Offered Profile");
+        legacy_db.close().unwrap();
+        lock_legacy_with_pin(&layout, "723456788", "1357");
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        let room_id = bir_core::rooms::room_id_for(&owner.origin, &owner.user_id);
+        let room_path = layout.room_database(&room_id);
+        std::fs::create_dir_all(room_path.parent().unwrap()).unwrap();
+        let room_db = Database::open(&room_path).unwrap();
+        let room = std::sync::Arc::new(std::sync::Mutex::new(room_db));
+        crate::session::begin_open(owner, 1, crate::session::OpenWhy::SignIn);
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Room {
+                room_id: room_id.clone(),
+                note: crate::session::Note::LegacyUnlock,
+                count_opened: false,
+            },
+            Some((room.clone(), room_path.clone())),
+        );
+        assert!(
+            matches!(
+                crate::session::migration_state(),
+                Some(crate::session::MigrationState::LegacyUnlock)
+            ),
+            "the open empty room is behind the legacy-unlock page"
+        );
+
+        let future = legacy_unlock_try(&HostArguments::new(vec![
+            HostValue::Str("pin".into()),
+            HostValue::Str("1357".into()),
+        ]))
+        .expect("the verb answers a future");
+        let answer = futures::executor::block_on(future).expect("the live-room unlock completes");
+        let HostValue::Object(fields) = answer else {
+            panic!("the live-room unlock answers an object: {answer:?}");
+        };
+        assert_eq!(
+            fields
+                .iter()
+                .find(|(key, _)| key == "kind")
+                .map(|(_, value)| value),
+            Some(&HostValue::Str("ok".into()))
+        );
+        assert!(
+            crate::session::migration_state().is_none(),
+            "the successful unlock leaves the migration page"
+        );
+        let (handle, _, _, _) = crate::session::snapshot()
+            .room
+            .expect("the room stays open");
+        let room = handle.lock().unwrap();
+        assert!(
+            room.list_profiles()
+                .unwrap()
+                .iter()
+                .any(|profile| profile.tin.full() == "72345678800000"),
+            "the old profile opened in the live room"
+        );
+        drop(room);
+        let store = bir_core::rooms::device_store_here();
+        assert!(
+            bir_core::owner_lock::owner_lock(&store, &room_id)
+                .unwrap()
+                .and_then(|lock| lock.pin_phc)
+                .is_some(),
+            "the old PIN became the room's first owner PIN"
+        );
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
     }
 
     /// F2: the page's real verbs drive a direct locked first claim, not the test-only
