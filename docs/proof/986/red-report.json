@@ -2,7 +2,7 @@
  "suite": "527-server-ended-gate",
  "target": "macos",
  "started": "20261203-010140",
- "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261203-010140",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261203-010140",
  "cli_version": "0.5.0",
  "app_commit": "60fe2443",
  "mock_relay_url": "http://127.0.0.1:64459",
@@ -26,8 +26,8 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-010140-869a8613",
- "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-010140-869a8613/rooms/efcd9fcb253adbe5bc786bd249a83da0/bir_data.db",
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261203-010140-869a8613",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261203-010140-869a8613/rooms/efcd9fcb253adbe5bc786bd249a83da0/bir_data.db",
  "mock_relay_submissions": 0,
  "recipes": [
   {
@@ -110,8 +110,8 @@
    "error": "wait_until timed out: node `gate-start` not found",
    "error_code": "timeout",
    "line": "wait_until gate-start visible=true --timeout-ms 90000 --screenshot",
-   "screenshot": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261203-010140/11-gate-over-jobs/failure.png",
-   "tree": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261203-010140/11-gate-over-jobs/failure-tree.json"
+   "screenshot": "$HOME/BuwizNsh/evidence/e2e/macos-20261203-010140/11-gate-over-jobs/failure.png",
+   "tree": "$HOME/BuwizNsh/evidence/e2e/macos-20261203-010140/11-gate-over-jobs/failure-tree.json"
   }
  ]
 }

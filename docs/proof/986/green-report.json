@@ -2,7 +2,7 @@
  "suite": "527-server-ended-gate",
  "target": "macos",
  "started": "20261203-022149",
- "out": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261203-022149",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261203-022149",
  "cli_version": "0.5.0",
  "app_commit": "60fe2443",
  "mock_relay_url": "http://127.0.0.1:51988",
@@ -26,8 +26,8 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-022149-76713a0d",
- "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-022149-76713a0d/rooms/d21614d205e636fd6b2c3be9b7c764fd/bir_data.db",
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261203-022149-76713a0d",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261203-022149-76713a0d/rooms/d21614d205e636fd6b2c3be9b7c764fd/bir_data.db",
  "mock_relay_submissions": 0,
  "recipes": [
   {
