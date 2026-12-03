@@ -704,26 +704,31 @@ mod tests {
 
     #[test]
     fn a_locked_host_gate_still_answers_shutdown() {
-        use std::cell::RefCell;
-        use std::time::Duration;
+        crate::test_isolation::run_in_child(
+            "agent::tests::a_locked_host_gate_still_answers_shutdown",
+            || {
+                use std::cell::RefCell;
+                use std::time::Duration;
 
-        use gpui_agent::protocol::{Op, Request};
+                use gpui_agent::protocol::{Op, Request};
 
-        let mailbox = AgentMailbox::new();
-        let shutdown = mailbox.push(Request::new("shutdown", Op::Shutdown));
-        let session = RefCell::new(Session::new(session::UiQueue::new()));
-        let quit = drain_gated(
-            &mailbox,
-            &session,
-            || panic!("shutdown needs no tree"),
-            || Err(HostLock::Locked("The app is locked.".to_owned())),
+                let mailbox = AgentMailbox::new();
+                let shutdown = mailbox.push(Request::new("shutdown", Op::Shutdown));
+                let session = RefCell::new(Session::new(session::UiQueue::new()));
+                let quit = drain_gated(
+                    &mailbox,
+                    &session,
+                    || panic!("shutdown needs no tree"),
+                    || Err(HostLock::Locked("The app is locked.".to_owned())),
+                );
+                assert!(quit, "the drain reports the agent's shutdown while locked");
+                let response = shutdown
+                    .recv_timeout(Duration::from_millis(200))
+                    .expect("shutdown is answered, not refused");
+                assert!(response.ok, "shutdown reply: {:?}", response.error);
+                assert!(session.borrow().needs_db(), "shutdown opened no database");
+            },
         );
-        assert!(quit, "the drain reports the agent's shutdown while locked");
-        let response = shutdown
-            .recv_timeout(Duration::from_millis(200))
-            .expect("shutdown is answered, not refused");
-        assert!(response.ok, "shutdown reply: {:?}", response.error);
-        assert!(session.borrow().needs_db(), "shutdown opened no database");
     }
 
     fn isolated_lock_test(name: &str, body: impl FnOnce()) {
