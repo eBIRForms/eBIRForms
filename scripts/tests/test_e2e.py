@@ -1563,6 +1563,22 @@ class AccountsMockTests(unittest.TestCase):
             suite["plant"] = "solo-fixture"
             self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock"), [])
 
+    def test_mock_counts_are_validated_and_counted_from_the_mock_log(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "sign-in.wants", "type gate-email $account_review\nwait_until --timeout-ms 100 gate-code-boxes\n")
+            suite = suite_of(folder, [{"name": "sign-in", "file": "sign-in.wants", "sign_in": True}])
+            suite["mock_counts"] = {"ticket_posts": 1, "submission_posts": 0}
+            problems = "\n".join(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock"))
+            self.assertIn('suite "mock_counts" needs "mock_relay": true', problems)
+            suite["mock_relay"] = True
+            self.assertEqual(E2E.check_suite(suite, extra_params=E2E.mock_account_params(), accounts="mock"), [])
+            log = Path(folder) / "mock-account.log"
+            log.write_text("[mock-account] POST /api/tickets\n[mock-account] POST /api/tickets\n", encoding="utf-8")
+            self.assertEqual(E2E.mock_count_problems(log, suite["mock_counts"]),
+                             ["POST /api/tickets: 2 POST(s), expected 1"])
+            log.write_text("[mock-account] POST /api/tickets\n", encoding="utf-8")
+            self.assertEqual(E2E.mock_count_problems(log, suite["mock_counts"]), [])
+
     def test_the_mock_starts_the_review_account_as_practice_when_asked(self):
         class FakeProcess:
             pid = 4321

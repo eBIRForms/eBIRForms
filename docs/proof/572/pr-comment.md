@@ -8,4 +8,4 @@ Driven macOS proof at evidence merge `bfaaf1290d9af361af1ddf92230c225341135e6b` 
 
 Full MP4: https://github.com/eBIRForms/eBIRForms/blob/ba7ea22da7673bc4c3c298d9cf1806c0b7ebd9a4/macos/review-account-refusal.mp4
 
-The exact loopback sequence is sign-in, `GET /me`, `GET /api/tax-profiles`, `POST /api/devices`, one `POST /api/tickets` answered `account_practice`, and no `POST /api/v2/submissions`. Nothing contacted the production relay or real BIR.
+This run proves the server-refusal path, not the app-only fallback: the relay client registers with the loopback mock (`POST /api/devices`), then the exact sequence is one `POST /api/tickets` answered `account_practice` and no `POST /api/v2/submissions`. The runner now asserts those counts for this suite. Nothing contacted the production relay or real BIR.

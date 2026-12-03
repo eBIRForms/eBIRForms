@@ -12,7 +12,7 @@ Production requirement: for a bearer account with `practice=true`, `POST /api/ti
 
 Evidence merge: implementation `9901386eed10baf78462973cf388a43791ad3721` plus dependency commits `6b962e2e2` and `d4b55dc1f`, merge `bfaaf1290d9af361af1ddf92230c225341135e6b`; sibling kit/tool `88cc9f247be48ced75e5146843efcff13b8dcb67`. Command: `python3 scripts/e2e macos review-account-refusal --accounts mock --allow-send`, with no-keychain, test-environment and dry-run pins and scratch rooms.
 
-Result: **2 recipes passed**. The mock loopback log has exactly **1 `POST /api/tickets`**, answered `account_practice`, and **0 `POST /api/v2/submissions`**. The app log shows the queued `0619E` worker attempt and refusal; `macos-after.png` shows the visible sentence. Receipts, the full runner report and the mock log are beside this file. Media: `macos-flow.gif` here; full MP4 and hosted before/after images are on branch `proof-media/883`, commit `ba7ea22da7673bc4c3c298d9cf1806c0b7ebd9a4`.
+Result: **2 recipes passed**. The mock loopback log has exactly **1 `POST /api/tickets`**, answered `account_practice`, and **0 `POST /api/v2/submissions`**. The suite declares those counts in `mock_counts` and the runner fails the run if they differ; the ticket ask is the server-refusal path, not the app-only fallback, and the mock log shows `POST /api/devices` before it. The app log shows the queued `0619E` worker attempt and refusal; `macos-after.png` shows the visible sentence. Receipts, the full runner report and the mock log are beside this file. Media: `macos-flow.gif` here; full MP4 and hosted before/after images are on branch `proof-media/883`, commit `ba7ea22da7673bc4c3c298d9cf1806c0b7ebd9a4`.
 
 ## Worker diagnosis
 

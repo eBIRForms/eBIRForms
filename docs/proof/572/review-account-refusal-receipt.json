@@ -2,18 +2,18 @@
  "v": 1,
  "fingerprint": "fnv1a64:76c54f6e7535a38e",
  "session_reused": true,
- "elapsed_ms": 7412,
+ "elapsed_ms": 7341,
  "screenshots": [
   {
-   "path": "/Users/devin/repos/e2e572-evidence27/02-review-account-refusal/slice-2-shots/004-form.png",
+   "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/004-form.png",
    "ok": true
   },
   {
-   "path": "/Users/devin/repos/e2e572-evidence27/02-review-account-refusal/slice-2-shots/006-queue-after.png",
+   "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/006-queue-after.png",
    "ok": true
   },
   {
-   "path": "/Users/devin/repos/e2e572-evidence27/02-review-account-refusal/slice-2-shots/008-refusal.png",
+   "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/008-refusal.png",
    "ok": true
   }
  ],
@@ -27,31 +27,31 @@
   {
    "id": "drafts-loaded",
    "ok": true,
-   "elapsed_ms": 62
+   "elapsed_ms": 71
   },
   {
    "id": "card",
    "ok": true,
-   "elapsed_ms": 60
+   "elapsed_ms": 70
   },
   {
    "id": "scroll-card",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 1092
+   "elapsed_ms": 1146
   },
   {
    "id": "open",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 420
+   "elapsed_ms": 410
   },
   {
    "id": "form",
    "ok": true,
-   "elapsed_ms": 284,
+   "elapsed_ms": 234,
    "screenshot": {
-    "path": "/Users/devin/repos/e2e572-evidence27/02-review-account-refusal/slice-2-shots/004-form.png",
+    "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/004-form.png",
     "ok": true
    }
   },
@@ -59,28 +59,28 @@
    "id": "queue",
    "ok": true,
    "delivery_status": "delivered_unverified",
-   "elapsed_ms": 921
+   "elapsed_ms": 838
   },
   {
    "id": "queue-after",
    "ok": true,
-   "elapsed_ms": 231,
+   "elapsed_ms": 122,
    "screenshot": {
-    "path": "/Users/devin/repos/e2e572-evidence27/02-review-account-refusal/slice-2-shots/006-queue-after.png",
+    "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/006-queue-after.png",
     "ok": true
    }
   },
   {
    "id": "toast-gone",
    "ok": true,
-   "elapsed_ms": 4135
+   "elapsed_ms": 4248
   },
   {
    "id": "refusal",
    "ok": true,
-   "elapsed_ms": 203,
+   "elapsed_ms": 197,
    "screenshot": {
-    "path": "/Users/devin/repos/e2e572-evidence27/02-review-account-refusal/slice-2-shots/008-refusal.png",
+    "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/008-refusal.png",
     "ok": true
    }
   }

@@ -4,5 +4,5 @@ App bfaaf129, gpui-agent-cli 0.5.0, host desktop (desktop), features: press, scr
 
 | # | recipe | result | ms | failing step | error / note |
 |---|---|---|---|---|---|
-| 1 | sign-in-review-account | pass | 5115 |  |  |
-| 2 | review-account-refusal | pass | 7514 |  |  |
+| 1 | sign-in-review-account | pass | 5146 |  |  |
+| 2 | review-account-refusal | pass | 7468 |  |  |

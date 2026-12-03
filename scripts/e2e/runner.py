@@ -1209,6 +1209,13 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         problems.append('suite "mock_relay" may only be true')
     if suite.get("mock_relay") is True and accounts != "mock":
         problems.append('suite "mock_relay" needs --accounts mock')
+    counts = suite.get("mock_counts")
+    if counts is not None:
+        if suite.get("mock_relay") is not True:
+            problems.append('suite "mock_counts" needs "mock_relay": true')
+        if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
+                any(not isinstance(value, int) or value < 0 for value in counts.values()):
+            problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -1957,6 +1964,22 @@ def mock_account_listening_line(path):
     except OSError:
         return False
     return any(line.startswith(MOCK_ACCOUNT_LISTENING) for line in text.splitlines())
+
+
+def mock_count_problems(path, expected):
+    """Mismatches between the loopback mock's POST counts and the suite's declared proof counts."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ["mock-account.log is missing"]
+    routes = {"ticket_posts": "POST /api/tickets", "submission_posts": "POST /api/v2/submissions"}
+    problems = []
+    for key, route in routes.items():
+        actual = len(re.findall(rf"^\[mock-account\] {re.escape(route)}$", text, flags=re.MULTILINE))
+        wanted = expected[key]
+        if actual != wanted:
+            problems.append(f"{route}: {actual} POST(s), expected {wanted}")
+    return problems
 
 
 def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, practice=None):
@@ -2728,6 +2751,11 @@ def run(args):
             results.append(result)
             if entry.get("required") and result["status"] not in SUCCESS_STATUSES:
                 stopped = entry["name"]
+        if mock_relay and suite.get("mock_counts"):
+            count_problems = mock_count_problems(out / "mock-account.log", suite["mock_counts"])
+            if count_problems:
+                raise SuiteError("the loopback mock counts do not prove the suite's relay path: " +
+                                 "; ".join(count_problems))
     except SuiteError as error:
         raise SuiteError(log.redact(str(error))) from None
     finally:

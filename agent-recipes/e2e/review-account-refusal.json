@@ -3,6 +3,10 @@
  "description": "Issue #572: the invented app-store review account signs in through the loopback mock, opens the seeded scratch-room draft and presses Queue; the worker offers the return to the loopback account server ticket endpoint, and the server's account_practice answer is shown by the app. The runner pins BUWIZ_RELAY_SEND=1 and the mock test trust key only for this suite; --allow-send is still required. Nothing leaves loopback and no sealed submission is accepted by the mock.",
  "plant": "room-fixture",
  "mock_relay": true,
+ "mock_counts": {
+  "ticket_posts": 1,
+  "submission_posts": 0
+ },
  "recipes": [
   {
    "name": "sign-in-review-account",
