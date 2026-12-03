@@ -338,7 +338,7 @@ export function LegacyUnlockPage() {
           <PageButton testID="legacy-unlock-computer" label="Use this computer's login" busy={busy()} onPress={() => void computerLogin()} />
         </If>
         <If when={!state().computer_login}>
-          <Text variant="meta" tone="fg2" class="text-center">If the old lock is not yours or cannot be opened, contact support through the Help page.</Text>
+          <Text variant="meta" tone="fg2" class="text-center">If the old lock is not yours or cannot be opened, write to support@buwiz.com.</Text>
         </If>
         <View class="items-center">
           <TextLink testID="legacy-unlock-not-mine" label="Not mine" onPress={() => void notMine()} />
