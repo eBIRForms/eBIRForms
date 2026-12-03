@@ -76,6 +76,7 @@ interface Params extends EmailParams {
   ownerPin?: string;
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
+  ownerProof?: "verified" | "unavailable";
   ownerWaiting?: number;
   /** The fake room has biometric unlock switched on. */
   ownerBiometric?: boolean;
@@ -358,7 +359,7 @@ function fakeAccount(p: Params): void {
     };
   }
   if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
-    const expected = p.ownerPin ?? "1234";
+    let expected = p.ownerPin ?? "1234";
     const owner = {
       room_open: p.ownerRoom === true,
       store_lost: false,
@@ -374,7 +375,9 @@ function fakeAccount(p: Params): void {
       called("set_owner_pin");
       owner.has_pin = true;
       owner.has_credential = true;
-      owner.unlocked = true;
+      // The real host writes the PIN and nothing more: the room opens only through verify_owner_pin, so a
+      // reset that never verifies stays locked here exactly as it does on device.
+      expected = pin;
       return null;
     };
     h.verify_owner_pin = async (pin: string) => {
@@ -394,6 +397,10 @@ function fakeAccount(p: Params): void {
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
     h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
+    h.prove_device_owner = async () => {
+      called("prove_device_owner");
+      return { proof: p.ownerProof === "unavailable" ? ("unavailable" as const) : ("verified" as const) };
+    };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   const accountForEmail = p.twoRooms
