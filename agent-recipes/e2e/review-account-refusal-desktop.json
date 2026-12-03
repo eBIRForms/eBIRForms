@@ -32,10 +32,7 @@
    "id": "card",
    "op": "wait_until",
    "target": "$draft_card",
-   "timeout_ms": 10000,
-   "needs": [
-    "filings"
-   ]
+   "timeout_ms": 10000
   },
   {
    "id": "scroll-card",
