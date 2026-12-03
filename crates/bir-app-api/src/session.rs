@@ -393,6 +393,9 @@ pub fn join_device_forget_threads() {
 }
 
 fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
+    if outcome.owner_ended {
+        bir_core::notification::withdraw_delivered_notifications();
+    }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
     // re-checked INSIDE the lock by forget_device_key_at_epoch itself: a newer epoch means a
@@ -2537,6 +2540,84 @@ mod tests {
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
         assert_invariants();
+    }
+
+    /// Box 2/35: ending the account withdraws what that account's work delivered to the OS,
+    /// through the real sign-out close, before the room is forgotten.
+    #[test]
+    fn closing_the_account_withdraws_system_notifications() {
+        let _turn = test_turn();
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        close(Reason::SignOut);
+        assert_eq!(
+            bir_core::notification::withdrawal_calls_for_tests(),
+            before + 1,
+            "the owner-ending close withdraws delivered notices"
+        );
+        assert_eq!(
+            bir_core::notification::withdrawn_identifier_sets_for_tests().last(),
+            Some(&[
+                "dev.goldcoders.bir.send",
+                "dev.goldcoders.bir.test-send",
+                "dev.goldcoders.bir.confirmation",
+                "dev.goldcoders.bir.attention",
+                "dev.goldcoders.bir.heartbeat",
+            ]),
+            "the close withdraws the fixed banner identifiers, not only a counted call"
+        );
+        crate::account_gate::set_unlocked(true);
+    }
+
+    fn close_withdrawal_count(reason: Reason) -> usize {
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        close(reason);
+        let after = bir_core::notification::withdrawal_calls_for_tests();
+        crate::account_gate::set_unlocked(true);
+        after - before
+    }
+
+    /// Box 2/35: the server ending the session is the same owner-ending close for notices.
+    #[test]
+    fn a_server_ended_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::ServerEnded), 1);
+    }
+
+    /// Box 2/35: the page/room closing is the same owner-ending close for notices.
+    #[test]
+    fn a_room_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::PageClosed), 1);
+    }
+
+    /// Box 2/35: learning that the account signed in elsewhere is the same owner-ending close.
+    #[test]
+    fn a_signed_in_elsewhere_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::SignedInElsewhere), 1);
+    }
+
+    /// Box 2/35: a different account's sign-in ends the first account and withdraws its notices;
+    /// the same account's replacement does not, so its notices continue (box 21).
+    #[test]
+    fn an_account_switch_withdraws_but_the_same_account_continues() {
+        let _turn = test_turn();
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        begin_open(owner("user-a"), 2, OpenWhy::SignIn);
+        assert_eq!(bir_core::notification::withdrawal_calls_for_tests(), before);
+        begin_open(owner("user-b"), 3, OpenWhy::SignIn);
+        assert_eq!(
+            bir_core::notification::withdrawal_calls_for_tests(),
+            before + 1,
+            "the account switch withdraws delivered notices"
+        );
+        crate::account_gate::set_unlocked(true);
     }
 
     /// begin_open is a no-op for the same owner already opening or open (X1), and refuses while

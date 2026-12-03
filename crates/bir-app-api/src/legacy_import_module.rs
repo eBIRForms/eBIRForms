@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn legacy_import_in_a_client_session_merges_what_is_already_here() {
-        let _turn = scan_turn();
+        let _turn = crate::open_room::room_test_turn();
         use_ephemeral_database();
         crate::bir_module::with_database(|db| {
             db.create_taxpayer(bir_core::tax_profile::NewTaxpayer {
