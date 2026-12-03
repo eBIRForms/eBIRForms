@@ -5411,6 +5411,7 @@ export interface ImportResult {
     profiles_merged?: number;
     unreadable_parts?: string[];
 }
+/** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
 export function import_archive(): Promise<ImportResult>;
 /** #523: Undo this import — the newest safety copy of the open room goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. Refused while one of the account's returns is being sent. */
 export function undo_last_import(): { kind: "undone" };
