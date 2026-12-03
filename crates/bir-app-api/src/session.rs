@@ -306,6 +306,8 @@ struct CloseOutcome {
     /// The worker taken inside SESSION at an owner-ending close. Carrying it here closes the
     /// liveness gap: a sign-in committing before the outside-SESSION stop sees the slot empty.
     pub worker: Option<crate::bir_module::TakenWorker>,
+    /// Whether the close registered a worker handoff that finish_close must release.
+    pub worker_close_tracked: bool,
 }
 
 /// How the owner-ending steps are decided (F2): they run when the owner really ends — a
@@ -320,6 +322,77 @@ enum CloseKind {
 
 fn owner_key_of(owner: &Owner) -> (String, String) {
     (owner.origin.clone(), owner.user_id.clone())
+}
+
+/// Owner-ending worker finishes in progress. The count is raised inside SESSION before the
+/// worker is taken, so every claim is ordered either before that close or after the worker
+/// finish; there is no unlocked gap in between.
+struct ClosingWorkers {
+    closing: usize,
+    /// Test-visible count of claims/commits parked until the close finishes.
+    waiting: usize,
+}
+
+impl ClosingWorkers {
+    const fn new() -> Self {
+        Self {
+            closing: 0,
+            waiting: 0,
+        }
+    }
+}
+
+static CLOSING_WORKERS: Mutex<ClosingWorkers> = Mutex::new(ClosingWorkers::new());
+static CLOSING_WORKERS_CHANGED: std::sync::Condvar = std::sync::Condvar::new();
+
+fn begin_closing_worker() {
+    lock(&CLOSING_WORKERS).closing += 1;
+}
+
+fn end_closing_worker() {
+    {
+        let mut closing = lock(&CLOSING_WORKERS);
+        closing.closing = closing.closing.saturating_sub(1);
+    }
+    CLOSING_WORKERS_CHANGED.notify_all();
+}
+
+/// Wait while an owner-ending close is finishing its worker. Claims and worker starts run
+/// outside SESSION, so this wait never holds the machine's lock open.
+pub(crate) fn wait_for_closing_worker() {
+    let closing = lock(&CLOSING_WORKERS).closing > 0;
+    if closing {
+        hooks::at("submission_close.waiting");
+        let mut closing = lock(&CLOSING_WORKERS);
+        if closing.closing > 0 {
+            closing.waiting += 1;
+            CLOSING_WORKERS_CHANGED.notify_all();
+            while closing.closing > 0 {
+                closing = CLOSING_WORKERS_CHANGED
+                    .wait(closing)
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+            }
+            closing.waiting -= 1;
+        }
+    }
+}
+
+/// Test synchronisation: a claim/commit is parked in the worker-close handoff.
+#[cfg(test)]
+fn wait_for_closing_worker_waiter() {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut closing = lock(&CLOSING_WORKERS);
+    loop {
+        if closing.waiting > 0 {
+            return;
+        }
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        assert!(left > std::time::Duration::ZERO, "no worker-close waiter");
+        let (guard, _) = CLOSING_WORKERS_CHANGED
+            .wait_timeout(closing, left.min(std::time::Duration::from_millis(100)))
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        closing = guard;
+    }
 }
 
 /// close_phase_locked: the always-half of the close, under SESSION (F2) — the epoch, the gate
@@ -364,15 +437,26 @@ fn close_locked(
             submitter.invalidate_account_tins();
         }
     }
+    let mut worker_close_tracked = false;
+    let worker = if owner_ended {
+        // Register before the take: there is no instruction inside this SESSION section at
+        // which a concurrent claim can pass the barrier while the worker is already out.
+        begin_closing_worker();
+        let taken = crate::bir_module::take_submission_worker_for_close();
+        worker_close_tracked = matches!(taken, crate::bir_module::TakenWorker::Taken(_));
+        if !worker_close_tracked {
+            end_closing_worker();
+        }
+        Some(taken)
+    } else {
+        None
+    };
     CloseOutcome {
         dropped: room,
         owner_ended,
         epoch: session.epoch,
-        worker: if owner_ended {
-            Some(crate::bir_module::take_submission_worker_for_close())
-        } else {
-            None
-        },
+        worker,
+        worker_close_tracked,
         ended_owner: if owner_ended {
             previous
                 .map(|owner| bir_core::account_session::OwnerKey {
@@ -425,12 +509,22 @@ fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
         bir_core::notification::withdraw_delivered_notifications();
         hooks::at("finish_close.before_worker_stop");
         // The worker is process-wide only for the life of the owner. close_locked took it under
-        // SESSION, so a commit in this finish could already start the next owner's worker; only
-        // the wait and runtime drop happen here, outside the machine's lock. Queued work that was
-        // mid-flight keeps its database claim for its own owner's later return, and nothing of it
-        // can run under the next account.
+        // SESSION and registered the handoff there, so a later claim or commit waits for this
+        // finish. The wait and runtime drop stay outside the machine's lock; when this close is
+        // itself running on the worker they are handed to the finisher thread before the handoff
+        // releases. Queued work that was mid-flight keeps its database claim for its own owner's
+        // later return, and nothing of it can run under the next account.
+        let worker_close_tracked = outcome.worker_close_tracked;
         if let Some(worker) = outcome.worker.take() {
-            crate::bir_module::finish_taken_submission_worker(worker);
+            crate::bir_module::finish_taken_submission_worker(worker, move || {
+                if worker_close_tracked {
+                    end_closing_worker();
+                }
+            });
+            outcome.worker_close_tracked = false;
+        } else if worker_close_tracked {
+            end_closing_worker();
+            outcome.worker_close_tracked = false;
         }
     }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
@@ -1197,6 +1291,7 @@ pub(crate) fn force_next_open_room_for_test(room: bir_core::rooms::RoomId) {
 /// ending in the compare-and-swap commit. Only the commit writes anything visible (§5.9).
 fn claim_thread_work(owner: Owner, engine: u64, why: OpenWhy, epoch: u64, guard: ClaimGuard) {
     let _ = (engine, why);
+    wait_for_closing_worker();
     #[cfg(test)]
     if PANIC_CLAIM.swap(false, std::sync::atomic::Ordering::SeqCst) {
         panic!("the test's injected claim panic");
@@ -1687,6 +1782,9 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn commit(epoch: u64, target: Target, handle: Option<(Arc<Mutex<Database>>, PathBuf)>) {
     hooks::at("commit.enter");
+    // #961: the handoff is ordered before the commit itself, not only before the worker start:
+    // while the ending owner's worker is finishing, no part of the next claim becomes visible.
+    wait_for_closing_worker();
     enum Outcome {
         /// Nothing installed; the handle (if any) drops after the lock is released.
         Abandon(Option<(Arc<Mutex<Database>>, PathBuf)>),
@@ -2452,14 +2550,24 @@ pub(crate) fn reset_for_tests() {
     CORRUPT_STORE_RETRY.store(false, std::sync::atomic::Ordering::SeqCst);
     lock(&FORCE_NEXT_OPEN_ROOM).take();
     bir_core::legacy_claim::clear_fail_next_legacy_lock_for_test();
-    let (dropped, worker) = {
+    let (dropped, worker, worker_close_tracked) = {
         let mut session = locked();
         let mut outcome = close_locked(&mut session, &CloseKind::OwnerEnds, None);
         session.phase = Phase::SignedOut;
-        (outcome.dropped.take(), outcome.worker.take())
+        (
+            outcome.dropped.take(),
+            outcome.worker.take(),
+            outcome.worker_close_tracked,
+        )
     };
     if let Some(worker) = worker {
-        crate::bir_module::finish_taken_submission_worker(worker);
+        crate::bir_module::finish_taken_submission_worker(worker, move || {
+            if worker_close_tracked {
+                end_closing_worker();
+            }
+        });
+    } else if worker_close_tracked {
+        end_closing_worker();
     }
     drop(dropped);
 }
@@ -5200,9 +5308,85 @@ mod tests {
         assert!(status.success(), "the same-process A→B child failed");
     }
 
+    /// #961: B's claim is ordered after A's worker finish. Pausing the close before the
+    /// stop leaves A's worker unfinished; B must reach the close-wait seam instead of
+    /// claiming its room in that window.
+    #[test]
+    fn a_sign_in_waits_for_the_closing_worker() {
+        const CHILD: &str = "BIR_SESSION_WORKER_CLOSE_ORDER_CHILD";
+        fn body() {
+            let _turn = test_turn();
+            let _scratch = scratch();
+            permit_claim_threads();
+            let owner_a = seed_stored("user-a", false);
+            begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "A's commit started the worker"
+            );
+
+            let close_gate = hooks::pause("finish_close.before_worker_stop");
+            let key_a = bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            };
+            let epoch_a = snapshot().epoch;
+            let credential = format!("refresh-{}", owner_a.user_id);
+            let device = bir_core::platform::capture_device_dir_override();
+            let database = bir_core::db::capture_database_path_override();
+            let ender = std::thread::spawn(move || {
+                database.run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
+            });
+            close_gate.reached();
+
+            let owner_b = seed_stored("user-b", false);
+            begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+            wait_for_closing_worker_waiter();
+            assert_eq!(
+                snapshot().phase_kind,
+                PhaseKind::Opening,
+                "B is still opening while A's worker is unfinished"
+            );
+
+            close_gate.release();
+            assert!(ender.join().unwrap(), "A's server-ended close ran");
+            join_claim_threads();
+            assert_eq!(
+                snapshot().phase_kind,
+                PhaseKind::Open,
+                "B opens after A's worker finish"
+            );
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "B's worker started after the ordered handoff"
+            );
+        }
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "session::tests::a_sign_in_waits_for_the_closing_worker",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("EBIR_TEST_ENV", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the worker-close order child failed");
+    }
+
     /// The owner-ending close must take the old worker inside SESSION. Pausing after that
-    /// section reproduces the liveness gap the asynchronous endings otherwise had: B can commit
-    /// before the closer's outside-SESSION worker stop, and B must still start a worker there.
+    /// section reproduces the gap the asynchronous endings otherwise had: B's open begins before
+    /// the closer's outside-SESSION worker stop, and B must still start a worker after the
+    /// ordered handoff.
     #[test]
     fn a_sign_in_in_the_owner_close_gap_still_gets_a_worker() {
         if crate::test_isolation::isolate() {
@@ -5238,18 +5422,18 @@ mod tests {
 
             let owner_b = seed_stored("user-b", false);
             begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+            gate.release();
+            assert!(ender.join().unwrap(), "A's server-ended close ran");
             join_claim_threads();
             assert_eq!(
                 snapshot().phase_kind,
                 PhaseKind::Open,
-                "B opens in the close gap"
+                "B opens after the close gap"
             );
-            gate.release();
-            assert!(ender.join().unwrap(), "A's server-ended close ran");
             join_device_forget_threads();
             assert!(
                 crate::bir_module::submission_worker_started(),
-                "B's commit in the owner-close gap started a worker"
+                "B's commit after the owner-close gap started a worker"
             );
         }
         if std::env::var_os(CHILD).is_some() {
