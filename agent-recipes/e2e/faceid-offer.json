@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "description": "#957: on a Face ID enrolled iPhone simulator, accepting the first-setup biometric offer must not put the app-switcher splash cover over the offer while the system sheet owns the inactive edge. Mock accounts on loopback.",
+ "recipes": [
+  {
+   "name": "sign-in-faceid-offer",
+   "file": "sign-in-faceid-offer.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "faceid-offer-inactive",
+   "file": "faceid-offer-inactive.json",
+   "required": true
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "faceid-offer-inactive",
+  "fingerprint": "fnv1a64:0da724a5a1104e7f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "offer",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "yes",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 420
+    },
+    {
+      "id": "system-sheet",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "not-covered",
+      "ok": true,
+      "elapsed_ms": 169,
+      "screenshot": {
+        "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/004-not-covered.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "setup",
+      "ok": true,
+      "elapsed_ms": 162,
+      "screenshot": {
+        "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/005-setup.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/004-not-covered.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/005-setup.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 754
+}

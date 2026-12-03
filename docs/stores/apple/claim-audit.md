@@ -1,64 +1,90 @@
-# Claim audit for Apple store text
+# Claim audit for Apple store text and privacy answers
 
-Audit base: `origin/main` `7b426ced` (the branch point). `TRUE` means the claim is directly backed at that commit. `FALSE` means main currently contradicts it. `UNPROVEN` means the exact 1.0.0 build does not exist yet, so the owner must re-check at the tag even when the current code supports the claim.
+Audit base: `origin/main` `e0fea340` (`e0fea340b2bb04ad7e300e86c811e6c1baca129c`). `TRUE` means the claim is directly backed by the app repository at that commit. `FALSE` means that commit contradicts it; corrected wording is in the adjacent listing or review-notes file. `UNPROVABLE` means the claim depends on the Buwiz server, a processor, App Store Connect, or the exact unreleased 1.0.0 artifact, none of which this repository can prove.
+
+## Corrections made for this audit
+
+| Claim | Where stated | Code evidence | Verdict |
+|---|---|---|---|
+| “Your records stay on this device” | `docs/stores/apple/listing.md` promotional text, before correction | A send leaves the device: the ticket POST carries TIN/form/period/email/hash/idempotency key at `crates/bir-submit/src/client.rs:968-976`, and the sealed return POST follows at `crates/bir-submit/src/client.rs:991-998`. Account and send records are also server-side claims in `PRIVACY_POLICY.md:24-38` and `PRIVACY_POLICY.md:125-140`. | FALSE; corrected at `docs/stores/apple/listing.md:7` to say drafts stay local while Queue sends the return through Buwiz |
+| “Buwiz … seals the return for its filing service” | `docs/stores/apple/listing.md` description, before correction | The client — not Buwiz — seals the return on the device: sealing-key validation is `crates/bir-submit/src/client.rs:794-807` and sealing/submission is `crates/bir-submit/src/client.rs:991-998`. | FALSE; corrected at `docs/stores/apple/listing.md:15` to say the app seals it on this device |
+| “For the review account, the Buwiz server is expected to refuse permission” and the quoted server-refusal sentence | `docs/stores/apple/review-notes.md`, before correction | At the audited commit a practice account is forced into the app's client-side dry run (`crates/bir-core/src/transport.rs:474-484`); the Buwiz relay route is explicitly blocked for it (`crates/bir-core/src/transport.rs:657-660`). A dry run's visible sentence is `Test send: not filed. Nothing reached the BIR.` at `crates/bir-core/src/background_cron.rs:2688-2694`, not the server refusal sentence. | FALSE; corrected at `docs/stores/apple/review-notes.md:15` and the release note at lines 19-21 |
 
 ## Listing description and promotional text
 
-| Claim | Verdict | Evidence / corrected wording |
-|---|---|---|
-| “Prepare, validate, print and file Philippine BIR returns.” | UNPROVEN for 1.0.0; supported at main | 43 forms/validation/XML/queue are shared at `docs/FEATURES.md:72`; print preview is listed at `docs/FEATURES.md:23`; release filing routes to Buwiz at `crates/bir-core/src/transport.rs:671-680`. Correct only if the v1.0.0 release build still has these. |
-| “on iPhone, iPad and Mac” | TRUE | iOS `UIDeviceFamily` includes iPhone and iPad at `nsh/nsh.json:26-33`; macOS packaging/platform support is documented at `docs/platforms/macos.md`; iOS platform page at `docs/platforms/ios.md`. |
-| “taxpayer profiles, drafts, filings, settings and the app lock are stored in the app's own storage on your device” | TRUE | What is stored on device is listed at `PRIVACY_POLICY.md:63-82`; macOS data path is `crates/bir-core/src/platform/macos.rs:23-35`; iOS app storage path is `crates/bir-core/src/platform/ios.rs:6-18`. |
-| “prepare, check and print a return without a connection after signing in” | TRUE | `PRIVACY_POLICY.md:54-58` says preparing, checking and printing work without the server once signed in. |
-| “Nothing is sent merely by editing, checking or printing: filing starts only when you press Queue.” | TRUE | `PRIVACY_POLICY.md:100-103` says nothing is sent until Queue; `PRIVACY_POLICY.md:16` says a return is sent only when Queue is pressed. |
-| “Queue files it through Buwiz” | TRUE for a real account in a release build | Release builds file through Buwiz at `crates/bir-core/src/transport.rs:671-680`; `sends_through_buwiz` is `crates/bir-core/src/transport.rs:697-700`. |
-| “Buwiz checks permission for the account and TIN, seals the return for its filing service, and returns a signed receipt” | TRUE | The permission request, sealing and receipt flow is `PRIVACY_POLICY.md:105-123`. |
-| “Receipt tracking is optional … reads the mailbox you choose for BIR confirmation mail” | TRUE | Receipt tracking is optional and reads BIR confirmation mail at `PRIVACY_POLICY.md:145-154`; the screen switch is `nsh/screens/taxpayer/Inbox.tsx:203-206`. |
-| “connection uses an app password from your mail provider” | TRUE | Provider app-password instructions are `nsh/screens/taxpayer/mailProviders.ts:18-60`; the phone screen says the inbox is checked with an app password at `nsh/screens/taxpayer/Inbox.tsx:208-211`. |
-| “the mailbox is read from your device, not through Buwiz” | TRUE | `PRIVACY_POLICY.md:160-162` says the mailbox is read from the device and nothing from it is sent to Goldcoders. |
-| “A device PIN protects the app when it is locked.” | TRUE | Lock page heading and PIN cells are `nsh/screens/auth/LockPage.tsx:75-90`; Set PIN is `nsh/screens/auth/SetPinPage.tsx:39-56`. |
-| “Face ID or Touch ID can unlock it where you turn that on, and the PIN remains available as the fallback.” | TRUE | Labels are `nsh/screens/auth/LockPage.tsx:8-12`; the biometric button is `nsh/screens/auth/LockPage.tsx:91-93`; the fallback sentence is `nsh/screens/settings/Security.tsx:60`. |
-| “covers the 43 forms of the official eBIRForms package” | TRUE | `docs/FEATURES.md:72` names the 43 forms; `README.md:24-27` also says 43 forms, but README's Queue paragraph is stale and was not used. |
-| “validation, frozen print sheets, draft amendments, filing status, and a calendar of deadlines” | TRUE | Shared statuses/forms are `docs/FEATURES.md:72-75`; frozen sheets are `docs/FEATURES.md:80`. |
-| Privacy policy URL | TRUE | The public URL is recorded at `docs/platforms/android.md:164`; the policy file is `PRIVACY_POLICY.md`. |
-| Keywords list | UNPROVEN | Keywords are editorial metadata, not behavior; they do not claim sending is simulated. |
+| Claim | Where stated | Code evidence | Verdict |
+|---|---|---|---|
+| “Prepare, validate, print and file Philippine BIR returns.” | `listing.md:7`, `listing.md:11` | Form payloads serialize through `crates/bir-core/src/form.rs:90-93` and `crates/bir-core/src/bir_xml.rs:381-392`; a queued 1601C reaches the worker's submission path at `crates/bir-core/src/background_cron.rs:1152-1180`; a release build routes to Buwiz at `crates/bir-core/src/transport.rs:671-680`. Validation/print coverage is product scope, not privacy behavior. | TRUE at this commit; UNPROVABLE for the exact 1.0.0 artifact until the release cut |
+| “on iPhone, iPad and Mac” | `listing.md:11` | iOS device families are in `nsh/nsh.json:26-33`; macOS packaging is the store package path in `justfile:721-800` and iOS packaging in `justfile:1031-1096`. | TRUE |
+| “taxpayer profiles, drafts, filings, settings and the app lock are stored in the app's own storage on your device” | `listing.md:13` | The profile model carries name/TIN/address/phone/email/birth date and inbox settings at `crates/bir-core/src/profile.rs:472-552`; macOS data storage is `crates/bir-core/src/platform/macos.rs:23-35`; iOS storage is `crates/bir-core/src/platform/ios.rs:5-20`. | TRUE |
+| “prepare, check and print a return without a connection after signing in” | `listing.md:13` | The send network path is separate from editing/printing: the worker generates the XML only for a queued row at `crates/bir-core/src/background_cron.rs:1152-1180`; no edit/check/print network call was found in those paths. | TRUE |
+| “Nothing is sent merely by editing, checking or printing: filing starts only when you press Queue.” | `listing.md:15` | The worker acts on queued rows and only then builds the payload (`crates/bir-core/src/background_cron.rs:1138-1180`); `RelaySession::store` is the network send call at `crates/bir-core/src/relay.rs:655-669`. | TRUE |
+| “Queue files it through Buwiz” | `listing.md:15` | Release routing selects Buwiz at `crates/bir-core/src/transport.rs:671-680`; `sends_through_buwiz` is the relay route at `crates/bir-core/src/transport.rs:697-700`. Practice accounts are the client-side exception at `crates/bir-core/src/transport.rs:657-660`. | TRUE for a real account in a release build |
+| “Buwiz checks permission for the account and TIN; the app seals the return on this device … and Buwiz returns a signed receipt” | `listing.md:15` | The app obtains trust/sealing documents before spending a ticket at `crates/bir-submit/src/client.rs:775-807` and `crates/bir-submit/src/client.rs:963-966`; the ticket body is `crates/bir-submit/src/client.rs:968-976`; the app seals and submits the envelope at `crates/bir-submit/src/client.rs:991-998`; receipt verification is `crates/bir-submit/src/client.rs:810-820`. | TRUE for the app-side flow; UNPROVABLE for the server's internal permission check |
+| Receipt tracking “reads the mailbox you choose … connection uses an app password … read from your device, not through Buwiz” | `listing.md:17` | The fetcher opens TCP/TLS directly to the configured IMAP host at `crates/bir-core/src/email/fetcher.rs:79-117`, selects app-password or Google authentication at `crates/bir-core/src/email/fetcher.rs:254-295`, opens `INBOX` read-only at `crates/bir-core/src/email/fetcher.rs:478`, and searches only the BIR sender at `crates/bir-core/src/email/fetcher.rs:483-486`. No Buwiz API is in that path. | TRUE |
+| “A device PIN protects the app when it is locked. Face ID or Touch ID can unlock it … PIN remains available as the fallback.” | `listing.md:19` | PIN lock text is `nsh/screens/auth/LockPage.tsx:77-103`; biometric labels are `nsh/screens/auth/LockPage.tsx:9-10`; the fallback sentence is `nsh/screens/settings/Security.tsx:59-60`. | TRUE |
+| “covers the 43 forms … validation, frozen print sheets, draft amendments, filing status, and a calendar of deadlines” | `listing.md:21` | Product-scope claim, not a privacy data flow. The privacy audit found no contradiction in the form/payload paths cited above. | UNPROVABLE as a release-scope claim |
+| Privacy policy URL | `listing.md:23` | The policy is `PRIVACY_POLICY.md`; entering the URL in App Store Connect is owner-only. | TRUE as text; OWNER-ONLY in the store |
 
 ## Reviewer notes
 
-| Claim / quoted screen text | Verdict | Evidence / corrected wording |
-|---|---|---|
-| “Continue with email” | TRUE word for word | `nsh/screens/auth/signInCards.tsx:16-18`. |
-| “Enter your email” | TRUE word for word | `nsh/screens/auth/signInCards.tsx:19-22`. |
-| “Check your email” | TRUE word for word | `nsh/screens/auth/signInCards.tsx:23-24`. |
-| “Set a PIN for this device” | TRUE word for word | `nsh/screens/auth/SetPinPage.tsx:39-42`. |
-| “Done” | TRUE word for word | `nsh/screens/auth/SetPinPage.tsx:54-56`. |
-| “Unlock eBIRForms” | TRUE word for word | `nsh/screens/auth/LockPage.tsx:75-78`. |
-| “Forgot PIN?” | TRUE word for word | `nsh/screens/auth/LockPage.tsx:98-101`. |
-| “Not you? Sign out” | TRUE word for word | `nsh/screens/auth/LockPage.tsx:103`. |
-| “Just me or my business” | TRUE word for word | `nsh/screens/auth/Setup.tsx:41-47`. |
-| “Prepare, file and print your BIR returns.” | TRUE word for word | `nsh/screens/auth/signInCards.tsx:16-18`. |
-| Sign-in uses email plus a six-digit code | TRUE | The gate flow is email then code at `nsh/screens/auth/Gate.tsx:1-5`; the email sentence says a 6-digit code at `nsh/screens/auth/signInCards.tsx:20-22`. |
-| The review code is only in App Store Connect fields, not the file | TRUE | `review-notes.md` contains no address, code, password or PIN value. |
-| Set PIN is part of first sign-in | TRUE | The first-run PIN page is `nsh/screens/auth/SetPinPage.tsx:39-56`. |
-| Queue is the real filing action | TRUE for real accounts in release builds | Release filing is `crates/bir-core/src/transport.rs:671-680`; Queue starts a send only when pressed (`PRIVACY_POLICY.md:100-103`). |
-| “For the review account, the Buwiz server is expected to refuse permission before any real return is filed.” | FALSE at main | Main instead marks the practice/review account as a client-side dry run at `crates/bir-core/src/transport.rs:474-484` and prevents even the relay route at `crates/bir-core/src/transport.rs:657-660`. Corrected wording is present in `review-notes.md`, but it is valid only after the server-refusal behavior lands. |
-| “That refusal … protecting the review account from filing anything real” | FALSE at main in this exact mechanism | The protection exists, but it is client-side dry-run, not a server refusal (`crates/bir-core/src/transport.rs:632-633`, `crates/bir-core/src/transport.rs:657-663`). Do not paste until fixed. |
-| Nothing says the app only simulates sending | TRUE in the final reviewer text | `review-notes.md` deliberately avoids that claim. The current code/privacy policy do use simulation language for practice accounts (`PRIVACY_POLICY.md:60-62`, `PRIVACY_POLICY.md:142-143`), so the behavior/policy mismatch must be resolved before 1.0.0. |
-| Invented review values, no real TIN or taxpayer identity | TRUE as instruction | This is review procedure, not app behavior. |
+| Claim | Where stated | Code evidence | Verdict |
+|---|---|---|---|
+| “Continue with email”, “Enter your email”, “Check your email” | `review-notes.md:7-9` | Exact strings are `nsh/screens/auth/signInCards.tsx:17-24`. | TRUE |
+| Sign-in uses email plus a six-digit code | `review-notes.md:7-9` | The screen sentence says a 6-digit code at `nsh/screens/auth/signInCards.tsx:20-21`; the email start request posts the address and install/platform data at `crates/bir-core/src/email_sign_in.rs:376-400`. | TRUE |
+| “Set a PIN for this device”, “Done” | `review-notes.md:11` | Exact strings are `nsh/screens/auth/SetPinPage.tsx:41-55`. | TRUE |
+| “Unlock eBIRForms”, “Forgot PIN?”, “Not you? Sign out” | `review-notes.md:11` | Exact strings are `nsh/screens/auth/LockPage.tsx:77-103`. | TRUE |
+| Forgot PIN only says reset is unavailable | `review-notes.md:11` | The UI test expects that exact outcome at `nsh/screens/auth/accountOpen.test.tsx:113-120`. | TRUE |
+| “Just me or my business” | `review-notes.md:13` | Exact string is `nsh/screens/auth/Setup.tsx:41-47`. | TRUE |
+| Practice-account Queue outcome | `review-notes.md:15` | Corrected text matches the client-side dry run (`crates/bir-core/src/transport.rs:474-484`, `crates/bir-core/src/transport.rs:657-660`) and visible test-send sentence (`crates/bir-core/src/background_cron.rs:2688-2694`). | TRUE after correction |
+| Invented review values only | `review-notes.md:13` | Review procedure, not app behavior. | TRUE as instruction |
 
-## App Privacy answers
+## App Privacy answers and privacy manifest
 
-| Answer | Verdict | Evidence / corrected wording |
-|---|---|---|
-| No tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:30-33`; each type's tracking flag is false in the nine dictionaries at lines 36-143. |
-| Name — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:96-107`. |
-| Email Address — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:36-47`. |
-| Phone Number — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:120-131`. |
-| Physical Address — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:108-119`. |
-| Other Financial Info — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:60-71`. |
-| User ID — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:48-59`. |
-| Device ID — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:72-83`. |
-| Other Diagnostic Data — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:84-95`. |
-| Other Data Types: date of birth — App Functionality, linked, not tracking | TRUE | `assets/ios/PrivacyInfo.xcprivacy:132-143`; the comment identifies the date of birth at lines 17-18. |
-| Privacy policy URL is set | OWNER-ONLY | URL is identified as `https://ebirforms.buwiz.com/privacy`; only the owner can enter it in App Store Connect. |
-| Answers entered and published | OWNER-ONLY | App Store Connect is never opened by this job. |
+`assets/ios/PrivacyInfo.xcprivacy` and `docs/stores/apple/privacy-answers.md` agree line for line: nine collected types, each App Functionality, linked, and not tracking; no tracking at all. The macOS store copy uses the same collected-data half, as the manifest comment explains.
+
+| Claim | Where stated | Code evidence | Verdict |
+|---|---|---|---|
+| No tracking | `assets/ios/PrivacyInfo.xcprivacy:30-33`; `privacy-answers.md:8-10` | No analytics, advertising, behavioural-tracking or remote-logging sender was found. Logging is a local daily file/stdout layer at `crates/bir-core/src/logging.rs:162-203`, not a network exporter. | TRUE |
+| Email Address — app functionality, linked, not tracking | manifest `:36-47`; answers `:19` | Sign-in posts the email at `crates/bir-core/src/email_sign_in.rs:388-399`; `/me` returns the account email at `crates/bir-core/src/cloud_account.rs:720-750`; a return filename/ticket also carries the confirmation email at `crates/bir-submit/src/client.rs:364-397` and `crates/bir-submit/src/client.rs:968-976`. | TRUE |
+| User ID — app functionality, linked, not tracking | manifest `:48-59`; answers `:24` | `/me` returns `user_id` at `crates/bir-core/src/cloud_account.rs:740-750`; the saved sign-in keeps user id/email at `crates/bir-app-api/src/cloud_account.rs:130-150`. | TRUE |
+| Device ID — app functionality, linked, not tracking | manifest `:72-83`; answers `:26` | The install id is app-made and sent from first sign-in (`crates/bir-core/src/install_id.rs:1-15`); registration posts public key/name/install id/platform, signed by the device key, at `crates/bir-submit/src/client.rs:689-717`. | TRUE |
+| Name — app functionality, linked, not tracking | manifest `:96-107`; answers `:17` | The profile has `full_name` at `crates/bir-core/src/profile.rs:476-492`; 1601C writes taxpayer name into the return fields at `crates/bir-core/src/forms/form_1601c_xml.rs:60-70`; queued returns serialize all fields at `crates/bir-core/src/bir_xml.rs:381-392`. | TRUE |
+| Physical Address — app functionality, linked, not tracking | manifest `:108-119`; answers `:20` | The profile has registered address at `crates/bir-core/src/profile.rs:476-492`; 1601C writes address lines at `crates/bir-core/src/forms/form_1601c_xml.rs:71-82`. | TRUE |
+| Phone Number — app functionality, linked, not tracking | manifest `:120-131`; answers `:21` | The profile has phone at `crates/bir-core/src/profile.rs:476-492`; 1601C writes it at `crates/bir-core/src/forms/form_1601c_xml.rs:83-87`. | TRUE |
+| Other Financial Info — app functionality, linked, not tracking | manifest `:60-71`; answers `:23` | A return is the serialized form fields (`crates/bir-core/src/form.rs:90-93`, `crates/bir-core/src/bir_xml.rs:381-392`); the worker hands that payload to the send path (`crates/bir-core/src/background_cron.rs:1152-1180`, `crates/bir-core/src/relay.rs:655-669`). | TRUE |
+| Other Data Types — date of birth | manifest `:132-143`; answers `:25` | The profile has optional birth date at `crates/bir-core/src/profile.rs:490-492`; 1701Q writes birth month/day/year into the return at `crates/bir-core/src/forms/form_1701q_xml.rs:278-287`. | TRUE |
+| Other Diagnostic Data — relay reachability/outcome record | manifest `:84-95`; answers `:27` | The app sends app/version/OS in request headers (`crates/bir-submit/src/client.rs:25-27`, `crates/bir-submit/src/client.rs:500-506`, `crates/bir-submit/src/client.rs:547-552`), but the alleged 90-day reachability record is server-side. | UNPROVABLE |
+| All nine types are linked, not tracking, used only for app functionality | manifest `:36-143`; answers `:15-27` | Account/device/ticket requests are signed in or device-signed (`crates/bir-submit/src/client.rs:689-717`, `crates/bir-submit/src/client.rs:968-998`); form identity fields are in the sent return. Tracking false is supported by the no-tracking row above. | TRUE for collection/linkage mechanics; UNPROVABLE for server-side use beyond the service's function |
+
+## Privacy policy and operational claims
+
+| Claim | Where stated | Code evidence | Verdict |
+|---|---|---|---|
+| Profiles and returns are stored on the device | `PRIVACY_POLICY.md:10`, `:63-91` | Profile fields are local model data at `crates/bir-core/src/profile.rs:472-552`; platform data folders are `crates/bir-core/src/platform/macos.rs:23-35` and `crates/bir-core/src/platform/ios.rs:5-20`. | TRUE |
+| Sign-in uses email plus a code and no password | `PRIVACY_POLICY.md:21-22` | Email start/verify requests are `crates/bir-core/src/email_sign_in.rs:376-430`; no account-password field exists in those requests. | TRUE |
+| Server holds account email/id, sign-in-code records, device records, sessions/tokens and staff actions | `PRIVACY_POLICY.md:24-38` | The app transmits sign-in and device data (`email_sign_in.rs:388-430`, `crates/bir-submit/src/client.rs:689-717`), but server storage/retention is outside this repository. | UNPROVABLE |
+| No IP address stored; network/account HMAC kept 90 days | `PRIVACY_POLICY.md:35-38` | No client code can prove server retention or daily-key handling. | UNPROVABLE |
+| TIN registration, document handling and automatic-check retention | `PRIVACY_POLICY.md:40-48` | The app can activate/read tax profiles through `/api/tax-profiles` (`crates/bir-app-api/src/tax_profile_module.rs:327`, `crates/bir-core/src/mock_account.rs:1584-1653` documents the contract shape), but document encryption/OCR/deletion is server-side. | UNPROVABLE |
+| App contacts the server on sign-in/out, startup renewal and sends | `PRIVACY_POLICY.md:54-58` | Startup restore calls the account refresh path at `crates/bir-app-api/src/cloud_account.rs:572-633`; sign-out posts `/api/auth/logout` at `crates/bir-core/src/cloud_account.rs:819-839`; send readiness and ticket/submission requests are `crates/bir-submit/src/client.rs:823-841` and `:968-998`. | TRUE |
+| Practice accounts only simulate; nothing reaches BIR or the sending service | `PRIVACY_POLICY.md:60-62`, `:142-143` | At this commit practice forces dry run (`crates/bir-core/src/transport.rs:474-484`) and blocks the Buwiz relay route (`crates/bir-core/src/transport.rs:657-660`); practice also registers no device at `crates/bir-core/src/relay.rs:548-568`. | TRUE |
+| Database is a standard unencrypted SQLite file | `PRIVACY_POLICY.md:88-91` | The NSH app test proves a new database has the plain SQLite header and fails if the `sqlcipher` feature is present at `nsh/src/lib.rs:492-519`. | TRUE |
+| Logs are daily, kept 7 days by default, passwords/tokens removed, TINs appear | `PRIVACY_POLICY.md:85-86` | Daily files are `crates/bir-core/src/log_files.rs:1-7`; default retention 7 and pruning are `crates/bir-core/src/log_files.rs:21-27` and `:142-154`; secret/TIN scrubbing is `crates/bir-core/src/logging.rs:9-12` and `:289-370`. The “TINs do appear” warning is not false: the scanner deliberately cannot treat every ambiguous digit run as a TIN (`crates/bir-core/src/logging.rs:291-300`), so a compact 13-digit TIN outside a typed filename may survive. | TRUE |
+| Nothing is sent until Queue | `PRIVACY_POLICY.md:100-103` | The worker acts on queued rows and generates the payload there (`crates/bir-core/src/background_cron.rs:1138-1180`). | TRUE |
+| Ticket request contents | `PRIVACY_POLICY.md:105-108` | Exact client body is tin/form/period/payload hash/email/idempotency key at `crates/bir-submit/src/client.rs:968-976`; device-signature and bearer mechanics are `crates/bir-submit/src/client.rs:689-717` and `:720-724`. | TRUE |
+| App seals return on device and submits the envelope | `PRIVACY_POLICY.md:109-110` | Sealing key validation and envelope submission are `crates/bir-submit/src/client.rs:794-807` and `:991-998`. | TRUE |
+| Server stores sealed return, sending service opens only in memory, never writes/swaps it, deletion timings and database-provider history | `PRIVACY_POLICY.md:109-113`, `:125-140` | All server/service implementation and retention behavior is outside this repository. | UNPROVABLE |
+| BIR traffic travels through connections the device opens; app only forwards bytes to trust-listed hosts | `PRIVACY_POLICY.md:114-119` | The pipe is documented and implemented as a byte forwarder at `crates/bir-submit/src/pipe.rs:1-8`; it refuses hosts not on the signed trust list at `crates/bir-submit/src/pipe.rs:214-252` and tracks whether any connection opened at `crates/bir-submit/src/pipe.rs:100-106`. | TRUE for the app side; UNPROVABLE for the sending service's plaintext behavior inside the ciphertext |
+| First BIR lookup contains first nine TIN digits/form and may fall back to plain HTTP | `PRIVACY_POLICY.md:116-119` | That plaintext is inside the sending-service/BIR protocol, not visible in app code because the pipe forwards ciphertext. | UNPROVABLE |
+| Signed receipt verified before marking sent | `PRIVACY_POLICY.md:122-123` | Receipt verification is `crates/bir-submit/src/client.rs:810-820`. | TRUE |
+| Receipt tracking reads only INBOX, only BIR sender, does not change messages | `PRIVACY_POLICY.md:147-154` | IMAP opens `INBOX` with `examine` (`crates/bir-core/src/email/fetcher.rs:478`) and searches `FROM "ebirforms-noreply@bir.gov.ph"` (`crates/bir-core/src/email/fetcher.rs:483-486`). | TRUE |
+| Version 1.0.0 Apple builds do not offer Google sign-in | `PRIVACY_POLICY.md:156-158` | Google availability requires a client id/secret (`crates/bir-core/src/email/auth_oauth.rs:15-40`); the screens hide Connect without it (`nsh/screens/settings/Google.tsx:3-5`, `:47-66`); store packaging strips/checks those credentials (`docs/platforms/ios.md:49`, `justfile:792-794`, `justfile:1094-1096`). | TRUE for Apple store packages |
+| Mailbox is read from the device; nothing from it is sent to Goldcoders | `PRIVACY_POLICY.md:160-162` | The fetch path is direct IMAP (`crates/bir-core/src/email/fetcher.rs:79-117`, `:254-295`) and contains no Buwiz API call. | TRUE |
+| Processor/data-sharing table | `PRIVACY_POLICY.md:164-179` | Cloudflare/Neon/AWS/Resend behavior and retention are outside this repository. | UNPROVABLE |
+| Store versions never check for updates themselves | `PRIVACY_POLICY.md:181-186` | Mac store packaging removes updater archives/configuration at `justfile:792-794`; iOS packaging removes them at `justfile:1094-1096`. | TRUE |
+| No analytics, advertising, behavioural tracking, crash reporting or remote logging | `PRIVACY_POLICY.md:188-192` | No analytics/crash/remote-logging network sender was found; logging is local (`crates/bir-core/src/logging.rs:162-203`). Panics are written to those local logs after masking (`crates/bir-core/src/logging.rs:227-258`). | TRUE |
+| Account deletion details and what remains | `PRIVACY_POLICY.md:194-215` | Account-site/server behavior is outside this repository. | UNPROVABLE |
+
+## Owner-only App Store Connect steps
+
+Unchanged: set the privacy policy URL, enter the nine answers, and re-check the exact release artifact in App Store Connect. Nothing in this audit is a store submission.
