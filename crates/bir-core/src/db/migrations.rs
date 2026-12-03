@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 27;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 28;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -410,8 +410,19 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         // v26: one stored row per receipt mail. The table rebuild is Rust-side (content keys
         // are hashed there); the SQL marker only advances the version after it.
         "SELECT 1; -- v26 marker: one stored row per receipt mail",
-        // v27: Sender-authentication evidence on stored receipt mail (Rust-side).
-        "SELECT 1; -- v27 marker: receipt authentication evidence",
+        // v27: restore-held send facts are data in form rows. The feature row is the
+        // schema mark of that boundary: a build old enough not to know it must refuse
+        // this database rather than send such a row again.
+        "
+        CREATE TABLE IF NOT EXISTS schema_feature_gates (
+            feature TEXT PRIMARY KEY,
+            introduced_version INTEGER NOT NULL
+        );
+        INSERT OR IGNORE INTO schema_feature_gates (feature, introduced_version)
+        VALUES ('restore_held_sends', 27);
+        ",
+        // v28: Sender-authentication evidence on stored receipt mail (Rust-side).
+        "SELECT 1; -- v28 marker: receipt authentication evidence",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -495,8 +506,8 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
                 migrate_v26_receipt_rows_one_per_mail(conn)?;
             }
 
-            if version == 27 {
-                migrate_v27_receipt_authentication(conn)?;
+            if version == 28 {
+                migrate_v28_receipt_authentication(conn)?;
             }
         } else {
             break;
@@ -559,7 +570,7 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // keys is left exactly as it is.
     migrate_v26_receipt_rows_one_per_mail(conn)?;
 
-    // Heal partially upgraded v27 databases. Nullable columns keep every existing
+    // Heal partially upgraded v28 databases. Nullable columns keep every existing
     // Confirmed return exactly as it was; old receipt bodies did not retain the
     // Authentication-Results header, so no verdict is invented for them.
     ensure_receipt_authentication_columns(conn)?;
@@ -637,11 +648,11 @@ fn ensure_receipt_authentication_columns(conn: &Connection) -> Result<(), DbErro
     Ok(())
 }
 
-/// v27: evidence columns only. A return already Confirmed before this migration stays
-/// Confirmed; because pre-v27 rows did not store the receiving provider's header, their
+/// v28: evidence columns only. A return already Confirmed before this migration stays
+/// Confirmed; because pre-v28 rows did not store the receiving provider's header, their
 /// evidence columns stay NULL and their receipts are shown as without evidence rather
 /// than either promoted or demoted.
-fn migrate_v27_receipt_authentication(conn: &Connection) -> Result<(), DbError> {
+fn migrate_v28_receipt_authentication(conn: &Connection) -> Result<(), DbError> {
     ensure_receipt_authentication_columns(conn)
 }
 
@@ -837,7 +848,8 @@ fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
-    (27, "submission_receipts", Some("auth_trusted_header")),
+    (28, "submission_receipts", Some("auth_trusted_header")),
+    (27, "schema_feature_gates", None),
     (26, "submission_receipts", Some("content_key")),
     (25, "receipt_mail_messages", None),
     (24, "setups", None),
@@ -2373,7 +2385,7 @@ mod tests {
     }
 
     #[test]
-    fn v27_adds_authentication_evidence_columns_once_and_leaves_existing_rows_null() {
+    fn v28_adds_authentication_evidence_columns_once_and_leaves_existing_rows_null() {
         let conn = test_conn();
         migrate_database(&conn).unwrap();
         let columns: std::collections::BTreeSet<String> = conn
@@ -2404,7 +2416,7 @@ mod tests {
             [],
         )
         .unwrap();
-        migrate_v27_receipt_authentication(&conn).unwrap();
+        migrate_v28_receipt_authentication(&conn).unwrap();
         let trusted: Option<i64> = conn
             .query_row(
                 "SELECT auth_trusted_header FROM submission_receipts WHERE filename = 'legacy.xml'",
@@ -2412,7 +2424,7 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(trusted, None, "no evidence is invented for a pre-v27 row");
+        assert_eq!(trusted, None, "no evidence is invented for a pre-v28 row");
     }
 
     /// A copy of a current database that lost its `user_version` (what
@@ -4804,6 +4816,21 @@ mod tests {
             .query_row("SELECT count(*) FROM year_facts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(facts, 1, "v23's records are kept");
+    }
+
+    /// v27 is the downgrade boundary for restore-held sends: the fact lives in row data an
+    /// older build would ignore, so the database itself must be newer than every pre-hold build.
+    #[test]
+    fn test_v27_marks_the_restore_hold_schema_boundary() {
+        assert_eq!(CURRENT_MIGRATION_VERSION, 27);
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        conn.execute_batch("PRAGMA user_version = 25;").unwrap();
+        migrate_database(&conn).unwrap();
+        let version: i32 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, 27);
     }
 
     /// A pre-v25 verified mailbox cannot be carried forward without the password because

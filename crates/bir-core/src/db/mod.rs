@@ -119,7 +119,7 @@ pub struct SubmissionReceipt {
     /// The confirmation email's own `Date` header (RFC 3339), when known.
     pub email_received_at: Option<String>,
     /// Sender-authentication evidence read from the receiving provider's own
-    /// Authentication-Results header. `None` is a pre-v27 row, not a pass.
+    /// Authentication-Results header. `None` is a pre-v28 row, not a pass.
     pub authentication: Option<crate::receipt_auth::ReceiptAuthenticationVerdict>,
     pub created_at: Option<String>,
 }

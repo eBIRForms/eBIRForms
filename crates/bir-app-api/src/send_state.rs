@@ -25,6 +25,10 @@ pub const SENT_LINE: &str =
 /// The line of a claimed return whose relay send the worker is asking Buwiz about.
 pub const CHECKING_LINE: &str =
     "Checking with Buwiz whether this return was sent. Keep eBIRForms open.";
+/// The line of an unclaimed restored or moved return whose stored send evidence means the worker never sends it again.
+pub const RESTORE_HELD_LINE: &str = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.";
+/// The line of a claimed restored or moved return whose interrupted upload the person can reconcile.
+pub const RESTORE_HELD_CLAIMED_LINE: &str = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, then tell the app whether the email came.";
 
 /// What one stored return says about its send.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +49,8 @@ pub struct SendFacts<'a> {
     /// The worker keeps a relay send it did not see end (`relay_pending`): it
     /// asks Buwiz how it ended.
     pub relay_pending: bool,
+    /// A restore or move found send evidence on this row; it is never sent again automatically.
+    pub restored_send_hold: bool,
 }
 
 /// What the screens show about a return's send (`send` in `screen_form_open`
@@ -175,6 +181,22 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
             state.code = code.map(str::to_string);
             Some(state)
         }
+        FilingStatus::Queued if facts.restored_send_hold && facts.claimed => {
+            Some(if facts.in_flight {
+                SendState::new("sending", SENDING_LINE)
+            } else if facts.relay_pending {
+                SendState::new("checking", CHECKING_LINE)
+            } else if !facts.put_started {
+                SendState::new("held", RESTORE_HELD_LINE)
+            } else {
+                let mut state = SendState::new("needs_attention", RESTORE_HELD_CLAIMED_LINE);
+                state.can_resolve = true;
+                state
+            })
+        }
+        FilingStatus::Queued if facts.restored_send_hold => {
+            Some(SendState::new("held", RESTORE_HELD_LINE))
+        }
         FilingStatus::Queued if facts.claimed => Some(if facts.in_flight {
             SendState::new("sending", SENDING_LINE)
         } else if facts.relay_pending {
@@ -235,6 +257,7 @@ pub fn facts_of_lifecycle(lifecycle: &SubmissionLifecycle, in_flight: bool) -> S
         submitted_dry_run: lifecycle.submitted_dry_run,
         has_relay_receipt: lifecycle.relay_receipt.is_some(),
         relay_pending: lifecycle.relay_pending.is_some(),
+        restored_send_hold: lifecycle.restored_send_hold,
     }
 }
 
@@ -251,6 +274,7 @@ pub fn facts_of_1601c(draft: &Form1601CDraft, in_flight: bool) -> SendFacts<'_> 
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
         relay_pending: draft.relay_pending.is_some(),
+        restored_send_hold: draft.restored_send_hold,
     }
 }
 
@@ -267,6 +291,7 @@ pub fn facts_of_2551q(draft: &Form2551QDraft, in_flight: bool) -> SendFacts<'_> 
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
         relay_pending: draft.relay_pending.is_some(),
+        restored_send_hold: draft.restored_send_hold,
     }
 }
 
@@ -430,6 +455,7 @@ mod tests {
             submitted_dry_run: false,
             has_relay_receipt: false,
             relay_pending: false,
+            restored_send_hold: false,
         }
     }
 
@@ -526,6 +552,67 @@ mod tests {
                 .unwrap()
                 .is_none_or(|state| state.stage != "receipt_unverified")
         );
+    }
+
+    #[test]
+    fn a_restore_held_send_says_why_and_what_the_person_can_do() {
+        let mut facts = facts(&FilingStatus::Queued);
+        facts.restored_send_hold = true;
+        let state = send_state(&facts).expect("a restore-held row has a visible state");
+        assert_eq!(state.stage, "held");
+        assert_eq!(
+            state.line,
+            "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself."
+        );
+    }
+
+    #[test]
+    fn a_claimed_restore_held_send_keeps_the_human_exit() {
+        let mut facts = facts(&FilingStatus::Queued);
+        facts.restored_send_hold = true;
+        facts.claimed = true;
+        facts.put_started = true;
+        let state = send_state(&facts).expect("a claimed restore-held row has a visible state");
+        assert_eq!(state.stage, "needs_attention");
+        assert!(
+            state.can_resolve,
+            "the person can answer whether the email came"
+        );
+        assert_eq!(
+            state.line,
+            "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, then tell the app whether the email came."
+        );
+    }
+
+    #[test]
+    fn a_claimed_restore_held_send_keeps_the_workers_live_states() {
+        for (in_flight, relay_pending, stage, line) in [
+            (true, false, "sending", SENDING_LINE),
+            (false, true, "checking", CHECKING_LINE),
+        ] {
+            let mut facts = facts(&FilingStatus::Queued);
+            facts.restored_send_hold = true;
+            facts.claimed = true;
+            facts.put_started = true;
+            facts.in_flight = in_flight;
+            facts.relay_pending = relay_pending;
+            let state = send_state(&facts).expect("a claimed restore-held row has a visible state");
+            assert_eq!(state.stage, stage);
+            assert_eq!(state.line, line);
+            assert!(!state.can_resolve);
+        }
+    }
+
+    #[test]
+    fn a_claimed_restore_held_send_that_never_started_is_held_with_a_cancel() {
+        let mut facts = facts(&FilingStatus::Queued);
+        facts.restored_send_hold = true;
+        facts.claimed = true;
+        facts.put_started = false;
+        let state = send_state(&facts).expect("a claimed restore-held row has a visible state");
+        assert_eq!(state.stage, "held");
+        assert_eq!(state.line, RESTORE_HELD_LINE);
+        assert!(!state.can_resolve);
     }
 
     #[test]
