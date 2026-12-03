@@ -2985,7 +2985,7 @@ class SuiteTests(unittest.TestCase):
             self.assertEqual((steps[email_type + 1].get("op"), steps[email_type + 1].get("action")),
                              ("system", "keyboard_hide"), android_file)
             hides = [step for step in steps if step.get("op") == "system" and step.get("action") == "keyboard_hide"]
-            expected = 5 if android_file == "queue-android.json" else 2
+            expected = 6 if android_file == "queue-android.json" else 2
             self.assertEqual(len(hides), expected, android_file)
         for linux_file in ("queue-linux.json", "queue-send-linux.json"):
             linux_steps = E2E.recipe_steps(ROOT / "agent-recipes" / "e2e" / linux_file)
