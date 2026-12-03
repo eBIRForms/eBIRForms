@@ -4401,6 +4401,34 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertIn(removed, names.split(), f"{removed} must be a guard-listed name so the launcher never passes it on")
 
 
+class KeybindingResolveTests(unittest.TestCase):
+    class CatalogAgent:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def keybindings(self):
+            return self.rows
+
+    def test_keybinding_catalog_resolves_a_listed_chord_to_its_binding_id(self):
+        agent = self.CatalogAgent([
+            {"id": "menu.eBIRForms/Hide eBIRForms#57", "chord": "cmd-h"},
+            {"id": "menu.eBIRForms/Quit eBIRForms#56", "chord": "cmd-q"},
+        ])
+        value, node, why = E2E.resolve_param("quit_key", {"keybinding_chords": ["cmd-q", "ctrl-q"]}, agent,
+                                             E2E.RunLog(None, echo=False))
+        self.assertEqual(value, "menu.eBIRForms/Quit eBIRForms#56")
+        self.assertIsNone(node)
+        self.assertEqual(why, "no keybinding has chord cmd-q/ctrl-q")
+
+    def test_keybinding_catalog_miss_names_every_requested_chord(self):
+        agent = self.CatalogAgent([{"id": "menu.eBIRForms/Hide eBIRForms#57", "chord": "cmd-h"}])
+        value, node, why = E2E.resolve_param("quit_key", {"keybinding_chords": ["cmd-q", "ctrl-q"]}, agent,
+                                             E2E.RunLog(None, echo=False))
+        self.assertIsNone(value)
+        self.assertIsNone(node)
+        self.assertEqual(why, "no keybinding has chord cmd-q/ctrl-q")
+
+
 class RelaunchRecipeTests(unittest.TestCase):
     def write_recipe(self, folder):
         path = Path(folder) / "quit.json"
