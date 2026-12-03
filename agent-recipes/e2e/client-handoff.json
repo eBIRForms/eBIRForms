@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "description": "Linux desktop proof for #942: a mock-account owner creates the first taxpayer, a second non-admin taxpayer with a client PIN is seeded through the data plane, client hand-off is switched on through Settings, the client reaches auth-tin from the owner lock and sees only its own taxpayer, the owner returns through the two-proof sentence.",
+  "params": {
+    "tin": "11111111400000",
+    "name": "E2E OWNER TAXPAYER",
+    "address": "1 TEST ST",
+    "zip": "1000",
+    "rdo": "040",
+    "start_option": "new-tp-start-opt-none",
+    "tin_root": "111111114",
+    "owner_tin_root": "111111114",
+    "client_tin": "00065432100000",
+    "client_tin_root": "000654321",
+    "client_name": "E2E CLIENT TAXPAYER",
+    "pin": "1357",
+    "client_pin": "4321"
+  },
+  "recipes": [
+    {
+      "name": "sign-in-mock-fresh",
+      "file": "sign-in-mock-fresh.wants",
+      "sign_in": true,
+      "required": true,
+      "accounts": "mock"
+    },
+    {
+      "name": "setup-start",
+      "file": "setup-start.wants",
+      "required": true
+    },
+    {
+      "name": "sign-up",
+      "file": "sign-up-linux.wants",
+      "required": true,
+      "resolve": {
+        "tin_field": {
+          "role": [
+            "textbox",
+            "textfield"
+          ],
+          "name_regex": "^TIN, 9 digits",
+          "before_first_use": true
+        }
+      }
+    },
+    {
+      "name": "client-second-profile",
+      "file": "client-second-profile.json",
+      "plane": "data",
+      "required": true
+    },
+    {
+      "name": "linux-enable-client-handoff",
+      "file": "linux-enable-client-handoff.json",
+      "required": true
+    },
+    {
+      "name": "linux-client-sign-in-open",
+      "file": "linux-client-sign-in-open.json",
+      "required": true
+    },
+    {
+      "name": "linux-client-sign-in-submit",
+      "file": "linux-client-sign-in-submit.json",
+      "required": true,
+      "sign_in": true
+    },
+    {
+      "name": "linux-client-scope-proof",
+      "file": "linux-client-scope-proof.json",
+      "required": true
+    },
+    {
+      "name": "linux-owner-return",
+      "file": "linux-owner-return.json",
+      "required": true
+    }
+  ]
+}
