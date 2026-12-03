@@ -26,6 +26,15 @@ export function frameOpen(): boolean {
   return !app.agentLocked() && app.session().kind !== "taxpayer";
 }
 
+/**
+ * Whether the shell may call the owner-scoped `agent_take` host verb at all. The account gate is closed while no owner
+ * room is open, and the host refuses every agent tool in a taxpayer's session; polling there only spams the log. The owner
+ * PIN lock is different: the room is still open, so the poll continues and drops screen commands while letting quit through.
+ */
+export function agentHostOpen(): boolean {
+  return app.booted() && !app.cloudLocked() && app.session().kind !== "taxpayer";
+}
+
 /** The frame's side of the commands: its navigation, its store, the open form page. */
 export function frameDeps(): FrameDeps {
   return {
@@ -63,6 +72,8 @@ export interface BridgeOptions {
   drainEvery?: number;
   /** Whether the frame takes screen commands now (default `frameOpen`). */
   open?: () => boolean;
+  /** Whether the owner-scoped host verb may be polled now (default `agentHostOpen`). */
+  hostOpen?: () => boolean;
   onError?: (error: unknown) => void;
 }
 
@@ -104,8 +115,10 @@ export function startAgentBridge(options: BridgeOptions = {}): () => void {
         name: "agent",
         every: options.every ?? AGENT_POLL_MS,
         run: async () => {
-          // Locked, or a taxpayer signed in: do not even ask the owner-scoped host for a command.
-          // Asking would log one refusal per poll, and popping would risk holding a stale room command.
+          // No owner room, not booted, or a taxpayer signed in: the host refuses this owner-scoped verb, so do not call it.
+          if (!(options.hostOpen ?? agentHostOpen)()) return;
+          // Locked: do not even ask for a command. Asking would log one refusal per poll,
+          // and popping would risk holding a stale room command.
           if (!(options.open ?? frameOpen)()) return;
           const cmd = parseCommand(take());
           if (!cmd) return;
