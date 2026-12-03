@@ -266,6 +266,7 @@ export function LegacyUnlockPage() {
     } else error.set("The older data could not be checked. Try again.");
   };
   const tryCredential = async (kind: "pin" | "authenticator" | "recovery_key" | "computer_login", secret = "") => {
+    if (busy()) return;
     busy.set(true);
     error.set(null);
     try {

@@ -272,19 +272,11 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         } else {
             ready
         };
-        // In the real page the room is already open for the locked legacy target, and
-        // worker ticks write through this same handle. Hold the application-level room
-        // mutex across the copy and its one verification so no tick can interleave a
-        // row there. A direct verb call in a test can have no open room; then there is
-        // no worker handle to exclude either.
-        let session_snapshot = crate::session::snapshot();
-        let _room = session_snapshot.room.as_ref().map(|(handle, ..)| {
-            handle
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-        });
+        // The claim is blocking file and SQLite work, so it must not take the
+        // application-level room mutex: session lock discipline makes that mutex innermost
+        // and never held across this kind of work. The copy proof is settled inside core
+        // before the rename; a worker row after it is room data, not copy evidence.
         let outcome = ready.claim(&claim);
-        drop(_room);
         if matches!(outcome, bir_core::legacy_claim::Outcome::Done { .. }) {
             // The successful legacy credential is itself the owner's proof for this move. End the
             // migration note and unlock the already-open room in the same answer, so this launch
@@ -872,6 +864,13 @@ mod tests {
     /// first owner PIN when the account has none.
     #[test]
     fn direct_locked_first_claim_uses_the_real_unlock_verbs() {
+        crate::test_isolation::run_in_child(
+            "room_session::tests::direct_locked_first_claim_uses_the_real_unlock_verbs",
+            direct_locked_first_claim_uses_the_real_unlock_verbs_body,
+        );
+    }
+
+    fn direct_locked_first_claim_uses_the_real_unlock_verbs_body() {
         let _turn = crate::session::test_turn();
         crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
         crate::open_room::reset_for_tests();
@@ -914,6 +913,7 @@ mod tests {
         std::fs::create_dir_all(layout.room_dir(&room_id)).unwrap();
         let room_path = layout.room_database(&room_id);
         let room_handle = Arc::new(Mutex::new(Database::open(&room_path).unwrap()));
+        let worker_room_handle = room_handle.clone();
         crate::session::begin_open(owner.clone(), 1, crate::session::OpenWhy::SignIn);
         let epoch = crate::session::snapshot().epoch;
         crate::session::commit(
@@ -939,13 +939,41 @@ mod tests {
                 .is_some(),
             "the direct-claim scratch is signed in before the verb"
         );
+        // N3: a worker or host call may already hold the application-level room mutex.
+        // The migration uses fresh SQLite connections and must not wait for that mutex;
+        // before the lock-order fix this shape blocked before the first migration record.
+        let held_room = worker_room_handle
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let future = legacy_unlock_try(&HostArguments::new(vec![
             HostValue::Str("pin".into()),
             HostValue::Str("1357".into()),
         ]))
         .expect("the verb answers a future");
-        let answer =
-            futures::executor::block_on(future).expect("the direct locked claim completes");
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(futures::executor::block_on(future));
+        });
+        let moved_while_held = (0..100).any(|_| {
+            let moved = bir_core::legacy_claim::LegacyClaim::at(layout.clone())
+                .and_then(|claim| claim.record())
+                .ok()
+                .flatten()
+                .is_some_and(|record| record.step >= bir_core::legacy_claim::Step::Moved);
+            if !moved {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            moved
+        });
+        assert!(
+            moved_while_held,
+            "the legacy claim waited for the application-level room mutex before its move"
+        );
+        drop(held_room);
+        let answer = receiver
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the direct locked claim completes once the room mutex is free")
+            .expect("the direct locked claim completes");
         let HostValue::Object(fields) = answer else {
             panic!("the direct claim answers an object: {answer:?}");
         };

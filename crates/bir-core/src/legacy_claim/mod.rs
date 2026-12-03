@@ -2818,6 +2818,34 @@ pub mod fixture {
         }
 
         #[test]
+        fn the_locked_fixture_carries_the_fixed_legacy_admin_and_client_pins() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_locked_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            assert_eq!(
+                db.get_setting("access_mode").unwrap().as_deref(),
+                Some("helpdesk")
+            );
+            assert_eq!(
+                db.get_setting("app_lock_pin_hash").unwrap().as_deref(),
+                Some(crate::crypto::hash_pin("1357").as_str())
+            );
+            let pin_hash: Option<String> = db
+                .conn
+                .query_row(
+                    "SELECT pin_hash FROM taxpayers WHERE tin_root = '123456788'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                pin_hash.as_deref(),
+                Some(crate::crypto::hash_pin("2222").as_str())
+            );
+        }
+
+        #[test]
         fn the_solo_fixture_carries_the_inferred_owner_choice() {
             let run = tempfile::tempdir().unwrap();
             let target = fixture_target(run.path());
