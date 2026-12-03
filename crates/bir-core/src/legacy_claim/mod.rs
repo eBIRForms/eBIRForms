@@ -347,6 +347,8 @@ pub struct Record {
     /// The name the proven legacy file was renamed aside under, in the device folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub legacy_aside_file: Option<String>,
+    /// The copy proof was settled at the verify step (online backup), or the
+    /// pre-backup byte copy was hash-checked here (compatibility records only).
     pub hash_checked: bool,
     pub open_checked: bool,
     pub step: Step,
@@ -945,7 +947,20 @@ impl LegacyClaim {
                         proof: record.copy_proof.clone(),
                     };
                     let aside = if record.step < Step::Moved {
-                        match files::move_into_room(&self.layout, &legacy, &room.room_id, &copy) {
+                        let mut settled = record.clone();
+                        settled.hash_checked = true;
+                        settled.step = Step::Moved;
+                        let mut mark_verified = || {
+                            self.write_record(&settled)
+                                .map_err(|error| store_transient(error, true))
+                        };
+                        match files::move_into_room(
+                            &self.layout,
+                            &legacy,
+                            &room.room_id,
+                            &copy,
+                            &mut mark_verified,
+                        ) {
                             Ok(aside) => Some(aside),
                             Err(transient) => {
                                 return Err(record_room_failure(Failure::Transient(transient)));
@@ -960,8 +975,13 @@ impl LegacyClaim {
                     };
                     drop(lock);
                     let mut record = record.clone();
+                    let copy_verified = aside.is_some();
                     if let Some(aside) = aside {
                         record.legacy_aside_file = Some(aside);
+                    }
+                    if copy_verified {
+                        // move_into_room returned only after its one logical verification.
+                        record.hash_checked = true;
                     }
                     record.step = record.step.max(Step::Moved);
                     self.write_record(&record)
@@ -1288,23 +1308,28 @@ impl LegacyClaim {
         }
         cut(Cut::AfterRoomRow);
 
-        // 7, first half: the copy proof, before step 6 changes the file. Online-backup
-        // copies are compared logically; byte equality remains only as the compatibility
-        // fallback for a record written by the pre-backup mover.
+        // 7, first half: the copy proof, before step 6 changes the file. An
+        // online-backup move reaches here only with `hash_checked` already settled by
+        // the verify step in step 4; it is never proved again against a live room.
+        // Byte equality remains only as the compatibility fallback for a record written
+        // by the pre-backup mover.
         if !record.hash_checked {
-            let matches = if let Some(proof) = &record.copy_proof {
-                files::logical_copy_matches(&room_file, proof)
-            } else {
-                match files::sha256_file(&room_file) {
-                    Ok(hash) => record.raw_sha256.as_deref() == Some(hash.as_str()),
-                    Err(error) => {
-                        tracing::warn!("legacy claim room hash not read: {error}");
-                        return self.transient_after_move(
-                            &mut record,
-                            io_cause(&error),
-                            "the room copy cannot be checked".into(),
-                        );
-                    }
+            if record.copy_proof.is_some() {
+                return self.transient_after_move(
+                    &mut record,
+                    TransientCause::Io,
+                    "the claim record does not say the copy was verified".into(),
+                );
+            }
+            let matches = match files::sha256_file(&room_file) {
+                Ok(hash) => record.raw_sha256.as_deref() == Some(hash.as_str()),
+                Err(error) => {
+                    tracing::warn!("legacy claim room hash not read: {error}");
+                    return self.transient_after_move(
+                        &mut record,
+                        io_cause(&error),
+                        "the room copy cannot be checked".into(),
+                    );
                 }
             };
             if !matches {
@@ -2114,12 +2139,31 @@ impl ReadyClaim {
         }
         cut(Cut::AfterCopyRecorded);
 
-        // 4. The online-backup copy, its logical proof, then the rename aside.
-        let aside = match files::move_into_room(&claim.layout, &legacy, &room.room_id, &copy) {
+        // 4. The online-backup copy, its logical proof settled in the record, then
+        // the rename aside. The pre-rename record write is what closes the crash window:
+        // after it no step ever asks whether the live room still equals the copy.
+        let mut settled = record.clone();
+        settled.hash_checked = true;
+        settled.step = Step::Moved;
+        let mut mark_verified = || {
+            claim
+                .write_record(&settled)
+                .map_err(|error| store_transient(error, true))
+        };
+        let aside = match files::move_into_room(
+            &claim.layout,
+            &legacy,
+            &room.room_id,
+            &copy,
+            &mut mark_verified,
+        ) {
             Ok(aside) => aside,
             Err(transient) => return claim.failed(transient, Step::Copied),
         };
         record.legacy_aside_file = Some(aside);
+        // The settled proof was already written before the original was renamed aside;
+        // finish_after_move never re-proves the live room.
+        record.hash_checked = true;
         record.step = Step::Moved;
         if let Err(error) = claim.write_record(&record) {
             // The files say "moved"; the next start finishes from them.

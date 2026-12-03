@@ -2,6 +2,7 @@
 
 use std::panic::AssertUnwindSafe;
 
+use super::files::BACKUP_BUSY_LIMIT_MS;
 use super::fixtures::*;
 use super::*;
 
@@ -66,6 +67,15 @@ fn locked_claim_cut_at(install: &Install, who: &Claimant, pin: &str, point: Cut)
     let result = std::panic::catch_unwind(AssertUnwindSafe(|| ready.claim(&claim)));
     CUT_AT.with(|at| at.set(None));
     assert!(result.is_err(), "the claim was not cut at {point:?}");
+}
+
+/// Shape the record as the pre-backup mover wrote it: no logical copy proof was
+/// recorded then, so the compatibility path proves the byte copy once.
+fn make_pre_backup_record(claim: &LegacyClaim) {
+    let mut record = claim.record().unwrap().unwrap();
+    record.copy_proof = None;
+    record.hash_checked = false;
+    claim.write_record(&record).unwrap();
 }
 
 /// Run `observe` when the claim reaches `point`.
@@ -1265,6 +1275,7 @@ fn hash_check_failure_keeps_the_file_and_the_zip() {
     let who = account("a");
     claim_cut_at(&install, &who, Cut::AfterRoomRow);
     let claim = install.claim();
+    make_pre_backup_record(&claim);
     let room = room_of(&claim, &who);
     // Something wrote the moved file before the check.
     raw(
@@ -2264,6 +2275,423 @@ fn the_backup_window_resume_copies_live_sources_but_waits_for_the_owner_lock() {
     }
 }
 
+/// B1 (#1040 review): a room with any durable state is not "empty" merely because it has
+/// no profile. Settings, inbox credentials, calendar links and jobs make it non-pristine;
+/// the legacy file is offered for the merge path instead of overwriting that room in place.
+#[test]
+fn a_room_with_any_state_is_offered_not_overwritten() {
+    for (name, write) in [
+        (
+            "settings",
+            "INSERT INTO settings (key, value) VALUES ('fixture.setting', 'kept')",
+        ),
+        (
+            "inbox",
+            "INSERT INTO inbox_oauth_tokens (email, imap_user, refresh_token, updated_at) VALUES ('inbox@example.test', 'inbox@example.test', 'fixture-token', '2026-01-01T00:00:00Z')",
+        ),
+        (
+            "calendar",
+            "INSERT INTO profile_calendar_links (profile_tin, google_calendar_id, calendar_name) VALUES ('12345678800000', 'fixture-calendar', 'Fixture calendar')",
+        ),
+        (
+            "jobs",
+            "INSERT INTO job_queue (name) VALUES ('fixture-job')",
+        ),
+    ] {
+        let install = Install::new();
+        close(unlocked(&install));
+        let who = account("a");
+        let claim = install.claim();
+        let room = room_of(&claim, &who);
+        install.layout.create_room_dir(&room).unwrap();
+        let room_file = install.room_file(&room);
+        let db = Database::open(&room_file).unwrap();
+        if name != "calendar" {
+            db.conn.execute_batch(write).unwrap();
+        }
+        close(db);
+        if name == "calendar" {
+            // A calendar row can outlive the profile it once belonged to when an old or
+            // externally repaired database has foreign keys off. Even that orphan is
+            // durable room state, so the claim must never overwrite it.
+            let conn = Connection::open(&room_file).unwrap();
+            conn.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
+            conn.execute_batch(write).unwrap();
+        }
+        let before = std::fs::read(&room_file).unwrap();
+        let started = claim.start(&who);
+        assert!(
+            matches!(started, Start::Offer(_)),
+            "{name}: a non-pristine room must use the merge offer, got {started:?}"
+        );
+        assert!(
+            install.legacy().exists(),
+            "{name}: the legacy file is untouched"
+        );
+        assert_eq!(
+            std::fs::read(&room_file).unwrap(),
+            before,
+            "{name}: the room is byte for byte unchanged, never overwritten"
+        );
+    }
+}
+
+/// B2 (#1040 review): after step 4's verification settles the copy proof, a worker row
+/// written into the room is not a hash mismatch. The finish never re-proves the live room;
+/// it keeps the copied legacy rows and the concurrent row.
+#[test]
+fn a_concurrent_write_after_the_settled_copy_never_locks_out_the_owner() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    let room_file = install.room_file(&room);
+    at_point(Cut::AfterUnlink, move || {
+        // Another handle, as the room worker would use: the legacy file is already
+        // aside, while the old finish still had its live-room re-proof ahead of it.
+        let (written, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let conn = Connection::open(&room_file).unwrap();
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES ('worker.after-copy', 'kept')",
+                [],
+            )
+            .unwrap();
+            written.send(()).unwrap();
+        });
+        wait.recv().unwrap();
+    });
+    let outcome = claim_unlocked(&install, &who);
+    assert!(
+        matches!(outcome, Outcome::Done { .. }),
+        "the settled copy must finish despite the worker row: {outcome:?}"
+    );
+    let room_file = install.room_file(&room);
+    let conn = Connection::open(&room_file).unwrap();
+    let worker_row: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM settings WHERE key = 'worker.after-copy'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(worker_row, 1, "the concurrent row survived the move");
+    assert_eq!(
+        counts(&room_file)[..3],
+        counts(
+            &install.dir().join(
+                migrated_aside_names(&install)
+                    .first()
+                    .expect("the migrated original is aside")
+            )
+        )[..3],
+        "the legacy rows are still the moved rows"
+    );
+}
+
+/// A legacy database whose page size differs from the open WAL room is normalised through
+/// a scratch `VACUUM INTO`: the original bytes stay untouched and the first backup succeeds.
+#[test]
+fn a_non_4096_legacy_page_size_is_copied_into_the_wal_room() {
+    let install = Install::new();
+    close(unlocked(&install));
+    {
+        let conn = Connection::open(install.legacy()).unwrap();
+        let journal_mode: String = conn
+            .query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(journal_mode, "delete");
+        conn.pragma_update(None, "page_size", 8192_i64).unwrap();
+        conn.execute_batch("VACUUM").unwrap();
+        let page_size: i64 = conn
+            .query_row("PRAGMA page_size", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(page_size, 8192);
+    }
+    let source_before = std::fs::read(install.legacy()).unwrap();
+    let who = account("a");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    install.layout.create_room_dir(&room).unwrap();
+    close(Database::open(install.room_file(&room)).unwrap());
+    let outcome = claim_unlocked(&install, &who);
+    assert!(
+        matches!(outcome, Outcome::Done { .. }),
+        "the non-4096 source must be handled: {outcome:?}"
+    );
+    let aside = migrated_aside_names(&install);
+    assert_eq!(
+        aside.len(),
+        1,
+        "the original is renamed aside, never altered in place"
+    );
+    assert_eq!(
+        std::fs::read(install.dir().join(&aside[0])).unwrap(),
+        source_before,
+        "the aside keeps the original non-4096 bytes exactly"
+    );
+    let conn = Connection::open(install.room_file(&room)).unwrap();
+    let room_page_size: i64 = conn
+        .query_row("PRAGMA page_size", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(room_page_size, 4096);
+}
+
+/// A destination write lock that never clears makes the online backup answer a transient
+/// Busy state, never a torn copy or a permanent lock-out; once the writer leaves, retry completes.
+#[test]
+fn a_busy_room_backup_is_transient_and_retries() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    install.layout.create_room_dir(&room).unwrap();
+    close(Database::open(install.room_file(&room)).unwrap());
+    let room_file = install.room_file(&room);
+    let mut blocker = Connection::open(&room_file).unwrap();
+    blocker
+        .busy_timeout(std::time::Duration::from_millis(1))
+        .unwrap();
+    let transaction = blocker.transaction().unwrap();
+    transaction
+        .execute(
+            "INSERT INTO settings (key, value) VALUES ('busy.fixture', 'held')",
+            [],
+        )
+        .unwrap();
+    BACKUP_BUSY_LIMIT_MS.with(|limit| limit.set(Some(20)));
+    let outcome = claim_unlocked(&install, &who);
+    BACKUP_BUSY_LIMIT_MS.with(|limit| limit.set(None));
+    match outcome {
+        Outcome::Transient(transient) => {
+            assert_eq!(transient.cause, TransientCause::WalReturned);
+            assert!(transient.copy_saved);
+        }
+        other => panic!("a busy destination must be transient: {other:?}"),
+    }
+    assert!(install.legacy().exists(), "nothing moved while Busy");
+    transaction.rollback().unwrap();
+    drop(blocker);
+    let outcome = claim_unlocked(&install, &who);
+    assert!(
+        matches!(outcome, Outcome::Done { .. }),
+        "the retry after the writer leaves must finish: {outcome:?}"
+    );
+}
+
+/// C3 (review of A2): a full disk at any step is transient (Try again), never "moved, not opened" for this build; the
+/// next launch finishes the claim with every row.
+#[test]
+fn a_full_disk_at_each_step_is_transient() {
+    for point in [
+        Inject::Zip,
+        Inject::Link,
+        Inject::Open,
+        Inject::Fixups,
+        Inject::DeviceRows,
+        Inject::OpenCheck,
+    ] {
+        let install = Install::new();
+        close(unlocked(&install));
+        let before = counts(&install.legacy());
+        let who = account("a");
+        let claim = install.claim();
+        let Start::Ready(ready) = claim.start(&who) else {
+            panic!("{point:?}: not ready")
+        };
+        INJECT_AT.with(|at| at.set(Some(point)));
+        let outcome = ready.claim(&claim);
+        INJECT_AT.with(|at| at.set(None));
+        match outcome {
+            Outcome::Transient(transient) => {
+                assert_eq!(transient.cause, TransientCause::DiskFull, "{point:?}")
+            }
+            other => panic!("{point:?}: {other:?}"),
+        }
+        let room = match claim.start(&who) {
+            Start::Ready(ready) => done_room(&ready.claim(&claim)),
+            Start::Finished(outcome) => done_room(&outcome),
+            other => panic!("{point:?}: the next launch: {other:?}"),
+        };
+        assert_eq!(
+            counts(&install.room_file(&room))[..3],
+            before[..3],
+            "{point:?}"
+        );
+        assert!(!install.legacy().exists(), "{point:?}");
+    }
+}
+
+/// C4 (review of A2): the owner lock is re-entrant within a process, so it keeps out only other processes. Two claims
+/// in one process (the launch resume and the sign-in call) never overlap: the second waits (transient), and the launch
+/// sweep leaves a running claim's files alone.
+#[test]
+fn two_claims_in_one_process_never_overlap() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let first = install.claim();
+    let Start::Ready(ready) = first.start(&who) else {
+        panic!("not ready")
+    };
+    let second = install.claim();
+    match second.start(&who) {
+        Start::Failed(Failure::Transient(transient)) => {
+            assert_eq!(transient.cause, TransientCause::ClaimInProgress)
+        }
+        other => panic!("the second claim ran beside the first: {other:?}"),
+    }
+    let scratch = install
+        .dir()
+        .join(SCRATCH_DIR)
+        .join("probe-of-the-running-claim");
+    std::fs::create_dir_all(&scratch).unwrap();
+    second.sweep();
+    assert!(scratch.exists(), "the sweep waits for the running claim");
+    done_room(&ready.claim(&first));
+    assert!(matches!(second.start(&who), Start::Nothing));
+    second.sweep();
+    assert!(!scratch.exists());
+}
+
+/// C5 (review of A2): every try at the legacy unlock is counted in device.db (`pin_attempts('', 'legacy')`, B1's
+/// limiter): after 6 wrong ones a wait runs, during which even the right PIN does not open the file, and the count
+/// survives a relaunch.
+#[test]
+fn the_legacy_unlock_is_limited() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let who = account("a");
+    let claim = install.claim();
+    let Start::Locked(mut locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    for (index, wrong) in ["0000", "0001", "0002", "0003", "0004", "0005"]
+        .iter()
+        .enumerate()
+    {
+        let refused = locked
+            .unlock(&claim, LegacyCredential::Pin(wrong))
+            .unwrap_err();
+        let wait_started = if index == 5 {
+            Some(std::time::Duration::from_secs(60))
+        } else {
+            None
+        };
+        assert_eq!(refused.reason(), &RefusedReason::Wrong { wait_started });
+        locked = refused.into_inner();
+    }
+    let refused = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .expect_err("the right PIN during the wait");
+    assert!(matches!(refused.reason(), RefusedReason::Waiting(_)));
+    // The authenticator code and the recovery key count against the same wait.
+    let refused = refused
+        .into_inner()
+        .unlock(
+            &claim,
+            LegacyCredential::AuthenticatorCode(&totp_code(TOTP_SECRET)),
+        )
+        .expect_err("a right code during the wait");
+    assert!(matches!(refused.reason(), RefusedReason::Waiting(_)));
+    drop(refused);
+    assert!(install.legacy().exists());
+    // Another launch: the wait is still running.
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let refused = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .expect_err("the count survives a relaunch");
+    assert!(matches!(refused.reason(), RefusedReason::Waiting(_)));
+}
+
+/// C8 (review of A2): a symlinked bir_data.db is a permanent failure at the probe; the link and its target are left
+/// as they are.
+#[cfg(unix)]
+#[test]
+fn a_symlinked_legacy_file_is_never_claimed() {
+    let install = Install::new();
+    let elsewhere = install.dir().join("elsewhere.db");
+    let db = Database::open(&elsewhere).unwrap();
+    taxpayer(&db, "123456788", "Behind A Link");
+    close(db);
+    std::os::unix::fs::symlink("elsewhere.db", install.legacy()).unwrap();
+    let target = std::fs::read(&elsewhere).unwrap();
+    let claim = install.claim();
+    match claim.start(&account("a")) {
+        Start::Failed(Failure::Permanent(permanent)) => {
+            assert_eq!(permanent.reason, PermanentReason::Symlink)
+        }
+        other => panic!("{other:?}"),
+    }
+    assert!(
+        std::fs::symlink_metadata(install.legacy())
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read(&elsewhere).unwrap(), target);
+    assert!(!install.layout.rooms_dir().exists());
+}
+
+/// C9 (review of A2): the owner PIN's hash is never in a `Debug` print of the token or the record.
+#[test]
+fn the_owner_pin_hash_is_never_printed() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&account("a")) else {
+        panic!("not locked")
+    };
+    let phc = "$argon2id$v=19$m=19456,t=2,p=1$c2VjcmV0c2FsdA$c2VjcmV0aGFzaA";
+    let ready = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .unwrap()
+        .with_owner_pin_phc(phc.into());
+    assert!(!format!("{ready:?}").contains("c2VjcmV0"), "{ready:?}");
+    let record = Record {
+        owner_pin_phc: Some(PinPhc(phc.into())),
+        ..Record::default()
+    };
+    assert!(!format!("{record:?}").contains("c2VjcmV0"));
+    assert!(
+        serde_json::to_string(&record).unwrap().contains(phc),
+        "stored as it is"
+    );
+}
+
+/// N1 (delta review of A2): ext4 and f2fs reuse freed inode numbers. A's claim is cut after its copy, the legacy file
+/// is deleted, and A's new room file gets the freed inode, so its identity matches the recorded one: the room is still
+/// never finished on, because it is not byte for byte the raw file.
+#[test]
+fn a_reused_inode_never_finishes_on_the_accounts_own_room() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let a = account("a");
+    claim_cut_at(&install, &a, Cut::AfterCopyRecorded);
+    std::fs::remove_file(install.legacy()).unwrap();
+    let claim = install.claim();
+    let room = room_of(&claim, &a);
+    install.layout.create_room_dir(&room).unwrap();
+    let own = Database::open(install.room_file(&room)).unwrap();
+    taxpayer(&own, "923456788", "A's own");
+    close(own);
+    let before = std::fs::read(install.room_file(&room)).unwrap();
+    SAME_ID.with(|same| same.set(true));
+    let started = claim.start(&a);
+    SAME_ID.with(|same| same.set(false));
+    assert!(matches!(started, Start::Nothing), "{started:?}");
+    assert_eq!(std::fs::read(install.room_file(&room)).unwrap(), before);
+    let record = claim.record().unwrap().unwrap();
+    assert_eq!(record.step, Step::Closed);
+    assert_eq!(record.failure, None);
+}
+
+/// N1/N4: a foreign claimant's transient error in the link window is still definitive for the
 /// account asking now, and the error it can carry leaks nothing about the other account's copy.
 #[test]
 fn a_foreign_transient_in_the_link_window_is_definitive_and_neutral() {
@@ -2308,6 +2736,7 @@ fn a_read_error_at_the_room_check_is_transient_not_closed() {
     let a = account("a");
     claim_cut_at(&install, &a, Cut::AfterCopyRecorded);
     let claim = install.claim();
+    make_pre_backup_record(&claim);
     let room = room_of(&claim, &a);
     install.layout.create_room_dir(&room).unwrap();
     // A move the record never learned of: the legacy file is the room file now.
@@ -2566,6 +2995,7 @@ fn a_transient_room_check_does_not_open_the_room() {
     let a = account("a");
     claim_cut_at(&install, &a, Cut::AfterCopyRecorded);
     let claim = install.claim();
+    make_pre_backup_record(&claim);
     let room = room_of(&claim, &a);
     install.layout.create_room_dir(&room).unwrap();
     std::fs::rename(install.legacy(), install.room_file(&room)).unwrap();

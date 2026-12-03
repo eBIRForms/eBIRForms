@@ -272,6 +272,17 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         } else {
             ready
         };
+        // In the real page the room is already open for the locked legacy target, and
+        // worker ticks write through this same handle. Hold the application-level room
+        // mutex across the copy and its one verification so no tick can interleave a
+        // row there. A direct verb call in a test can have no open room; then there is
+        // no worker handle to exclude either.
+        let session_snapshot = crate::session::snapshot();
+        let _room = session_snapshot.room.as_ref().map(|(handle, ..)| {
+            handle
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+        });
         return claim_outcome_result(ready.claim(&claim));
     }
     let locked = locked_offer_now(&claim, &claimant)?;
