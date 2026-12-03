@@ -8,7 +8,7 @@ Sign in with the review account email address and the six-digit sign-in code sup
 
 On the first screen, choose **Continue with email**, enter the review account email address, then enter the six-digit code from the sign-in information. The screens are **Enter your email** and **Check your email**.
 
-After sign-in, set any four-digit device PIN twice on **Set a PIN for this device** and press **Done**. This PIN is only for the app on the review device. Later opens show **Unlock eBIRForms**; enter the same PIN there. **Forgot PIN?** and **Not you? Sign out** are also on that page. Today **Forgot PIN?** only shows **PIN reset is not available yet. Try again later.** There is no email reset.
+After sign-in, set any four-digit device PIN twice on **Set a PIN for this device** and press **Done**. This PIN is only for the app on the review device. Later opens show **Unlock eBIRForms**; enter the same PIN there. **Forgot PIN?** and **Not you? Sign out** are also on that page. If the PIN is forgotten, choose **Not you? Sign out**, sign in again with the review email address and a fresh six-digit code, then choose **Forgot PIN?** and confirm the device's owner in Apple's system prompt (Touch ID, Face ID or the device passcode where Apple offers it). That fresh email sign-in permits exactly one PIN reset; a verified device-owner proof opens **Set a PIN for this device**. Set a new PIN, then enter it to unlock. A device-owner prompt by itself never resets the PIN.
 
 For first-run setup, choose **Just me or my business** and create a taxpayer with invented review values. Do not use a real TIN or real taxpayer identity. You can open a form, type invented values, use Check, Save draft and Print preview.
 
@@ -18,4 +18,4 @@ The first screen's tagline is **Prepare, file and print your BIR returns.** The 
 
 ## Internal release blocker, not part of the paste text
 
-At audited main `e0fea340`, a practice/review account is forced into a client-side dry run before any relay request (`crates/bir-core/src/transport.rs:474-484`, `crates/bir-core/src/transport.rs:657-660`). These notes describe that behaviour. If server-refusal behaviour lands before the release cut, re-audit the release and update this paragraph before pasting.
+At audited main `30e95c1a`, a practice/review account is forced into a client-side dry run before any relay request (`crates/bir-core/src/transport.rs:474-484`, `crates/bir-core/src/transport.rs:657-660`). These notes describe that behaviour. If server-refusal behaviour lands before the release cut, re-audit the release and update this paragraph before pasting.
