@@ -77,6 +77,19 @@ fn until(what: &str, mut f: impl FnMut() -> bool) {
     panic!("timed out waiting for {what}");
 }
 
+/// Polls `f` without pumping the main context: in the two-thread test
+/// the main thread owns the context, the driving thread only waits.
+fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
+    let end = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < end {
+        if f() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("timed out waiting for {what}");
+}
+
 /// Pumps the main context for a moment: glib's match rules reach the
 /// daemon asynchronously, so a signal emitted right after subscribing
 /// can otherwise pass us by.
@@ -137,7 +150,7 @@ fn menu() -> Vec<MenuItem> {
 /// Exports `menu` on the test's bus the way `replace` does (no registrar
 /// rule: the test decides).
 fn export_menu(items: Vec<MenuItem>) {
-    export::MENU.with(|m| *m.borrow_mut() = items);
+    export::set_menu_for_test(items);
     export::replace_for_test();
 }
 
@@ -150,11 +163,11 @@ fn call_menu(
     method: &str,
     params: &glib::Variant,
 ) -> Result<glib::Variant, glib::Error> {
-    use std::{cell::RefCell, rc::Rc};
+    // Synchronous: the calling (driving) thread blocks while the main
+    // thread answers through its own iteration — the exact crossing the
+    // export's thread discipline has to survive.
     let name = bus.unique_name().expect("a unique name").to_string();
-    let out: Rc<RefCell<Option<Result<glib::Variant, glib::Error>>>> = Rc::new(RefCell::new(None));
-    let into = out.clone();
-    client.call(
+    client.call_sync(
         Some(&name),
         MENU_PATH,
         MENU_INTERFACE,
@@ -164,17 +177,11 @@ fn call_menu(
         gio::DBusCallFlags::NONE,
         2000,
         gio::Cancellable::NONE,
-        move |reply| {
-            *into.borrow_mut() = Some(reply);
-        },
-    );
-    until("the answer", || out.borrow().is_some());
-    out.borrow_mut().take().expect("the answer")
+    )
 }
 
 /// The dbusmenu tree of the export, read by the panel's own connection.
-fn get_layout(bus: &gio::DBusConnection) -> (u32, glib::Variant) {
-    let client = other_connection();
+fn get_layout(bus: &gio::DBusConnection, client: &gio::DBusConnection) -> (u32, glib::Variant) {
     let reply = call_menu(
         bus,
         &client,
@@ -232,31 +239,74 @@ fn own_name(connection: &gio::DBusConnection, name: &str) {
     );
 }
 
-/// The whole bus-facing life of the export, in one thread: glib's
-/// objects are affine to the thread that made them, so the scenarios run
-/// here in order rather than as separate tests.
+/// The whole bus-facing life of the export, on two real threads: the
+/// export's gio objects, watch, registrations and callbacks live on the
+/// standing-in main thread `main`, which alone iterates the default
+/// context; the test body is the driving engine thread — it posts the
+/// menu over, reads the shared answers, and makes the panel's client
+/// calls itself. Scenarios run in order rather than as separate tests
+/// because glib's objects are affine to the thread that made them.
 #[test]
 fn the_export_on_a_private_bus() {
+    let _ser = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     private_bus();
     export::set_test_rule(true);
 
-    // 1. No registrar: inactive — and the app's own menu therefore shows
-    // (that half is the app's `if (!(await GlobalMenu.active()))`).
-    export_menu(menu());
+    use std::sync::mpsc;
+    let (to_main, on_main) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
+    let main = std::thread::spawn(move || {
+        export::set_test_rule(true);
+        loop {
+            while glib::MainContext::default().iteration(false) {}
+            match on_main.recv_timeout(Duration::from_millis(15)) {
+                Ok(work) => work(),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+    });
+    macro_rules! post {
+        ($work:expr) => {
+            to_main
+                .send(Box::new($work))
+                .expect("the main thread lives")
+        };
+    }
+
+    // 1. The engine posts its menu; no registrar yet: inactive — and the
+    // app's own menu therefore shows (that half is the app's
+    // `if (!(await GlobalMenu.active()))`).
+    post!(|| export_menu(menu()));
+    wait_for("the posted export to land", || !export::active());
     assert!(!export::active(), "no registrar means inactive");
     assert!(!export::available(), "no registrar means unavailable");
-    settle();
 
-    // 2. A fake registrar takes the name: the watch sees it and
-    // availability flips on.
+    // 2. A fake registrar takes the name from this (the engine) thread:
+    // the watch fires on the main thread and availability flips on here.
     let registrar = other_connection();
     own_name(&registrar, REGISTRAR);
-    until("the watch to see the registrar", export::available);
+    wait_for("the watch to see the registrar", export::available);
 
-    // 3. The exported tree is the menu given: depth-first, underscores
-    // escaped, the unsupported About role left out.
-    export::replace_for_test();
-    let (_, layout) = get_layout(&bus());
+    // 3. The exported tree is the menu given, read with this thread's own
+    // client connection: the synchronous call blocks the engine thread
+    // while the main thread answers it — the crossing the first version
+    // got wrong. Depth-first, underscores escaped, About left out.
+    post!(export::replace_for_test);
+    let client = other_connection();
+    let mut layout = None;
+    wait_for("the export to be served", || {
+        if let Ok(reply) = call_menu(
+            &bus(),
+            &client,
+            "GetLayout",
+            &(0i32, -1i32, Vec::<String>::new()).to_variant(),
+        ) {
+            layout = Some(reply.child_value(1));
+            return true;
+        }
+        false
+    });
+    let layout = layout.expect("the layout");
     assert_eq!(labels(&layout), vec!["File", "__Open", "Recent", "One"]);
     let file_children: Vec<i32> = layout
         .child_value(2)
@@ -265,24 +315,35 @@ fn the_export_on_a_private_bus() {
         .collect();
     assert_eq!(file_children, vec![1], "the root's child is File, entry 1");
 
-    // 4. A click on the bus reaches the callback: entry 2 is "Open",
-    // action 7.
-    export::ACTIVATIONS.with(|a| a.borrow_mut().clear());
+    // 4. A click from this thread reaches the callback on the main
+    // thread: entry 2 is "Open", action 7.
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<u32>::new()));
+    let seen_into = seen.clone();
     call_menu(
         &bus(),
-        &other_connection(),
+        &client,
         "Event",
         &(2i32, "clicked".to_owned(), "".to_variant(), 0u32).to_variant(),
     )
     .expect("the Event call");
-    until("the activation", || {
-        export::ACTIVATIONS.with(|a| !a.borrow().is_empty())
+    wait_for("the activation to cross back", || {
+        let into = seen_into.clone();
+        post!(move || {
+            export::ACTIVATIONS.with(|a| *into.lock().unwrap() = a.borrow().clone());
+        });
+        std::thread::sleep(Duration::from_millis(30));
+        !seen_into.lock().unwrap().is_empty()
     });
-    export::ACTIVATIONS.with(|a| assert_eq!(a.borrow().as_slice(), &[7u32]));
+    assert_eq!(seen.lock().unwrap().as_slice(), &[7u32]);
 
     // 5. The registrar goes: availability flips off again.
     drop(registrar);
-    until("the watch to see it go", || !export::available());
+    wait_for("the watch to see it go", || !export::available());
+
+    drop(to_main);
+    if let Err(panic) = main.join() {
+        std::panic::resume_unwind(panic);
+    }
 }
 
 #[test]

@@ -5,10 +5,34 @@
 //! `application_menu()`, a click dispatches through
 //! `choose_application_menu_item`, and the window comes from
 //! `nsh_platform_linux::presenting_window` inside a main-thread task.
+//!
+//! # Threads (the load-bearing rule)
+//!
+//! glib's objects are affine to the thread that made them, and GIO
+//! delivers a name watch's or a registered object's callbacks in the
+//! thread-default main context of the thread that created them — with no
+//! thread-default context pushed, the global default context, which is
+//! the one GTK iterates on the UI thread. So every gio object, every
+//! bus callback and every piece of export state lives on the PLATFORM'S
+//! MAIN THREAD alone: the engine thread only reads the menu reactively,
+//! posts the work over (`run_on_main_thread`), and answers the module's
+//! reads out of shared atomics. `Export`, `MENU`, `REGISTRAR_UP`,
+//! `WATCHING` and `NEXT_REGISTRATION` are main-thread locals, never
+//! touched anywhere else — an engine-thread read of them (the first
+//! version's `tie_window` read `EXPORT` inside its main-thread task)
+//! sees an empty cell and the export silently never ties, while a watch
+//! or method-call callback firing there would mutate a second, empty
+//! life of the export.
 
 use std::{
     cell::{Cell, RefCell},
-    sync::OnceLock,
+    future::Future,
+    pin::Pin,
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicU8, Ordering},
+    },
+    task::{Context, Poll, Waker},
 };
 
 use gtk4::{gio, glib, prelude::*};
@@ -39,7 +63,8 @@ pub(crate) fn rule(
 }
 
 /// KDE and no opt-out: whether to look for a Global Menu at all (asked
-/// once per process).
+/// once per process). The registrar half is answered separately, so this
+/// is env-only and cheap on any thread.
 fn wanted() -> bool {
     static ANSWER: OnceLock<bool> = OnceLock::new();
     *ANSWER.get_or_init(|| {
@@ -51,45 +76,86 @@ fn wanted() -> bool {
     })
 }
 
-/// Whether the registrar is on the bus: asked the first time, then
-/// followed (`watch_registrar`).
-fn registrar_up() -> bool {
-    if let Some(up) = REGISTRAR_UP.with(|u| u.get()) {
-        return up;
+// ---------- the shared answers (written on the main thread, read anywhere) ----------
+
+/// The registrar's presence as the main thread last knew it:
+/// 0 not asked yet, 1 up, 2 down.
+static REGISTRAR_SHARED: AtomicU8 = AtomicU8::new(0);
+/// The last computed `active()` answer.
+static ACTIVE_SHARED: AtomicBool = AtomicBool::new(false);
+
+/// Main-thread state changes worth a listener report: the engine's
+/// notify task sleeps on this generation.
+static FLIP: Flip = Flip::new();
+
+/// A one-counter version of a condition variable for the engine's
+/// report task: the main thread bumps the generation and wakes the
+/// sleeping poll; the task re-reads the shared answers on the engine
+/// thread, where the listeners live.
+struct Flip {
+    generation: std::sync::atomic::AtomicU64,
+    waker: Mutex<Option<Waker>>,
+}
+
+impl Flip {
+    const fn new() -> Self {
+        Self {
+            generation: std::sync::atomic::AtomicU64::new(0),
+            waker: Mutex::new(None),
+        }
     }
-    let up = bus().is_some_and(|bus| name_has_owner(&bus, REGISTRAR));
-    REGISTRAR_UP.with(|u| u.set(Some(up)));
-    watch_registrar();
-    up
-}
 
-/// The Global Menu takes the application menu in this process now.
-pub(crate) fn available() -> bool {
-    #[cfg(test)]
-    if let Some(rule) = TEST_RULE.with(|r| r.get()) {
-        return rule && registrar_up();
+    /// The state changed (main thread): wake the report task.
+    fn bump(&self) {
+        self.generation.fetch_add(1, Ordering::SeqCst);
+        if let Some(waker) = self.waker.lock().expect("flip lock").take() {
+            waker.wake();
+        }
     }
-    wanted() && registrar_up()
+
+    fn generation(&self) -> u64 {
+        self.generation.load(Ordering::SeqCst)
+    }
+
+    /// Resolves once the generation passes `seen`; the new generation.
+    fn after(&self, seen: u64) -> AfterFlip<'_> {
+        AfterFlip { flip: self, seen }
+    }
 }
 
-/// The menu while exported.
-pub(crate) struct Export {
-    bus: gio::DBusConnection,
-    /// The dbusmenu object, unregistered when the export ends.
-    registration: Option<gio::RegistrationId>,
-    entries: Vec<Entry>,
-    revision: u32,
-    /// The window the menu is tied to, and how.
-    tied: Option<(glib::WeakRef<gtk4::gdk::Surface>, Tie)>,
+struct AfterFlip<'a> {
+    flip: &'a Flip,
+    seen: u64,
 }
 
-impl Drop for Export {
-    fn drop(&mut self) {
-        if let Some(id) = self.registration.take() {
-            let _ = self.bus.unregister_object(id);
+impl Future for AfterFlip<'_> {
+    type Output = u64;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<u64> {
+        let now = self.flip.generation();
+        if now != self.seen {
+            return Poll::Ready(now);
+        }
+        *self.flip.waker.lock().expect("flip lock") = Some(cx.waker().clone());
+        // The bump may have landed between the read and the store.
+        let now = self.flip.generation();
+        if now != self.seen {
+            Poll::Ready(now)
+        } else {
+            Poll::Pending
         }
     }
 }
+
+/// Writes the answers the engine reads, then wakes the report task.
+/// Main thread only, after every mutation of the export's state.
+fn publish_shared(active: bool, registrar_up: bool) {
+    ACTIVE_SHARED.store(active, Ordering::SeqCst);
+    REGISTRAR_SHARED.store(if registrar_up { 1 } else { 2 }, Ordering::SeqCst);
+    FLIP.bump();
+}
+
+// ---------- main-thread state (never touched off the platform's main thread) ----------
 
 thread_local! {
     static EXPORT: RefCell<Option<Export>> = const { RefCell::new(None) };
@@ -97,42 +163,20 @@ thread_local! {
     static REGISTRAR_UP: Cell<Option<bool>> = const { Cell::new(None) };
     /// Each `RegisterWindow` call's own number.
     static NEXT_REGISTRATION: Cell<u64> = const { Cell::new(0) };
-    /// The watcher is installed once per thread.
+    /// The watcher is installed once per process.
     static WATCHING: Cell<bool> = const { Cell::new(false) };
-    /// Listeners of `active()` flips (`GlobalMenu.onChange`).
-    static LISTENERS: RefCell<Vec<nsh_core::element::Callback<bool>>> =
-        const { RefCell::new(Vec::new()) };
-    /// The last answer reported to the listeners.
-    static REPORTED: Cell<Option<bool>> = const { Cell::new(None) };
+    /// The application menu as last posted, for re-placement when the
+    /// registrar comes.
+    static MENU: RefCell<Vec<MenuItem>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The session bus of the export: `DBUS_SESSION_BUS_ADDRESS` in tests,
 /// the user's in production — gio answers both.
 fn bus() -> Option<gio::DBusConnection> {
-    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
-        .map_err(|e| log::warn!("nsh-global-menu: no session bus: {e}"))
-        .ok()
+    gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()
 }
 
-#[cfg(test)]
-thread_local! {
-    static TEST_RULE: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// Tests force the desktop rule.
-#[cfg(test)]
-pub(crate) fn set_test_rule(on: bool) {
-    TEST_RULE.with(|r| r.set(Some(on)));
-    REGISTRAR_UP.with(|u| u.set(None));
-}
-
-/// Tests place the menu without the reactive following.
-#[cfg(test)]
-pub(crate) fn replace_for_test() {
-    replace();
-}
-
-/// `name` has an owner on `bus` (one round trip).
+/// Whether `name` is owned on the bus: a plain query, safe on any thread.
 pub(crate) fn name_has_owner(bus: &gio::DBusConnection, name: &str) -> bool {
     bus.call_sync(
         Some("org.freedesktop.DBus"),
@@ -140,9 +184,9 @@ pub(crate) fn name_has_owner(bus: &gio::DBusConnection, name: &str) -> bool {
         "org.freedesktop.DBus",
         "NameHasOwner",
         Some(&(name,).to_variant()),
-        Some(glib::VariantTy::new("(b)").unwrap()),
+        None,
         gio::DBusCallFlags::NONE,
-        2000,
+        1000,
         gio::Cancellable::NONE,
     )
     .ok()
@@ -150,46 +194,46 @@ pub(crate) fn name_has_owner(bus: &gio::DBusConnection, name: &str) -> bool {
     .unwrap_or(false)
 }
 
-/// Watches the registrar's name once per thread: a Global Menu widget
-/// added or removed while the app runs moves the menu to the panel or
-/// back to the window.
-fn watch_registrar() {
-    if WATCHING.with(|w| w.replace(true)) {
-        return;
+// ---------- engine-thread reads (the module's answers) ----------
+
+/// Whether the registrar is on the bus: the shared answer, asked
+/// directly the first time. The direct query is a plain synchronous
+/// bus call, as `Tray.available` makes it; the watch on the main thread
+/// keeps it true from then on.
+fn registrar_present() -> bool {
+    match REGISTRAR_SHARED.load(Ordering::SeqCst) {
+        1 => true,
+        2 => false,
+        _ => {
+            let up = bus().is_some_and(|bus| name_has_owner(&bus, REGISTRAR));
+            REGISTRAR_SHARED.store(if up { 1 } else { 2 }, Ordering::SeqCst);
+            up
+        }
     }
-    gio::bus_watch_name(
-        gio::BusType::Session,
-        REGISTRAR,
-        gio::BusNameWatcherFlags::NONE,
-        |_, _, _| registrar_changed(true),
-        |_, _| registrar_changed(false),
-    );
 }
 
-/// A Global Menu widget came or went: the menu is placed again.
-pub(crate) fn registrar_changed(up: bool) {
-    REGISTRAR_UP.with(|u| u.set(Some(up)));
-    replace();
+/// The Global Menu takes the application menu in this process now.
+pub(crate) fn available() -> bool {
+    #[cfg(test)]
+    if let Some(rule) = TEST_RULE.with(|r| r.get()) {
+        return rule && registrar_present();
+    }
+    wanted() && registrar_present()
 }
 
-/// The export is up and its window tied: the panel shows the menu.
+/// Whether the desktop shows the menu in its panel now: the shared
+/// answer the main thread computes, cheap on every layout pass.
 ///
 /// Consumers read this inside a component or an effect (the shell's
 /// layout does), where a reactive runtime is entered: the lazy install of
 /// the follower rides on it (`try_install`).
 pub(crate) fn active() -> bool {
     try_install();
-    available()
-        && EXPORT.with(|e| {
-            e.borrow().as_ref().is_some_and(|x| {
-                x.tied
-                    .as_ref()
-                    .is_some_and(|(_, tie)| !matches!(tie, Tie::None))
-            })
-        })
+    available() && ACTIVE_SHARED.load(Ordering::SeqCst)
 }
 
 /// Reports the answer of `active()` to the listeners when it flipped.
+/// Engine thread only: the listeners are engine-thread callbacks.
 fn report() {
     let now = active();
     if REPORTED.with(|r| r.replace(Some(now))) == Some(now) {
@@ -200,6 +244,14 @@ fn report() {
             let _ = listener.call(now);
         }
     });
+}
+
+thread_local! {
+    /// Listeners of `active()` flips (`GlobalMenu.onChange`).
+    static LISTENERS: RefCell<Vec<nsh_core::element::Callback<bool>>> =
+        const { RefCell::new(Vec::new()) };
+    /// The last answer reported to the listeners.
+    static REPORTED: Cell<Option<bool>> = const { Cell::new(None) };
 }
 
 /// Registers a listener of `active()` flips.
@@ -225,12 +277,12 @@ pub(crate) fn follow() {
     try_install();
 }
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::AtomicBool as AtomicFlag;
 
 /// The app asked for the following (a listener or `follow` itself).
-static WANT_FOLLOW: AtomicBool = AtomicBool::new(false);
+static WANT_FOLLOW: AtomicFlag = AtomicFlag::new(false);
 /// The follower runs in the reactive graph.
-static INSTALLED: AtomicBool = AtomicBool::new(false);
+static INSTALLED: AtomicFlag = AtomicFlag::new(false);
 
 /// The probe of `try_global`: a reactive runtime is entered, else `None`.
 #[derive(Default)]
@@ -241,7 +293,6 @@ struct RuntimeProbe;
 /// `active()` is the read every consumer makes inside a component, so the
 /// install lands there at the latest.
 fn try_install() {
-    use std::sync::atomic::Ordering;
     if !WANT_FOLLOW.load(Ordering::SeqCst) || INSTALLED.load(Ordering::SeqCst) {
         return;
     }
@@ -257,34 +308,107 @@ fn try_install() {
         let items = nsh_core::element::desktop::application_menu();
         set_menu(items);
     });
+    // The report task: main-thread state changes (the registrar's watch,
+    // a refused tie, the first tie itself) reach the listeners here, on
+    // the engine thread where they live.
+    nsh_core::prelude::spawn(async move {
+        let mut seen = FLIP.generation();
+        loop {
+            seen = FLIP.after(seen).await;
+            let _ = seen;
+            report();
+        }
+    });
 }
 
-/// The menu changed (or the reactive read first ran): export it anew.
+/// The menu changed (or the reactive read first ran): hand it to the
+/// main thread, where the export lives. Engine thread only.
 fn set_menu(items: Vec<MenuItem>) {
-    MENU.with(|m| *m.borrow_mut() = items);
-    replace();
+    if !wanted() {
+        return;
+    }
+    // The task runs after this turn's commit on the platform's main
+    // thread; the menu data crosses inside the closure, never through a
+    // shared cell either side could read half-written.
+    nsh_core::prelude::run_on_main_thread(move || {
+        MENU.with(|m| *m.borrow_mut() = items);
+        main_replace();
+    });
 }
 
-thread_local! {
-    /// The application menu as last read, for re-placement when the
-    /// registrar comes.
-    pub(crate) static MENU: RefCell<Vec<MenuItem>> = const { RefCell::new(Vec::new()) };
+// ---------- the export itself (main thread only below) ----------
+
+/// The menu while exported.
+pub(crate) struct Export {
+    bus: gio::DBusConnection,
+    /// The dbusmenu object, unregistered when the export ends.
+    registration: Option<gio::RegistrationId>,
+    entries: Vec<Entry>,
+    revision: u32,
+    /// The window the menu is tied to, and how.
+    tied: Option<(glib::WeakRef<gtk4::gdk::Surface>, Tie)>,
+}
+
+impl Drop for Export {
+    fn drop(&mut self) {
+        if let Some(id) = self.registration.take() {
+            let _ = self.bus.unregister_object(id);
+        }
+    }
+}
+
+/// Whether the registrar is on the bus, asked and followed on the main
+/// thread: the watch is installed with the first ask, on the thread whose
+/// context delivers it.
+fn registrar_up_main() -> bool {
+    if let Some(up) = REGISTRAR_UP.with(|u| u.get()) {
+        return up;
+    }
+    let up = bus().is_some_and(|bus| name_has_owner(&bus, REGISTRAR));
+    REGISTRAR_UP.with(|u| u.set(Some(up)));
+    watch_registrar();
+    up
+}
+
+/// Watches the registrar's name once per process: a Global Menu widget
+/// added or removed while the app runs moves the menu to the panel or
+/// back to the window. Installed on the main thread, so the callbacks
+/// fire where the export's state lives.
+fn watch_registrar() {
+    if WATCHING.with(|w| w.replace(true)) {
+        return;
+    }
+    gio::bus_watch_name(
+        gio::BusType::Session,
+        REGISTRAR,
+        gio::BusNameWatcherFlags::NONE,
+        |_, _, _| registrar_changed(true),
+        |_, _| registrar_changed(false),
+    );
+}
+
+/// A Global Menu widget came or went: the menu is placed again. Runs on
+/// the main thread (the watch's context delivers there).
+pub(crate) fn registrar_changed(up: bool) {
+    REGISTRAR_UP.with(|u| u.set(Some(up)));
+    main_replace();
 }
 
 /// Places the menu again: exported and tied while the registrar is there,
-/// ended when it went.
-pub(crate) fn replace() {
-    let up = available();
+/// ended when it went. MAIN THREAD ONLY — every gio object and every
+/// piece of export state is affine to this thread.
+pub(crate) fn main_replace() {
+    let up = registrar_up_main();
     if !up {
         drop(EXPORT.with(|e| e.borrow_mut().take()));
-        report();
+        publish_shared(false, false);
         return;
     }
     let items = MENU.with(|m| m.borrow().clone());
     if items.is_empty() {
         // No menu: the export ends rather than publish an empty one.
         drop(EXPORT.with(|e| e.borrow_mut().take()));
-        report();
+        publish_shared(false, true);
         return;
     }
     let entries = entries::number(&items);
@@ -313,51 +437,58 @@ pub(crate) fn replace() {
     if made {
         tie_window();
     }
-    report();
+    publish_shared(active_on_main(), true);
 }
 
-/// Ties the presenting window to the export, unless it already is. The
-/// window comes from the kit's public module hook, inside a main-thread
-/// task (`presenting_window` answers only there).
+/// The export is up and its window tied: the panel shows the menu.
+/// Main thread's own read of its own state.
+fn active_on_main() -> bool {
+    EXPORT.with(|e| {
+        e.borrow().as_ref().is_some_and(|x| {
+            x.tied
+                .as_ref()
+                .is_some_and(|(_, tie)| !matches!(tie, Tie::None))
+        })
+    })
+}
+
+/// Ties the presenting window to the export, unless it already is.
+/// Already on the main thread: `presenting_window` answers here.
 fn tie_window() {
-    #[cfg(test)]
-    return;
-    #[allow(unreachable_code)]
-    nsh_core::prelude::run_on_main_thread(|| {
-        let Some(window) = nsh_platform_linux::presenting_window() else {
-            return;
-        };
-        let Some(gdk_surface) = window.surface() else {
-            return;
-        };
-        let (bus, done) = EXPORT.with(|e| {
-            let e = e.borrow();
-            let x = e.as_ref();
-            let done = x
-                .and_then(|x| x.tied.as_ref())
-                .is_some_and(|(s, _)| s.upgrade().as_ref() == Some(&gdk_surface));
-            (x.map(|x| x.bus.clone()), done)
-        });
-        let Some(bus) = bus else {
-            return;
-        };
-        if done {
-            return;
+    let Some(window) = nsh_platform_linux::presenting_window() else {
+        return;
+    };
+    let Some(gdk_surface) = window.surface() else {
+        return;
+    };
+    let (bus, done) = EXPORT.with(|e| {
+        let e = e.borrow();
+        let x = e.as_ref();
+        let done = x
+            .and_then(|x| x.tied.as_ref())
+            .is_some_and(|(s, _)| s.upgrade().as_ref() == Some(&gdk_surface));
+        (x.map(|x| x.bus.clone()), done)
+    });
+    let Some(bus) = bus else {
+        return;
+    };
+    if done {
+        return;
+    }
+    let registration = NEXT_REGISTRATION.with(|n| n.replace(n.get() + 1));
+    let tie = tie_surface(&bus, &window, &gdk_surface, registration);
+    EXPORT.with(|e| {
+        if let Some(x) = e.borrow_mut().as_mut() {
+            x.tied = Some((gdk_surface.downgrade(), tie));
         }
-        let registration = NEXT_REGISTRATION.with(|n| n.replace(n.get() + 1));
-        let tie = tie_surface(&bus, &window, &gdk_surface, registration);
-        EXPORT.with(|e| {
-            if let Some(x) = e.borrow_mut().as_mut() {
-                x.tied = Some((gdk_surface.downgrade(), tie));
-            }
-        });
-        report();
     });
 }
 
 /// The registrar refused registration `number`: the window was never
 /// tied after all — the export stays untied and `active()` is false.
 /// A newer tie of the same window has a newer number and is left alone.
+/// Runs on the main thread (the registrar call's answer is delivered
+/// where the call was made).
 pub(crate) fn untie(number: u64) {
     EXPORT.with(|e| {
         let mut e = e.borrow_mut();
@@ -368,7 +499,7 @@ pub(crate) fn untie(number: u64) {
             *tie = Tie::None;
         }
     });
-    report();
+    publish_shared(active_on_main(), registrar_up_main());
 }
 
 /// Registers the dbusmenu object on the session bus.
@@ -452,4 +583,29 @@ fn activate(action: &MenuAction) {
 #[cfg(test)]
 thread_local! {
     pub(crate) static ACTIVATIONS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_RULE: Cell<Option<bool>> = const { Cell::new(None) };
+}
+
+/// Tests decide the KDE-and-no-opt-out half of the rule.
+#[cfg(test)]
+pub(crate) fn set_test_rule(rule: bool) {
+    TEST_RULE.with(|r| r.set(Some(rule)));
+}
+
+/// Tests drive the main-thread placement directly: the test thread is
+/// the main thread's stand-in — it creates the gio objects and iterates
+/// the default context itself, exactly the production discipline.
+#[cfg(test)]
+pub(crate) fn replace_for_test() {
+    main_replace();
+}
+
+/// Tests post the menu the way the engine does, without an engine.
+#[cfg(test)]
+pub(crate) fn set_menu_for_test(items: Vec<MenuItem>) {
+    MENU.with(|m| *m.borrow_mut() = items);
 }
