@@ -1,0 +1,14 @@
+# #551 box 2, desktop: a mailbox connected with Google sign-in in 0.2 (the planted legacy fixture), carried into a
+# build that ships no Google client, reads the once-only plain-words notice on the Confirmation inbox section: switch
+# to an app password or disconnect. The section starts open on a first visit; the presses only collapse the sections
+# above it so its lines rise into the tree (offscreen nodes are culled).
+click tb-panel
+wait_until panel-open-profile --timeout-ms 5000
+click panel-open-profile
+wait_until tp-sec-inbox --timeout-ms 5000
+press tp-sec-address-toggle
+press tp-sec-facts-toggle
+press tp-sec-taxtypes-toggle
+scroll main-scroll --dy 400
+wait_until tp-inbox-google-unavailable --timeout-ms 10000
+assert tp-inbox-google-unavailable --visible --screenshot
