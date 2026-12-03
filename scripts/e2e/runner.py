@@ -848,7 +848,7 @@ def is_sign_in_step(step, params=None):
     return False
 
 
-def sign_in_recipe_problem(step, params=None, accounts="bypass"):
+def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=False):
     """Why a step cannot be in a recipe marked sign_in, or None. The rule is allow-list based because the runner's own
     gpui-agent op names and the app's stable id prefixes are not recipe-chosen strings: a recipe can name gate-root or
     fpQueue, but cannot make `fp-*` begin with `gate-`, `sign-in-` or `setup-`. An unresolved placeholder is checked
@@ -876,10 +876,10 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     # runner models target selection plus wait_until's visibility/absence check; the remaining assertion state,
     # fingerprints and pacing hide semantics this boundary does not check, so they are refused. Mock mode uses
     # only invented example.com accounts and runner-supplied codes, so unambiguous JSON evidence may pace typing
-    # and screenshot the observation points.
+    # and screenshot the observation points before a secret has been typed.
     mock_evidence = accounts == "mock" and not step.get("tokens")
     mock_pace = mock_evidence and op == "type"
-    mock_shot = mock_evidence and op in ("assert", "wait_until")
+    mock_shot = mock_evidence and op in ("assert", "wait_until") and not secret_started
     for flag in ("--screenshot", "--fp", "--key-delay-ms"):
         allowed = (flag == "--key-delay-ms" and mock_pace) or (flag == "--screenshot" and mock_shot)
         if flag in tokens and not allowed:
@@ -905,9 +905,9 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
                         and not (op == "wait_until" and key == "timeout_ms")):
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
-                     "state", "states", "fp"}
-        if not mock_evidence:
-            unmodeled |= {"screenshot", "key_delay_ms"}
+                     "state", "states", "fp", "key_delay_ms"}
+        if not mock_shot:
+            unmodeled.add("screenshot")
         for field in unmodeled & set(step):
             visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
             if field in step and step.get(field) is not None and not visible_wait_field:
@@ -955,17 +955,28 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     return None
 
 
+def enters_sign_in_secret(step):
+    """Whether this step types into a code/PIN/secret control; later screenshots could expose what was typed."""
+    if step.get("op") not in TYPING_OPS:
+        return False
+    haystack = " ".join(str(step.get(key) or "") for key in ("target", "name", "text", "value", "key")).lower()
+    return any(word in haystack for word in ("code", "pin", "password", "passcode", "secret", "token"))
+
+
 def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
     """What a recipe's steps must not do, as sentences, with `params` bound."""
     problems = []
+    secret_started = False
     for step in steps:
         what = step.get("target") or step.get("name") or step.get("op")
         if entry.get("sign_in"):
-            boundary = sign_in_recipe_problem(step, params, accounts=accounts)
+            boundary = sign_in_recipe_problem(step, params, accounts=accounts, secret_started=secret_started)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
                                 "first-run setup boundary")
+        if entry.get("sign_in") and enters_sign_in_secret(step):
+            secret_started = True
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
                             "\"send\": true")
