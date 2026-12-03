@@ -23,6 +23,10 @@ const USAGE: &str = "mock_account: local development accounts (no passwords, no 
   --busy-verify        the code check answers 503 busy (the server's waiting places are full)
   --network-starts N   start and resend calls one network may make in an hour (default 40)
   --network-verifies N code checks one network may make in an hour (default 60)
+  --state DIR          keep accounts, sessions, grants, devices and TIN claims in DIR/state.json
+                       across restarts, so a later run signs in as the same user and a live
+                       session's tokens still answer. Refused without EBIR_TEST_ENV=1 and
+                       refused on any listening IP that is not loopback.
   -h, --help           this text
 Never expose this server publicly or use real credentials.";
 
@@ -77,6 +81,10 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
             "--network-verifies" => {
                 options.verify_per_network = count(args.next(), "--network-verifies")?
             }
+            "--state" => {
+                let dir = args.next().ok_or("--state needs a directory")?;
+                options.state_dir = Some(dir.into());
+            }
             "-h" | "--help" => return Ok(None),
             _ => return Err(format!("unknown option {arg}")),
         }
@@ -84,6 +92,14 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
     options.resend_wait = resend_wait.unwrap_or(options.code_ttl);
     let host: IpAddr = host.parse().map_err(|_| "invalid listening IP")?;
     let port: u16 = port.parse().map_err(|_| "invalid listening port")?;
+    if options.state_dir.is_some() {
+        if std::env::var("EBIR_TEST_ENV").ok().as_deref() != Some("1") {
+            return Err("--state is a test-build seam: set EBIR_TEST_ENV=1".into());
+        }
+        if !host.is_loopback() {
+            return Err("--state is loopback only: bind 127.0.0.1 or ::1".into());
+        }
+    }
     Ok(Some((SocketAddr::new(host, port), options)))
 }
 
