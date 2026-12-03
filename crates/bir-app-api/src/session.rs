@@ -3207,6 +3207,9 @@ mod tests {
     /// shell acknowledges its non-blurring save; only then does the server-ended close run.
     #[test]
     fn a_watched_server_ending_waits_for_the_save_ack_before_closing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = test_turn();
         let scratch = scratch();
         let owner_a = seed_stored("user-a", false);

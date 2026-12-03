@@ -1,9 +1,0 @@
-# Open a fresh editable 2551Q for Q2: the queued proof return is the default Q4, so the default period would be read-only.
-click sb-new
-wait_until new-return-2551Q --timeout-ms 5000
-click new-return-2551Q
-click new-return-period-trigger
-wait_until new-return-period-opt-2 --timeout-ms 5000
-click new-return-period-opt-2
-click new-return-open
-wait_until form-page --timeout-ms 20000 --screenshot
