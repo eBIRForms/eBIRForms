@@ -2041,9 +2041,13 @@ nsh-shots name="base" *args="":
     PINNED_CARGO="$(scripts/pinned-cargo-path.sh)"; [ -z "$PINNED_CARGO" ] || export PATH="$PINNED_CARGO:$PATH"
     scripts/build-line.sh --strict
     export BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1
+    _caller_db="${BIR_DATABASE_PATH:-}"
     export BIR_GUARD_KEEP=""
     source scripts/dotenv-skip-guard.sh
-    {{just_executable()}} _nsh-db-guard "${BIR_DATABASE_PATH:-}"
+    {{just_executable()}} _nsh-db-guard "$_caller_db"
+    # The guard removes the name whether the caller or a .env set it; the validated scratch path is given back —
+    # a protected path never reaches here because _nsh-db-guard refused the run first.
+    if [ -n "$_caller_db" ]; then export BIR_DATABASE_PATH="$_caller_db"; fi
     test_file="$(pwd -P)/nsh/shots/{{name}}.test.tsx"
     [ -f "$test_file" ] || { echo "no $test_file: shots tests live in nsh/shots/<name>.test.tsx"; exit 1; }
     out="$HOME/BuwizNsh/evidence/{{name}}"
