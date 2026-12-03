@@ -590,6 +590,115 @@ fn offer_add_leaves_the_file_in_place_when_anything_is_kept() {
     assert_eq!(added.offered_file, install.legacy());
 }
 
+/// #524: a crash mid-add — after the importing mark is written, before the import — is finished by
+/// the retry: the import runs again and the offered rows land exactly once.
+#[test]
+fn a_crash_mid_add_is_finished_by_the_retry() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let room = done_room(&claim_unlocked(&install, &who));
+    let old = install.open_legacy();
+    taxpayer(&old, "723456788", "Typed In The Old Version");
+    close(old);
+
+    let claim = install.claim();
+    let room_db = Database::open(install.room_file(&room)).unwrap();
+    let Start::Offer(OfferStart::Open(offer)) = claim.start(&who) else {
+        panic!("not offered")
+    };
+    crate::legacy_claim::cut_next_offer_after_importing_mark_for_test();
+    assert!(
+        offer.add(&claim, &room_db).is_err(),
+        "the injected cut reaches the first add"
+    );
+    assert!(
+        room_db
+            .get_profile_by_tin("72345678800000")
+            .unwrap()
+            .is_none(),
+        "nothing is imported before the cut"
+    );
+
+    let Start::Offer(OfferStart::Open(offer)) = claim.start(&who) else {
+        panic!("not offered again after the cut")
+    };
+    let added = offer.add(&claim, &room_db).unwrap();
+    assert_eq!(added.restored, 1, "the retry imports the offered profile");
+    assert_eq!(
+        room_db
+            .conn
+            .query_row("SELECT count(*) FROM profiles", [], |row| row
+                .get::<_, i64>(0))
+            .unwrap(),
+        2,
+        "the room's own profile plus the offered one, exactly once"
+    );
+    assert!(
+        !install.legacy().exists(),
+        "the retry finishes the rename aside"
+    );
+}
+
+/// #524: a file already added to one account's room is never offered to another account (the
+/// consumption mark is keyed by content and room), while the adding account keeps the offer so a
+/// cut-off rename can finish.
+#[test]
+fn a_file_added_to_another_account_is_not_offered_to_this_one() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let first = account("a");
+    let room = done_room(&claim_unlocked(&install, &first));
+    let old = install.open_legacy();
+    taxpayer(&old, "723456788", "Typed In The Old Version");
+    close(old);
+
+    let claim = install.claim();
+    let room_db = Database::open(install.room_file(&room)).unwrap();
+    let Start::Offer(OfferStart::Open(offer)) = claim.start(&first) else {
+        panic!("not offered")
+    };
+    let added = offer.add(&claim, &room_db).unwrap();
+    assert!(!install.legacy().exists(), "the add renames the file aside");
+
+    // A copy of the same bytes reappears where the old version writes (a restored backup).
+    std::fs::copy(&added.offered_file, install.legacy()).unwrap();
+
+    let second = account("b");
+    assert!(
+        matches!(claim.start(&second), Start::Nothing),
+        "another account is never offered a file this one consumed"
+    );
+    let Start::Offer(OfferStart::Open(_)) = claim.start(&first) else {
+        panic!("the adding account keeps the offer")
+    };
+}
+
+/// #524: an earlier record of the move governs a byte-for-byte reappearance even when no
+/// add-consumption mark exists: nothing for every other account, still the owner's offer.
+#[test]
+fn an_earlier_record_of_the_move_governs_a_reappearance() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let before = std::fs::read(install.legacy()).unwrap();
+    let who = account("a");
+    let _room = done_room(&claim_unlocked(&install, &who));
+    assert!(!install.legacy().exists(), "the move took the file");
+
+    // The bytes come back where the old version writes (a restored backup); no add ever ran.
+    std::fs::write(install.legacy(), before).unwrap();
+
+    let claim = install.claim();
+    let other = account("b");
+    assert!(
+        matches!(claim.start(&other), Start::Nothing),
+        "the move's record keeps the reappearance nothing for another account"
+    );
+    let Start::Offer(OfferStart::Open(_)) = claim.start(&who) else {
+        panic!("the owner is still offered the reappeared file")
+    };
+}
+
 // ---------------------------------------------------------------------------------------------- the unlock
 
 /// L1: a locked file opens only with its old credential, of each kind.
