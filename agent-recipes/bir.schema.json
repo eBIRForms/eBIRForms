@@ -113,6 +113,10 @@
           "type": "string",
           "required": false
         },
+        "pin": {
+          "type": "string",
+          "required": false
+        },
         "taxpayer_type": {
           "type": "string",
           "required": false
@@ -611,6 +615,10 @@
           "required": false
         },
         "claimed": {
+          "type": "bool",
+          "required": false
+        },
+        "started": {
           "type": "bool",
           "required": false
         }

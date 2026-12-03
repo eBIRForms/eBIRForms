@@ -2,6 +2,7 @@ use crate::db::{Database, DbError, Submission};
 use crate::integration::providers::ProviderConfig;
 use crate::private_temp::{PrivateTempDir, unique_name};
 use crate::profile::{PROFILE_CREDENTIAL_KEYS, ProfileCredentials, TaxpayerProfile};
+use rusqlite::OptionalExtension;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
@@ -266,15 +267,27 @@ fn submission_import_rank(status: &str, form_data: &BTreeMap<String, String>) ->
 fn merge_existing_profile(
     device: &TaxpayerProfile,
     incoming: &TaxpayerProfile,
-) -> Result<TaxpayerProfile, DbError> {
+) -> Result<(TaxpayerProfile, u32, u32), DbError> {
     let device_value = serde_json::to_value(device)?;
     let incoming_value = serde_json::to_value(incoming)?;
     let (Some(device_object), Some(incoming_object)) =
         (device_value.as_object(), incoming_value.as_object())
     else {
-        return Ok(device.clone());
+        return Ok((device.clone(), 0, 0));
+    };
+    let value_empty = |value: &serde_json::Value| match value {
+        serde_json::Value::Null => true,
+        serde_json::Value::String(text) => text.is_empty(),
+        serde_json::Value::Array(items) => items.is_empty(),
+        serde_json::Value::Object(items) => items.is_empty(),
+        _ => false,
     };
     let mut merged = device_object.clone();
+    // #669: the merge is said in numbers too. kept counts only real conflicts
+    // (both sides valued and different; the device wins because no timestamp
+    // can prove the file's is newer), filled the blanks the file supplied.
+    let mut kept = 0;
+    let mut filled = 0;
     for (key, incoming_field) in incoming_object {
         if key == "id"
             || key == "profile_versions"
@@ -283,17 +296,22 @@ fn merge_existing_profile(
             continue;
         }
         let empty = match merged.get(key) {
-            None | Some(serde_json::Value::Null) => true,
-            Some(serde_json::Value::String(text)) => text.is_empty(),
-            Some(serde_json::Value::Array(items)) => items.is_empty(),
-            Some(serde_json::Value::Object(items)) => items.is_empty(),
-            _ => false,
+            None => true,
+            Some(value) => value_empty(value),
         };
         if empty && !incoming_field.is_null() {
+            if !value_empty(incoming_field) {
+                filled += 1;
+            }
             merged.insert(key.clone(), incoming_field.clone());
+        } else if !empty && !value_empty(incoming_field) && merged.get(key) != Some(incoming_field)
+        {
+            kept += 1;
         }
     }
-    serde_json::from_value(serde_json::Value::Object(merged)).map_err(DbError::from)
+    let merged =
+        serde_json::from_value(serde_json::Value::Object(merged)).map_err(DbError::from)?;
+    Ok((merged, kept, filled))
 }
 
 fn same_profile_version_except_label(
@@ -670,8 +688,38 @@ pub struct ImportCounts {
     pub profiles_refused: u32,
     /// Archive profiles whose existing rows were read through the merge.
     pub profiles_merged: u32,
+    /// Profile details the device kept because both sides had a differing
+    /// value and no timestamp can prove the file's is newer (#669).
+    pub profile_details_kept: u32,
+    /// Profile details empty on the device that the file filled (#669).
+    pub profile_details_filled: u32,
     /// Archive parts that were present but could not be read or parsed.
     pub unreadable_parts: Vec<String>,
+}
+
+/// #669: count a year record (forms list or facts) the device kept for the reason it was
+/// really kept: the device's strictly newer stamp is further along, the same stamp is a
+/// tie, and a file row without a readable date is neither. `existing` is the stored stamp
+/// read in the same transaction before the restore was tried; the restore was already
+/// refused, so a strictly newer incoming stamp cannot reach here.
+fn count_kept_year_record(
+    counts: &mut ImportCounts,
+    existing: Option<&str>,
+    incoming: Option<&str>,
+) {
+    counts.kept_newer += 1;
+    let existing =
+        existing.filter(|stamp| !crate::db::taxpayers::far_future_stored_timestamp(stamp));
+    let incoming =
+        incoming.filter(|stamp| !crate::db::taxpayers::far_future_stored_timestamp(stamp));
+    let existing_time = existing.and_then(crate::db::taxpayers::parse_stored_timestamp);
+    let incoming_time = incoming.and_then(crate::db::taxpayers::parse_stored_timestamp);
+    match (existing_time, incoming_time) {
+        (Some(existing), Some(incoming)) if incoming < existing => counts.kept_further_along += 1,
+        (Some(_), Some(_)) => counts.kept_tie += 1,
+        (_, None) => counts.kept_file_undated += 1,
+        (None, Some(_)) => counts.kept_tie += 1,
+    }
 }
 
 /// The lifecycle rewrite the app's own revert performs
@@ -928,7 +976,7 @@ fn import_profile_data_with_creation_policy(
             let profile_json = read_from_zip("profile.json")?;
             let mut profile_value: serde_json::Value = serde_json::from_str(&profile_json)?;
             migrate_profile_json(&mut profile_value, export_version)?;
-            let mut profile: TaxpayerProfile = serde_json::from_value(profile_value)?;
+            let mut profile: TaxpayerProfile = serde_json::from_value(profile_value.clone())?;
             let tin = profile.tin.full();
             // The file's row id and credentials are never used. An id names a
             // row in the database that wrote the file; here it can be another
@@ -950,7 +998,9 @@ fn import_profile_data_with_creation_policy(
                     counts.profiles_merged += 1;
                     validate_imported_profile_versions(&stored, &profile)?;
                     let before = serde_json::to_value(&stored)?;
-                    let merged = merge_existing_profile(&stored, &profile)?;
+                    let (merged, kept, filled) = merge_existing_profile(&stored, &profile)?;
+                    counts.profile_details_kept += kept;
+                    counts.profile_details_filled += filled;
                     if serde_json::to_value(&merged)? != before {
                         db.save_restored_profile(merged)?;
                         counts.restored += 1;
@@ -1753,6 +1803,17 @@ fn import_profile_data_with_creation_policy(
                         .get(&year.to_string())
                         .and_then(|v| v.as_str())
                         .and_then(canonical_stored_timestamp);
+                    let existing_stamp: Option<String> = db
+                        .conn
+                        .query_row(
+                            "SELECT MAX(updated_at) FROM per_year_forms WHERE tin = ?1 AND taxable_year = ?2",
+                            rusqlite::params![tin, i64::from(year)],
+                            |row| row.get::<_, Option<String>>(0),
+                        )
+                        .optional()
+                        .ok()
+                        .flatten()
+                        .flatten();
                     let written = crate::db::taxpayers::restore_yearly_forms(
                         &db.conn,
                         &tin,
@@ -1764,8 +1825,11 @@ fn import_profile_data_with_creation_policy(
                     if written {
                         counts.restored += 1;
                     } else {
-                        counts.kept_newer += 1;
-                        counts.kept_tie += 1;
+                        count_kept_year_record(
+                            &mut counts,
+                            existing_stamp.as_deref(),
+                            updated_at.as_deref(),
+                        );
                     }
                 }
             }
@@ -1808,6 +1872,16 @@ fn import_profile_data_with_creation_policy(
                         counts.unmatched += 1;
                         continue;
                     };
+                    let existing_stamp: Option<String> = db
+                        .conn
+                        .query_row(
+                            "SELECT updated_at FROM year_facts WHERE tin = ?1 AND taxable_year = ?2",
+                            rusqlite::params![tin, i64::from(year)],
+                            |row| row.get::<_, String>(0),
+                        )
+                        .optional()
+                        .ok()
+                        .flatten();
                     let written = crate::db::taxpayers::restore_year_facts(
                         &db.conn,
                         &tin,
@@ -1818,8 +1892,11 @@ fn import_profile_data_with_creation_policy(
                     if written {
                         counts.restored += 1;
                     } else {
-                        counts.kept_newer += 1;
-                        counts.kept_tie += 1;
+                        count_kept_year_record(
+                            &mut counts,
+                            existing_stamp.as_deref(),
+                            updated_at.as_deref(),
+                        );
                     }
                 }
             }
@@ -6470,6 +6547,107 @@ mod tests {
         assert!(texts.contains(&"amendment receipt text".to_string()));
     }
 
+    /// #669 rule table, candidate red tests for the profile field-level merge. Profile rows
+    /// carry no timestamps anywhere (the table is tin + data_json; the export format has no
+    /// per-field or per-profile stamp), so a by-stamp rule is impossible today; these tests
+    /// encode the side-based candidate: where both sides have a value the device keeps it,
+    /// and the file fills only what the device lacks.
+    #[test]
+    fn an_import_keeps_the_devices_profile_value_where_both_sides_have_one() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let mut device_profile = branch_profile("Juana Edited", TIN_X);
+        device_profile.registered_address = "9 Device Street, Makati".to_string();
+        db.save_profile(device_profile).unwrap();
+        let archive = dir.path().join("profile.zip");
+        let file_profile = serde_json::to_value(branch_profile("Juana Export", TIN_X)).unwrap();
+        write_archive(&archive, &[("profile.json", file_profile.to_string())]);
+        import_profile_data(&db, &archive).unwrap();
+        let stored = db
+            .get_profile_by_tin(TIN_X)
+            .unwrap()
+            .expect("the profile stays");
+        assert_eq!(
+            stored.full_name, "Juana Edited",
+            "both sides have a name: the device's newer-in-time edits are never overwritten"
+        );
+        assert_eq!(
+            stored.registered_address, "9 Device Street, Makati",
+            "both sides have an address: the device keeps it"
+        );
+    }
+
+    #[test]
+    fn an_import_fills_only_the_profile_fields_the_device_lacks() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let mut device_profile = branch_profile("Juana Edited", TIN_X);
+        device_profile.zip_code = String::new();
+        device_profile.phone = String::new();
+        db.save_profile(device_profile).unwrap();
+        let archive = dir.path().join("profile.zip");
+        let file_profile = serde_json::to_value(branch_profile("Juana Export", TIN_X)).unwrap();
+        write_archive(&archive, &[("profile.json", file_profile.to_string())]);
+        import_profile_data(&db, &archive).unwrap();
+        let stored = db
+            .get_profile_by_tin(TIN_X)
+            .unwrap()
+            .expect("the profile stays");
+        assert_eq!(
+            stored.zip_code, "1600",
+            "the device lacks a ZIP: the file's value fills it"
+        );
+        assert_eq!(
+            stored.phone, "0280000000",
+            "the device lacks a phone: the file's value fills it"
+        );
+    }
+
+    /// The import says the merge in numbers: details the device kept over a
+    /// differing file value, and blanks the file filled.
+    #[test]
+    fn an_import_counts_the_profile_details_kept_and_filled() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let mut device_profile = branch_profile("Juana Edited", TIN_X);
+        device_profile.zip_code = String::new();
+        device_profile.phone = String::new();
+        db.save_profile(device_profile).unwrap();
+        let archive = dir.path().join("profile.zip");
+        let file_profile = serde_json::to_value(branch_profile("Juana Export", TIN_X)).unwrap();
+        write_archive(&archive, &[("profile.json", file_profile.to_string())]);
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(
+            counts.profile_details_kept, 1,
+            "only the differing full_name is a real conflict: {counts:?}"
+        );
+        assert_eq!(
+            counts.profile_details_filled, 2,
+            "the empty zip and phone are filled: {counts:?}"
+        );
+    }
+
+    /// A fresh device has no side of its own: the file restores the whole
+    /// profile exactly as exported, and nothing counts as kept or filled.
+    #[test]
+    fn a_fresh_device_restores_the_whole_profile() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let archive = dir.path().join("profile.zip");
+        let file_profile = serde_json::to_value(branch_profile("Juana Export", TIN_X)).unwrap();
+        write_archive(&archive, &[("profile.json", file_profile.to_string())]);
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let stored = db
+            .get_profile_by_tin(TIN_X)
+            .unwrap()
+            .expect("the profile is restored");
+        assert_eq!(stored.full_name, "Juana Export");
+        assert_eq!(stored.zip_code, "1600");
+        assert_eq!(stored.phone, "0280000000");
+        assert_eq!(counts.profile_details_kept, 0, "{counts:?}");
+        assert_eq!(counts.profile_details_filled, 0, "{counts:?}");
+    }
+
     /// #669: every part an import writes is counted: two receipt rows inserted into a
     /// database that already has the taxpayer count as two restored items, so the summary
     /// sentence is true for an import whose only writes are receipts.
@@ -6514,6 +6692,83 @@ mod tests {
         // here, and the summary's "nothing was restored" is then true.
         let again = import_profile_data(&db, &archive).unwrap();
         assert_eq!(again.restored, 0, "a re-import inserts no copy twice");
+    }
+
+    /// #669: a year record the device keeps is counted for the reason it was really kept:
+    /// the device's newer stamp (further along), equal stamps (a tie), or the file's
+    /// missing stamp — never always a tie.
+    #[test]
+    fn an_import_says_why_a_year_record_was_kept() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        // 2024: the device's stamp is NEWER than the file's. 2025: the same stamp. 2026:
+        // the device is dated and the file carries no stamp at all.
+        for year in [2024u16, 2025, 2026] {
+            crate::db::taxpayers::restore_yearly_forms(
+                &db.conn,
+                TIN_X,
+                year,
+                &["2551Q".to_string()],
+                Some("2024-06-01 00:00:00"),
+            )
+            .unwrap();
+            crate::db::taxpayers::restore_year_facts(
+                &db.conn,
+                TIN_X,
+                year,
+                &crate::tax_profile::YearFacts::default(),
+                Some("2024-06-01 00:00:00"),
+            )
+            .unwrap();
+        }
+        let archive = dir.path().join("years.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "yearly_forms.json",
+                    serde_json::json!({
+                        "2024": ["0605"],
+                        "2025": ["0605"],
+                        "2026": ["0605"],
+                    })
+                    .to_string(),
+                ),
+                (
+                    "yearly_forms_meta.json",
+                    serde_json::json!({
+                        "2024": "2024-05-01 00:00:00",
+                        "2025": "2024-06-01 00:00:00",
+                    })
+                    .to_string(),
+                ),
+                (
+                    "year_facts.json",
+                    serde_json::json!({
+                        "2024": {"income_tax_election": "EightPercent", "updated_at": "2024-05-01 00:00:00"},
+                        "2025": {"income_tax_election": "EightPercent", "updated_at": "2024-06-01 00:00:00"},
+                        "2026": {"income_tax_election": "EightPercent"},
+                    })
+                    .to_string(),
+                ),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(
+            counts.kept_further_along, 2,
+            "2024's forms and facts: the device is strictly newer — not a tie: {counts:?}"
+        );
+        assert_eq!(
+            counts.kept_tie, 2,
+            "2025's forms and facts: the same stamp is a tie: {counts:?}"
+        );
+        assert_eq!(
+            counts.kept_file_undated, 2,
+            "2026's forms and facts: the file rows carry no readable date: {counts:?}"
+        );
     }
 
     /// Legacy archives carry the manifest as plain strings; they still import.

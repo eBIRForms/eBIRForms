@@ -41,9 +41,8 @@ export interface LockInterface {
   verifyTotp(token: string): MaybePromise<VerifyResult>;
   set(pin: string): MaybePromise<void>;
   biometric(): void;
-  forgot(): void;
-  /** Whether the current platform has no owner-proof reset path, so Forgot PIN shows its plain fallback note. */
-  forgotShowsFallback(): boolean;
+  /** Ask for the platform owner proof. True only when the owner was verified and the reset may continue. */
+  forgot(): MaybePromise<boolean>;
   signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }

@@ -2563,6 +2563,17 @@ fn mac_login(
         if matched && LOCK_AFTER_MAC_LOGIN_CHECK.with(|lock| lock.get()) {
             crate::account_gate::lock_room_unlocked();
         }
+        // A device login is enough to end a stale client session, but not enough to open the
+        // owner's room out of it: the owner still enters the PIN or recovery key next.
+        if matched && crate::client_session::client_session_active_here() {
+            if crate::account_gate::room_lock_generation() == locks_then {
+                crate::bir_module::with_account_database(|db| {
+                    crate::client_session::clear_taxpayer_sign_in(db)?;
+                    Ok(())
+                })?;
+            }
+            return Ok(HostValue::Bool(false));
+        }
         let unlocked = matched
             && crate::account_gate::unlock_room(
                 locks_then,
@@ -3452,13 +3463,44 @@ pub(crate) fn receipt_page(
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
+fn receipt_belongs_to_printed_send(
+    receipt: &bir_core::db::SubmissionReceipt,
+    authorized_at: Option<&str>,
+    submitted_at: Option<&str>,
+) -> bool {
+    let Some(submitted_at) = submitted_at else {
+        return false;
+    };
+    let date_str = format!("{}T{}", receipt.received_date, receipt.received_time);
+    let Ok(receipt_naive) = chrono::NaiveDateTime::parse_from_str(&date_str, "%Y-%m-%dT%H:%M:%S")
+    else {
+        return false;
+    };
+    let Some(offset) = chrono::FixedOffset::east_opt(8 * 3600) else {
+        return false;
+    };
+    use chrono::TimeZone;
+    let Some(receipt_dt) = offset.from_local_datetime(&receipt_naive).single() else {
+        return false;
+    };
+    bir_core::filing_queue::receipt_belongs_to_this_generation(
+        receipt_dt,
+        authorized_at,
+        submitted_at,
+    )
+}
+
 /// The linked receipt page, or the still-unlinked receipt stored for this exact send.
 /// An unverified receipt never becomes `receipt_id`; this fallback is what lets the
-/// person open it while the return stays Submitted.
+/// person open it while the return stays Submitted. The filename is not enough on an
+/// amendment: the original and amendment share it, so the fallback also applies the
+/// same generation check that keeps the original's mail from confirming the amendment.
 fn receipt_page_for_send(
     db: &Database,
     receipt_id: Option<i64>,
     submission_filename: Option<&str>,
+    authorized_at: Option<&str>,
+    submitted_at: Option<&str>,
     mailbox: &str,
 ) -> Option<bir_print::frozen_html::ReceiptPage> {
     if let Some(page) = receipt_page(db, receipt_id, mailbox) {
@@ -3469,7 +3511,7 @@ fn receipt_page_for_send(
         .get_submission_receipts_by_filename(filename)
         .ok()?
         .into_iter()
-        .next()?;
+        .find(|receipt| receipt_belongs_to_printed_send(receipt, authorized_at, submitted_at))?;
     Some(receipt_page_from_row(&receipt, mailbox))
 }
 
@@ -3504,6 +3546,11 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft
+                    .queue_authorization
+                    .as_ref()
+                    .map(|authorization| authorization.authorized_at.as_str()),
+                draft.submitted_at.as_deref(),
                 &draft.email,
             );
             Ok((
@@ -3523,6 +3570,11 @@ pub(crate) fn print_fields(
                 db,
                 draft.receipt_id,
                 draft.submission_filename.as_deref(),
+                draft
+                    .queue_authorization
+                    .as_ref()
+                    .map(|authorization| authorization.authorized_at.as_str()),
+                draft.submitted_at.as_deref(),
                 &draft.email_address,
             );
             Ok((
@@ -3547,6 +3599,12 @@ pub(crate) fn print_fields(
                     db,
                     draft.lifecycle().receipt_id,
                     draft.lifecycle().submission_filename.as_deref(),
+                    draft
+                        .lifecycle()
+                        .queue_authorization
+                        .as_ref()
+                        .map(|authorization| authorization.authorized_at.as_str()),
+                    draft.lifecycle().submitted_at.as_deref(),
                     draft.submission_email(),
                 );
                 Ok((draft.print_field_map(), page, is_dry_run(&draft.lifecycle().status, draft.lifecycle().submitted_dry_run), draft.draft_id()))
@@ -4010,6 +4068,11 @@ fn import_archive_from(path: &std::path::Path) -> HostResult {
                     .field("duplicates_merged", counts.duplicates_merged as i64)
                     .field("profiles_refused", counts.profiles_refused as i64)
                     .field("profiles_merged", counts.profiles_merged as i64)
+                    .field("profile_details_kept", counts.profile_details_kept as i64)
+                    .field(
+                        "profile_details_filled",
+                        counts.profile_details_filled as i64,
+                    )
                     .field(
                         "unreadable_parts",
                         HostValue::Array(
@@ -5582,6 +5645,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 /** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
@@ -5780,6 +5845,80 @@ mod tests {
                 },
             })
             .map_err(|error| HostError::new(error.to_string()))?;
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// An amendment is a new send generation even when its filename is the original's.
+    /// The original's confirmation mail is evidence of the original send, never a receipt
+    /// page for the amendment that has no receipt of its own yet.
+    #[test]
+    fn an_amendments_print_page_does_not_show_the_originals_receipt() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        setup();
+        let profile = demo_profile();
+        let tin = profile.tin.full();
+        let filename = "00012345300000-2551Qv2018-122026Q1.xml";
+        let mut draft =
+            bir_core::forms::form_2551q::Form2551QDraft::new_from_profile(&profile, 2026, 1);
+        draft.is_amended = true;
+        draft.status = bir_core::forms::FilingStatus::Submitted;
+        draft.submission_filename = Some(filename.to_string());
+        draft.submitted_at = Some("2026-06-02T15:00:00+08:00".to_string());
+        let mut authorization = bir_core::filing_queue::QueueAuthorization::new(
+            "2551Q",
+            tin.clone(),
+            draft.period_code(),
+            bir_core::filing_queue::QueueAuthSource::Gui,
+        );
+        authorization.authorized_at = "2026-06-02T14:59:00+08:00".to_string();
+        draft.queue_authorization = Some(authorization);
+        let draft_json = serde_json::to_string(&draft).unwrap();
+
+        with_database(|db| {
+            db.conn_for_tests()
+                .execute(
+                    "INSERT INTO form_drafts
+                        (tin, form_code, taxable_year, quarter, status, data_json, updated_at)
+                     VALUES (?1, '2551Q', 2026, 1, 'Submitted', ?2, '2026-06-02 15:00:00')",
+                    (&tin, &draft_json),
+                )
+                .map_err(db_error)?;
+            let receipt = bir_core::receipt::BirReceiptConfirmation {
+                filename: filename.to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 6, 1).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 1, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "the original send's receipt".to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt_with_email_date(&receipt, None)
+                .map_err(db_error)?;
+            let (_, page, _, _) = print_fields(db, &tin, "2551Q", 2026, Some(1))?;
+            assert!(
+                page.is_none(),
+                "the amendment must not print the original send's receipt"
+            );
+
+            let amendment_receipt = bir_core::receipt::BirReceiptConfirmation {
+                filename: filename.to_string(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 6, 2).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(15, 5, 0).unwrap(),
+                source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+                raw_text: "the amendment's own receipt".to_string(),
+                raw_html: None,
+            };
+            db.save_submission_receipt_with_email_date(&amendment_receipt, None)
+                .map_err(db_error)?;
+            let (_, page, _, _) = print_fields(db, &tin, "2551Q", 2026, Some(1))?;
+            assert_eq!(
+                page.map(|page| page.body_text).as_deref(),
+                Some("the amendment's own receipt"),
+                "a receipt of this amendment generation still prints"
+            );
             Ok(())
         })
         .unwrap();
