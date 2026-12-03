@@ -8,6 +8,13 @@
    "target": "nav-library"
   },
   {
+   "id": "s1-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
    "id": "s1",
    "op": "wait_until",
    "target": "library-search",
@@ -29,6 +36,13 @@
    "id": "xs1",
    "op": "click",
    "target": "sb-new"
+  },
+  {
+   "id": "xs2-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
   },
   {
    "id": "xs2",

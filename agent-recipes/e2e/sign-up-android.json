@@ -17,6 +17,11 @@
    "timeout_ms": 5000
   },
   {
+   "id": "s1h",
+   "op": "system",
+   "action": "keyboard_hide"
+  },
+  {
    "id": "s2",
    "op": "click",
    "target": "new-tp-start-trigger"
