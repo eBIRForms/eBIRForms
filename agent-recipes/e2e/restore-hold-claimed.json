@@ -1,0 +1,46 @@
+{
+ "v": 1,
+ "name": "e2e-restore-hold-claimed",
+ "app": "bir-shell",
+ "params": [
+  "tin",
+  "year",
+  "period"
+ ],
+ "steps": [
+  {
+   "id": "mark",
+   "op": "invoke",
+   "name": "test.restore_hold",
+   "args": {
+    "hold": true,
+    "claimed": true
+   }
+  },
+  {
+   "id": "close",
+   "op": "invoke",
+   "name": "form.dismiss",
+   "args": {
+    "discard": true
+   },
+   "needs": [
+    "mark"
+   ]
+  },
+  {
+   "id": "open",
+   "op": "invoke",
+   "name": "form.open",
+   "args": {
+    "code": "2551Q",
+    "year": "$year",
+    "period": "$period",
+    "tin": "$tin"
+   },
+   "needs": [
+    "close"
+   ]
+  }
+ ]
+}
