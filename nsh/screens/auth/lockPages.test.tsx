@@ -95,6 +95,16 @@ test("desktop: the lock page asks for an available biometric once by itself, wit
   expect(app.texts()).toContain("Unlock with Windows Hello");
 });
 
+test("desktop: the Windows Hello automatic prompt does not repeat on a rerender of the same lock appearance", async () => {
+  const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "windows_hello", wrong: true } } });
+  await app.waitFor("text:calls: biometric");
+  await app.type("id:owner-lock-pin", "0000");
+  await app.waitFor("text:Wrong PIN.");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(app.texts()).toContain("calls: biometric,verify");
+  expect(app.texts()).not.toContain("calls: biometric,biometric,verify");
+});
+
 test("desktop: windows hello label is the interface's label", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", biometric: "windows_hello" } } });
   expect(app.texts()).toContain("Unlock with Windows Hello");
