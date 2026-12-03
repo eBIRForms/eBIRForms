@@ -251,11 +251,13 @@ fn the_export_on_a_private_bus() {
     let _ser = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     private_bus();
     export::set_test_rule(true);
+    export::set_test_opt_in(true);
 
     use std::sync::mpsc;
     let (to_main, on_main) = mpsc::channel::<Box<dyn FnOnce() + Send>>();
     let main = std::thread::spawn(move || {
         export::set_test_rule(true);
+        export::set_test_opt_in(true);
         loop {
             while glib::MainContext::default().iteration(false) {}
             match on_main.recv_timeout(Duration::from_millis(15)) {
@@ -366,6 +368,26 @@ fn numbering_matches_the_fork_shape() {
 /// Regression test: at the first Linux run of the app the follower's
 /// `effect` panicked at module evaluation ("no reactive runtime") and
 /// the window died before sign-in.
+/// The 0.8 default: with no opt-in nothing of the export runs — no bus
+/// connection, no watch, no placement — even on KDE with a live bus and
+/// a menu given, and the reads answer false. The window keeps its own
+/// menu row on KDE as on main. Regression coverage of the 0.8 ruling:
+/// the export is opt-in while the follow-up issue's four faults stand.
+#[test]
+fn a_default_start_makes_no_bus_call() {
+    let _ser = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    private_bus();
+    export::set_test_rule(true); // KDE — the one desktop the export is for
+    // No opt-in anywhere: the production default.
+    export::follow();
+    assert!(!export::available());
+    assert!(!export::active());
+    export::set_menu_for_test(menu());
+    export::replace_for_test();
+    assert!(!export::active());
+    assert_eq!(export::bus_calls_for_test(), 0, "not even one bus reach");
+}
+
 #[test]
 fn module_functions_without_a_reactive_runtime_do_not_panic() {
     let _ser = SERIAL.lock().unwrap_or_else(|e| e.into_inner());

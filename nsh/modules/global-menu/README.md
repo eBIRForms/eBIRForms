@@ -8,9 +8,15 @@ the module exports the application menu as a `com.canonical.dbusmenu` object on
 the session bus, ties it to the app's window through the
 `com.canonical.AppMenu.Registrar` on X11 and KWin's `org_kde_kwin_appmenu`
 protocol on Wayland (Plasma 6 keeps both), and dispatches a click on the panel
-exactly as the window's own menu bar dispatches it. Off KDE, without the
-registrar, or with `NSH_GLOBAL_MENU=0` in the environment, nothing happens and
-the window keeps its own menu.
+exactly as the window's own menu bar dispatches it.
+
+**On the 0.8 line the export is OFF by default**: nothing of it runs — not even
+the session-bus query — unless the environment opts in with `NSH_GLOBAL_MENU=1`
+(`true`/`yes`/`on` also enable; any other or absent value is off). The window
+keeps its own menu row on KDE exactly as on every other desktop. The opt-in is
+the 0.8 ruling while four follow-up faults (panel-click dispatch, listener
+reporting, a late registrar's tie, the startup bus connect) are fixed on their
+own issue; enabling it before then is for developing that fix.
 
 ## The kit API it needs
 

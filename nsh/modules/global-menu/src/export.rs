@@ -62,18 +62,58 @@ pub(crate) fn rule(
     kde && registrar()
 }
 
-/// KDE and no opt-out: whether to look for a Global Menu at all (asked
-/// once per process). The registrar half is answered separately, so this
-/// is env-only and cheap on any thread.
+/// KDE and an explicit opt-in: whether to run the export at all. On the
+/// 0.8 line the export is OFF BY DEFAULT — nothing of it runs, not even
+/// the bus query — unless the environment opts in (`NSH_GLOBAL_MENU=1`,
+/// named in the module README), while the four faults of the follow-up
+/// issue stand. Asked once per process in production; tests answer per
+/// thread so the default-off proof and the bus tests can differ.
 fn wanted() -> bool {
-    static ANSWER: OnceLock<bool> = OnceLock::new();
-    *ANSWER.get_or_init(|| {
-        rule(
-            std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
-            std::env::var("NSH_GLOBAL_MENU").ok().as_deref(),
-            || true,
+    #[cfg(not(test))]
+    {
+        static ANSWER: OnceLock<bool> = OnceLock::new();
+        *ANSWER.get_or_init(wanted_from_env)
+    }
+    #[cfg(test)]
+    {
+        wanted_for_test()
+    }
+}
+
+/// The environment's opt-in: `NSH_GLOBAL_MENU` set to an enabling value.
+/// Any other or absent value — including the old opt-out `0` — is off.
+fn opted_in_env() -> bool {
+    std::env::var("NSH_GLOBAL_MENU").ok().is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
         )
     })
+}
+
+/// KDE as the environment reports it (the registrar half is answered
+/// separately, so this is env-only and cheap on any thread).
+fn kde_env() -> bool {
+    rule(
+        std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
+        None,
+        || true,
+    )
+}
+
+/// Production's one answer.
+fn wanted_from_env() -> bool {
+    opted_in_env() && kde_env()
+}
+
+/// The test answer: the halves read the thread's own rules, falling back
+/// to the environment — so the default, with no test rule set, is the
+/// production default: off.
+#[cfg(test)]
+fn wanted_for_test() -> bool {
+    let opt_in = TEST_OPT_IN.with(|o| o.get()).unwrap_or_else(opted_in_env);
+    let kde = TEST_RULE.with(|r| r.get()).unwrap_or_else(kde_env);
+    opt_in && kde
 }
 
 // ---------- the shared answers (written on the main thread, read anywhere) ----------
@@ -173,6 +213,8 @@ thread_local! {
 /// The session bus of the export: `DBUS_SESSION_BUS_ADDRESS` in tests,
 /// the user's in production — gio answers both.
 fn bus() -> Option<gio::DBusConnection> {
+    #[cfg(test)]
+    BUS_CALLS.with(|c| c.set(c.get() + 1));
     gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()
 }
 
@@ -214,10 +256,6 @@ fn registrar_present() -> bool {
 
 /// The Global Menu takes the application menu in this process now.
 pub(crate) fn available() -> bool {
-    #[cfg(test)]
-    if let Some(rule) = TEST_RULE.with(|r| r.get()) {
-        return rule && registrar_present();
-    }
     wanted() && registrar_present()
 }
 
@@ -293,6 +331,9 @@ struct RuntimeProbe;
 /// `active()` is the read every consumer makes inside a component, so the
 /// install lands there at the latest.
 fn try_install() {
+    if !wanted() {
+        return;
+    }
     if !WANT_FOLLOW.load(Ordering::SeqCst) || INSTALLED.load(Ordering::SeqCst) {
         return;
     }
@@ -398,6 +439,9 @@ pub(crate) fn registrar_changed(up: bool) {
 /// ended when it went. MAIN THREAD ONLY — every gio object and every
 /// piece of export state is affine to this thread.
 pub(crate) fn main_replace() {
+    if !wanted() {
+        return;
+    }
     let up = registrar_up_main();
     if !up {
         drop(EXPORT.with(|e| e.borrow_mut().take()));
@@ -588,12 +632,28 @@ thread_local! {
 #[cfg(test)]
 thread_local! {
     static TEST_RULE: Cell<Option<bool>> = const { Cell::new(None) };
+    static TEST_OPT_IN: Cell<Option<bool>> = const { Cell::new(None) };
+    /// Every `bus()` reach, counted: the default-off proof asserts zero.
+    static BUS_CALLS: Cell<u64> = const { Cell::new(0) };
 }
 
-/// Tests decide the KDE-and-no-opt-out half of the rule.
+/// Tests decide the KDE half of the rule.
 #[cfg(test)]
 pub(crate) fn set_test_rule(rule: bool) {
     TEST_RULE.with(|r| r.set(Some(rule)));
+}
+
+/// Tests decide the opt-in half; unset, the environment answers — whose
+/// default is off.
+#[cfg(test)]
+pub(crate) fn set_test_opt_in(opt_in: bool) {
+    TEST_OPT_IN.with(|o| o.set(Some(opt_in)));
+}
+
+/// The thread's `bus()` reaches so far.
+#[cfg(test)]
+pub(crate) fn bus_calls_for_test() -> u64 {
+    BUS_CALLS.with(|c| c.get())
 }
 
 /// Tests drive the main-thread placement directly: the test thread is
