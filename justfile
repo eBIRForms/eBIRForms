@@ -1508,8 +1508,15 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         if [ "$REAL_TOOLS" = "$SHARED_TOOLS" ]; then DEFAULT_WRAPPER="$HOME/BuwizNsh/nsh2404.sh"
         else DEFAULT_WRAPPER="$(dirname "$REAL_TOOLS")/nsh2404-$(basename "$REAL_TOOLS").sh"; fi
         WRAPPER="${NSH_WRAPPER:-$DEFAULT_WRAPPER}"
-        [ -x "$WRAPPER" ] || { echo "nsh-run-agent: no $WRAPPER: run scripts/setup-linux-nsh.sh" >&2; exit 1; }
-        NSH_RUN=("$WRAPPER")
+        # The wrapper is used when it is there; without it the agent runs natively, as it did
+        # before the pinned image. NSH_LINUX_WRAPPER=1 makes the image mandatory (a machine that
+        # must never build outside it); then a missing wrapper is the error it was.
+        if [ -x "$WRAPPER" ]; then
+            NSH_RUN=("$WRAPPER")
+        elif [ "${NSH_LINUX_WRAPPER:-}" = 1 ]; then
+            echo "nsh-run-agent: NSH_LINUX_WRAPPER=1 but no $WRAPPER: run scripts/setup-linux-nsh.sh" >&2
+            exit 1
+        fi
     fi
     export GPUI_AGENT=1 GPUI_AGENT_ADDR="${GPUI_AGENT_ADDR:-127.0.0.1:17421}"
     # .env (dotenv-load) may hold the live SFTP account and relay: the guard below removes every one of them.
