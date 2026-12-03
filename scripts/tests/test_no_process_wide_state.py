@@ -122,6 +122,18 @@ MACHINERY_TESTS = {
 }
 
 
+# temp_env is process-wide mutation with no lock, so it is never allowed — except in
+# tests that already re-exec themselves in a child process (the mutation dies with
+# the child) AND drive production machinery that reads the real environment: a
+# blocking test_env tier would hold the writer lock against the machinery's own
+# readers, and the scoped tier is reserved for the named machinery helpers.
+# background_cron's practice-worker test is the one case; the reason is written
+# at the site (crates/bir-core/src/background_cron.rs, the CHILD-gated test).
+ALLOWED_TEMP_ENV = {
+    "crates/bir-core/src/background_cron.rs",
+}
+
+
 def rust_files():
     for base in SCAN_ROOTS:
         for path in sorted(base.rglob("*.rs")):
@@ -156,7 +168,7 @@ class NoProcessWideStateTests(unittest.TestCase):
         )
 
     def test_no_temp_env_anywhere(self):
-        findings = self.scan(TEMP_ENV, {}, "temp_env")
+        findings = self.scan(TEMP_ENV, ALLOWED_TEMP_ENV, "temp_env")
         self.assertEqual(
             [],
             findings,

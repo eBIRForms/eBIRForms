@@ -9043,7 +9043,12 @@ mod tests {
                 },
             ))
             .unwrap();
-        crate::test_env::with_vars(
+        // temp_env on purpose (#945): the practice worker under test is production code that
+        // reads the real process environment and drives shared machinery inside the closure — a
+        // blocking test_env tier would hold the writer lock against the machinery's own readers.
+        // The test already re-execs itself in a child process (the CHILD env gate above), so the
+        // mutation dies with the child and no other test can observe it.
+        temp_env::with_vars(
             [
                 (
                     "BIR_DATABASE_PATH",
