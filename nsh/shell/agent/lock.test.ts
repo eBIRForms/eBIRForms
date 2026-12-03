@@ -78,6 +78,27 @@ test("a locked frame does not poll even for quit", async () => {
   expect(did).toEqual([]);
 });
 
+test("a host shutdown quits a locked frame without polling the command queue", async () => {
+  const { did, deps } = fakeFrame();
+  let takes = 0;
+  const stop = startAgentBridge({
+    start: () => ({ built: true, active: true, address: "127.0.0.1:1", note: null }),
+    drain: () => true,
+    take: () => {
+      takes++;
+      return null;
+    },
+    deps,
+    every: 5,
+    drainEvery: 5,
+    open: () => false,
+  });
+  await until(() => did.length > 0);
+  stop();
+  expect(did).toEqual(["quit"]);
+  expect(takes).toBe(0);
+});
+
 test("the frame is not open to the agent before it has booted", () => {
   expect(app.booted()).toBe(false);
   expect(app.agentLocked()).toBe(true);

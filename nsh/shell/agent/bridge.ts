@@ -84,10 +84,21 @@ export function startAgentBridge(options: BridgeOptions = {}): () => void {
   const drain = options.drain ?? drainAgent;
   const deps = options.deps ?? frameDeps();
   const state: AgentState = { form: null };
+  let quitting = false;
   return startPolls(
     [
       // The host's side: the listener's requests are answered on this thread, which owns the database.
-      { name: "agent-drain", every: options.drainEvery ?? AGENT_DRAIN_MS, run: () => void drain() },
+      // Shutdown is dataless and passes the host lock: end the run here rather than polling the
+      // owner-scoped command queue for a quit the closed frame may never read.
+      {
+        name: "agent-drain",
+        every: options.drainEvery ?? AGENT_DRAIN_MS,
+        run: () => {
+          if (quitting || !drain()) return;
+          quitting = true;
+          void deps.quit();
+        },
+      },
       // The frame's side: the commands those requests queued.
       {
         name: "agent",
