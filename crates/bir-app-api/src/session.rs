@@ -2582,6 +2582,9 @@ mod tests {
     #[cfg(feature = "agent")]
     #[test]
     fn close_clears_agent_ui_commands_before_the_next_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = test_turn();
         let _scratch = scratch();
         let queue = crate::agent::UiQueue::new();

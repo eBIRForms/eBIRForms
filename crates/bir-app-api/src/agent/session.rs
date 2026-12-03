@@ -2615,6 +2615,9 @@ mod tests {
 
     #[test]
     fn rebuild_clears_commands_queued_against_the_old_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let commands = UiQueue::new();
         commands.push(json!({"op": "go", "view": "filings"}));
         let mut session = Session::new(commands.clone());
