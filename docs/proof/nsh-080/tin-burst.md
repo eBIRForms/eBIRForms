@@ -4,8 +4,8 @@ Result: **app bug, fixed app-side**. The app's `DigitCellInput` copied the pre-0
 
 ## Evidence
 
-- Before: [`tin-burst-before.gif`](tin-burst-before.gif) — a real fast 12-digit keyboard burst `000123453000` left the nine-digit TIN as `001234530` in the pre-fix fixture run (the first probe also produced `530001200`).
-- After: [`tin-burst-after.gif`](tin-burst-after.gif) — the same real fast burst left `000123453`.
+- Before: [`tin-burst-before.gif`](https://github.com/eBIRForms/eBIRForms/blob/proof-media/946/docs/proof/nsh-080/tin-burst-before.gif) — a real fast 12-digit keyboard burst `000123453000` left the nine-digit TIN as `001234530` in the pre-fix fixture run (the first probe also produced `530001200`).
+- After: [`tin-burst-after.gif`](https://github.com/eBIRForms/eBIRForms/blob/proof-media/946/docs/proof/nsh-080/tin-burst-after.gif) — the same real fast burst left `000123453`.
 - The app-side fix is the same upstream rule in `nsh/ui/fields.tsx`: a collapsed caret reported beyond the modelled end is ahead of its edit and is left alone; carets inside the model still return to the end.
 
 ## Driver reproduction and its limit

@@ -100,8 +100,7 @@
   },
   "dependencies": {
     "nsh-global-menu": {
-      "github": "hexuria/nsh-global-menu",
-      "rev": "dfbb6620bc64504b84f3a1173b393e38f30720da",
+      "path": "modules/global-menu",
       "targets": [
         "linux"
       ]

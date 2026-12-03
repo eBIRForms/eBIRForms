@@ -4,9 +4,7 @@
     {
       "name": "nsh-global-menu",
       "version": "0.1.0",
-      "source": "git+https://github.com/hexuria/nsh-global-menu?rev=dfbb6620bc64504b84f3a1173b393e38f30720da",
-      "commit": "dfbb6620bc64504b84f3a1173b393e38f30720da",
-      "dir": "github.com/hexuria/nsh-global-menu/dfbb6620bc64",
+      "path": "modules/global-menu",
       "module": "nsh-global-menu"
     }
   ]

@@ -1,10 +1,34 @@
 # eBIRForms app dry run on upstream NSH 0.8.0
 
-Throwaway branch: `kit/nsh-080-dry-run`. Kit: `hexuria/nsh` `line/0.8.0` at `fc94695ccd0ef18cb93ed7e6b89d59ea9bc9ee1f`; CLI `nsh 0.8.0+hexuria.1 (fc94695)`, built without the agent feature. App pin commit: `42d1d098a`.
+Branch: `kit/nsh-080-dry-run`. Current kit pin: `hexuria/nsh` `line/0.8.0` at `f931a916f2cdc414c1e9ec09ab849fb35b6e1975`; CLI `nsh 0.8.0+hexuria.1 (f931a91)`. The first dry-run compile/test numbers below were taken at the earlier 0.8 commit `fc94695ccd0ef18cb93ed7e6b89d59ea9bc9ee1f` without the agent feature; the pin moved to `f931a916` because plug `6472b1b9` requires its snapshot API.
 
 Safety: every app/test run used `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BYPASS=1 BIR_SFTP_DRY_RUN=1`; no production sign-in, production relay, real BIR, or `BIR_SFTP_LIVE` was used. The macOS run used a scratch database and no Queue/Send/Submit.
 
-## Counts
+## Device comparison at the final pin
+
+macOS smoke through gpui-agent, `--accounts mock --allow-send`, gpui-agent-cli 0.5.0. Old baseline: `cabebb93` plus the accounts batch content on the pinned kit (`88cc9f247`, plug `365adda2`). New: this branch at the final pin (`f931a916`, plug `6472b1b9`). Separate target directories.
+
+| recipe | pinned kit | NSH 0.8 |
+|---|---|---|
+| sign-in-mock-fresh | pass | pass |
+| setup-start | pass | pass |
+| sign-up | pass | pass |
+| tax-year | pass | pass |
+| navigate | pass | pass |
+| open-2551q | pass | pass |
+| money-boxes | pass | pass |
+| sheet-press | skipped: no desktop variant | skipped: no desktop variant |
+| delete-row | pass | pass |
+| queue-send | pass | pass |
+| queue | pass | pass |
+| birth-date | pass | pass |
+| sign-out | pass | pass |
+
+`sign-out` was rerun twice by itself after merging the accounts batch: pass in 2710 ms and 2804 ms. The full smoke then passed end to end; its `sign-out` pass was 2832 ms.
+
+Cold build + first window ready: pinned kit 103.510 s; NSH 0.8 205.947 s. Smoke recipe wall time was 131.165 s old versus 143.870 s new.
+
+## Counts at the first dry-run kit (`fc94695`)
 
 | gate | before adaptations | after adaptations |
 |---|---:|---:|
@@ -13,31 +37,30 @@ Safety: every app/test run used `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BY
 | TypeScript/headless files | 245 files, 229 passed, 16 failed | 245 files, 245 passed, 0 failed |
 | TypeScript/headless tests | 2444 run, 2398 passed, 45 failed, 1 skipped | 2444 run, 2443 passed, 0 failed, 1 skipped |
 
-The before log is `/Users/devin/job-618/nsh080-test-before5.log`; the final after log is `/Users/devin/job-618/nsh080-final2-logs/full.log` on the machine that ran the dry run.
+The before log is `<job-log>/nsh080-test-before5.log`; the final after log is `<job-log>/nsh080-final2-logs/full.log` on the machine that ran the dry run.
 
 ## Compile failures
 
 | file:line | first error | class | result |
 |---|---|---|---|
 | `nsh/ui/fields.tsx:507` and `:929` | wrapper object is missing `InputRef.clearSelection` and `InputRef.selectAll` | upstream API change: `ViewRef` gained these methods in upstream `c60e6d8af` (`text: Add ViewRef.selectAll()...`) | fixed in `bbd5bfb` by forwarding both methods |
-| `nsh/shell/chrome.ts:26` | `Property 'inGlobalMenu' does not exist on type 'MenuModule'` | old-fork API absent upstream | fixed by pinning `nsh-global-menu` `dfbb6620bc64504b84f3a1173b393e38f30720da` and following `GlobalMenu.onChange` |
-| `nsh/shell/desktop/actions.ts:48` | `Property 'available' does not exist on type 'TrayModule'` | old-fork API absent upstream | fixed by pinning `nsh-global-menu` `dfbb6620bc64504b84f3a1173b393e38f30720da`; macOS/Windows keep their always-available tray rule and Linux asks the module |
+| `nsh/shell/chrome.ts:26` | `Property 'inGlobalMenu' does not exist on type 'MenuModule'` | old-fork API absent upstream | fixed by carrying `nsh-global-menu` in this repository as `nsh/modules/global-menu` and following `GlobalMenu.onChange` |
+| `nsh/shell/desktop/actions.ts:48` | `Property 'available' does not exist on type 'TrayModule'` | old-fork API absent upstream | fixed by the in-repository module; macOS/Windows keep their always-available tray rule and Linux asks the module |
 
 ## `nsh-global-menu` wiring result
 
-The module now wires in the upstream shape. The app pins:
+The module now wires in the upstream shape from a public path inside this repository:
 
 ```json
 "dependencies": {
   "nsh-global-menu": {
-    "github": "hexuria/nsh-global-menu",
-    "rev": "dfbb6620bc64504b84f3a1173b393e38f30720da",
+    "path": "modules/global-menu",
     "targets": ["linux"]
   }
 }
 ```
 
-The first module fix (`e7b2a89e4595033eff55ce09b05c99f9bccf64e1`, module PR `hexuria/nsh-global-menu#1`) gives the crate an inert `#[native_module("nsh-global-menu")]` root off Linux, so the all-target describe build is clean. The second (`dfbb6620bc64504b84f3a1173b393e38f30720da`) depends on the published `nsh-*` 0.8.0 crates instead of a second Git copy; the app's generated workspace patches those crates to the one kit checkout. Direct cargo builds carry the same `[patch.crates-io]` table for the same reason. With that, `just nsh-check` passes with 0 TypeScript errors and builds `nsh-app-ebirforms, nsh-global-menu`.
+The module source imported at `dfbb6620bc64504b84f3a1173b393e38f30720da` gives the crate an inert `#[native_module("nsh-global-menu")]` root off Linux, so the all-target describe build is clean. It depends on the published `nsh-*` 0.8.0 crates instead of a second Git copy; the app's generated workspace patches those crates to the one kit checkout. Direct cargo builds carry the same `[patch.crates-io]` table for the same reason. With that, `just nsh-check` passes with 0 TypeScript errors and builds `nsh-app-ebirforms, nsh-global-menu`.
 
 The desktop tests use `OpenOptions.modules` stand-ins only where a Linux test describes a panel with a StatusNotifier host (or explicitly no tray). This preserves the user-facing assertions: macOS/Windows still always offer tray hide; ordinary Linux does only while the module says a host exists; GNOME without one gets Quit/Cancel. One adjacent upstream focus change surfaced there: the no-tray dialog no longer had Quit on the keyboard, so the app now focuses that default destructive choice explicitly rather than weakening the Enter test.
 
@@ -84,7 +107,7 @@ The desktop tests use `OpenOptions.modules` stand-ins only where a Linux test de
 
 ## macOS real-window run
 
-Run once at `76d0e3798efcdedffc331a941fd0e281ca43f5d8` with a scratch database; the short visual verification of the menu fix ran at `fc5a6acaaab4267c6f397ae19a35bb54692970a2` (the report itself is uncommitted at that point). Evidence is committed in `docs/proof/nsh-080/app-run/`.
+Run once at `76d0e3798efcdedffc331a941fd0e281ca43f5d8` with a scratch database; the short visual verification of the menu fix ran at `fc5a6acaaab4267c6f397ae19a35bb54692970a2` (the report itself is uncommitted at that point). Evidence media is on branch `proof-media/946` under [`docs/proof/nsh-080/app-run/`](https://github.com/eBIRForms/eBIRForms/blob/proof-media/946/docs/proof/nsh-080/app-run/).
 
 Visible results:
 
@@ -96,12 +119,12 @@ Visible results:
 
 ## Building this branch on Windows
 
-The app branch is `kit/nsh-080-dry-run`. The kit is `hexuria/nsh` `line/0.8.0` at exactly `fc94695ccd0ef18cb93ed7e6b89d59ea9bc9ee1f`. Build the CLI without the agent feature (its default features):
+The app branch is `kit/nsh-080-dry-run`. The kit is `hexuria/nsh` `line/0.8.0` at exactly `f931a916f2cdc414c1e9ec09ab849fb35b6e1975`. Build the CLI without the agent feature (its default features):
 
 ```powershell
 git clone https://github.com/hexuria/nsh.git C:\w\nsh
 Set-Location C:\w\nsh
-git checkout fc94695ccd0ef18cb93ed7e6b89d59ea9bc9ee1f
+git checkout f931a916f2cdc414c1e9ec09ab849fb35b6e1975
 $env:RUSTUP_TOOLCHAIN = "1.99.0"
 $env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"
 $env:RUST_MIN_STACK = "268435456"
@@ -120,8 +143,7 @@ nsh build
 
 The prerequisites are the repository's Windows prerequisites: MSVC Build Tools with the C++ workload and Windows SDK, LLVM/libclang, Strawberry Perl, NASM, WebView2, PowerShell 7, Rust 1.99.0 and `just`. Use a scratch database for any real run and never set `BIR_SFTP_LIVE`.
 
-## Mechanical pin-PR blockers found today
+## Upstream follow-ups found today
 
 1. Decide the correct adaptation for upstream input selection/focus ordering in the sign-in email field and code cells. The fast-TIN reordering itself is fixed app-side; the remaining driver gap is that the kit macOS synthetic typing path cannot reproduce real keyboard ordering (issue text in `docs/proof/nsh-080/tin-burst.md`).
-2. Review/land the module pull request `hexuria/nsh-global-menu#1`; the app currently pins its head `dfbb6620bc64504b84f3a1173b393e38f30720da`.
-3. Route the two upstream driver gaps if desired: synthetic typing cannot reproduce real keyboard ordering (`docs/proof/nsh-080/tin-burst.md`), and the hidden desktop host can consume a launch-time viewport before the implicit window exists (failure table). No app-side test failure remains.
+2. Route the two upstream driver gaps if desired: synthetic typing cannot reproduce real keyboard ordering (`docs/proof/nsh-080/tin-burst.md`), and the hidden desktop host can consume a launch-time viewport before the implicit window exists (failure table). No app-side test failure remains.

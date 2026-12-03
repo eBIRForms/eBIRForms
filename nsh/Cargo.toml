@@ -7,13 +7,13 @@ publish = false
 # Its own workspace, as the retired shell's was: the root workspace (and its Cargo.lock) never sees this crate.
 [workspace]
 
-# Every nsh-* crate comes from the one NSH checkout, by path (the hexuria/nsh fork, branch buwiz-next, NSH 0.6.1; the pin is NSH_PINNED_REF in .github/workflows/nsh.yml).
+# Every nsh-* crate comes from the one NSH checkout, by path. The checkout commit is `kit_ref` in `nsh/kit-pins.toml`.
 # The checkout is a SIBLING of the buwiz-forms checkout: <parent>/buwiz-forms and <parent>/nsh, so from this folder it is ../../nsh.
 # The worktree layout (features/nsh-tsx/{buwiz-forms,nsh}) and CI (.github/workflows/nsh.yml) both follow it. The nsh CLI takes
 # the source from these paths (`cargo metadata` makes them absolute), so relative paths work with nsh check/build/test/run.
 # Never mix sources: a version or source mismatch is a cargo error. See nsh/AGENTS.md and docs/platforms/nsh.md.
 [dependencies]
-nsh-global-menu = { git = "https://github.com/hexuria/nsh-global-menu", rev = "dfbb6620bc64504b84f3a1173b393e38f30720da" }
+nsh-global-menu = { path = "modules/global-menu" }
 nsh-core = { path = "../../nsh/crates/nsh-core" }
 
 # The door: the UI-free host functions of the Rust brain, in plain SQLite (no sqlcipher, no database key).
@@ -172,7 +172,7 @@ nsh-extra = { path = "../../nsh/crates/nsh-extra" }
 
 # One NSH per build: the plug declares its nsh-* crates as git dependencies on hexuria/nsh, and cargo treats the
 # same crate from two sources as two different crates. Redirect every nsh-* the plug pulls to this app's own
-# checkout (the sibling ../nsh at the pin, which has every door the plug's NSH branch `gpui-agent` has). Keep this
+# checkout (the sibling ../nsh at `kit_ref`). Keep this
 # list covering every nsh-* git dependency of the plug. nsh carries this table into the workspace it generates
 # (nsh/.nsh/rust), which is a workspace root of its own and would otherwise build the Git copy as well.
 [patch."https://github.com/hexuria/nsh"]

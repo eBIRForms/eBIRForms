@@ -4862,7 +4862,6 @@ dependencies = [
 [[package]]
 name = "nsh-global-menu"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-global-menu?rev=dfbb6620bc64504b84f3a1173b393e38f30720da#dfbb6620bc64504b84f3a1173b393e38f30720da"
 dependencies = [
  "gdk4-wayland",
  "gdk4-x11",
