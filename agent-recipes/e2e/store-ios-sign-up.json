@@ -57,10 +57,7 @@
    "id": "s6",
    "op": "set_value",
    "target": "$tin_field",
-   "value": "$tin",
-   "needs": [
-    "s5"
-   ]
+   "value": "$tin"
   },
   {
    "id": "s7",
