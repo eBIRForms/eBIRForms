@@ -1387,6 +1387,15 @@ class Agent:
             raise SuiteError(f"snapshot failed: {self.log.redact(err)[-300:]}")
         return data
 
+    def keybindings(self):
+        code, data, err = self.json("keybindings", timeout=30)
+        if code or not isinstance(data, dict):
+            raise SuiteError(f"keybindings failed: {self.log.redact(err)[-300:]}")
+        rows = data.get("result", data).get("keybindings") if isinstance(data.get("result", data), dict) else None
+        if not isinstance(rows, list):
+            raise SuiteError("keybindings failed: the answer has no keybindings list")
+        return rows
+
 
 def first_json(text):
     """The first JSON object in `text` (the CLI prints one; stray lines around it are ignored)."""
@@ -1536,15 +1545,28 @@ def wants_line_of(path, step_id):
 
 
 def resolve_param(param, spec, agent, log):
-    """Resolve one suite parameter from a fresh snapshot, logging exactly what happened."""
+    """Resolve one suite parameter from a fresh snapshot or keybinding catalog, logging exactly what happened."""
     t0 = time.monotonic()
     node = None
-    try:
-        value, node = resolve_node(spec, agent.snapshot())
-    except SuiteError as error:
-        value, why = None, str(error)
+    if isinstance(spec, dict) and spec.get("keybinding_chords"):
+        wanted = {str(chord).lower() for chord in spec["keybinding_chords"]}
+        value = None
+        try:
+            for row in agent.keybindings():
+                if str(row.get("chord", "")).lower() in wanted:
+                    value = row.get("id")
+                    break
+        except SuiteError as error:
+            why = str(error)
+        else:
+            why = "no keybinding has chord " + "/".join(sorted(wanted))
     else:
-        why = "no node matches " + json.dumps(spec)
+        try:
+            value, node = resolve_node(spec, agent.snapshot())
+        except SuiteError as error:
+            value, why = None, str(error)
+        else:
+            why = "no node matches " + json.dumps(spec)
     log.line("resolve", f"${param}", value or why, (time.monotonic() - t0) * 1000)
     return value, node, why
 
