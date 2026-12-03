@@ -21,7 +21,8 @@
    "name": "store-00-sign-in-shot",
    "required": true,
    "observe": true,
-   "ios": "store-ios-00-signin-shot.json"
+   "ios": "store-ios-00-signin-shot.json",
+   "rotate": "portrait"
   },
   {
    "name": "store-01-signin",
