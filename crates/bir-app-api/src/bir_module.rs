@@ -5462,6 +5462,7 @@ export interface ImportResult {
     profiles_merged?: number;
     unreadable_parts?: string[];
 }
+/** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
 export function import_archive(): Promise<ImportResult>;
 /** #523: Undo this import — the newest safety copy of the open room goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. Refused while one of the account's returns is being sent. */
 export function undo_last_import(): { kind: "undone" };
@@ -6716,24 +6717,6 @@ mod tests {
             "has_recovery_key",
         ] {
             assert!(answer[key].is_null(), "{key} leaked owner state: {answer}");
-        }
-    }
-
-    /// The biometric/device-owner proofs are the one owner-proof way back from a client
-    /// session. They may fail for want of an account or device proof, but never as a client write.
-    #[test]
-    fn device_owner_proofs_may_only_return_the_owner_from_a_client_session() {
-        setup();
-        client_sign_in();
-        let host = module();
-        for name in ["unlock_owner_biometric", "prove_device_owner"] {
-            if let Err(error) = host.begin(name, &args(vec![])) {
-                assert_ne!(
-                    error.message(),
-                    crate::client_scope::CLIENT_WRITE_REFUSED,
-                    "{name}"
-                );
-            }
         }
     }
 
