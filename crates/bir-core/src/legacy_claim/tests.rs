@@ -3,7 +3,7 @@
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 
-use super::files::BACKUP_BUSY_LIMIT_MS;
+use super::files::{BACKUP_BUSY_LIMIT_MS, BACKUP_TIME_LIMIT_MS};
 use super::fixtures::*;
 use super::*;
 
@@ -2622,6 +2622,144 @@ fn a_busy_room_backup_is_transient_and_retries() {
     );
 }
 
+/// #1055: the room's owner lock is already held before SQLite's online backup may overwrite
+/// the room file. Another process must see that boundary at the first durable step of the move,
+/// not only after the copy is finished.
+#[test]
+fn the_room_owner_lock_is_held_before_the_overwrite() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    let room_file = install.room_file(&room);
+    let Start::Ready(ready) = claim.start(&who) else {
+        panic!("not ready")
+    };
+    let observed = std::rc::Rc::new(std::cell::Cell::new(None));
+    let seen = observed.clone();
+    at_point(Cut::AfterRoomDir, move || {
+        seen.set(Some(foreign_lock_free(&room_file)))
+    });
+    done_room(&ready.claim(&claim));
+    assert_eq!(
+        observed.get(),
+        Some(false),
+        "the room owner lock must be held before the overwrite"
+    );
+}
+
+/// #1055: the backup loop is bounded even when every step reports More. A large source needs
+/// more than one step; with the test's zero budget the move must end transiently instead of
+/// looping as though progress alone made the loop unbounded.
+#[test]
+fn the_backup_loop_has_a_deadline_even_while_pages_copy() {
+    let install = Install::new();
+    let db = unlocked(&install);
+    db.conn
+        .execute_batch(
+            "CREATE TABLE backup_padding(v BLOB NOT NULL);
+             INSERT INTO backup_padding(v) VALUES (randomblob(900000));",
+        )
+        .unwrap();
+    close(db);
+    BACKUP_TIME_LIMIT_MS.with(|limit| limit.set(Some(0)));
+    let outcome = claim_unlocked(&install, &account("a"));
+    BACKUP_TIME_LIMIT_MS.with(|limit| limit.set(None));
+    match outcome {
+        Outcome::Transient(transient) => {
+            assert_eq!(transient.cause, TransientCause::WalReturned);
+            assert!(transient.copy_saved);
+        }
+        other => panic!("an unbounded backup must not complete under a zero budget: {other:?}"),
+    }
+    assert!(install.legacy().exists(), "the original stays in place");
+}
+
+/// #1055: a table whose name merely matches the sqlite wildcard shape is user content. Only
+/// SQLite's own sqlite_ prefix is internal, with the LIKE escape made explicit.
+#[test]
+fn room_is_empty_does_not_hide_user_tables_behind_the_sqlite_wildcard() {
+    let scratch = tempfile::tempdir().unwrap();
+    let path = scratch.path().join("room.db");
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "CREATE TABLE sqliteXshield(v TEXT NOT NULL);
+         INSERT INTO sqliteXshield(v) VALUES ('kept');",
+    )
+    .unwrap();
+    drop(conn);
+    assert!(
+        !files::room_is_empty(&path),
+        "sqliteXshield is user data, not SQLite's internal prefix"
+    );
+}
+
+/// #1055: the move's non-empty-room guard has a direct test at the in-place backup boundary:
+/// the backup is never started and the room bytes are untouched.
+#[test]
+fn the_non_empty_room_guard_runs_before_the_in_place_backup() {
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    let claim = install.claim();
+    let room_id = room_of(&claim, &who);
+    let claim_room = claim.claim_room(&who).unwrap();
+    let copy = match files::raw_safety_copy(&install.layout, &claim_room, &install.legacy()) {
+        Ok(copy) => copy,
+        Err(_) => panic!("the safety copy failed"),
+    };
+    install.layout.create_room_dir(&room_id).unwrap();
+    let room_file = install.room_file(&room_id);
+    let room = Database::open(&room_file).unwrap();
+    taxpayer(&room, "923456788", "A's own");
+    close(room);
+    let before = std::fs::read(&room_file).unwrap();
+    let mut verified = false;
+    let mut mark_verified = || {
+        verified = true;
+        Ok(())
+    };
+    let error = match files::move_into_room(
+        &install.layout,
+        &install.legacy(),
+        &room_id,
+        &copy,
+        &mut mark_verified,
+    ) {
+        Err(error) => error,
+        Ok(_) => panic!("the non-empty room was overwritten"),
+    };
+    assert_eq!(error.cause, TransientCause::RoomFileTaken);
+    assert!(!verified, "the copy gate never ran");
+    assert_eq!(std::fs::read(&room_file).unwrap(), before);
+}
+
+/// #1055: the logical proof is not just schema plus row counts. Updating a value without
+/// changing any count is still a different database and must restart the copy decision.
+#[test]
+fn copy_proof_sees_same_count_value_changes() {
+    let install = Install::new();
+    let db = unlocked(&install);
+    db.conn
+        .execute(
+            "INSERT INTO settings (key, value) VALUES ('proof.fixture', 'before')",
+            [],
+        )
+        .unwrap();
+    close(db);
+    let before = files::copy_proof_of(&install.legacy(), false).unwrap();
+    let conn = Connection::open(install.legacy()).unwrap();
+    conn.execute(
+        "UPDATE settings SET value = 'after' WHERE key = 'proof.fixture'",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let after = files::copy_proof_of(&install.legacy(), false).unwrap();
+    assert_ne!(before, after, "a same-count value change is copy evidence");
+}
+
 /// C3 (review of A2): a full disk at any step is transient (Try again), never "moved, not opened" for this build; the
 /// next launch finishes the claim with every row.
 #[test]
@@ -2814,6 +2952,9 @@ fn a_reused_inode_never_finishes_on_the_accounts_own_room() {
     close(unlocked(&install));
     let a = account("a");
     claim_cut_at(&install, &a, Cut::AfterCopyRecorded);
+    // The inode fallback exists only for pre-backup records, before copy proofs were
+    // recorded. Keep this test in that shape; otherwise it never reaches the path it names.
+    make_pre_backup_record(&install.claim());
     std::fs::remove_file(install.legacy()).unwrap();
     let claim = install.claim();
     let room = room_of(&claim, &a);
