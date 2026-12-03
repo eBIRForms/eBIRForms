@@ -1,0 +1,55 @@
+{
+ "v": 1,
+ "description": "#531 phones, iOS: sign in with the loopback mock, open 2551Q, leave the app and return. The owner PIN page is first with no form visible; unlocking returns to the same form room. iOS background/foreground are the real simulator transitions; the runner performs them through simctl where the pinned host does not advertise system.background/system.foreground (#52).",
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E SMOKE TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "year": "2026"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "phone": "sign-up-phone.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": ["textbox", "textfield"],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "tax-year",
+   "phone": "tax-year-narrow.wants",
+   "required": true
+  },
+  {
+   "name": "open-2551q",
+   "phone": "open-2551q-phone.wants",
+   "required": true
+  },
+  {
+   "name": "lock-background-ios",
+   "ios": "lock-background-ios.json",
+   "required": true,
+   "needs_cli": "0.4.1"
+  }
+ ]
+}
