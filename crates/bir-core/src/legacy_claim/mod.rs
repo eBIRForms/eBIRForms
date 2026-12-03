@@ -2464,7 +2464,7 @@ pub mod fixture {
         }
         let mut db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
         db.create_taxpayer(crate::tax_profile::NewTaxpayer {
-            tin_root: "123456788".into(),
+            tin_root: "111111114".into(),
             name: "Legacy Fixture Taxpayer".into(),
             taxpayer_type: crate::profile::TaxpayerType::Individual,
             birth_date: None,
@@ -2476,6 +2476,19 @@ pub mod fixture {
                 email: "legacy@example.test".into(),
             },
         })
+        .map_err(|error| error.to_string())?;
+        db.set_yearly_forms("11111111400000", 2026, &["0619E"])
+            .map_err(|error| error.to_string())?;
+        db.set_year_facts(
+            "11111111400000",
+            2026,
+            &crate::tax_profile::YearFactsPatch::from_json(&serde_json::json!({
+                "line_of_business": "Bookkeeping services",
+                "is_government_withholding_entity": false,
+                "eopt_tier": "Micro",
+            }))
+            .map_err(|error| error.to_string())?,
+        )
         .map_err(|error| error.to_string())?;
         crate::legacy_claim::fixture::write_one_queued_draft(&mut db)?;
         Ok(())
@@ -2490,23 +2503,29 @@ pub mod fixture {
         let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
         db.set_setting("access_mode", "solo")
             .map_err(|error| error.to_string())?;
-        db.set_setting("admin_tin_root", "123456788")
+        db.set_setting("admin_tin_root", "111111114")
             .map_err(|error| error.to_string())?;
         Ok(())
     }
 
     fn write_one_queued_draft(db: &mut crate::db::Database) -> Result<(), String> {
-        #[derive(serde::Serialize)]
-        struct Draft {
-            fixture: bool,
-        }
+        let profile = db
+            .get_profile("11111111400000")
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "the fixture taxpayer profile is missing".to_owned())?;
+        let mut draft =
+            crate::forms::form_0619e::Form0619EDraft::new_from_profile(&profile, 2026, 11);
+        draft.any_taxes_withheld = true;
+        draft.line_of_business = "Bookkeeping services".into();
+        draft.item_14_amount_of_remittance = 1.0;
+        draft.recompute();
         db.save_form_draft(
-            "12345678800000",
+            "11111111400000",
             "0619E",
             2026,
-            Some(1),
+            Some(11),
             &crate::forms::FilingStatus::Draft,
-            &Draft { fixture: true },
+            &draft,
         )
         .map_err(|error| error.to_string())?;
         // the queue is form_drafts.status; the row is set raw, as the reviewed queue paths
@@ -2514,7 +2533,7 @@ pub mod fixture {
         db.conn
             .execute_batch(
                 "UPDATE form_drafts SET status = 'Queued'
-                 WHERE tin = '12345678800000' AND form_code = '0619E';",
+                 WHERE tin = '11111111400000' AND form_code = '0619E';",
             )
             .map_err(|error| error.to_string())?;
         Ok(())
@@ -2547,6 +2566,12 @@ pub mod fixture {
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
             assert_eq!(drafts, vec!["Queued".to_owned()], "one Queued return");
+            let draft: crate::forms::form_0619e::Form0619EDraft = db
+                .get_form_draft("11111111400000", "0619E", 2026, Some(11))
+                .unwrap()
+                .unwrap();
+            let errors = crate::forms::FormValidator::validate(&draft);
+            assert_eq!(errors, Vec::<(String, String)>::new());
         }
 
         #[test]
@@ -2561,7 +2586,7 @@ pub mod fixture {
             );
             assert_eq!(
                 db.get_setting("admin_tin_root").unwrap().as_deref(),
-                Some("123456788")
+                Some("111111114")
             );
             let drafts = db
                 .conn

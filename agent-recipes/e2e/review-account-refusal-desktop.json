@@ -2,7 +2,9 @@
  "v": 1,
  "name": "e2e-review-account-refusal-desktop",
  "app": "bir-shell",
- "params": ["draft_card"],
+ "params": [
+  "draft_card"
+ ],
  "steps": [
   {
    "id": "settle",
@@ -16,10 +18,21 @@
    "timeout_ms": 10000
   },
   {
+   "id": "scroll-card",
+   "op": "scroll",
+   "target": "main-scroll",
+   "dy": 500,
+   "needs": [
+    "card"
+   ]
+  },
+  {
    "id": "open",
    "op": "click",
    "target": "$draft_card",
-   "needs": ["card"]
+   "needs": [
+    "scroll-card"
+   ]
   },
   {
    "id": "form",
@@ -27,16 +40,37 @@
    "target": "form-page",
    "timeout_ms": 20000,
    "screenshot": true,
-   "needs": ["open"]
+   "needs": [
+    "open"
+   ]
+  },
+  {
+   "id": "queue",
+   "op": "click",
+   "target": "fp-queue",
+   "needs": [
+    "form"
+   ]
+  },
+  {
+   "id": "queue-after",
+   "op": "wait",
+   "timeout_ms": 2000,
+   "screenshot": true,
+   "needs": [
+    "queue"
+   ]
   },
   {
    "id": "refusal",
    "op": "wait_until",
    "target": "fp-send-notice-text",
    "name": "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)",
-   "timeout_ms": 30000,
+   "timeout_ms": 90000,
    "screenshot": true,
-   "needs": ["form"]
+   "needs": [
+    "queue-after"
+   ]
   }
  ]
 }
