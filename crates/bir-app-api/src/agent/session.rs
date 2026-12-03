@@ -48,7 +48,17 @@ impl UiQueue {
 
     pub fn push(&self, value: Value) {
         if !self.discard {
-            self.inner.lock().expect("agent ui queue").push_back(value);
+            // #527: the command is stamped with the session epoch of the account that
+            // asked for it. A sign-in advances the epoch, and `pop` drops every entry
+            // stamped before it, so one account's queued actions never apply under another.
+            let stamped = json!({
+                "epoch": bir_core::session_epoch::current(),
+                "command": value,
+            });
+            self.inner
+                .lock()
+                .expect("agent ui queue")
+                .push_back(stamped);
         }
     }
 
@@ -59,9 +69,19 @@ impl UiQueue {
 
     pub fn pop(&self) -> Option<Value> {
         if self.discard {
-            None
-        } else {
-            self.inner.lock().expect("agent ui queue").pop_front()
+            return None;
+        }
+        let mut queue = self.inner.lock().expect("agent ui queue");
+        loop {
+            let front = queue.pop_front()?;
+            // Entries stamped before the current session never apply: a sign-in or
+            // sign-out advances the epoch, and the account they belonged to is gone.
+            let stamped_epoch = front.get("epoch").and_then(Value::as_u64);
+            if stamped_epoch == Some(bir_core::session_epoch::current())
+                && let Some(command) = front.get("command").cloned()
+            {
+                return Some(command);
+            }
         }
     }
 }
@@ -2321,6 +2341,75 @@ fn stored_send_facts(db: &Database, id: Option<i64>) -> Result<SendFacts, String
 
 #[cfg(test)]
 mod tests {
+    /// #527: a command one account queued never applies after another signs in — proven
+    /// through the machine's real verbs: the epoch the queue compares against is advanced
+    /// by `sign_out` and `signed_in` themselves, never set by hand.
+    #[test]
+    fn a_queued_command_dies_with_its_accounts_session() {
+        let _turn = crate::session::test_turn();
+        crate::session::join_claim_threads();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        let stored_a = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_a, 1).expect("A signs in");
+        let queue = UiQueue::new();
+        queue.push(json!({"op": "go", "view": "returns"}));
+        assert!(
+            queue.pop().is_some(),
+            "the same session takes its own command"
+        );
+        queue.push(json!({"op": "go", "view": "returns"}));
+
+        // The real transition: A signs out, B signs in. Both verbs advance the machine's
+        // epoch exactly as production's do.
+        crate::session::sign_out();
+        let stored_b = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-b".into(),
+            refresh_token: "refresh-b".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-b".into(),
+            email: Some("user-b@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_b, 1).expect("B signs in");
+        assert!(
+            queue.pop().is_none(),
+            "after the sign-out and the other account's sign-in the queued command is gone"
+        );
+
+        // Put the machine back for the next test in the process.
+        crate::session::sign_out();
+        crate::session::join_claim_threads();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
     use super::*;
     use gpui_agent::protocol::{Op, Request, ScreenshotMode};
     use gpui_agent::{handle_request, screenshot_unavailable};
