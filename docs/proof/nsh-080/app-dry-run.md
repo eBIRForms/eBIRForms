@@ -10,10 +10,10 @@ Safety: every app/test run used `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BY
 |---|---:|---:|
 | `just nsh-check` | failed: 4 TypeScript errors | passes after the module pin: 0 TypeScript errors |
 | nsh host crate tests inside `just nsh-test` | 181 run, 179 passed, 0 failed, 2 ignored | 181 run, 179 passed, 0 failed, 2 ignored |
-| TypeScript/headless files | 245 files, 229 passed, 16 failed | 245 files, 238 passed, 7 failed after the desktop/menu/tray group |
-| TypeScript/headless tests | 2444 run, 2398 passed, 45 failed, 1 skipped | 2444 run, 2430 passed, 13 failed, 1 skipped after the desktop/menu/tray group |
+| TypeScript/headless files | 245 files, 229 passed, 16 failed | 245 files, 245 passed, 0 failed |
+| TypeScript/headless tests | 2444 run, 2398 passed, 45 failed, 1 skipped | 2444 run, 2443 passed, 0 failed, 1 skipped |
 
-The before log is `/Users/devin/job-618/nsh080-test-before5.log`; the after log is `/Users/devin/job-618/nsh080-test-after.log` on the machine that ran the dry run.
+The before log is `/Users/devin/job-618/nsh080-test-before5.log`; the final after log is `/Users/devin/job-618/nsh080-final2-logs/full.log` on the machine that ran the dry run.
 
 ## Compile failures
 
@@ -51,6 +51,11 @@ The desktop tests use `OpenOptions.modules` stand-ins only where a Linux test de
 | `4ed8d6b` | update the PIN test: headless upstream now carries platform select-all, so Mod+A really selects the code |
 | `76d0e37` | type directly in the row amount input; upstream no longer treats a plain input itself as a pressable ancestor in the test driver |
 | `fc5a6ac` | keep `hideOthers`/`showAll` roles in the locked macOS app menu, which upstream `f49b2724f` requires before it recognizes the app menu as complete |
+| `35112460` | red→green keep fast TIN bursts in order by applying the caret-ahead guard upstream added in `4ec4ee2b` |
+| `6393bf7c` | red→green wire the Linux global-menu module and move the app off removed `Menu.inGlobalMenu`/`Tray.available` APIs |
+| `ce2134b5` | red→green restore sign-in focus/selection, owner-flip behavior and compact-width measurement under upstream 0.8 focus/layout behavior |
+| `74379ae2` | red→green cap narrow forms by the real window width so late implicit-window resizes cannot leave wide controls mounted off-screen |
+| `4d1df054` | red→green resize tall shot windows after mount because the upstream hidden host can consume the launch-time viewport first |
 
 ## Failure table
 
@@ -118,4 +123,5 @@ The prerequisites are the repository's Windows prerequisites: MSVC Build Tools w
 ## Mechanical pin-PR blockers found today
 
 1. Decide the correct adaptation for upstream input selection/focus ordering in the sign-in email field and code cells. The fast-TIN reordering itself is fixed app-side; the remaining driver gap is that the kit macOS synthetic typing path cannot reproduce real keyboard ordering (issue text in `docs/proof/nsh-080/tin-burst.md`).
-2. Re-run the full TypeScript suite and host gates after the focus, form-width and tall-viewport adaptations; the desktop/tray/menu group and the focused date/row-line/gated proofs are green.
+2. Review/land the module pull request `hexuria/nsh-global-menu#1`; the app currently pins its head `dfbb6620bc64504b84f3a1173b393e38f30720da`.
+3. Route the two upstream driver gaps if desired: synthetic typing cannot reproduce real keyboard ordering (`docs/proof/nsh-080/tin-burst.md`), and the hidden desktop host can consume a launch-time viewport before the implicit window exists (failure table). No app-side test failure remains.
