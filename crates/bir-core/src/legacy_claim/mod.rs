@@ -2554,8 +2554,8 @@ pub(crate) fn cut(point: Cut) {
 }
 
 /// The legacy-fixture generator (the BIR_DEVICE_DIR contract point 9), test-support only:
-/// an UNLOCKED pre-rooms database — the current schema, as v0.2.0 writes it — with one
-/// taxpayer profile and one Queued return, for a run folder's first-boot claim rehearsal.
+/// an UNLOCKED pre-rooms database — the current schema, as v0.2.0 writes it — with the
+/// planted taxpayer profiles and return rows the run-folder rehearsals need.
 /// Writes ONLY to a path it creates inside the named run folder: an existing file or a path
 /// outside it is refused.
 #[cfg(feature = "test-support")]
@@ -2565,16 +2565,6 @@ pub mod fixture {
     /// Write the fixture database at `target`, which must not exist and must lie inside
     /// `run_folder` (canonicalized; the run folder itself must exist).
     pub fn write_legacy_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
-        write_fixture(run_folder, target, false)
-    }
-
-    /// The same fixture already set up as a solo owner with a local sign-in. The verifier is a
-    /// fixture marker, not a PIN: the proof drives only the public TIN cells, never a code.
-    pub fn write_locked_legacy_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
-        write_fixture(run_folder, target, true)
-    }
-
-    fn write_fixture(run_folder: &Path, target: &Path, locked: bool) -> Result<(), String> {
         let run_folder = std::fs::canonicalize(run_folder)
             .map_err(|error| format!("the run folder cannot be read: {error}"))?;
         if target.exists() {
@@ -2592,31 +2582,36 @@ pub mod fixture {
             ));
         }
         let mut db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
-        db.create_taxpayer(crate::tax_profile::NewTaxpayer {
-            tin_root: "123456788".into(),
-            name: "Legacy Fixture Taxpayer".into(),
-            taxpayer_type: crate::profile::TaxpayerType::Individual,
-            birth_date: None,
-            head_office: crate::tax_profile::BranchFacts {
-                rdo_code: "039".into(),
-                registered_address: "Quezon City".into(),
-                zip_code: "1100".into(),
-                phone: "09170000000".into(),
-                email: "legacy@example.test".into(),
-            },
-        })
-        .map_err(|error| error.to_string())?;
-        if locked {
-            db.set_taxpayer_pin_hash(
-                "123456788",
-                Some("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"),
-            )
+        for tin_root in ["111111114", "123456788"] {
+            db.create_taxpayer(crate::tax_profile::NewTaxpayer {
+                tin_root: tin_root.into(),
+                name: "Legacy Fixture Taxpayer".into(),
+                taxpayer_type: crate::profile::TaxpayerType::Individual,
+                birth_date: None,
+                head_office: crate::tax_profile::BranchFacts {
+                    rdo_code: "039".into(),
+                    registered_address: "Quezon City".into(),
+                    zip_code: "1100".into(),
+                    phone: "09170000000".into(),
+                    email: "legacy@example.test".into(),
+                },
+            })
             .map_err(|error| error.to_string())?;
-            db.set_setting("admin_tin_root", "123456788")
-                .map_err(|error| error.to_string())?;
-            db.set_setting("access_mode", "solo")
-                .map_err(|error| error.to_string())?;
         }
+        db.set_yearly_forms("11111111400000", 2026, &["0619E"])
+            .map_err(|error| error.to_string())?;
+        db.set_year_facts(
+            "11111111400000",
+            2026,
+            &crate::tax_profile::YearFactsPatch::from_json(&serde_json::json!({
+                "line_of_business": "Bookkeeping services",
+                "is_government_withholding_entity": false,
+                "eopt_tier": "Micro",
+            }))
+            .map_err(|error| error.to_string())?,
+        )
+        .map_err(|error| error.to_string())?;
+        crate::legacy_claim::fixture::write_one_draft_return(&mut db)?;
         // #551 box 2: the fixture rehearses the upgrade this notice exists for — a 0.2 install
         // whose inbox was connected with Google sign-in, carried into a build that has none.
         let tin = "12345678800000";
@@ -2636,6 +2631,53 @@ pub mod fixture {
         )
         .map_err(|error| error.to_string())?;
         crate::legacy_claim::fixture::write_one_queued_draft(&mut db)?;
+        Ok(())
+    }
+
+    /// The same planted file after the ownership choice an old solo file implies:
+    /// `access_mode` and `admin_tin_root` are what today's migration infers for the active taxpayer. The runner uses
+    /// this only for a signed-out, already-set-up scratch device; the unadorned legacy fixture keeps its first-boot
+    /// claim rehearsal shape.
+    pub fn write_solo_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_legacy_fixture(run_folder, target)?;
+        let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
+        db.set_setting("access_mode", "solo")
+            .map_err(|error| error.to_string())?;
+        db.set_setting("admin_tin_root", "111111114")
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    /// The same fixture already set up as a solo owner with a local sign-in. The verifier is a
+    /// fixture marker, not a PIN: the proof drives only the public TIN cells, never a code.
+    pub fn write_locked_legacy_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_legacy_fixture(run_folder, target)?;
+        let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
+        db.set_taxpayer_pin_hash(
+            "123456788",
+            Some("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"),
+        )
+        .map_err(|error| error.to_string())?;
+        db.set_setting("admin_tin_root", "123456788")
+            .map_err(|error| error.to_string())?;
+        db.set_setting("access_mode", "solo")
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    fn write_one_draft_return(db: &mut crate::db::Database) -> Result<(), String> {
+        let profile = db
+            .get_profile("11111111400000")
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "the fixture taxpayer profile is missing".to_owned())?;
+        let mut draft =
+            crate::forms::form_0619e::Form0619EDraft::new_from_profile(&profile, 2026, 11);
+        draft.any_taxes_withheld = true;
+        draft.line_of_business = "Bookkeeping services".into();
+        draft.item_14_amount_of_remittance = 1.0;
+        draft.recompute();
+        db.save_queueable_draft(&draft)
+            .map_err(|error| error.to_string())?;
         Ok(())
     }
 
@@ -2674,23 +2716,62 @@ pub mod fixture {
         use super::*;
 
         #[test]
-        fn the_fixture_has_one_taxpayer_and_one_queued_return() {
+        fn the_fixture_has_both_planted_taxpayers_and_returns() {
             let run = tempfile::tempdir().unwrap();
             let target = fixture_target(run.path());
             write_legacy_fixture(run.path(), &target).unwrap();
             assert!(target.exists(), "the fixture file exists");
             let db = crate::db::Database::open(&target).unwrap();
             let taxpayers = db.list_taxpayers().unwrap();
-            assert_eq!(taxpayers.len(), 1, "one taxpayer profile");
+            assert_eq!(taxpayers.len(), 2, "both planted taxpayer profiles");
             let drafts = db
                 .conn
-                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E'")
+                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E' ORDER BY status")
                 .unwrap()
                 .query_map([], |row| row.get::<_, String>(0))
                 .unwrap()
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
-            assert_eq!(drafts, vec!["Queued".to_owned()], "one Queued return");
+            assert_eq!(
+                drafts,
+                vec!["Draft".to_owned(), "Queued".to_owned()],
+                "the valid practice draft and the planted queued row"
+            );
+            let draft: crate::forms::form_0619e::Form0619EDraft = db
+                .get_form_draft("11111111400000", "0619E", 2026, Some(11))
+                .unwrap()
+                .unwrap();
+            let errors = crate::forms::FormValidator::validate(&draft);
+            assert_eq!(errors, Vec::<(String, String)>::new());
+        }
+
+        #[test]
+        fn the_solo_fixture_carries_the_inferred_owner_choice() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_solo_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            assert_eq!(
+                db.get_setting("access_mode").unwrap().as_deref(),
+                Some("solo")
+            );
+            assert_eq!(
+                db.get_setting("admin_tin_root").unwrap().as_deref(),
+                Some("111111114")
+            );
+            let drafts = db
+                .conn
+                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E' ORDER BY status")
+                .unwrap()
+                .query_map([], |row| row.get::<_, String>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(
+                drafts,
+                vec!["Draft".to_owned(), "Queued".to_owned()],
+                "the solo fixture keeps both planted returns"
+            );
         }
 
         #[test]

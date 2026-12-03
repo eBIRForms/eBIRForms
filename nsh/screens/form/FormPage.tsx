@@ -497,7 +497,7 @@ function Notes(props: { s: FormSession }) {
       </If>
       <If when={h().sendNotice}>
         <View testID="fp-send-notice" class="gap-1 rounded-(--radius-row) border border-warning bg-warning-soft p-3">
-          <Text variant="meta" tone="fg2">{h().sendNotice}</Text>
+          <Text testID="fp-send-notice-text" variant="meta" tone="fg2">{h().sendNotice}</Text>
           <If when={h().accountFix}>
             <Text testID="fp-account-fix" variant="meta" tone="fg2">{ACCOUNT_FIX}</Text>
           </If>
