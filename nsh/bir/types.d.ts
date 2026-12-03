@@ -190,6 +190,8 @@ export interface ImportResult {
     duplicates_merged?: number;
     profiles_refused?: number;
     profiles_merged?: number;
+    profile_details_kept?: number;
+    profile_details_filled?: number;
     unreadable_parts?: string[];
 }
 /** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
