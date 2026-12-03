@@ -10,8 +10,9 @@
 //   fx-sending  the worker picks the return up: host and lists say sending
 //   fx-hide   the page goes away (the route changed)
 //   fx-hold   the host's next open waits (a slow read: the real one takes a few tenths of a second) until fx-release answers it
-// host.params { send, nextTry, refuse }: the host's open answers `send` as the stage `send` names (send_state.rs; a "refused" return
-// is a Draft, "sent" and "test_sent" are Submitted, the rest Queued), its next try at `nextTry` (an RFC 3339 time); bir.resolve_unknown_send
+// host.params { send, nextTry, refuse, practice }: the host's open answers `send` as the stage `send` names (send_state.rs; a "refused" return
+// is a Draft, "sent" and "test_sent" are Submitted, the rest Queued), its next try at `nextTry` (an RFC 3339 time); `practice` makes the
+// refused answer the server's practice-account sentence and code; bir.resolve_unknown_send
 // is stood in for: it records its call, and the next open answers the return as the answer leaves it (received: Submitted, not_received:
 // Draft), or with `refuse` it throws the host's refusal.
 // Readouts (texts): "opens: N" calls of bir.screen_form_open, "reads: N" reads of the filed list, "queue action: set|none" what
@@ -37,6 +38,7 @@ interface Params {
   line?: string;
   nextTry?: string;
   refuse?: boolean;
+  practice?: boolean;
 }
 const params = (host.params || {}) as Params;
 /** The host's words for each stage, as send_state.rs writes them (a stand-in reason where the stage keeps one). */
@@ -56,8 +58,10 @@ const LINES: Record<SendState["stage"], string> = {
 let send: SendState | null = params.send
   ? {
       stage: params.send,
-      line: params.line ?? LINES[params.send],
-      code: params.send === "refused" ? "tin_not_active" : null,
+      line: params.line ?? (params.send === "refused" && params.practice
+        ? "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+        : LINES[params.send]),
+      code: params.send === "refused" ? (params.practice ? "account_practice" : "tin_not_active") : null,
       next_try_at: params.send === "held" || params.send === "waiting" ? (params.nextTry ?? null) : null,
       can_resolve: params.send === "needs_attention",
     }

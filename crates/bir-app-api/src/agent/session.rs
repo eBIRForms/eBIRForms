@@ -13,6 +13,7 @@ use bir_core::forms::{
 };
 use bir_core::profile::TaxpayerProfile;
 use bir_core::profile::TaxpayerType;
+use bir_core::tax_profile::YearFactsPatch;
 use bir_core::tax_profile::{
     BranchFacts, BranchField, BranchUpdate, FieldSetting, FormTemplate, NewTaxpayer, TaxpayerUpdate,
 };
@@ -448,6 +449,28 @@ impl Session {
             db.set_setting("admin_tin_root", &root)
                 .map_err(|error| error.to_string())?;
             db.set_setting("access_mode", "solo")
+                .map_err(|error| error.to_string())?;
+        }
+        let year_facts = [
+            "tax_classification",
+            "income_tax_election",
+            "eopt_tier",
+            "business_start_date",
+            "line_of_business",
+            "is_government_withholding_entity",
+            "atc_codes",
+        ]
+        .iter()
+        .filter_map(|key| {
+            args.get(*key)
+                .map(|value| ((*key).to_string(), value.clone()))
+        })
+        .collect::<Map<_, _>>();
+        if !year_facts.is_empty() {
+            let year = require_year(args, "profile.save")?;
+            let patch = YearFactsPatch::from_json(&Value::Object(year_facts))
+                .map_err(|error| error.to_string())?;
+            db.set_year_facts(&full, year, &patch)
                 .map_err(|error| error.to_string())?;
         }
         drop(db);
@@ -2720,6 +2743,14 @@ mod tests {
         "zip_code",
         "phone",
         "email",
+        "year",
+        "tax_classification",
+        "income_tax_election",
+        "eopt_tier",
+        "business_start_date",
+        "line_of_business",
+        "is_government_withholding_entity",
+        "atc_codes",
     ];
     const FORMS_SET_ARGS: &[&str] = &["confirm", "year", "tin", "q", "codes", "reason"];
     const FORM_OPEN_ARGS: &[&str] = &["code", "year", "period", "tin", "q"];
@@ -2901,6 +2932,44 @@ mod tests {
             json!({"tin": TIN, "name": "TEST", "rdo_code": "040"}),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn profile_save_seeds_the_year_facts_a_2551q_smoke_profile_needs() {
+        let mut session = session();
+        save_scratch(&mut session);
+        let db = session.db.as_ref().unwrap().clone();
+        db.lock().unwrap().add_tax_year(TIN, 2026, false).unwrap();
+        let answer = call(
+            &mut session,
+            "profile.save",
+            json!({
+                "tin": TIN,
+                "year": 2026,
+                "tax_classification": "SelfEmployed",
+                "income_tax_election": "EightPercent",
+                "eopt_tier": "Micro",
+                "business_start_date": "2020-01-01",
+                "line_of_business": "E2E services"
+            }),
+        )
+        .unwrap();
+        assert_eq!(answer["status"], "ok", "{answer}");
+        let facts = db.lock().unwrap().year_facts(TIN, 2026).unwrap().unwrap();
+        assert_eq!(facts.business_start_date.unwrap().to_string(), "2020-01-01");
+        assert_eq!(facts.line_of_business.as_deref(), Some("E2E services"));
+        assert!(matches!(
+            facts.tax_classification,
+            Some(bir_core::profile::TaxClassification::SelfEmployed)
+        ));
+        assert!(matches!(
+            facts.income_tax_election,
+            Some(bir_core::profile::IncomeTaxElection::EightPercent)
+        ));
+        assert!(matches!(
+            facts.eopt_tier,
+            Some(bir_core::profile::EoptTier::Micro)
+        ));
     }
 
     /// The assistant's 2551Q send (`send_draft`) for a year whose facts

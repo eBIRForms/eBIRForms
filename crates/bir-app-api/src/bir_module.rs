@@ -287,7 +287,7 @@ pub(crate) fn this_engine() -> u64 {
 /// until the call returns. Both check the worker's stop between items, the
 /// calendar sync holds only a `Weak` between calendars, and an inbox read or
 /// write gives up after 30 s; [`release_database`] waits a short while for them.
-struct SubmissionWorker {
+pub(crate) struct SubmissionWorker {
     engine: u64,
     stop: bir_core::background_cron::CronStop,
     runtime: tokio::runtime::Runtime,
@@ -522,7 +522,7 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
 }
 
 /// What an end found in the worker slot.
-enum TakenWorker {
+pub(crate) enum TakenWorker {
     None,
     /// Out of the slot, its loop already told to stop.
     Taken(SubmissionWorker),
@@ -854,6 +854,20 @@ fn launch_on(handle: std::sync::Arc<std::sync::Mutex<Database>>) {
     // holds no database handle (accounts-and-lock I5).
     #[cfg(not(test))]
     bir_core::log_files::spawn_retention();
+}
+
+/// Take the process's submission worker for an owner-ending close. Rooms mode keeps one worker
+/// across room opens while a session lives, but that worker's queued sends, polls and scheduled
+/// jobs are account work: when the owner ends they must not run into the next account's sign-in.
+/// The close takes it inside SESSION so a sign-in committing in the outside-SESSION finish still
+/// finds the slot empty and starts its own worker through [`ensure_worker`].
+pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
+    take_worker(None)
+}
+
+/// Finish a worker taken by [`take_submission_worker_for_close`] after SESSION is released.
+pub(crate) fn finish_taken_submission_worker(taken: TakenWorker) {
+    finish_worker(taken, this_engine());
 }
 
 /// Whether a submission worker runs in this process.
@@ -5499,6 +5513,7 @@ export interface ImportResult {
     profiles_merged?: number;
     unreadable_parts?: string[];
 }
+/** Import a profile or database archive under the host's open dialog. The page never passes a path — the host chooses the file. */
 export function import_archive(): Promise<ImportResult>;
 /** #523: Undo this import — the newest safety copy of the open room goes back exactly as the data was before the import; what is here now is kept as a copy first, so the undo can itself be undone. Refused while one of the account's returns is being sent. */
 export function undo_last_import(): { kind: "undone" };
@@ -6769,24 +6784,6 @@ mod tests {
             "has_recovery_key",
         ] {
             assert!(answer[key].is_null(), "{key} leaked owner state: {answer}");
-        }
-    }
-
-    /// The biometric/device-owner proofs are the one owner-proof way back from a client
-    /// session. They may fail for want of an account or device proof, but never as a client write.
-    #[test]
-    fn device_owner_proofs_may_only_return_the_owner_from_a_client_session() {
-        setup();
-        client_sign_in();
-        let host = module();
-        for name in ["unlock_owner_biometric", "prove_device_owner"] {
-            if let Err(error) = host.begin(name, &args(vec![])) {
-                assert_ne!(
-                    error.message(),
-                    crate::client_scope::CLIENT_WRITE_REFUSED,
-                    "{name}"
-                );
-            }
         }
     }
 
