@@ -6494,7 +6494,6 @@ mod tests {
         assert_eq!(counts.profile_details_filled, 0, "{counts:?}");
     }
 
-||||||| 5784cf39f
     /// #669: every part an import writes is counted: two receipt rows inserted into a
     /// database that already has the taxpayer count as two restored items, so the summary
     /// sentence is true for an import whose only writes are receipts.
