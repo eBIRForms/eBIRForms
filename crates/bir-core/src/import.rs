@@ -276,7 +276,10 @@ fn merge_existing_profile(
     };
     let mut merged = device_object.clone();
     for (key, incoming_field) in incoming_object {
-        if key == "id" || key == "profile_versions" || PROFILE_CREDENTIAL_KEYS.contains(&key.as_str()) {
+        if key == "id"
+            || key == "profile_versions"
+            || PROFILE_CREDENTIAL_KEYS.contains(&key.as_str())
+        {
             continue;
         }
         let empty = match merged.get(key) {
@@ -1609,7 +1612,6 @@ fn import_profile_data_with_creation_policy(
                                 counts.unmatched += 1;
                             }
                         }
-                        }
                     } else {
                         note_unreadable(&mut counts, format!("{base_dir}Receipts/{filename}.txt"));
                         counts.unmatched += 1;
@@ -2804,8 +2806,16 @@ mod tests {
     }
 
     fn set_credentials(profile: &mut TaxpayerProfile, values: [&str; 8]) {
-        let [totp, password, access, refresh, pin_hash, credential_id, verified_key, verified_at] =
-            values.map(|value| Some(value.to_string()));
+        let [
+            totp,
+            password,
+            access,
+            refresh,
+            pin_hash,
+            credential_id,
+            verified_key,
+            verified_at,
+        ] = values.map(|value| Some(value.to_string()));
         profile.totp_secret = totp;
         profile.imap_app_password = password;
         profile.oauth_access_token = access;
