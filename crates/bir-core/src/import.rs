@@ -1,7 +1,7 @@
 use crate::db::{Database, DbError, Submission};
 use crate::integration::providers::ProviderConfig;
 use crate::private_temp::{PrivateTempDir, unique_name};
-use crate::profile::{ProfileCredentials, TaxpayerProfile};
+use crate::profile::{PROFILE_CREDENTIAL_KEYS, ProfileCredentials, TaxpayerProfile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
@@ -119,18 +119,39 @@ fn import_safe_status(status: &str) -> String {
 /// timestamps decide — as timestamps, not strings. A file that cannot be
 /// shown newer than the stored row — a legacy archive has no timestamps — is
 /// older by rule and never replaces at the same status.
+#[cfg(test)]
 fn import_may_replace(
     existing_status: &str,
     existing_updated_at: Option<&str>,
     incoming_status: &str,
     incoming_updated_at: Option<&str>,
 ) -> bool {
-    let existing = filing_status_rank(existing_status);
-    let incoming = filing_status_rank(incoming_status);
+    import_may_replace_with_ranks(
+        filing_status_rank(existing_status),
+        existing_updated_at,
+        filing_status_rank(incoming_status),
+        incoming_updated_at,
+        false,
+    )
+}
+
+fn import_may_replace_with_ranks(
+    existing: u8,
+    existing_updated_at: Option<&str>,
+    incoming: u8,
+    incoming_updated_at: Option<&str>,
+    incoming_timestamp_unreadable: bool,
+) -> bool {
     if incoming < existing {
         return false;
     }
     if incoming > existing {
+        // A malformed file stamp is not merely absent: it means the backup
+        // carries no usable ordering evidence at all, so rank alone never
+        // eats a row already here.
+        if incoming_timestamp_unreadable {
+            return false;
+        }
         // Further along is newer by itself — but never at the price of newer
         // work: a device row dated strictly newer than the file row stays,
         // even in front of a filed row. An undated device row cannot be
@@ -216,6 +237,120 @@ fn sent_json_with_preserved_send_time(
     };
     object.insert("submitted_at".to_string(), serde_json::json!(kept));
     serde_json::to_string(&incoming).unwrap_or_else(|_| incoming_data.to_string())
+}
+
+/// Whether a submissions-file row records only a dry run. Its form_data is a
+/// string map, unlike a form draft's lifecycle JSON.
+fn submission_is_dry_run(form_data: &BTreeMap<String, String>) -> bool {
+    form_data.get("submitted_dry_run").is_some_and(|value| {
+        matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "true" | "1" | "yes"
+        )
+    })
+}
+
+fn submission_import_rank(status: &str, form_data: &BTreeMap<String, String>) -> u8 {
+    let rank = filing_status_rank(status);
+    if rank == 6 && submission_is_dry_run(form_data) {
+        filing_status_rank("Draft")
+    } else {
+        rank
+    }
+}
+
+/// Merge an imported profile into the one already here without claiming an
+/// ordering the profile does not record: a present device value always wins;
+/// the backup fills only a missing value. Credentials and the effective-dated
+/// profile-version ledger never come from the file for an existing taxpayer.
+fn merge_existing_profile(
+    device: &TaxpayerProfile,
+    incoming: &TaxpayerProfile,
+) -> Result<TaxpayerProfile, DbError> {
+    let device_value = serde_json::to_value(device)?;
+    let incoming_value = serde_json::to_value(incoming)?;
+    let (Some(device_object), Some(incoming_object)) =
+        (device_value.as_object(), incoming_value.as_object())
+    else {
+        return Ok(device.clone());
+    };
+    let mut merged = device_object.clone();
+    for (key, incoming_field) in incoming_object {
+        if key == "id"
+            || key == "profile_versions"
+            || PROFILE_CREDENTIAL_KEYS.contains(&key.as_str())
+        {
+            continue;
+        }
+        let empty = match merged.get(key) {
+            None | Some(serde_json::Value::Null) => true,
+            Some(serde_json::Value::String(text)) => text.is_empty(),
+            Some(serde_json::Value::Array(items)) => items.is_empty(),
+            Some(serde_json::Value::Object(items)) => items.is_empty(),
+            _ => false,
+        };
+        if empty && !incoming_field.is_null() {
+            merged.insert(key.clone(), incoming_field.clone());
+        }
+    }
+    serde_json::from_value(serde_json::Value::Object(merged)).map_err(DbError::from)
+}
+
+fn same_profile_version_except_label(
+    left: &crate::profile::TaxProfileVersion,
+    right: &crate::profile::TaxProfileVersion,
+) -> bool {
+    let mut left = left.clone();
+    let mut right = right.clone();
+    left.label.clear();
+    right.label.clear();
+    serde_json::to_value(left).ok() == serde_json::to_value(right).ok()
+}
+
+/// Even when no flat profile field needs writing, a file must not smuggle a
+/// confirmation past the review rule for a taxpayer already here. The ledger
+/// itself stays the device's; this is the same refusal the save would have
+/// given before the merge.
+fn validate_imported_profile_versions(
+    device: &TaxpayerProfile,
+    incoming: &TaxpayerProfile,
+) -> Result<(), DbError> {
+    use crate::profile::TaxProfileVersionStatus;
+    for version in &incoming.profile_versions {
+        let stored = device
+            .profile_versions
+            .iter()
+            .find(|stored| stored.id == version.id);
+        if let Some(stored) = stored {
+            if matches!(
+                stored.status,
+                TaxProfileVersionStatus::Confirmed | TaxProfileVersionStatus::Archived
+            ) && !same_profile_version_except_label(stored, version)
+            {
+                return Err(DbError::Other(
+                    "Confirmed and archived profile-version facts cannot change; create a replacement version and confirm it through the reviewed workflow"
+                        .to_string(),
+                ));
+            }
+        }
+        if version.status == TaxProfileVersionStatus::Confirmed
+            && stored.is_none_or(|stored| stored.status != TaxProfileVersionStatus::Confirmed)
+        {
+            return Err(DbError::Other(
+                "Confirming a persisted profile version: an explicit reviewed confirmation plan is required"
+                    .to_string(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn canonical_incoming_timestamp(raw: Option<&str>) -> (Option<String>, bool) {
+    let Some(raw) = raw.filter(|raw| !raw.trim().is_empty()) else {
+        return (None, false);
+    };
+    let canonical = canonical_stored_timestamp(raw);
+    (canonical.clone(), canonical.is_none())
 }
 
 /// The archive/device timestamp as a trustable UTC instant. A stamp far in
@@ -377,6 +512,34 @@ fn restore_held_send_json(data_json: &str) -> Option<String> {
     serde_json::to_string(&value).ok()
 }
 
+/// Whether any Queued row still carries restore/send evidence. The restore
+/// rewrite marks those rows durably; the direct check also catches a row
+/// written before that rewrite ran.
+pub fn queued_send_evidence_pending(db: &Database) -> Result<bool, DbError> {
+    let mut statement = db
+        .conn
+        .prepare("SELECT data_json FROM form_drafts WHERE lower(status) = 'queued'")?;
+    let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+    for row in rows {
+        let data_json = row?;
+        if json_has_restore_send_evidence(&data_json) {
+            return Ok(true);
+        }
+        if serde_json::from_str::<serde_json::Value>(&data_json)
+            .ok()
+            .and_then(|value| {
+                value
+                    .get("restored_send_hold")
+                    .and_then(serde_json::Value::as_bool)
+            })
+            .unwrap_or(false)
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// Merge exact duplicate return rows older imports left behind. Rows are the
 /// same return only when their form, year, normalized quarter and effective
 /// period key agree; keyless open-ended rows are never merged because their
@@ -491,6 +654,9 @@ pub struct ImportCounts {
     /// Rows the device kept because its status is further along, or its
     /// timestamp is strictly newer than a further-along file row.
     pub kept_further_along: u32,
+    /// Rows kept because the backup row has no readable date against a dated
+    /// device row: nothing about the device being further along is known.
+    pub kept_file_undated: u32,
     /// Device rows left untouched because a send of theirs is in flight.
     pub kept_device_mid_send: u32,
     /// File rows without a timestamp: the summary names them separately.
@@ -770,31 +936,41 @@ fn import_profile_data_with_creation_policy(
             // taxpayer's records onto this TIN. Credentials stay with the
             // database they were set in. Both come from this database's row with
             // the same TIN, or are none when there is no such row.
-            let (id, credentials) = match db.get_profile_by_tin(&tin)? {
-                Some(mut stored) => (stored.id, stored.take_credentials()),
-                None => (None, ProfileCredentials::default()),
-            };
             if allowed_tin_root.is_some_and(|allowed| tin.get(..9) != Some(allowed)) {
                 counts.profiles_refused += 1;
                 continue;
             }
-            let new_taxpayer = id.is_none();
-            if new_taxpayer && !allow_create {
-                counts.profiles_refused += 1;
-                continue;
-            }
-            if !new_taxpayer {
-                counts.profiles_merged += 1;
-            }
-            profile.id = id;
-            profile.put_credentials(credentials);
-            // A restore: versions confirmed where the export was made come in
-            // as recorded when this database does not have the taxpayer yet.
-            db.save_restored_profile(profile)?;
-            if new_taxpayer {
-                // The profile itself is a restored item: a brand-new
-                // taxpayer's archive never reads "nothing was restored".
-                counts.restored += 1;
+            match db.get_profile_by_tin(&tin)? {
+                Some(stored) => {
+                    // Profiles carry no whole-row or per-field write time, so
+                    // an import cannot know which copy is newer. It therefore
+                    // never replaces a value already on the device: the file
+                    // only fills a missing field, and the effective-dated
+                    // version ledger stays exactly as this database has it.
+                    counts.profiles_merged += 1;
+                    validate_imported_profile_versions(&stored, &profile)?;
+                    let before = serde_json::to_value(&stored)?;
+                    let merged = merge_existing_profile(&stored, &profile)?;
+                    if serde_json::to_value(&merged)? != before {
+                        db.save_restored_profile(merged)?;
+                        counts.restored += 1;
+                    }
+                }
+                None => {
+                    if !allow_create {
+                        counts.profiles_refused += 1;
+                        continue;
+                    }
+                    profile.id = None;
+                    profile.put_credentials(ProfileCredentials::default());
+                    // A restore: versions confirmed where the export was made
+                    // come in as recorded when this database does not have the
+                    // taxpayer yet.
+                    db.save_restored_profile(profile)?;
+                    // The profile itself is a restored item: a brand-new
+                    // taxpayer's archive never reads "nothing was restored".
+                    counts.restored += 1;
+                }
             }
 
             // 2. Read submissions.json — deduplicate via (tin, form_type, period, submitted_at)
@@ -833,10 +1009,9 @@ fn import_profile_data_with_creation_policy(
 
                 for mut sub in typed {
                     let json_data = serde_json::to_string(&sub.form_data)?;
-                    sub.updated_at = sub
-                        .updated_at
-                        .as_deref()
-                        .and_then(canonical_stored_timestamp);
+                    let (updated_at, updated_at_unreadable) =
+                        canonical_incoming_timestamp(sub.updated_at.as_deref());
+                    sub.updated_at = updated_at;
                     sub.submitted_at = sub
                         .submitted_at
                         .as_deref()
@@ -856,21 +1031,47 @@ fn import_profile_data_with_creation_policy(
                         .unwrap_or(false);
 
                     // An import is never a send: the file's Queued is a Draft here.
+                    let was_queued = sub.status.eq_ignore_ascii_case("queued");
+                    if sub.updated_at.is_none() {
+                        counts.undated += 1;
+                    }
                     let status = import_safe_status(&sub.status);
                     if exists {
-                        let (existing_status, existing_updated_at): (String, Option<String>) =
-                            db.conn.query_row(
-                                "SELECT status, updated_at FROM submissions
+                        let (existing_status, existing_updated_at, existing_form_data): (
+                            String,
+                            Option<String>,
+                            String,
+                        ) = db.conn.query_row(
+                            "SELECT status, updated_at, form_data FROM submissions
                                  WHERE tin = ?1 AND form_type = ?2 AND period = ?3
                                    AND COALESCE(submitted_at, '') = ?4",
-                                rusqlite::params![tin, sub.form_type, sub.period, submitted_at_key],
-                                |row| Ok((row.get(0)?, row.get(1)?)),
-                            )?;
-                        if import_may_replace(
-                            &existing_status,
+                            rusqlite::params![tin, sub.form_type, sub.period, submitted_at_key],
+                            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        )?;
+                        let existing_form_data: BTreeMap<String, String> =
+                            serde_json::from_str(&existing_form_data).unwrap_or_default();
+                        let existing_rank =
+                            submission_import_rank(&existing_status, &existing_form_data);
+                        let incoming_rank = submission_import_rank(&status, &sub.form_data);
+                        let device_dated_strictly_newer =
+                            match (existing_updated_at.as_deref(), sub.updated_at.as_deref()) {
+                                (Some(existing_stamp), Some(incoming_stamp)) => match (
+                                    trusted_stored_time(existing_stamp),
+                                    trusted_stored_time(incoming_stamp),
+                                ) {
+                                    (Some(existing_time), Some(incoming_time)) => {
+                                        existing_time > incoming_time
+                                    }
+                                    _ => false,
+                                },
+                                _ => false,
+                            };
+                        if import_may_replace_with_ranks(
+                            existing_rank,
                             existing_updated_at.as_deref(),
-                            &status,
+                            incoming_rank,
                             sub.updated_at.as_deref(),
+                            updated_at_unreadable,
                         ) {
                             db.conn.execute(
                                 "UPDATE submissions SET status = ?1, form_data = ?2, filename = ?3,
@@ -889,8 +1090,16 @@ fn import_profile_data_with_creation_policy(
                                 ],
                             )?;
                             counts.restored += 1;
+                            if was_queued {
+                                counts.queued_as_draft += 1;
+                            }
                         } else {
                             counts.kept_newer += 1;
+                            if incoming_rank < existing_rank || device_dated_strictly_newer {
+                                counts.kept_further_along += 1;
+                            } else if incoming_rank == existing_rank {
+                                counts.kept_tie += 1;
+                            }
                         }
                     } else {
                         db.conn.execute(
@@ -902,6 +1111,9 @@ fn import_profile_data_with_creation_policy(
                         ],
                     )?;
                         counts.restored += 1;
+                        if was_queued {
+                            counts.queued_as_draft += 1;
+                        }
                     }
                 }
             }
@@ -944,10 +1156,10 @@ fn import_profile_data_with_creation_policy(
                         // match, never a second row beside the other.
                         let raw_quarter = draft.get("quarter").and_then(|v| v.as_i64());
                         let quarter = raw_quarter;
-                        let incoming_updated_at = draft
-                            .get("updated_at")
-                            .and_then(|v| v.as_str())
-                            .and_then(canonical_stored_timestamp);
+                        let (incoming_updated_at, incoming_timestamp_unreadable) =
+                            canonical_incoming_timestamp(
+                                draft.get("updated_at").and_then(|v| v.as_str()),
+                            );
                         // N8: a file row in the middle of its send where it
                         // was exported — any of the five claim fields in its
                         // data — is kept out entirely: never inserted, never
@@ -1196,6 +1408,9 @@ fn import_profile_data_with_creation_policy(
                                 // must be dated for that: an undated filed
                                 // row (every v0.2.0 archive) carries no time
                                 // that could lose, so the rank still decides.
+                                // A malformed stamp is different: the backup
+                                // claims a time but gives no usable ordering
+                                // evidence, so rank never decides for it.
                                 let device_dated_strictly_newer =
                                     match (existing_updated_at.as_deref(), incoming_updated_at) {
                                         (Some(existing_stamp), Some(incoming_stamp)) => match (
@@ -1209,6 +1424,11 @@ fn import_profile_data_with_creation_policy(
                                         },
                                         _ => false,
                                     };
+                                let device_dated_file_time_unreadable = trusted_stored_time(
+                                    existing_updated_at.as_deref().unwrap_or(""),
+                                )
+                                .is_some()
+                                    && incoming_updated_at.and_then(trusted_stored_time).is_none();
                                 let may = !mid_send
                                     && if cross_amendment {
                                         incoming_rank >= existing_rank && newer
@@ -1216,6 +1436,8 @@ fn import_profile_data_with_creation_policy(
                                         false
                                     } else if incoming_rank > existing_rank {
                                         !device_dated_strictly_newer
+                                            && !incoming_timestamp_unreadable
+                                            && !device_dated_file_time_unreadable
                                     } else {
                                         newer
                                     };
@@ -1255,6 +1477,8 @@ fn import_profile_data_with_creation_policy(
                                     counts.kept_newer += 1;
                                     if mid_send {
                                         counts.kept_device_mid_send += 1;
+                                    } else if device_dated_file_time_unreadable {
+                                        counts.kept_file_undated += 1;
                                     } else if incoming_rank < existing_rank
                                         || device_dated_strictly_newer
                                     {
@@ -1271,8 +1495,14 @@ fn import_profile_data_with_creation_policy(
                 }
             }
 
-            // 4. Read receipts
-            let receipts_read = read_from_zip("receipts_manifest.json");
+            // 4. Read receipts. Prefer `receipts_manifest_v2.json`: archives written by a
+            // build with the one-row-per-mail receipts table keep `receipts_manifest.json`
+            // a legacy string list the previous version can still restore, and carry the
+            // full object entries (every receipt of an amended filing) beside it. Archives
+            // from the window in between carry the object entries in `receipts_manifest.json`
+            // itself; older archives carry plain strings. All three are read here.
+            let receipts_read = read_from_zip("receipts_manifest_v2.json")
+                .or_else(|_| read_from_zip("receipts_manifest.json"));
             if receipts_read.is_err()
                 && entry_names.contains(&format!("{}receipts_manifest.json", base_dir))
             {
@@ -1346,7 +1576,8 @@ fn import_profile_data_with_creation_policy(
 
                         // #860: the conflict target is the receipt row's real key. Every
                         // distinct receipt mail is kept; an exact copy already stored is
-                        // ignored, and no import ever overwrites a stored receipt.
+                        // ignored, and no import ever overwrites a stored receipt. Count
+                        // only a row this import actually writes.
                         let content_key = crate::db::receipts::receipt_content_key(
                             &filename,
                             &received_date,
@@ -1354,7 +1585,7 @@ fn import_profile_data_with_creation_policy(
                             &raw_text,
                             raw_html.as_deref(),
                         );
-                        if let Err(error) = db.conn.execute(
+                        match db.conn.execute(
                             "INSERT INTO submission_receipts (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, content_key)
                              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                              ON CONFLICT(content_key) DO NOTHING",
@@ -1371,11 +1602,15 @@ fn import_profile_data_with_creation_policy(
                                 content_key,
                             ],
                         ) {
-                            note_unreadable(
-                                &mut counts,
-                                format!("{base_dir}Receipts/{filename}.txt write failed: {error}"),
-                            );
-                            counts.unmatched += 1;
+                            Ok(1) => counts.restored += 1,
+                            Ok(_) => {}
+                            Err(error) => {
+                                note_unreadable(
+                                    &mut counts,
+                                    format!("{base_dir}Receipts/{filename}.txt write failed: {error}"),
+                                );
+                                counts.unmatched += 1;
+                            }
                         }
                     } else {
                         note_unreadable(&mut counts, format!("{base_dir}Receipts/{filename}.txt"));
@@ -1597,6 +1832,7 @@ fn import_profile_data_with_creation_policy(
                             name: name.to_string(),
                             credentials: BTreeMap::new(),
                         })?;
+                        counts.restored += 1;
                     }
                 }
             }
@@ -2521,21 +2757,27 @@ mod tests {
 
     /// Distinctive values this database stores, in `PROFILE_CREDENTIAL_KEYS`
     /// order, so a leak or an overwrite cannot pass unnoticed.
-    const STORED_CREDENTIALS: [&str; 5] = [
+    const STORED_CREDENTIALS: [&str; 8] = [
         "stored-totp-K7Q2",
         "stored-pass-W9X4",
         "stored-access-M3R8",
         "stored-refresh-T5V1",
         "stored-pin-hash-H6N3",
+        "stored-credential-id-C8D2",
+        "stored-verified-key-V4M7",
+        "stored-verified-at-A1Z9",
     ];
 
     /// What a crafted archive carries, in the same order.
-    const FORGED_CREDENTIALS: [&str; 5] = [
+    const FORGED_CREDENTIALS: [&str; 8] = [
         "forged-totp-J4P9",
         "forged-pass-C2L6",
         "forged-access-Z8D1",
         "forged-refresh-Y3F7",
         "forged-pin-hash-B5G2",
+        "forged-credential-id-K6S3",
+        "forged-verified-key-Q8W1",
+        "forged-verified-at-E2X5",
     ];
 
     const STORED_PROVIDER_KEY: &str = "stored-provider-key-R2S6";
@@ -2563,18 +2805,29 @@ mod tests {
         .expect("profile fixture")
     }
 
-    fn set_credentials(profile: &mut TaxpayerProfile, values: [&str; 5]) {
-        let [totp, password, access, refresh, pin_hash] =
-            values.map(|value| Some(value.to_string()));
+    fn set_credentials(profile: &mut TaxpayerProfile, values: [&str; 8]) {
+        let [
+            totp,
+            password,
+            access,
+            refresh,
+            pin_hash,
+            credential_id,
+            verified_key,
+            verified_at,
+        ] = values.map(|value| Some(value.to_string()));
         profile.totp_secret = totp;
         profile.imap_app_password = password;
         profile.oauth_access_token = access;
         profile.oauth_refresh_token = refresh;
         profile.profile_pin_hash = pin_hash;
+        profile.imap_app_password_credential_id = credential_id;
+        profile.imap_app_password_verified_key = verified_key;
+        profile.imap_app_password_verified_at = verified_at;
     }
 
-    /// `tin`'s five stored credentials, in `PROFILE_CREDENTIAL_KEYS` order.
-    fn stored_credentials(db: &Database, tin: &str) -> [Option<String>; 5] {
+    /// `tin`'s eight stored credentials, in `PROFILE_CREDENTIAL_KEYS` order.
+    fn stored_credentials(db: &Database, tin: &str) -> [Option<String>; 8] {
         let mut profile = db
             .get_profile_by_tin(tin)
             .unwrap()
@@ -2585,6 +2838,9 @@ mod tests {
             profile.oauth_access_token.take(),
             profile.oauth_refresh_token.take(),
             profile.profile_pin_hash.take(),
+            profile.imap_app_password_credential_id.take(),
+            profile.imap_app_password_verified_key.take(),
+            profile.imap_app_password_verified_at.take(),
         ]
     }
 
@@ -2599,7 +2855,7 @@ mod tests {
         zip.finish().unwrap();
     }
 
-    /// A crafted profile archive: `profile` with the five forged credentials
+    /// A crafted profile archive: `profile` with the eight forged credentials
     /// and the row id `id`, and `providers` as its data_providers.json.
     fn crafted_archive(
         path: &Path,
@@ -2671,10 +2927,10 @@ mod tests {
     }
 
     /// An archive for a TIN this database has: the row keeps its own five
-    /// credentials and its own row id, whether the file names that row's id
-    /// or one that names no row here, and takes the file's other fields. The
-    /// stored provider keeps its name and credentials, a provider id the TIN
-    /// lacks is added without credentials, and nothing is duplicated.
+    /// credentials, its own row id and its present profile fields, whether the
+    /// file names that row's id or one that names no row here. The stored
+    /// provider keeps its name and credentials, a provider id the TIN lacks is
+    /// added without credentials, and nothing is duplicated.
     #[test]
     fn an_import_keeps_the_stored_rows_credentials_and_id() {
         let dir = tempdir().unwrap();
@@ -2707,8 +2963,8 @@ mod tests {
             let imported = db.get_profile_by_tin(TIN_Y).unwrap().expect("the row");
             assert_eq!(imported.id, Some(row_id), "the row keeps its id");
             assert_eq!(
-                imported.full_name, name,
-                "the file's other fields are stored"
+                imported.full_name, "Stored Name",
+                "a present device field is never overwritten"
             );
             drop(imported);
             for ((key, value), expected) in PROFILE_CREDENTIAL_KEYS
@@ -2748,7 +3004,7 @@ mod tests {
     }
 
     /// An archive for a TIN this database lacks: the new row stores none of
-    /// the file's five credentials, and its provider is added without
+    /// the file's eight credentials, and its provider is added without
     /// credentials. Importing it again adds no second provider.
     #[test]
     fn an_import_for_a_new_tin_stores_no_credential() {
@@ -2867,7 +3123,7 @@ mod tests {
 
     /// Export, then import into a fresh database: every profile field
     /// matches except the row id, which is the new database's own, and the
-    /// five credentials, which are none. The provider comes back with its
+    /// eight credentials, which are none. The provider comes back with its
     /// provider_id and name and no credentials.
     #[test]
     fn a_round_trip_keeps_every_profile_field_but_the_id_and_credentials() {
@@ -3070,7 +3326,8 @@ mod tests {
             .map(|profile| profile.full_name.clone())
             .collect();
         names.sort();
-        assert_eq!(names, ["Client Changed", "Other Before"]);
+        assert_eq!(names, ["Client Before", "Other Before"]);
+        assert_eq!(counts.restored, 0, "the client profile was not overwritten");
     }
 
     /// The whole archive writes under one transaction: a later profile's
@@ -3311,6 +3568,38 @@ mod tests {
         assert_eq!(db.get_setting("kept").unwrap(), Some("yes".to_string()));
     }
 
+    /// #527 box 4: a backup made on another device never brings that device's
+    /// standing send grants across the restore. The account-TIN list itself is
+    /// memory-only in bir-submit and is never serialized into a database backup.
+    #[test]
+    fn a_foreign_database_backup_loses_send_grants() {
+        let source_dir = tempdir().unwrap();
+        let source = Database::open(source_dir.path().join("source.db")).unwrap();
+        source.grant_send("00012345300000", "2551Q").unwrap();
+        let exported = source_dir.path().join("source.zip");
+        crate::export::export_database_zip(&source, &exported).unwrap();
+        source.close().unwrap();
+        let mut zip = ZipArchive::new(fs::File::open(&exported).unwrap()).unwrap();
+        let mut bytes = Vec::new();
+        zip.by_name("bir_data.db")
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+
+        let dir = tempdir().unwrap();
+        let current = current_database(dir.path());
+        let archive = source_dir.path().join("backup.zip");
+        write_database_archive(&archive, &bytes);
+        extract_database_zip(&archive, &current).unwrap();
+
+        let db = Database::open(&current).unwrap();
+        assert!(
+            !db.has_send_grant("00012345300000", "2551Q").unwrap(),
+            "a foreign backup must not bring its device's send grant"
+        );
+        assert_eq!(db.list_send_grants().unwrap(), Vec::new());
+    }
+
     /// Every way an archive's database can be unfit to replace the live one is
     /// refused with the reason, before the live database is touched, and
     /// leaves no temporary file next to it. (Before the check ran first, the
@@ -3380,36 +3669,6 @@ mod tests {
                 "{name}: nothing left beside the database"
             );
         }
-    }
-
-    /// A backup made on another device never brings that device's standing send grants.
-    #[test]
-    fn a_foreign_database_backup_loses_send_grants() {
-        let source_dir = tempdir().unwrap();
-        let source = Database::open(source_dir.path().join("source.db")).unwrap();
-        source.grant_send("00012345300000", "2551Q").unwrap();
-        let exported = source_dir.path().join("source.zip");
-        crate::export::export_database_zip(&source, &exported).unwrap();
-        source.close().unwrap();
-        let mut zip = ZipArchive::new(fs::File::open(&exported).unwrap()).unwrap();
-        let mut bytes = Vec::new();
-        zip.by_name("bir_data.db")
-            .unwrap()
-            .read_to_end(&mut bytes)
-            .unwrap();
-
-        let dir = tempdir().unwrap();
-        let current = current_database(dir.path());
-        let archive = source_dir.path().join("backup.zip");
-        write_database_archive(&archive, &bytes);
-        extract_database_zip(&archive, &current).unwrap();
-
-        let db = Database::open(&current).unwrap();
-        assert!(
-            !db.has_send_grant("00012345300000", "2551Q").unwrap(),
-            "a foreign backup must not bring its device\'s send grant"
-        );
-        assert_eq!(db.list_send_grants().unwrap(), Vec::new());
     }
 
     /// A good backup replaces the current database, and what the replaced
@@ -4179,6 +4438,77 @@ mod tests {
         assert_eq!(counts.kept_newer, 1);
     }
 
+    /// Keyed rows are independent within one archive too: the second row for
+    /// the same key must never treat the row this import just inserted as its
+    /// device candidate and overwrite it.
+    #[test]
+    fn import_keyed_row_inserted_this_import_is_not_a_match_candidate() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "first"}),
+                    Some("2024-06-01T00:00:00Z"),
+                    Some("Q1"),
+                ),
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "second"}),
+                    Some("2024-06-02T00:00:00Z"),
+                    Some("Q1"),
+                ),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1, "the second row never overwrote the first");
+        assert!(rows[0].4.contains("\"which\":\"first\""), "{rows:?}");
+        assert_eq!(counts.restored, 1);
+        assert_eq!(counts.unmatched, 1);
+    }
+
+    /// The replacement comparator's rank rule is direct: a lower rank never
+    /// replaces, a higher rank may, and equal ranks fall through to time.
+    #[test]
+    fn import_may_replace_ranks() {
+        assert!(!import_may_replace(
+            "Submitted",
+            Some("2024-01-01T00:00:00Z"),
+            "Draft",
+            Some("2024-06-01T00:00:00Z")
+        ));
+        assert!(import_may_replace(
+            "Draft",
+            Some("2024-01-01T00:00:00Z"),
+            "Submitted",
+            Some("2024-01-01T00:00:00Z")
+        ));
+        assert!(!import_may_replace(
+            "Draft",
+            Some("2024-06-01T00:00:00Z"),
+            "Submitted",
+            Some("2024-01-01T00:00:00Z")
+        ));
+        assert!(!import_may_replace(
+            "Draft",
+            Some("2024-06-01T00:00:00Z"),
+            "Draft",
+            Some("2024-01-01T00:00:00Z")
+        ));
+    }
+
     /// A repeat import keeps the draft it restored the first time: the
     /// backup copy did not newly "come in as a draft" on the second pass.
     #[test]
@@ -4211,7 +4541,7 @@ mod tests {
     /// Rank with dry runs: a newer dry-run Submitted never displaces the
     /// device's real submission.
     #[test]
-    fn import_dry_run_never_displaces_real_submission() {
+    fn import_submissions_dry_run_never_displaces_real_submission() {
         let dir = tempdir().unwrap();
         let db = Database::open_ephemeral().unwrap();
         db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
@@ -4668,18 +4998,17 @@ mod tests {
         );
     }
 
-    /// D1: a higher-rank FILED row replaces unless BOTH rows are dated and
-    /// the file's is older — an undated filed row (every v0.2.0 archive)
-    /// still replaces a dated device Draft.
+    /// #669: a filed row with no readable timestamp can never be shown newer
+    /// than the device's dated Draft, so it never replaces it by rank alone.
     #[test]
-    fn import_undated_filed_row_replaces_dated_draft() {
+    fn import_undated_filed_row_never_replaces_dated_draft() {
         let dir = tempdir().unwrap();
         let db = Database::open_ephemeral().unwrap();
         db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
         db.conn
             .execute(
                 "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
-                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '{\"status\":\"Draft\",\"mine\":true}', '2024-06-01T00:00:00Z')",
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '\"status\":\"Draft\",\"mine\":true', '2024-06-01T00:00:00Z')",
                 [TIN_X],
             )
             .unwrap();
@@ -4697,13 +5026,54 @@ mod tests {
                 Some("Q1"),
             )],
         );
-        import_profile_data(&db, &archive).unwrap();
+        let counts = import_profile_data(&db, &archive).unwrap();
         let rows = rows_of(&db, TIN_X, "2551Q", 2024);
         assert!(
-            rows[0].4.contains("\"mine\":false"),
-            "the undated filed row replaces the dated Draft: {}",
+            rows[0].4.contains("\"mine\":true"),
+            "the undated filed row never replaces the dated Draft: {}",
             rows[0].4
         );
+        assert_eq!(counts.kept_newer, 1);
+        assert_eq!(counts.kept_further_along, 0);
+        assert_eq!(counts.kept_file_undated, 1);
+    }
+
+    /// #669: the cross-rank guard is the same when the backup carries a
+    /// timestamp that cannot be read, not when the field is merely absent.
+    #[test]
+    fn import_unparseable_timestamp_never_wins_across_rank() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn
+            .execute(
+                "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+                 VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '\"status\":\"Draft\",\"mine\":true', '2024-06-01T00:00:00Z')",
+                [TIN_X],
+            )
+            .unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Submitted",
+                serde_json::json!({"status": "Submitted", "mine": false}),
+                Some("not a timestamp"),
+                Some("Q1"),
+            )],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert!(
+            rows[0].4.contains("\"mine\":true"),
+            "the unreadable filed row never replaces the dated Draft: {}",
+            rows[0].4
+        );
+        assert_eq!(counts.kept_newer, 1);
     }
 
     /// L1: two keyless open-ended entries number after the largest existing
@@ -4870,6 +5240,291 @@ mod tests {
             "the newer device Draft stays: {}",
             rows[0].4
         );
+    }
+
+    /// An existing taxpayer's profile is merged conservatively: device
+    /// values win conflicts, while missing device fields are filled from the
+    /// backup. The write itself is counted.
+    #[test]
+    fn import_existing_profile_keeps_device_fields_and_fills_missing() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let mut device = branch_profile("Device Name", TIN_X);
+        device.phone = "device-phone".to_string();
+        device.email = String::new();
+        db.save_profile(device).unwrap();
+
+        let mut file = branch_profile("Backup Old Name", TIN_X);
+        file.phone = "backup-phone".to_string();
+        file.email = "backup@example.com".to_string();
+        let archive = dir.path().join("profile.zip");
+        write_archive(
+            &archive,
+            &[("profile.json", serde_json::to_string(&file).unwrap())],
+        );
+
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let merged = db.get_profile_by_tin(TIN_X).unwrap().unwrap();
+        assert_eq!(merged.full_name, "Device Name");
+        assert_eq!(merged.phone, "device-phone");
+        assert_eq!(merged.email, "backup@example.com");
+        assert_eq!(counts.restored, 1, "the merged profile write counts");
+    }
+
+    /// A provider the import creates is a written part too; a repeat import
+    /// creates nothing and restores nothing again.
+    #[test]
+    fn import_counts_a_provider_it_writes_once() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        let archive = dir.path().join("provider.zip");
+        write_archive(
+            &archive,
+            &[
+                (
+                    "profile.json",
+                    serde_json::to_string(&branch_profile("Juana", TIN_X)).unwrap(),
+                ),
+                (
+                    "data_providers.json",
+                    serde_json::to_string(&serde_json::json!([
+                        {"provider_id": "generic", "name": "Books"}
+                    ]))
+                    .unwrap(),
+                ),
+            ],
+        );
+
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(counts.restored, 1);
+        let repeat = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(repeat.restored, 0);
+    }
+
+    /// A receipt the import writes is a restored item like every other part.
+    #[test]
+    fn import_counts_each_receipt_restored() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let filename = "123456789000-2551Q-012024.xml";
+        let archive = dir.path().join("receipts.zip");
+        write_archive(
+            &archive,
+            &[
+                (
+                    "profile.json",
+                    serde_json::to_string(&branch_profile("Receipts", TIN_X)).unwrap(),
+                ),
+                (
+                    "receipts_manifest.json",
+                    serde_json::to_string(&vec![filename]).unwrap(),
+                ),
+                (
+                    &format!("Receipts/{filename}.txt"),
+                    "Your return was received.".to_string(),
+                ),
+            ],
+        );
+
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(counts.restored, 2, "the new profile and its receipt");
+        let repeat = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(
+            repeat.restored, 0,
+            "an unchanged receipt is not newly restored"
+        );
+    }
+
+    /// A dry-run Submitted row in submissions.json is not a real send: its
+    /// newer stamp never lets it replace the device's real submission.
+    #[test]
+    fn import_submissions_dry_run_never_outranks_real_send() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn.execute(
+            "INSERT INTO submissions (tin, form_type, period, status, form_data, submitted_at, filename, updated_at)
+             VALUES (?1, '2551Q', '2024Q1', 'Submitted', ?2, '2024-03-01 10:00:00', 'real.xml', '2024-01-01 00:00:00')",
+            rusqlite::params![
+                TIN_X,
+                serde_json::to_string(&BTreeMap::from([
+                    ("owner".to_string(), "device-real".to_string()),
+                    ("submitted_dry_run".to_string(), "false".to_string()),
+                ])).unwrap(),
+            ],
+        ).unwrap();
+        let incoming = Submission {
+            id: None,
+            tin: TIN_X.to_string(),
+            form_type: "2551Q".to_string(),
+            period: "2024Q1".to_string(),
+            status: "Submitted".to_string(),
+            form_data: BTreeMap::from([
+                ("owner".to_string(), "backup-dry".to_string()),
+                ("submitted_dry_run".to_string(), "true".to_string()),
+            ]),
+            submitted_at: Some("2024-03-01 10:00:00".to_string()),
+            filename: Some("dry.xml".to_string()),
+            created_at: None,
+            updated_at: Some("2024-06-01 00:00:00".to_string()),
+        };
+        let archive = dir.path().join("submissions.zip");
+        write_archive(
+            &archive,
+            &[
+                (
+                    "profile.json",
+                    serde_json::to_string(&branch_profile("Juana", TIN_X)).unwrap(),
+                ),
+                (
+                    "submissions.json",
+                    serde_json::to_string(&vec![incoming]).unwrap(),
+                ),
+            ],
+        );
+
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let form_data: String = db.conn.query_row(
+            "SELECT form_data FROM submissions WHERE tin = ?1 AND form_type = '2551Q' AND period = '2024Q1'",
+            rusqlite::params![TIN_X],
+            |row| row.get(0),
+        ).unwrap();
+        assert!(form_data.contains("device-real"), "{form_data}");
+        assert_eq!(counts.kept_newer, 1);
+        assert_eq!(counts.kept_further_along, 1);
+    }
+
+    /// The reverse rank comparison in submissions.json: a real send in the
+    /// backup displaces the device's dry-run rehearsal when its stamp is newer.
+    #[test]
+    fn import_submissions_real_send_outranks_dry_run() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn.execute(
+            "INSERT INTO submissions (tin, form_type, period, status, form_data, submitted_at, filename, updated_at)
+             VALUES (?1, '2551Q', '2024Q1', 'Submitted', ?2, '2024-03-01 10:00:00', 'dry.xml', '2024-01-01 00:00:00')",
+            rusqlite::params![
+                TIN_X,
+                serde_json::to_string(&BTreeMap::from([
+                    ("owner".to_string(), "device-dry".to_string()),
+                    ("submitted_dry_run".to_string(), "true".to_string()),
+                ])).unwrap(),
+            ],
+        ).unwrap();
+        let incoming = Submission {
+            id: None,
+            tin: TIN_X.to_string(),
+            form_type: "2551Q".to_string(),
+            period: "2024Q1".to_string(),
+            status: "Submitted".to_string(),
+            form_data: BTreeMap::from([
+                ("owner".to_string(), "backup-real".to_string()),
+                ("submitted_dry_run".to_string(), "false".to_string()),
+            ]),
+            submitted_at: Some("2024-03-01 10:00:00".to_string()),
+            filename: Some("real.xml".to_string()),
+            created_at: None,
+            updated_at: Some("2024-06-01 00:00:00".to_string()),
+        };
+        let archive = dir.path().join("submissions.zip");
+        write_archive(
+            &archive,
+            &[
+                (
+                    "profile.json",
+                    serde_json::to_string(&branch_profile("Juana", TIN_X)).unwrap(),
+                ),
+                (
+                    "submissions.json",
+                    serde_json::to_string(&vec![incoming]).unwrap(),
+                ),
+            ],
+        );
+
+        import_profile_data(&db, &archive).unwrap();
+        let form_data: String = db.conn.query_row(
+            "SELECT form_data FROM submissions WHERE tin = ?1 AND form_type = '2551Q' AND period = '2024Q1'",
+            rusqlite::params![TIN_X],
+            |row| row.get(0),
+        ).unwrap();
+        assert!(form_data.contains("backup-real"), "{form_data}");
+    }
+
+    /// A malformed file timestamp is not merely undated: it cannot prove the
+    /// file's age at all, so rank alone must not let an older filed copy eat
+    /// the device's dated draft.
+    #[test]
+    fn import_unparseable_timestamp_never_lets_filed_replace_dated_draft() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        db.conn.execute(
+            "INSERT INTO form_drafts (tin, form_code, taxable_year, quarter, period_key, status, data_json, updated_at)
+             VALUES (?1, '2551Q', 2024, 1, 'Q1', 'Draft', '{\"status\":\"Draft\",\"mine\":true}', '2024-06-01 00:00:00')",
+            rusqlite::params![TIN_X],
+        ).unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[file_draft(
+                "2551Q",
+                2024,
+                Some(1),
+                "Submitted",
+                serde_json::json!({"status": "Submitted", "mine": false}),
+                Some("not a timestamp"),
+                Some("Q1"),
+            )],
+        );
+
+        import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].3, "Draft");
+        assert!(rows[0].4.contains("\"mine\":true"), "{}", rows[0].4);
+    }
+
+    /// Two keyed rows of one backup are independent inputs too: the first
+    /// row this import inserted is never the second row's match candidate.
+    #[test]
+    fn import_keyed_row_inserted_this_import_is_not_a_later_candidate() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        let archive = dir.path().join("a.zip");
+        archive_with_drafts(
+            &archive,
+            TIN_X,
+            &[
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Draft",
+                    serde_json::json!({"status": "Draft", "which": "first"}),
+                    Some("2024-01-01T00:00:00Z"),
+                    Some("Q1"),
+                ),
+                file_draft(
+                    "2551Q",
+                    2024,
+                    Some(1),
+                    "Submitted",
+                    serde_json::json!({"status": "Submitted", "which": "second"}),
+                    Some("2024-06-01T00:00:00Z"),
+                    Some("Q1"),
+                ),
+            ],
+        );
+
+        let counts = import_profile_data(&db, &archive).unwrap();
+        let rows = rows_of(&db, TIN_X, "2551Q", 2024);
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].4.contains("first"), "{}", rows[0].4);
+        assert_eq!(counts.unmatched, 1);
     }
 
     /// KEEP 3: a dry run ranks as a Draft, never one notch under a real send.
@@ -5166,10 +5821,13 @@ mod tests {
                 ),
             ],
         );
-        import_profile_data(&db, &archive).unwrap();
+        let counts = import_profile_data(&db, &archive).unwrap();
         let subs = db.list_submissions_for_tin(TIN_X).unwrap();
         assert_eq!(subs.len(), 1);
         assert_eq!(subs[0].status, "Draft", "an import is never a send");
+        assert_eq!(counts.queued_as_draft, 1);
+        let repeat = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(repeat.queued_as_draft, 0);
     }
 
     /// Both sides undated at the same rank is a tie: the device keeps its row.
@@ -5601,6 +6259,61 @@ mod tests {
         );
     }
 
+    /// Export then import through the real paths: an original's and an amendment's receipt
+    /// share one filename; the archive the export writes restores both as their own rows,
+    /// while the legacy manifest in the same archive stays the previous version's string list.
+    #[test]
+    fn an_exported_archive_restores_every_receipt_row() {
+        let directory = tempdir().unwrap();
+        let archive = directory.path().join("profile.zip");
+        let source = Database::open_ephemeral().unwrap();
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let profile_for_save: crate::profile::TaxpayerProfile =
+            serde_json::from_value(profile).unwrap();
+        let tin = profile_for_save.tin.full();
+        source.save_profile(profile_for_save).unwrap();
+        let filename = format!("{tin}-1601Cv2018-102026.xml");
+        for (day, text) in [
+            (13u32, "original receipt text"),
+            (20u32, "amendment receipt text"),
+        ] {
+            let receipt = crate::receipt::BirReceiptConfirmation {
+                filename: filename.clone(),
+                date_received: chrono::NaiveDate::from_ymd_opt(2026, 11, day).unwrap(),
+                time_received: chrono::NaiveTime::from_hms_opt(7, 13, 0).unwrap(),
+                source_from: None,
+                raw_text: text.to_string(),
+                raw_html: None,
+            };
+            source.save_submission_receipt(&receipt).unwrap();
+        }
+        crate::export::export_profile_data(&source, &tin, &archive, None).unwrap();
+
+        let db = Database::open_ephemeral().unwrap();
+        import_profile_data(&db, &archive).unwrap();
+        let rows: i64 = db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE filename = ?1",
+                [&filename],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(rows, 2, "every exported receipt is restored");
+        let texts: Vec<String> = {
+            let mut stmt = db
+                .conn
+                .prepare("SELECT raw_text FROM submission_receipts ORDER BY id")
+                .unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        assert!(texts.contains(&"original receipt text".to_string()));
+        assert!(texts.contains(&"amendment receipt text".to_string()));
+    }
+
     /// #860 box 2: an original's and an amendment's receipt share one filename. The archive
     /// carries each under its own zip entry name; restoring keeps EVERY receipt as its own row.
     #[test]
@@ -5694,6 +6407,7 @@ mod tests {
     fn import_keeps_every_distinct_receipt_file() {
         let dir = tempdir().unwrap();
         let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
         let archive = dir.path().join("receipts.zip");
         let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
         let first = "2551Q_2024Q1_01012024";
@@ -5716,7 +6430,7 @@ mod tests {
                 ),
             ],
         );
-        import_profile_data(&db, &archive).unwrap();
+        let counts = import_profile_data(&db, &archive).unwrap();
         let rows: i64 = db
             .conn
             .query_row("SELECT count(*) FROM submission_receipts", [], |row| {
@@ -5724,6 +6438,10 @@ mod tests {
             })
             .unwrap();
         assert_eq!(rows, 2);
+        assert_eq!(
+            counts.restored, 2,
+            "every receipt written is counted in the summary: {counts:?}"
+        );
     }
 
     /// Imported timestamps are stored in the one UTC text form that sorts

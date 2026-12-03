@@ -182,7 +182,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("verify_owner_pin", Rule::Always),
     ("lock_now", Rule::Always),
     ("migration_state", Rule::Always),
-    ("migration_try_again", Rule::Owner),
+    ("migration_try_again", Rule::Always),
     ("migration_offer_answer", Rule::Owner),
     ("returns_waiting_count", Rule::Owner),
     ("safety_copy_status", Rule::Owner),
@@ -289,6 +289,13 @@ fn cloud_sign_in_verb(name: &str) -> bool {
     )
 }
 
+fn cloud_sign_out_verb(name: &str) -> bool {
+    matches!(
+        name,
+        "cloud_account_sign_out" | "cloud_account_session_closed"
+    )
+}
+
 pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostError> {
     // Account sign-in is the way back from every signed-out state, even one whose closed room still
     // holds a client record. Inside an open client session it is not a way out: only an owner proof is.
@@ -300,6 +307,11 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
             Some(_) => Err(HostError::new(CLIENT_WRITE_REFUSED)),
             None => Ok(()),
         };
+    }
+    // The sign-out verbs close the room themselves. Once they have, no client session is open;
+    // re-reading the closed room cannot answer who started the call and must not undo it.
+    if cloud_sign_out_verb(name) && !crate::bir_module::room_is_open() {
+        return Ok(());
     }
     let rule = RULES
         .iter()
@@ -325,19 +337,49 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
 }
 
 fn object_scoped_root(value: &HostValue) -> Option<String> {
-    value_tin_root(value)
+    let HostValue::Object(fields) = value else {
+        return None;
+    };
+    ["tin_root", "tin", "tin_full"].iter().find_map(|wanted| {
+        fields
+            .iter()
+            .find(|(key, _)| key.as_str() == *wanted)
+            .and_then(|(_, value)| match value {
+                HostValue::Str(raw) => tin_root(raw),
+                value => value_tin_root(value),
+            })
+    })
 }
 
 fn scoped_value(value: HostValue, client: &str) -> HostValue {
     match value {
-        // Only the returned list itself is a list of scoped rows. Arrays inside a row are its data
-        // (years, branches, fields), not more row lists, and are never filtered away.
-        HostValue::Array(values) => HostValue::Array(
-            values
-                .into_iter()
-                .filter(|value| object_scoped_root(value).as_deref() == Some(client))
-                .collect(),
-        ),
+        // An array of objects is a row list. Once a row is kept it is kept whole: arrays inside
+        // it (years, branches, fields) are its data, never more row lists to filter away.
+        HostValue::Array(values)
+            if !values.is_empty()
+                && values
+                    .iter()
+                    .all(|value| matches!(value, HostValue::Object(_))) =>
+        {
+            HostValue::Array(
+                values
+                    .into_iter()
+                    .filter(|value| object_scoped_root(value).as_deref() == Some(client))
+                    .collect(),
+            )
+        }
+        // Object results can carry a row list under a key (`{ rows: [...] }`) or inside a nested
+        // object. A wrapper has no TIN of its own; one object that does is a row and stays whole.
+        HostValue::Object(fields)
+            if object_scoped_root(&HostValue::Object(fields.clone())).is_none() =>
+        {
+            HostValue::Object(
+                fields
+                    .into_iter()
+                    .map(|(key, value)| (key, scoped_value(value, client)))
+                    .collect(),
+            )
+        }
         value => value,
     }
 }
@@ -347,6 +389,7 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
     // claimed. Its answer is account data, never taxpayer rows, and `before` has already refused
     // it inside an open client session; do not re-read the roomless client scope afterwards.
     if cloud_sign_in_verb(name)
+        || (cloud_sign_out_verb(name) && !crate::bir_module::room_is_open())
         || (!crate::bir_module::room_is_open()
             && matches!(
                 name,
@@ -589,6 +632,105 @@ mod tests {
         );
     }
 
+    /// This sign-out test exercises the process-wide room session. Run its body in a child
+    /// process, as the neighbouring lock tests do, so closing that session can never sign out or
+    /// re-scope unrelated tests sharing this test binary.
+    fn isolated_room_test(name: &str, body: impl FnOnce()) {
+        const CHILD: &str = "BIR_CLIENT_SCOPE_ROOM_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some_and(|running| running == name) {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                &format!("client_scope::tests::{name}"),
+                "--nocapture",
+            ])
+            .env(CHILD, name)
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "{name}: the child failed");
+    }
+
+    #[test]
+    fn an_owner_sign_out_is_not_refused_after_it_closes_the_room() {
+        isolated_room_test(
+            "an_owner_sign_out_is_not_refused_after_it_closes_the_room",
+            || {
+                let _turn = crate::open_room::room_test_turn();
+                let scratch = tempfile::tempdir().unwrap();
+                bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
+                let layout = bir_core::rooms::Layout::at(scratch.path());
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
+                let origin = "https://api.buwiz.test";
+                let room_id = bir_core::rooms::room_id_for(origin, "owner-sign-out");
+                let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
+                store
+                    .add_room(&bir_core::rooms::RoomRecord {
+                        room_id: room_id.clone(),
+                        origin: origin.into(),
+                        user_id: "owner-sign-out".into(),
+                        email: None,
+                        created_at: "2026-12-03T00:00:00+00:00".into(),
+                        from_legacy: false,
+                    })
+                    .unwrap();
+                drop(store);
+                let claim = bir_core::legacy_claim::LegacyClaim::at(layout.clone()).unwrap();
+                let started = claim.start(&bir_core::legacy_claim::Claimant {
+                    server_url: origin.into(),
+                    user_id: "owner-sign-out".into(),
+                    email: None,
+                    practice: false,
+                });
+                assert!(
+                    matches!(started, bir_core::legacy_claim::Start::Nothing),
+                    "the scratch device has nothing to claim: {started:?}"
+                );
+                let (_handle, _generation) = crate::session::open_room_in_place_for_test(
+                    &layout,
+                    room_id,
+                    "owner-sign-out".into(),
+                    origin.into(),
+                )
+                .unwrap();
+                assert!(
+                    before("cloud_account_sign_out", &HostArguments::new(vec![])).is_ok(),
+                    "the owner may start the sign-out"
+                );
+
+                crate::session::close(crate::session::Reason::SignOut);
+                let second_before = before("cloud_account_sign_out", &HostArguments::new(vec![]));
+                let closed_before =
+                    before("cloud_account_session_closed", &HostArguments::new(vec![]));
+                let answer = after(
+                    "cloud_account_sign_out",
+                    &HostArguments::new(vec![]),
+                    Ok(HostValue::Null),
+                );
+                bir_core::platform::set_device_dir_override(None);
+                assert!(
+                    second_before.is_ok(),
+                    "the async guard re-entered after the room closed and refused the owner: {second_before:?}"
+                );
+                assert!(
+                    closed_before.is_ok(),
+                    "the synchronous close hook was refused after it closed the room: {closed_before:?}"
+                );
+                assert!(
+                    answer.is_ok(),
+                    "the successful sign-out became the client refusal after the room closed: {answer:?}"
+                );
+            },
+        );
+    }
+
     #[test]
     fn a_client_sign_in_cannot_open_an_owner_session_or_call_an_owner_verb() {
         crate::bir_module::use_ephemeral_database();
@@ -691,6 +833,30 @@ mod tests {
     }
 
     #[test]
+    fn object_results_have_their_nested_row_lists_scoped() {
+        let result = HostValue::Object(vec![(
+            "page".into(),
+            HostValue::Object(vec![(
+                "rows".into(),
+                HostValue::Array(vec![
+                    HostValue::Object(vec![
+                        ("tin_root".into(), HostValue::Str("999999999".into())),
+                        ("name".into(), HostValue::Str("other".into())),
+                    ]),
+                    HostValue::Object(vec![
+                        ("tin_root".into(), HostValue::Str("123456788".into())),
+                        ("name".into(), HostValue::Str("client".into())),
+                    ]),
+                ]),
+            )]),
+        )]);
+        let scoped = scoped_rows_after(result);
+        let text = format!("{scoped:?}");
+        assert!(text.contains("client"));
+        assert!(!text.contains("other"), "{text}");
+    }
+
+    #[test]
     fn scoped_rows_keep_their_nested_arrays_whole() {
         let nested = HostValue::Array(vec![
             HostValue::Object(vec![("name".into(), HostValue::Str("nested".into()))]),
@@ -710,6 +876,16 @@ mod tests {
             row.iter().find(|(key, _)| key == "items"),
             Some(&("items".into(), nested))
         );
+    }
+
+    #[test]
+    fn migration_try_again_is_not_refused_to_a_client_on_the_blocked_page() {
+        crate::bir_module::use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        before("migration_try_again", &HostArguments::new(vec![])).unwrap();
     }
 
     #[test]

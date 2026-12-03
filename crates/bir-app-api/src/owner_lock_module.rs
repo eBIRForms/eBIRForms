@@ -26,8 +26,8 @@ use bir_core::rooms::RoomId;
 use gpui_shell::host_modules::HostFuture;
 use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
 
-/// A TOTP proof of the filing file's owner, bound to the session epoch by the same one-writer rule when Set PIN adopts ownership.
-static TOTP_PROVEN: Mutex<Option<(String, u64)>> = Mutex::new(None);
+/// A TOTP proof of the filing file's owner, bound to the session epoch and lock count by the same one-writer rule when Set PIN adopts ownership.
+static TOTP_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
 
 /// A completed email-code sign-in permits exactly one locked Set PIN for the same account.
 /// It is not a room unlock, and a device-owner prompt never creates one.
@@ -44,6 +44,9 @@ static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<AccountSignInProof>> = Mutex::new(Non
 pub(crate) fn record_email_sign_in_for_reset() {
     let snapshot = crate::session::snapshot();
     let Some(owner) = snapshot.owner else {
+        tracing::warn!(
+            "email sign-in completed without an owner session: no owner-PIN reset proof recorded"
+        );
         return;
     };
     *ACCOUNT_SIGN_IN_PROOF
@@ -57,7 +60,10 @@ pub(crate) fn record_email_sign_in_for_reset() {
     });
 }
 
-fn email_sign_in_proof_matches(room: &RoomId) -> bool {
+fn email_sign_in_proof_state(
+    room: &RoomId,
+    proof: &Option<AccountSignInProof>,
+) -> (bool, bool, bool) {
     const RESET_PROOF_LIFE: std::time::Duration = std::time::Duration::from_secs(10 * 60);
     let snapshot = crate::session::snapshot();
     let same_room = snapshot
@@ -66,28 +72,39 @@ fn email_sign_in_proof_matches(room: &RoomId) -> bool {
         .and_then(|room_snap| room_snap.2.clone())
         .as_ref()
         == Some(room);
-    same_room
-        && ACCOUNT_SIGN_IN_PROOF
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .as_ref()
-            .is_some_and(|proof| {
-                snapshot.owner.as_ref().is_some_and(|owner| {
-                    owner.origin == proof.origin
-                        && owner.user_id == proof.user_id
-                        && proof.epoch == snapshot.epoch
-                        && proof.locks == crate::account_gate::room_lock_generation()
-                        && proof.at.elapsed() < RESET_PROOF_LIFE
-                })
+    let matches = same_room
+        && proof.as_ref().is_some_and(|proof| {
+            snapshot.owner.as_ref().is_some_and(|owner| {
+                owner.origin == proof.origin
+                    && owner.user_id == proof.user_id
+                    && proof.epoch == snapshot.epoch
+                    && proof.locks == crate::account_gate::room_lock_generation()
+                    && proof.at.elapsed() < RESET_PROOF_LIFE
             })
+        });
+    (same_room, proof.is_some(), matches)
+}
+
+fn email_sign_in_proof_matches(room: &RoomId) -> bool {
+    let proof = ACCOUNT_SIGN_IN_PROOF
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    email_sign_in_proof_state(room, &proof).2
 }
 
 fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
-    let matches = email_sign_in_proof_matches(room);
+    let mut proof = ACCOUNT_SIGN_IN_PROOF
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (same_room, proof_present, matches) = email_sign_in_proof_state(room, &proof);
     if matches {
-        *ACCOUNT_SIGN_IN_PROOF
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+        *proof = None;
+    } else {
+        tracing::warn!(
+            same_room,
+            proof_present,
+            "owner-PIN reset refused: no matching account sign-in proof"
+        );
     }
     matches
 }
@@ -98,8 +115,10 @@ fn totp_proven(room: &RoomId) -> bool {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .as_ref()
-        .is_some_and(|(proven_room, epoch)| {
-            proven_room == room.as_str() && *epoch == snapshot.epoch
+        .is_some_and(|(proven_room, epoch, locks)| {
+            proven_room == room.as_str()
+                && *epoch == snapshot.epoch
+                && *locks == crate::account_gate::room_lock_generation()
         })
 }
 
@@ -107,8 +126,11 @@ fn prove_totp(room: &RoomId) {
     let snapshot = crate::session::snapshot();
     *TOTP_PROVEN
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-        Some((room.as_str().to_owned(), snapshot.epoch));
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+        room.as_str().to_owned(),
+        snapshot.epoch,
+        crate::account_gate::room_lock_generation(),
+    ));
 }
 
 pub(crate) fn is_unlocked(_room: &RoomId) -> bool {
@@ -1228,57 +1250,62 @@ mod tests {
     /// account, sign-in epoch and lock generation, and it is consumed by the next Set PIN.
     #[test]
     fn a_fresh_same_account_email_code_sign_in_permits_one_locked_pin_reset() {
-        let _room = Room::open("user-account-reset");
-        call("set_owner_pin", pin("0817")).unwrap();
-        call("lock_now", vec![]).unwrap();
-        assert_eq!(
-            call("set_owner_pin", pin("2468")).unwrap_err().message(),
-            "Unlock with your current PIN first."
-        );
+        isolated(
+            "a_fresh_same_account_email_code_sign_in_permits_one_locked_pin_reset",
+            || {
+                let _room = Room::open("user-account-reset");
+                call("set_owner_pin", pin("0817")).unwrap();
+                call("lock_now", vec![]).unwrap();
+                assert_eq!(
+                    call("set_owner_pin", pin("2468")).unwrap_err().message(),
+                    "Unlock with your current PIN first."
+                );
 
-        let mut fake = ResetEmailFake;
-        crate::cloud_email::start_with(
-            &mut fake,
-            "https://api.buwiz.com",
-            "owner@example.test",
-            1_000,
-        )
-        .unwrap();
-        let checked = crate::cloud_email::verify_with(&mut fake, "246810", 1_010).unwrap();
-        assert_eq!(
-            crate::bir_module::to_json(&checked)["outcome"],
-            "approved",
-            "mock host only: the account server's email-code sign-in approved the same account"
-        );
-        assert_eq!(
-            state()["unlocked"],
-            false,
-            "the email proof itself never opens the room"
-        );
-        assert_eq!(
-            state()["reset_proven"],
-            true,
-            "the lock state names the fresh account proof"
-        );
-        call("set_owner_pin", pin("2468")).unwrap();
-        assert_eq!(
-            state()["unlocked"],
-            false,
-            "replacing the forgotten PIN still does not reuse the old unlock"
-        );
-        assert_eq!(
-            state()["reset_proven"],
-            false,
-            "the next Set PIN consumed the proof"
-        );
-        assert_eq!(
-            call("set_owner_pin", pin("9999")).unwrap_err().message(),
-            "Unlock with your current PIN first.",
-            "the account proof is single-use and the lock generation moved"
-        );
-        assert_eq!(
-            call("verify_owner_pin", pin("2468")).unwrap(),
-            HostValue::Bool(true)
+                let mut fake = ResetEmailFake;
+                crate::cloud_email::start_with(
+                    &mut fake,
+                    "https://api.buwiz.com",
+                    "owner@example.test",
+                    1_000,
+                )
+                .unwrap();
+                let checked = crate::cloud_email::verify_with(&mut fake, "246810", 1_010).unwrap();
+                assert_eq!(
+                    crate::bir_module::to_json(&checked)["outcome"],
+                    "approved",
+                    "mock host only: the account server's email-code sign-in approved the same account"
+                );
+                assert_eq!(
+                    state()["unlocked"],
+                    false,
+                    "the email proof itself never opens the room"
+                );
+                assert_eq!(
+                    state()["reset_proven"],
+                    true,
+                    "the lock state names the fresh account proof"
+                );
+                call("set_owner_pin", pin("2468")).unwrap();
+                assert_eq!(
+                    state()["unlocked"],
+                    false,
+                    "replacing the forgotten PIN still does not reuse the old unlock"
+                );
+                assert_eq!(
+                    state()["reset_proven"],
+                    false,
+                    "the next Set PIN consumed the proof"
+                );
+                assert_eq!(
+                    call("set_owner_pin", pin("9999")).unwrap_err().message(),
+                    "Unlock with your current PIN first.",
+                    "the account proof is single-use and the lock generation moved"
+                );
+                assert_eq!(
+                    call("verify_owner_pin", pin("2468")).unwrap(),
+                    HostValue::Bool(true)
+                );
+            },
         );
     }
 
