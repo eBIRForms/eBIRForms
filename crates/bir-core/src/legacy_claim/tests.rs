@@ -628,12 +628,16 @@ fn a_crash_mid_add_is_finished_by_the_retry() {
     assert_eq!(
         room_db
             .conn
-            .query_row("SELECT count(*) FROM profiles", [], |row| row.get::<_, i64>(0))
+            .query_row("SELECT count(*) FROM profiles", [], |row| row
+                .get::<_, i64>(0))
             .unwrap(),
         2,
         "the room's own profile plus the offered one, exactly once"
     );
-    assert!(!install.legacy().exists(), "the retry finishes the rename aside");
+    assert!(
+        !install.legacy().exists(),
+        "the retry finishes the rename aside"
+    );
 }
 
 /// #524: a file already added to one account's room is never offered to another account (the
