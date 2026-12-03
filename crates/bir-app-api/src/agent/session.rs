@@ -353,11 +353,14 @@ impl Session {
         let generation = crate::account_gate::room_lock_generation();
         bir_core::owner_lock::set_owner_pin(&store, &room, typed)
             .map_err(|error| error.to_string())?;
-        crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
-            .map_err(|error| error.message().to_string())?;
-        self.commands.push(json!({"op": "account_open"}));
+        let unlocked =
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
+                .is_ok();
+        if unlocked {
+            self.commands.push(json!({"op": "account_open"}));
+        }
         Ok(DispatchResult::json(
-            json!({"status": "ok", "owner_pin_set": true, "unlocked": true}),
+            json!({"status": "ok", "owner_pin_set": true, "unlocked": unlocked}),
         ))
     }
 
@@ -2390,6 +2393,7 @@ mod tests {
         ("profile.list", &[]),
         ("profile.set", &["tin", "q", "view"]),
         ("profile.save", PROFILE_SAVE_ARGS),
+        ("test.owner_pin_set", &["pin"]),
         ("profile.forms_set", FORMS_SET_ARGS),
         ("profile.forms_set.set", FORMS_SET_ARGS),
         ("dues.list", &["filter", "scope"]),
@@ -2498,10 +2502,6 @@ mod tests {
         (
             "form.review_in_app",
             "hands the return to the person; offered through the MCP tool bir_form_review",
-        ),
-        (
-            "profile.forms_set",
-            "writes only with args.confirm, after a person confirmed",
         ),
     ];
 
