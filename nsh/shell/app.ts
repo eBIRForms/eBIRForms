@@ -1318,6 +1318,50 @@ function watchUpdate(): void {
   updateStatus.set(next);
 }
 
+/** A focus return validates the sign-in at once; a continuously open window validates at these bounds. */
+export const ACCOUNT_VALIDATE_IDLE_MS = 5 * 60_000;
+export const ACCOUNT_VALIDATE_QUEUED_MS = 60_000;
+const ACCOUNT_VALIDATE_TICK_MS = 5_000;
+let accountValidateLast = 0;
+let accountValidateRunning = false;
+
+/**
+ * One cheap `/me` validation of the stored sign-in. The host closes a server-ended session; the shell's ordinary
+ * notice tick then puts the account gate up without a click. Nothing is read or written while a lock is in front.
+ */
+async function validateCloudAccount(minMs: number): Promise<void> {
+  if (!chromeVisible() || cloudLocked() || appLocked() || accountValidateRunning) return;
+  const now = Date.now();
+  if (minMs > 0 && now - accountValidateLast < minMs) return;
+  accountValidateLast = now;
+  accountValidateRunning = true;
+  try {
+    await bir.cloud_account_refresh();
+  } catch (error) {
+    store.logScreen("warn", `account validation: ${errorText(error)}`);
+  } finally {
+    accountValidateRunning = false;
+  }
+}
+
+/** The window came back to the foreground or focus: validate this focus return at once. */
+export function validateCloudAccountOnFocus(): void {
+  void validateCloudAccount(0);
+}
+
+/** The idle account-validation bound: five minutes signed in, one minute while a send is Queued. */
+export function startAccountValidationWatch(tickMs = ACCOUNT_VALIDATE_TICK_MS): () => void {
+  return startPolls(
+    [{
+      name: "account-validation",
+      every: tickMs,
+      first: tickMs,
+      run: () => validateCloudAccount(queuedKey() !== "" ? ACCOUNT_VALIDATE_QUEUED_MS : ACCOUNT_VALIDATE_IDLE_MS),
+    }],
+    (name, error) => store.logScreen("warn", `poll ${name}: ${errorText(error)}`),
+  );
+}
+
 /** How often the lists are read again while a return is Queued (instead of the events poll's 30 s). */
 export const QUEUED_POLL_MS = 3000;
 /** How long after the Queued set last changed (or a queue action) the watch keeps its fast pace. */

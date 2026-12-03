@@ -13,7 +13,7 @@ import { LockedScreen } from "../screens/auth/Locked";
 import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
-import { app, boot, startPolling, startQueuedWatch, warmLibrary } from "./app";
+import { app, boot, startAccountValidationWatch, startPolling, startQueuedWatch, validateCloudAccountOnFocus, warmLibrary } from "./app";
 import { lifecycleLocks, wakeLocks } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
@@ -305,6 +305,7 @@ export function Shell(props: ShellProps) {
     tinWasActive = lifecycle() === "active";
     // A focus flicker is not a return from the account site: at most one read a minute, or the cache answers.
     if ((focused && !tinWasFocused) || resumed) {
+      validateCloudAccountOnFocus();
       // A return from the account site (the Fix or Verify link was opened) asks fresh once, however close the last read.
       if (takeAccountSiteOpened()) {
         lastFocusRead = Date.now();
@@ -341,7 +342,9 @@ export function Shell(props: ShellProps) {
   // hidden (the account gate, sign-in, first-run setup) the history behind it is not the person's to walk: the press is
   // left alone, so it leaves the app (the gate's own listener steps back on its email and code pages first).
   if (mobileAvailable && platform.os === "android") BackHandler.on("press", () => app.chromeVisible() && (app.dismiss() || app.back()));
-  // The polls end with the root; headless fixtures leave them off unless a test asks.
+  // Account validation is security state, not a content poll: it runs in a dev/agent window too. The polls end with the root;
+  // headless fixtures leave them off unless a test asks.
+  cleanup(startAccountValidationWatch());
   if (props.polling !== false) cleanup(startPolling());
   // A queued return is watched where the polls run, and in the dev environment too (the app asks); fixtures leave it off.
   if (props.watchQueued ?? props.polling !== false) cleanup(startQueuedWatch());
