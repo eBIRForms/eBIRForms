@@ -332,6 +332,12 @@ async function ownerPinAccepted(): Promise<void> {
   await accountOpened(bootStart);
 }
 
+
+/** The platforms whose OS owner proof can use a fresh email sign-in's one locked reset. */
+function ownerProofCanReset(): boolean {
+  return platform.os === "macos" || platform.os === "windows" || platform.os === "ios";
+}
+
 /** The real adapter behind the owner lock and Set PIN components. Packages B/C build on these host verbs and signals. */
 const ownerLockFace: LockInterface = {
   lockState: ownerLockPageState,
@@ -379,11 +385,12 @@ const ownerLockFace: LockInterface = {
   forgot: () => {
     // Linux has no OS owner check. Where the OS can check the owner, the proof may use a fresh
     // email sign-in's one locked reset; everywhere else LockPage keeps its plain fallback.
-    if (platform.os !== "macos" && platform.os !== "windows" && platform.os !== "ios") return;
+    if (!ownerProofCanReset()) return;
     void proveOwnerForForgotPin().then((answer) => {
       if (answer.proof === "verified") ownerGate.set("set");
     });
   },
+  forgotShowsFallback: () => !ownerProofCanReset(),
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
