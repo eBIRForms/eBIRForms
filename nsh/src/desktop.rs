@@ -834,6 +834,7 @@ mod screen_lock_notices {
 /// the same database tells the first to come forward and ends here.
 #[cfg(any(not(target_os = "android"), test))]
 pub(crate) fn prepare_process() {
+    screen_lock_notices::install();
     let Some(database) = guarded_database() else {
         let _ = INSTANCE.set((InstanceState::NotNeeded, None));
         return;
@@ -845,7 +846,6 @@ pub(crate) fn prepare_process() {
         );
         std::process::exit(0);
     }
-    screen_lock_notices::install();
 }
 
 // ------------------------------------------------------------------------------------- the TSX face
