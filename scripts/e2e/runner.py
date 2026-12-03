@@ -935,7 +935,7 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
 
 
 def is_loopback_url(url):
-    return bool(re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url or ""))
+    return bool(url and "@" not in url and re.match(r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(/|$)", url))
 
 
 def send_env_ok(env):

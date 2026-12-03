@@ -2734,11 +2734,17 @@ class FileTests(unittest.TestCase):
         windows = text[windows_at:]
         self.assertIn('if [ -n "${E2E_MOCK_RELAY:-}" ]; then', unix)
         self.assertIn('if [ "$E2E_MOCK_RELAY" != "${BIR_RELAY_URL:-}" ]; then', unix)
-        self.assertIn('http://127.0.0.1:*|http://localhost:*|http://\\[::1\\]:*', unix)
+        self.assertIn('== *@* ]] || [[ ! "${BIR_RELAY_URL:-}" =~ ^http://(127\\.0\\.0\\.1|localhost|\\[::1\\]):[0-9]+(/|$)', unix)
         self.assertIn('keep="$keep BIR_RELAY_URL"', unix)
         self.assertIn('if ($env:E2E_MOCK_RELAY)', windows)
+        self.assertIn("$env:BIR_RELAY_URL.Contains('@')", windows)
         self.assertIn('if ($env:E2E_MOCK_RELAY -cne $env:BIR_RELAY_URL)', windows)
         self.assertIn('$guardKeep = "$guardKeep BIR_RELAY_URL"', windows)
+        userinfo = "http://127.0.0.1:80@some-other-host/"
+        strict = re.compile(r"^http://(localhost|127\.0\.0\.1|\[::1\]):[0-9]+(/|$)")
+        self.assertFalse(bool(strict.match(userinfo)) and "@" not in userinfo)
+        self.assertFalse(E2E.is_loopback_url(userinfo))
+        self.assertTrue(E2E.is_loopback_url("http://127.0.0.1:51234"))
 
     def test_a_non_loopback_relay_url_is_still_stripped_without_the_runner_marker(self):
         bash = script_bash()

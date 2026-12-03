@@ -1558,10 +1558,10 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         keep="$keep BUWIZ_RELAY_SEND BUWIZ_TRUST_KEYS"
     fi
     if [ -n "${E2E_MOCK_RELAY:-}" ]; then
-        case "${BIR_RELAY_URL:-}" in
-            http://127.0.0.1:*|http://localhost:*|http://\[::1\]:*) ;;
-            *) echo "nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback" >&2; exit 1 ;;
-        esac
+        if [[ "${BIR_RELAY_URL:-}" == *@* ]] || [[ ! "${BIR_RELAY_URL:-}" =~ ^http://(127\.0\.0\.1|localhost|\[::1\]):[0-9]+(/|$) ]]; then
+            echo "nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback" >&2
+            exit 1
+        fi
         if [ "$E2E_MOCK_RELAY" != "${BIR_RELAY_URL:-}" ]; then
             echo "nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL" >&2
             exit 1
@@ -1812,7 +1812,7 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     if ($env:E2E_ACCOUNTS -eq 'mock' -and $env:BUWIZ_RELAY_SEND -eq '1' -and $env:BUWIZ_TRUST_KEYS) { $keep += @('BUWIZ_RELAY_SEND', 'BUWIZ_TRUST_KEYS') }
     $guardKeep = $keep -join ' '
     if ($env:E2E_MOCK_RELAY) {
-        if ($env:BIR_RELAY_URL -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\]):\d+(/|$)') {
+        if ($env:BIR_RELAY_URL.Contains('@') -or $env:BIR_RELAY_URL -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\]):\d+(/|$)') {
             [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback')
             exit 1
         }
