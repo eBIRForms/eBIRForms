@@ -4,7 +4,7 @@
 // bridge with a fake listener and fake frame.
 import { expect, test } from "nsh/test";
 import { app } from "../app";
-import { frameOpen, startAgentBridge, type FrameDeps } from "./index";
+import { agentHostOpen, frameOpen, startAgentBridge, type FrameDeps } from "./index";
 
 function fakeFrame() {
   const did: string[] = [];
@@ -37,6 +37,7 @@ test("a locked frame drops go, open and refresh, and takes them again once it is
     every: 5,
     drainEvery: 1000,
     open: () => open,
+    hostOpen: () => true,
   });
   queue.push(JSON.stringify({ op: "refresh", tin_root: "000123453" }), JSON.stringify({ op: "go", view: "filings" }));
   queue.push(JSON.stringify({ op: "open", tin: "00012345300000", code: "2551Q", year: 2026, period: 1 }));
@@ -56,8 +57,38 @@ test("a locked frame drops go, open and refresh, and takes them again once it is
   expect(did).toEqual(["go library", "quit"]);
 });
 
+test("the command tick does not call the host while no owner room is open, and resumes when one is", async () => {
+  const { did, deps } = fakeFrame();
+  const queue: string[] = [];
+  let hostOpen = false;
+  let takes = 0;
+  const stop = startAgentBridge({
+    start: () => ({ built: true, active: true, address: "127.0.0.1:1", note: null }),
+    drain: () => false,
+    take: () => {
+      takes += 1;
+      return queue.shift() ?? null;
+    },
+    deps,
+    every: 5,
+    drainEvery: 1000,
+    open: () => true,
+    hostOpen: () => hostOpen,
+  });
+  queue.push(JSON.stringify({ op: "go", view: "filings" }));
+  await new Promise<void>((done) => setTimeout(done, 30));
+  expect(takes).toBe(0);
+  expect(queue.length).toBe(1);
+  expect(did).toEqual([]);
+  hostOpen = true;
+  await until(() => did.length > 0);
+  stop();
+  expect(did).toEqual(["go filings"]);
+});
+
 test("the frame is not open to the agent before it has booted", () => {
   expect(app.booted()).toBe(false);
   expect(app.agentLocked()).toBe(true);
   expect(frameOpen()).toBe(false);
+  expect(agentHostOpen()).toBe(false);
 });

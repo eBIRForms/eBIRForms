@@ -439,6 +439,10 @@ fn close_locked(
     };
     // The room path cache reads None once nothing is open (X1).
     bir_core::db::set_open_room_database(None);
+    // UI commands the agent queued are room-scoped state too: the close must not hand one owner's
+    // navigation, selection or form write to the next room that opens.
+    #[cfg(feature = "agent")]
+    crate::agent::clear_commands();
     // A held legacy scan is room-scoped state: no close — sign-out, server-ended, replacement —
     // may leave one behind for the next session to import from.
     crate::legacy_import_module::forget_scan();
@@ -2558,7 +2562,7 @@ pub(crate) mod hooks {
 /// the account gate and the claim state are process-wide, so no two tests may hold them at once.
 /// The turn is bir-core's room test turn, so bir-core's room tests serialise with these.
 #[cfg(test)]
-pub fn test_turn() -> std::sync::MutexGuard<'static, ()> {
+pub fn test_turn() -> bir_core::db::RoomPathTestTurn {
     bir_core::db::room_path_test_turn()
 }
 
@@ -2704,6 +2708,28 @@ mod tests {
     }
 
     // ---------- the machine's own tests ----------
+
+    #[cfg(feature = "agent")]
+    #[test]
+    fn close_clears_agent_ui_commands_before_the_next_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let _scratch = scratch();
+        let queue = crate::agent::UiQueue::new();
+        crate::agent::install_queue(queue.clone());
+        queue.push(serde_json::json!({"op": "go", "view": "filings"}));
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        close(Reason::SignOut);
+        assert!(
+            queue.pop().is_none(),
+            "the close drops the old room's queued UI commands"
+        );
+        assert!(crate::agent::pop_command().is_none());
+        crate::agent::install_queue(crate::agent::UiQueue::new());
+        assert_invariants();
+    }
 
     /// The epoch bumps at every ownership-ending transition, and the mirror follows (§1).
     #[test]
@@ -5271,7 +5297,6 @@ mod tests {
         if crate::test_isolation::isolate() {
             return;
         }
-        const CHILD: &str = "BIR_SESSION_SECOND_ACCOUNT_WORKER_CHILD";
         fn body() {
             let _turn = test_turn();
             let _scratch = scratch();
@@ -5310,24 +5335,67 @@ mod tests {
                 "B's commit started a fresh worker"
             );
         }
-        if std::env::var_os(CHILD).is_some() {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "session::tests::second_account_sign_in_starts_a_fresh_worker",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("EBIR_TEST_ENV", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "the same-process A→B child failed");
+        body();
+    }
+
+    /// #961: B's claim is ordered after A's worker finish. Pausing the close before the
+    /// stop leaves A's worker unfinished; B must reach the close-wait seam instead of
+    /// claiming its room in that window.
+    #[test]
+    fn a_sign_in_waits_for_the_closing_worker() {
+        crate::test_isolation::run_in_child(
+            "session::tests::a_sign_in_waits_for_the_closing_worker",
+            || {
+                let _turn = test_turn();
+                let _scratch = scratch();
+                permit_claim_threads();
+                let owner_a = seed_stored("user-a", false);
+                begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+                assert!(
+                    crate::bir_module::submission_worker_started(),
+                    "A's commit started the worker"
+                );
+
+                let close_gate = hooks::pause("finish_close.before_worker_stop");
+                let key_a = bir_core::account_session::OwnerKey {
+                    origin: owner_a.origin.clone(),
+                    user_id: owner_a.user_id.clone(),
+                };
+                let epoch_a = snapshot().epoch;
+                let credential = format!("refresh-{}", owner_a.user_id);
+                let device = bir_core::platform::capture_device_dir_override();
+                let database = bir_core::db::capture_database_path_override();
+                let ender = std::thread::spawn(move || {
+                    database
+                        .run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
+                });
+                close_gate.reached();
+
+                let owner_b = seed_stored("user-b", false);
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                wait_for_closing_worker_waiter();
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Opening,
+                    "B is still opening while A's worker is unfinished"
+                );
+
+                close_gate.release();
+                assert!(ender.join().unwrap(), "A's server-ended close ran");
+                join_claim_threads();
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "B opens after A's worker finish"
+                );
+                assert!(
+                    crate::bir_module::submission_worker_started(),
+                    "B's worker started after the ordered handoff"
+                );
+            },
+        );
     }
 
     /// #961: B's claim is ordered after A's worker finish. Pausing the close before the
@@ -5489,7 +5557,6 @@ mod tests {
         if crate::test_isolation::isolate() {
             return;
         }
-        const CHILD: &str = "BIR_SESSION_CLOSE_GAP_WORKER_CHILD";
         fn body() {
             let _turn = test_turn();
             let _scratch = scratch();
@@ -5533,24 +5600,7 @@ mod tests {
                 "B's commit after the owner-close gap started a worker"
             );
         }
-        if std::env::var_os(CHILD).is_some() {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "session::tests::a_sign_in_in_the_owner_close_gap_still_gets_a_worker",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("EBIR_TEST_ENV", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "the close-gap worker child failed");
+        body();
     }
 
     /// stored_b: a late 401 of A's send, arriving after B signed in, touches nothing of B's —
