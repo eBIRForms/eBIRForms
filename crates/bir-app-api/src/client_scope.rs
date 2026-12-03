@@ -91,6 +91,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("cloud_account_sign_out", Rule::Owner),
     ("cloud_account_session_opened", Rule::Owner),
     ("cloud_account_session_closed", Rule::Owner),
+    ("cloud_account_server_ended_notice", Rule::Always),
     ("welcome_first_time", Rule::Owner),
     ("cloud_account_email_start", Rule::Always),
     ("cloud_account_email_verify", Rule::Always),

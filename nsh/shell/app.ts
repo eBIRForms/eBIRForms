@@ -1318,9 +1318,10 @@ function watchUpdate(): void {
   updateStatus.set(next);
 }
 
-/** A focus return validates the sign-in at once; a continuously open window validates at these bounds. */
+/** A focus return validates the sign-in at most once a minute; a continuously open window validates at these bounds. */
 export const ACCOUNT_VALIDATE_IDLE_MS = 5 * 60_000;
 export const ACCOUNT_VALIDATE_QUEUED_MS = 60_000;
+export const ACCOUNT_VALIDATE_FOCUS_MS = 60_000;
 const ACCOUNT_VALIDATE_TICK_MS = 5_000;
 let accountValidateLast = 0;
 let accountValidateRunning = false;
@@ -1336,6 +1337,7 @@ async function validateCloudAccount(minMs: number): Promise<void> {
   accountValidateLast = now;
   accountValidateRunning = true;
   try {
+    await flushLeaveHooks();
     await bir.cloud_account_refresh();
   } catch (error) {
     store.logScreen("warn", `account validation: ${errorText(error)}`);
@@ -1344,9 +1346,9 @@ async function validateCloudAccount(minMs: number): Promise<void> {
   }
 }
 
-/** The window came back to the foreground or focus: validate this focus return at once. */
+/** The window came back to the foreground or focus: validate this focus return inside the one-minute focus floor. */
 export function validateCloudAccountOnFocus(): void {
-  void validateCloudAccount(0);
+  void validateCloudAccount(ACCOUNT_VALIDATE_FOCUS_MS);
 }
 
 /** The idle account-validation bound: five minutes signed in, one minute while a send is Queued. */
@@ -1357,6 +1359,26 @@ export function startAccountValidationWatch(tickMs = ACCOUNT_VALIDATE_TICK_MS): 
       every: tickMs,
       first: tickMs,
       run: () => validateCloudAccount(queuedKey() !== "" ? ACCOUNT_VALIDATE_QUEUED_MS : ACCOUNT_VALIDATE_IDLE_MS),
+    }],
+    (name, error) => store.logScreen("warn", `poll ${name}: ${errorText(error)}`),
+  );
+}
+
+/** The server-ended close generation, consumed by the shared shell on every platform. */
+export function startServerEndedNoticeWatch(tickMs = 1_000): () => void {
+  let seen = 0;
+  return startPolls(
+    [{
+      name: "server-ended-notice",
+      every: tickMs,
+      first: tickMs,
+      run: () => {
+        const now = bir.cloud_account_server_ended_notice();
+        if (now !== seen) {
+          seen = now;
+          if (!cloudLocked()) lockCloud();
+        }
+      },
     }],
     (name, error) => store.logScreen("warn", `poll ${name}: ${errorText(error)}`),
   );

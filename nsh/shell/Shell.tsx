@@ -13,7 +13,7 @@ import { LockedScreen } from "../screens/auth/Locked";
 import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
-import { app, boot, startAccountValidationWatch, startPolling, startQueuedWatch, validateCloudAccountOnFocus, warmLibrary } from "./app";
+import { app, boot, startAccountValidationWatch, startPolling, startServerEndedNoticeWatch, startQueuedWatch, validateCloudAccountOnFocus, warmLibrary } from "./app";
 import { lifecycleLocks, wakeLocks } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
@@ -345,6 +345,7 @@ export function Shell(props: ShellProps) {
   // Account validation is security state, not a content poll: it runs in a dev/agent window too. The polls end with the root;
   // headless fixtures leave them off unless a test asks.
   cleanup(startAccountValidationWatch());
+  cleanup(startServerEndedNoticeWatch());
   if (props.polling !== false) cleanup(startPolling());
   // A queued return is watched where the polls run, and in the dev environment too (the app asks); fixtures leave it off.
   if (props.watchQueued ?? props.polling !== false) cleanup(startQueuedWatch());

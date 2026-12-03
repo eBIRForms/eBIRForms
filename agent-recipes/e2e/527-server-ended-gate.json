@@ -28,6 +28,7 @@
     {
       "name": "sign-up",
       "desktop": "sign-up.wants",
+      "phone": "sign-up-phone.json",
       "required": true,
       "resolve": {
         "tin_field": {
@@ -40,16 +41,19 @@
     {
       "name": "tax-year",
       "file": "tax-year.wants",
+      "phone": "tax-year-narrow.wants",
       "required": true
     },
     {
       "name": "open-2551q",
       "desktop": "open-2551q.wants",
+      "phone": "open-2551q-phone.wants",
       "required": true
     },
     {
       "name": "prepare-queue",
       "desktop": "queue-desktop.json",
+      "phone": "queue-phone.json",
       "required": true
     },
     {
