@@ -1,0 +1,60 @@
+{
+ "suite": "profile-import-undo-mock",
+ "target": "macos",
+ "started": "20261202-193634",
+ "out": "<home>/BuwizNsh/evidence/e2e/macos-20261202-193634",
+ "cli_version": "0.5.0",
+ "app_commit": "f28b7ce0",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "<home>/BuwizNsh/agents/e2e-macos-20261202-193634-6f89bf85",
+ "database_path": "<home>/BuwizNsh/agents/e2e-macos-20261202-193634-6f89bf85/rooms/afba701f383ffe9e94bc2f2fdbf1e1d2/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 10885,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-helpdesk",
+   "status": "pass",
+   "ms": 6251,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-helpdesk.wants"
+  },
+  {
+   "name": "import-profile-seam",
+   "status": "pass",
+   "ms": 9614,
+   "note": null,
+   "file": "agent-recipes/e2e/import-profile-seam.wants"
+  },
+  {
+   "name": "undo-import-seam",
+   "status": "pass",
+   "ms": 7837,
+   "note": null,
+   "file": "agent-recipes/e2e/undo-import-seam.wants"
+  }
+ ]
+}

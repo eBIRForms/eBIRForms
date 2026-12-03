@@ -8,6 +8,8 @@
 //! Its TypeScript declarations are generated from these types into `.nsh/types/ebirforms/native.d.ts`.
 
 pub mod agent;
+#[cfg(any(test, target_os = "android"))]
+mod android_privacy_policy;
 mod auth;
 mod desktop;
 #[cfg(any(test, target_os = "android"))]
