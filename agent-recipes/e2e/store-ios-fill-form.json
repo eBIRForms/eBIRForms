@@ -34,6 +34,14 @@
    ]
   },
   {
+   "id": "s1",
+   "op": "click",
+   "target": "fp-frm2551Qv2018:amendedRtn_1",
+   "needs": [
+    "radio-visible"
+   ]
+  },
+  {
    "id": "s2",
    "op": "scroll_until",
    "target": "form-scroll",
@@ -41,7 +49,7 @@
    "dy": 600,
    "max_steps": 8,
    "needs": [
-    "radio-visible"
+    "s1"
    ]
   },
   {
