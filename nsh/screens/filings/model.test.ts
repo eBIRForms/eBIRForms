@@ -218,6 +218,11 @@ test("a card's send chip: Checking, Held, Retrying, Needs attention and Not sent
   expect(sendChip(row({ status: "Draft", send: send("refused") }))).toEqual({ label: "Not sent", tone: "danger", line: "line of refused" });
   for (const stage of ["queued", "sending", "sent"] as const) expect(sendChip(row({ send: send(stage) }))).toBe(null);
   expect(sendChip(row({ status: "Submitted", send: sendState("test_sent") }))).toBe(null);
+  expect(sendChip(row({ status: "Submitted", send: send("receipt_unverified", "Receipt email received, not verified: x.") }))).toEqual({
+    label: "Receipt not verified",
+    tone: "warning",
+    line: "Receipt email received, not verified: x.",
+  });
   expect(sendChip(row({}))).toBe(null);
 });
 

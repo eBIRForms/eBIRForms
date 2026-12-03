@@ -3334,14 +3334,26 @@ pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
 
 /// The receipt page a confirmed draft appends — the shell port of the painted
 /// `form_html_preview_launcher::receipt_page_for`.
-pub(crate) fn receipt_page(
-    db: &Database,
-    receipt_id: Option<i64>,
+fn receipt_authentication_line(receipt: &bir_core::db::SubmissionReceipt) -> Option<String> {
+    let verdict = receipt.authentication.clone()?;
+    let authenticity = bir_core::receipt_auth::receipt_is_authenticated(&verdict);
+    let reason = bir_core::receipt_auth::receipt_authentication_reason(&verdict);
+    Some(match authenticity {
+        bir_core::receipt_auth::Authenticity::Verified => {
+            "Receipt email verified by the mailbox provider.".to_string()
+        }
+        bir_core::receipt_auth::Authenticity::NotVerified
+        | bir_core::receipt_auth::Authenticity::NoEvidence => {
+            format!("Receipt email received, not verified: {reason}.")
+        }
+    })
+}
+
+fn receipt_page_from_row(
+    receipt: &bir_core::db::SubmissionReceipt,
     mailbox: &str,
-) -> Option<bir_print::frozen_html::ReceiptPage> {
-    let receipt_id = receipt_id?;
-    let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
-    Some(bir_print::frozen_html::ReceiptPage {
+) -> bir_print::frozen_html::ReceiptPage {
+    bir_print::frozen_html::ReceiptPage {
         filename: receipt.filename.clone(),
         subject: "Tax Return Receipt Confirmation".to_string(),
         from: receipt
@@ -3357,12 +3369,44 @@ pub(crate) fn receipt_page(
             .email_received_at
             .as_deref()
             .and_then(bir_core::receipt::display_email_received_at),
+        authentication_line: receipt_authentication_line(receipt),
         body_text: receipt.raw_text.clone(),
         body_html: receipt
             .raw_html
             .as_deref()
             .map(bir_core::receipt::sanitized_receipt_html),
-    })
+    }
+}
+
+pub(crate) fn receipt_page(
+    db: &Database,
+    receipt_id: Option<i64>,
+    mailbox: &str,
+) -> Option<bir_print::frozen_html::ReceiptPage> {
+    let receipt_id = receipt_id?;
+    let receipt = db.get_submission_receipt_by_id(receipt_id).ok().flatten()?;
+    Some(receipt_page_from_row(&receipt, mailbox))
+}
+
+/// The linked receipt page, or the still-unlinked receipt stored for this exact send.
+/// An unverified receipt never becomes `receipt_id`; this fallback is what lets the
+/// person open it while the return stays Submitted.
+fn receipt_page_for_send(
+    db: &Database,
+    receipt_id: Option<i64>,
+    submission_filename: Option<&str>,
+    mailbox: &str,
+) -> Option<bir_print::frozen_html::ReceiptPage> {
+    if let Some(page) = receipt_page(db, receipt_id, mailbox) {
+        return Some(page);
+    }
+    let filename = submission_filename?;
+    let receipt = db
+        .get_submission_receipts_by_filename(filename)
+        .ok()?
+        .into_iter()
+        .next()?;
+    Some(receipt_page_from_row(&receipt, mailbox))
 }
 
 /// The stored draft's print field map (writer key -> value) and, for a
@@ -3392,7 +3436,12 @@ pub(crate) fn print_fields(
                 .get_2551q_draft(tin, year, q)
                 .map_err(|error| HostError::new(error.to_string()))?
                 .ok_or_else(|| HostError::new("No saved 2551Q draft for that period"))?;
-            let page = receipt_page(db, draft.receipt_id, &draft.email);
+            let page = receipt_page_for_send(
+                db,
+                draft.receipt_id,
+                draft.submission_filename.as_deref(),
+                &draft.email,
+            );
             Ok((
                 draft.to_print_field_map(),
                 page,
@@ -3406,7 +3455,12 @@ pub(crate) fn print_fields(
                 .get_1601c_draft(tin, year, month)
                 .map_err(|error| HostError::new(error.to_string()))?
                 .ok_or_else(|| HostError::new("No saved 1601C draft for that period"))?;
-            let page = receipt_page(db, draft.receipt_id, &draft.email_address);
+            let page = receipt_page_for_send(
+                db,
+                draft.receipt_id,
+                draft.submission_filename.as_deref(),
+                &draft.email_address,
+            );
             Ok((
                 draft.to_print_field_map(),
                 page,
@@ -3425,9 +3479,10 @@ pub(crate) fn print_fields(
                     .ok_or_else(|| {
                         HostError::new(format!("No saved {form_code} draft for that period"))
                     })?;
-                let page = receipt_page(
+                let page = receipt_page_for_send(
                     db,
                     draft.lifecycle().receipt_id,
+                    draft.lifecycle().submission_filename.as_deref(),
                     draft.submission_email(),
                 );
                 Ok((draft.print_field_map(), page, is_dry_run(&draft.lifecycle().status, draft.lifecycle().submitted_dry_run), draft.draft_id()))
@@ -12953,6 +13008,30 @@ mod tests {
             "a strictly newer file no longer imports: {rows:?}"
         );
     }
+
+    #[test]
+    fn unchecked_receipt_evidence_has_no_authentication_banner() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let receipt = bir_core::db::SubmissionReceipt {
+            id: None,
+            filename: "123456789000-1601C-102026.xml".to_string(),
+            tin: "123456789000".to_string(),
+            form_type: "1601C".to_string(),
+            period: "102026".to_string(),
+            received_date: "2026-11-13".to_string(),
+            received_time: "07:13:00".to_string(),
+            source_from: None,
+            raw_text: "receipt".to_string(),
+            raw_html: None,
+            email_received_at: None,
+            authentication: None,
+            created_at: None,
+        };
+        assert_eq!(receipt_authentication_line(&receipt), None);
+    }
+
     #[test]
     fn client_scope_tin_roots_are_read_by_characters_and_digits() {
         if crate::test_isolation::isolate() {
