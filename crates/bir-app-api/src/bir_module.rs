@@ -851,6 +851,14 @@ fn launch_on(handle: std::sync::Arc<std::sync::Mutex<Database>>) {
     bir_core::log_files::spawn_retention();
 }
 
+/// Stop the process's submission worker at an owner-ending close. Rooms mode keeps one worker
+/// across room opens while a session lives, but that worker's queued sends, polls and scheduled
+/// jobs are account work: when the owner ends they must not run into the next account's sign-in.
+/// A later sign-in starts a fresh worker through [`ensure_worker`].
+pub(crate) fn stop_submission_worker() {
+    finish_worker(take_worker(None), this_engine());
+}
+
 /// Whether a submission worker runs in this process.
 #[cfg(test)]
 pub(crate) fn submission_worker_started() -> bool {

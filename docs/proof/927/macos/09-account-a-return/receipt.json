@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "account-927-a-return",
+  "fingerprint": "fnv1a64:6372a9dd5626d7aa",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 405
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 671
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 410
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 379
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 1129
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 736
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "elapsed_ms": 50
+    }
+  ],
+  "elapsed_ms": 3814
+}
