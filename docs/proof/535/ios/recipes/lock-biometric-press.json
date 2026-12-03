@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "name": "apple-proof-lock-biometric-press",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "press",
+      "target": "lock-biometric"
+    }
+  ]
+}

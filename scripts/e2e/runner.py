@@ -51,7 +51,7 @@ import subprocess
 import sys
 import time
 import unicodedata
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 ROOT = Path(__file__).resolve().parents[2]
 RECIPES = ROOT / "agent-recipes"
@@ -100,8 +100,11 @@ SIGN_IN_SETUP_FORBIDDEN_IDS = ("setup-pin-submit", "setup-key-done", "setup-chan
                                "setup-solo-card", "setup-helpdesk-card")
 SIGN_IN_SETUP_SOLO = "setup-solo"
 SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
-# Completion proof may only be observed: `frame` is setup finished; `set-pin-page` is a successful first sign-in.
-SIGN_IN_COMPLETION_IDS = ("frame", "set-pin-page")
+# `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
+SIGN_IN_COMPLETION_IDS = ("frame",)
+# The first account sign-in may ask for this device's owner PIN before setup or migration. Mock mode supplies one
+# invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
+SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done")
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -714,14 +717,28 @@ def is_sign_in_code_box(text):
     return str(text or "").strip() == "gate-code-boxes"
 
 
+def is_runner_fixture(text, params, name):
+    """Exactly one runner-supplied fixture, with its mock-generated value still intact."""
+    found = PARAM.fullmatch(text or "")
+    if not found:
+        return False
+    found_name = found.group(1) or found.group(2)
+    fixtures = mock_account_params()
+    return found_name == name and name in fixtures and str((params or {}).get(name)) == fixtures[name]
+
+
 def is_runner_code_fixture(text, params):
     """Exactly one runner-supplied $code_N fixture, with its mock-generated value still intact."""
     found = PARAM.fullmatch(text or "")
     if not found:
         return False
     name = found.group(1) or found.group(2)
-    fixtures = mock_account_params()
-    return (name.startswith("code_") and name in fixtures and str((params or {}).get(name)) == fixtures[name])
+    return name.startswith("code_") and is_runner_fixture(text, params, name)
+
+
+def is_runner_owner_pin_fixture(text, params):
+    """Exactly the runner's invented first-sign-in owner-PIN fixture."""
+    return is_runner_fixture(text, params, "owner_pin")
 
 
 def carries_code_digits(value):
@@ -755,11 +772,15 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     names = names or {}
     mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                  not code_fixture_spilled(step) and is_runner_code_fixture(step.get("text"), params))
+    mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                      not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
     for item in found:
         descriptions = [item] + [described for resolved, described in names.items() if resolved and resolved in item]
         if not any(is_secret_text(described) for described in descriptions):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
+            continue
+        if mock_owner_pin and item in ("set-pin-first", "set-pin-again"):
             continue
         return True
     return False
@@ -866,12 +887,18 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
         if placeholders_in_text(item):
             continue
         allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
-                   item in SIGN_IN_COMPLETION_IDS)
+                   item in SIGN_IN_COMPLETION_IDS or item in SIGN_IN_OWNER_PIN_IDS)
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
             allowed = False
         if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
             allowed = False
         if item in SIGN_IN_COMPLETION_IDS and op not in ("assert", "wait_until"):
+            allowed = False
+        if item == "set-pin-page" and op not in ("assert", "wait_until"):
+            allowed = False
+        if item in ("set-pin-first", "set-pin-again") and op not in ("assert", "type", "wait_until"):
+            allowed = False
+        if item == "set-pin-done" and op not in ("assert", "click", "press", "wait_until"):
             allowed = False
         if not allowed:
             return f"node {item!r}"
@@ -915,7 +942,8 @@ def send_env_ok(env):
 def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_COUNT):
     """The invented sign-in fixtures a mock run exposes to recipes: two example.com accounts and the mock's first
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
-    params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com"}
+    params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
+              "owner_pin": "1357"}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
     return params
@@ -1023,8 +1051,10 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
         env["BIR_AUTH_BYPASS"] = "0"
         env.pop("BIR_DATABASE_PATH", None)
         if device_dir is not None:
-            device = Path(device_dir).expanduser()
-            database = Path(database_path).expanduser() if database_path is not None else None
+            device = (PurePosixPath(str(device_dir)) if is_android_device_path(device_dir)
+                      else Path(device_dir).expanduser())
+            database = ((PurePosixPath(str(database_path)) if is_android_device_path(database_path)
+                         else Path(database_path).expanduser()) if database_path is not None else None)
             if not device.is_absolute():
                 raise SuiteError(f"--accounts mock needs an absolute BIR_DEVICE_DIR, not {device_dir}")
             if database is None or not database.is_absolute():
@@ -1680,6 +1710,18 @@ def capture_failure_evidence(result, folder, agent, log):
         result["evidence_error"] = str(err)
 
 
+def capture_final_evidence(result, entry, folder, agent, context):
+    """Android proof's terminal PNG after a passing recipe. The sign-in boundary keeps its no-screenshot rule."""
+    if context.get("target") != "android" or entry.get("sign_in"):
+        return
+    shot = Path(folder) / "final.png"
+    for extra in (["--inline"], []):
+        code, _, _ = agent.run("screenshot", "--out", shot, *extra, timeout=60)
+        if code == 0 and shot.exists():
+            result["final_png"] = str(shot)
+            return
+
+
 def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, started, context, agent, log, folder,
                   step_hint=None):
     """Fill `result` from a recipe's terminal receipt, exactly as an unsplit run reports it."""
@@ -1696,6 +1738,7 @@ def finish_recipe(result, entry, path, code, stdout, stderr, receipt, note, star
             log.line("recipe", entry["name"], f"fail at {step}: {error}", result["ms"])
             return result
         result["status"] = "pass"
+        capture_final_evidence(result, entry, folder, agent, context)
         log.line("recipe", entry["name"], "pass" + (f" ({note})" if note else ""), result["ms"])
         return result
     step, error, error_code = failing_step(receipt)
@@ -2284,9 +2327,8 @@ def parse_args(argv):
         raise SuiteError(f"--accounts {args.accounts} cannot run with --no-launch: the app must be one this run launched")
     if args.accounts in ("mock", "test") and args.db:
         raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
-    if args.target == "android" and args.accounts in ("mock", "test"):
-        raise SuiteError("--accounts mock is not supported on android: BIR_DEVICE_DIR cannot reach the device's app "
-                         "and a host path does not exist there")
+    if args.target == "android" and args.accounts == "test":
+        raise SuiteError("--accounts test is not supported on android")
     return args
 
 
@@ -2487,6 +2529,7 @@ def run(args):
     if args.accounts == "mock":
         fixtures = mock_account_params()
         secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
+        secret_values.append(fixtures["owner_pin"])
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
@@ -2513,6 +2556,8 @@ def run(args):
         if args.accounts in ("mock", "test"):
             prepare_mock_device_dir(mock_device_dir)
             mock_db_folder = mock_device_dir
+            if args.target == "android":
+                env["E2E_ANDROID_DEVICE_DIR"] = str(mock_device_dir)
         if args.accounts == "mock":
             mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout)
             if args.target == "android":
@@ -2525,7 +2570,8 @@ def run(args):
             else:
                 db, mock_db_folder = default_database(args.target, stamp, accounts=args.accounts)
             made_db = None if args.db or args.accounts in ("mock", "test") else db
-            db.parent.mkdir(parents=True, exist_ok=True)
+            if not (args.target == "android" and args.accounts in ("mock", "test")):
+                db.parent.mkdir(parents=True, exist_ok=True)
             if args.accounts in ("mock", "test"):
                 account_state = pin_account_state(env, db)
                 if not remove_files(account_state, log):
@@ -2537,6 +2583,8 @@ def run(args):
                     assert_android_dev_env_not_mock(env, log)
                 if not args.keep_data:
                     dev_env = android_mock_dev_env(addr, mock_device_dir) if args.accounts == "mock" else None
+                    if dev_env is not None:
+                        env["E2E_ANDROID_DEV_ENV"] = dev_env
                     fresh_android(env, log, dev_env=dev_env, dev_env_state=android_dev_env_state)
             proc = launch(args.target, db, env, out, log, args.just)
         window = Agent(args.cli, addr, env, log, args.reply_timeout_ms)
@@ -2544,7 +2592,10 @@ def run(args):
         if not hello:
             raise SuiteError(f"the window's control plane on {addr} never answered (see {out / 'app.log'})")
         if args.accounts in ("mock", "test"):
-            wait_for_device_marker(mock_device_dir, proc, out / "app.log", log, timeout_s=10)
+            if args.target == "android":
+                wait_for_android_device_marker(env, mock_device_dir, proc, out / "app.log", log, timeout_s=10)
+            else:
+                wait_for_device_marker(mock_device_dir, proc, out / "app.log", log, timeout_s=10)
             assert_sign_in_gate(window)
         features = list(hello.get("features") or [])
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
@@ -2736,6 +2787,8 @@ def mock_layout_path(path):
     location: `\\\\?\\C:\\x` is `C:\\x`, and `\\\\?\\UNC\\server\\share` is `\\\\server\\share`. Concrete host paths
     are then canonicalised; a pure Windows path is only normalised, for the portability tests."""
     text = str(path)
+    if is_android_device_path(text):
+        return PurePosixPath(text.replace("\\", "/"))
     windows_spelling = text.startswith("\\\\") or bool(re.match(r"[A-Za-z]:[\\/]", text))
     if isinstance(path, PureWindowsPath) or os.name == "nt" or windows_spelling:
         if text.startswith("\\\\?\\UNC\\"):
@@ -2775,7 +2828,7 @@ def platform_default_data_dir(target, env=None, home=None):
             base = str(home / "AppData" / "Local")
         return Path(base) / "dev.goldcoders.bir"
     if target == "android":
-        return Path("/data/data") / ANDROID_HOST / "files" / "nsh" / "dev.goldcoders.bir"
+        return PurePosixPath("/data/data") / ANDROID_HOST / "files" / "nsh" / "dev.goldcoders.bir"
     return None
 
 
@@ -2796,7 +2849,7 @@ def rooms_database_problem(database_path, device):
     if not shape:
         return (f"the open database {database} is not <device_dir>/rooms/<room id>/bir_data.db; that is "
                 "single-room, not rooms mode")
-    if not database.is_file():
+    if not is_android_device_path(database) and not database.is_file():
         return f"the rooms-mode database {database} does not exist"
     return None
 
@@ -2836,6 +2889,26 @@ def mock_layout_problem(info, folder, default_dir=None, need_database=False):
     return None
 
 
+def is_android_device_path(path):
+    """Whether `path` is inside the Android host app's private data, not the runner machine's filesystem."""
+    spelling = str(path).replace("\\", "/")
+    return PurePosixPath(spelling).is_relative_to(PurePosixPath(f"/data/data/{ANDROID_HOST}"))
+
+
+def android_prepare_device_dir(adb, serial, folder):
+    """Create the emulator-side per-run device folder, refusing a stale one before the app is launched."""
+    folder = str(folder)
+    exists = run_child([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "test", "-e", folder],
+                       capture_output=True, text=True, timeout=30)
+    if exists.returncode == 0:
+        raise SuiteError(f"the per-run Android device folder already exists: {folder}")
+    made = run_child([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "mkdir", "-p", folder],
+                     capture_output=True, text=True, timeout=30)
+    if made.returncode:
+        raise SuiteError("--accounts mock on android: the per-run device folder could not be created: "
+                         f"{(made.stderr or made.stdout).strip() or 'no error text'}")
+
+
 DEVICE_MARKER_NAME = ".ebirforms-test-device.json"
 NO_DEVICE_SEAM_REFUSAL = ("this app build has no BIR_DEVICE_DIR seam: mock sign-in runs need an app with it "
                           "(see docs/proof/E2E.md)")
@@ -2843,7 +2916,10 @@ NO_DEVICE_SEAM_REFUSAL = ("this app build has no BIR_DEVICE_DIR seam: mock sign-
 
 def prepare_mock_device_dir(folder):
     """Create mock mode's per-run device folder only when it is fresh. A pre-existing folder can carry a stale
-    launch marker, sign-in state or room, so it is refused before anything is launched."""
+    launch marker, sign-in state or room, so it is refused before anything is launched. Android's folder is
+    device-side: fresh_android proves and creates it there before launch."""
+    if is_android_device_path(folder):
+        return PurePosixPath(str(folder))
     folder = Path(folder)
     if folder.exists():
         marker = folder / DEVICE_MARKER_NAME
@@ -2901,6 +2977,47 @@ def note_marker_pid(data, log):
         pass
     except OSError as error:
         log.line("device-marker", pid, f"marker pid not alive at proof time: {error}", 0)
+
+
+def android_device_file_text(adb, serial, path):
+    """One file in the Android host app's private data, or None when it does not exist."""
+    command = f"run-as {ANDROID_HOST} cat {shlex.quote(str(path))}"
+    done = run_child([adb, "-s", serial, "shell", command], capture_output=True, text=True, timeout=30)
+    return done.stdout if done.returncode == 0 else None
+
+
+def wait_for_android_device_marker(env, folder, proc, log_path, log, timeout_s=10, poll_s=0.25):
+    """The device-marker proof through adb for an Android emulator-side rooms folder."""
+    adb = android_adb(env)
+    if not adb:
+        raise SuiteError("--accounts mock on android: no adb: set ANDROID_HOME")
+    serial = env.get("ANDROID_SERIAL") or android_serial(adb)
+    if not serial:
+        raise SuiteError("--accounts mock on android: no Android emulator is online (adb devices)")
+    marker = PurePosixPath(str(folder)) / DEVICE_MARKER_NAME
+    deadline = time.monotonic() + timeout_s
+    last_error = None
+    while True:
+        text = android_device_file_text(adb, serial, marker)
+        if text is not None:
+            try:
+                data = json.loads(text)
+            except ValueError as error:
+                last_error = error
+            else:
+                problem = device_marker_problem(data, folder)
+                if problem:
+                    raise SuiteError(problem)
+                log.line("device-marker", marker, "rooms-mode Android device marker proved", 0)
+                return data
+        if proc is not None and proc.poll() is not None:
+            raise SuiteError(f"the app ended before writing its device marker (exit {proc.returncode}): "
+                             f"{launcher_output_error(log_path)}")
+        if time.monotonic() >= deadline:
+            if last_error is not None:
+                raise SuiteError(f"the Android device marker could not be read as JSON before the deadline: {last_error}")
+            raise SuiteError(NO_DEVICE_SEAM_REFUSAL)
+        time.sleep(poll_s)
 
 
 def wait_for_device_marker(folder, proc, log_path, log, timeout_s=10, poll_s=0.25, sleep=time.sleep,
@@ -3082,15 +3199,32 @@ def default_database(target, stamp, accounts="bypass", home=None, unique=None):
     agents = home / "BuwizNsh" / "agents"
     if accounts in ("mock", "test"):
         unique = unique or secrets.token_hex(4)
-        folder = agents / f"e2e-{target}-{stamp}-{unique}"
-        return folder / "bir_data.db", folder
+        if target == "android":
+            folder = platform_default_data_dir("android") / "test-data" / f"e2e-{target}-{stamp}-{unique}"
+        else:
+            folder = agents / f"e2e-{target}-{stamp}-{unique}"
+        db = folder / "test-data" / "bir_data.db" if target == "android" else folder / "bir_data.db"
+        return db, folder
     return agents / f"e2e-{target}-{stamp}.db", None
 
 
 def remove_mock_scratch(folder, log):
     """Remove mock mode's whole per-run device folder. Unlike plain scratch cleanup this owns the folder itself:
     it holds only this run's rooms, device database, install id, device key and pinned sign-in files."""
-    folder = Path(folder)
+    if is_android_device_path(folder):
+        folder = PurePosixPath(str(folder))
+        adb = android_adb(os.environ)
+        serial = adb and (os.environ.get("ANDROID_SERIAL") or android_serial(adb))
+        if not adb or not serial:
+            log.line("clean", folder, "not removed: no Android emulator is online", 0)
+            return False
+        done = run_child([adb, "-s", serial, "shell", "run-as", ANDROID_HOST, "rm", "-rf", str(folder)],
+                         capture_output=True, text=True, timeout=30)
+        if done.returncode:
+            log.line("clean", folder, f"not removed: {(done.stderr or done.stdout).strip() or 'no error text'}", 0)
+            return False
+        log.line("clean", folder, "Android mock device store removed", 0)
+        return True
     if not folder.exists():
         return True
     try:
@@ -3200,7 +3334,9 @@ def write_android_dev_env(adb, serial, text, log, state=None):
         state.clear()
         state.update(captured)
     if not state["installed"]:
-        log.line("fresh", f"{serial}:{ANDROID_DEV_ENV}", "host not installed; no stale dev.env", 0)
+        # android-handoff.sh writes the pinned file as soon as the host exists; cleanup still owns that write.
+        state["written"] = True
+        log.line("fresh", f"{serial}:{ANDROID_DEV_ENV}", "host not installed; the launch hand-off pins it", 0)
         return state
     state["written"] = True
     try:
@@ -3308,6 +3444,11 @@ def fresh_android(env, log, dev_env=None, dev_env_state=None):
     log.line("fresh", f"{serial}:{ANDROID_TEST_DB}", "removed" if done.returncode == 0 else
              f"not removed ({done.stderr.strip() or 'host not installed yet'})", (time.monotonic() - t0) * 1000)
     if dev_env is not None:
+        device_dir = parse_dev_env(dev_env).get("BIR_DEVICE_DIR")
+        if device_dir and android_host_installed(adb, serial):
+            android_prepare_device_dir(adb, serial, device_dir)
+        elif device_dir:
+            log.line("fresh", f"{serial}:{device_dir}", "host not installed; the launch hand-off creates it", 0)
         write_android_dev_env(adb, serial, dev_env, log, state=dev_env_state)
 
 

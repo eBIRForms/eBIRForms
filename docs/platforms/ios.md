@@ -22,6 +22,12 @@ Sending: a store build files through the Buwiz relay, as on the desktops. A debu
 environment or an agent launch only simulates; it never sends or registers through production (`nsh/src/guards.rs`
 `restricted_launch`).
 
+## Notifications
+
+In-app rows belong to the open account's room. If the app posts system banners, their identifiers name only the
+event, never an account or taxpayer. Signing out calls NSH `closeAll`, which uses `UNUserNotificationCenter` to
+remove the app's pending and delivered banners on iPhone and iPad.
+
 ## Build and upload
 
 Needs an **Apple Distribution** certificate in the keychain, and the **iOS App Store** provisioning profile for
