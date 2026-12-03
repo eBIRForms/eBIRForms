@@ -15,8 +15,8 @@ for (const size of [
     await app.waitFor("id:p");
     // The input carries the accessibility label. It is the node the testID names, not one inside it: nothing labelled
     // sits UNDER id:p (an input has no views in it). With OtpInput's composition the labelled input was a descendant
-    // of the testID's root and this count was 1.
-    expect(app.count("label:Sign-in code, 6 digits")).toBe(1);
+    // of the testID's root and this count was 1. The fixture mounts two sign-in codes (id:p and id:p-auto-code).
+    expect(app.count("label:Sign-in code, 6 digits")).toBe(2);
     expect(app.count("id:p >> label:Sign-in code, 6 digits")).toBe(0);
     // Positive control: the driver reaches the input by the id.
     await app.type("id:p", "12");
