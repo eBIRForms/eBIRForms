@@ -46,6 +46,12 @@ Sending: a release build files through the Buwiz relay, as on the desktops. A de
 environment (`EBIR_TEST_ENV`) or an agent launch (`GPUI_AGENT`) only simulates, or sends through a Buwiz server on
 the same computer; it never sends or registers through production (`nsh/src/guards.rs` `restricted_launch`).
 
+## Notifications
+
+In-app rows belong to the open account's room. If the app posts system banners, their identifiers name only the
+event, never an account or taxpayer. Signing out calls NSH `closeAll`; Android's notification manager cancels the
+app's delivered banners.
+
 ## Build, sign, upload
 
 Three steps on the owner's Mac. The first needs no secret; the second is the only one that touches the upload key.
