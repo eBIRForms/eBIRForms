@@ -3601,9 +3601,16 @@ async fn process_generic_jobs_until(
             let job_work = async move {
                 // #527: registered under one account, the job fires only while that account's
                 // session is still the live one — never after a sign-out or another account's
-                // sign-in, however the job's writes are room-safe.
-                if crate::account_session::stored_owner() != owner_at_spawn
-                    || crate::session_epoch::current() != epoch_at_spawn
+                // sign-in, however the job's writes are room-safe. A mail poll is excepted: it
+                // carries its own captured SEND_CONTEXT, runs its account's poll either way,
+                // and its outward effects are suppressed there after a switch.
+                let mail_bound = job
+                    .command
+                    .as_deref()
+                    .is_some_and(|cmd| cmd.starts_with("bir_poll_email "));
+                if !mail_bound
+                    && (crate::account_session::stored_owner() != owner_at_spawn
+                        || crate::session_epoch::current() != epoch_at_spawn)
                 {
                     #[cfg(test)]
                     GENERIC_JOB_SESSION_REFUSALS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -3922,8 +3929,8 @@ mod tests {
         );
         assert_eq!(
             GENERIC_JOB_SESSION_REFUSALS.load(std::sync::atomic::Ordering::SeqCst),
-            2,
-            "both kinds were refused at fire time"
+            1,
+            "the shell job was refused at fire time; the mail poll instead runs in its own captured account context (the send-notice suppression tests cover it)"
         );
         let jobs = db.lock().unwrap().list_jobs().expect("list");
         for job in jobs
