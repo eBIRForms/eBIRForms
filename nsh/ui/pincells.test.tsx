@@ -92,6 +92,22 @@ for (const size of [
     expect(app.texts()).toContain("DoneCount: 2");
   });
 
+  test(`${size.name}: paste of exactly the just-cleared code is new input, even after the clear window`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "123456");
+    expect(app.texts()).toContain("DoneCount: 1");
+    await app.press("id:clear-code");
+    await app.paste("id:p", { text: "123456" });
+    expect(app.value("id:p")).toBe("123456");
+    expect(app.texts()).toContain("DoneCount: 2");
+    await app.press("id:clear-code");
+    await app.wait(300);
+    await app.paste("id:p", { text: "123456" });
+    expect(app.value("id:p")).toBe("123456");
+    expect(app.texts()).toContain("DoneCount: 3");
+  });
+
   test(`${size.name}: a tap inside the code never moves the edit point or the drawn caret`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
