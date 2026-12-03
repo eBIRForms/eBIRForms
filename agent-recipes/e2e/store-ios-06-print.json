@@ -26,60 +26,6 @@
    "needs": [
     "print-ready"
    ]
-  },
-  {
-   "id": "settle",
-   "op": "wait",
-   "timeout_ms": 1500,
-   "needs": [
-    "shot06"
-   ]
-  },
-  {
-   "id": "close-ipad",
-   "op": "invoke",
-   "name": "nav.go",
-   "args": {
-    "page": "home"
-   },
-   "needs": [
-    "settle"
-   ]
-  },
-  {
-   "id": "closed",
-   "op": "wait",
-   "timeout_ms": 1500,
-   "needs": [
-    "close-ipad"
-   ]
-  },
-  {
-   "id": "home",
-   "op": "click",
-   "target": "tab-home",
-   "needs": [
-    "closed"
-   ]
-  },
-  {
-   "id": "quiet",
-   "op": "wait_until",
-   "target": "toast",
-   "timeout_ms": 10000,
-   "exists": false,
-   "needs": [
-    "home"
-   ]
-  },
-  {
-   "id": "home-ready",
-   "op": "wait_until",
-   "target": "home-dashboard",
-   "timeout_ms": 10000,
-   "needs": [
-    "quiet"
-   ]
   }
  ]
 }

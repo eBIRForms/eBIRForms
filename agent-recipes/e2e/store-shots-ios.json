@@ -84,6 +84,12 @@
    "ios": "store-ios-06-print.json"
   },
   {
+   "name": "store-09-print-close",
+   "required": true,
+   "plane": "data",
+   "ios": "store-ios-06-print-close.json"
+  },
+  {
    "name": "store-05-home",
    "required": true,
    "ios": "store-ios-03-home.json"
