@@ -15,8 +15,8 @@ for (const size of [
     await app.waitFor("id:p");
     // The input carries the accessibility label. It is the node the testID names, not one inside it: nothing labelled
     // sits UNDER id:p (an input has no views in it). With OtpInput's composition the labelled input was a descendant
-    // of the testID's root and this count was 1.
-    expect(app.count("label:Sign-in code, 6 digits")).toBe(1);
+    // of the testID's root and this count was 1. The fixture mounts two sign-in codes (id:p and id:p-auto-code).
+    expect(app.count("label:Sign-in code, 6 digits")).toBe(2);
     expect(app.count("id:p >> label:Sign-in code, 6 digits")).toBe(0);
     // Positive control: the driver reaches the input by the id.
     await app.type("id:p", "12");
@@ -194,6 +194,48 @@ for (const size of [
     expect(app.texts()).toContain("AutoPin: empty");
     await app.type("id:p-auto", "5678");
     expect(app.texts()).toContain("AutoPin: 5678");
+  });
+
+  test(`${size.name}: keys landing before a completion clear reaches the input start the next code once`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p-auto-code");
+    await app.type("id:p-auto-code", "123456246810");
+    expect(app.value("id:p-auto-code")).toBe("246810");
+    expect(app.texts()).toContain("Done: 246810");
+    expect(app.texts()).toContain("DoneCount: 2");
+  });
+
+  test(`${size.name}: Backspace inside a completion clear deletes nothing of the next code`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p-auto-code");
+    const typing = app.type("id:p-auto-code", "123456");
+    const backspace = app.keyboard.press("Backspace");
+    await Promise.all([typing, backspace]);
+    expect(app.value("id:p-auto-code")).toBe("");
+    expect(app.texts()).toContain("AutoCode: empty");
+    expect(app.texts()).toContain("DoneCount: 1");
+  });
+
+  test(`${size.name}: a one-digit paste inside a completion clear starts the next code`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p-auto-code");
+    const typing = app.type("id:p-auto-code", "123456");
+    const paste = app.paste("id:p-auto-code", { text: "2" });
+    await Promise.all([typing, paste]);
+    expect(app.value("id:p-auto-code")).toBe("2");
+    expect(app.texts()).toContain("AutoCode: 2");
+    expect(app.texts()).toContain("DoneCount: 1");
+  });
+
+  test(`${size.name}: a one-time-code autofill inside a completion clear replaces from empty once`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p-auto-code");
+    const typing = app.type("id:p-auto-code", "123456");
+    const paste = app.paste("id:p-auto-code", { text: "246-810" });
+    await Promise.all([typing, paste]);
+    expect(app.value("id:p-auto-code")).toBe("246810");
+    expect(app.texts()).toContain("Done: 246810");
+    expect(app.texts()).toContain("DoneCount: 2");
   });
 
   test(`${size.name}: the digits are 14 pt semibold tabular (the kit cells' look before #608)`, async () => {

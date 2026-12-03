@@ -10,7 +10,7 @@ import { BackHandler, isAvailable as mobileAvailable } from "nsh/mobile";
 import { refreshTins, takeAccountSiteOpened } from "../screens/taxpayer/tins";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
-import { systemProofPending } from "../screens/auth/biometricFlow";
+import { systemProofPending } from "../lib/systemProof";
 import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
