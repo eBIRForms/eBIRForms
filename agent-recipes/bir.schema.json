@@ -529,7 +529,7 @@
     {
       "name": "test.restore_hold",
       "kind": "invoke",
-      "description": "Test-environment evidence fixture: queue the open 2551Q, optionally with the restore-held relay evidence a database restore preserves. Refused outside the test environment; pauses the submission worker so the compared queue states stay still.",
+      "description": "Test-environment evidence fixture: queue the open 2551Q, optionally with the restore-held relay or claimed interrupted-send evidence a database restore preserves. Refused outside the test environment; pauses the submission worker so the compared queue states stay still.",
       "effects": [
         "write"
       ],
@@ -538,6 +538,10 @@
       "required": [],
       "args": {
         "hold": {
+          "type": "bool",
+          "required": false
+        },
+        "claimed": {
           "type": "bool",
           "required": false
         }

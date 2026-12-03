@@ -9788,6 +9788,26 @@ mod tests {
                 .unwrap();
         }
 
+        /// A restored/moved row can also carry the claim itself. Keeping it is what
+        /// makes the human reconciliation exit important: the claim cannot be cancelled.
+        fn restore_held_keeping_the_claim(&self) {
+            let mut value: serde_json::Value =
+                serde_json::from_str(&stored_json(&self.db, self.form_code, &self.tin)).unwrap();
+            value
+                .as_object_mut()
+                .unwrap()
+                .insert("restored_send_hold".to_string(), serde_json::json!(true));
+            self.db
+                .lock()
+                .unwrap()
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE form_code = ?2 AND tin = ?3",
+                    rusqlite::params![value.to_string(), self.form_code, self.tin],
+                )
+                .unwrap();
+        }
+
         /// The noted send, as if it had been noted `hours` ago.
         fn age_pending(&self, hours: i64) {
             let stored = self.read();
@@ -9877,6 +9897,63 @@ mod tests {
             asked: next.asked(),
             sent_again: next.calls().len() + again.calls().len(),
             poll_jobs,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_claimed_restored_send_cut_mid_upload_keeps_the_persons_exit_facts() {
+        for path in SEND_PATHS {
+            let queue = Queue::new(path);
+            queue.killed_during_the_send().await;
+            queue.restore_held_keeping_the_claim();
+            let killed = queue.read();
+            let token = killed
+                .token
+                .clone()
+                .expect("the interrupted send keeps its claim");
+            assert!(
+                queue.note(&token, None),
+                "{path:?}: no relay question remains"
+            );
+            let transport = RecordingSubmissionTransport::buwiz(TestTransportOutcome::BuwizSent);
+            queue.run(&transport).await;
+            assert!(transport.calls().is_empty(), "{path:?}: never sent again");
+            assert_eq!(
+                transport.asked(),
+                0,
+                "{path:?}: no relay record to ask about"
+            );
+            let stored = queue.read();
+            assert_eq!(stored.status, FilingStatus::Queued, "{path:?}");
+            assert!(stored.claimed && stored.put_started, "{path:?}");
+            assert!(
+                stored.pending.is_none(),
+                "{path:?}: the person can be asked"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_claimed_restored_send_buwiz_does_not_know_still_leaves_an_exit() {
+        fn gone(_: &bir_submit::PendingSend) -> crate::relay::Settlement {
+            crate::relay::Settlement::Gone
+        }
+        for path in SEND_PATHS {
+            let queue = Queue::new(path);
+            queue.killed_during_the_send().await;
+            queue.restore_held_keeping_the_claim();
+            let next =
+                RecordingSubmissionTransport::settling(TestTransportOutcome::BuwizSent, gone);
+            queue.run(&next).await;
+            assert_eq!(next.asked(), 1, "{path:?}: the stored relay id is asked");
+            assert!(next.calls().is_empty(), "{path:?}: never sent again");
+            let stored = queue.read();
+            assert_eq!(stored.status, FilingStatus::Queued, "{path:?}");
+            assert!(stored.claimed && stored.put_started, "{path:?}");
+            assert!(
+                stored.pending.is_none(),
+                "{path:?}: the person can be asked"
+            );
         }
     }
 

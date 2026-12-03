@@ -9,8 +9,9 @@
       "id": "mark",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 48,
+      "elapsed_ms": 35,
       "result": {
+        "claimed": false,
         "id": 2,
         "ok": true,
         "queued": true,
@@ -21,7 +22,7 @@
       "id": "close",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 32,
+      "elapsed_ms": 65,
       "result": {
         "discarded": true,
         "dismissed": true,
@@ -32,7 +33,7 @@
       "id": "open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 52,
+      "elapsed_ms": 53,
       "result": {
         "dry_run": null,
         "form": "2551Q",
@@ -50,5 +51,5 @@
       }
     }
   ],
-  "elapsed_ms": 134
+  "elapsed_ms": 153
 }

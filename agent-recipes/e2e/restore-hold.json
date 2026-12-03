@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "#863 proof: a restored row with relay evidence is held in the queue UI with the host's plain sentence; before is the same row as an ordinary queued return, after is the restore-held row. Run `just e2e linux restore-hold --accounts mock` (or another target).",
+ "description": "#863 proof: a restored row with relay evidence is held in the queue UI with the host's plain sentence; before is the same row as an ordinary queued return, after is the restore-held row, and a claimed interrupted restore keeps the person's resolution answers. Run `just e2e linux restore-hold --accounts mock` (or another target).",
  "params": {
   "tin": "12345678800000",
   "name": "Legacy Fixture Taxpayer",
@@ -49,6 +49,22 @@
   {
    "name": "restore-hold-after",
    "file": "restore-hold-after.wants",
+   "required": true
+  },
+  {
+   "name": "restore-hold-claimed",
+   "file": "restore-hold-claimed.json",
+   "plane": "data",
+   "required": true
+  },
+  {
+   "name": "restore-hold-claimed-state",
+   "file": "restore-hold-claimed.wants",
+   "required": true
+  },
+  {
+   "name": "restore-hold-claimed-resolve",
+   "file": "restore-hold-claimed-resolve.json",
    "required": true
   }
  ],

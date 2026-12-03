@@ -1519,6 +1519,7 @@ impl Session {
         // The evidence compares two stable queue states; the worker itself is proved in bir-core.
         bir_core::background_cron::set_submission_paused(true);
         let hold = args.get("hold").and_then(Value::as_bool) != Some(false);
+        let claimed = args.get("claimed").and_then(Value::as_bool) == Some(true);
         let (kind, draft_value) = {
             let open = self.open.as_ref().ok_or("open a 2551Q first (form.open)")?;
             (open.kind, open.draft.clone())
@@ -1552,21 +1553,34 @@ impl Session {
                 typed.status
             ));
         }
-        typed.set_queue_auth_source(QueueAuthSource::AgentConfirm);
-        typed.submission_claim_token = None;
-        typed.submission_claimed_at = None;
-        typed.restored_send_hold = hold;
-        typed.relay_pending = hold.then(|| {
-            json!({
-                "server": "http://localhost:3008",
-                "submission_id": "restore-hold-proof",
-                "jti": "restore-hold-proof-ticket",
-                "xml_sha256": "0".repeat(64),
-                "opening": false,
-                "noted_at": "2026-12-03T00:00:00Z",
-            })
-            .to_string()
-        });
+        let mark = |typed: &mut Form2551QDraft| {
+            typed.set_queue_auth_source(QueueAuthSource::AgentConfirm);
+            typed.restored_send_hold = hold;
+            if claimed {
+                typed.submission_claim_token = None;
+                typed.submission_claimed_at = None;
+                typed.submission_claim_lease_until = None;
+                typed.submission_put_started_at = None;
+                typed.relay_pending = None;
+            } else {
+                typed.submission_claim_token = None;
+                typed.submission_claimed_at = None;
+                typed.submission_claim_lease_until = None;
+                typed.submission_put_started_at = None;
+                typed.relay_pending = hold.then(|| {
+                    json!({
+                        "server": "http://localhost:3008",
+                        "submission_id": "restore-hold-proof",
+                        "jti": "restore-hold-proof-ticket",
+                        "xml_sha256": "0".repeat(64),
+                        "opening": false,
+                        "noted_at": "2026-12-03T00:00:00Z",
+                    })
+                    .to_string()
+                });
+            }
+        };
+        mark(&mut typed);
         let db = self.lock_db()?;
         if was_queued {
             let stored = db
@@ -1587,27 +1601,43 @@ impl Session {
                     .collect::<Vec<_>>()
                     .join("; ")
             })?;
-            typed.set_queue_auth_source(QueueAuthSource::AgentConfirm);
-            typed.submission_claim_token = None;
-            typed.submission_claimed_at = None;
-            typed.restored_send_hold = hold;
-            typed.relay_pending = hold.then(|| {
-                json!({
-                    "server": "http://localhost:3008",
-                    "submission_id": "restore-hold-proof",
-                    "jti": "restore-hold-proof-ticket",
-                    "xml_sha256": "0".repeat(64),
-                    "opening": false,
-                    "noted_at": "2026-12-03T00:00:00Z",
-                })
-                .to_string()
-            });
+            mark(&mut typed);
         }
         let id = db
             .save_queued_2551q_draft_and_election(&typed)
             .map_err(|error| error.to_string())?;
-        drop(db);
         typed.id = Some(id);
+        if claimed {
+            let claim = db
+                .claim_queued_2551q_submission(
+                    &typed.tin,
+                    typed.taxable_year,
+                    typed.quarter,
+                    &typed.queued_submission_fingerprint,
+                    &typed.next_retry_at,
+                    typed.submission_attempts,
+                )
+                .map_err(|error| error.to_string())?;
+            let bir_core::db::Claim2551QSubmissionResult::Claimed { draft, token } = claim else {
+                return Err("the fixture's queued row could not be claimed".into());
+            };
+            if !db
+                .mark_claimed_2551q_put_started(
+                    &typed.tin,
+                    typed.taxable_year,
+                    typed.quarter,
+                    &token,
+                )
+                .map_err(|error| error.to_string())?
+            {
+                return Err("the fixture's claim could not be marked mid-upload".into());
+            }
+            typed = db
+                .get_2551q_draft(&typed.tin, typed.taxable_year, typed.quarter)
+                .map_err(|error| error.to_string())?
+                .unwrap_or(draft);
+        }
+        drop(db);
         if let Some(open) = self.open.as_mut() {
             open.draft = serde_json::to_value(&typed).map_err(|error| error.to_string())?;
         }
@@ -1616,6 +1646,7 @@ impl Session {
             "id": id,
             "queued": true,
             "restore_held": hold,
+            "claimed": claimed,
         })))
     }
 

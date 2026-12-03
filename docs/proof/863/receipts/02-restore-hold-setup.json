@@ -22,8 +22,8 @@
       "result": {
         "app": "bir-shell",
         "database": "test",
-        "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2/rooms/19758972e1e1419e4cc9a309a7423c8f/bir_data.db",
-        "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2",
+        "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261203-020622-507918b6/rooms/6ae7ed3872d77631e6a59a9c8f14000f/bir_data.db",
+        "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261203-020622-507918b6",
         "env_guard": {
           "present": [
             "BIR_AUTH_BYPASS",
@@ -102,7 +102,7 @@
       "id": "profile",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 33,
+      "elapsed_ms": 34,
       "result": {
         "created": false,
         "name": "Legacy Fixture Taxpayer",
@@ -114,7 +114,7 @@
       "id": "open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 122,
+      "elapsed_ms": 119,
       "result": {
         "dry_run": null,
         "form": "2551Q",
@@ -126,5 +126,5 @@
       }
     }
   ],
-  "elapsed_ms": 221
+  "elapsed_ms": 218
 }

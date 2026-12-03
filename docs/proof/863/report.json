@@ -1,10 +1,10 @@
 {
  "suite": "restore-hold",
  "target": "linux",
- "started": "20261203-010757",
- "out": "$HOME/e2e-restore-hold-evidence-final14",
+ "started": "20261203-020622",
+ "out": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-020622",
  "cli_version": "0.5.0",
- "app_commit": "7b426ced",
+ "app_commit": "8fce8219",
  "platform": "desktop",
  "os": "linux",
  "features": [
@@ -25,50 +25,71 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2",
- "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2/rooms/19758972e1e1419e4cc9a309a7423c8f/bir_data.db",
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-linux-20261203-020622-507918b6",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-linux-20261203-020622-507918b6/rooms/6ae7ed3872d77631e6a59a9c8f14000f/bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
    "status": "pass",
-   "ms": 5775,
+   "ms": 5801,
    "note": null,
    "file": "agent-recipes/e2e/sign-in-mock.wants"
   },
   {
    "name": "restore-hold-setup",
    "status": "pass",
-   "ms": 254,
+   "ms": 251,
    "note": null,
    "file": "agent-recipes/e2e/restore-hold-setup.json"
   },
   {
    "name": "restore-hold-plain",
    "status": "pass",
-   "ms": 437,
+   "ms": 413,
    "note": null,
    "file": "agent-recipes/e2e/restore-hold-plain.json"
   },
   {
    "name": "restore-hold-before",
    "status": "pass",
-   "ms": 95,
+   "ms": 57,
    "note": null,
    "file": "agent-recipes/e2e/restore-hold-before.wants"
   },
   {
    "name": "restore-hold-held",
    "status": "pass",
-   "ms": 198,
+   "ms": 190,
    "note": null,
    "file": "agent-recipes/e2e/restore-hold-held.json"
   },
   {
    "name": "restore-hold-after",
    "status": "pass",
-   "ms": 246,
+   "ms": 216,
    "note": null,
    "file": "agent-recipes/e2e/restore-hold-after.wants"
+  },
+  {
+   "name": "restore-hold-claimed",
+   "status": "pass",
+   "ms": 132,
+   "note": null,
+   "file": "agent-recipes/e2e/restore-hold-claimed.json"
+  },
+  {
+   "name": "restore-hold-claimed-state",
+   "status": "pass",
+   "ms": 291,
+   "note": null,
+   "file": "agent-recipes/e2e/restore-hold-claimed.wants"
+  },
+  {
+   "name": "restore-hold-claimed-resolve",
+   "status": "pass",
+   "ms": 1298,
+   "note": null,
+   "file": "agent-recipes/e2e/restore-hold-claimed-resolve.json"
   }
  ]
 }
