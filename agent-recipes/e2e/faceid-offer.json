@@ -11,7 +11,7 @@
   },
   {
    "name": "faceid-offer-inactive",
-   "file": "faceid-offer-inactive.wants",
+   "file": "faceid-offer-inactive.json",
    "required": true
   }
  ]

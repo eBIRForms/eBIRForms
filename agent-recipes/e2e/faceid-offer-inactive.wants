@@ -1,6 +1,0 @@
-# #957: accepting the Face ID offer makes iOS report inactive for the system sheet. That transient state is not the
-# app switcher, so the privacy cover must not replace the offer with the splash cover. Run on a Face ID enrolled simulator.
-wait_until biometric-offer-page --timeout-ms 20000
-click biometric-offer-yes
-assert app-switcher-cover --absent --screenshot
-wait_until setup-solo --timeout-ms 20000 --screenshot
