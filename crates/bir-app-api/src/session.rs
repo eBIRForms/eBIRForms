@@ -995,13 +995,20 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
 }
 
 /// The shell's pre-close save handshake for a server-ended sign-in. The notice is a generation,
-/// never account data. Reading it arms the wait: a process that never runs the shared shell (the
-/// headless host and the Rust tests) closes without paying the grace period.
+/// never account data. Each shell watch reads it under its own watcher key and every live watch
+/// armed for an end must answer it: one watcher's acknowledgement never covers another. A watch that
+/// misses its ending is suspended until it answers one, so a stalled shell does not make every
+/// later end pay the grace period on its worker.
 #[derive(Default)]
 struct ServerEndingSave {
     notice: u64,
-    ack: u64,
-    last_read: Option<std::time::Instant>,
+    acks: std::collections::HashMap<u64, std::collections::HashSet<String>>,
+    watchers: std::collections::HashMap<String, ServerEndingWatcher>,
+}
+
+struct ServerEndingWatcher {
+    last_read: std::time::Instant,
+    suspended: bool,
 }
 
 static SERVER_ENDING_SAVE: std::sync::OnceLock<(Mutex<ServerEndingSave>, std::sync::Condvar)> =
@@ -1023,42 +1030,99 @@ fn server_ending_lock() -> MutexGuard<'static, ServerEndingSave> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The pre-close generation. The shared shell polls it; reading it also marks the process as one
-/// whose server-ended close may wait briefly for the focused edit's save.
-pub fn server_ending_notice() -> u64 {
+/// The pre-close generation for one shell watcher. Reading it is that watcher's heartbeat; a
+/// watcher that missed an end must answer one before any later end waits on it.
+pub fn server_ending_notice(watcher: &str) -> u64 {
     let mut state = server_ending_lock();
-    state.last_read = Some(std::time::Instant::now());
-    state.notice
+    let notice = state.notice;
+    let now = std::time::Instant::now();
+    state
+        .watchers
+        .entry(watcher.to_owned())
+        .and_modify(|watch| {
+            watch.last_read = now;
+        })
+        .or_insert(ServerEndingWatcher {
+            last_read: now,
+            suspended: false,
+        });
+    notice
 }
 
-/// The shell finished (or failed) its non-blurring save for `generation`; either answer lets the close proceed.
-pub fn server_ending_save_done(generation: u64) {
+/// The shell finished (or failed) its non-blurring save for exactly `generation`; either answer
+/// lets that close proceed. Another generation, or a watcher this process never heard from, is not
+/// evidence that this ending's focused edit was read.
+pub fn server_ending_save_done(watcher: &str, generation: u64) {
     {
         let mut state = server_ending_lock();
-        state.ack = state.ack.max(generation);
+        if generation == 0 || generation > state.notice {
+            return;
+        }
+        let Some(watch) = state.watchers.get_mut(watcher) else {
+            return;
+        };
+        watch.suspended = false;
+        state
+            .acks
+            .entry(generation)
+            .or_default()
+            .insert(watcher.to_owned());
     }
     server_ending_save().1.notify_all();
 }
 
-/// Post the pre-close generation and, only where a shell is watching, give it a bounded chance to
-/// save what is focused. Runs before SESSION is taken, so the save's host writes cannot deadlock here.
+/// Post the pre-close generation and, only where a live shell watcher is reading, give it a bounded
+/// chance to save what is focused. Runs before SESSION is taken, so the save's host writes cannot
+/// deadlock here.
 fn wait_for_server_ending_save() {
-    let (generation, watched) = {
+    wait_for_server_ending_save_inner(
+        std::time::Duration::from_secs(2),
+        std::time::Duration::from_secs(3),
+    );
+}
+
+fn wait_for_server_ending_save_inner(
+    watcher_fresh_for: std::time::Duration,
+    save_grace: std::time::Duration,
+) {
+    let (generation, armed) = {
         let mut state = server_ending_lock();
         state.notice += 1;
-        let watched = state
-            .last_read
-            .is_some_and(|read| read.elapsed() <= std::time::Duration::from_secs(2));
-        (state.notice, watched)
+        let now = std::time::Instant::now();
+        let armed = state
+            .watchers
+            .iter()
+            .filter(|(_, watch)| {
+                !watch.suspended && now.duration_since(watch.last_read) <= watcher_fresh_for
+            })
+            .map(|(watcher, _)| watcher.clone())
+            .collect::<Vec<_>>();
+        (state.notice, armed)
     };
-    if !watched {
+    if armed.is_empty() {
         return;
     }
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+    let deadline = std::time::Instant::now() + save_grace;
     let mut state = server_ending_lock();
-    while state.ack < generation {
+    while !armed.iter().all(|watcher| {
+        state
+            .acks
+            .get(&generation)
+            .is_some_and(|acks| acks.contains(watcher))
+    }) {
         let now = std::time::Instant::now();
         if now >= deadline {
+            for watcher in &armed {
+                let answered = state
+                    .acks
+                    .get(&generation)
+                    .is_some_and(|acks| acks.contains(watcher));
+                if !answered {
+                    if let Some(watch) = state.watchers.get_mut(watcher) {
+                        watch.suspended = true;
+                    }
+                }
+            }
             tracing::warn!(
                 "server-ending close continued without the shell's save acknowledgement"
             );
@@ -3234,9 +3298,9 @@ mod tests {
         open_hand(&scratch, &owner_a, epoch, "a-room.db");
         assert_eq!(snapshot().phase_kind, PhaseKind::Open);
 
-        // Reading the generation is the shell's watch. It is deliberately immediate before the end:
-        // the wait is a live consumer's, never a stale test or process-global flag's.
-        let ending_before = server_ending_notice();
+        // Reading the generation is this shell watcher's heartbeat. It is deliberately immediate before
+        // the end: the wait is a live consumer's, never a stale or unrelated reader's.
+        let ending_before = server_ending_notice("shell");
         let ended_before = server_ended_notice();
         let key_a = bir_core::account_session::OwnerKey {
             origin: owner_a.origin.clone(),
@@ -3253,7 +3317,7 @@ mod tests {
         });
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while server_ending_notice() <= ending_before {
+        while server_ending_notice("shell") <= ending_before {
             assert!(
                 std::time::Instant::now() < deadline,
                 "the server-ending generation never posted before the close"
@@ -3264,7 +3328,7 @@ mod tests {
             .recv_timeout(std::time::Duration::from_millis(150))
             .ok();
         let closed_before_ack = early.is_some();
-        server_ending_save_done(ending_before + 1);
+        server_ending_save_done("shell", ending_before + 1);
         let closed = match early {
             Some(result) => result,
             None => finished
@@ -3285,10 +3349,91 @@ mod tests {
         assert_invariants();
     }
 
-    /// #1057: Quitting is terminal even when the quit lands inside the bounded pre-close save wait:
-    /// the wait's acknowledgement must never let the server-ended close overwrite Quitting.
+    /// #1057: one watcher's acknowledgement never covers another watcher. Every live shell that
+    /// the end waited on must answer the exact ending before the close may run.
     #[test]
-    fn a_quit_during_the_server_ending_save_wait_stays_quitting() {
+    fn one_server_ending_watchers_ack_does_not_release_anothers_close() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let before = server_ending_notice("shell");
+        server_ending_notice("other");
+        let (done, finished) = std::sync::mpsc::channel();
+        let waiter = std::thread::spawn(move || {
+            wait_for_server_ending_save_inner(
+                std::time::Duration::from_millis(100),
+                std::time::Duration::from_millis(300),
+            );
+            let _ = done.send(());
+        });
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while server_ending_notice("other") == before {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the server-ending generation never posted"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        server_ending_save_done("other", before + 1);
+        assert!(
+            finished
+                .recv_timeout(std::time::Duration::from_millis(50))
+                .is_err(),
+            "another watcher's acknowledgement released the stalled shell's close"
+        );
+        server_ending_save_done("shell", before + 1);
+        finished
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("the exact acknowledgements never released the close");
+        waiter.join().expect("the server-ending waiter panicked");
+    }
+
+    /// #1057: a watcher that never answers is not allowed to make every later server end pay the
+    /// whole grace period, even while another watcher keeps reading. The first miss suspends it
+    /// until its own event loop answers again.
+    #[test]
+    fn a_stalled_server_ending_watch_is_not_waited_on_for_every_end() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let other_before = server_ending_notice("other");
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_reader = std::sync::Arc::clone(&stop);
+        let reader = std::thread::spawn(move || {
+            let mut seen = other_before;
+            while !stop_reader.load(std::sync::atomic::Ordering::SeqCst) {
+                let notice = server_ending_notice("other");
+                if notice != seen {
+                    server_ending_save_done("other", notice);
+                    seen = notice;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+        });
+        server_ending_notice("shell");
+        wait_for_server_ending_save_inner(
+            std::time::Duration::from_millis(30),
+            std::time::Duration::from_millis(50),
+        );
+        let started = std::time::Instant::now();
+        wait_for_server_ending_save_inner(
+            std::time::Duration::from_millis(30),
+            std::time::Duration::from_millis(50),
+        );
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        reader.join().expect("the other watcher thread panicked");
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(30),
+            "a stalled shell made the next server end wait the whole save grace again"
+        );
+    }
+
+    /// #1057: only the exact generation the shell answers may release its close. A future
+    /// acknowledgement is not evidence that this ending's focused edit was read.
+    #[test]
+    fn server_ending_save_done_releases_only_the_generation_it_answers() {
         if crate::test_isolation::isolate() {
             return;
         }
@@ -3298,7 +3443,7 @@ mod tests {
         begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
         let epoch = snapshot().epoch;
         open_hand(&scratch, &owner_a, epoch, "a-room.db");
-        let ending_before = server_ending_notice();
+        let ending_before = server_ending_notice("shell");
         let key_a = bir_core::account_session::OwnerKey {
             origin: owner_a.origin.clone(),
             user_id: owner_a.user_id.clone(),
@@ -3314,7 +3459,69 @@ mod tests {
         });
 
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while server_ending_notice() <= ending_before {
+        while server_ending_notice("shell") <= ending_before {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the server-ending generation never posted before the close"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        server_ending_save_done("shell", ending_before + 2);
+        assert!(
+            finished
+                .recv_timeout(std::time::Duration::from_millis(150))
+                .is_err(),
+            "a future save acknowledgement released the close for this ending"
+        );
+        server_ending_save_done("never-read", ending_before + 1);
+        assert!(
+            finished
+                .recv_timeout(std::time::Duration::from_millis(150))
+                .is_err(),
+            "a watcher that never read the ending released its close"
+        );
+        server_ending_save_done("shell", ending_before + 1);
+        let closed = finished
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the exact save acknowledgement never released the close");
+        ender.join().unwrap();
+        assert!(
+            closed,
+            "the credential-matched server-ended close did not run"
+        );
+        assert_invariants();
+    }
+
+    /// #1057: Quitting is terminal even when the quit lands inside the bounded pre-close save wait:
+    /// the wait's acknowledgement must never let the server-ended close overwrite Quitting.
+    #[test]
+    fn a_quit_during_the_server_ending_save_wait_stays_quitting() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        open_hand(&scratch, &owner_a, epoch, "a-room.db");
+        let ending_before = server_ending_notice("shell");
+        let key_a = bir_core::account_session::OwnerKey {
+            origin: owner_a.origin.clone(),
+            user_id: owner_a.user_id.clone(),
+        };
+        let credential = format!("refresh-{}", owner_a.user_id);
+        let device = bir_core::platform::capture_device_dir_override();
+        let database = bir_core::db::capture_database_path_override();
+        let (done, finished) = std::sync::mpsc::channel();
+        let ender = std::thread::spawn(move || {
+            let result =
+                database.run(move || device.run(move || server_ended(key_a, epoch, credential)));
+            let _ = done.send(result);
+        });
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while server_ending_notice("shell") <= ending_before {
             assert!(
                 std::time::Instant::now() < deadline,
                 "the server-ending generation never posted before the close"
@@ -3323,7 +3530,7 @@ mod tests {
         }
         quit();
         assert_eq!(snapshot().phase_kind, PhaseKind::Quitting);
-        server_ending_save_done(ending_before + 1);
+        server_ending_save_done("shell", ending_before + 1);
         let closed = finished
             .recv_timeout(std::time::Duration::from_secs(5))
             .expect("the server-ending close never finished");

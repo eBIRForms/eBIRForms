@@ -1377,8 +1377,12 @@ export function startAccountValidationWatch(tickMs = ACCOUNT_VALIDATE_TICK_MS): 
 /** The most the server-ending poll waits for the focused edit's save before it acknowledges and reads "ended". */
 const SERVER_ENDING_SAVE_CAP_MS = 2500;
 
-/** The server-ending and server-ended generations, consumed by the shared shell on every platform. */
+/**
+ * The server-ending and server-ended generations, consumed by the shared shell on every platform. The 250 ms default is
+ * deliberate: the host allows 3 s after posting an ending, so even a just-missed tick leaves 2.75 s for the 2.5 s save cap.
+ */
 export function startServerEndedNoticeWatch(tickMs = 250): () => void {
+  const watcher = `shell-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   let endingSeen = 0;
   let endedSeen = 0;
   return startPolls(
@@ -1387,7 +1391,7 @@ export function startServerEndedNoticeWatch(tickMs = 250): () => void {
       every: tickMs,
       first: tickMs,
       run: async () => {
-        const ending = bir.cloud_account_server_ending_notice();
+        const ending = bir.cloud_account_server_ending_notice(watcher);
         if (ending !== endingSeen) {
           endingSeen = ending;
           try {
@@ -1405,13 +1409,21 @@ export function startServerEndedNoticeWatch(tickMs = 250): () => void {
           } catch (error) {
             store.logScreen("warn", `server-ending save: ${errorText(error)}`);
           } finally {
-            bir.cloud_account_server_ending_save_done(ending);
+            bir.cloud_account_server_ending_save_done(watcher, ending);
           }
         }
         const ended = bir.cloud_account_server_ended_notice();
         if (ended !== endedSeen) {
           endedSeen = ended;
-          if (!cloudLocked()) lockCloud();
+          // A remounted watch first meets every end that preceded it. The host's gate is the authority for whether
+          // that end still names the current sign-in: a valid re-sign-in since then must not be locked out again.
+          let hostUnlocked = false;
+          try {
+            hostUnlocked = bir.cloud_account_gate().unlocked;
+          } catch (_) {
+            hostUnlocked = false;
+          }
+          if (!cloudLocked() && !hostUnlocked) lockCloud();
         }
       },
     }],
