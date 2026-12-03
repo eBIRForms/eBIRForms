@@ -2381,7 +2381,7 @@ mod tests {
             "ALTER TABLE submission_receipts ADD COLUMN auth_trusted_header INTEGER;",
         )
         .unwrap();
-        assert_eq!(version_by_shape(&conn).unwrap(), 27);
+        assert_eq!(version_by_shape(&conn).unwrap(), 28);
     }
 
     #[test]
@@ -4822,7 +4822,7 @@ mod tests {
     /// older build would ignore, so the database itself must be newer than every pre-hold build.
     #[test]
     fn test_v27_marks_the_restore_hold_schema_boundary() {
-        assert_eq!(CURRENT_MIGRATION_VERSION, 27);
+        assert_eq!(CURRENT_MIGRATION_VERSION, 28);
         let conn = test_conn();
         migrate_database(&conn).unwrap();
         conn.execute_batch("PRAGMA user_version = 25;").unwrap();
@@ -4830,7 +4830,15 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 27);
+        assert_eq!(version, 28);
+        let introduced: i64 = conn
+            .query_row(
+                "SELECT introduced_version FROM schema_feature_gates WHERE feature = 'restore_held_sends'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(introduced, 27);
     }
 
     /// A pre-v25 verified mailbox cannot be carried forward without the password because
