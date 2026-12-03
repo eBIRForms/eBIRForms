@@ -23,7 +23,7 @@ import { AppButton, Checkbox, Dialog, Text } from "../../ui";
 import { signOut as signOutOfTheAccount } from "../../screens/settings/cloud";
 import {
   aboutOpen, answerClose, answerSending, closeAsk, closePressed, listenToQuitRequests, mainWindow, perform, sendingAsk, setSignOutHandler,
-  showMain, toggleMain, trayShows, useSendingCount, windowShown,
+  showMain, shellChromeMemory, toggleMain, trayShows, useSendingCount, windowShown,
 } from "./actions";
 import { loadClosePrefs } from "./app_keys";
 import { createHotkey } from "./hotkey";
@@ -266,10 +266,11 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
             const seen = native.poll();
             screenLocksWere = screenLockPoll(screenLocksWere, seen.screenLocks, () => app.lockOwnerNow());
             if (seen.activate) showMain();
-            if (seen.chromeOpen) chromeWasOpen = true;
+            const chrome = shellChromeMemory(seen.chromeOpen, app.chromeVisible(), chromeWasOpen);
+            chromeWasOpen = chrome.wasOpen;
             // A server-ended sign-in closes the shell chrome without a Settings/menu sign-out. Reflect that
             // host notice in the gate signal so every sign-in reset watching the gate runs on this route too.
-            else if (chromeWasOpen && !app.cloudLocked() && !(app.ownerLockApplies() && app.ownerGate() !== "open")) app.setCloudLocked(true);
+            if (chrome.externallyClosed && !app.cloudLocked() && !(app.ownerLockApplies() && app.ownerGate() !== "open")) app.setCloudLocked(true);
             if (seen.menuRevision !== seenRevision) {
               seenRevision = seen.menuRevision;
               refreshes.update((n) => n + 1);
