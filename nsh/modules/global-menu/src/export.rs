@@ -218,7 +218,7 @@ thread_local! {
 /// the call is in flight.
 enum Bus {
     New,
-    Connecting(gio::Cancellable),
+    Connecting { _cancellable: gio::Cancellable },
     Ready(gio::DBusConnection),
     Failed,
 }
@@ -236,11 +236,13 @@ fn bus_main() -> Option<gio::DBusConnection> {
     let ask = BUS.with(|b| {
         match &*b.borrow() {
             Bus::Ready(bus) => return Ask::Ready(bus.clone()),
-            Bus::Connecting(_) => return Ask::Wait,
+            Bus::Connecting { .. } => return Ask::Wait,
             Bus::New | Bus::Failed => {}
         }
         let cancellable = gio::Cancellable::new();
-        *b.borrow_mut() = Bus::Connecting(cancellable.clone());
+        *b.borrow_mut() = Bus::Connecting {
+            _cancellable: cancellable.clone(),
+        };
         Ask::Start(cancellable)
     });
     let start = match ask {
