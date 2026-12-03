@@ -725,7 +725,7 @@ fn guarded_database() -> Option<PathBuf> {
         .then_some(database)
 }
 
-// ---------------------------------------------------------------- macOS screen lock
+// ---------------------------------------------------------------- desktop screen lock
 
 /// Every macOS screen lock or unlock notice heard by this process. Unlock counts too: a notice lost while the screen was
 /// down must never leave filing data visible when the person comes back.
@@ -742,7 +742,12 @@ fn screen_lock_count() -> u64 {
     SCREEN_LOCKS.load(Ordering::SeqCst)
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(target_os = "windows")]
+fn screen_lock_count() -> u64 {
+    crate::os_login::screen_lock_count()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 fn screen_lock_count() -> u64 {
     0
 }
@@ -934,8 +939,8 @@ pub struct DesktopPoll {
     pub menu_revision: u32,
     /// The script last said the main window is up (`shell_set_chrome`).
     pub chrome_open: bool,
-    /// Counts the screen locks and unlocks the system reported since the process started (macOS: the
-    /// distributed notices; Linux: logind's session Lock and Unlock; other desktops report nothing yet).
+    /// Counts the screen locks and unlocks reported since the process started (macOS distributed notices,
+    /// Linux logind session notices, Windows session reports; other desktops report nothing yet).
     pub screen_locks: u64,
 }
 
