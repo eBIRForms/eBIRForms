@@ -915,7 +915,7 @@ mod tests {
             (Some("1"), "test"),
             (Some("true"), "test"),
         ] {
-            bir_core::test_env::with_vars_scoped(
+            bir_core::test_env::with_vars(
                 [("EBIR_TEST_ENV", value), ("BIR_DATABASE_PATH", None)],
                 || assert_eq!(database_kind(), kind, "{value:?}"),
             );

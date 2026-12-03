@@ -3051,7 +3051,7 @@ mod tests {
     fn database_path_override_is_ignored_in_release() {
         let named = tempfile::tempdir().expect("temporary directory");
         let path = named.path().join("bir_data.db");
-        bir_core::test_env::with_vars_scoped(
+        bir_core::test_env::with_vars(
             [
                 ("EBIR_TEST_ENV", None),
                 ("BIR_DATABASE_PATH", Some(path.to_str().expect("utf8"))),
@@ -3225,7 +3225,7 @@ mod tests {
             (Some("2"), false),
             (Some("enabled"), false),
         ] {
-            bir_core::test_env::with_vars_scoped(
+            bir_core::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", value),
                     ("BIR_SFTP_DRY_RUN", None),
@@ -4100,7 +4100,7 @@ mod tests {
             (Some("1"), MasterKeyPlan::TestKey),
             (Some("true"), MasterKeyPlan::TestKey),
         ] {
-            bir_core::test_env::with_vars_scoped(
+            bir_core::test_env::with_vars(
                 [
                     ("EBIR_TEST_ENV", value),
                     (crate::platform::NO_KEYCHAIN_ENV, Some("1")),
