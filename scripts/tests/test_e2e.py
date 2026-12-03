@@ -1671,6 +1671,13 @@ class AccountsMockTests(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": target}), f"node {target!r}")
 
+    def test_the_set_pin_page_is_an_observation_only_sign_in_completion(self):
+        for op in ("assert", "wait_until"):
+            with self.subTest(op=op):
+                self.assertIsNone(E2E.sign_in_recipe_problem({"op": op, "target": "set-pin-page"}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "set-pin-page"}),
+                         "node 'set-pin-page'")
+
     def test_the_mock_sign_in_boundary_allows_only_the_non_secret_solo_choice(self):
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "click", "target": "setup-solo"}))
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "press", "target": "setup-solo"}))

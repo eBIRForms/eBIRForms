@@ -11,6 +11,6 @@
   {"id": "s6", "op": "type", "target": "gate-code-boxes", "text": "$code_2", "key_delay_ms": 120},
   {"id": "s7", "op": "wait_until", "target": "gate-code-said", "name": "That code is not right. 4 tries left.", "timeout_ms": 20000, "screenshot": true},
   {"id": "s8", "op": "type", "target": "gate-code-boxes", "text": "$code_1", "key_delay_ms": 120},
-  {"id": "s9", "op": "assert", "target": "gate-code-boxes", "value": "$code_1", "screenshot": true}
+  {"id": "s9", "op": "wait_until", "target": "set-pin-page", "timeout_ms": 20000, "screenshot": true}
  ]
 }

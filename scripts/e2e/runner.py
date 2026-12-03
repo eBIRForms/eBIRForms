@@ -100,8 +100,8 @@ SIGN_IN_SETUP_FORBIDDEN_IDS = ("setup-pin-submit", "setup-key-done", "setup-chan
                                "setup-solo-card", "setup-helpdesk-card")
 SIGN_IN_SETUP_SOLO = "setup-solo"
 SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
-# `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
-SIGN_IN_COMPLETION_IDS = ("frame",)
+# Completion proof may only be observed: `frame` is setup finished; `set-pin-page` is a successful first sign-in.
+SIGN_IN_COMPLETION_IDS = ("frame", "set-pin-page")
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
