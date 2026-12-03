@@ -1,0 +1,129 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-sheet-press-linux",
+  "fingerprint": "fnv1a64:0d974552a63d6cf1",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s0",
+      "ok": true,
+      "elapsed_ms": 18
+    },
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 790
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2004
+    },
+    {
+      "id": "s2a",
+      "ok": true,
+      "elapsed_ms": 21
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 797
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 27
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 682
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 55,
+      "screenshot": {
+        "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/08-sheet-press/008-s6.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 39
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 372
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2096
+    },
+    {
+      "id": "s9a",
+      "ok": true,
+      "elapsed_ms": 19
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 883,
+      "screenshot": {
+        "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/08-sheet-press/013-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 69,
+      "screenshot": {
+        "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/08-sheet-press/014-s11.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11a",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2252
+    },
+    {
+      "id": "s11b",
+      "ok": true,
+      "elapsed_ms": 17
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 21
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/08-sheet-press/008-s6.png",
+      "ok": true
+    },
+    {
+      "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/08-sheet-press/013-s10.png",
+      "ok": true
+    },
+    {
+      "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/08-sheet-press/014-s11.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 10169
+}

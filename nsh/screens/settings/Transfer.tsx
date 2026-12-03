@@ -1,10 +1,11 @@
 // Settings > Import / Export (old transferCards): Import data (a zip the host's file dialog picks), Import from BIR eBIRForms (the old
 // program's folder, EbirFormsImport.tsx) and Export this profile (the Tax profile's card, reused). Without a taxpayer there is nothing to export.
+import { View } from "nsh";
 import { app } from "../../shell";
-import { AppButton, Card, SettingRow, Text } from "../../ui";
+import { AppButton, Card, Dialog, SettingRow, Text } from "../../ui";
 import { ProfileExportCard } from "../taxpayer";
 import { Labeled } from "./parts";
-import { importResultLine, importing, importUndoAvailable, runImport, undoImport } from "./importState";
+import { askImport, cancelImport, confirmImport, importConfirming, importResultLine, importing, importUndoAvailable, undoImport } from "./importState";
 import { EbirFormsImport } from "./EbirFormsImport";
 import { safetyCopyLine, safetyCopyStatus } from "../auth/migrationNote";
 
@@ -23,7 +24,7 @@ export function TransferSection(props: { rows: string[] }) {
                 size="sm"
                 icon="upload"
                 disabled={importing()}
-                onPress={() => void runImport()}
+                onPress={() => askImport()}
               />
             </SettingRow>
             <Text variant="meta" tone="fg3" testID="settings-import-help">
@@ -43,6 +44,18 @@ export function TransferSection(props: { rows: string[] }) {
                 />
               </SettingRow>
             </If>
+            <Dialog testID="settings-import-confirm" width={430} open={importConfirming()} onOpenChange={(open) => !open && cancelImport()}>
+              <View class="gap-3 p-5">
+                <Text variant="title" testID="settings-import-confirm-title">Restore this backup?</Text>
+                <Text variant="body" tone="fg2" testID="settings-import-confirm-copy">
+                  Restore it only if you made it with this account. A backup made by another account can replace this account's profiles and returns.
+                </Text>
+                <View class="flex-row justify-end gap-2">
+                  <AppButton testID="settings-import-confirm-cancel" label="Cancel" size="sm" onPress={() => cancelImport()} />
+                  <AppButton testID="settings-import-confirm-restore" label="Restore" variant="primary" size="sm" onPress={() => void confirmImport()} />
+                </View>
+              </View>
+            </Dialog>
             <EbirFormsImport />
           {/* The safety copy of the move to this account, while it is kept (§A.3.4). */}
           <If when={safetyCopyStatus() !== null}>
