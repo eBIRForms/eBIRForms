@@ -517,7 +517,10 @@ jobs:
           version="$(sed -n 's/^GPUI_AGENT_CLI_VERSION=//p' scripts/impeccable.pin)"
           cargo install --locked gpui-agent-cli --version "$version"
           export PATH="$HOME/.cargo/bin:$PATH"
-          dbus-run-session -- xvfb-run -a env GDK_BACKEND=x11 GSK_RENDERER=cairo \
+          # env -u BIR_AUTH_BYPASS: the job env sets the bypass for the test suites, but the mock-account
+          # runner rightly refuses it ("the app would open without the account gate"); the runner pins the
+          # other three safety variables itself (REMOVABLE/PINNED_LAUNCH_VARS in scripts/e2e/runner.py).
+          dbus-run-session -- xvfb-run -a env -u BIR_AUTH_BYPASS GDK_BACKEND=x11 GSK_RENDERER=cairo \
             python3 scripts/e2e linux smoke --accounts mock --only sign-in-mock-fresh
 
       - name: Keep the first sign-in evidence
