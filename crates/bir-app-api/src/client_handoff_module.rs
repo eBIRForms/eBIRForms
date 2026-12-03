@@ -142,7 +142,7 @@ mod tests {
     #[cfg(test)]
     struct OwnerRoom {
         _folder: tempfile::TempDir,
-        _turn: std::sync::MutexGuard<'static, ()>,
+        _turn: bir_core::db::RoomPathTestTurn,
     }
 
     #[cfg(test)]
