@@ -2637,6 +2637,7 @@ mod tests {
         };
         crate::session::signed_in(&stored_a, 1).expect("A signs in");
         let queue = UiQueue::new();
+        crate::agent::install_queue(queue.clone());
         queue.push(json!({"op": "go", "view": "returns"}));
         assert!(
             queue.pop().is_some(),
@@ -2647,6 +2648,10 @@ mod tests {
         // The real transition: A signs out, B signs in. Both verbs advance the machine's
         // epoch exactly as production's do.
         crate::session::sign_out();
+        assert!(
+            queue.inner.lock().unwrap().is_empty(),
+            "closing the account session clears its queued commands immediately"
+        );
         let stored_b = bir_core::cloud_account::StoredAccount {
             server_url: "https://buwiz.example.test".into(),
             access_token: "access-b".into(),
@@ -2674,6 +2679,22 @@ mod tests {
         bir_core::account_session::clear_stored();
         bir_core::account_session::reset_owner_cache_for_tests();
         bir_core::platform::set_device_dir_override(None);
+        crate::agent::install_queue(UiQueue::new());
+    }
+
+    #[test]
+    fn rebuild_clears_commands_queued_for_the_old_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let queue = UiQueue::new();
+        let mut session = Session::new(queue.clone());
+        queue.push(json!({"op": "go", "view": "returns"}));
+        session.rebuild();
+        assert!(
+            queue.inner.lock().unwrap().is_empty(),
+            "the rebuild drops the old room's queue immediately"
+        );
     }
 
     use super::*;
