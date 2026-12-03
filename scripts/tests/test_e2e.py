@@ -298,6 +298,22 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(E2E.is_secret_entry({"op": "click", "target": "pin-input"}))
         self.assertFalse(E2E.is_secret_entry({"op": "type", "target": "new-tp-name"}))
 
+    def test_the_never_admitted_probe_error_carries_the_probe_own_words(self):
+        # #751: the probe's error text must survive into the refusal, not be dropped with the report.
+        source = open(E2E.__file__, encoding="utf-8").read() if hasattr(E2E, "__file__") else ""
+        self.assertIn("probe_reply, probe_error = env_guard_probe(data)", source)
+        self.assertIn('detail = f": {probe_error}" if probe_error else ""', source)
+
+    def test_the_android_bypass_dev_env_carries_the_bypass_to_the_app(self):
+        text = E2E.android_bypass_dev_env("127.0.0.1:17421")
+        settings = dict(line.split("=", 1) for line in text.strip().splitlines())
+        self.assertEqual(settings.get("BIR_AUTH_BYPASS"), "1")
+        self.assertEqual(settings.get("EBIR_TEST_ENV"), "1")
+        self.assertEqual(settings.get("BIR_SFTP_DRY_RUN"), "1")
+        self.assertEqual(settings.get("BUWIZ_NO_KEYCHAIN"), "1")
+        self.assertNotIn("BUWIZ_SERVER_URL", settings, "a bypass run names no account server")
+        self.assertNotIn("BUWIZ_ACCOUNT_URL", settings)
+
     def test_a_mock_run_types_the_owner_pin_fixture_into_the_lock_page_box(self):
         params = E2E.mock_account_params()
         pin = {"op": "type", "target": "owner-lock-pin", "text": "$owner_pin"}
@@ -478,7 +494,9 @@ class SafetyTests(unittest.TestCase):
         # guard runs before the launch, after every env change the mode logic makes.
         self.assertIn("test-guard-keep-agent.txt", recipe)
         self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index("source scripts/dotenv-skip-guard.sh"))
-        self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("exec nsh run"))
+        launch = 'exec "${NSH_RUN[@]}" nsh run --target'
+        self.assertIn(launch, recipe)
+        self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
         # the safety names themselves live in the shared guard files, never inline in the recipe
