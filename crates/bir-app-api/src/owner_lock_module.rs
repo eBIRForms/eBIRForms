@@ -932,30 +932,6 @@ mod tests {
         }
     }
 
-    /// The real email sign-in moves the process-wide account session, so this test runs in a child.
-    fn isolated(name: &str, body: impl FnOnce()) {
-        const CHILD: &str = "BIR_OWNER_LOCK_TEST_CHILD";
-        if std::env::var_os(CHILD).is_some_and(|running| running == name) {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                &format!("owner_lock_module::tests::{name}"),
-                "--nocapture",
-            ])
-            .env(CHILD, name)
-            .env("EBIR_TEST_ENV", "1")
-            .env("BIR_AUTH_BYPASS", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "{name}: the child failed");
-    }
-
     fn call(name: &str, values: Vec<HostValue>) -> HostResult {
         let module = register(HostModule::new("bir"));
         let arguments = HostArguments::new(values);
@@ -1271,8 +1247,8 @@ mod tests {
     /// account, sign-in epoch and lock generation, and it is consumed by the next Set PIN.
     #[test]
     fn a_fresh_same_account_email_code_sign_in_permits_one_locked_pin_reset() {
-        isolated(
-            "a_fresh_same_account_email_code_sign_in_permits_one_locked_pin_reset",
+        crate::test_isolation::run_in_child(
+            "owner_lock_module::tests::a_fresh_same_account_email_code_sign_in_permits_one_locked_pin_reset",
             || {
                 let _room = Room::open("user-account-reset");
                 call("set_owner_pin", pin("0817")).unwrap();
@@ -1332,11 +1308,8 @@ mod tests {
 
     #[test]
     fn a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset() {
-        if crate::test_isolation::isolate() {
-            return;
-        }
-        isolated(
-            "a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset",
+        crate::test_isolation::run_in_child(
+            "owner_lock_module::tests::a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset",
             || {
                 let room = Room::open("user-email-proof-reset");
                 call("set_owner_pin", pin("0817")).unwrap();
