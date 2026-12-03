@@ -8476,10 +8476,37 @@ mod tests {
 
     /// Issue #572 at the worker's decision point: a practice account's queued send asks only the ticket endpoint,
     /// never reaches even the transport's open/store path, never simulates a success, and goes back to Draft with
-    /// the server's sentence for the person.
+    /// the server's sentence for the person. Runs in a child process: the practice flag, sign-in context and
+    /// environment it writes are process-wide, and the other worker tests must never read them.
     #[test]
     fn a_practice_worker_asks_only_the_ticket_endpoint_and_never_simulates_success() {
         use crate::mock_account::{MOCK_TRUST_KEY, MockAccount, MockOptions};
+
+        const CHILD: &str = "BIR_CORE_PRACTICE_WORKER_CHILD";
+        const TEST: &str = "background_cron::tests::a_practice_worker_asks_only_the_ticket_endpoint_and_never_simulates_success";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", TEST, "--nocapture"])
+                .env(CHILD, "1")
+                .env("EBIR_TEST_ENV", "1")
+                .env("BIR_SFTP_DRY_RUN", "1")
+                .env_remove("BIR_SFTP_LIVE")
+                .env_remove("BIR_SFTP_HOST")
+                .env_remove("BIR_SFTP_USERNAME")
+                .env_remove("BIR_SFTP_PASSWORD")
+                .env_remove("BIR_SFTP_PORT")
+                .env_remove("BIR_SFTP_ACCEPT_ANY_HOST_KEY")
+                .env_remove("BIR_RELAY_URL")
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}\n{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
 
         let _queue_turn = queue_transport_test_turn_blocking();
         let _epoch_turn = crate::session_epoch::test_turn();
