@@ -2,7 +2,7 @@
 // (an open form flushes its unsaved edits), and only then does the run end. A plain test: the end of the run is a stand-in.
 import { expect, test } from "nsh/test";
 import { app } from "../app";
-import { quitApp, setSignOutHandler, signOutFromMenu } from "./actions";
+import { quitApp, setSignOutHandler, shellChromeMemory, signOutFromMenu } from "./actions";
 
 test("Quit waits for the screens' beforeLeave hooks, then ends the run", async () => {
   const order: string[] = [];
@@ -57,4 +57,14 @@ test("a second menu Sign Out during the leave flush runs the flush and handler o
     setSignOutHandler(null);
     stop();
   }
+});
+
+test("the shell-chrome memory resets while first-run setup or a lock hides the frame", () => {
+  expect(shellChromeMemory(false, false, true)).toEqual({ wasOpen: false, externallyClosed: false });
+});
+
+test("the shell-chrome memory catches only a close while the frame still shows", () => {
+  expect(shellChromeMemory(true, true, false)).toEqual({ wasOpen: true, externallyClosed: false });
+  expect(shellChromeMemory(false, true, true)).toEqual({ wasOpen: true, externallyClosed: true });
+  expect(shellChromeMemory(false, true, false)).toEqual({ wasOpen: false, externallyClosed: false });
 });
