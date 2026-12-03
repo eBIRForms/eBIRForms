@@ -535,6 +535,16 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.parse_args(["macos", "smoke", "--accounts", "mock"]).accounts, "mock")
         self.assertEqual(E2E.parse_args(["macos", "smoke"]).accounts, "bypass")
 
+    def test_mock_state_belongs_to_accounts_mock_and_is_absolute(self):
+        args = E2E.parse_args(["linux", "smoke", "--accounts", "mock", "--mock-state", "/tmp/mock-state"])
+        self.assertEqual(args.mock_state, "/tmp/mock-state")
+        with self.assertRaises(E2E.SuiteError) as raised:
+            E2E.parse_args(["linux", "smoke", "--mock-state", "/tmp/mock-state"])
+        self.assertIn("--accounts mock", str(raised.exception))
+        with self.assertRaises(E2E.SuiteError) as raised:
+            E2E.parse_args(["linux", "smoke", "--accounts", "mock", "--mock-state", "relative/dir"])
+        self.assertIn("absolute", str(raised.exception))
+
     def test_accounts_mock_refuses_no_launch(self):
         with self.assertRaises(E2E.SuiteError) as raised:
             E2E.parse_args(["macos", "smoke", "--accounts", "mock", "--no-launch"])
@@ -674,6 +684,38 @@ class AccountsMockTests(unittest.TestCase):
             self.assertTrue(calls[0][1]["start_new_session"])
         self.assertEqual(len(sleeps), 1)
         self.assertTrue(log_exists)
+
+    def test_the_mock_start_appends_state_when_given(self):
+        class FakeProcess:
+            pid = 4321
+            returncode = None
+
+            def poll(self):
+                return None
+
+        fake = FakeProcess()
+        calls = []
+        answers_seen = []
+
+        def popen(command, **kwargs):
+            calls.append((command, kwargs))
+            return fake
+
+        with tempfile.TemporaryDirectory() as folder:
+            def answers(addr):
+                answers_seen.append(addr)
+                if len(answers_seen) > 1:
+                    (Path(folder) / "mock-account.log").write_text(
+                        "[mock-account] listening on http://127.0.0.1:3008 (auto-approve: true)\n",
+                        encoding="utf-8")
+                    return True
+                return False
+
+            log = E2E.RunLog(None, echo=False)
+            E2E.start_mock_account("just", {"PATH": "/bin"}, Path(folder), log, timeout_s=5,
+                                   popen=popen, answers=answers, sleep=lambda seconds: None,
+                                   state_dir="/tmp/mock-state")
+        self.assertEqual(calls[0][0][-2:], ["--state", "/tmp/mock-state"])
 
     def test_a_mock_that_ends_before_listening_is_loud(self):
         class Ended:

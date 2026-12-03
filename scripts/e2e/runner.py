@@ -1942,7 +1942,7 @@ def mock_account_listening_line(path):
     return any(line.startswith(MOCK_ACCOUNT_LISTENING) for line in text.splitlines())
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -1956,6 +1956,8 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         raise SuiteError(f"--accounts mock: {MOCK_ACCOUNT_ADDR} already listens, and mock_account has no health or "
                          "version route by which the listener can be identified; stop it and rerun")
     command = [just, "mock-account", "--auto-approve", "--bind", "127.0.0.1", "--port", str(MOCK_ACCOUNT_PORT)]
+    if state_dir:
+        command += ["--state", str(state_dir)]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
     if os.name == "nt":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -2298,6 +2300,9 @@ def parse_args(argv):
     parser.add_argument("--no-launch", action="store_true", help="drive an app already started with nsh-run-agent")
     parser.add_argument("--accounts", choices=("bypass", "mock", "test"), default="bypass",
                         help="bypass the account gate (default), or run signed out against the loopback mock")
+    parser.add_argument("--mock-state", metavar="DIR",
+                        help="with --accounts mock: keep the mock's accounts, sessions and devices in DIR "
+                             "across restarts, so a later run signs in as the same user (the mock's --state)")
     parser.add_argument("--keep-data", action="store_true", help="Android: keep the emulator's test database")
     parser.add_argument("--allow-send", action="store_true",
                         help="run recipes marked send (Queue): also needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1")
@@ -2311,6 +2316,10 @@ def parse_args(argv):
     args = parser.parse_args(argv)
     if args.target != "check" and args.accounts in ("mock", "test") and args.no_launch:
         raise SuiteError(f"--accounts {args.accounts} cannot run with --no-launch: the app must be one this run launched")
+    if args.mock_state and args.accounts != "mock":
+        raise SuiteError("--mock-state belongs to --accounts mock")
+    if args.mock_state and not Path(args.mock_state).is_absolute():
+        raise SuiteError(f"--mock-state needs an absolute path, not {args.mock_state}")
     if args.accounts in ("mock", "test") and args.db:
         raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
     if args.target == "android" and args.accounts == "test":
@@ -2545,7 +2554,8 @@ def run(args):
             if args.target == "android":
                 env["E2E_ANDROID_DEVICE_DIR"] = str(mock_device_dir)
         if args.accounts == "mock":
-            mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout)
+            mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout,
+                                           state_dir=args.mock_state)
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
         if not args.no_launch:
