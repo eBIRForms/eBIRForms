@@ -1817,7 +1817,7 @@ mod tests {
         let mut vars: Vec<(&str, Option<&str>)> =
             SFTP_ENV_KEYS.iter().map(|key| (*key, None)).collect();
         vars.extend(extra);
-        bir_core::test_env::with_vars_scoped(vars, f)
+        crate::test_env::with_vars_scoped(vars, f)
     }
 
     async fn isolated_sftp_env_async<T>(
@@ -1827,7 +1827,7 @@ mod tests {
         let mut vars: Vec<(&str, Option<&str>)> =
             SFTP_ENV_KEYS.iter().map(|key| (*key, None)).collect();
         vars.extend(extra);
-        bir_core::test_env::async_with_vars_scoped(vars, f).await
+        crate::test_env::async_with_vars_scoped(vars, f).await
     }
 
     #[test]

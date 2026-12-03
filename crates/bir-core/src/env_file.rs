@@ -136,7 +136,7 @@ mod tests {
             "BIR_ENV_FILE_DUP_TEST=invented-first\nBIR_ENV_FILE_DUP_TEST=invented-second\n",
         )
         .unwrap();
-        bir_core::test_env::with_vars([("BIR_ENV_FILE_DUP_TEST", None::<&str>)], || {
+        crate::test_env::with_vars([("BIR_ENV_FILE_DUP_TEST", None::<&str>)], || {
             load_dotenv_path(&file).unwrap();
             assert_eq!(
                 crate::test_env::var("BIR_ENV_FILE_DUP_TEST").as_deref(),
@@ -154,7 +154,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join(".env");
         fs::write(&file, "bir_sftp_live=invented-not-a-real-value\n").unwrap();
-        bir_core::test_env::with_vars(
+        crate::test_env::with_vars(
             [
                 (DOTENV_SKIP_ENV, Some("BIR_SFTP_LIVE")),
                 ("BIR_SFTP_LIVE", None),
@@ -190,7 +190,7 @@ mod tests {
              SENTINEL_FREE=invented-dotenv-free\n",
         )
         .unwrap();
-        bir_core::test_env::with_vars(
+        crate::test_env::with_vars(
             [
                 (
                     DOTENV_SKIP_ENV,

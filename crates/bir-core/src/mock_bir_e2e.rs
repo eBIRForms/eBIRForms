@@ -205,7 +205,7 @@ async fn run_worker(
         ),
         ("BIR_SFTP_HOST_KEY_SHA256", Some(pin)),
     ];
-    bir_core::test_env::async_with_vars_scoped(vars, async {
+    crate::test_env::async_with_vars_scoped(vars, async {
         // The transport resolves the lab host, on loopback, never the
         // dispatcher.
         match resolve_sftp_endpoint(form_type, tin)

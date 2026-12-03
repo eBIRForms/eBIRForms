@@ -1,21 +1,33 @@
-//! One named lock serialising test-time environment writers against every reader.
+//! Serialisation for test-time environment mutation, readers included.
 //!
 //! Tests run in parallel threads of one process, so a test that mutates the process
-//! environment with `temp_env` races with any other test reading the same variable.
-//! Writers use [`with_env`], a drop-in for `bir_core::test_env::with_vars` that holds one
-//! process-wide lock for the whole closure; readers go through [`crate::config::var`]
-//! (or [`read_guard`]) which takes the same lock, so no reader ever observes a
-//! half-mutated environment. The writer thread itself skips the lock (its own reads
-//! inside the closure are the mutation's subject) which keeps the closure re-entrant.
+//! environment races with any other test reading the same variable. Writers use
+//! [`with_vars`] (a drop-in for `temp_env::with_vars`): like `temp_env` itself they
+//! take ONE process-wide re-entrant writer lock for the whole closure, so two
+//! writers never overlap no matter which names they touch — the exact serialisation
+//! `temp_env` gives on main. On top of that, readers go through [`crate::config::var`]
+//! (or [`read_guard`]) which takes the mutex of the one name read, so a reader never
+//! observes a half-mutated name — the protection `temp_env` does not give.
+//! The writer thread itself skips the locks (its own reads inside the closure are
+//! the mutation's subject) which keeps closures re-entrant.
+//!
+//! All of this exists only in test builds: with `cfg(not(any(test, feature =
+//! "test-support")))` every entry point is a plain environment access.
 
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard};
 
-/// One mutex per mutated variable NAME. Writers take the mutexes of every name
-/// they mutate, in sorted order, for the whole closure; readers take the one
-/// mutex of the name they read. Different names never block each other, so a
-/// writer waiting on machinery cannot deadlock a reader of an unrelated name.
+/// Whether the locking machinery is compiled in. In a release build of the
+/// crate there are no parallel tests and no writers, and readers (nsh, bir-mcp)
+/// must pay nothing: every guard function short-circuits on this constant.
+const LOCKING: bool = cfg!(any(test, feature = "test-support"));
+
+/// One mutex per mutated variable NAME, for READER exclusion only: a tier-one
+/// writer holds the mutexes of the names it mutates for the whole closure so a
+/// cooperating reader can never see the mutated state. Writer-writer
+/// serialisation is NOT here but in [`WRITER_LOCK`], exactly like `temp_env`'s
+/// one process-wide re-entrant mutex.
 pub struct KeyLock {
     mutex: Mutex<()>,
     /// Count of scoped (tier-two) writers currently inside their closures.
@@ -26,6 +38,12 @@ pub struct KeyLock {
 
 static KEY_LOCKS: LazyLock<Mutex<HashMap<String, &'static KeyLock>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// The one process-wide writer lock: every `with_*` closure of any tier holds
+/// it for the whole closure, so two writers never overlap — the serialisation
+/// `temp_env` gives on main. Re-entrant per thread through [`WRITER`]: a nested
+/// mutation inside a writer's own closure does not re-take it.
+static WRITER_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 fn key_lock(name: &str) -> &'static KeyLock {
     let mut registry = KEY_LOCKS.lock().unwrap_or_else(|error| error.into_inner());
@@ -45,6 +63,15 @@ thread_local! {
     static HELD_KEYS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Resets the WRITER mark on drop, even on unwind.
+struct WriterReset;
+
+impl Drop for WriterReset {
+    fn drop(&mut self) {
+        WRITER.with(|cell| cell.set(false));
+    }
+}
+
 /// Drops the keys this acquisition added to HELD_KEYS even on unwind.
 struct HeldKeysPop(usize);
 
@@ -56,6 +83,19 @@ impl Drop for HeldKeysPop {
                 held.pop();
             }
         });
+    }
+}
+
+/// Decrements the scoped counts of the keys on drop, even on unwind.
+struct ScopedPop(Vec<String>);
+
+impl Drop for ScopedPop {
+    fn drop(&mut self) {
+        for key in &self.0 {
+            key_lock(key)
+                .scoped
+                .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        }
     }
 }
 
@@ -85,10 +125,25 @@ fn is_writer() -> bool {
     WRITER.with(Cell::get)
 }
 
+/// The process-wide writer lock, re-entrant for a thread already inside a
+/// writer closure; None when locking is compiled out or the thread is a writer.
+fn writer_guard() -> Option<MutexGuard<'static, ()>> {
+    if !LOCKING || is_writer() {
+        None
+    } else {
+        Some(
+            WRITER_LOCK
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+        )
+    }
+}
+
 /// Locks `name` against its writers unless the current thread is the writer
 /// holding it. The guard must be held for the duration of one environment read.
+/// Always None when locking is compiled out: a release read is a plain env read.
 pub fn read_guard(name: &str) -> Option<MutexGuard<'static, ()>> {
-    if is_writer() {
+    if !LOCKING || is_writer() {
         None
     } else {
         let lock = key_lock(name);
@@ -100,52 +155,45 @@ pub fn read_guard(name: &str) -> Option<MutexGuard<'static, ()>> {
 }
 
 fn with_lock<R>(keys: &[String], f: impl FnOnce() -> R) -> R {
+    let _writer = writer_guard();
     let mut sorted: Vec<&str> = keys.iter().map(String::as_str).collect();
     sorted.sort_unstable();
     sorted.dedup();
     let (_pop, guards) = lock_unheld(&sorted);
     WRITER.with(|cell| cell.set(true));
+    let _reset = WriterReset;
     let result = f();
-    WRITER.with(|cell| cell.set(false));
     drop(guards);
     result
 }
 
-/// Tier two: the mutation is real and every writer is serialised, but readers
-/// are never blocked, so the closure may drive shared multi-threaded machinery
-/// (the transport worker, the serve start-up) without deadlocking it. Reserved
-/// for the machinery tests named in scripts/tests/test_no_process_wide_state.py.
-/// Tier two: writers of one name still serialise against each other, but only
-/// the writer-writer ordering matters here: readers never block, so the closure
-/// may drive shared multi-threaded machinery. The serialisation is the same
-/// per-key mutexes — a writer of one name waits only for writers of the SAME
-/// name, exactly the serialisation temp_env gave.
+/// Tier two: the mutation is real and writers are serialised process-wide
+/// exactly as everywhere else, but readers are never blocked, so the closure
+/// may drive shared multi-threaded machinery (the transport worker, the serve
+/// start-up) without deadlocking it. Reserved for the machinery tests named in
+/// scripts/tests/test_no_process_wide_state.py.
 fn with_turn_only<R>(keys: &[String], f: impl FnOnce() -> R) -> R {
-    // Writers of the same names serialise against each other for the whole
-    // closure (the serialisation temp_env gave, without which overlapping
-    // machinery closures would corrupt each other's environment), but readers
-    // never wait: the scoped mark goes up BEFORE the mutexes are taken, so a
-    // writer waiting in acquisition never wedges the machinery's reads, and
-    // nested mutations of an already-held key are re-entrant rather than
+    // The scoped mark goes up BEFORE the mutexes are taken, so a writer
+    // waiting in acquisition never wedges the machinery's reads, and nested
+    // mutations of an already-held key are re-entrant rather than
     // self-deadlocking (std mutexes are not recursive).
     let mut sorted: Vec<&str> = keys.iter().map(String::as_str).collect();
     sorted.sort_unstable();
     sorted.dedup();
-    for key in &sorted {
-        key_lock(key)
-            .scoped
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if LOCKING {
+        for key in &sorted {
+            key_lock(key)
+                .scoped
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
     }
+    let _scoped_pop = ScopedPop(sorted.iter().map(|key| (*key).to_owned()).collect());
+    let _writer = writer_guard();
     let (_pop, guards) = lock_unheld(&sorted);
     WRITER.with(|cell| cell.set(true));
+    let _reset = WriterReset;
     let result = f();
-    WRITER.with(|cell| cell.set(false));
     drop(guards);
-    for key in &sorted {
-        key_lock(key)
-            .scoped
-            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-    }
     result
 }
 
@@ -161,7 +209,7 @@ fn run_with_tier<R>(
             .map(|(key, _)| (key.clone(), std::env::var_os(key)))
             .collect();
         for (key, value) in &pairs {
-            // SAFETY: writers of one name are serialised on its per-key mutex for the whole scope.
+            // SAFETY: writers are serialised process-wide for the whole scope.
             unsafe {
                 match value {
                     Some(value) => std::env::set_var(key, value),
@@ -184,7 +232,7 @@ struct RestoreOnDrop(Vec<(String, Option<std::ffi::OsString>)>);
 impl Drop for RestoreOnDrop {
     fn drop(&mut self) {
         for (key, saved) in self.0.iter().rev() {
-            // SAFETY: the writer holds the per-key mutexes for the whole mutation scope.
+            // SAFETY: writers are serialised process-wide for the whole mutation scope.
             unsafe {
                 match saved {
                     Some(value) => std::env::set_var(key, value),
@@ -220,7 +268,8 @@ where
 }
 
 /// Runs `f` with the given variables set in the process environment, exactly like
-/// `bir_core::test_env::with_vars`, but behind the one lock every environment reader shares.
+/// `temp_env::with_vars`: serialised against every other writer process-wide, and
+/// — what `temp_env` cannot give — invisible to cooperating readers of its names.
 pub fn with_vars<K, V, R>(vars: impl AsRef<[(K, Option<V>)]>, f: impl FnOnce() -> R) -> R
 where
     K: AsRef<std::ffi::OsStr>,
@@ -239,7 +288,7 @@ where
     run_with(pairs, f)
 }
 
-/// `bir_core::test_env::with_var` equivalent behind the shared lock.
+/// `with_vars` for one name.
 pub fn with_var<K, V, R>(key: K, value: Option<V>, f: impl FnOnce() -> R) -> R
 where
     K: AsRef<std::ffi::OsStr>,
@@ -254,7 +303,9 @@ where
     )
 }
 
-/// `bir_core::test_env::async_with_vars` equivalent behind the shared lock.
+/// `with_vars` for an async closure: same serialisation. Because a future may
+/// migrate threads mid-closure, the blocking tier is only sound on a
+/// current-thread runtime; machinery-driving async tests use the scoped tier.
 pub async fn async_with_vars<K, V, R>(
     vars: impl AsRef<[(K, Option<V>)]>,
     f: impl std::future::Future<Output = R>,
@@ -273,17 +324,19 @@ where
             )
         })
         .collect();
+    let _writer = writer_guard();
     let mut sorted: Vec<&str> = pairs.iter().map(|(key, _)| key.as_str()).collect();
     sorted.sort_unstable();
     sorted.dedup();
     let (_pop, guards) = lock_unheld(&sorted);
     WRITER.with(|cell| cell.set(true));
+    let _reset = WriterReset;
     let saved: Vec<(String, Option<std::ffi::OsString>)> = pairs
         .iter()
         .map(|(key, _)| (key.clone(), std::env::var_os(key)))
         .collect();
     for (key, value) in &pairs {
-        // SAFETY: the writer holds the per-key mutexes for the whole mutation scope.
+        // SAFETY: writers are serialised process-wide for the whole mutation scope.
         unsafe {
             match value {
                 Some(value) => std::env::set_var(key, value),
@@ -294,27 +347,22 @@ where
     let restore = RestoreOnDrop(saved);
     let result = f.await;
     drop(restore);
-    WRITER.with(|cell| cell.set(false));
     drop(guards);
     result
 }
 
-/// `std::env::var` serialised against test-time writers through the shared lock.
+/// `std::env::var` serialised against test-time writers. A plain env read when
+/// locking is compiled out (release).
 pub fn var(name: &str) -> Result<String, std::env::VarError> {
     let _guard = read_guard(name);
     std::env::var(name)
 }
 
-/// `std::env::var_os` serialised against test-time writers through the shared lock.
+/// `std::env::var_os` serialised against test-time writers.
 pub fn var_os(name: &str) -> Option<std::ffi::OsString> {
     let _guard = read_guard(name);
     std::env::var_os(name)
 }
-
-/// Marks the current thread as part of the writer's mutation scope: threads a
-/// test spawns inside a `with_vars` closure read the mutated environment by
-/// design, so they must not block on the lock the writer holds. Call this at
-/// the top of the spawned thread's body.
 
 /// Removes every variable a test mutates through this module from a child
 /// command's inherited environment. A child spawned while another test's
@@ -327,6 +375,10 @@ pub fn strip_inherited(cmd: &mut std::process::Command) {
     }
 }
 
+/// Marks the current thread as part of the writer's mutation scope: threads a
+/// test spawns inside a `with_vars` closure read the mutated environment by
+/// design, so they must not block on the locks the writer holds. Call this at
+/// the top of the spawned thread's body.
 pub fn inherit_write_scope() {
     WRITER.with(|cell| cell.set(true));
 }
@@ -371,19 +423,24 @@ where
     let mut sorted: Vec<&str> = pairs.iter().map(|(key, _)| key.as_str()).collect();
     sorted.sort_unstable();
     sorted.dedup();
-    for key in &sorted {
-        key_lock(key)
-            .scoped
-            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    if LOCKING {
+        for key in &sorted {
+            key_lock(key)
+                .scoped
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
     }
+    let _scoped_pop = ScopedPop(sorted.iter().map(|key| (*key).to_owned()).collect());
+    let _writer = writer_guard();
     let (_pop, guards) = lock_unheld(&sorted);
     WRITER.with(|cell| cell.set(true));
+    let _reset = WriterReset;
     let saved: Vec<(String, Option<std::ffi::OsString>)> = pairs
         .iter()
         .map(|(key, _)| (key.clone(), std::env::var_os(key)))
         .collect();
     for (key, value) in &pairs {
-        // SAFETY: writers of one name are serialised on its per-key mutex for the whole scope.
+        // SAFETY: writers are serialised process-wide for the whole mutation scope.
         unsafe {
             match value {
                 Some(value) => std::env::set_var(key, value),
@@ -394,12 +451,96 @@ where
     let restore = RestoreOnDrop(saved);
     let result = f.await;
     drop(restore);
-    WRITER.with(|cell| cell.set(false));
     drop(guards);
-    for key in &sorted {
-        key_lock(key)
-            .scoped
-            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-    }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    /// (1) Writers of disjoint names still serialise process-wide, exactly as
+    /// temp_env's one mutex ordered them: a second writer does not enter its
+    /// closure while the first is inside its own.
+    #[test]
+    fn writers_of_disjoint_names_never_overlap() {
+        let (entered, entered_rx) = channel();
+        let (release, release_rx) = channel::<()>();
+        let first = std::thread::spawn(move || {
+            with_var("TEST_ENV_PROBE_A", Some("1"), || {
+                entered.send(()).unwrap();
+                release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            });
+        });
+        entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (inside, inside_rx) = channel();
+        let second = std::thread::spawn(move || {
+            with_var("TEST_ENV_PROBE_B", Some("1"), || {
+                inside.send(()).unwrap();
+            });
+        });
+        assert!(
+            inside_rx.recv_timeout(Duration::from_millis(200)).is_err(),
+            "the disjoint writer entered while the first closure was still inside"
+        );
+        release.send(()).unwrap();
+        inside_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        first.join().unwrap();
+        second.join().unwrap();
+    }
+
+    /// (1/4) A tier-one writer blocks a reader of the mutated name in another
+    /// thread for the whole closure — one registry shared by writers and readers.
+    #[test]
+    fn a_tier_one_reader_never_sees_the_mutated_name() {
+        let (entered, entered_rx) = channel();
+        let (release, release_rx) = channel::<()>();
+        let writer = std::thread::spawn(move || {
+            with_var("TEST_ENV_PROBE_C", Some("mutated"), || {
+                entered.send(()).unwrap();
+                release_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            });
+        });
+        entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (read, read_rx) = channel();
+        let reader = std::thread::spawn(move || {
+            read.send(crate::config::var("TEST_ENV_PROBE_C").ok()).unwrap();
+        });
+        assert!(
+            read_rx.recv_timeout(Duration::from_millis(200)).is_err(),
+            "the reader finished while the writer was still inside the closure"
+        );
+        release.send(()).unwrap();
+        assert_eq!(read_rx.recv_timeout(Duration::from_secs(5)).unwrap(), None);
+        writer.join().unwrap();
+        reader.join().unwrap();
+    }
+
+    /// (5) config::var drops the overrides guard before blocking: reads and
+    /// set_many writes under concurrent env mutation complete instead of
+    /// deadlocking.
+    #[test]
+    fn config_reads_and_override_writes_never_deadlock() {
+        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut handles = Vec::new();
+        for _ in 0..2 {
+            let stop = stop.clone();
+            handles.push(std::thread::spawn(move || {
+                while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                    crate::config::set_many([("TEST_ENV_PROBE_D".to_owned(), Some("x".to_owned()))]);
+                    let _ = crate::config::var("TEST_ENV_PROBE_D");
+                }
+            }));
+        }
+        with_var("TEST_ENV_PROBE_D", Some("1"), || {
+            std::thread::sleep(Duration::from_millis(200));
+        });
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        crate::config::set_many([("TEST_ENV_PROBE_D".to_owned(), None::<String>)]);
+    }
 }

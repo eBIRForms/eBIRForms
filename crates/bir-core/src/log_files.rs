@@ -338,10 +338,10 @@ mod tests {
     fn log_dir_honors_bir_log_dir() {
         let dir = tempfile::tempdir().unwrap();
         let expected = dir.path().join("custom-logs");
-        bir_core::test_env::with_var("BIR_LOG_DIR", Some(expected.as_os_str()), || {
+        crate::test_env::with_var("BIR_LOG_DIR", Some(expected.as_os_str()), || {
             assert_eq!(log_dir(), expected);
         });
-        bir_core::test_env::with_var("BIR_LOG_DIR", Some(""), || {
+        crate::test_env::with_var("BIR_LOG_DIR", Some(""), || {
             assert_ne!(log_dir(), PathBuf::from(""));
         });
     }
@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn a_test_run_never_prunes_the_real_log_folder() {
         for test_env in [None, Some("1")] {
-            bir_core::test_env::with_vars(
+            crate::test_env::with_vars(
                 [("BIR_LOG_DIR", None::<&str>), ("EBIR_TEST_ENV", test_env)],
                 || {
                     let dir = log_dir();

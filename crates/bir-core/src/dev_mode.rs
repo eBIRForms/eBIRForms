@@ -965,7 +965,7 @@ mod tests {
 
     #[test]
     fn with_the_keychain_off_no_test_server_password_is_found_or_stored() {
-        bir_core::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        crate::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             assert_eq!(keychain_password(), None);
             assert!(!has_test_server_password());
             let error = set_test_server_password("secret").expect_err("a store is refused");

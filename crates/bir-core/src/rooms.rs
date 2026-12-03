@@ -1495,7 +1495,7 @@ mod tests {
     fn the_new_folders_are_created_under_the_backup_excluded_folder() {
         let home = tempfile::tempdir().unwrap();
         let home_path = home.path().to_str().unwrap().to_owned();
-        bir_core::test_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("HOME", Some(home_path.as_str())),
                 ("XDG_DATA_HOME", None),
@@ -1540,7 +1540,7 @@ mod tests {
     fn device_files_do_not_move_when_a_room_opens() {
         let home = tempfile::tempdir().unwrap();
         let home_path = home.path().to_str().unwrap().to_owned();
-        bir_core::test_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("HOME", Some(home_path.as_str())),
                 ("XDG_DATA_HOME", None),

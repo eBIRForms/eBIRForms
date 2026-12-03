@@ -4220,7 +4220,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4292,7 +4292,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4361,7 +4361,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4490,7 +4490,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4561,7 +4561,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4622,7 +4622,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -4684,7 +4684,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -5333,7 +5333,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::with_vars_scoped(
+        crate::test_env::with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -6558,7 +6558,7 @@ mod tests {
             default_filter: crate::logging::shell_filter(false),
         };
 
-        bir_core::test_env::with_vars_scoped(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -6601,7 +6601,7 @@ mod tests {
             developer_mode: false,
             default_filter: crate::logging::shell_filter(false),
         };
-        bir_core::test_env::with_vars_scoped(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -7108,7 +7108,7 @@ mod tests {
                 queued.quarter
             ),
         );
-        bir_core::test_env::async_with_vars(
+        crate::test_env::async_with_vars(
             [
                 ("EBIR_TEST_ENV", None),
                 ("BIR_SFTP_DRY_RUN", None),
@@ -8506,7 +8506,7 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let database = scratch.path().join("bir_data.db");
         let account = scratch.path().join("account.json");
-        bir_core::test_env::with_vars_scoped(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_DATABASE_PATH", Some(database.to_str().unwrap())),
                 (

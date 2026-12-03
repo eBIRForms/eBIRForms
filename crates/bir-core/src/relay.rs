@@ -994,7 +994,7 @@ mod tests {
     async fn settle_keeps_a_noted_send_when_the_disk_sign_in_does_not_match() {
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -1343,7 +1343,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let dir = tempfile::tempdir().unwrap();
         let account_path = dir.path().join("buwiz-cloud-account.json");
-        bir_core::test_env::async_with_vars_scoped(
+        crate::test_env::async_with_vars_scoped(
             [(
                 crate::cloud_account::ENV_ACCOUNT_FILE,
                 Some(account_path.to_str().unwrap().to_owned()),
@@ -1424,7 +1424,7 @@ mod tests {
         let _epoch_turn = crate::session_epoch::test_turn();
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("account.json");
-        bir_core::test_env::with_var_scoped(
+        crate::test_env::with_var_scoped(
             crate::cloud_account::ENV_ACCOUNT_FILE,
             Some(path.as_os_str()),
             || {
@@ -1482,7 +1482,7 @@ mod tests {
     fn a_pending_send_for_a_server_the_account_left_is_kept() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("account.json");
-        bir_core::test_env::with_var_scoped(
+        crate::test_env::with_var_scoped(
             crate::cloud_account::ENV_ACCOUNT_FILE,
             Some(path.as_os_str()),
             || {

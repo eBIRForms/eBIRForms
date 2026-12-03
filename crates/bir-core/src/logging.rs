@@ -145,7 +145,7 @@ pub(crate) fn log_text_after(body: impl FnOnce()) -> String {
         developer_mode: false,
         default_filter: shell_filter(false),
     };
-    bir_core::test_env::with_vars(
+    crate::test_env::with_vars(
         [
             ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
             ("RUST_LOG", None),
@@ -2926,14 +2926,14 @@ fn fourth(tin: String) {
 
     #[test]
     fn a_requested_panic_backtrace_is_included_only_when_asked_and_masked() {
-        bir_core::test_env::with_var("RUST_BACKTRACE", Some("1"), || {
+        crate::test_env::with_var("RUST_BACKTRACE", Some("1"), || {
             let masked = mask_backtrace_for_log("frame helper TIN 1234567890000 password=hunter2");
             assert!(masked.contains("***-***-789-0000"), "{masked}");
             assert!(masked.contains("[redacted]"), "{masked}");
             assert!(!masked.contains("1234567890000"), "{masked}");
             assert!(!masked.contains("hunter2"), "{masked}");
         });
-        bir_core::test_env::with_var("RUST_BACKTRACE", None::<&str>, || {
+        crate::test_env::with_var("RUST_BACKTRACE", None::<&str>, || {
             assert!(masked_panic_backtrace().is_none());
         });
     }
@@ -2960,7 +2960,7 @@ fn fourth(tin: String) {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        bir_core::test_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3173,7 +3173,7 @@ fn fourth(tin: String) {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        bir_core::test_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3223,7 +3223,7 @@ fn fourth(tin: String) {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        bir_core::test_env::with_vars_scoped(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3300,7 +3300,7 @@ fn fourth(tin: String) {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        bir_core::test_env::with_vars_scoped(
+        crate::test_env::with_vars_scoped(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),
@@ -3412,7 +3412,7 @@ fn fourth(tin: String) {
             developer_mode: false,
             default_filter: shell_filter(false),
         };
-        bir_core::test_env::with_vars(
+        crate::test_env::with_vars(
             [
                 ("BIR_LOG_DIR", Some(dir.path().as_os_str())),
                 ("RUST_LOG", None),

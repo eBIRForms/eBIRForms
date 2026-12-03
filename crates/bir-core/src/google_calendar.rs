@@ -1733,7 +1733,7 @@ mod tests {
 
     #[test]
     fn with_the_keychain_off_the_calendar_is_not_connected_and_nothing_is_stored() {
-        bir_core::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        crate::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             let credentials = GoogleCalendarCredential {
                 email: "filer@example.test".into(),
                 access_token: "access".into(),
@@ -1806,7 +1806,7 @@ mod tests {
     /// off nothing is connected, and no request leaves), the second is not touched, and the run is not complete.
     #[test]
     fn a_stop_between_calendars_leaves_the_next_one_untouched() {
-        bir_core::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        crate::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             let file = NamedTempFile::new().unwrap();
             let db = Database::open(file.path()).unwrap();
             let first = test_profile();
@@ -1853,7 +1853,7 @@ mod tests {
     /// first).
     #[test]
     fn a_calendar_link_asked_while_the_engine_ends_makes_nothing() {
-        bir_core::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
+        crate::test_env::with_var_scoped("BUWIZ_NO_KEYCHAIN", Some("1"), || {
             let file = NamedTempFile::new().unwrap();
             let db = Database::open(file.path()).unwrap();
             let profile = test_profile();
