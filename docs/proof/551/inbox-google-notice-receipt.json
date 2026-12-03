@@ -61,14 +61,14 @@
       "ok": true,
       "elapsed_ms": 202,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-172238/02-inbox-google-notice/010-s10.png",
+        "path": "<run-evidence>/02-inbox-google-notice/010-s10.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-172238/02-inbox-google-notice/010-s10.png",
+      "path": "<run-evidence>/02-inbox-google-notice/010-s10.png",
       "ok": true
     }
   ],
