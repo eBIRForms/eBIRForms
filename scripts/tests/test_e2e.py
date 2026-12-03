@@ -447,7 +447,7 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("source scripts/dotenv-skip-guard.sh", recipe)
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
         self.assertLess(recipe.index("unset BIR_SFTP_LIVE"), recipe.index("source scripts/dotenv-skip-guard.sh"))
-        self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("exec nsh run"))
+        self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("nsh run --target"))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",

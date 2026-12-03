@@ -183,7 +183,7 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("verify_owner_pin", Rule::Always),
     ("lock_now", Rule::Always),
     ("migration_state", Rule::Always),
-    ("migration_try_again", Rule::Owner),
+    ("migration_try_again", Rule::Always),
     ("migration_offer_answer", Rule::Owner),
     ("returns_waiting_count", Rule::Owner),
     ("safety_copy_status", Rule::Owner),
@@ -325,19 +325,49 @@ pub(crate) fn before(name: &str, arguments: &HostArguments) -> Result<(), HostEr
 }
 
 fn object_scoped_root(value: &HostValue) -> Option<String> {
-    value_tin_root(value)
+    let HostValue::Object(fields) = value else {
+        return None;
+    };
+    ["tin_root", "tin", "tin_full"].iter().find_map(|wanted| {
+        fields
+            .iter()
+            .find(|(key, _)| key.as_str() == *wanted)
+            .and_then(|(_, value)| match value {
+                HostValue::Str(raw) => tin_root(raw),
+                value => value_tin_root(value),
+            })
+    })
 }
 
 fn scoped_value(value: HostValue, client: &str) -> HostValue {
     match value {
-        // Only the returned list itself is a list of scoped rows. Arrays inside a row are its data
-        // (years, branches, fields), not more row lists, and are never filtered away.
-        HostValue::Array(values) => HostValue::Array(
-            values
-                .into_iter()
-                .filter(|value| object_scoped_root(value).as_deref() == Some(client))
-                .collect(),
-        ),
+        // An array of objects is a row list. Once a row is kept it is kept whole: arrays inside
+        // it (years, branches, fields) are its data, never more row lists to filter away.
+        HostValue::Array(values)
+            if !values.is_empty()
+                && values
+                    .iter()
+                    .all(|value| matches!(value, HostValue::Object(_))) =>
+        {
+            HostValue::Array(
+                values
+                    .into_iter()
+                    .filter(|value| object_scoped_root(value).as_deref() == Some(client))
+                    .collect(),
+            )
+        }
+        // Object results can carry a row list under a key (`{ rows: [...] }`) or inside a nested
+        // object. A wrapper has no TIN of its own; one object that does is a row and stays whole.
+        HostValue::Object(fields)
+            if object_scoped_root(&HostValue::Object(fields.clone())).is_none() =>
+        {
+            HostValue::Object(
+                fields
+                    .into_iter()
+                    .map(|(key, value)| (key, scoped_value(value, client)))
+                    .collect(),
+            )
+        }
         value => value,
     }
 }
@@ -546,6 +576,30 @@ mod tests {
     }
 
     #[test]
+    fn object_results_have_their_nested_row_lists_scoped() {
+        let result = HostValue::Object(vec![(
+            "page".into(),
+            HostValue::Object(vec![(
+                "rows".into(),
+                HostValue::Array(vec![
+                    HostValue::Object(vec![
+                        ("tin_root".into(), HostValue::Str("999999999".into())),
+                        ("name".into(), HostValue::Str("other".into())),
+                    ]),
+                    HostValue::Object(vec![
+                        ("tin_root".into(), HostValue::Str("123456788".into())),
+                        ("name".into(), HostValue::Str("client".into())),
+                    ]),
+                ]),
+            )]),
+        )]);
+        let scoped = scoped_rows_after(result);
+        let text = format!("{scoped:?}");
+        assert!(text.contains("client"));
+        assert!(!text.contains("other"), "{text}");
+    }
+
+    #[test]
     fn scoped_rows_keep_their_nested_arrays_whole() {
         let nested = HostValue::Array(vec![
             HostValue::Object(vec![("name".into(), HostValue::Str("nested".into()))]),
@@ -565,6 +619,16 @@ mod tests {
             row.iter().find(|(key, _)| key == "items"),
             Some(&("items".into(), nested))
         );
+    }
+
+    #[test]
+    fn migration_try_again_is_not_refused_to_a_client_on_the_blocked_page() {
+        crate::bir_module::use_ephemeral_database();
+        crate::bir_module::with_database(|db| {
+            crate::client_session::record_taxpayer_sign_in(db, "123456788")
+        })
+        .unwrap();
+        before("migration_try_again", &HostArguments::new(vec![])).unwrap();
     }
 
     #[test]

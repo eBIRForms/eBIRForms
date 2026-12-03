@@ -827,6 +827,25 @@ fn a_totp_only_room_requires_totp_then_set_pin_before_unlock() {
                 proven["unlocked"], false,
                 "the TOTP proves ownership but does not itself unlock"
             );
+            assert!(lock_now());
+            let after_lock = owner_state();
+            assert_eq!(
+                after_lock["totp_proven"], false,
+                "a proof from before the lock cannot be reused after it"
+            );
+            assert!(
+                owner_async("set_owner_pin", "0817").is_err(),
+                "a fresh authenticator proof is required after the lock"
+            );
+            assert_eq!(
+                module
+                    .call(
+                        "verify_owner_totp",
+                        &args(vec![text(&current_totp(SECRET))])
+                    )
+                    .unwrap(),
+                HostValue::Bool(true)
+            );
             owner_async("set_owner_pin", "0817").unwrap();
             let adopted = owner_state();
             assert_eq!(adopted["has_pin"], true);

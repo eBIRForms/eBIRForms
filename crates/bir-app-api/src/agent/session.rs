@@ -1509,6 +1509,116 @@ impl Session {
         Ok(DispatchResult::json(outcome))
     }
 
+    /// Test-only evidence fixture: make the open 2551Q a queued row, optionally with the
+    /// restore-held relay evidence a whole-database restore preserves. The invoke is refused
+    /// outside the test environment and never wakes the submission worker.
+    fn test_restore_hold(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("test.restore_hold exists only in the test environment".into());
+        }
+        // The evidence compares two stable queue states; the worker itself is proved in bir-core.
+        bir_core::background_cron::set_submission_paused(true);
+        let hold = args.get("hold").and_then(Value::as_bool) != Some(false);
+        let (kind, draft_value) = {
+            let open = self.open.as_ref().ok_or("open a 2551Q first (form.open)")?;
+            (open.kind, open.draft.clone())
+        };
+        if kind != AgentFormKind::Form2551Q {
+            return Err("test.restore_hold supports only an open 2551Q".into());
+        }
+        let mut typed: Form2551QDraft =
+            serde_json::from_value(draft_value).map_err(|error| error.to_string())?;
+        let was_queued = matches!(typed.status, FilingStatus::Queued);
+        if matches!(typed.status, FilingStatus::Draft) {
+            // The fixture needs one valid invented 2551Q, never a validation bypass: the
+            // recipe/profile supplies contact facts; only the unanswered election is filled here.
+            if matches!(
+                typed.item_13_election,
+                bir_core::forms::form_2551q::Item13Election::Unanswered
+            ) {
+                typed.item_13_election = bir_core::forms::form_2551q::Item13Election::EightPercent;
+            }
+            typed.transition_to_queued().map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|(field, message)| format!("{field}: {message}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+        }
+        if !matches!(typed.status, FilingStatus::Queued) {
+            return Err(format!(
+                "this return is {:?}, not a Draft or Queued",
+                typed.status
+            ));
+        }
+        typed.set_queue_auth_source(QueueAuthSource::AgentConfirm);
+        typed.submission_claim_token = None;
+        typed.submission_claimed_at = None;
+        typed.restored_send_hold = hold;
+        typed.relay_pending = hold.then(|| {
+            json!({
+                "server": "http://localhost:3008",
+                "submission_id": "restore-hold-proof",
+                "jti": "restore-hold-proof-ticket",
+                "xml_sha256": "0".repeat(64),
+                "opening": false,
+                "noted_at": "2026-12-03T00:00:00Z",
+            })
+            .to_string()
+        });
+        let db = self.lock_db()?;
+        if was_queued {
+            let stored = db
+                .get_2551q_draft(&typed.tin, typed.taxable_year, typed.quarter)
+                .map_err(|error| error.to_string())?
+                .filter(|stored| matches!(stored.status, FilingStatus::Queued))
+                .unwrap_or_else(|| typed.clone());
+            let mut without_id = stored.clone();
+            without_id.id = None;
+            typed = db
+                .cancel_queued_2551q_submission(&without_id)
+                .or_else(|_| db.cancel_queued_2551q_submission(&stored))
+                .map_err(|error| error.to_string())?;
+            typed.transition_to_queued().map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|(field, message)| format!("{field}: {message}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+            typed.set_queue_auth_source(QueueAuthSource::AgentConfirm);
+            typed.submission_claim_token = None;
+            typed.submission_claimed_at = None;
+            typed.restored_send_hold = hold;
+            typed.relay_pending = hold.then(|| {
+                json!({
+                    "server": "http://localhost:3008",
+                    "submission_id": "restore-hold-proof",
+                    "jti": "restore-hold-proof-ticket",
+                    "xml_sha256": "0".repeat(64),
+                    "opening": false,
+                    "noted_at": "2026-12-03T00:00:00Z",
+                })
+                .to_string()
+            });
+        }
+        let id = db
+            .save_queued_2551q_draft_and_election(&typed)
+            .map_err(|error| error.to_string())?;
+        drop(db);
+        typed.id = Some(id);
+        if let Some(open) = self.open.as_mut() {
+            open.draft = serde_json::to_value(&typed).map_err(|error| error.to_string())?;
+        }
+        Ok(DispatchResult::json(json!({
+            "ok": true,
+            "id": id,
+            "queued": true,
+            "restore_held": hold,
+        })))
+    }
+
     /// With `discard: true`, closes without writing the agent's copy. The NSH
     /// window saves the filer's typing on leave; classic GPUI `enterView`
     /// switches views without saving unsaved typing.
@@ -1646,6 +1756,16 @@ const INVOKES: &[Invoke] = &[
         session.form_review_in_app()
     }),
     invoke("form.send", |session, _| session.form_send()),
+    invoke("test.pause_submission", |_, _| {
+        if !bir_core::db::test_environment() {
+            return Err("test.pause_submission exists only in the test environment".into());
+        }
+        bir_core::background_cron::set_submission_paused(true);
+        Ok(DispatchResult::json(json!({"paused": true})))
+    }),
+    invoke("test.restore_hold", |session, args| {
+        session.test_restore_hold(args)
+    }),
     invoke("form.save_draft", |session, _| session.form_save_draft()),
     invoke("form.dismiss", |session, args| session.form_dismiss(args)),
     // Named so the refusal says why; none of them does anything.
@@ -2386,6 +2506,8 @@ mod tests {
         ),
         ("form.review_in_app", &[]),
         ("form.send", &[]),
+        ("test.pause_submission", &[]),
+        ("test.restore_hold", &["hold"]),
         ("form.save_draft", &[]),
         ("form.dismiss", &["discard"]),
         ("form.file", &[]),
@@ -5563,6 +5685,35 @@ mod tests {
         let validation = call(&mut session, "form.validate", json!({})).unwrap();
         assert_eq!(validation["ok"], false);
         assert!(!validation["field_errors"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_restore_hold_fixture_queues_the_open_row_with_relay_evidence() {
+        let mut session = session();
+        save_scratch(&mut session);
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040", "registered_address": "1 TEST ST", "zip_code": "1000", "phone": "09170000000", "email": "e2e@example.com"}),
+        )
+        .unwrap();
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "2551Q", "year": 2026, "period": 1, "tin": TIN}),
+        )
+        .unwrap();
+        let answer = call(&mut session, "test.restore_hold", json!({"hold": true})).unwrap();
+        assert_eq!(answer["restore_held"], true);
+        let db = session.db.as_ref().unwrap().lock().unwrap();
+        let stored = db
+            .get_2551q_draft(TIN, 2026, 1)
+            .unwrap()
+            .expect("the fixture stored the row");
+        assert_eq!(stored.status, FilingStatus::Queued);
+        assert!(stored.restored_send_hold);
+        assert!(stored.relay_pending.is_some());
+        assert!(stored.submission_claim_token.is_none());
     }
 
     #[test]

@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 25;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 26;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -398,6 +398,17 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         // v25: Mail-message identity for receipt polling, and removal of the
         // first build's unsalted inbox-verification markers (Rust-side).
         "SELECT 1; -- v25 marker: receipt mail identity and inbox verification cleanup",
+        // v26: restore-held send facts are data in form rows. The feature row is the
+        // schema mark of that boundary: a build old enough not to know it must refuse
+        // this database rather than send such a row again.
+        "
+        CREATE TABLE IF NOT EXISTS schema_feature_gates (
+            feature TEXT PRIMARY KEY,
+            introduced_version INTEGER NOT NULL
+        );
+        INSERT OR IGNORE INTO schema_feature_gates (feature, introduced_version)
+        VALUES ('restore_held_sends', 26);
+        ",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -636,6 +647,7 @@ fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (26, "schema_feature_gates", None),
     (25, "receipt_mail_messages", None),
     (24, "setups", None),
     (23, "year_facts", None),
@@ -4547,6 +4559,21 @@ mod tests {
             .query_row("SELECT count(*) FROM year_facts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(facts, 1, "v23's records are kept");
+    }
+
+    /// v26 is the downgrade boundary for restore-held sends: the fact lives in row data an
+    /// older build would ignore, so the database itself must be newer than every pre-hold build.
+    #[test]
+    fn test_v26_marks_the_restore_hold_schema_boundary() {
+        assert_eq!(CURRENT_MIGRATION_VERSION, 26);
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        conn.execute_batch("PRAGMA user_version = 25;").unwrap();
+        migrate_database(&conn).unwrap();
+        let version: i32 = conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(version, 26);
     }
 
     /// A pre-v25 verified mailbox cannot be carried forward without the password because

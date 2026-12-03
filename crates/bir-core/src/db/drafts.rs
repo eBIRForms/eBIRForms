@@ -1397,10 +1397,17 @@ impl Database {
             ));
         };
         let mut existing: Form2551QDraft = serde_json::from_str(&raw_json)?;
+        let claim_matches = if claim_token.is_empty() {
+            existing.restored_send_hold
+                && existing.submission_claim_token.is_none()
+                && existing.relay_pending.is_some()
+        } else {
+            existing.submission_claim_token.as_deref() == Some(claim_token)
+                && existing.submission_claimed_at.is_some()
+        };
         if db_status != "Queued"
             || !matches!(existing.status, FilingStatus::Queued)
-            || existing.submission_claim_token.as_deref() != Some(claim_token)
-            || existing.submission_claimed_at.is_none()
+            || !claim_matches
         {
             return Err(DbError::Other(
                 "2551Q submission claim no longer belongs to this worker".to_string(),
@@ -1540,6 +1547,70 @@ impl Database {
             "UPDATE form_drafts SET data_json = ?1, updated_at = datetime('now')
              WHERE id = ?2 AND status = 'Queued' AND data_json = ?3",
             params![json, id, raw_json],
+        )?;
+        if updated != 1 {
+            return Ok(false);
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Record the relay's answer on a restore-held 2551Q whose local claim is absent.
+    /// The row must still be the exact unclaimed row the worker read (`pending` is its
+    /// relay evidence); a user release or requeue changes that and makes this write fail.
+    pub(crate) fn settle_restored_unclaimed_2551q_submission(
+        &self,
+        tin: &str,
+        taxable_year: u16,
+        quarter: u8,
+        pending: &str,
+        note: String,
+        how: crate::forms::queueable::NoReceipt,
+    ) -> Result<bool, DbError> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let Some((id, raw_json, db_status)) = tx
+            .query_row(
+                "SELECT id, data_json, status FROM form_drafts
+                 WHERE tin = ?1 AND form_code = '2551Q'
+                   AND taxable_year = ?2 AND quarter = ?3",
+                params![tin, i64::from(taxable_year), i64::from(quarter)],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?
+        else {
+            return Ok(false);
+        };
+        let mut draft: Form2551QDraft = serde_json::from_str(&raw_json)?;
+        if db_status != "Queued"
+            || !matches!(draft.status, FilingStatus::Queued)
+            || !draft.restored_send_hold
+            || draft.submission_claim_token.is_some()
+            || draft.relay_pending.as_deref() != Some(pending)
+        {
+            return Ok(false);
+        }
+        draft.settle_without_receipt(note, how);
+        if matches!(how, crate::forms::queueable::NoReceipt::Unknown) {
+            // Unknown has no transition of its own; without this the worker would ask the
+            // same settled question every tick. The restore hold still stops any send.
+            draft.relay_pending = None;
+        }
+        let status = if matches!(draft.status, FilingStatus::Draft) {
+            "Draft"
+        } else {
+            "Queued"
+        };
+        let json = serde_json::to_string(&draft)?;
+        let updated = tx.execute(
+            "UPDATE form_drafts SET status = ?1, data_json = ?2, updated_at = datetime('now')
+             WHERE id = ?3 AND status = 'Queued' AND data_json = ?4",
+            params![status, json, id, raw_json],
         )?;
         if updated != 1 {
             return Ok(false);
@@ -2690,10 +2761,17 @@ impl Database {
             ));
         };
         let existing: Form1601CDraft = serde_json::from_str(&raw_json)?;
+        let claim_matches = if claim_token.is_empty() {
+            existing.restored_send_hold
+                && existing.submission_claim_token.is_none()
+                && existing.relay_pending.is_some()
+        } else {
+            existing.submission_claim_token.as_deref() == Some(claim_token)
+                && existing.submission_claimed_at.is_some()
+        };
         if db_status != "Queued"
             || !matches!(existing.status, FilingStatus::Queued)
-            || existing.submission_claim_token.as_deref() != Some(claim_token)
-            || existing.submission_claimed_at.is_none()
+            || !claim_matches
         {
             return Err(DbError::Other(
                 "1601C submission claim no longer belongs to this worker".to_string(),
@@ -2820,6 +2898,70 @@ impl Database {
             "UPDATE form_drafts SET data_json = ?1, updated_at = datetime('now')
              WHERE id = ?2 AND status = 'Queued' AND data_json = ?3",
             params![json, id, raw_json],
+        )?;
+        if updated != 1 {
+            return Ok(false);
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Record the relay's answer on a restore-held 1601C whose local claim is absent.
+    /// The row must still be the exact unclaimed row the worker read (`pending` is its
+    /// relay evidence); a user release or requeue changes that and makes this write fail.
+    pub(crate) fn settle_restored_unclaimed_1601c_submission(
+        &self,
+        tin: &str,
+        taxable_year: u16,
+        month: u8,
+        pending: &str,
+        note: String,
+        how: crate::forms::queueable::NoReceipt,
+    ) -> Result<bool, DbError> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let Some((id, raw_json, db_status)) = tx
+            .query_row(
+                "SELECT id, data_json, status FROM form_drafts
+                 WHERE tin = ?1 AND form_code = '1601C'
+                   AND taxable_year = ?2 AND quarter = ?3",
+                params![tin, i64::from(taxable_year), i64::from(month)],
+                |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?
+        else {
+            return Ok(false);
+        };
+        let mut draft: Form1601CDraft = serde_json::from_str(&raw_json)?;
+        if db_status != "Queued"
+            || !matches!(draft.status, FilingStatus::Queued)
+            || !draft.restored_send_hold
+            || draft.submission_claim_token.is_some()
+            || draft.relay_pending.as_deref() != Some(pending)
+        {
+            return Ok(false);
+        }
+        draft.settle_without_receipt(note, how);
+        if matches!(how, crate::forms::queueable::NoReceipt::Unknown) {
+            // Unknown has no transition of its own; without this the worker would ask the
+            // same settled question every tick. The restore hold still stops any send.
+            draft.relay_pending = None;
+        }
+        let status = if matches!(draft.status, FilingStatus::Draft) {
+            "Draft"
+        } else {
+            "Queued"
+        };
+        let json = serde_json::to_string(&draft)?;
+        let updated = tx.execute(
+            "UPDATE form_drafts SET status = ?1, data_json = ?2, updated_at = datetime('now')
+             WHERE id = ?3 AND status = 'Queued' AND data_json = ?4",
+            params![status, json, id, raw_json],
         )?;
         if updated != 1 {
             return Ok(false);

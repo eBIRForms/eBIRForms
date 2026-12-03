@@ -82,6 +82,14 @@ fn migration_state_value() -> HostResult {
 /// The transient page's Try again: the open begins again for the saved sign-in (§3). The page
 /// re-reads migration_state after it.
 fn migration_try_again() -> HostResult {
+    // Try again exists for the Blocked page, where no room is open. Everywhere else it is
+    // owner-only: a client session must never use it to disturb or replace the owner's room.
+    let snapshot = crate::session::snapshot();
+    let blocked_without_room = matches!(snapshot.phase_kind, crate::session::PhaseKind::Blocked)
+        && snapshot.room.is_none();
+    if !blocked_without_room && crate::account_gate::client_scope()?.is_some() {
+        return Err(HostError::new(crate::client_scope::CLIENT_WRITE_REFUSED));
+    }
     let stored = bir_core::cloud_account::load_stored_account()
         .map_err(|error| HostError::new(error.to_string()))?
         .ok_or_else(|| HostError::new("no one is signed in"))?;
@@ -830,6 +838,70 @@ mod tests {
         };
         let page = offer_answer_error(error);
         assert!(!page.message().contains(&raw), "{}", page.message());
+    }
+
+    #[test]
+    fn try_again_runs_from_the_blocked_page_without_signing_out() {
+        let _turn = crate::session::test_turn();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+        let layout = bir_core::rooms::Layout::at(folder.path().to_path_buf());
+        let room_id = bir_core::rooms::room_id_for("https://buwiz.example.test", "user-blocked");
+        bir_core::rooms::DeviceStore::open(&layout)
+            .unwrap()
+            .add_room(&bir_core::rooms::RoomRecord {
+                room_id: room_id.clone(),
+                origin: "https://buwiz.example.test".into(),
+                user_id: "user-blocked".into(),
+                email: Some("user-blocked@example.test".into()),
+                created_at: "2026-12-03T00:00:00+00:00".into(),
+                from_legacy: false,
+            })
+            .unwrap();
+        layout.create_room_dir(&room_id).unwrap();
+        let stored = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-user-blocked".into(),
+            refresh_token: "refresh-user-blocked".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-blocked".into(),
+            email: Some("user-blocked@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        bir_core::account_session::save_stored(&stored).unwrap();
+        bir_core::account_session::cache_owner(bir_core::account_session::OwnerKey::of(&stored));
+        let owner = crate::session::Owner::of_stored(&stored).unwrap();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::session::begin_open(
+            owner,
+            crate::bir_module::this_engine(),
+            crate::session::OpenWhy::SignIn,
+        );
+        let epoch = crate::session::snapshot().epoch;
+        crate::session::commit(
+            epoch,
+            crate::session::Target::Blocked(crate::session::Blocked::Transient {
+                copy_saved: false,
+                detail: "the test's transient".into(),
+            }),
+            None,
+        );
+        assert_eq!(
+            crate::session::snapshot().phase_kind,
+            crate::session::PhaseKind::Blocked
+        );
+        assert!(crate::session::snapshot().room.is_none());
+        register(HostModule::new("bir"))
+            .call("migration_try_again", &HostArguments::new(vec![]))
+            .unwrap();
+        bir_core::platform::set_device_dir_override(None);
+        drop(folder);
     }
 
     /// The content-keyed consumed mark protects B even when the consumed file returns with a new inode.

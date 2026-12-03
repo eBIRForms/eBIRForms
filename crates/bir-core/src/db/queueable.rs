@@ -1009,6 +1009,58 @@ impl Database {
         Ok(true)
     }
 
+    /// Record the relay's answer on a restore-held row whose local claim is absent.
+    /// The row must still be the exact unclaimed row the worker read (`pending` is its
+    /// relay evidence); a user release or requeue changes that and makes this write fail.
+    pub(crate) fn settle_restored_unclaimed_queueable<F: QueueableForm>(
+        &self,
+        tin: &str,
+        taxable_year: u16,
+        period: i64,
+        pending: &str,
+        note: String,
+        how: crate::forms::queueable::NoReceipt,
+    ) -> Result<bool, DbError> {
+        let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let Some((id, raw_json, db_status)) =
+            select_row(&tx, F::FORM_CODE, tin, taxable_year, period)?
+        else {
+            return Ok(false);
+        };
+        let mut draft: F = serde_json::from_str(&raw_json)?;
+        let lifecycle = draft.lifecycle();
+        if db_status != "Queued"
+            || !matches!(lifecycle.status, FilingStatus::Queued)
+            || !lifecycle.restored_send_hold
+            || lifecycle.submission_claim_token.is_some()
+            || lifecycle.relay_pending.as_deref() != Some(pending)
+        {
+            return Ok(false);
+        }
+        draft.lifecycle_mut().settle_without_receipt(note, how);
+        if matches!(how, crate::forms::queueable::NoReceipt::Unknown) {
+            // Unknown has no transition of its own; without this the worker would ask the
+            // same settled question every tick. The restore hold still stops any send.
+            draft.lifecycle_mut().relay_pending = None;
+        }
+        let status = if matches!(draft.lifecycle().status, FilingStatus::Draft) {
+            "Draft"
+        } else {
+            "Queued"
+        };
+        let json = serde_json::to_string(&draft)?;
+        let updated = tx.execute(
+            "UPDATE form_drafts SET status = ?1, data_json = ?2, updated_at = datetime('now')
+             WHERE id = ?3 AND status = 'Queued' AND data_json = ?4",
+            params![status, json, id, raw_json],
+        )?;
+        if updated != 1 {
+            return Ok(false);
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// The send of this claimed queued return did not end in a receipt: only the worker holding the claim settles it,
     /// as `how` says ([`crate::forms::queueable::NoReceipt`]: refused back to Draft with the reason, failed or held and
     /// still Queued, or unknown with the claim kept). `false` when the claim is no longer this worker's.
@@ -1133,10 +1185,20 @@ impl Database {
         };
         let existing: F = serde_json::from_str(&raw_json)?;
         let lifecycle = existing.lifecycle();
+        let claim_matches = if claim_token.is_empty() {
+            // A restored row can carry relay evidence without the claim that wrote it.
+            // Reconciliation may finish it as Submitted, but only while it is still the
+            // exact held, unclaimed row the worker read.
+            lifecycle.restored_send_hold
+                && lifecycle.submission_claim_token.is_none()
+                && lifecycle.relay_pending.is_some()
+        } else {
+            lifecycle.submission_claim_token.as_deref() == Some(claim_token)
+                && lifecycle.submission_claimed_at.is_some()
+        };
         if db_status != "Queued"
             || !matches!(lifecycle.status, FilingStatus::Queued)
-            || lifecycle.submission_claim_token.as_deref() != Some(claim_token)
-            || lifecycle.submission_claimed_at.is_none()
+            || !claim_matches
         {
             return Err(DbError::Other(format!(
                 "{} submission claim no longer belongs to this worker",

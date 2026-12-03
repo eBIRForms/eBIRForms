@@ -224,6 +224,13 @@ test("desktop: a Queued return says what its send is: queued, sending, held with
   expect(waiting.shows("id:fp-email-came")).toBe(false);
 });
 
+test("desktop: a restore-held return tells the person why it is held and what they can do", async () => {
+  const line = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.";
+  const app = await open(ENTRY, DESK({ send: "held", line }));
+  await app.waitFor(`text:${line}`, { timeout: 15_000 });
+  expect(app.texts()).toContain("Queued · read-only");
+});
+
 test("desktop: a sent return keeps its own dated words, whatever the host's send line says", async () => {
   for (const stage of ["sent", "test_sent"] as const) {
     const app = await open(ENTRY, DESK({ send: stage }));

@@ -1818,6 +1818,66 @@ async fn reconcile_queueable<F: QueueableForm, T: SubmissionTransport>(
 ) {
     let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.lifecycle().submission_claim_token.clone() else {
+        // A restored row may have the relay's send record without the local claim that
+        // wrote it. The answer is still durable evidence: a send Buwiz confirms is kept
+        // as Submitted through the same completion path, never dropped to be sent again.
+        if !draft.lifecycle().restored_send_hold {
+            return;
+        }
+        let (tin, year, period) = (
+            draft.tin().to_string(),
+            draft.taxable_year(),
+            draft.period_column(),
+        );
+        match reconcile_step(answer, &pending, Utc::now()) {
+            Reconcile::Keep => return,
+            Reconcile::Clear => {
+                if let Ok(db_guard) = lock_timing::lock(&db) {
+                    let _ = db_guard.settle_restored_unclaimed_queueable::<F>(
+                        &tin,
+                        year,
+                        period,
+                        &pending,
+                        "Buwiz has no record of this send.".to_string(),
+                        crate::forms::queueable::NoReceipt::Unknown,
+                    );
+                }
+            }
+            Reconcile::Finish(report) => {
+                let filename = draft.submission_filename();
+                let payload = sent_payload(
+                    &pending,
+                    [
+                        draft.official_payload().ok(),
+                        draft.lifecycle().submitted_payload.clone(),
+                    ],
+                );
+                finish_sent_queueable(
+                    draft,
+                    profile,
+                    &db,
+                    "",
+                    filename,
+                    payload,
+                    crate::transport::SftpEndpointSource::Buwiz,
+                    report,
+                );
+            }
+            Reconcile::Release(error) => {
+                release_unaccepted(
+                    F::FORM_CODE,
+                    &draft.period_code(),
+                    &error,
+                    &db,
+                    |db_guard, note, how| {
+                        db_guard.settle_restored_unclaimed_queueable::<F>(
+                            &tin, year, period, &pending, note, how,
+                        )
+                    },
+                );
+            }
+        }
+        crate::ipc::post_db_changed();
         return;
     };
     let (tin, year, period) = (
@@ -2337,6 +2397,62 @@ async fn reconcile_2551q<T: SubmissionTransport>(
 ) {
     let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.submission_claim_token.clone() else {
+        // A restored row may have the relay's send record without the local claim that
+        // wrote it. The answer is still durable evidence: a send Buwiz confirms is kept
+        // as Submitted through the same completion path, never dropped to be sent again.
+        if !draft.restored_send_hold {
+            return;
+        }
+        let (tin, year, period) = (draft.tin.clone(), draft.taxable_year, draft.quarter);
+        match reconcile_step(answer, &pending, Utc::now()) {
+            Reconcile::Keep => return,
+            Reconcile::Clear => {
+                if let Ok(db_guard) = lock_timing::lock(&db) {
+                    let _ = db_guard.settle_restored_unclaimed_2551q_submission(
+                        &tin,
+                        year,
+                        period,
+                        &pending,
+                        "Buwiz has no record of this send.".to_string(),
+                        crate::forms::queueable::NoReceipt::Unknown,
+                    );
+                }
+            }
+            Reconcile::Finish(report) => {
+                let filename = draft.default_submission_filename();
+                let payload = sent_payload(
+                    &pending,
+                    [
+                        draft.to_bir_xml_payload().ok(),
+                        draft.submitted_payload.clone(),
+                    ],
+                );
+                finish_sent_2551q(
+                    draft,
+                    current_profile,
+                    &db,
+                    "",
+                    filename,
+                    payload,
+                    crate::transport::SftpEndpointSource::Buwiz,
+                    report,
+                );
+            }
+            Reconcile::Release(error) => {
+                release_unaccepted(
+                    "2551Q",
+                    &draft.period_code(),
+                    &error,
+                    &db,
+                    |db_guard, note, how| {
+                        db_guard.settle_restored_unclaimed_2551q_submission(
+                            &tin, year, period, &pending, note, how,
+                        )
+                    },
+                );
+            }
+        }
+        crate::ipc::post_db_changed();
         return;
     };
     let (tin, year, quarter) = (draft.tin.clone(), draft.taxable_year, draft.quarter);
@@ -3057,6 +3173,62 @@ async fn reconcile_1601c<T: SubmissionTransport>(
 ) {
     let answer = transport.settle_pending(&pending).await;
     let Some(claim_token) = draft.submission_claim_token.clone() else {
+        // A restored row may have the relay's send record without the local claim that
+        // wrote it. The answer is still durable evidence: a send Buwiz confirms is kept
+        // as Submitted through the same completion path, never dropped to be sent again.
+        if !draft.restored_send_hold {
+            return;
+        }
+        let (tin, year, period) = (draft.tin.clone(), draft.taxable_year, draft.month);
+        match reconcile_step(answer, &pending, Utc::now()) {
+            Reconcile::Keep => return,
+            Reconcile::Clear => {
+                if let Ok(db_guard) = lock_timing::lock(&db) {
+                    let _ = db_guard.settle_restored_unclaimed_1601c_submission(
+                        &tin,
+                        year,
+                        period,
+                        &pending,
+                        "Buwiz has no record of this send.".to_string(),
+                        crate::forms::queueable::NoReceipt::Unknown,
+                    );
+                }
+            }
+            Reconcile::Finish(report) => {
+                let filename = draft.default_submission_filename();
+                let payload = sent_payload(
+                    &pending,
+                    [
+                        draft.try_to_bir_xml_payload().ok(),
+                        draft.submitted_payload.clone(),
+                    ],
+                );
+                finish_sent_1601c(
+                    draft,
+                    profile,
+                    &db,
+                    "",
+                    filename,
+                    payload,
+                    crate::transport::SftpEndpointSource::Buwiz,
+                    report,
+                );
+            }
+            Reconcile::Release(error) => {
+                release_unaccepted(
+                    "1601C",
+                    &draft.period_code(),
+                    &error,
+                    &db,
+                    |db_guard, note, how| {
+                        db_guard.settle_restored_unclaimed_1601c_submission(
+                            &tin, year, period, &pending, note, how,
+                        )
+                    },
+                );
+            }
+        }
+        crate::ipc::post_db_changed();
         return;
     };
     let (tin, year, month) = (draft.tin.clone(), draft.taxable_year, draft.month);
@@ -6609,6 +6781,58 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_restored_unclaimed_send_the_relay_confirms_is_kept_submitted() {
+        let profile = test_profile();
+        let db = test_db();
+        let mut queued = TestForm::new(6, 10.0);
+        queued
+            .queue(crate::filing_queue::QueueAuthSource::Gui)
+            .unwrap();
+        let pending = test_pending(
+            queued.official_payload().unwrap().as_bytes(),
+            false,
+            Utc::now(),
+        );
+        queued.lifecycle.restored_send_hold = true;
+        queued.lifecycle.relay_pending = Some(serde_json::to_string(&pending).unwrap());
+        let id = db.lock().unwrap().save_queued_queueable(&queued).unwrap();
+        let summary = FormDraftSummary {
+            id,
+            tin: queued.tin.clone(),
+            form_code: TestForm::CODE.to_string(),
+            taxable_year: queued.taxable_year,
+            quarter: None,
+            month: Some(queued.month),
+            status: FilingStatus::Queued,
+            updated_at: queued.lifecycle.updated_at.clone(),
+        };
+        let transport =
+            RecordingSubmissionTransport::settling(TestTransportOutcome::BuwizSent, sent_receipt);
+
+        process_queued_queueable::<TestForm, _>(
+            &summary,
+            &profile,
+            db.clone(),
+            &transport,
+            allow_test_form,
+        )
+        .await;
+
+        assert_eq!(transport.asked(), 1);
+        assert!(
+            transport.calls().is_empty(),
+            "the answer is kept; nothing is sent again"
+        );
+        let stored = stored_test_form(&db, &queued);
+        assert_eq!(stored.lifecycle.status, FilingStatus::Submitted);
+        assert_eq!(
+            stored.lifecycle.relay_receipt.as_deref(),
+            Some(BUWIZ_RECEIPT),
+            "the relay's answer is kept, not dropped"
+        );
+    }
+
+    #[tokio::test]
     async fn a_relay_pending_restore_hold_is_reconciled_never_sent() {
         let profile = test_profile();
         let db = test_db();
@@ -9210,6 +9434,27 @@ mod tests {
             .unwrap()
         }
 
+        /// A restored/moved row keeps the send evidence the backup carried, but not the
+        /// process-local claim: the worker may ask Buwiz about it, never send it again.
+        fn restore_held_without_the_claim(&self) {
+            let mut value: serde_json::Value =
+                serde_json::from_str(&stored_json(&self.db, self.form_code, &self.tin)).unwrap();
+            let object = value.as_object_mut().unwrap();
+            object.remove("submission_claim_token");
+            object.remove("submission_claimed_at");
+            object.remove("submission_claim_lease_until");
+            object.insert("restored_send_hold".to_string(), serde_json::json!(true));
+            self.db
+                .lock()
+                .unwrap()
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1 WHERE form_code = ?2 AND tin = ?3",
+                    rusqlite::params![value.to_string(), self.form_code, self.tin],
+                )
+                .unwrap();
+        }
+
         /// The noted send, as if it had been noted `hours` ago.
         fn age_pending(&self, hours: i64) {
             let stored = self.read();
@@ -9278,6 +9523,45 @@ mod tests {
             relay_receipt: Some(BUWIZ_RECEIPT.into()),
             simulated: false,
         })
+    }
+
+    async fn restored_unclaimed_reconciled(
+        path: SendPath,
+        settles: fn(&bir_submit::PendingSend) -> crate::relay::Settlement,
+    ) -> Reconciled {
+        let queue = Queue::new(path);
+        queue.killed_during_the_send().await;
+        queue.restore_held_without_the_claim();
+        let next = RecordingSubmissionTransport::settling(TestTransportOutcome::BuwizSent, settles);
+        queue.run(&next).await;
+        let stored = queue.read();
+        let poll_jobs = poll_jobs(&queue.db);
+        let again = RecordingSubmissionTransport::buwiz(TestTransportOutcome::BuwizSent);
+        queue.run(&again).await;
+        Reconciled {
+            path,
+            stored,
+            asked: next.asked(),
+            sent_again: next.calls().len() + again.calls().len(),
+            poll_jobs,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_restored_unclaimed_send_buwiz_confirms_is_kept_on_every_path() {
+        for path in SEND_PATHS {
+            let r = restored_unclaimed_reconciled(path, sent_receipt).await;
+            assert_eq!(r.asked, 1, "{path:?}: the stored relay id is asked");
+            assert_eq!(r.sent_again, 0, "{path:?}: never sent again");
+            assert_eq!(r.stored.status, FilingStatus::Submitted, "{path:?}");
+            assert_eq!(
+                r.stored.relay_receipt.as_deref(),
+                Some(BUWIZ_RECEIPT),
+                "{path:?}"
+            );
+            assert!(!r.stored.claimed, "{path:?}");
+            assert!(r.stored.pending.is_none(), "{path:?}");
+        }
     }
 
     #[tokio::test]
