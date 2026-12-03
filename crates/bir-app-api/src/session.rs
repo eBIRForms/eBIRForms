@@ -1008,11 +1008,19 @@ static SERVER_ENDING_SAVE: std::sync::OnceLock<(Mutex<ServerEndingSave>, std::sy
     std::sync::OnceLock::new();
 
 fn server_ending_save() -> &'static (Mutex<ServerEndingSave>, std::sync::Condvar) {
-    SERVER_ENDING_SAVE.get_or_init(|| (Mutex::new(ServerEndingSave::default()), std::sync::Condvar::new()))
+    SERVER_ENDING_SAVE.get_or_init(|| {
+        (
+            Mutex::new(ServerEndingSave::default()),
+            std::sync::Condvar::new(),
+        )
+    })
 }
 
 fn server_ending_lock() -> MutexGuard<'static, ServerEndingSave> {
-    server_ending_save().0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    server_ending_save()
+        .0
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// The pre-close generation. The shared shell polls it; reading it also marks the process as one
@@ -1051,7 +1059,9 @@ fn wait_for_server_ending_save() {
     while state.ack < generation {
         let now = std::time::Instant::now();
         if now >= deadline {
-            tracing::warn!("server-ending close continued without the shell's save acknowledgement");
+            tracing::warn!(
+                "server-ending close continued without the shell's save acknowledgement"
+            );
             break;
         }
         let left = deadline.saturating_duration_since(now);
@@ -3231,7 +3241,8 @@ mod tests {
         let database = bir_core::db::capture_database_path_override();
         let (done, finished) = std::sync::mpsc::channel();
         let ender = std::thread::spawn(move || {
-            let result = database.run(move || device.run(move || server_ended(key_a, epoch, credential)));
+            let result =
+                database.run(move || device.run(move || server_ended(key_a, epoch, credential)));
             let _ = done.send(result);
         });
 
@@ -3259,7 +3270,10 @@ mod tests {
             !closed_before_ack,
             "the server-ended close finished before the shell's save acknowledgement"
         );
-        assert!(closed, "the credential-matched server-ended close did not run");
+        assert!(
+            closed,
+            "the credential-matched server-ended close did not run"
+        );
         assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
         assert_eq!(server_ended_notice(), ended_before + 1);
         assert_invariants();

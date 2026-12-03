@@ -70,16 +70,13 @@ pub fn register(module: HostModule) -> HostModule {
                 crate::session::server_ending_notice() as f64
             ))
         })
-        .function(
-            "cloud_account_server_ending_save_done",
-            |arguments| {
-                let generation = arguments.integer(0)?;
-                let generation = u64::try_from(generation)
-                    .map_err(|_| HostError::new("generation must not be negative"))?;
-                crate::session::server_ending_save_done(generation);
-                Ok(HostValue::Null)
-            },
-        )
+        .function("cloud_account_server_ending_save_done", |arguments| {
+            let generation = arguments.integer(0)?;
+            let generation = u64::try_from(generation)
+                .map_err(|_| HostError::new("generation must not be negative"))?;
+            crate::session::server_ending_save_done(generation);
+            Ok(HostValue::Null)
+        })
         .function("welcome_first_time", |_| welcome_first_time())
 }
 
