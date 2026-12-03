@@ -2,7 +2,7 @@
 # into this run's scratch database, so answering the non-secret first-run "Just me or my business" choice finishes setup.
 click gate-start-continue
 wait_until gate-email --timeout-ms 5000
-type gate-email $account_b
+type gate-email $account_bravo
 click gate-continue
 wait_until gate-code-boxes --timeout-ms 20000
 type gate-code-boxes $code_1

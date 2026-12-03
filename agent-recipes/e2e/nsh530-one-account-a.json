@@ -4,7 +4,7 @@
   "recipes": [
     {
       "name": "sign-in-a",
-      "file": "sign-in-mock.wants",
+      "file": "nsh530-sign-in-alpha-fresh.wants",
       "sign_in": true,
       "required": true
     },

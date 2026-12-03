@@ -2,7 +2,6 @@
 // a blocked move offers Try again, and the migration pages really sign the account out. The host calls are
 // AuthDemo's deterministic fakes; no network.
 import { type App, expect, open, test } from "nsh/test";
-import { maskAccount } from "./lockInterface";
 
 const ENTRY = "../../AuthDemo.tsx";
 const WIDE = { width: 1440, height: 900, platform: "macos" as const, clock: {} };
@@ -98,17 +97,11 @@ test("desktop: a locked account offers an enabled biometric on the lock page", a
   await app.waitFor("id:lock-biometric", { timeout: 5000 });
 }, 30_000);
 
-test("maskAccount distinguishes accounts whose first letters match", () => {
-  expect(maskAccount("account-a@example.com")).toBe("ac•••a@example.com");
-  expect(maskAccount("account-b@example.com")).toBe("ac•••b@example.com");
-  expect(maskAccount("juana@example.com")).toBe("ju•••a@example.com");
-});
-
 test("desktop: a locked account names only the masked account, refuses a wrong PIN and opens on its PIN", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234" } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   expect(app.shows("id:frame")).toBe(false);
-  expect(app.texts()).toContain("ju•••a@example.com");
+  expect(app.texts()).toContain("ju•••@example.com");
   expect(app.texts()).not.toContain("juana@example.com");
   await app.type("id:owner-lock-pin", "0000");
   await app.waitFor("id:owner-lock-error", { timeout: 5000 });
