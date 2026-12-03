@@ -1,0 +1,48 @@
+{
+ "v": 1,
+ "name": "store-lock-macos",
+ "steps": [
+  {
+   "id": "size",
+   "op": "viewport",
+   "width": 1440,
+   "height": 900
+  },
+  {
+   "id": "account",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "menu",
+   "op": "wait_until",
+   "target": "menu-lock",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "lock",
+   "op": "click",
+   "target": "menu-lock"
+  },
+  {
+   "id": "ready",
+   "op": "wait_until",
+   "target": "owner-lock-pin",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "quiet",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "exists": false
+  },
+  {
+   "id": "shot",
+   "op": "wait_until",
+   "target": "owner-lock-page",
+   "timeout_ms": 5000,
+   "screenshot": true
+  }
+ ]
+}

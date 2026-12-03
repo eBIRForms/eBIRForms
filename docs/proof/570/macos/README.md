@@ -13,7 +13,8 @@ Files:
 - `05-2551q-totals.png` — the 2551Q totals part.
 - `06-profile.png` — the taxpayer profile.
 - `07-settings.png` — settings.
+- `08-lock.png` — the owner lock page naming the invented account.
 
 Not captured: print preview — the pinned driver cannot target a second window.
 
-Seeding: the runner uses `--accounts mock`, starts only the loopback mock account server at `127.0.0.1:3008`, signs in the invented account through the mock `/auth/email/*` endpoints, writes the mock account state into a per-run scratch device, creates only the invented taxpayer Juana Santos (TIN 000-123-453-00000), selects 2551Q for 2026 through `profile.forms_set`, and uses the test-only `test.owner_pin_set` route to set and unlock owner PIN 1357 before the visible recipes run. No production account, relay, BIR service, real taxpayer data, store page, or Submit control is used.
+Seeding: the runner uses `--accounts mock`, starts only the loopback mock account server at `127.0.0.1:3008`, signs in the invented account through the mock `/auth/email/*` endpoints, writes the mock account state into a per-run scratch device, creates only the invented taxpayer Juana Santos (TIN 000-123-453-00000), selects 2551Q for 2026 through `profile.forms_set`, and uses the test-only `test.owner_pin_set` route with the runner's invented `$owner_pin` fixture to set and unlock the owner PIN before the visible recipes run. The lock capture is last: it uses the visible Lock app menu item, and no visible recipe types the PIN. No production account, relay, BIR service, real taxpayer data, store page, or Submit control is used.
