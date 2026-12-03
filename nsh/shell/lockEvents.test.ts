@@ -49,6 +49,7 @@ test("a successful owner lock resets session screens; no lock does not", () => {
   expect(resets).toBe(1);
 });
 
+
 test("the desktop screen-lock poll keeps the first count as baseline and calls the owner lock only on a later change", () => {
   const locks: string[] = [];
   const lock = () => locks.push("lock");

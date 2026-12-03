@@ -31,9 +31,9 @@ use std::path::{Path, PathBuf};
 #[cfg(any(not(target_os = "android"), test))]
 use std::sync::Arc;
 use std::sync::OnceLock;
-#[cfg(target_os = "linux")]
-use std::sync::atomic::AtomicU64;
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(target_os = "macos")]
+use std::sync::atomic::AtomicU64;
 #[cfg(any(not(target_os = "android"), test))]
 use std::thread::JoinHandle;
 #[cfg(any(not(target_os = "android"), test))]
@@ -725,33 +725,106 @@ fn guarded_database() -> Option<PathBuf> {
         .then_some(database)
 }
 
-/// Every screen lock the desktop reports counts here, lock and unlock alike: a notice lost while the screen was
-/// down must never leave filing data visible when the person comes back, so a count change means lock now.
-#[cfg(target_os = "linux")]
+// ---------------------------------------------------------------- macOS screen lock
+
+/// Every macOS screen lock or unlock notice heard by this process. Unlock counts too: a notice lost while the screen was
+/// down must never leave filing data visible when the person comes back.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 static SCREEN_LOCKS: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn note_screen_lock() {
     SCREEN_LOCKS.fetch_add(1, Ordering::SeqCst);
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn screen_lock_count() -> u64 {
     SCREEN_LOCKS.load(Ordering::SeqCst)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn screen_lock_count() -> u64 {
     0
 }
 
-/// The Linux screen-lock notices: logind's `Lock` and `Unlock` signals on the sign-in's own session object,
-/// over the system D-Bus. The session object is `/org/freedesktop/login1/session/<escaped XDG_SESSION_ID>`
-/// with systemd's object-path escaping. Desktops that lock through logind (GNOME, KDE Plasma and the
-/// freedesktop-compliant lockers) report it; a compositor or locker that never calls logind does not, and a
-/// process launched outside a logind session (no `XDG_SESSION_ID`) has no session to follow. That is the
-/// limit the issue asks to have written down, and docs/dev/linux-lock.md carries it. No logind (no system
-/// bus, no answer from the manager) ends the thread quietly: the count stays 0 and nothing locks.
+#[cfg(target_os = "macos")]
+mod screen_lock_notices {
+    use std::ffi::c_void;
+    use std::sync::Once;
+
+    use objc2_foundation::NSString;
+
+    use super::note_screen_lock;
+
+    /// The undocumented distributed-notification names this build listens for. They are one constant so a typo in
+    /// either name is tested beside the registration that uses it.
+    pub(super) const NOTICE_NAMES: [&str; 2] =
+        ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"];
+
+    type CFNotificationCenterRef = *mut c_void;
+    type CFTypeRef = *const c_void;
+    type Callback =
+        extern "C" fn(CFNotificationCenterRef, *mut c_void, CFTypeRef, CFTypeRef, CFTypeRef);
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFNotificationCenterGetDistributedCenter() -> CFNotificationCenterRef;
+        fn CFNotificationCenterAddObserver(
+            center: CFNotificationCenterRef,
+            observer: *const c_void,
+            callback: Callback,
+            name: CFTypeRef,
+            object: CFTypeRef,
+            suspension_behavior: isize,
+        );
+    }
+
+
+    extern "C" fn heard(
+        _center: CFNotificationCenterRef,
+        _observer: *mut c_void,
+        _name: CFTypeRef,
+        _object: CFTypeRef,
+        _info: CFTypeRef,
+    ) {
+        note_screen_lock();
+    }
+
+    fn install_registered() {
+        static ONCE: Once = Once::new();
+        static OBSERVER: u8 = 0;
+        ONCE.call_once(|| {
+            // SAFETY: CoreFoundation's process-wide distributed center is safe to ask for; null is handled before use.
+            let center = unsafe { CFNotificationCenterGetDistributedCenter() };
+            if center.is_null() {
+                return;
+            }
+            for name in NOTICE_NAMES {
+                // CFString and NSString are toll-free bridged. The registration is process-lifetime, so the strings are too.
+                let name = Box::leak(Box::new(NSString::from_str(name)));
+                // SAFETY: the center is non-null, the observer and callback/name pointers outlive the process-lifetime
+                // registration, and the constants are CoreFoundation's own distributed-notification suspension behavior.
+                unsafe {
+                    CFNotificationCenterAddObserver(
+                        center,
+                        (&OBSERVER as *const u8).cast_mut().cast(),
+                        heard,
+                        (&**name as &NSString) as *const NSString as CFTypeRef,
+                        std::ptr::null(),
+                        4, // CFNotificationSuspensionBehaviorDeliverImmediately
+                    );
+                }
+            }
+        });
+    }
+
+    /// Distributed-notification callbacks run in the registering thread's run loop. Register on the main queue:
+    /// the module itself loads on an engine thread whose run loop is not the app's event loop.
+    pub(super) fn install() {
+        dispatch2::DispatchQueue::main().exec_async(install_registered);
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod screen_lock_notices {
     use std::sync::Once;
@@ -825,7 +898,7 @@ mod screen_lock_notices {
     }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod screen_lock_notices {
     pub(super) fn install() {}
 }
@@ -861,8 +934,8 @@ pub struct DesktopPoll {
     pub menu_revision: u32,
     /// The script last said the main window is up (`shell_set_chrome`).
     pub chrome_open: bool,
-    /// Counts the screen locks and unlocks the system reported since the process started (Linux: logind's session
-    /// Lock and Unlock; other desktops report nothing yet and this stays 0).
+    /// Counts the screen locks and unlocks the system reported since the process started (macOS: the
+    /// distributed notices; Linux: logind's session Lock and Unlock; other desktops report nothing yet).
     pub screen_locks: u64,
 }
 
@@ -1024,6 +1097,23 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_screen_lock_observers_use_both_apple_names() {
+        assert_eq!(
+            screen_lock_notices::NOTICE_NAMES,
+            ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"]
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_screen_lock_or_unlock_notice_counts_as_a_lock_event() {
+        let before = screen_lock_count();
+        note_screen_lock();
+        assert_eq!(screen_lock_count(), before + 1);
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     fn logind_session_path_escapes_like_systemd() {

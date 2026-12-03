@@ -14,7 +14,7 @@ export function wakeLocks(before: number, now: number): boolean {
   return now !== before;
 }
 
-/** The first screen-lock count is the baseline; every later screen lock/unlock change locks. */
+/** The first screen-lock count is the baseline; every later macOS screen lock/unlock change locks. */
 export function screenLockLocks(before: number | null, now: number): boolean {
   return before !== null && now !== before;
 }
