@@ -76,6 +76,8 @@ interface Params extends EmailParams {
   ownerPin?: string;
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
+  /** #1056: after the backgrounding lock_now, skip this many lock-state display reads, then throw once. */
+  ownerLockReadFailAfterLockNow?: number;
   ownerWaiting?: number;
   /** The client-handoff switch a locked owner page offers. */
   clientHandoff?: boolean;
@@ -400,7 +402,20 @@ function fakeAccount(p: Params): void {
       if (ok) writeOwnerClientRecord(true);
       return ok;
     };
+    // ownerLockReadFailAfterLockNow: once the backgrounding lock_now lands, skip that many
+    // display reads and throw exactly once — landing inside the verify() check a typed PIN
+    // drives on the idle lock page, as a transient store read failure would (#1056).
+    let lockNowSeen = false;
+    let lockStateReadsAfterLockNow = 0;
+    let lockStateFailOnceSpent = false;
     h.owner_lock_state = () => {
+      if (lockNowSeen && !lockStateFailOnceSpent && p.ownerLockReadFailAfterLockNow !== undefined) {
+        lockStateReadsAfterLockNow += 1;
+        if (lockStateReadsAfterLockNow > (p.ownerLockReadFailAfterLockNow as number)) {
+          lockStateFailOnceSpent = true;
+          throw new Error("injected lock-read failure");
+        }
+      }
       const redacted = ownerClientRecord;
       return {
         ...owner,
@@ -437,6 +452,7 @@ function fakeAccount(p: Params): void {
     };
     h.lock_now = () => {
       called("lock_now");
+      lockNowSeen = true;
       if (!owner.has_pin) return false;
       owner.unlocked = false;
       return true;
