@@ -94,9 +94,22 @@ mock-relay *args="":
 
 # The BIR_DEVICE_DIR contract's generator (test env, debug only): an unlocked pre-rooms
 # database with one taxpayer profile and one Queued return, written only inside the run folder
-# (the target's parent).
+# (the target's parent). Guarded like the test recipes: the four safety pins and the emptied
+# environment, so the repository .env cannot reach the generator (#751).
+[unix]
 legacy-fixture target:
-    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) } else { "EBIR_TEST_ENV=1 cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) } }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    source scripts/test-env-prologue.sh
+    cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- {{quote(target)}}
+
+[windows]
+legacy-fixture target:
+    #!pwsh -NoProfile
+    $ErrorActionPreference = 'Stop'
+    . ./scripts/test-env-prologue.ps1
+    cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- {{quote(target)}}
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
 # In-memory development accounts on localhost:3008 (docs/cloud-account.md).
 mock-account *args="":

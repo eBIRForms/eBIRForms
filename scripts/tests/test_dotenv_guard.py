@@ -36,7 +36,22 @@ def passthrough():
 
 PASS, PREFIXES = passthrough()
 
-TEST_RECIPES = ("test", "headless-agent-test", "core-plain-test", "nsh-test", "nsh-agent-handoff-test")
+def recipes_using_the_prologue():
+    """Every just recipe whose body removes the inherited environment through the shared prologue.
+    Derived from the justfile rather than pinned here, so adding a guarded test/app entry is covered automatically."""
+    found = set()
+    current = None
+    header = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*)\b[^:\n]*:")
+    for line in JUSTFILE.splitlines():
+        match = header.match(line)
+        if match and ":=" not in line and not line.startswith((" ", "\t")):
+            current = match.group(1)
+        if current and ("test-env-prologue.sh" in line or "test-env-prologue.ps1" in line):
+            found.add(current)
+    return tuple(sorted(found))
+
+
+TEST_RECIPES = recipes_using_the_prologue()
 
 
 def variant_bodies(name):
@@ -86,6 +101,17 @@ class PassThroughTests(unittest.TestCase):
         for name in PASS:
             self.assertRegex(name, r"^[A-Za-z][A-Za-z0-9_]*(\(x86\))?$")
         self.assertIn("PATH", PASS)
+
+    def test_guard_names_are_unique_real_env_names(self):
+        names = []
+        for line in (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                names.extend(line.split())
+        self.assertEqual(len(names), len(set(names)), "a duplicate in the one guard list")
+        for name in names:
+            self.assertRegex(name, r"^[A-Z_][A-Z0-9_]*$", name)
+
 
 
 class RecipeShapeTests(unittest.TestCase):
