@@ -132,6 +132,23 @@ test("desktop: Not you? Sign out asks first with the waiting count, then returns
 }, 30_000);
 
 
+test("phone: a plain inactive edge covers the app", async () => {
+  const app = await open(ENTRY, { host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.setLifecycle("inactive");
+  expect(app.shows("id:app-switcher-cover")).toBe(true);
+}, 30_000);
+
+test("phone: the app's own system prompt pending does not cover it, and the answer ends the exception", async () => {
+  const app = await open(ENTRY, { host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerBiometric: true, ownerBiometricUnlockMs: 1500 } } });
+  await app.waitFor("id:lock-biometric", { timeout: 5000 });
+  await app.press("id:lock-biometric");
+  await app.setLifecycle("inactive");
+  expect(app.shows("id:app-switcher-cover")).toBe(false);
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+  await app.waitFor("id:app-switcher-cover", { timeout: 5000 });
+}, 30_000);
+
 test("phone: going to the background locks and the switcher cover is the logo alone", async () => {
   const app = await open(ENTRY, { host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
   await app.waitFor("id:frame", { timeout: 5000 });

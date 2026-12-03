@@ -1,0 +1,2 @@
+biometric_devices=0
+userconsent_type_present=True
