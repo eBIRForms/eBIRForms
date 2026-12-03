@@ -748,6 +748,16 @@ def is_runner_code_fixture(text, params):
     return name.startswith("code_") and is_runner_fixture(text, params, name)
 
 
+def is_runner_code_key_probe(text, params):
+    """Exactly one runner-supplied `${code_N}` plus one digit: a wrong code typed with the race key in one burst."""
+    found = re.fullmatch(r"\$\{(code_\d+)\}(\d{1,2})", str(text or ""))
+    if not found:
+        return False
+    name = found.group(1)
+    fixtures = mock_account_params()
+    return name in fixtures and str((params or {}).get(name)) == fixtures[name]
+
+
 def is_runner_owner_pin_fixture(text, params):
     """Exactly the runner's invented first-sign-in owner-PIN fixture."""
     return is_runner_fixture(text, params, "owner_pin")
@@ -784,9 +794,16 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
         return False
     names = names or {}
     mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
-                 not code_fixture_spilled(step) and is_runner_code_fixture(step.get("text"), params))
+                 not code_fixture_spilled(step) and (is_runner_code_fixture(step.get("text"), params) or
+                                      is_runner_code_key_probe(step.get("text"), params)))
     mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                       not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
+    # A race probe may put one digit (never a whole code) into the mock gate and delete it again. One digit is not a
+    # sign-in secret, and Backspace/Delete type no digits at all; production accounts keep the full refusal.
+    mock_digit = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                  re.fullmatch(r"\d", str(step.get("text") or "")) is not None)
+    mock_erase = (accounts == "mock" and op == "key" and
+                  (step.get("key") in ("Backspace", "Delete") or re.fullmatch(r"\d", str(step.get("key") or ""))))
     for item in found:
         descriptions = [item] + [described for resolved, described in names.items() if resolved and resolved in item]
         if not any(is_secret_text(described) for described in descriptions):
@@ -794,6 +811,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
             continue
         if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "owner-lock-pin"):
+            continue
+        if (mock_digit or mock_erase) and any(is_sign_in_code_box(described) for described in descriptions):
             continue
         return True
     return False
@@ -816,7 +835,7 @@ def is_sign_in_step(step, params=None):
     return False
 
 
-def sign_in_recipe_problem(step, params=None):
+def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     """Why a step cannot be in a recipe marked sign_in, or None. The rule is allow-list based because the runner's own
     gpui-agent op names and the app's stable id prefixes are not recipe-chosen strings: a recipe can name gate-root or
     fpQueue, but cannot make `fp-*` begin with `gate-`, `sign-in-` or `setup-`. An unresolved placeholder is checked
@@ -841,18 +860,27 @@ def sign_in_recipe_problem(step, params=None):
     # `--delivery` at lines 2311-2321, assert's `--id`, `--target`, `--name`, `--value`, `--role`, `--checked`,
     # `--exists`, `--absent`, `--visible`, `--in-viewport`/`--in_viewport` and key=value forms (including
     # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
-    # runner models only target selection; assertion state, screenshots, fingerprints and pacing hide semantics
-    # this boundary does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused.
+    # runner models only target selection; assertion state, fingerprints and pacing hide semantics this boundary
+    # does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused. Mock mode uses
+    # only invented example.com accounts and runner-supplied codes, so unambiguous JSON evidence may pace typing
+    # and screenshot the observation points.
+    mock_evidence = accounts == "mock" and not step.get("tokens")
+    mock_pace = mock_evidence and op == "type"
+    mock_shot = mock_evidence and op in ("assert", "wait_until")
     for flag in ("--screenshot", "--fp", "--key-delay-ms"):
-        if flag in tokens:
+        allowed = (flag == "--key-delay-ms" and mock_pace) or (flag == "--screenshot" and mock_shot)
+        if flag in tokens and not allowed:
             return f"flag {flag!r}"
     for field in ("screenshot", "key_delay_ms", "expect_fingerprint"):
-        if field in step:
+        allowed = (field == "key_delay_ms" and mock_pace) or (field == "screenshot" and mock_shot)
+        if field in step and not allowed:
             return f"flag {field.replace('_', '-')!r}"
     if op in ("assert", "wait_until"):
         allowed = {"--id", "--target", "--name"}
         if op == "wait_until":
             allowed |= {"--timeout-ms", "--timeout_ms"}
+        if mock_evidence:
+            allowed.add("--screenshot")
         for token in tokens:
             if token.startswith("--") and token not in allowed:
                 return f"flag {token!r}"
@@ -861,7 +889,9 @@ def sign_in_recipe_problem(step, params=None):
                 if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
-                     "state", "states", "screenshot", "fp", "key_delay_ms"}
+                     "state", "states", "fp"}
+        if not mock_evidence:
+            unmodeled |= {"screenshot", "key_delay_ms"}
         for field in unmodeled & set(step):
             if field in step and step.get(field) is not None:
                 return f"flag {field.replace('_', '-')!r}"
@@ -914,7 +944,7 @@ def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
     for step in steps:
         what = step.get("target") or step.get("name") or step.get("op")
         if entry.get("sign_in"):
-            boundary = sign_in_recipe_problem(step, params)
+            boundary = sign_in_recipe_problem(step, params, accounts=accounts)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
@@ -1422,6 +1452,15 @@ class Agent:
             raise SuiteError(f"snapshot failed: {self.log.redact(err)[-300:]}")
         return data
 
+    def keybindings(self):
+        code, data, err = self.json("keybindings", timeout=30)
+        if code or not isinstance(data, dict):
+            raise SuiteError(f"keybindings failed: {self.log.redact(err)[-300:]}")
+        rows = data.get("result", data).get("keybindings") if isinstance(data.get("result", data), dict) else None
+        if not isinstance(rows, list):
+            raise SuiteError("keybindings failed: the answer has no keybindings list")
+        return rows
+
 
 def first_json(text):
     """The first JSON object in `text` (the CLI prints one; stray lines around it are ignored)."""
@@ -1571,15 +1610,28 @@ def wants_line_of(path, step_id):
 
 
 def resolve_param(param, spec, agent, log):
-    """Resolve one suite parameter from a fresh snapshot, logging exactly what happened."""
+    """Resolve one suite parameter from a fresh snapshot or keybinding catalog, logging exactly what happened."""
     t0 = time.monotonic()
     node = None
-    try:
-        value, node = resolve_node(spec, agent.snapshot())
-    except SuiteError as error:
-        value, why = None, str(error)
+    if isinstance(spec, dict) and spec.get("keybinding_chords"):
+        wanted = {str(chord).lower() for chord in spec["keybinding_chords"]}
+        value = None
+        try:
+            for row in agent.keybindings():
+                if str(row.get("chord", "")).lower() in wanted:
+                    value = row.get("id")
+                    break
+        except SuiteError as error:
+            why = str(error)
+        else:
+            why = "no keybinding has chord " + "/".join(sorted(wanted))
     else:
-        why = "no node matches " + json.dumps(spec)
+        try:
+            value, node = resolve_node(spec, agent.snapshot())
+        except SuiteError as error:
+            value, why = None, str(error)
+        else:
+            why = "no node matches " + json.dumps(spec)
     log.line("resolve", f"${param}", value or why, (time.monotonic() - t0) * 1000)
     return value, node, why
 
