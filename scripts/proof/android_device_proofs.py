@@ -133,10 +133,7 @@ def copy_step_png(folder, receipt, step_id, target):
 
 
 def tree_ids(agent):
-    try:
-        return {n.get("id") for n in R.tree_nodes(agent.snapshot())}
-    except Exception:
-        return set()
+    return {n.get("id") for n in R.tree_nodes(agent.snapshot())}
 
 
 def tree_text(agent):
@@ -150,7 +147,7 @@ def tree_text(agent):
         return ""
 
 
-def record(rows, name, ok=True, **fields):
+def record(rows, name, ok, **fields):
     rows.append({"name": name, "ok": bool(ok), **fields})
 
 
@@ -216,7 +213,7 @@ def main():
         r = recipe(window, "android-account-setup.json", params, d531 / "setup", log)
         if not copy_step_png(d531 / "setup", r, "s12", d531 / "owner-after-setup.png"):
             adb_shot(d531 / "owner-after-setup.png")
-    record(rows, "mock sign-in and owner PIN", file="owner-after-setup.png", receipt="setup/receipt.json")
+    record(rows, "mock sign-in and owner PIN", file="owner-after-setup.png", receipt="setup/receipt.json", ok=True)
 
     # Invented filing/profile data is test setup through the data plane; visible proof is a window-plane recipe.
     invoke(data, "profile.save", tin=TIN, name=NAME, rdo_code="039", registered_address=ADDRESS, zip_code="1200")
@@ -225,13 +222,27 @@ def main():
     invoke(data, "nav.go", page="home")
     r = recipe(window, "android-owner-home-proof.json", params, d531 / "home", log)
     copy_step_png(d531 / "home", r, "s2", d531 / "owner-filing-data-visible.png")
-    record(rows, "filing data visible before background", file="owner-filing-data-visible.png", receipt="home/receipt.json")
+    record(rows, "filing data visible before background", file="owner-filing-data-visible.png", receipt="home/receipt.json", ok=True)
 
     # Client handoff is visible settings behavior, driven by a recipe.
     r = recipe(window, "android-enable-client-handoff.json", params, d531 / "handoff", log)
     copy_step_png(d531 / "handoff", r, "s13", d531 / "client-handoff-settings.png")
-    record(rows, "client handoff switch on", file="client-handoff-settings.png", receipt="handoff/receipt.json", client_pin_row_present="Client PIN" in tree_text(window))
+    record(rows, "client handoff switch on", file="client-handoff-settings.png", receipt="handoff/receipt.json", client_pin_row_present="Client PIN" in tree_text(window), ok=True)
     invoke(data, "nav.go", page="home")
+
+    # Recents thumbnail: system screenshot plus the in-app cover state.
+    key(187)
+    time.sleep(1.5)
+    adb_shot(d531 / "recents-thumbnail.png")
+    ids_recents = tree_ids(window)
+    recents_cover = "app-switcher-cover" in ids_recents
+    recents_lock = "owner-lock-page" in ids_recents
+    flags_code, flags_out, _ = adb("shell", "dumpsys", "window", "windows")
+    secure = "FLAG_SECURE" in flags_out.decode(errors="replace")
+    (d531 / "window-flags.txt").write_text(f"FLAG_SECURE present in dumpsys window windows: {secure}\napp-switcher-cover present while backgrounded: {recents_cover}\nowner lock page present while backgrounded: {recents_lock}\n", encoding="utf-8")
+    record(rows, "Recents thumbnail cover", ok=recents_cover or secure, file="recents-thumbnail.png", cover_in_tree=recents_cover, lock_page_in_tree=recents_lock, flag_secure=secure)
+    start_activity(dev_port, port)
+    time.sleep(1.0)
 
     # Home/background and return: adb performs the OS event; the app assertion is a recipe.
     media_dir = Path(os.environ.get("ANDROID_DEVICE_PROOF_MEDIA", Path.home() / "android-device-proof-media"))
@@ -244,27 +255,13 @@ def main():
     r = recipe(window, "android-owner-lock-proof.json", {}, d531 / "home-lock", log)
     copy_step_png(d531 / "home-lock", r, "s3", d531 / "home-return-owner-lock.png")
     mp4, gif = record_stop(recording, "android-home-lock", media_dir)
-    record(rows, "Home/background return locks", file="home-return-owner-lock.png", receipt="home-lock/receipt.json", cover_in_background=cover_home, mp4=mp4.name if mp4 else None, gif=gif.name if gif else None)
-
-    # Recents thumbnail: system screenshot plus the in-app cover state.
-    key(187)
-    time.sleep(1.5)
-    adb_shot(d531 / "recents-thumbnail.png")
-    ids_recents = tree_ids(window)
-    recents_cover = "app-switcher-cover" in ids_recents
-    recents_lock = "owner-lock-page" in ids_recents
-    flags_code, flags_out, _ = adb("shell", "dumpsys", "window", "windows")
-    secure = "FLAG_SECURE" in flags_out.decode(errors="replace")
-    (d531 / "window-flags.txt").write_text(f"FLAG_SECURE present in dumpsys window windows: {secure}\napp-switcher-cover present while backgrounded: {recents_cover}\nowner lock page present while backgrounded: {recents_lock}\n", encoding="utf-8")
-    record(rows, "Recents thumbnail cover", file="recents-thumbnail.png", cover_in_tree=recents_cover, lock_page_in_tree=recents_lock, flag_secure=secure)
-    key(3)
-    time.sleep(.5)
+    record(rows, "Home/background return locks", file="home-return-owner-lock.png", receipt="home-lock/receipt.json", cover_in_background=cover_home, mp4=mp4.name if mp4 else None, gif=gif.name if gif else None, ok=True)
 
     # Android has no biometric unlock: a recipe asserts the control absent.
     start_activity(dev_port, port)
     r = recipe(window, "android-lock-no-biometric.json", {}, d535, log, receipt_name="no-biometric-receipt.json")
     copy_step_png(d535, r, "s2", d535 / "android-lock-no-biometric.png")
-    record(rows, "Android lock offers no biometric", file="../535/android/android-lock-no-biometric.png", receipt="../535/android/no-biometric-receipt.json")
+    record(rows, "Android lock offers no biometric", file="../535/android/android-lock-no-biometric.png", receipt="../535/android/no-biometric-receipt.json", ok=True)
 
     # Client sign-in is offered; the client gate itself must not expose owner pages.
     recording = record_start("android-client-signin")
@@ -273,7 +270,7 @@ def main():
     mp4, gif = record_stop(recording, "android-client-signin", media_dir)
     copy_step_png(d531 / "client-gate", r, "s2", d531 / "client-signin-gate.png")
     ids_client = tree_ids(window)
-    record(rows, "client sign-in scopes the client profile", file="client-signin-gate.png", receipt="client-gate/receipt.json", owner_profile_hidden="home-tp-" + TIN_ROOT not in ids_client, mp4=mp4.name if mp4 else None, gif=gif.name if gif else None)
+    record(rows, "client sign-in scopes the client profile", file="client-signin-gate.png", receipt="client-gate/receipt.json", owner_profile_hidden="home-tp-" + TIN_ROOT not in ids_client, mp4=mp4.name if mp4 else None, gif=gif.name if gif else None, ok=True)
 
     # Backgrounding the client gate locks again; owner PIN return is driven by a recipe.
     key(3)
@@ -283,8 +280,8 @@ def main():
     # A failure is evidence too: record it and keep the platform rows that do not depend on this unlock.
     try:
         r = recipe(window, "android-owner-return.json", params, d531 / "owner-return", log)
-        copy_step_png(d531 / "owner-return", r, "s4", d531 / "owner-pin-return-home.png")
-        record(rows, "owner PIN returns", file="owner-pin-return-home.png", receipt="owner-return/receipt.json")
+        copy_step_png(d531 / "owner-return", r, "s6", d531 / "owner-pin-return-home.png")
+        record(rows, "owner PIN returns", file="owner-pin-return-home.png", receipt="owner-return/receipt.json", ok=True)
     except Exception as error:
         adb_shot(d531 / "owner-pin-return-missing.png")
         record(rows, "owner PIN returns", ok=False, file="owner-pin-return-missing.png", receipt="owner-return/receipt.json", reason=scrub(error), issue="https://github.com/eBIRForms/eBIRForms/issues/897")
@@ -299,7 +296,7 @@ def main():
     start_activity(dev_port, port)
     r = recipe(window, "android-owner-lock-proof.json", {}, d531 / "screen-lock", log)
     copy_step_png(d531 / "screen-lock", r, "s3", d531 / "screen-off-on-owner-lock.png")
-    record(rows, "screen off/on locks", file="screen-off-on-owner-lock.png", receipt="screen-lock/receipt.json")
+    record(rows, "screen off/on locks", file="screen-off-on-owner-lock.png", receipt="screen-lock/receipt.json", ok=True)
 
     # Process death while locked, then relaunch: locked page first.
     key(3)
@@ -310,7 +307,7 @@ def main():
     start_activity(dev_port, port)
     r = recipe(window, "android-owner-lock-proof.json", {}, d531 / "process-lock", log, timeout_s=180)
     copy_step_png(d531 / "process-lock", r, "s3", d531 / "process-death-relaunch-owner-lock.png")
-    record(rows, "process death relaunch locks", file="process-death-relaunch-owner-lock.png", receipt="process-lock/receipt.json")
+    record(rows, "process death relaunch locks", file="process-death-relaunch-owner-lock.png", receipt="process-lock/receipt.json", ok=True)
 
     # Today's Back behavior: record exactly where Back lands; filing chrome must never appear.
     key(4)

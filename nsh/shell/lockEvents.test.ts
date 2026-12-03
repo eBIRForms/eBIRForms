@@ -10,12 +10,15 @@ test("mobile background locks; desktop minimising or other background does not",
   expect(lifecycleLocks("inactive", "ios")).toBe(false);
 });
 
-test("mobile return from background locks as the missed-callback backstop; desktop return does not", () => {
+test("mobile returning from any non-active state locks because background can be missed; desktop return does not", () => {
   expect(lifecycleReturnLocks("background", "active", "android")).toBe(true);
   expect(lifecycleReturnLocks("background", "active", "ios")).toBe(true);
-  expect(lifecycleReturnLocks("background", "active", "macos")).toBe(false);
-  expect(lifecycleReturnLocks("inactive", "active", "android")).toBe(false);
+  expect(lifecycleReturnLocks("inactive", "active", "android")).toBe(true);
+  expect(lifecycleReturnLocks("inactive", "active", "ios")).toBe(true);
+  expect(lifecycleReturnLocks("active", "active", "android")).toBe(false);
   expect(lifecycleReturnLocks("background", "inactive", "android")).toBe(false);
+  expect(lifecycleReturnLocks("background", "active", "macos")).toBe(false);
+  expect(lifecycleReturnLocks("inactive", "active", "macos")).toBe(false);
 });
 
 test("a wake count change locks; the first read and no change do not", () => {

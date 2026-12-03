@@ -107,7 +107,7 @@ test("phone: Client sign-in from the owner lock shows the sign-in page, never th
 
 
 test("phone: backgrounding a client session returns to the owner lock", async () => {
-  const app = await open(ENTRY, { host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true } } });
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "android", host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
   await app.press("id:lock-client-sign-in");
   await app.waitFor("id:sign-in", { timeout: 5000 });
@@ -282,4 +282,20 @@ test("desktop: a commit between the reads with the offer: Not now shows the room
   await run(app, 300);
   expect(app.shows("id:frame")).toBe(true);
   expect(app.shows("id:gate-start")).toBe(false);
+}, 30_000);
+
+test("phone: a missed Android background still locks a client session on return", async () => {
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "android", host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  // Android can suspend before its stopped/background value reaches the shell. The paused/inactive
+  // value is seen first; when the shell next sees active, the client frame must not return.
+  await app.setLifecycle("inactive");
+  await app.setLifecycle("active");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
 }, 30_000);

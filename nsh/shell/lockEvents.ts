@@ -9,9 +9,9 @@ export function lifecycleLocks(state: LockLifecycle, platform: LockPlatform): bo
   return state === "background" && (platform === "ios" || platform === "android");
 }
 
-/** Mobile returning from the background locks too: a missed or dropped background callback never means the frame may be shown again unlocked. */
+/** Mobile returning from any non-active state locks too: Android can suspend before its stopped/background value reaches the shell, and a missed or dropped background callback never means the frame may be shown again unlocked. */
 export function lifecycleReturnLocks(before: LockLifecycle, now: LockLifecycle, platform: LockPlatform): boolean {
-  return before === "background" && now === "active" && (platform === "ios" || platform === "android");
+  return before !== "active" && now === "active" && (platform === "ios" || platform === "android");
 }
 
 /** Any wake count change locks before account data can be shown again. The initial read is not a wake. */

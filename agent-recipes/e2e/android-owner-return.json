@@ -21,11 +21,23 @@
   {
    "id": "s3",
    "op": "wait_until",
+   "target": "owner-lock-error",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "s4",
+   "op": "type",
+   "target": "owner-lock-pin",
+   "text": "$pin"
+  },
+  {
+   "id": "s5",
+   "op": "wait_until",
    "target": "frame",
    "timeout_ms": 20000
   },
   {
-   "id": "s4",
+   "id": "s6",
    "op": "assert",
    "target": "home-tp-$owner_tin_root",
    "screenshot": true
