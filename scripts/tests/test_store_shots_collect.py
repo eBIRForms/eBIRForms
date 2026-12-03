@@ -1,4 +1,4 @@
-"""The Microsoft Store screenshot collector copies only the receipts' unscaled 1920x1080 PNGs."""
+"""The Microsoft Store screenshot collector copies only the receipts' unscaled 1600x900 PNGs."""
 
 import sys
 from pathlib import Path
