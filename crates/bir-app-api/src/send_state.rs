@@ -183,12 +183,8 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
             state.code = code.map(str::to_string);
             Some(state)
         }
-        FilingStatus::Queued if facts.claimed => Some(if facts.server_left {
-            let mut state = SendState::new("waiting", "Waiting for the server you left.");
-            state.can_resolve = true;
-            state
-        } else if facts.restored_send_hold {
-            if facts.in_flight {
+        FilingStatus::Queued if facts.restored_send_hold && facts.claimed => {
+            Some(if facts.in_flight {
                 SendState::new("sending", SENDING_LINE)
             } else if facts.relay_pending {
                 SendState::new("checking", CHECKING_LINE)
@@ -198,7 +194,15 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
                 let mut state = SendState::new("needs_attention", RESTORE_HELD_CLAIMED_LINE);
                 state.can_resolve = true;
                 state
-            }
+            })
+        }
+        FilingStatus::Queued if facts.restored_send_hold => {
+            Some(SendState::new("held", RESTORE_HELD_LINE))
+        }
+        FilingStatus::Queued if facts.claimed => Some(if facts.server_left {
+            let mut state = SendState::new("waiting", "Waiting for the server you left.");
+            state.can_resolve = true;
+            state
         } else if facts.in_flight {
             SendState::new("sending", SENDING_LINE)
         } else if facts.relay_pending {
@@ -213,9 +217,6 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
             state.can_resolve = true;
             state
         }),
-        FilingStatus::Queued if facts.restored_send_hold => {
-            Some(SendState::new("held", RESTORE_HELD_LINE))
-        }
         FilingStatus::Queued => Some(match reason {
             None => SendState::new("queued", QUEUED_LINE),
             Some(reason) => {

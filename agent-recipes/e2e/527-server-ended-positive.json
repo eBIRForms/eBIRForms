@@ -1,8 +1,8 @@
 {
   "v": 1,
   "description": "Positive control for issue #527/#986: the same mock sign-in and 2551Q queue path proves that a valid session does reach the runner-started loopback mock relay. Needs --accounts mock and --allow-send.",
-  "mock_relay": true,
-  "mock_relay_failure": "none",
+  "runner_mock_relay": true,
+  "runner_mock_relay_failure": "none",
   "runner_steps": [
     "await-mock-relay-submission"
   ],

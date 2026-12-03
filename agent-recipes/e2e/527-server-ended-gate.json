@@ -1,7 +1,7 @@
 {
   "v": 1,
   "description": "Issue #527 server-ended session proof: sign in against the loopback mock, queue a 2551Q, open Settings > Jobs, end the session through the mock account server's own logout route, then prove that the shell tick shows the gate without another click and that the loopback mock relay accepted zero submissions. Needs --accounts mock and --allow-send.",
-  "mock_relay": true,
+  "runner_mock_relay": true,
   "runner_steps": ["end-mock-session"],
   "params": {
     "tin": "11111111400000",
