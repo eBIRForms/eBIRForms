@@ -288,6 +288,7 @@ class SafetyTests(unittest.TestCase):
                      {"op": "click", "target": "setup-pin-submit"},
                      {"op": "click", "target": "tp-profile-years"}, {"op": "wait_until", "target": "fp-cancel-queue"},
                      {"op": "type", "target": "fp-frm2551Qv2018:txt15", "text": "1"},
+                     {"op": "invoke", "name": "file_panel.choose", "args": {"path": "/tmp/file.zip"}},
                      {"op": "invoke", "name": "profile.save"}]:
             self.assertFalse(E2E.is_send_step(step), step)
 
@@ -471,7 +472,7 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("SENTINEL_CALLER_KEY", skipped)
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_SFTP_PASSWORD", "BIR_RELAY_URL",
                      "BUWIZ_RELAY_SEND", "BUWIZ_SERVER_URL", "BUWIZ_ACCOUNT_URL", "BIR_DATABASE_PATH",
-                     "EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN"):
+                     "EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "GPUI_AGENT_FILE_ROOT"):
             self.assertIn(name, skipped)
         self.assertNotIn("BIR_SFTP_HOST", env)
         self.assertNotIn("BIR_SFTP_LIVE", env)
@@ -1951,6 +1952,7 @@ class AccountsMockTests(unittest.TestCase):
                                  accounts="mock", device_dir=device, database_path=database)
             self.assertEqual(env["BIR_DEVICE_DIR"], str(device))
             self.assertEqual(env["BIR_DATABASE_PATH"], str(database))
+            self.assertEqual(env["GPUI_AGENT_FILE_ROOT"], str(device / "file-panel"))
             self.assertEqual(env["BIR_AUTH_BYPASS"], "0")
         env = E2E.launch_env({"PATH": "/bin", "BIR_DEVICE_DIR": "/elsewhere"}, "tok", "127.0.0.1:1")
         self.assertNotIn("BIR_DEVICE_DIR", env)
@@ -2140,6 +2142,7 @@ class RoomsMarkerProofTests(unittest.TestCase):
             fresh = Path(folder) / "fresh"
             E2E.prepare_mock_device_dir(fresh)
             self.assertTrue(fresh.is_dir())
+            self.assertTrue((fresh / "file-panel").is_dir())
 
     def test_the_launch_marker_is_proved_when_it_appears_late_inside_the_bound(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -1,0 +1,54 @@
+{
+ "v": 1,
+ "description": "#524 native file-panel export proof: create invented data, seed one draft through the agent data plane, then export the profile through the visible Settings control. The macOS plug drives the real NSSavePanel through its Go-to-folder field; the runner confines the path inside the per-run $file_panel_root.",
+ "params": {
+  "tin": "12345678800000",
+  "name": "E2E TRANSFER PROOF",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "tin_root": "123456788",
+  "year": "2026"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   }
+  },
+  {
+   "name": "seed-export-draft",
+   "file": "seed-export-draft.json",
+   "required": true,
+   "plane": "data"
+  },
+  {
+   "name": "export-profile-native-panel",
+   "file": "export-profile-panel.json",
+   "required": true
+  }
+ ]
+}

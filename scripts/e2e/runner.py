@@ -143,6 +143,8 @@ MOCK_ACCOUNT_LISTENING = f"[mock-account] listening on {MOCK_ACCOUNT_URL}"
 MOCK_ACCOUNT_FIRST_CODE = 246810
 MOCK_ACCOUNT_CODE_COUNT = 8
 ACCOUNTS_ENV = "E2E_ACCOUNTS"
+FILE_PANEL_ROOT_ENV = "GPUI_AGENT_FILE_ROOT"
+FILE_PANEL_ROOT_PARAM = "file_panel_root"
 MOCK_ACCOUNT_URL_ENV = "E2E_MOCK_ACCOUNT_URL"
 TEST_ACCOUNT_EMAIL = "jane@buwiz.com"
 TEST_SERVER_URL = "https://api.buwiz.com"
@@ -183,7 +185,7 @@ DOTENV_SKIP = "BIR_DOTENV_SKIP"
 LAUNCH_REMOVE = "BIR_LAUNCH_REMOVE"
 REMOVABLE_LAUNCH_VARS = ("BIR_AUTH_BYPASS",) + LIVE_SEND_VARS + ACCOUNT_VARS
 PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "BIR_AUTH_BYPASS", "GPUI_AGENT",
-                      "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
+                      "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH", FILE_PANEL_ROOT_ENV)
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -707,7 +709,12 @@ def is_secret_text(text):
 def is_send_step(step, params=None):
     """A step that would queue, send, submit or file a return: a press on a control so named, or such an invoke."""
     op = step.get("op", "")
-    if op in PRESS_OPS or op == "invoke":
+    if op == "invoke":
+        name = bind(str(step.get("name") or ""), params or {})
+        # Invoke names are object.action: only their action words decide. file_panel.choose, for example, names a
+        # file picker and never files a return even though its object starts with "file".
+        return any(part in SEND_WORDS for part in name.split(".")[1:])
+    if op in PRESS_OPS:
         found = selectors(step, params)
         # First-run setup's admin-PIN Continue button is named submit but writes no return.
         if set(found) == {"setup-pin-submit"}:
@@ -1055,6 +1062,7 @@ def launch_env(environ, token, addr, accounts="bypass", device_dir=None, databas
                 raise SuiteError(f"--accounts mock database {database} is not inside device folder {device}")
             env["BIR_DEVICE_DIR"] = str(device)
             env["BIR_DATABASE_PATH"] = str(database)
+            env[FILE_PANEL_ROOT_ENV] = str(device / "file-panel")
         for name in ACCOUNT_STATE_VARS:
             env.pop(name, None)
     if accounts == "mock":
@@ -2485,12 +2493,17 @@ def run(args):
     if not hasattr(args, "accounts"):
         args.accounts = "bypass"
     account_params = mock_account_params() if args.accounts == "mock" else {}
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    mock_db = mock_device_dir = None
+    if args.accounts in ("mock", "test"):
+        mock_db, mock_device_dir = default_database(args.target, stamp, accounts=args.accounts)
+    if args.accounts == "mock":
+        account_params[FILE_PANEL_ROOT_PARAM] = str(mock_device_dir / "file-panel")
     problems = check_suite(suite, feature_check=None, extra_params=account_params, accounts=args.accounts)
     if problems:
         raise SuiteError("the suite cannot run:\n  " + "\n  ".join(problems))
     if args.accounts == "test" and not cli_supports_type_stdin(args.cli):
         raise SuiteError("--accounts test needs a gpui-agent-cli whose type command supports --stdin")
-    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
     out = out.expanduser().resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -2498,9 +2511,6 @@ def run(args):
     test_marker_path = out / TEST_RUNNER_MARKER_NAME if args.accounts == "test" else None
     token = os.environ.get("GPUI_AGENT_TOKEN") or secrets.token_hex(16)
     addr = args.addr or os.environ.get("GPUI_AGENT_ADDR") or DEFAULT_ADDR
-    mock_db = mock_device_dir = None
-    if args.accounts in ("mock", "test"):
-        mock_db, mock_device_dir = default_database(args.target, stamp, accounts=args.accounts)
     # What the app (and every gpui-agent call) gets: a dry-run test build, no live SFTP or relay settings, no remote
     # account server. nsh-run-agent sets and unsets the same again after `just` reads .env, and BIR_DOTENV_SKIP keeps
     # the app's own later .env read from undoing those guards. Mock mode is rooms mode: BIR_DEVICE_DIR names this
@@ -2923,6 +2933,7 @@ def prepare_mock_device_dir(folder):
         detail = f" with stale marker {DEVICE_MARKER_NAME}" if marker.exists() else ""
         raise SuiteError(f"the per-run mock device folder already exists{detail}: {folder}")
     folder.mkdir(parents=True)
+    (folder / "file-panel").mkdir()
     return folder
 
 

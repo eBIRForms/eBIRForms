@@ -2708,6 +2708,13 @@ mod tests {
         ),
     ];
 
+    /// Schema rows the window-plane plug answers, not this data-plane
+    /// session, and why recipes may still name them.
+    const WINDOW_PLANE_SCHEMA_INVOKES: &[(&str, &str)] = &[(
+        "file_panel.choose",
+        "the native file panel is a window-plane plug action; the runner confines its path to scratch",
+    )];
+
     /// Arguments a handler reads that the schema file does not offer to a
     /// recipe, and why.
     const ARGS_NOT_IN_THE_RECIPE_SCHEMA: &[(&str, &str, &str)] = &[
@@ -2804,8 +2811,22 @@ mod tests {
         for row in rows {
             let name = row["name"].as_str().unwrap();
             assert!(
-                INVOKES.iter().any(|invoke| invoke.name == name),
-                "bir.schema.json lists `{name}`, which the session does not answer"
+                INVOKES.iter().any(|invoke| invoke.name == name)
+                    || WINDOW_PLANE_SCHEMA_INVOKES
+                        .iter()
+                        .any(|(window, _)| *window == name),
+                "bir.schema.json lists `{name}`, which neither the session nor the named window plane answers"
+            );
+        }
+        for (name, _) in WINDOW_PLANE_SCHEMA_INVOKES {
+            let row =
+                listed(name).unwrap_or_else(|| panic!("window-plane schema `{name}` is missing"));
+            assert_eq!(row["kind"], "invoke", "{name}");
+            assert!(
+                row["description"]
+                    .as_str()
+                    .is_some_and(|text| text.contains("Window-plane")),
+                "{name} must say it is window-plane, not a session invoke"
             );
         }
         for (name, _) in NOT_IN_THE_RECIPE_SCHEMA {

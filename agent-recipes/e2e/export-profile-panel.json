@@ -1,0 +1,94 @@
+{
+ "v": 1,
+ "name": "export-profile-native-panel",
+ "params": [
+  "file_panel_root"
+ ],
+ "steps": [
+  {
+   "id": "account",
+   "op": "click",
+   "target": "account-row"
+  },
+  {
+   "id": "account-menu-wait",
+   "op": "wait_until",
+   "target": "menu-account",
+   "timeout_ms": 5000,
+   "needs": [
+    "account"
+   ]
+  },
+  {
+   "id": "account-menu",
+   "op": "click",
+   "target": "menu-account",
+   "needs": [
+    "account-menu-wait"
+   ]
+  },
+  {
+   "id": "transfer-nav-wait",
+   "op": "wait_until",
+   "target": "settings-nav-transfer",
+   "timeout_ms": 5000,
+   "needs": [
+    "account-menu"
+   ]
+  },
+  {
+   "id": "transfer-nav",
+   "op": "click",
+   "target": "settings-nav-transfer",
+   "needs": [
+    "transfer-nav-wait"
+   ]
+  },
+  {
+   "id": "export-wait",
+   "op": "wait_until",
+   "target": "tp-export-btn",
+   "timeout_ms": 5000,
+   "needs": [
+    "transfer-nav"
+   ]
+  },
+  {
+   "id": "export-open",
+   "op": "click",
+   "target": "tp-export-btn",
+   "needs": [
+    "export-wait"
+   ]
+  },
+  {
+   "id": "panel-settle",
+   "op": "wait",
+   "timeout_ms": 1000,
+   "needs": [
+    "export-open"
+   ]
+  },
+  {
+   "id": "choose",
+   "op": "invoke",
+   "name": "file_panel.choose",
+   "args": {
+    "path": "$file_panel_root/e2e-transfer-proof.zip"
+   },
+   "needs": [
+    "panel-settle"
+   ]
+  },
+  {
+   "id": "exported",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "choose"
+   ]
+  }
+ ]
+}
