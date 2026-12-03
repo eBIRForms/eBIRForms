@@ -5869,6 +5869,62 @@ mod tests {
         assert!(texts.contains(&"amendment receipt text".to_string()));
     }
 
+    /// #669 rule table, candidate red tests for the profile field-level merge. Profile rows
+    /// carry no timestamps anywhere (the table is tin + data_json; the export format has no
+    /// per-field or per-profile stamp), so a by-stamp rule is impossible today; these tests
+    /// encode the side-based candidate: where both sides have a value the device keeps it,
+    /// and the file fills only what the device lacks.
+    #[test]
+    fn an_import_keeps_the_devices_profile_value_where_both_sides_have_one() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let mut device_profile = branch_profile("Juana Edited", TIN_X);
+        device_profile.registered_address = "9 Device Street, Makati".to_string();
+        db.save_profile(device_profile).unwrap();
+        let archive = dir.path().join("profile.zip");
+        let file_profile = serde_json::to_value(branch_profile("Juana Export", TIN_X)).unwrap();
+        write_archive(&archive, &[("profile.json", file_profile.to_string())]);
+        import_profile_data(&db, &archive).unwrap();
+        let stored = db
+            .get_profile_by_tin(TIN_X)
+            .unwrap()
+            .expect("the profile stays");
+        assert_eq!(
+            stored.full_name, "Juana Edited",
+            "both sides have a name: the device's newer-in-time edits are never overwritten"
+        );
+        assert_eq!(
+            stored.registered_address, "9 Device Street, Makati",
+            "both sides have an address: the device keeps it"
+        );
+    }
+
+    #[test]
+    fn an_import_fills_only_the_profile_fields_the_device_lacks() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let mut device_profile = branch_profile("Juana Edited", TIN_X);
+        device_profile.zip_code = String::new();
+        device_profile.phone = String::new();
+        db.save_profile(device_profile).unwrap();
+        let archive = dir.path().join("profile.zip");
+        let file_profile = serde_json::to_value(branch_profile("Juana Export", TIN_X)).unwrap();
+        write_archive(&archive, &[("profile.json", file_profile.to_string())]);
+        import_profile_data(&db, &archive).unwrap();
+        let stored = db
+            .get_profile_by_tin(TIN_X)
+            .unwrap()
+            .expect("the profile stays");
+        assert_eq!(
+            stored.zip_code, "1600",
+            "the device lacks a ZIP: the file's value fills it"
+        );
+        assert_eq!(
+            stored.phone, "0280000000",
+            "the device lacks a phone: the file's value fills it"
+        );
+    }
+
     /// Legacy archives carry the manifest as plain strings; they still import.
     #[test]
     fn a_legacy_string_manifest_still_imports() {
