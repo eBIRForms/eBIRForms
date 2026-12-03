@@ -15,7 +15,7 @@
       "ok": true,
       "elapsed_ms": 13853,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-121600/02-lock-linux/002-s2.png",
+        "path": "<home>/002-s2.png",
         "ok": true
       }
     },
@@ -30,18 +30,18 @@
       "ok": true,
       "elapsed_ms": 31,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-121600/02-lock-linux/004-s4.png",
+        "path": "<home>/004-s4.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-121600/02-lock-linux/002-s2.png",
+      "path": "<home>/002-s2.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/linux-20261203-121600/02-lock-linux/004-s4.png",
+      "path": "<home>/004-s4.png",
       "ok": true
     }
   ],

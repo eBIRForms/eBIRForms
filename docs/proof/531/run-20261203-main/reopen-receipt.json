@@ -10,7 +10,7 @@
       "ok": true,
       "elapsed_ms": 278,
       "screenshot": {
-        "path": "/home/ubuntu/reopen531-evidence/001-s1.png",
+        "path": "<home>/001-s1.png",
         "ok": true
       }
     },
@@ -25,18 +25,18 @@
       "ok": true,
       "elapsed_ms": 36,
       "screenshot": {
-        "path": "/home/ubuntu/reopen531-evidence/003-s3.png",
+        "path": "<home>/003-s3.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/reopen531-evidence/001-s1.png",
+      "path": "<home>/001-s1.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/reopen531-evidence/003-s3.png",
+      "path": "<home>/003-s3.png",
       "ok": true
     }
   ],
