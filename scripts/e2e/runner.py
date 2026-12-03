@@ -51,6 +51,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -89,6 +90,9 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
 SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
+# An entry marked "observe" may only frame and read the window. It never writes app data, so in rooms mode it may
+# run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
+OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
 # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
 # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
@@ -104,7 +108,8 @@ SIGN_IN_SETUP_SOLO = "setup-solo"
 SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_IN_SETUP_SOLO,)
 # `frame` may only be observed: it is the proof that setup finished, never a surface a sign_in recipe acts on.
 SIGN_IN_COMPLETION_IDS = ("frame",)
-# The first account sign-in may ask for this device's owner PIN before setup or migration. Mock mode supplies one
+# Account sign-in, device-admin setup, or the owner lock may ask for this device's owner PIN before setup
+# or migration, and a returning account may meet the owner lock after the email code. Mock mode supplies one
 # invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
 SIGN_IN_OWNER_PIN_IDS = (
     "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
@@ -592,8 +597,12 @@ FEATURE_OPS = {"press": "press", "scroll": "scroll", "scroll_until": "scroll", "
 # op is gated by it; `screenshot_inline` is not listed there.
 DESKTOP_HOST_FEATURES = {"press", "scroll", "hover", "drag", "viewport", "press_within", "assert_states"}
 IOS_HOST_FEATURES = {"press", "scroll", "drag", "swipe", "long_press", "system.back", "paste", "press_within",
-                     "assert_states"}
-ANDROID_HOST_FEATURES = IOS_HOST_FEATURES | {"system.rotate", "system.keyboard_show", "system.keyboard_hide"}
+                     "assert_states",
+                     # The runner performs these two on iOS simulators through simctl while the pinned host cannot
+                     # (hexuria/nsh-gpui-agent#52); every other feature in this set is the host's own advertisement.
+                     "system.background", "system.foreground"}
+ANDROID_HOST_FEATURES = (IOS_HOST_FEATURES - {"system.background", "system.foreground"}) | {
+    "system.rotate", "system.keyboard_show", "system.keyboard_hide"}
 DESKTOP_TARGETS = ("macos", "linux", "windows")
 MOBILE_TARGETS = ("ios", "android")
 
@@ -720,7 +729,11 @@ def is_send_step(step, params=None):
     """A step that would queue, send, submit or file a return: a press on a control so named, or such an invoke."""
     op = step.get("op", "")
     if op in PRESS_OPS or op == "invoke":
-        return any(words(item) & SEND_WORDS for item in selectors(step, params))
+        found = selectors(step, params)
+        # First-run setup's admin-PIN Continue button is named submit but writes no return.
+        if set(found) == {"setup-pin-submit"}:
+            return False
+        return any(words(item) & SEND_WORDS for item in found)
     return False
 
 
@@ -810,7 +823,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
             continue
-        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "owner-lock-pin"):
+        if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "setup-admin-pin", "owner-lock-pin"):
             continue
         if (mock_digit or mock_erase) and any(is_sign_in_code_box(described) for described in descriptions):
             continue
@@ -835,7 +848,7 @@ def is_sign_in_step(step, params=None):
     return False
 
 
-def sign_in_recipe_problem(step, params=None, accounts="bypass"):
+def sign_in_recipe_problem(step, params=None, accounts="bypass", secret_started=False):
     """Why a step cannot be in a recipe marked sign_in, or None. The rule is allow-list based because the runner's own
     gpui-agent op names and the app's stable id prefixes are not recipe-chosen strings: a recipe can name gate-root or
     fpQueue, but cannot make `fp-*` begin with `gate-`, `sign-in-` or `setup-`. An unresolved placeholder is checked
@@ -860,13 +873,13 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     # `--delivery` at lines 2311-2321, assert's `--id`, `--target`, `--name`, `--value`, `--role`, `--checked`,
     # `--exists`, `--absent`, `--visible`, `--in-viewport`/`--in_viewport` and key=value forms (including
     # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
-    # runner models only target selection; assertion state, fingerprints and pacing hide semantics this boundary
-    # does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused. Mock mode uses
+    # runner models target selection plus wait_until's visibility/absence check; the remaining assertion state,
+    # fingerprints and pacing hide semantics this boundary does not check, so they are refused. Mock mode uses
     # only invented example.com accounts and runner-supplied codes, so unambiguous JSON evidence may pace typing
-    # and screenshot the observation points.
+    # and screenshot the observation points before a secret has been typed.
     mock_evidence = accounts == "mock" and not step.get("tokens")
     mock_pace = mock_evidence and op == "type"
-    mock_shot = mock_evidence and op in ("assert", "wait_until")
+    mock_shot = mock_evidence and op in ("assert", "wait_until") and not secret_started
     for flag in ("--screenshot", "--fp", "--key-delay-ms"):
         allowed = (flag == "--key-delay-ms" and mock_pace) or (flag == "--screenshot" and mock_shot)
         if flag in tokens and not allowed:
@@ -878,22 +891,26 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     if op in ("assert", "wait_until"):
         allowed = {"--id", "--target", "--name"}
         if op == "wait_until":
-            allowed |= {"--timeout-ms", "--timeout_ms"}
+            allowed |= {"--timeout-ms", "--timeout_ms", "--absent"}
         if mock_evidence:
             allowed.add("--screenshot")
         for token in tokens:
             if token.startswith("--") and token not in allowed:
                 return f"flag {token!r}"
             if "=" in token and not token.startswith("-"):
-                key = token.split("=", 1)[0].replace("-", "_")
-                if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
+                key, value = token.split("=", 1)
+                key = key.replace("-", "_")
+                visible_wait = op == "wait_until" and key == "visible" and value.lower() in ("true", "false")
+                if (key not in {"id", "target", "name"} and not visible_wait
+                        and not (op == "wait_until" and key == "timeout_ms")):
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
-                     "state", "states", "fp"}
-        if not mock_evidence:
-            unmodeled |= {"screenshot", "key_delay_ms"}
+                     "state", "states", "fp", "key_delay_ms"}
+        if not mock_shot:
+            unmodeled.add("screenshot")
         for field in unmodeled & set(step):
-            if field in step and step.get(field) is not None:
+            visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
+            if field in step and step.get(field) is not None and not visible_wait_field:
                 return f"flag {field.replace('_', '-')!r}"
     target = step.get("target")
     if target is None and op in TARGET_OPS:
@@ -938,17 +955,28 @@ def sign_in_recipe_problem(step, params=None, accounts="bypass"):
     return None
 
 
+def enters_sign_in_secret(step):
+    """Whether this step types into a code/PIN/secret control; later screenshots could expose what was typed."""
+    if step.get("op") not in TYPING_OPS:
+        return False
+    haystack = " ".join(str(step.get(key) or "") for key in ("target", "name", "text", "value", "key")).lower()
+    return any(word in haystack for word in ("code", "pin", "password", "passcode", "secret", "token"))
+
+
 def step_problems(steps, params, file, entry, names=None, accounts="bypass"):
     """What a recipe's steps must not do, as sentences, with `params` bound."""
     problems = []
+    secret_started = False
     for step in steps:
         what = step.get("target") or step.get("name") or step.get("op")
         if entry.get("sign_in"):
-            boundary = sign_in_recipe_problem(step, params, accounts=accounts)
+            boundary = sign_in_recipe_problem(step, params, accounts=accounts, secret_started=secret_started)
             if boundary:
                 problems.append(f"{file} uses {boundary}: sign_in recipes may use only "
                                 f"{', '.join(sorted(SIGN_IN_RECIPE_OPS))} on gate-*, sign-in-* or the "
                                 "first-run setup boundary")
+        if entry.get("sign_in") and enters_sign_in_secret(step):
+            secret_started = True
         if is_send_step(step, params) and not entry.get("send"):
             problems.append(f"{file} presses {what!r}, a send step, but the suite does not mark the recipe "
                             "\"send\": true")
@@ -1288,6 +1316,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             except SuiteError as error:
                 problems.append(f"{where}: {error}")
                 continue
+            problems.extend(f"{where}: {problem}" for problem in relaunch_structure_problems(path))
             missing = sorted(placeholders(path) - supplied)
             if missing:
                 problems.append(f"{where}: {file} uses ${', $'.join(missing)}, which the suite does not supply")
@@ -1299,9 +1328,14 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 for param in sorted(recipe_declared_params(path) - used_placeholders):
                     problems.append(f"{where}: {file}: param `{param}` is declared but no step uses ${param}")
             bound = {**params, **(entry.get("set") or {}), **runner_params}
+            if entry.get("observe") and entry.get("sign_in"):
+                problems.append(f"{where}: observe and sign_in are mutually exclusive")
             for step in steps:
                 if step.get("key_delay_ms") is not None and step.get("op") != "type":
                     problems.append(f"{where}: {file}: key_delay_ms on {step.get('op')} (only type is paced)")
+                if entry.get("observe") and step.get("op") not in OBSERVE_RECIPE_OPS:
+                    problems.append(f"{where}: {file}: observe recipes may use only "
+                                    f"{', '.join(sorted(OBSERVE_RECIPE_OPS))} (step {step.get('id') or step.get('op')})")
             for context in feature_check_contexts(feature_check):
                 target, form_factor = context["target"], context["form_factor"]
                 primaries = {variant(entry, form_factor, target)}
@@ -1316,6 +1350,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 for position, step in enumerate(steps, 1):
                     feature = step_feature(step)
                     if not feature or feature in features:
+                        continue
+                    if (target == "ios" and step.get("op") == "system"
+                            and step.get("action") in ("background", "foreground")):
                         continue
                     if not fallback_only and host_need_covers(entry, feature, context):
                         continue
@@ -1676,6 +1713,132 @@ def write_recipe_slices(path, points, folder):
     return parts
 
 
+def ios_external_system_positions(path, context):
+    """The positions of a JSON recipe's iOS background/foreground steps the runner must perform itself.
+
+    The pinned iOS window-plane host does not implement those actions (hexuria/nsh-gpui-agent#52). On iOS
+    simulator runs the runner therefore drives the real operating-system transition through simctl between gpui-agent
+    slices. Once the host advertises the feature the op runs through gpui-agent itself and this list is empty.
+    """
+    if context.get("target") != "ios" or not is_json_recipe(path):
+        return []
+    positions = []
+    for index, step in enumerate(json.loads(Path(path).read_text(encoding="utf-8")).get("steps") or []):
+        if step.get("op") != "system" or step.get("action") not in ("background", "foreground"):
+            continue
+        if f"system.{step.get('action')}" in set(context.get("features") or ()):
+            continue
+        positions.append(index)
+    return positions
+
+
+def write_ios_system_recipe_parts(path, positions, folder):
+    """Write JSON slices that omit the externally performed system steps, preserving the original step ids."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    source = data["steps"]
+    ids = step_ids(path)
+    sequence = []
+    start = 0
+    number = 0
+    for position in positions:
+        if position > start:
+            number += 1
+            part_path = Path(folder) / f"system-slice-{number}.json"
+            part_steps = source[start:position]
+            part = dict(data)
+            part["steps"] = part_steps
+            if isinstance(part.get("params"), list):
+                used = set()
+                for step in part_steps:
+                    used |= placeholders_in_step(step, ids)
+                part["params"] = [param for param in part["params"] if param_declaration_name(param) in used]
+            part_path.write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
+            original_ids = ids[start:position]
+            sequence.append({"kind": "recipe", "path": part_path, "start": start, "end": position,
+                             "number": number, "ids": original_ids,
+                             "id_map": dict(zip(original_ids, original_ids))})
+        action = source[position].get("action")
+        sequence.append({"kind": "system", "action": action, "position": position, "id": ids[position]})
+        start = position + 1
+    if start < len(source):
+        number += 1
+        part_path = Path(folder) / f"system-slice-{number}.json"
+        part_steps = source[start:]
+        part = dict(data)
+        part["steps"] = part_steps
+        if isinstance(part.get("params"), list):
+            used = set()
+            for step in part_steps:
+                used |= placeholders_in_step(step, ids)
+            part["params"] = [param for param in part["params"] if param_declaration_name(param) in used]
+        part_path.write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
+        original_ids = ids[start:]
+        sequence.append({"kind": "recipe", "path": part_path, "start": start, "end": len(source),
+                         "number": number, "ids": original_ids,
+                         "id_map": dict(zip(original_ids, original_ids))})
+    return sequence
+
+
+def ios_system_simctl(action, log):
+    """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None."""
+    bundle = "com.longbridge.nsh.host"
+    if action == "background":
+        command = ["xcrun", "simctl", "openurl", "booted", "https://example.com/"]
+    else:
+        command = ["xcrun", "simctl", "launch", "booted", bundle]
+    run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    output = (run.stderr or run.stdout or "").strip()
+    log.line("ios-system", action, output or "done", 0)
+    if run.returncode:
+        return f"simctl {action} failed: {output}"
+    # The lifecycle notification and the window's settle need wall-clock time; keep the app visibly away long
+    # enough that a missing lock cannot hide inside the same frame.
+    time.sleep(2.0 if action == "background" else 1.0)
+    return None
+
+
+def run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder, positions, note, started):
+    """Run one JSON iOS recipe around externally performed background/foreground system steps."""
+    sequence = write_ios_system_recipe_parts(path, positions, folder)
+    parts = [item for item in sequence if item["kind"] == "recipe"]
+    runs = []
+    terminal = None
+    system_error = None
+    for item in sequence:
+        if item["kind"] == "system":
+            system_error = ios_system_simctl(item["action"], log)
+            if system_error:
+                terminal = {"part": parts[-1] if parts else {"id_map": {}}, "code": 1, "stdout": "",
+                            "stderr": f"{item['id']}: {system_error}", "receipt": None, "receipt_path": None}
+                break
+            continue
+        code, stdout, stderr, receipt, receipt_path = run_recipe_file(
+            agent, item["path"], params, entry, folder, log, receipt_name=f"system-slice-{item['number']}-receipt.json",
+            screenshot_dir=folder / f"system-slice-{item['number']}-shots")
+        run = {"part": item, "code": code, "stdout": stdout, "stderr": stderr, "receipt": receipt,
+               "receipt_path": receipt_path}
+        runs.append(run)
+        if not (code == 0 and isinstance(receipt, dict) and receipt.get("ok")):
+            terminal = run
+            break
+    if terminal is None:
+        if runs:
+            terminal = runs[-1]
+        else:
+            terminal = {"part": {"id_map": {}}, "code": 1, "stdout": "", "stderr": "no non-system steps",
+                        "receipt": None, "receipt_path": None}
+    step_hint = None
+    if terminal.get("receipt") is None and terminal.get("part"):
+        mapped_stderr, step_hint = map_slice_stderr(path, terminal["part"], terminal.get("stderr") or "")
+        terminal = {**terminal, "stderr": mapped_stderr}
+    if recorder:
+        result["video"] = recorder.stop()
+    merged, merged_path = write_merged_receipt(path, parts, runs, folder)
+    redact_file(merged_path, log)
+    return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged, note,
+                         started, context, agent, log, folder, step_hint=step_hint)
+
+
 def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="receipt.json", screenshot_dir=None):
     """Run one recipe file through gpui-agent and return its process result, parsed receipt and receipt path."""
     used = placeholders(path)
@@ -1898,6 +2061,109 @@ def plan_entry(entry, suite, context):
     return file, None, None
 
 
+def relaunch_steps(path):
+    """The positions of runner-owned `relaunch` ops in a JSON recipe (zero-based step indexes)."""
+    if not is_json_recipe(path):
+        return []
+    return [index for index, step in enumerate(recipe_steps(path)) if step.get("op") == "relaunch"]
+
+
+def without_relaunch_steps(path, output):
+    """Write a JSON recipe with runner-owned relaunch steps removed, for gpui-agent validation."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data["steps"] = [step for step in data.get("steps") or [] if step.get("op") != "relaunch"]
+    Path(output).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return Path(output)
+
+
+def normalized_relaunch_disconnect(receipt):
+    """A receipt copy whose terminal no-reply is the expected disconnect before relaunch, or the original receipt."""
+    if not isinstance(receipt, dict) or receipt.get("ok"):
+        return receipt, False
+    steps = receipt.get("steps") or []
+    if not steps:
+        return receipt, False
+    last = steps[-1]
+    if last.get("error_code") != "no_reply" or "connection closed" not in str(last.get("error") or ""):
+        return receipt, False
+    fixed = dict(receipt)
+    fixed_steps = [dict(step) for step in steps]
+    fixed_steps[-1].update(ok=True, error=None, error_code=None,
+                           note="expected disconnect before runner relaunch")
+    fixed["steps"] = fixed_steps
+    fixed["ok"] = all(step.get("ok") for step in fixed_steps)
+    return fixed, True
+
+
+def relaunch_structure_problems(path):
+    """Structural problems in a recipe's runner-owned relaunch ops."""
+    steps = recipe_steps(path)
+    at = [index for index, step in enumerate(steps) if step.get("op") == "relaunch"]
+    if not at:
+        return []
+    if not is_json_recipe(path):
+        return [f"{path}: op relaunch needs a JSON recipe"]
+    problems = []
+    for index in at:
+        step_id = steps[index].get("id") or f"s{index + 1}"
+        if index == 0:
+            problems.append(f"{path}: relaunch step {step_id} has no driven step before it")
+        if index == len(steps) - 1:
+            problems.append(f"{path}: relaunch step {step_id} has no driven step after it")
+        if index + 1 in at:
+            problems.append(f"{path}: relaunch step {step_id} is consecutive with another relaunch")
+    return problems
+
+
+def steps_without_cross_part_needs(steps):
+    """Copies of `steps` whose `needs` name only steps inside this relaunch part; sequence across parts is the runner's."""
+    local = {step.get("id") for step in steps}
+    fixed = []
+    for step in steps:
+        item = dict(step)
+        needs = item.get("needs")
+        if isinstance(needs, list):
+            kept = [need for need in needs if need in local]
+            if kept:
+                item["needs"] = kept
+            else:
+                item.pop("needs", None)
+        fixed.append(item)
+    return fixed
+
+
+def write_relaunch_parts(path, folder):
+    """Write the non-relaunch runs of a JSON recipe, in order; each part says whether a relaunch follows it."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    parts = []
+    current = []
+    for step in data.get("steps") or []:
+        if step.get("op") == "relaunch":
+            if current:
+                parts.append({"steps": current, "relaunch_after": True})
+                current = []
+            continue
+        current.append(step)
+    if current:
+        parts.append({"steps": current, "relaunch_after": False})
+    written = []
+    for number, part in enumerate(parts, 1):
+        part_path = Path(folder) / f"relaunch-part-{number}.json"
+        piece = dict(data)
+        piece["steps"] = steps_without_cross_part_needs(part["steps"])
+        if isinstance(piece.get("params"), list):
+            used = set()
+            for step in part["steps"]:
+                used |= placeholders_in_step(step, step_ids(path))
+            piece["params"] = [param for param in piece["params"] if param_declaration_name(param) in used]
+        part_path.write_text(json.dumps(piece, indent=1) + "\n", encoding="utf-8")
+        ids = [step.get("id") or f"s{index}" for index, step in enumerate(part["steps"], 1)]
+        written.append({"path": part_path, "start": 0, "end": len(part["steps"]), "number": number,
+                        "ids": ids, "id_map": {step_id: step_id for step_id in ids},
+                        "relaunch_after": part["relaunch_after"]})
+    return written
+
+
 def run_entry(index, entry, suite, context, agent, log, out):
     started = time.monotonic()
     result = {"name": entry["name"], "status": None, "ms": 0, "note": None, "file": None}
@@ -1945,6 +2211,57 @@ def run_entry(index, entry, suite, context, agent, log, out):
         log.line("recipe", entry["name"], f"refused: {result['error']}", 0)
         return result
     recorder = context["recorder"](folder) if context.get("recorder") else None
+    ios_system_positions = ios_external_system_positions(path, context)
+    if ios_system_positions:
+        return run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder,
+                                     ios_system_positions, note, started)
+    relaunch_at = relaunch_steps(path)
+    if relaunch_at:
+        if context.get("relaunch") is None:
+            result.update(status="refused", error="op relaunch needs a desktop app launched by this runner")
+            result["ms"] = round((time.monotonic() - started) * 1000)
+            return result
+        parts = write_relaunch_parts(path, folder)
+        runs = []
+        terminal = None
+        for part in parts:
+            number = part["number"]
+            code, stdout, stderr, receipt, receipt_path = run_recipe_file(
+                agent, part["path"], params, entry, folder, log, receipt_name=f"relaunch-part-{number}-receipt.json",
+                screenshot_dir=folder / f"relaunch-part-{number}-shots")
+            if part["relaunch_after"]:
+                receipt, expected_disconnect = normalized_relaunch_disconnect(receipt)
+                if expected_disconnect and receipt.get("ok"):
+                    # gpui-agent cannot answer after a real quit; the relaunch itself is the proof that the process
+                    # ended and came back rather than merely dropping its control socket.
+                    code = 0
+            run = {"part": part, "code": code, "stdout": stdout, "stderr": stderr, "receipt": receipt,
+                   "receipt_path": receipt_path}
+            runs.append(run)
+            if not (code == 0 and isinstance(receipt, dict) and receipt.get("ok")):
+                terminal = run
+                break
+            if part["relaunch_after"]:
+                try:
+                    agent = context["relaunch"]()
+                except SuiteError as error:
+                    terminal = {**run, "code": 1, "stderr": str(error), "receipt": None}
+                    break
+        if terminal is None:
+            terminal = runs[-1]
+        if (context.pop("relaunch_layout_proof_needed", False) and terminal["code"] == 0
+                and isinstance(terminal.get("receipt"), dict) and terminal["receipt"].get("ok")):
+            if not mock_layout_is_proven(context["data"], context, log, need_database=False, timeout_s=10):
+                terminal = {**terminal, "code": 1,
+                            "stderr": "the relaunched app did not prove the same scratch device after the recipe: " +
+                                      str(context.get("layout_error") or "app.info did not answer"),
+                            "receipt": None}
+        if recorder:
+            result["video"] = recorder.stop()
+        merged, merged_path = write_merged_receipt(path, parts, runs, folder)
+        redact_file(merged_path, log)
+        return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged,
+                             note, started, context, agent, log, folder)
     if not late:
         code, stdout, stderr, receipt, _ = run_recipe_file(agent, path, params, entry, folder, log)
         if recorder:
@@ -2045,7 +2362,7 @@ def mock_count_problems(path, expected):
     return problems
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, practice=None):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2059,6 +2376,8 @@ def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None,
         raise SuiteError(f"--accounts mock: {MOCK_ACCOUNT_ADDR} already listens, and mock_account has no health or "
                          "version route by which the listener can be identified; stop it and rerun")
     command = [just, "mock-account", "--auto-approve", "--bind", "127.0.0.1", "--port", str(MOCK_ACCOUNT_PORT)]
+    if state_dir:
+        command += ["--state", str(state_dir)]
     if practice:
         command += ["--practice", practice]
     kwargs = {"cwd": ROOT, "env": env, "stderr": subprocess.STDOUT}
@@ -2180,6 +2499,49 @@ class Recorder:
             run_child([self.adb, "pull", "/sdcard/e2e-recording.mp4", str(self.file)], capture_output=True)
             run_child([self.adb, "shell", "rm", "-f", "/sdcard/e2e-recording.mp4"], capture_output=True)
         return str(self.file) if self.file.exists() else None
+
+
+
+
+def booted_ios_udid():
+    """The booted iOS Simulator UDID, when exactly one is booted."""
+    try:
+        out = run_child(["xcrun", "simctl", "list", "devices", "booted", "-j"], capture_output=True, text=True, timeout=20).stdout
+        devices = json.loads(out).get("devices", {})
+    except Exception:
+        return None
+    booted = [device.get("udid") for runtime in devices.values() for device in runtime if device.get("state") == "Booted"]
+    return booted[0] if len(booted) == 1 else None
+
+
+
+def ios_status_bar_preset(preset, log):
+    """Apply an iOS Simulator status-bar preset through devicectl (deterministic store screenshots)."""
+    udid = booted_ios_udid()
+    if not udid:
+        raise SuiteError("the booted iOS Simulator could not be identified for its status-bar preset")
+    done = run_child(["xcrun", "devicectl", "device", "simulate", "statusBar", "preset", "--device", udid, preset],
+                     capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise SuiteError(f"the iOS Simulator status-bar preset `{preset}` was refused: "
+                         f"{(done.stderr or done.stdout).strip()[-160:]}")
+    log.line("status-bar", preset, "iOS Simulator status bar set", 0)
+
+
+def rotate_ios_simulator(orientation, log):
+    """Rotate the booted iOS Simulator through devicectl (simctl itself has no orientation verb)."""
+    udid = booted_ios_udid()
+    if not udid:
+        raise SuiteError("the booted iOS Simulator could not be identified for a store-shot rotation")
+    value = {"landscape": "landscapeLeft", "portrait": "portrait"}.get(orientation)
+    if value is None:
+        raise SuiteError(f"unknown iOS Simulator orientation `{orientation}`")
+    done = run_child(["xcrun", "devicectl", "device", "orientation", "set", "--device", udid, value],
+                     capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise SuiteError(f"the iOS Simulator would not rotate to {orientation}: "
+                         f"{(done.stderr or done.stdout).strip()[-160:]}")
+    log.line("rotate", value, "iOS Simulator orientation set", 0)
 
 
 def launch(target, db, env, out, log, just):
@@ -2379,8 +2741,18 @@ def check(suite_name, cli, accounts="bypass"):
                 if paced and not version_at_least(cli_version, needed_cli or "999.0.0"):
                     print(f"skip  {file}: paced typing needs gpui-agent-cli {needed_cli}")
                     continue
-                done = run_child([cli, "recipe", "--schema", str(SCHEMA), "validate", str(path)],
-                                      capture_output=True, text=True)
+                validate_path = path
+                temp_validate = None
+                if relaunch_steps(path):
+                    temp_validate = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8")
+                    temp_validate.close()
+                    validate_path = without_relaunch_steps(path, temp_validate.name)
+                try:
+                    done = run_child([cli, "recipe", "--schema", str(SCHEMA), "validate", str(validate_path)],
+                                          capture_output=True, text=True)
+                finally:
+                    if temp_validate is not None:
+                        Path(temp_validate.name).unlink(missing_ok=True)
                 validated += 1
                 if done.returncode:
                     problems.append(f"{entry['name']}: {file}: {(done.stderr or done.stdout).strip()[-300:]}")
@@ -2403,7 +2775,11 @@ def parse_args(argv):
     parser.add_argument("--no-launch", action="store_true", help="drive an app already started with nsh-run-agent")
     parser.add_argument("--accounts", choices=("bypass", "mock", "test"), default="bypass",
                         help="bypass the account gate (default), or run signed out against the loopback mock")
+    parser.add_argument("--mock-state", metavar="DIR",
+                        help="with --accounts mock: keep the mock's accounts, sessions and devices in DIR "
+                             "across restarts, so a later run signs in as the same user (the mock's --state)")
     parser.add_argument("--keep-data", action="store_true", help="Android: keep the emulator's test database")
+    parser.add_argument("--android-no-captures", action="store_true", help="Android: leave FLAG_SECURE on in the test run")
     parser.add_argument("--allow-send", action="store_true",
                         help="run recipes marked send (Queue): also needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1")
     parser.add_argument("--only", action="append", default=[], help="run only this recipe (repeatable)")
@@ -2416,6 +2792,10 @@ def parse_args(argv):
     args = parser.parse_args(argv)
     if args.target != "check" and args.accounts in ("mock", "test") and args.no_launch:
         raise SuiteError(f"--accounts {args.accounts} cannot run with --no-launch: the app must be one this run launched")
+    if args.mock_state and args.accounts != "mock":
+        raise SuiteError("--mock-state belongs to --accounts mock")
+    if args.mock_state and not Path(args.mock_state).is_absolute():
+        raise SuiteError(f"--mock-state needs an absolute path, not {args.mock_state}")
     if args.accounts in ("mock", "test") and args.db:
         raise SuiteError(f"--accounts {args.accounts} runs in rooms mode in its own device folder and cannot take --db")
     if args.target == "android" and args.accounts == "test":
@@ -2654,6 +3034,7 @@ def run(args):
                 env["E2E_ANDROID_DEVICE_DIR"] = str(mock_device_dir)
         if args.accounts == "mock":
             mock_proc = start_mock_account(args.just, env, out, log, args.launch_timeout,
+                                           state_dir=args.mock_state,
                                            practice=MOCK_REVIEW_ACCOUNT if mock_relay else None)
             if args.target == "android":
                 mock_reverse = android_mock_reverse(env, log)
@@ -2684,7 +3065,7 @@ def run(args):
                     assert_android_dev_env_not_mock(env, log)
                 if not args.keep_data:
                     if args.accounts == "mock":
-                        dev_env = android_mock_dev_env(addr, mock_device_dir)
+                        dev_env = android_mock_dev_env(addr, mock_device_dir, captures=not args.android_no_captures)
                     elif args.accounts == "bypass":
                         dev_env = android_bypass_dev_env(addr)
                     else:
@@ -2706,6 +3087,8 @@ def run(args):
         features = list(hello.get("features") or [])
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
         header.update(platform=hello.get("platform"), os=hello.get("os"), features=features, form_factor=form_factor)
+        if args.target == "ios" and suite.get("status_bar"):
+            ios_status_bar_preset(suite["status_bar"], log)
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
         launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
         probe_reply = None
@@ -2725,11 +3108,37 @@ def run(args):
             raise SuiteError(f"the app on {addr} does not answer app.info with \"database\": \"test\" "
                              f"({header['database'] or 'no answer'}): drive only a test build on a scratch database")
         context = {"target": args.target, "form_factor": form_factor, "features": features,
-                   "env": os.environ if args.no_launch else env, "launched": not args.no_launch,
+                   "env": os.environ if args.no_launch else env, "launched": not args.no_launch, "data": data,
                    "database": header["database"], "params": account_params, "accounts": args.accounts,
                    "data_plane": header["data_plane"], "allow_send": args.allow_send,
                    "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None}
+        if launched_desktop:
+            def relaunch_app():
+                """Start the same scratch-device desktop app again after a recipe's runner-owned relaunch op."""
+                nonlocal proc, window
+                stop(proc, log)
+                proc = None
+                try:
+                    shutil.copyfile(out / "app.log", out / "app-before-relaunch.log")
+                except OSError:
+                    pass
+                deadline = time.monotonic() + 30
+                while (port_answers(addr) or port_answers(data_plane(addr))) and time.monotonic() < deadline:
+                    time.sleep(0.25)
+                if port_answers(addr) or port_answers(data_plane(addr)):
+                    raise SuiteError(f"the app did not release {addr} before relaunch")
+                proc = launch(args.target, db, env, out, log, args.just)
+                window = Agent(args.cli, addr, env, log, args.reply_timeout_ms)
+                hello = wait_for(window, proc, args.launch_timeout, log, "window plane after relaunch")
+                if not hello:
+                    raise SuiteError(f"the relaunched window's control plane on {addr} never answered")
+                if args.accounts == "mock" and mock_device_dir:
+                    context["relaunch_layout_proof_needed"] = True
+                log.line("relaunch", str(mock_device_dir or db), "same scratch device and data", 0)
+                return window
+
+            context["relaunch"] = relaunch_app
         if args.accounts in ("mock", "test"):
             header["rooms_mode"] = True
             header["device_dir"] = str(mock_device_dir)
@@ -2794,7 +3203,7 @@ def run(args):
                                 "note": f"{stopped} failed and the suite needs it"})
                 continue
             if args.accounts in ("mock", "test") and not context.get("rooms_database_proven") and (
-                    not entry.get("sign_in") or entry.get("plane") == "data"):
+                    entry.get("plane") == "data" or (not entry.get("sign_in") and not entry.get("observe"))):
                 if not mock_layout_is_proven(data, context, log, need_database=True):
                     raise SuiteError("the rooms-mode database proof failed: "
                                      f"{context.get('layout_error') or 'no answer'}; stopping before a recipe that writes")
@@ -2816,6 +3225,10 @@ def run(args):
                     raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
                                      "\n  ".join(problems))
                 prevalidated.update(index for index, _entry in unvalidated)
+            if entry.get("rotate"):
+                if args.target != "ios":
+                    raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
+                rotate_ios_simulator(entry["rotate"], log)
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
@@ -3428,7 +3841,7 @@ def android_bypass_dev_env(addr):
     )) + "\n"
 
 
-def android_mock_dev_env(addr, device_dir=None):
+def android_mock_dev_env(addr, device_dir=None, captures=True):
     """The private Android dev.env of a mock run: the same pinned settings baked into the development build, with the
     bypass set to 0 (set, but not exactly 1) so an old file cannot re-open the account gate."""
     return "\n".join((
@@ -3440,7 +3853,8 @@ def android_mock_dev_env(addr, device_dir=None):
         f"BUWIZ_ACCOUNT_URL={MOCK_ACCOUNT_URL}",
         "GPUI_AGENT=1",
         f"GPUI_AGENT_ADDR={addr}",
-    ) + (("BIR_DEVICE_DIR=" + str(device_dir),) if device_dir is not None else ())) + "\n"
+    ) + (("BIR_ANDROID_CAPTURES=1",) if captures else ())
+    + (("BIR_DEVICE_DIR=" + str(device_dir),) if device_dir is not None else ())) + "\n"
 
 
 def android_host_installed(adb, serial):

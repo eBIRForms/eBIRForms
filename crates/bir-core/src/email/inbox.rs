@@ -833,6 +833,19 @@ mod tests {
             .unwrap()
     }
 
+    fn save_verified_receipt(
+        db: &Database,
+        confirmation: &BirReceiptConfirmation,
+    ) -> crate::db::SubmissionReceipt {
+        db.save_submission_receipt_with_email_date_and_authentication(
+            confirmation,
+            None,
+            Some(&crate::receipt_auth::verified_bir_authentication_for_tests()),
+        )
+        .unwrap()
+        .0
+    }
+
     #[test]
     fn receipt_confirms_jane_when_juan_owns_the_inbox_grant() {
         let db = Database::open_in_memory_for_tests().expect("in-memory db");
@@ -879,7 +892,7 @@ mod tests {
             raw_text: "test".to_string(),
             raw_html: None,
         };
-        let (saved, _) = db.save_submission_receipt(&confirmation).unwrap();
+        let saved = save_verified_receipt(&db, &confirmation);
         mark_receipt_mailbox(&db, &saved);
         assert_eq!(
             db.confirm_submission_from_receipt(&saved).unwrap(),
@@ -930,9 +943,7 @@ mod tests {
             raw_text: "test".to_string(),
             raw_html: None,
         };
-        let (saved, _) = db
-            .save_submission_receipt(&email("00000000000001"))
-            .unwrap();
+        let saved = save_verified_receipt(&db, &email("00000000000001"));
         mark_receipt_mailbox(&db, &saved);
         assert_eq!(
             db.confirm_submission_from_receipt(&saved).unwrap(),
@@ -955,7 +966,7 @@ mod tests {
         let real = submit_lab_1601c(&db, mandatory_lab_1601c_draft());
         assert!(!real.submitted_dry_run);
         assert!(plan_email_poll_for_address(&db, SHARED_INBOX, chrono::Utc::now()).still_pending);
-        let (saved, _) = db.save_submission_receipt(&email(&real.tin)).unwrap();
+        let saved = save_verified_receipt(&db, &email(&real.tin));
         mark_receipt_mailbox(&db, &saved);
         assert_eq!(
             db.confirm_submission_from_receipt(&saved).unwrap(),
