@@ -98,13 +98,18 @@ pub(crate) fn unlock_room(locks_then: u64, subject: UnlockSubject) -> Result<boo
         })?;
         return Ok(false);
     }
-    // The record changes only with this verified proof: an owner proof clears it; a client proof writes exactly that client's TIN.
-    crate::bir_module::with_account_database(|db| match &subject {
-        UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
-        UnlockSubject::Client(tin_root) => {
-            crate::client_session::record_taxpayer_sign_in(db, tin_root)
-        }
-    })?;
+    // The record changes only when this proof has client truth to change. An owner
+    // proof with no client session is already the owner's room truth: do not take the
+    // room database lock only to delete a row that is not there (the migration path
+    // must finish while the room worker holds that lock).
+    if client_session || matches!(subject, UnlockSubject::Client(_)) {
+        crate::bir_module::with_account_database(|db| match &subject {
+            UnlockSubject::Owner => crate::client_session::clear_taxpayer_sign_in(db),
+            UnlockSubject::Client(tin_root) => {
+                crate::client_session::record_taxpayer_sign_in(db, tin_root)
+            }
+        })?;
+    }
     {
         let mut state = room_unlock_state();
         if state.locks != locks_then {
