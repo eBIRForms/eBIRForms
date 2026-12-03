@@ -190,9 +190,6 @@ pub(super) struct SafetyCopy {
     pub(super) zip_name: String,
     pub(super) zip_sha256: String,
     pub(super) proof: Option<CopyProof>,
-    /// The zip already survived from an earlier attempt. Its presence is what lets a retry
-    /// recognise copy output it left at the room path after a real process kill.
-    pub(super) reused: bool,
 }
 
 pub(super) enum CopyError {
@@ -312,7 +309,6 @@ pub(super) fn raw_safety_copy(
                 zip_name: file_name.to_owned(),
                 zip_sha256,
                 proof: Some(proof.clone()),
-                reused: true,
             });
         }
     }
@@ -364,7 +360,6 @@ pub(super) fn raw_safety_copy(
         zip_name,
         zip_sha256,
         proof: Some(proof),
-        reused: false,
     })
 }
 
@@ -381,6 +376,8 @@ fn write_zip(
         .create_new(true)
         .open(out)?;
     let mut zip = zip::ZipWriter::new(file);
+    // Stored keeps the safety copy fast even for a large legacy file in an unoptimized build:
+    // deflating one can take minutes, while the copy is the step that must finish before a kill.
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Stored)
         .large_file(size >= u64::from(u32::MAX) / 2);
@@ -883,9 +880,8 @@ pub(super) fn move_into_room(
             ));
         }
         // A real kill in the online-backup window leaves SQLite output that is not a byte prefix
-        // of the source (much of it can still be in the room WAL). When the matching safety zip
-        // survived from that attempt, this room file cannot be pre-claim room data: the direct
-        // move only runs for a room that was absent or pristine. Park it, never delete it.
+        // of the source (much of it can still be in the room WAL). The durable Copied step is what
+        // marks it as this claim's copy output, never pre-claim room data. Park it, never delete it.
         park_partial_room_copy(&room_file, &room_dir)
             .map_err(|error| io_transient("partial room aside", &error, true))?;
         room_exists = false;

@@ -1119,10 +1119,15 @@ fn second_account_mid_claim_moves_nothing_into_the_first_room() {
     );
     // A's own next sign-in resumes the move and finishes it in A's own room.
     let claim = install.claim();
-    let Start::Ready(resumed) = claim.start(&a) else {
-        panic!("A's durable credential proof did not resume its move")
+    let Start::Locked(locked) = claim.start(&a) else {
+        panic!("A is asked again for its unlock")
     };
-    let a_done = done_room(&resumed.claim(&claim));
+    let a_done = done_room(
+        &locked
+            .unlock(&claim, LegacyCredential::Pin("1357"))
+            .unwrap()
+            .claim(&claim),
+    );
     assert_eq!(a_done, a_room);
     assert!(
         install.room_file(&a_room).exists() && !install.legacy().exists(),
@@ -2897,11 +2902,7 @@ fn a_reunlock_after_a_zip_cut_completes_the_move() {
         install.legacy().exists(),
         "nothing was lost at the legacy path"
     );
-    let claim = install.claim();
-    let Start::Ready(ready) = claim.start(&a) else {
-        panic!("the durable credential proof did not resume the move")
-    };
-    let outcome = ready.claim(&claim);
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
     let room = done_room(&outcome);
     assert!(install.room_file(&room).is_file());
     assert!(!install.legacy().exists(), "the proven original is aside");
@@ -2920,11 +2921,7 @@ fn a_reunlock_after_a_room_copy_cut_completes_the_move() {
         install.legacy().exists(),
         "nothing was lost at the legacy path"
     );
-    let claim = install.claim();
-    let Start::Ready(ready) = claim.start(&a) else {
-        panic!("the durable credential proof did not resume the move")
-    };
-    let outcome = ready.claim(&claim);
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
     let room = done_room(&outcome);
     assert!(install.room_file(&room).is_file());
     assert!(!install.legacy().exists(), "the proven original is aside");
@@ -2948,11 +2945,15 @@ fn a_truncated_room_copy_is_parked_before_the_retry_opens_the_room() {
     std::fs::write(&room_file, &legacy_bytes[..100]).unwrap();
 
     let started = claim.start(&a);
-    let Start::Ready(ready) = started else {
-        panic!("the durable credential proof did not resume the retry")
-    };
-    let outcome = ready.claim(&claim);
-    assert_eq!(done_room(&outcome), room);
+    assert!(
+        matches!(started, Start::Locked(_)),
+        "the retry must still ask the old credential: {started:?}"
+    );
+    drop(started);
+    assert!(
+        !room_file.exists(),
+        "the partial copy stayed at the room path to be opened as the room"
+    );
     let parked = std::fs::read_dir(install.layout.room_dir(&room))
         .unwrap()
         .flatten()
@@ -2964,7 +2965,52 @@ fn a_truncated_room_copy_is_parked_before_the_retry_opens_the_room() {
         })
         .count();
     assert_eq!(parked, 1, "the partial copy is preserved aside");
+    drop(
+        crate::db::Database::open(&room_file)
+            .expect("the retry opens a clean room before the legacy credential"),
+    );
+
+    let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
+    assert_eq!(done_room(&outcome), room);
     assert!(!install.legacy().exists(), "the proven original is aside");
+}
+
+/// #1067: online-backup output is not a byte prefix of the source (pages can still be in the
+/// room WAL), so the byte-prefix check alone never recognises the real kill shape. The durable
+/// Copied step marks it as this claim's copy output: after the correct PIN is proved again, it is
+/// parked, never mistaken for room data, and the copy restarts.
+#[test]
+fn a_non_prefix_online_backup_partial_is_parked_and_the_copy_restarts() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let a = account("a");
+    locked_claim_cut_at(&install, &a, "1357", Cut::AfterCopyRecorded);
+    let claim = install.claim();
+    let room = room_of(&claim, &a);
+    let room_file = install.room_file(&room);
+    install.layout.create_room_dir(&room).unwrap();
+    std::fs::write(&room_file, b"sqlite backup output, not a byte prefix").unwrap();
+
+    let Start::Locked(locked) = claim.start(&a) else {
+        panic!("the interrupted copy did not ask for its credential again")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .expect("the correct PIN resumes the interrupted copy");
+    let outcome = ready.claim(&claim);
+    assert_eq!(done_room(&outcome), room);
+    assert!(!install.legacy().exists(), "the proven original is aside");
+    let parked = std::fs::read_dir(install.layout.room_dir(&room))
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("bir_data.partial-")
+        })
+        .count();
+    assert_eq!(parked, 1, "the non-prefix copy output is preserved aside");
 }
 
 /// Which PIN belongs to whom after a help-desk move: the legacy administrator PIN typed at the
@@ -3030,10 +3076,16 @@ fn a_cut_at_unlocked_offers_the_computer_login_again() {
     record.step = Step::Unlocked;
     claim.write_record(&record).unwrap();
     write_used_mark(&claim);
-    let Start::Ready(resumed) = claim.start(&a) else {
-        panic!("the durable credential proof did not resume the cut claim")
+    let Start::Locked(locked) = claim.start(&a) else {
+        panic!("not locked")
     };
-    assert_eq!(resumed.unlocked_by(), UnlockedBy::Pin);
+    assert!(
+        locked.offers_computer_login(&claim),
+        "the button stayed hidden after a kill during the copy"
+    );
+    locked
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
+        .expect("the computer login opens the resume");
 }
 
 /// After a kill before the move (the record at Copied, the legacy file present), the resume needs
@@ -3047,10 +3099,16 @@ fn a_cut_at_copied_with_the_legacy_file_present_offers_the_computer_login_again(
     locked_claim_cut_at(&install, &a, "1357", Cut::AfterCopyRecorded);
     assert!(install.legacy().exists());
     write_used_mark(&claim);
-    let Start::Ready(resumed) = claim.start(&a) else {
-        panic!("the durable credential proof did not resume the cut claim")
+    let Start::Locked(locked) = claim.start(&a) else {
+        panic!("not locked")
     };
-    assert_eq!(resumed.unlocked_by(), UnlockedBy::Pin);
+    assert!(
+        locked.offers_computer_login(&claim),
+        "the button stayed hidden after a kill before the move"
+    );
+    locked
+        .unlock(&claim, LegacyCredential::ComputerLogin { proven: true })
+        .expect("the computer login opens the resume");
 }
 
 /// The refusal that remains: a second use within one live claim, no start() between the uses. The

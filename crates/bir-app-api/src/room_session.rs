@@ -329,11 +329,15 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
         }
         return claim_outcome_result(outcome);
     }
-    // `started` still owns the first offer gate and its in-process claim token. Drop it before
-    // reconstructing the same files' offer for the answer; keeping it alive makes the fresh start
-    // look like a second overlapping claim, and the page answers that the offer is not open.
-    drop(started);
-    let locked = locked_offer_now(&claim, &claimant)?;
+    // A locked offer already carries exactly the gate and claim token this verb needs. Use that
+    // object instead of starting a second overlapping claim; only reconstruct when the first read
+    // was not that offer.
+    let locked = match started {
+        bir_core::legacy_claim::Start::Offer(bir_core::legacy_claim::OfferStart::Locked(
+            locked,
+        )) => locked,
+        _ => locked_offer_now(&claim, &claimant)?,
+    };
     let offer = match locked.unlock(&claim, credential) {
         Ok(offer) => offer,
         Err(refused) => return Ok(refusal_fields(refused.reason().clone()).into()),
@@ -1074,10 +1078,9 @@ mod tests {
         bir_core::platform::set_device_dir_override(None);
     }
 
-    /// #1067: a locked offer is unlocked through the same verb as a first claim. The first
-    /// reconstruction of the offer is dropped before the verb reconstructs it freshly for the
-    /// answer; holding it makes the fresh start look like another claim and the page answers
-    /// "the locked older data offer is not open now".
+    /// #1067: a locked offer is unlocked through the same verb as a first claim. The verb uses
+    /// the offer object its first start already returned; reconstructing it makes the fresh start
+    /// look like another claim and the page answers "the locked older data offer is not open now".
     #[test]
     fn locked_offer_unlock_reaches_the_offer_import() {
         if crate::test_isolation::isolate() {
