@@ -5,11 +5,13 @@ code reads (scanning crates/ and nsh/src, including names read through constants
 sources the shared prologue before anything else; and the REAL recipes, run with a stand-in for their
 cargo/nsh commands, see exactly the pass-through names plus what the recipe itself sets — no more."""
 
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -273,31 +275,81 @@ class EmptiedEnvironmentTests(unittest.TestCase):
 
 
 class WindowsRecipeEnvironmentTests(unittest.TestCase):
-    """The two batch failures run under the recipe's own environment: the Windows `test` recipe body,
-    its cargo invocation narrowed to exactly those two tests. CI runs cargo directly, so this case is
-    what actually exercises the emptied environment end to end on the Windows job."""
+    """The Windows `test` recipe body, end to end with cargo as a stand-in. The two batch failures
+    themselves are ordinary workspace Rust tests; compiling the workspace again inside this Python
+    job repeats the Rust lane and dominates the script suite without adding guard coverage. What this
+    case must prove is that those exact cargo invocations run under the recipe's emptied environment and safety pins."""
 
-    def test_the_two_batch_failures_pass_under_the_recipe_environment(self):
+    FIRST = ["test", "--locked", "-p", "bir-core", "--lib",
+             "a_logout_failure_is_tagged_instead_of_raw", "--", "--exact", "--nocapture"]
+    SECOND = ["test", "--locked", "-p", "bir-app-api", "--lib",
+              "every_reviewed_long_box_prints_whole_past_its_boxes", "--", "--exact", "--nocapture"]
+
+    def test_the_two_batch_failure_invocations_run_under_the_recipe_environment(self):
         if sys.platform != "win32":
             self.skipTest("the windows recipe body runs on the Windows CI job")
+        rust_sources = list((ROOT / "crates").rglob("*.rs"))
+        for test_name in ("a_logout_failure_is_tagged_instead_of_raw",
+                          "every_reviewed_long_box_prints_whole_past_its_boxes"):
+            self.assertTrue(any("fn " + test_name in source.read_text(encoding="utf-8", errors="ignore")
+                                for source in rust_sources),
+                            "the workspace cargo command no longer contains the named regression test")
         bodies = variant_bodies("test")
         script = dedent(bodies["windows"])
         script = "\n".join(line for line in script.splitlines() if not line.strip().startswith("#!")) + "\n"
         script = script.replace("cargo test --locked --workspace",
-            "cargo test --locked -p bir-core --lib a_logout_failure_is_tagged_instead_of_raw -- --exact --nocapture\n"
+            "cargo " + " ".join(self.FIRST) + "\n"
             "    if ($LASTEXITCODE) { exit $LASTEXITCODE }\n"
-            "    cargo test --locked -p bir-app-api --lib every_reviewed_long_box_prints_whole_past_its_boxes -- --exact --nocapture")
-        probe = Path(os.environ.get("TEMP", ".")) / "bir-recipe-env-test.ps1"
-        probe.write_text(script, encoding="utf-8")
-        log = Path(os.environ.get("TEMP", ".")) / "bir-recipe-env-test.log"
-        try:
-            with open(log, "w", encoding="utf-8", errors="replace") as handle:
-                ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT,
-                                     stdout=handle, stderr=subprocess.STDOUT, timeout=2400)
-            tail = log.read_text(encoding="utf-8", errors="replace")[-1500:] if log.exists() else ""
-        finally:
-            probe.unlink(missing_ok=True)
-        self.assertEqual(ran.returncode, 0, tail)
+            "    cargo " + " ".join(self.SECOND))
+        self.assertNotIn("cargo test --locked --workspace", script)
+        planted = {"BUWIZ_RELAY_SEND": "x", "DEVELOPER_MODE": "1", "BIR_LOG_DIR": "/tmp/x",
+                   "BIR_GUARD_KEEP": "BUWIZ_RELAY_SEND", "SOMETHING_NEVER_HEARD_OF": "1",
+                   "EBIR_TEST_ENV": "0", "BIR_AUTH_BYPASS": "0", "BIR_SFTP_DRY_RUN": "0",
+                   "BUWIZ_NO_KEYCHAIN": "0"}
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            bin_dir = directory / "bin"
+            bin_dir.mkdir()
+            stand_in = bin_dir / "cargo-stand-in.py"
+            stand_in.write_text("\n".join([
+                "import json, os, sys",
+                "from pathlib import Path",
+                "record = {'args': sys.argv[1:], 'env': dict(os.environ)}",
+                "with open(Path(__file__).with_name('cargo-log.jsonl'), 'a', encoding='utf-8') as handle:",
+                "    handle.write(json.dumps(record, sort_keys=True) + chr(10))",
+                "if Path(__file__).with_name('fail-first').exists() and 'bir-core' in sys.argv:",
+                "    raise SystemExit(3)",
+            ]) + "\n", encoding="utf-8")
+            (bin_dir / "cargo.cmd").write_text(
+                '@echo off\r\n"' + sys.executable + '" "%~dp0cargo-stand-in.py" %*\r\nexit /b %ERRORLEVEL%\r\n',
+                encoding="utf-8")
+            probe = directory / "recipe.ps1"
+            probe.write_text(script, encoding="utf-8")
+            env = dict(os.environ)
+            env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+            env.update(planted)
+            ran = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT, env=env,
+                                 capture_output=True, text=True, timeout=120)
+            self.assertEqual(ran.returncode, 0, ran.stdout[-1000:] + ran.stderr[-1000:])
+            log = bin_dir / "cargo-log.jsonl"
+            entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+            log.write_text("", encoding="utf-8")
+            (bin_dir / "fail-first").write_text("1", encoding="utf-8")
+            failed = subprocess.run(["pwsh", "-NoProfile", "-File", str(probe)], cwd=ROOT, env=env,
+                                    capture_output=True, text=True, timeout=120)
+            failed_entries = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        self.assertNotEqual(failed.returncode, 0, "the first failing cargo invocation must fail the recipe")
+        self.assertEqual([entry["args"] for entry in failed_entries], [self.FIRST],
+                         "the first failure did not stop before the second cargo invocation")
+        self.assertEqual([entry["args"] for entry in entries], [self.FIRST, self.SECOND],
+                         "the recipe did not run exactly the two narrowed cargo invocations")
+        for entry in entries:
+            visible = entry["env"]
+            for pin in PINS:
+                self.assertEqual(visible.get(pin), "1", pin + " was not pinned by the recipe")
+            for name in planted:
+                if name not in PINS:
+                    self.assertNotIn(name, visible, name + " reached cargo")
 
 
 if __name__ == "__main__":
