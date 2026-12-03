@@ -41,5 +41,11 @@ for (const look of AUTH_LOOKS) {
     await app.wait(400);
     await shoot(app, `migration-${look.name}-offered`);
 
+
+    app = await at("unlock");
+    await app.waitFor("id:legacy-unlock");
+    await app.wait(400);
+    await shoot(app, `migration-${look.name}-unlock`);
+
   }, 120_000);
 }

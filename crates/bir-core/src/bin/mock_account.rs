@@ -17,6 +17,7 @@ const USAGE: &str = "mock_account: local development accounts (no passwords, no 
   --expired-codes      every code has expired when it is checked
   --no-email           the email sign-in is not offered (404): the app uses the browser
   --ban EMAIL          that address's account is banned (repeatable)
+  --practice EMAIL     that address's account is the app-store review practice account (repeatable)
   --html               the email sign-in answers a challenge page (HTML), as a rule in front of a server can
   --html-429           the email sign-in answers the outer rate limit's HTML 429
   --busy-verify        the code check answers 503 busy (the server's waiting places are full)
@@ -64,6 +65,9 @@ fn args() -> Result<Option<(SocketAddr, MockOptions)>, String> {
             "--ban" => options
                 .banned
                 .push(args.next().ok_or("--ban needs an email")?),
+            "--practice" => options
+                .practice
+                .push(args.next().ok_or("--practice needs an email")?),
             "--html" => options.html = true,
             "--html-429" => options.html_429 = true,
             "--busy-verify" => options.busy_verify = true,
