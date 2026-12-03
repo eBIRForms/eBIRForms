@@ -3109,7 +3109,7 @@ mod tests {
             return;
         }
         let mut session = Session::new(UiQueue::new());
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
@@ -3139,7 +3139,7 @@ mod tests {
             return;
         }
         let mut session = session();
-        temp_env::with_vars(
+        bir_core::test_env::with_vars_scoped(
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,

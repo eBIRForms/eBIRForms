@@ -37,10 +37,10 @@ impl TokenSource {
 
     pub fn from_env() -> Self {
         Self::new(
-            std::env::var_os(TOKENS_ENV)
+            bir_core::test_env::var_os(TOKENS_ENV)
                 .filter(|path| !path.is_empty())
                 .map(PathBuf::from),
-            std::env::var(TOKEN_ENV).ok(),
+            bir_core::test_env::var(TOKEN_ENV).ok(),
         )
     }
 

@@ -1234,7 +1234,7 @@ frm1601c:txtLineBus
     #[test]
     #[ignore = "requires EBIRFORMS_1601C_SOURCE_DIR pointing to the reviewed external source pack"]
     fn locked_external_source_pack_matches_hashes_and_replays_all_100_plain_fields() {
-        let source_dir = std::env::var("EBIRFORMS_1601C_SOURCE_DIR")
+        let source_dir = crate::test_env::var("EBIRFORMS_1601C_SOURCE_DIR")
             .expect("set EBIRFORMS_1601C_SOURCE_DIR to the exact reviewed 1601Cv2018 folder");
         let directory = std::path::Path::new(&source_dir);
 
