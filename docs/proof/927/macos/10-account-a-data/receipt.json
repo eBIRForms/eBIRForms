@@ -15,14 +15,14 @@
       "ok": true,
       "elapsed_ms": 134,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-214244/10-account-a-data/002-s2.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261202-214244/10-account-a-data/002-s2.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-214244/10-account-a-data/002-s2.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261202-214244/10-account-a-data/002-s2.png",
       "ok": true
     }
   ],

@@ -65,14 +65,14 @@
       "ok": true,
       "elapsed_ms": 106,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-214244/04-sign-out-a/011-s11.png",
+        "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261202-214244/04-sign-out-a/011-s11.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/macos-20261202-214244/04-sign-out-a/011-s11.png",
+      "path": "$HOME/BuwizNsh/evidence/e2e/macos-20261202-214244/04-sign-out-a/011-s11.png",
       "ok": true
     }
   ],
