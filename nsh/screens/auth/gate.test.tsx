@@ -640,6 +640,7 @@ test("desktop: signed out as the menu's Sign Out does, the gate opens on its fir
   // The host's sign-out, then app.lockCloud: nothing else resets the sign-in (shell/desktop/actions.ts signOutOfTheAccount).
   await app.press("id:demo-sign-out");
   await app.waitFor("id:gate-start", { timeout: 15000 });
+  await app.waitUntil(() => app.texts().includes("system notification withdrawals: 1"), { timeout: 5000 });
   expect(app.shows("id:gate-email-page")).toBe(false);
   await app.press("id:gate-start-continue");
   await app.waitFor("id:gate-email-page");

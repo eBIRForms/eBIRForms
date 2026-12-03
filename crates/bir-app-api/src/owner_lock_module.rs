@@ -457,12 +457,13 @@ fn verify_owner_totp(arguments: &HostArguments) -> HostResult {
 /// unlocked) and this process forgot its unlock; false, and nothing done, in a room with no lock (N5) or with no
 /// room open. B2 makes the host enforce it.
 fn lock_now() -> HostResult {
-    crate::account_gate::lock_room_unlocked();
-    crate::account_gate::ensure_signed_in()?;
-    if !crate::bir_module::room_is_open() || crate::bir_module::open_room_has_no_lock_configured()?
+    if !crate::account_gate::is_unlocked()
+        || !crate::bir_module::room_is_open()
+        || crate::bir_module::open_room_has_no_lock_configured()?
     {
         return Ok(HostValue::Bool(false));
     }
+    crate::account_gate::lock_room_unlocked();
     Ok(HostValue::Bool(true))
 }
 
@@ -995,6 +996,50 @@ mod tests {
                 .is_some_and(|key| key.contains('-')),
             "the help-desk choice still returns its recovery key: {key:?}"
         );
+    }
+
+    #[test]
+    fn lock_now_signed_out_is_a_noop() {
+        let _room = Room::open("user-lock-signed-out");
+        call("set_owner_pin", pin("0817")).unwrap();
+
+        let answer = crate::account_gate::force_locked(|| call("lock_now", vec![]));
+        assert_eq!(answer.unwrap(), HostValue::Bool(false));
+        assert_eq!(state()["unlocked"], true);
+    }
+
+    #[test]
+    fn lock_now_in_a_client_session_keeps_the_client_scope_and_hides_owner_state() {
+        const CLIENT: &str = "000123453";
+        let _room = Room::open("user-lock-client-session");
+        call("set_owner_pin", pin("0817")).unwrap();
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("access_mode", "helpdesk")
+                .map_err(|error| HostError::new(error.to_string()))?;
+            crate::client_session::record_taxpayer_sign_in(db, CLIENT)
+        })
+        .unwrap();
+
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some(CLIENT)
+        );
+        let host = crate::bir_module::module();
+        let auth = crate::bir_module::to_json(
+            &host
+                .call("auth_state", &HostArguments::new(vec![]))
+                .unwrap(),
+        );
+        for key in [
+            "mode",
+            "admin_root",
+            "has_admin_pin",
+            "has_admin_totp",
+            "has_recovery_key",
+        ] {
+            assert!(auth[key].is_null(), "{key} leaked owner state: {auth}");
+        }
     }
 
     #[test]

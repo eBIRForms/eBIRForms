@@ -320,6 +320,7 @@ mod tests {
         assert!(is_unlocked());
         force_locked(|| {
             assert!(!is_unlocked());
+            assert!(!auth_bypass_enabled());
             assert!(ensure_signed_in().is_err());
         });
         assert!(is_unlocked());
