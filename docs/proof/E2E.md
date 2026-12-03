@@ -58,10 +58,12 @@ invented `$account_a` through the gate: the first mock code goes to `gpui-agent 
 parameter, command line, screenshot or log, and every mock `$code_N` value is redacted from the evidence files. Suites
 with a `sign_in` recipe keep that recipe-owned boundary instead.
 
-`--accounts mock` on the `android` target is refused before the mock is started, anything is written, or the app is
-launched: `BIR_DEVICE_DIR` cannot reach the app process on the device, and a host path does not exist there.
-Rooms-mode Android mock sign-in needs a device-side seam and is not supported yet; the older single-room Android mock
-behavior is not part of this mode. A plain fresh Android run still removes only the emulator's guarded test database.
+`--accounts mock` on the `android` target uses a device-side per-run folder under the host app's private
+`test-data` folder, never a runner-machine path. The emulator reaches the loopback mock through `adb reverse`.
+On a first install the folder and private `dev.env` cannot be written before the host exists; the launch hand-off
+writes them as soon as the host is installed and before it relaunches the host with the agent settings. The seam's
+marker and rooms-mode `app.info` proofs are then read through adb. The older single-room Android mock behavior is
+not part of this mode. A plain fresh Android run still removes only the emulator's guarded test database.
 A bypass-mode Android run first reads the host app's private `dev.env` and refuses one carrying stale mock settings,
 because dev.env wins over the next launch's baked settings; its refusal includes the exact adb `rm -f` command,
 quoted for PowerShell on Windows (the shell this page tells Windows users to paste into) and for a POSIX shell
