@@ -1,0 +1,139 @@
+{
+ "suite": "smoke",
+ "target": "ios",
+ "started": "20261203-052714",
+ "out": "/private/tmp/main6169-iphone-smoke-2",
+ "cli_version": "0.5.0",
+ "app_commit": "6169a30e",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-052714-beb499d2",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261203-052714-beb499d2/rooms/db5e8f275c2d61b648b734b4324ce1f3/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 9087,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 612,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 22682,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 8377,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants"
+  },
+  {
+   "name": "profile-facts",
+   "status": "pass",
+   "ms": 57,
+   "note": null,
+   "file": "agent-recipes/e2e/profile-facts.wants"
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 2350,
+   "note": null,
+   "file": "agent-recipes/e2e/navigate-phone.wants"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 3017,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 16915,
+   "note": "fallback: needs a host listing system.keyboard_hide",
+   "file": "agent-recipes/e2e/money-boxes-phone.json"
+  },
+  {
+   "name": "sheet-press",
+   "status": "pass",
+   "ms": 11410,
+   "note": null,
+   "file": "agent-recipes/e2e/sheet-press-phone.json"
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 13868,
+   "note": null,
+   "file": "agent-recipes/e2e/delete-row.json"
+  },
+  {
+   "name": "queue-send",
+   "status": "skipped (needs --allow-send)",
+   "ms": 0,
+   "note": "needs --allow-send",
+   "file": null
+  },
+  {
+   "name": "queue",
+   "status": "fail",
+   "ms": 22597,
+   "note": "precondition: Stops before the Queue control after Check reports no problems. The send rehearsal is queue-send, which runs just before this entry, refused unless --allow-send is explicitly passed.",
+   "file": "agent-recipes/e2e/queue-phone.json",
+   "step": "eoptn",
+   "error": "target_gone: fp-frm2551Qv2018:taxRateNA",
+   "error_code": "target_gone",
+   "line": null,
+   "screenshot": "/private/tmp/main6169-iphone-smoke-2/12-queue/failure.png",
+   "tree": "/private/tmp/main6169-iphone-smoke-2/12-queue/failure-tree.json"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 8356,
+   "note": null,
+   "file": "agent-recipes/e2e/birth-date-phone.json"
+  },
+  {
+   "name": "sign-out",
+   "status": "pass",
+   "ms": 3868,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants"
+  }
+ ]
+}
