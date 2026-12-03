@@ -12,6 +12,7 @@
   {
    "name": "lock-forgot-mock",
    "file": "lock-forgot-mock.wants",
+   "linux": "lock-forgot-mock-linux.wants",
    "macos": "lock-forgot-owner-proof.wants",
    "windows": "lock-forgot-owner-proof.wants",
    "ios": "lock-forgot-owner-proof.wants",
