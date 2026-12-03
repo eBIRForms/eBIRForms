@@ -303,6 +303,9 @@ struct CloseOutcome {
     /// on the real path before the machine is wired, where the phase never leaves SignedOut —
     /// the owner the cache named before the close cleared it.
     pub ended_owner: Option<bir_core::account_session::OwnerKey>,
+    /// The worker taken inside SESSION at an owner-ending close. Carrying it here closes the
+    /// liveness gap: a sign-in committing before the outside-SESSION stop sees the slot empty.
+    pub worker: Option<crate::bir_module::TakenWorker>,
 }
 
 /// How the owner-ending steps are decided (F2): they run when the owner really ends — a
@@ -321,8 +324,8 @@ fn owner_key_of(owner: &Owner) -> (String, String) {
 
 /// close_phase_locked: the always-half of the close, under SESSION (F2) — the epoch, the gate
 /// locked, practice off, the room out, the room path None, the phase SignedOut. The OWNER-ENDING
-/// half — the OAuth listeners and the TIN cache invalidated under SESSION, forget_device owing a
-/// run outside it — is decided by the kind and the previous owner.
+/// half — the OAuth listeners and the TIN cache invalidated under SESSION, the worker taken, and
+/// forget_device owing a run outside it — is decided by the kind and the previous owner.
 fn close_locked(
     session: &mut Session,
     kind: &CloseKind,
@@ -365,6 +368,11 @@ fn close_locked(
         dropped: room,
         owner_ended,
         epoch: session.epoch,
+        worker: if owner_ended {
+            Some(crate::bir_module::take_submission_worker_for_close())
+        } else {
+            None
+        },
         ended_owner: if owner_ended {
             previous
                 .map(|owner| bir_core::account_session::OwnerKey {
@@ -412,9 +420,18 @@ pub fn join_device_forget_threads() {
     }
 }
 
-fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
+fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
     if outcome.owner_ended {
         bir_core::notification::withdraw_delivered_notifications();
+        hooks::at("finish_close.before_worker_stop");
+        // The worker is process-wide only for the life of the owner. close_locked took it under
+        // SESSION, so a commit in this finish could already start the next owner's worker; only
+        // the wait and runtime drop happen here, outside the machine's lock. Queued work that was
+        // mid-flight keeps its database claim for its own owner's later return, and nothing of it
+        // can run under the next account.
+        if let Some(worker) = outcome.worker.take() {
+            crate::bir_module::finish_taken_submission_worker(worker);
+        }
     }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
@@ -463,7 +480,7 @@ fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
 /// drops after it lets go.
 pub fn close(reason: Reason) {
     hooks::at("close.locked");
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         if session.phase.kind() == PhaseKind::Quitting {
             // F7: Quitting is terminal — a close after it is a logged no-op, never a resurrection
@@ -483,7 +500,7 @@ pub fn close(reason: Reason) {
     };
     crate::owner_lock_module::owner_session_finished();
     tracing::info!("session closed: {reason:?}");
-    finish_close(&outcome, ForgetMode::Now);
+    finish_close(&mut outcome, ForgetMode::Now);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -573,8 +590,14 @@ fn begin_open_locked(
 
 /// begin_open's steps after SESSION is released (F17): the replaced room's Arc drops here,
 /// forget_device's half epoch-checked (F2), then the claim thread spawns.
-fn finish_open(spawn: Option<u64>, outcome: CloseOutcome, owner: Owner, engine: u64, why: OpenWhy) {
-    finish_close(&outcome, ForgetMode::Now);
+fn finish_open(
+    spawn: Option<u64>,
+    mut outcome: CloseOutcome,
+    owner: Owner,
+    engine: u64,
+    why: OpenWhy,
+) {
+    finish_close(&mut outcome, ForgetMode::Now);
     drop(outcome.dropped);
     hooks::at("finish_open.before_spawn");
     if let Some(epoch) = spawn {
@@ -760,7 +783,7 @@ pub fn close_if_owner(owner: &Owner, reason: Reason) -> bool {
     // in between means the inputs are stale and nothing is decided on them.
     let epoch_at_read = locked().epoch;
     let disk = crate::cloud_account::load_stored();
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         if session.epoch != epoch_at_read {
             tracing::info!("close_if_owner: the epoch moved under the read — nothing closes");
@@ -790,7 +813,7 @@ pub fn close_if_owner(owner: &Owner, reason: Reason) -> bool {
     };
     tracing::info!("session closed: {reason:?}");
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -851,7 +874,7 @@ pub(crate) fn sign_out_inner(
     hooks::at("sign_out.after_persist");
     // Step 2: the one SESSION section — the cache and the close together. The cache's owner is
     // the close's evidence on the real path, where the phase never left SignedOut (F2).
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         let now = bir_core::account_session::cache_owner_with_generation();
         if now != at_clear {
@@ -868,7 +891,7 @@ pub(crate) fn sign_out_inner(
     // old slot: a real sign-out closes it here, exactly as main did — never left open behind a
     // sign-out, the standing rule — and the menu shows the gate.
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -920,7 +943,7 @@ pub fn end_changed_server(server_url: &str, refresh_token: &str) {
         bir_core::account_session::cache_owner_with_generation()
     };
     hooks::at("end_changed_server.after_clear");
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         let now = bir_core::account_session::cache_owner_with_generation();
         if now != at_clear {
@@ -932,7 +955,7 @@ pub fn end_changed_server(server_url: &str, refresh_token: &str) {
         close_locked(&mut session, &CloseKind::OwnerEnds, cache_key)
     };
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -951,7 +974,7 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
         tracing::info!("close_signed_in_elsewhere after quit ignored: the session is terminal");
         return false;
     }
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         let cache_key = bir_core::account_session::stored_owner();
         if cache_key.as_ref() == Some(disk_owner) {
@@ -962,7 +985,7 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
         close_locked(&mut session, &CloseKind::OwnerEnds, cache_key)
     };
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -1047,7 +1070,7 @@ pub fn server_ended(
     // and a cache naming someone else is the "signed in elsewhere" case of [R6f], which closes
     // anyway. Before this, an unfilled cache meant the gate stayed unlocked and the room open
     // on the real runtime path.
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         let now = bir_core::account_session::cache_owner_with_generation();
         if now != at_clear {
@@ -1065,7 +1088,7 @@ pub fn server_ended(
     };
     // The real path's close, as in sign_out (F2): the old slot's room goes and the menu shows it.
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -1115,9 +1138,9 @@ pub fn signed_in(
         Begun::Open(spawn, outcome, owner) => {
             finish_open(spawn, outcome, owner, engine, OpenWhy::SignIn);
         }
-        Begun::Close(outcome) => {
+        Begun::Close(mut outcome) => {
             post_menu_notice();
-            finish_close(&outcome, ForgetMode::Backgrounded);
+            finish_close(&mut outcome, ForgetMode::Backgrounded);
             // F14, the sixth site: the room Arc drops BEFORE the sweep.
             drop(outcome.dropped);
             crate::open_room::sweep_registry();
@@ -2429,12 +2452,15 @@ pub(crate) fn reset_for_tests() {
     CORRUPT_STORE_RETRY.store(false, std::sync::atomic::Ordering::SeqCst);
     lock(&FORCE_NEXT_OPEN_ROOM).take();
     bir_core::legacy_claim::clear_fail_next_legacy_lock_for_test();
-    let dropped = {
+    let (dropped, worker) = {
         let mut session = locked();
-        let outcome = close_locked(&mut session, &CloseKind::OwnerEnds, None);
+        let mut outcome = close_locked(&mut session, &CloseKind::OwnerEnds, None);
         session.phase = Phase::SignedOut;
-        outcome.dropped
+        (outcome.dropped.take(), outcome.worker.take())
     };
+    if let Some(worker) = worker {
+        crate::bir_module::finish_taken_submission_worker(worker);
+    }
     drop(dropped);
 }
 
@@ -2552,7 +2578,7 @@ mod tests {
     /// The epoch bumps at every ownership-ending transition, and the mirror follows (§1).
     #[test]
     fn close_bumps_the_epoch_and_the_mirror() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2576,7 +2602,7 @@ mod tests {
     /// through the real sign-out close, before the room is forgotten.
     #[test]
     fn closing_the_account_withdraws_system_notifications() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2616,7 +2642,7 @@ mod tests {
     /// Box 2/35: the server ending the session is the same owner-ending close for notices.
     #[test]
     fn a_server_ended_close_withdraws_system_notifications() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2626,7 +2652,7 @@ mod tests {
     /// Box 2/35: the page/room closing is the same owner-ending close for notices.
     #[test]
     fn a_room_close_withdraws_system_notifications() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2636,7 +2662,7 @@ mod tests {
     /// Box 2/35: learning that the account signed in elsewhere is the same owner-ending close.
     #[test]
     fn a_signed_in_elsewhere_close_withdraws_system_notifications() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2647,7 +2673,7 @@ mod tests {
     /// the same account's replacement does not, so its notices continue (box 21).
     #[test]
     fn an_account_switch_withdraws_but_the_same_account_continues() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2669,7 +2695,7 @@ mod tests {
     /// quitting; another owner replaces (the epoch bumps again).
     #[test]
     fn begin_open_noops_for_the_same_owner() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2714,7 +2740,7 @@ mod tests {
     /// not move.
     #[test]
     fn begin_open_after_quit_is_refused() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2732,7 +2758,7 @@ mod tests {
     /// only the epoch catches A's stale commit.
     #[test]
     fn a_stale_epoch_alone_abandons() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2766,7 +2792,7 @@ mod tests {
     /// while the stored sign-in is B — and F12/F9: the phase is Blocked, never Opening forever.
     #[test]
     fn a_stored_owner_mismatch_alone_blocks() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2804,7 +2830,7 @@ mod tests {
     /// the same section (I1), and the line reading verifies it, not this test.
     #[test]
     fn the_gate_is_locked_until_commit_and_unlocked_after() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2840,7 +2866,7 @@ mod tests {
     /// strong reference is gone once close returns.
     #[test]
     fn close_after_open_locks_the_gate_and_drops_the_room_after_the_lock() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2873,7 +2899,7 @@ mod tests {
     /// starts no claim thread; released, Try again opens (D4c's machine half).
     #[test]
     fn begin_open_while_another_copy_holds_the_guard_is_blocked_transient() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2908,7 +2934,7 @@ mod tests {
     /// owner record exactly as they are.
     #[test]
     fn a_stale_registrations_discard_leaves_the_newer_key() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -2990,7 +3016,7 @@ mod tests {
     /// turn it meets the newer owner's record and skips: B's key survives A's forget.
     #[test]
     fn a_first_sends_key_survives_the_waiting_forget() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3060,7 +3086,7 @@ mod tests {
     /// SignedOut, never stranded in a phase with no sign-in behind it.
     #[test]
     fn a_credential_matched_server_ended_closes_whatever_the_epoch() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3104,7 +3130,7 @@ mod tests {
     /// A commit while nothing is opening is abandoned too (§2: illegal transitions refused).
     #[test]
     fn a_commit_outside_opening_installs_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3349,7 +3375,7 @@ mod tests {
     /// never A's. The claim's finish stands in its record.
     #[test]
     fn l1_a_crash_after_as_move_finished_by_b_opens_bs_room() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3378,7 +3404,7 @@ mod tests {
     /// signs in; that transient is A's claim's business, not a reason to keep B out of B's room.
     #[test]
     fn l1_a_transient_after_as_move_under_b_opens_bs_room() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3411,7 +3437,7 @@ mod tests {
     /// state at all.
     #[test]
     fn n1_a_transient_error_finishing_as_move_still_lets_b_open_bs_room() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3444,7 +3470,7 @@ mod tests {
     /// signed_in meets A's moved record. B still opens only B's room.
     #[test]
     fn l1_literal_sign_out_then_signed_in_never_opens_as_room_for_b() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3486,7 +3512,7 @@ mod tests {
     /// A's id, opening that id for B is refused and no room is installed.
     #[test]
     fn n3_a_store_row_naming_another_room_for_the_owner_is_refused() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3518,7 +3544,7 @@ mod tests {
     /// this process.
     #[test]
     fn b1_a_store_error_with_legacy_blocks_instead_of_opening_legacy_in_place() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3551,7 +3577,7 @@ mod tests {
     /// dead store.
     #[test]
     fn b1_busy_and_locked_store_errors_are_transient() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         for code in [5, 6] {
@@ -3573,7 +3599,7 @@ mod tests {
     /// never the legacy file opened instead of that room.
     #[test]
     fn b1_a_locked_legacy_file_with_rooms_opens_the_accounts_room_with_a_note() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3618,7 +3644,7 @@ mod tests {
     /// the legacy unlock; the locked file itself is never opened in place.
     #[test]
     fn b1_a_locked_legacy_file_without_rooms_opens_the_empty_room_for_unlock() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3641,7 +3667,7 @@ mod tests {
     /// real sign-in on the same locked install opens its own room for the legacy unlock, never the legacy file.
     #[test]
     fn lb1_a_practice_lookup_room_does_not_hide_the_locked_legacy_file() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3684,7 +3710,7 @@ mod tests {
     /// LB1's noise half: a stray entry inside rooms/ is not a room either.
     #[test]
     fn lb1_a_stray_entry_in_rooms_does_not_hide_the_locked_legacy_file() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3715,7 +3741,7 @@ mod tests {
     /// claim moving that file into the account's room cannot hide it from the room-keyed worker.
     #[test]
     fn a_recovery_notice_survives_the_legacy_claim_into_the_room() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3784,7 +3810,7 @@ mod tests {
 
     #[test]
     fn n3_a_lookup_created_non_practice_room_writes_its_store_row() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3809,7 +3835,7 @@ mod tests {
     /// N3's practice half and positive control for LB1's rule: a practice lookup room writes no row.
     #[test]
     fn n3_a_lookup_created_practice_room_writes_no_store_row() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3834,7 +3860,7 @@ mod tests {
     /// path in the log, never on screen.
     #[test]
     fn migration_record_read_details_never_carry_os_paths() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let path = std::path::PathBuf::from("<home>/private/device.db");
@@ -3859,7 +3885,7 @@ mod tests {
     /// store is retried, and the locked legacy file waits behind the legacy-unlock page.
     #[test]
     fn lb3_an_unusable_store_with_no_rooms_is_set_aside_and_legacy_opens() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3900,7 +3926,7 @@ mod tests {
     /// exist, the same unusable store is the support page and is never moved aside.
     #[test]
     fn lb3_an_unusable_store_with_rooms_is_never_set_aside() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3933,7 +3959,7 @@ mod tests {
     /// file, the retry leaves a usable store and the account's lookup-created room opens.
     #[test]
     fn n5_an_unusable_store_without_legacy_or_rooms_is_set_aside_and_the_room_opens() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3965,7 +3991,7 @@ mod tests {
     /// file is never opened in place; the store failure stays a page that can be retried.
     #[test]
     fn n5_a_newer_store_with_legacy_and_no_rooms_blocks_instead_of_opening_legacy() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -3996,7 +4022,7 @@ mod tests {
     /// blocks transiently instead of opening another account's legacy file in place.
     #[test]
     fn n6_the_store_fallback_never_opens_legacy_for_practice() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4027,7 +4053,7 @@ mod tests {
     /// legacy-in-place fallback: the store's state after the retry is unknown.
     #[test]
     fn n6_a_failed_store_retry_is_transient_not_legacy_in_place() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4058,7 +4084,7 @@ mod tests {
     /// The legacy bytes never change, so the old file is never opened in place or imported.
     #[test]
     fn lb5_a_locked_reappeared_file_opens_the_room_and_the_worker_sends_one_copy() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         const CHILD: &str = "BIR_APP_API_LB5_CHILD";
@@ -4149,7 +4175,7 @@ mod tests {
     /// LB4: the device-store page's detail carries no OS-user path.
     #[test]
     fn lb4_the_device_store_detail_never_shows_the_store_path() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4175,7 +4201,7 @@ mod tests {
     /// failure fires nothing, no transient blocks B, and B opens its own empty room.
     #[test]
     fn pf1_bs_own_pre_move_transient_error_still_blocks_with_try_again() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4217,7 +4243,7 @@ mod tests {
     /// blocked by an untagged transient of A's claim.
     #[test]
     fn n4_a_link_window_lock_failure_is_part_of_the_record_room_finish() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4250,48 +4276,53 @@ mod tests {
     /// of A's claim; nothing of B's is moving.
     #[test]
     fn a_second_account_never_reads_moving_while_the_firsts_move_finishes() {
-        if crate::test_isolation::run_in_child() {
-            return;
-        }
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
-        std::fs::hard_link(&room_file, scratch.layout.legacy_database()).unwrap();
-        // Park the finish before its unlink: the legacy file is still there, so a moving read
-        // would show. The hook is keyed by this install's device dir.
-        let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let release = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
-        *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
-            scratch.layout.device_dir().to_path_buf(),
-            parked.clone(),
-            release.clone(),
-        ));
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        // The finish is parked mid-link-window: B's boot is inside it now.
-        wait_bounded(&parked, "the link-finish pause of the second boot");
-        let observed = migration_state();
-        wait_bounded(&release, "the link-finish release of the second boot");
-        join_claim_threads();
-        assert!(
-            !matches!(observed, Some(MigrationState::Moving)),
-            "B read the moving page while A's move finished: {observed:?}"
-        );
-        assert!(
-            matches!(observed, Some(MigrationState::Opening)),
-            "B reads plain opening instead: {observed:?}"
-        );
-        assert_eq!(
-            snapshot().phase_kind,
-            PhaseKind::Open,
-            "B still opens: {:?}",
-            snapshot().phase_kind
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moving_while_the_firsts_move_finishes",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) = write_moved_claim_image(
+                    &scratch,
+                    &owner_a,
+                    bir_core::legacy_claim::Step::Moved,
+                );
+                std::fs::hard_link(&room_file, scratch.layout.legacy_database()).unwrap();
+                // Park the finish before its unlink: the legacy file is still there, so a moving read
+                // would show. The hook is keyed by this install's device dir.
+                let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
+                *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+                    scratch.layout.device_dir().to_path_buf(),
+                    parked.clone(),
+                    release.clone(),
+                ));
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                // The finish is parked mid-link-window: B's boot is inside it now.
+                wait_bounded(&parked, "the link-finish pause of the second boot");
+                let observed = migration_state();
+                wait_bounded(&release, "the link-finish release of the second boot");
+                join_claim_threads();
+                assert!(
+                    !matches!(observed, Some(MigrationState::Moving)),
+                    "B read the moving page while A's move finished: {observed:?}"
+                );
+                assert!(
+                    matches!(observed, Some(MigrationState::Opening)),
+                    "B reads plain opening instead: {observed:?}"
+                );
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "B still opens: {:?}",
+                    snapshot().phase_kind
+                );
+            },
         );
     }
 
@@ -4300,39 +4331,44 @@ mod tests {
     /// its words are the FIRST account's to see — the second opens its own room and never reads them.
     #[test]
     fn a_second_account_never_reads_moved_not_opened_for_the_firsts_move() {
-        if crate::test_isolation::run_in_child() {
-            return;
-        }
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
-        // The moved file is damaged since the record's hash: finishing it here ends in
-        // moved-not-opened — for A, never as B's page.
-        let mut bytes = std::fs::read(&room_file).unwrap();
-        let page = 4096.min(bytes.len() / 2);
-        for byte in &mut bytes[page..] {
-            *byte = 0xA5;
-        }
-        std::fs::write(&room_file, &bytes).unwrap();
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        join_claim_threads();
-        assert_eq!(
-            snapshot().phase_kind,
-            PhaseKind::Open,
-            "B opens its own room, not the moved-not-opened page: {:?}",
-            snapshot().phase_kind
-        );
-        assert!(
-            !matches!(
-                migration_state(),
-                Some(MigrationState::MovedNotOpened { .. })
-            ),
-            "B read the moved-not-opened page for A's move: {:?}",
-            migration_state()
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moved_not_opened_for_the_firsts_move",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) = write_moved_claim_image(
+                    &scratch,
+                    &owner_a,
+                    bir_core::legacy_claim::Step::Moved,
+                );
+                // The moved file is damaged since the record's hash: finishing it here ends in
+                // moved-not-opened — for A, never as B's page.
+                let mut bytes = std::fs::read(&room_file).unwrap();
+                let page = 4096.min(bytes.len() / 2);
+                for byte in &mut bytes[page..] {
+                    *byte = 0xA5;
+                }
+                std::fs::write(&room_file, &bytes).unwrap();
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "B opens its own room, not the moved-not-opened page: {:?}",
+                    snapshot().phase_kind
+                );
+                assert!(
+                    !matches!(
+                        migration_state(),
+                        Some(MigrationState::MovedNotOpened { .. })
+                    ),
+                    "B read the moved-not-opened page for A's move: {:?}",
+                    migration_state()
+                );
+            },
         );
     }
 
@@ -4341,36 +4377,38 @@ mod tests {
     /// is finished and it was never the second account's: its boot never reads moving.
     #[test]
     fn a_second_account_never_reads_moving_for_the_firsts_finished_move() {
-        if crate::test_isolation::run_in_child() {
-            return;
-        }
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
-        // The residue: the move is done, but the legacy file is still present.
-        std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        // Read while the boot is in flight, then after it settles: moving never appears.
-        let during = migration_state();
-        join_claim_threads();
-        let after = migration_state();
-        for (when, observed) in [("during", during), ("after", after)] {
-            assert!(
-                !matches!(observed, Some(MigrationState::Moving)),
-                "B read the moving page for A's finished move ({when}): {observed:?}"
-            );
-        }
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moving_for_the_firsts_finished_move",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) =
+                    write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
+                // The residue: the move is done, but the legacy file is still present.
+                std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                // Read while the boot is in flight, then after it settles: moving never appears.
+                let during = migration_state();
+                join_claim_threads();
+                let after = migration_state();
+                for (when, observed) in [("during", during), ("after", after)] {
+                    assert!(
+                        !matches!(observed, Some(MigrationState::Moving)),
+                        "B read the moving page for A's finished move ({when}): {observed:?}"
+                    );
+                }
+            },
+        );
     }
 
     /// The every-build invariant at the open path: even if a decision-layer regression forces A's
     /// room into B's open, the room is refused and B ends blocked with nothing open.
     #[test]
     fn l1_a_mismatched_room_never_opens_for_the_owner() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4395,7 +4433,7 @@ mod tests {
     /// A's moved record. It still opens only the practice account's own empty room.
     #[test]
     fn l1_a_practice_sign_in_after_as_move_opens_the_practice_room() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4424,7 +4462,7 @@ mod tests {
     /// while SignedOut) is reported, whatever the environment's auth bypass says.
     #[test]
     fn a_deliberate_i1_break_is_reported() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4441,7 +4479,7 @@ mod tests {
     /// invariant reports it.
     #[test]
     fn a_deliberate_i2_break_is_reported() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4463,7 +4501,7 @@ mod tests {
     /// invariant reports it.
     #[test]
     fn a_deliberate_i4_break_is_reported() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4483,7 +4521,7 @@ mod tests {
     /// Quitting, and begin_open is still refused.
     #[test]
     fn close_after_quit_is_a_logged_no_op() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4525,7 +4563,7 @@ mod tests {
     /// not stale. Reverted, the replacement happens while paused and the epoch moves — red.
     #[test]
     fn a_begin_open_during_signed_ins_spawn_window_is_not_stale() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4579,7 +4617,7 @@ mod tests {
     /// The REAL claim thread drives it, the pause set before begin_open (F5's rule).
     #[test]
     fn n1_sign_out_during_the_claim_opens_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4613,7 +4651,7 @@ mod tests {
     /// Blocked::Transient — and Try again opens for real through the real claim thread.
     #[test]
     fn a_panicking_claim_is_blocked_and_try_again_opens() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4662,7 +4700,7 @@ mod tests {
     /// paused, so the phase still reads Opening when the retry arrives.
     #[test]
     fn try_again_replaces_a_stale_same_owner_opening() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4695,7 +4733,7 @@ mod tests {
     /// epoch re-check lose and the device key survived every UI sign-out.
     #[test]
     fn close_from_signed_out_is_a_no_op_without_a_bump() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4717,7 +4755,7 @@ mod tests {
     /// the menu there.
     #[test]
     fn the_page_sees_opening_and_the_drain_runs_on_the_engine_thread() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4776,7 +4814,7 @@ mod tests {
     /// launch's is_unlocked check is false until the commit, so it never started there.
     #[test]
     fn the_log_maintenance_runs_at_commit() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4801,7 +4839,7 @@ mod tests {
     /// refuses even though the disk check would pass.
     #[test]
     fn a_stale_ended_of_a_leaves_bs_session_untouched() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4849,7 +4887,7 @@ mod tests {
     /// nothing closes on evidence nobody read.
     #[test]
     fn a_torn_disk_read_closes_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4886,7 +4924,7 @@ mod tests {
     /// machine open — the signed-in-elsewhere close runs: the phase owner IS the verb's owner.
     #[test]
     fn an_empty_cache_and_disk_under_open_closes() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4920,7 +4958,7 @@ mod tests {
     /// the read and the write are one SESSION section, so the contract test is the truth table.
     #[test]
     fn sync_pause_is_the_machines_truth() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -4953,7 +4991,7 @@ mod tests {
     /// Release order does not matter: A's epoch is stale whenever it commits, so it abandons.
     #[test]
     fn n1_b_signs_in_during_as_claim_and_keeps_b() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5009,7 +5047,7 @@ mod tests {
     /// leaves Blocked::Transient through the drop guard; the try-again drives a fresh real claim.
     #[test]
     fn n1b_try_again_starts_the_worker() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5040,7 +5078,7 @@ mod tests {
     /// AccountTokens::access_token inside the send's captured context.
     #[test]
     fn f7_a_send_spawned_in_a_after_the_switch_takes_no_token() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5096,13 +5134,151 @@ mod tests {
         assert_invariants();
     }
 
+    /// #927: one process, A out then B in. A's owner-ending close stops the account worker;
+    /// B's room commit starts a fresh one. A child process: the worker slot is process-wide.
+    #[test]
+    fn second_account_sign_in_starts_a_fresh_worker() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const CHILD: &str = "BIR_SESSION_SECOND_ACCOUNT_WORKER_CHILD";
+        fn body() {
+            let _turn = test_turn();
+            let _scratch = scratch();
+            permit_claim_threads();
+            let owner_a = seed_stored("user-a", false);
+            begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "A's commit started the worker"
+            );
+
+            sign_out();
+            join_device_forget_threads();
+            assert!(
+                !crate::bir_module::submission_worker_started(),
+                "A's owner-ending close left the account worker running"
+            );
+
+            let owner_b = seed_stored("user-b", false);
+            begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "B opens");
+            let (_, _, room_id, _) = snapshot().room.expect("B's room");
+            assert_eq!(
+                room_id,
+                Some(bir_core::rooms::room_id_for(
+                    &owner_b.origin,
+                    &owner_b.user_id
+                )),
+                "B's room is B's own"
+            );
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "B's commit started a fresh worker"
+            );
+        }
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "session::tests::second_account_sign_in_starts_a_fresh_worker",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("EBIR_TEST_ENV", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the same-process A→B child failed");
+    }
+
+    /// The owner-ending close must take the old worker inside SESSION. Pausing after that
+    /// section reproduces the liveness gap the asynchronous endings otherwise had: B can commit
+    /// before the closer's outside-SESSION worker stop, and B must still start a worker there.
+    #[test]
+    fn a_sign_in_in_the_owner_close_gap_still_gets_a_worker() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        const CHILD: &str = "BIR_SESSION_CLOSE_GAP_WORKER_CHILD";
+        fn body() {
+            let _turn = test_turn();
+            let _scratch = scratch();
+            permit_claim_threads();
+            let owner_a = seed_stored("user-a", false);
+            begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "A's commit started the worker"
+            );
+
+            let gate = hooks::pause("finish_close.before_worker_stop");
+            let key_a = bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            };
+            let epoch_a = snapshot().epoch;
+            let credential = format!("refresh-{}", owner_a.user_id);
+            let device = bir_core::platform::capture_device_dir_override();
+            let database = bir_core::db::capture_database_path_override();
+            let ender = std::thread::spawn(move || {
+                database.run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
+            });
+            gate.reached();
+
+            let owner_b = seed_stored("user-b", false);
+            begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(
+                snapshot().phase_kind,
+                PhaseKind::Open,
+                "B opens in the close gap"
+            );
+            gate.release();
+            assert!(ender.join().unwrap(), "A's server-ended close ran");
+            join_device_forget_threads();
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "B's commit in the owner-close gap started a worker"
+            );
+        }
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "session::tests::a_sign_in_in_the_owner_close_gap_still_gets_a_worker",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("EBIR_TEST_ENV", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the close-gap worker child failed");
+    }
+
     /// stored_b: a late 401 of A's send, arriving after B signed in, touches nothing of B's —
     /// driven through the REAL path (revision 5's BUG 3): the send's context carries A's owner,
     /// epoch and the credential its token came from, and TokenSource::session_ended reads only
     /// those. Under the bug it read "now" — B's owner, epoch and credential — and signed B out.
     #[test]
     fn stored_b_survives_as_late_401() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5239,7 +5415,7 @@ mod tests {
     /// a sign-out's clear, nor refills bir-mcp's owner over the signed-in-elsewhere evidence.
     #[test]
     fn fill_owner_cache_fills_only_once() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5281,7 +5457,7 @@ mod tests {
     /// the close refuses — B's cache, gate and key are never ended behind its back.
     #[test]
     fn a_signed_in_in_the_server_ended_gap_survives() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5343,7 +5519,7 @@ mod tests {
     /// F1, the sign-out path: the same gap in sign_out_inner.
     #[test]
     fn a_signed_in_in_the_sign_out_gap_survives() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5384,7 +5560,7 @@ mod tests {
     /// F1, the changed-server path: the same gap in end_changed_server.
     #[test]
     fn a_signed_in_in_the_end_changed_server_gap_survives() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5435,7 +5611,7 @@ mod tests {
     /// forgotten.
     #[test]
     fn a_device_revoked_on_a_send_ends_the_session() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5489,7 +5665,7 @@ mod tests {
     /// gate refuses and a revoked device is never re-registered behind the ending's back.
     #[test]
     fn a_revoked_device_is_not_re_registered_afterwards() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5526,7 +5702,7 @@ mod tests {
     /// ending re-checks the decided (server, credential) under the account lock.
     #[test]
     fn a_signed_in_in_the_changed_server_gap_survives() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5558,7 +5734,7 @@ mod tests {
     /// the real one — the override rides the thread as spawn_account carries it.
     #[test]
     fn the_forget_thread_resolves_the_tests_device_folder() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5584,7 +5760,7 @@ mod tests {
     /// device-override test cannot see.
     #[test]
     fn the_forget_thread_resolves_the_database_override_alone() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5732,7 +5908,7 @@ mod tests {
     /// and account_session.rs (the one path) are the only allowed homes.
     #[test]
     fn no_writer_bypasses_the_owner_cache() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -5812,7 +5988,7 @@ mod tests {
     /// covers its own process — the pairing this guard protects is the machine's.
     #[test]
     fn only_the_machine_writes_the_stored_sign_in() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -5886,7 +6062,7 @@ mod tests {
     /// compared the cache would write the ended sign-in back — the disk comparison is the fix.
     #[test]
     fn a_refresh_save_after_sign_outs_disk_clear_writes_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5949,7 +6125,7 @@ mod tests {
     /// as None — the fill is init's explicit step, never the reader's.
     #[test]
     fn stored_owner_never_reads_the_disk() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -5982,7 +6158,7 @@ mod tests {
     /// room open, the disk intact.
     #[test]
     fn a_resignin_of_the_same_owner_survives_the_old_tokens_401() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6038,7 +6214,7 @@ mod tests {
     /// nothing of B's.
     #[test]
     fn a_different_owner_is_untouched_by_the_old_tokens_401() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6073,7 +6249,7 @@ mod tests {
     /// clears, the cache goes, the room closes.
     #[test]
     fn the_current_tokens_401_signs_out() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6106,7 +6282,7 @@ mod tests {
     /// signed out — and the device-key forget completes after the registration releases it.
     #[test]
     fn sign_out_completes_while_a_registration_hangs() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6177,7 +6353,7 @@ mod tests {
     /// Revision 5's C: a registration past its timeout writes nothing — no owner record, no key.
     #[test]
     fn a_registration_past_its_timeout_writes_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6221,7 +6397,7 @@ mod tests {
     /// holds no lock the machine needs; close and quit return at once.
     #[test]
     fn close_and_quit_never_wait_on_a_flight() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6275,7 +6451,7 @@ mod tests {
     /// alone.
     #[test]
     fn the_cache_follows_every_save_and_clear() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6323,7 +6499,7 @@ mod tests {
     /// revoked sign-in is not left for the next serve start when the failure is transient.
     #[test]
     fn a_failed_server_ended_forget_is_retried() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6358,7 +6534,7 @@ mod tests {
     /// out, because the cache refills from the disk. The safe direction.
     #[test]
     fn a_cleared_disk_with_a_set_cache_relaunches_signed_out() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6387,7 +6563,7 @@ mod tests {
     /// same owner, newer token — survives. Driven through the real send path, as stored_b is.
     #[test]
     fn a_resigned_in_same_owner_survives_the_old_sends_401() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6458,7 +6634,7 @@ mod tests {
     /// and nothing closed: the gate stayed unlocked and the room open, less safe than main.
     #[test]
     fn a_credential_matched_ending_with_an_empty_cache_still_closes() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6502,7 +6678,7 @@ mod tests {
     /// poll forever.
     #[test]
     fn a_sign_in_change_at_the_current_epoch_blocks_not_opens() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6531,7 +6707,7 @@ mod tests {
     /// abandons, never for B: no B claimant in the claim record, no B room folder.
     #[test]
     fn a_disk_change_mid_opening_never_claims_for_the_new_owner() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6576,7 +6752,7 @@ mod tests {
     /// leaves Open unlocked with the cache None (I1).
     #[test]
     fn an_unnormalisable_sign_in_closes_the_open_session() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6612,7 +6788,7 @@ mod tests {
     /// the owner lock survives the sign-out. Reverted, this goes red.
     #[test]
     fn the_room_arc_is_dead_before_the_sweep() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6652,7 +6828,7 @@ mod tests {
     /// cache_key.or(Some(owner)) owner-ending answers false and the key survives.
     #[test]
     fn a_credential_matched_ending_with_an_empty_cache_forgets_the_key() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6692,7 +6868,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_revoked_sign_in_whose_forget_fails_is_tombstoned() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6751,7 +6927,7 @@ mod tests {
     /// for a credential the disk no longer holds, is a no-op end to end.
     #[test]
     fn server_ended_for_a_stale_owner_or_epoch_changes_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6819,7 +6995,7 @@ mod tests {
     /// SignedOut — no previous owner — never touches the device key.
     #[test]
     fn launch_with_a_stored_keeps_as_device_key() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6840,7 +7016,7 @@ mod tests {
     /// an owner-ending — the key stays.
     #[test]
     fn try_again_for_the_same_owner_keeps_the_device_key() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6881,7 +7057,7 @@ mod tests {
     /// epoch stale versus current. Positive control: the current epoch really forgets.
     #[test]
     fn a_forget_whose_epoch_moved_deletes_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6921,7 +7097,7 @@ mod tests {
     /// epoch answered first.
     #[test]
     fn a_replace_by_another_owner_forgets_the_old_key_only_if_no_newer_epoch() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6958,7 +7134,7 @@ mod tests {
     /// thread spawns — B's claim can never meet A's key.
     #[test]
     fn a_switch_forgets_as_key_before_bs_claim_starts() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -6991,7 +7167,7 @@ mod tests {
     /// registration replaces it, key and record in one step.
     #[test]
     fn i6_a_registration_for_b_replaces_as_key() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7042,7 +7218,7 @@ mod tests {
     /// lock — while it is held, neither begins.
     #[test]
     fn the_forget_and_a_registration_never_interleave() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7106,7 +7282,7 @@ mod tests {
     /// owner is signed in.
     #[test]
     fn an_unowned_key_is_adopted_by_the_stored_owner_not_replaced() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7170,7 +7346,7 @@ mod tests {
     /// and a commit run concurrently; both finish inside the bound.
     #[test]
     fn refresh_signed_out_arm_never_deadlocks_with_a_commit() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7214,7 +7390,7 @@ mod tests {
     /// never a second claim).
     #[test]
     fn two_engines_boot_one_session() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7264,7 +7440,7 @@ mod tests {
     /// after every step of the scripted interleaving, for the user's sign-out and a server 401.
     #[test]
     fn d1_sign_out_changes_the_stored_sign_in_and_the_gate_in_one_step() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7397,7 +7573,7 @@ mod tests {
     /// refresh's network wait is still parked (the refresh restructure of §4).
     #[test]
     fn d2_a_slow_refresh_never_holds_session() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7491,7 +7667,7 @@ mod tests {
     /// var is never set and the test returns at once.
     #[test]
     fn d4c_guard_holder_child() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         use std::io::Read as _;
@@ -7508,7 +7684,7 @@ mod tests {
     /// the child exits, Try again opens.
     #[test]
     fn d4c_a_second_copy_refused_before_any_room_opens() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7590,7 +7766,7 @@ mod tests {
     /// is installed, and the handle itself drops (the Weak is dead).
     #[test]
     fn q4_a_stale_opener_installs_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7636,7 +7812,7 @@ mod tests {
     /// again. Its captured owner and epoch travel with it; the token read refuses the stale send.
     #[test]
     fn i5_a_send_asks_no_token_after_its_epoch_ends() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7684,7 +7860,7 @@ mod tests {
     /// F6: quit takes the room out of the phase — its Arc is dead once quit returns.
     #[test]
     fn quit_drops_the_room_after_the_lock() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7712,7 +7888,7 @@ mod tests {
     /// message cannot exist at all before the new arrival.
     #[test]
     fn a_stale_arrival_does_not_satisfy_reached() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7750,7 +7926,7 @@ mod tests {
     /// and reached() waits for the arrival — no sleeps.
     #[test]
     fn the_harness_pauses_and_releases() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();
@@ -7773,7 +7949,7 @@ mod tests {
     /// A gate dropped without release releases too, so a failing test never wedges the next.
     #[test]
     fn a_dropped_gate_releases() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = test_turn();

@@ -1019,7 +1019,7 @@ mod tests {
 
     #[test]
     fn the_first_owner_pin_completes_a_brand_new_account_room() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         const ROOT: &str = "123456788";
@@ -1041,7 +1041,7 @@ mod tests {
 
     #[test]
     fn the_first_owner_pin_completes_without_taking_the_first_run_choice() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         const ROOT: &str = "123456788";
@@ -1087,7 +1087,7 @@ mod tests {
 
     #[test]
     fn lock_now_signed_out_is_a_noop() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-lock-signed-out");
@@ -1100,7 +1100,7 @@ mod tests {
 
     #[test]
     fn lock_now_in_a_client_session_keeps_the_client_scope_and_hides_owner_state() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         const CLIENT: &str = "000123453";
@@ -1137,7 +1137,7 @@ mod tests {
 
     #[test]
     fn biometric_checks_run_off_the_calling_thread() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-biometric-thread");
@@ -1150,7 +1150,7 @@ mod tests {
 
     #[test]
     fn biometric_verbs_fail_closed_without_a_platform_biometric() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-biometric-none");
@@ -1180,7 +1180,7 @@ mod tests {
 
     #[test]
     fn a_device_owner_prompt_alone_never_resets_an_owner_pin() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-device-proof-reset");
@@ -1204,7 +1204,7 @@ mod tests {
 
     #[test]
     fn a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         isolated(
@@ -1243,7 +1243,7 @@ mod tests {
     /// adoption removes it, replacement never revives it, and every owner path refuses the old PIN.
     #[test]
     fn an_owner_pin_retires_the_legacy_admin_pin_on_every_owner_path() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         const ROOT: &str = "123456788";
@@ -1452,7 +1452,7 @@ mod tests {
 
     #[test]
     fn a_verified_biometric_unlocks_the_same_account_when_switched_on() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-biometric-verified");
@@ -1470,7 +1470,7 @@ mod tests {
 
     #[test]
     fn a_windows_hello_proof_in_a_client_session_never_unlocks_the_owner() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-windows-hello-client-exit");
@@ -1492,7 +1492,7 @@ mod tests {
 
     #[test]
     fn a_device_owner_proof_in_a_client_session_ends_it_locked() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-device-proof-client-exit");
@@ -1517,7 +1517,7 @@ mod tests {
 
     #[test]
     fn lock_screen_biometric_verbs_need_sign_in_not_room_unlock() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-biometric-lock-screen-gate");
@@ -1541,7 +1541,7 @@ mod tests {
 
     #[test]
     fn a_verified_biometric_without_the_switch_unlocks_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-biometric-switch-off");
@@ -1556,7 +1556,7 @@ mod tests {
 
     #[test]
     fn a_changed_apple_enrolment_refuses_and_turns_the_switch_off() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-biometric-enrolment");
@@ -1576,7 +1576,7 @@ mod tests {
 
     #[test]
     fn an_unavailable_biometric_proof_refuses_the_unlock() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-biometric-unavailable");
@@ -1593,7 +1593,7 @@ mod tests {
 
     #[test]
     fn a_biometric_proof_after_a_new_lock_unlocks_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-biometric-lock-race");
@@ -1616,7 +1616,7 @@ mod tests {
 
     #[test]
     fn a_biometric_proof_after_another_account_opens_unlocks_nothing() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-biometric-account-race");
@@ -1645,7 +1645,7 @@ mod tests {
 
     #[test]
     fn a_stuck_biometric_prompt_never_stalls_the_pin_worker() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-biometric-stuck");
@@ -1665,7 +1665,7 @@ mod tests {
 
     #[test]
     fn set_biometrics_rechecks_the_lock_and_account_after_the_prompt() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-biometric-set-race");
@@ -1690,7 +1690,7 @@ mod tests {
 
     #[test]
     fn set_biometrics_rechecks_the_account_after_the_prompt() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-biometric-set-account-race");
@@ -1721,7 +1721,7 @@ mod tests {
 
     #[test]
     fn the_owner_verbs_set_verify_and_lock() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-verbs");
@@ -1808,7 +1808,7 @@ mod tests {
 
     #[test]
     fn closing_the_room_forgets_the_owner_unlock() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-close");
@@ -1839,7 +1839,7 @@ mod tests {
 
     #[test]
     fn with_no_room_open_the_verbs_say_so() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _turn = crate::open_room::room_test_turn();
@@ -1863,7 +1863,7 @@ mod tests {
     /// on a thread that is not the engine's.
     #[test]
     fn the_hash_runs_off_the_engine_thread() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-thread");
@@ -1903,7 +1903,7 @@ mod tests {
 
     #[test]
     fn verify_owner_pin_reports_a_lock_that_refuses_the_unlock() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-verify-lock-refusal");
@@ -1954,7 +1954,7 @@ mod tests {
     /// back, and the count stops at 6.
     #[test]
     fn twenty_verifies_sent_together_stop_at_the_wait() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-burst");
@@ -1996,7 +1996,7 @@ mod tests {
     /// device was locked; the check still answers, but the room stays locked.
     #[test]
     fn a_lock_during_the_hash_wins() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let _room = Room::open("user-lock-race");
@@ -2056,7 +2056,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_device_db_deleted_under_the_held_connection_reads_lost() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-lost-held");
@@ -2098,7 +2098,7 @@ mod tests {
     /// delete is checked, so a delete that silently fails can no longer pass for a loss.
     #[test]
     fn a_lost_device_db_reads_lost_and_refuses_a_set() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let room = Room::open("user-lost");

@@ -34,7 +34,7 @@ pub mod session;
 pub mod static_html;
 pub mod tax_profile_module;
 #[cfg(test)]
-mod test_isolation;
+pub(crate) mod test_isolation;
 
 pub use bir_module::module;
 pub use gpui_shell as host;

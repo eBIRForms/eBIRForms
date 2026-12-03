@@ -1,29 +1,68 @@
-//! Re-exec a test in a child process: process-wide state the test flips dies with the child.
-//!
-//! The session machinery (sign-in epoch, the account gate's unlock binding, the sign-out
-//! cascade) is process-wide. A test that exercises it flips that state under every other
-//! test running in the same binary, and the victim — any test whose verbs pass the account
-//! gate — dies with "Sign in to Buwiz before using eBIRForms." mid-flight (#1004). Tests
-//! that flip the state therefore re-exec themselves here: the child flips what it likes and
-//! the state dies with it. `state_flipping_tests_run_in_child_processes` is the static
-//! guard keeping tomorrow's flippers covered.
+//! One child-process runner for tests whose body closes, replaces or re-scopes the
+//! process-wide session or bumps the lock generation: in a child such a test cannot
+//! break the session binding an unrelated test (the form suites) is mid-check on.
+//! The pattern is the lock tests' `isolated`; this is the single shared copy.
+
+/// Run `body` in a child process unless already in it. `test_path` is the test's full
+/// harness path (`session::tests::…`), which the child re-runs `--exact`.
+pub(crate) fn run_in_child(test_path: &str, body: impl FnOnce()) {
+    const CHILD: &str = "BIR_TEST_ISOLATED_CHILD";
+    if std::env::var_os(CHILD).is_some_and(|running| running == test_path) {
+        body();
+        return;
+    }
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    command
+        .args(["--exact", test_path, "--nocapture"])
+        .env(CHILD, test_path);
+    // The parent's environment is process-wide: a parallel test mid-mutation of any
+    // app key would be inherited here. The child starts from the pinned safety set only.
+    for (key, _) in std::env::vars() {
+        if key.starts_with("BIR_") || key.starts_with("BUWIZ_") || key.starts_with("EBIR_") {
+            command.env_remove(&key);
+        }
+    }
+    command
+        .env("EBIR_TEST_ENV", "1")
+        .env("BIR_AUTH_BYPASS", "1")
+        .env("BUWIZ_NO_KEYCHAIN", "1")
+        .env("BIR_SFTP_DRY_RUN", "1");
+    let status = command.status().unwrap();
+    assert!(status.success(), "{test_path}: the child failed");
+}
+
+/// The mass-entry form of the same isolation for the tests that only flip the state as a
+/// side effect of exercising the machinery: one line at the top of the test, no closure.
+/// Returns true in the parent once the child has run the test (the caller returns
+/// immediately), false in the child where the body runs. Unlike the closure form the
+/// harness cannot know the test path was written correctly — it is the thread's own name —
+/// so a filter matching nothing must be impossible: the child has to report it ran the
+/// one test, because an unmatched `--exact` filter exits successfully.
 #[cfg(test)]
-pub fn run_in_child() -> bool {
-    if std::env::var_os("BIR_TEST_IN_CHILD").is_some() {
+pub(crate) fn isolate() -> bool {
+    if std::env::var_os("BIR_TEST_ISOLATED_CHILD").is_some() {
         return false;
     }
     let name = std::thread::current()
         .name()
         .unwrap_or_default()
         .to_string();
-    let exe = std::env::current_exe().expect("test binary path");
-    let output = std::process::Command::new(exe)
+    let mut command =
+        std::process::Command::new(std::env::current_exe().expect("test binary path"));
+    command
         .args(["--exact", name.as_str(), "--test-threads=1"])
-        .env("BIR_TEST_IN_CHILD", "1")
-        .output()
-        .expect("spawn child test");
-    // A filter that matches nothing exits successfully, so the exit status alone
-    // proves nothing: the child must report it ran exactly this one test.
+        .env("BIR_TEST_ISOLATED_CHILD", name.as_str());
+    for (key, _) in std::env::vars() {
+        if key.starts_with("BIR_") || key.starts_with("BUWIZ_") || key.starts_with("EBIR_") {
+            command.env_remove(&key);
+        }
+    }
+    command
+        .env("EBIR_TEST_ENV", "1")
+        .env("BIR_AUTH_BYPASS", "1")
+        .env("BUWIZ_NO_KEYCHAIN", "1")
+        .env("BIR_SFTP_DRY_RUN", "1");
+    let output = command.output().expect("spawn child test");
     let log = String::from_utf8_lossy(&output.stdout).into_owned()
         + &String::from_utf8_lossy(&output.stderr);
     assert!(
@@ -38,9 +77,10 @@ pub fn run_in_child() -> bool {
 mod tests {
     use std::path::Path;
 
-    /// Modules whose tests exist to exercise the process-wide session machinery: every one
-    /// of their tests runs in a child. Files with their own re-exec harness
-    /// (`bir_module/lock_tests.rs`, `bir_module/reader_tests.rs`) are already isolated.
+    /// Modules whose tests exist to exercise the process-wide session machinery or flip it
+    /// as a side effect: every one of their tests runs in a child. Files with their own
+    /// re-exec harness (`bir_module/lock_tests.rs`, `bir_module/reader_tests.rs`) are
+    /// already isolated.
     const FLIPPER_MODULES: &[&str] = &[
         "src/session.rs",
         "src/room_session.rs",
@@ -109,11 +149,13 @@ mod tests {
             }
             if FLIPPER_MODULES.iter().any(|module| rel.ends_with(module)) {
                 let tests = count_test_fns(text);
-                let wrapped = text.matches("run_in_child()").count();
+                // Either isolation entry point counts: the mass isolate() line or the
+                // closure form run_in_child( wrapping the body.
+                let wrapped = text.matches("test_isolation::isolate()").count()
+                    + text.matches("test_isolation::run_in_child(").count();
                 if tests != wrapped {
                     failures.push(format!(
-                        "{rel}: {tests} tests but {wrapped} run_in_child calls — every test in a \
-                         session-machinery module re-execs in a child so its flips die with the process"
+                        "{rel}: {tests} tests but {wrapped} child-isolation calls — every test in a                          session-machinery module re-execs in a child so its flips die with the process"
                     ));
                 }
                 continue;
@@ -125,10 +167,7 @@ mod tests {
             for verb in CLOSING_VERBS {
                 if test_code.contains(verb) {
                     failures.push(format!(
-                        "{rel}: test code calls {verb} — a gate-closing verb outside the \
-                         child-isolated modules flips the process-wide sign-in state under parallel \
-                         tests; move the scenario into a flipper module or wrap it with \
-                         crate::test_isolation::run_in_child()"
+                        "{rel}: test code calls {verb} — a gate-closing verb outside the                          child-isolated modules flips the process-wide sign-in state under parallel                          tests; move the scenario into a flipper module or wrap it with                          crate::test_isolation::isolate()"
                     ));
                 }
             }

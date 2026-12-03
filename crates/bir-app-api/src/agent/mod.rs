@@ -562,7 +562,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_sharing_reader_is_outlasted_by_the_publish_retry() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         use std::os::windows::fs::OpenOptionsExt;
@@ -599,7 +599,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_held_reader_fails_the_publish_after_the_retries() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         use std::os::windows::fs::OpenOptionsExt;
@@ -635,7 +635,7 @@ mod tests {
 
     #[test]
     fn debug_tree_ids_become_nodes_with_zero_bounds() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let tree = tree_from_debug(Some(
@@ -657,7 +657,7 @@ mod tests {
 
     #[test]
     fn a_locked_account_admits_only_the_redacted_env_guard() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         use std::time::Duration;
@@ -718,7 +718,7 @@ mod tests {
 
     #[test]
     fn a_locked_room_refuses_the_agent_until_a_host_check_unlocks_it() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         isolated_lock_test(
@@ -776,7 +776,7 @@ mod tests {
 
     #[test]
     fn a_host_gate_admits_only_dataless_tools_and_does_no_host_work() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         use std::cell::RefCell;
@@ -854,7 +854,7 @@ mod tests {
 
     #[test]
     fn a_host_token_stands_in_only_when_the_environment_opted_in_without_one() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let missing = || Err(SecurityError::LoopbackRequiresToken);
@@ -911,7 +911,7 @@ mod tests {
 
     #[test]
     fn database_kind_is_test_only_for_test_env_or_a_path_outside_the_data_dir() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         let data = Path::new("/tmp/ebir-data");
@@ -931,7 +931,7 @@ mod tests {
     /// is not a test run (any value used to count).
     #[test]
     fn database_kind_reads_the_test_env_as_bir_core_does() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         for (value, kind) in [
@@ -977,7 +977,7 @@ mod drain_interval_tests {
 
     #[test]
     fn idle_until_first_request() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         assert_eq!(drain_interval(None, IDLE), IDLE);
@@ -985,7 +985,7 @@ mod drain_interval_tests {
 
     #[test]
     fn fast_while_busy_then_back_to_idle() {
-        if crate::test_isolation::run_in_child() {
+        if crate::test_isolation::isolate() {
             return;
         }
         assert_eq!(
