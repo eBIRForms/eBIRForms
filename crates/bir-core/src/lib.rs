@@ -45,7 +45,6 @@ pub mod calendar_ics;
 pub mod calendar_rules;
 pub mod cloud_account;
 pub mod config;
-pub mod test_env;
 pub mod crypto;
 pub mod db;
 pub mod dev_mode;
@@ -62,6 +61,7 @@ pub mod import;
 pub mod integration;
 pub mod ipc;
 pub mod job_display;
+pub mod test_env;
 // Its master-key half (`resolve_master_key`, `KeyMode`, add-only writes) is
 // used only by the SQLCipher build; Google Calendar uses the rest in both.
 pub mod email_sign_in;

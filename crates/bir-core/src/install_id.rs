@@ -165,7 +165,9 @@ pub fn platform() -> &'static str {
     {
         ios_kind(
             &ios_machine(),
-            crate::test_env::var("SIMULATOR_MODEL_IDENTIFIER").ok().as_deref(),
+            crate::test_env::var("SIMULATOR_MODEL_IDENTIFIER")
+                .ok()
+                .as_deref(),
         )
     }
     #[cfg(not(target_os = "ios"))]

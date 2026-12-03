@@ -417,7 +417,8 @@ pub fn form_diagnostics(dev_tools: bool) -> Resolved<bool> {
 }
 
 pub fn example_alerts() -> Resolved<bool> {
-    let raw = crate::test_env::var_os(env::EXAMPLE_ALERTS).map(|v| v.to_string_lossy().into_owned());
+    let raw =
+        crate::test_env::var_os(env::EXAMPLE_ALERTS).map(|v| v.to_string_lossy().into_owned());
     resolve_flag(
         is_debug_build(),
         raw.as_deref()

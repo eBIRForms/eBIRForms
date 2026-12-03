@@ -57,17 +57,7 @@ pub fn register(module: HostModule) -> HostModule {
         .function("welcome_first_time", |_| welcome_first_time())
 }
 
-#[cfg(test)]
-thread_local! {
-    static LAUNCH_WITHOUT_AUTH_BYPASS: std::cell::Cell<bool> =
-        const { std::cell::Cell::new(false) };
-}
-
 fn launch_auth_bypass_enabled() -> bool {
-    #[cfg(test)]
-    if LAUNCH_WITHOUT_AUTH_BYPASS.with(std::cell::Cell::get) {
-        return false;
-    }
     crate::account_gate::auth_bypass_enabled()
 }
 

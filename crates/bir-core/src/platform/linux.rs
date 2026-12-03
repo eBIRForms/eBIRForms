@@ -22,7 +22,8 @@ pub(super) fn data_dir_path() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| {
-            crate::test_env::var_os("HOME").map(|home| PathBuf::from(home).join(".local").join("share"))
+            crate::test_env::var_os("HOME")
+                .map(|home| PathBuf::from(home).join(".local").join("share"))
         })?;
     Some(base.join(super::NSH_APP_ID))
 }

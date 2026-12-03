@@ -63,12 +63,15 @@ thread_local! {
     static HELD_KEYS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// Resets the WRITER mark on drop, even on unwind.
-struct WriterReset;
+/// Restores the WRITER mark to what it was when the guard was taken, even on
+/// unwind: a nested writer inside an outer writer's closure must hand the
+/// outer's mark back, or the outer would lose its re-entrancy and deadlock
+/// against WRITER_LOCK on its next nested mutation.
+struct WriterReset(bool);
 
 impl Drop for WriterReset {
     fn drop(&mut self) {
-        WRITER.with(|cell| cell.set(false));
+        WRITER.with(|cell| cell.set(self.0));
     }
 }
 
@@ -160,8 +163,7 @@ fn with_lock<R>(keys: &[String], f: impl FnOnce() -> R) -> R {
     sorted.sort_unstable();
     sorted.dedup();
     let (_pop, guards) = lock_unheld(&sorted);
-    WRITER.with(|cell| cell.set(true));
-    let _reset = WriterReset;
+    let _reset = WriterReset(WRITER.with(|cell| cell.replace(true)));
     let result = f();
     drop(guards);
     result
@@ -190,8 +192,7 @@ fn with_turn_only<R>(keys: &[String], f: impl FnOnce() -> R) -> R {
     let _scoped_pop = ScopedPop(sorted.iter().map(|key| (*key).to_owned()).collect());
     let _writer = writer_guard();
     let (_pop, guards) = lock_unheld(&sorted);
-    WRITER.with(|cell| cell.set(true));
-    let _reset = WriterReset;
+    let _reset = WriterReset(WRITER.with(|cell| cell.replace(true)));
     let result = f();
     drop(guards);
     result
@@ -329,8 +330,7 @@ where
     sorted.sort_unstable();
     sorted.dedup();
     let (_pop, guards) = lock_unheld(&sorted);
-    WRITER.with(|cell| cell.set(true));
-    let _reset = WriterReset;
+    let _reset = WriterReset(WRITER.with(|cell| cell.replace(true)));
     let saved: Vec<(String, Option<std::ffi::OsString>)> = pairs
         .iter()
         .map(|(key, _)| (key.clone(), std::env::var_os(key)))
@@ -433,8 +433,7 @@ where
     let _scoped_pop = ScopedPop(sorted.iter().map(|key| (*key).to_owned()).collect());
     let _writer = writer_guard();
     let (_pop, guards) = lock_unheld(&sorted);
-    WRITER.with(|cell| cell.set(true));
-    let _reset = WriterReset;
+    let _reset = WriterReset(WRITER.with(|cell| cell.replace(true)));
     let saved: Vec<(String, Option<std::ffi::OsString>)> = pairs
         .iter()
         .map(|(key, _)| (key.clone(), std::env::var_os(key)))
@@ -506,7 +505,8 @@ mod tests {
         entered_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         let (read, read_rx) = channel();
         let reader = std::thread::spawn(move || {
-            read.send(crate::config::var("TEST_ENV_PROBE_C").ok()).unwrap();
+            read.send(crate::config::var("TEST_ENV_PROBE_C").ok())
+                .unwrap();
         });
         assert!(
             read_rx.recv_timeout(Duration::from_millis(200)).is_err(),
@@ -518,9 +518,54 @@ mod tests {
         reader.join().unwrap();
     }
 
-    /// (5) config::var drops the overrides guard before blocking: reads and
-    /// set_many writes under concurrent env mutation complete instead of
-    /// deadlocking.
+    /// (2) The writer mark restores its previous value on drop: an outer
+    /// writer running two nested writers in sequence must not lose its own
+    /// mark — the second nested mutation would deadlock against WRITER_LOCK,
+    /// which the outer still holds. Bounded by the join timeout: the broken
+    /// version never finishes.
+    #[test]
+    fn two_sequential_nested_writers_do_not_deadlock() {
+        let worker = std::thread::spawn(|| {
+            with_var("TEST_ENV_PROBE_E", Some("1"), || {
+                with_var("TEST_ENV_PROBE_F", Some("1"), || {});
+                with_var("TEST_ENV_PROBE_G", Some("1"), || {});
+            });
+        });
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(
+            worker.is_finished(),
+            "the second nested writer never entered: the outer writer lost its mark"
+        );
+        worker.join().unwrap();
+    }
+
+    /// (2) An outer writer's nested mutation followed by a read of a key the
+    /// outer holds: the read must pass for the writer thread itself.
+    #[test]
+    fn an_outer_writer_reads_its_own_key_after_a_nested_mutation() {
+        let worker = std::thread::spawn(|| {
+            with_var("TEST_ENV_PROBE_H", Some("outer"), || {
+                with_var("TEST_ENV_PROBE_I", Some("nested"), || {});
+                assert_eq!(
+                    crate::config::var("TEST_ENV_PROBE_H").unwrap(),
+                    "outer",
+                    "the writer reads its own mutated key inside the closure"
+                );
+            });
+        });
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(
+            worker.is_finished(),
+            "the outer writer never finished after the nested mutation"
+        );
+        worker.join().unwrap();
+    }
+
+    /// (5) config::var drops the overrides guard before blocking on a name's
+    /// test-env mutex: a reader whose name has NO override reaches the blocking
+    /// environment branch, and a queued set_many writer must not wedge it. The
+    /// env writer's own closure reads config too — the circular case. Bounded:
+    /// the broken ordering never finishes.
     #[test]
     fn config_reads_and_override_writes_never_deadlock() {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -529,18 +574,33 @@ mod tests {
             let stop = stop.clone();
             handles.push(std::thread::spawn(move || {
                 while !stop.load(std::sync::atomic::Ordering::SeqCst) {
-                    crate::config::set_many([("TEST_ENV_PROBE_D".to_owned(), Some("x".to_owned()))]);
-                    let _ = crate::config::var("TEST_ENV_PROBE_D");
+                    // the override is written for a name the reader never reads
+                    crate::config::set_many([(
+                        "TEST_ENV_PROBE_J".to_owned(),
+                        Some("x".to_owned()),
+                    )]);
+                    // PROBE_K has no override: this reaches the blocking env branch
+                    let _ = crate::config::var("TEST_ENV_PROBE_K");
                 }
             }));
         }
-        with_var("TEST_ENV_PROBE_D", Some("1"), || {
-            std::thread::sleep(Duration::from_millis(200));
+        let worker = std::thread::spawn(move || {
+            with_var("TEST_ENV_PROBE_K", Some("1"), || {
+                std::thread::sleep(Duration::from_millis(150));
+                // the writer's closure reads config itself: the circular case
+                let _ = crate::config::var("TEST_ENV_PROBE_J");
+            });
         });
+        std::thread::sleep(Duration::from_secs(3));
+        assert!(
+            worker.is_finished(),
+            "writer wedged: a reader holding the overrides guard blocked on the key mutex"
+        );
         stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        worker.join().unwrap();
         for handle in handles {
             handle.join().unwrap();
         }
-        crate::config::set_many([("TEST_ENV_PROBE_D".to_owned(), None::<String>)]);
+        crate::config::set_many([("TEST_ENV_PROBE_J".to_owned(), None::<String>)]);
     }
 }

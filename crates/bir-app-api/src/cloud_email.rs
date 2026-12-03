@@ -670,28 +670,32 @@ mod tests {
     #[test]
     fn the_three_calls_go_to_the_api_host_and_never_the_account_site() {
         scratch(|| {
-            bir_core::test_env::with_var_scoped("BUWIZ_ACCOUNT_URL", Some("http://127.0.0.1:7"), || {
-                let mut fake = Fake::default()
-                    .answer("/auth/email/start", 200, STARTED)
-                    .answer("/auth/email/resend", 200, STARTED)
-                    .answer(
-                        "/auth/email/verify",
-                        400,
-                        r#"{"error":"invalid_code","attempts_left":4}"#,
+            bir_core::test_env::with_var_scoped(
+                "BUWIZ_ACCOUNT_URL",
+                Some("http://127.0.0.1:7"),
+                || {
+                    let mut fake = Fake::default()
+                        .answer("/auth/email/start", 200, STARTED)
+                        .answer("/auth/email/resend", 200, STARTED)
+                        .answer(
+                            "/auth/email/verify",
+                            400,
+                            r#"{"error":"invalid_code","attempts_left":4}"#,
+                        );
+                    start_on_the_api(&mut fake, "filer@example.test", 1_000).unwrap();
+                    resend_with(&mut fake, 1_400).unwrap();
+                    verify_with(&mut fake, "123456", 1_401).unwrap();
+                    let urls: Vec<&str> = fake.urls.iter().map(String::as_str).collect();
+                    assert_eq!(
+                        urls,
+                        [
+                            "http://127.0.0.1:9/auth/email/start",
+                            "http://127.0.0.1:9/auth/email/resend",
+                            "http://127.0.0.1:9/auth/email/verify",
+                        ]
                     );
-                start_on_the_api(&mut fake, "filer@example.test", 1_000).unwrap();
-                resend_with(&mut fake, 1_400).unwrap();
-                verify_with(&mut fake, "123456", 1_401).unwrap();
-                let urls: Vec<&str> = fake.urls.iter().map(String::as_str).collect();
-                assert_eq!(
-                    urls,
-                    [
-                        "http://127.0.0.1:9/auth/email/start",
-                        "http://127.0.0.1:9/auth/email/resend",
-                        "http://127.0.0.1:9/auth/email/verify",
-                    ]
-                );
-            });
+                },
+            );
         });
     }
 
@@ -777,7 +781,11 @@ mod tests {
             ))
             .unwrap();
         let url = mock.url();
-        scratch(|| bir_core::test_env::with_var_scoped("BUWIZ_SERVER_URL", Some(&url), || body(&mock, &url)))
+        scratch(|| {
+            bir_core::test_env::with_var_scoped("BUWIZ_SERVER_URL", Some(&url), || {
+                body(&mock, &url)
+            })
+        })
     }
 
     #[test]

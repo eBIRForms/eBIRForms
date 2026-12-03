@@ -38,7 +38,7 @@ pub fn load_dotenv() -> Result<PathBuf, dotenvy::Error> {
     // child a test spawns (the `bir` CLI a headless test starts, say) inherits only what the parent passes, and
     // its own startup read here would put a developer's relay or credential names back from disk. EBIR_TEST_ENV
     // is the test marker every test recipe pins; under it this behaves exactly as if no `.env` existed (#751).
-    if env::var_os("EBIR_TEST_ENV").is_some() {
+    if crate::test_env::var_os("EBIR_TEST_ENV").is_some() {
         return Err(dotenvy::Error::Io(io::Error::new(
             io::ErrorKind::NotFound,
             ".env reads are refused under EBIR_TEST_ENV",

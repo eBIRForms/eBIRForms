@@ -541,9 +541,10 @@ mod tests {
     #[test]
     fn legacy_import_in_a_client_session_merges_what_is_already_here() {
         // The scan is process-wide (X3): the room path test turn IS the scan's
-        // turn (scan_turn is session::test_turn is room_path_test_turn), so this
-        // one guard covers the run-46993167401 poisoner — taking both would be a
-        // recursive acquisition of the same mutex and self-deadlock.
+        // turn (scan_turn is session::test_turn is room_path_test_turn) — taking
+        // both would be a recursive acquisition of the same mutex and self-deadlock.
+        // Whether this serialisation answers the run-46993167401 failure is unknown:
+        // its poisoner is still unknown.
         let _turn = crate::open_room::room_test_turn();
         use_ephemeral_database();
         crate::bir_module::with_database(|db| {

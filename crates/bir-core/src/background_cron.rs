@@ -8498,7 +8498,8 @@ mod tests {
     #[ignore = "needs a local Buwiz server in dry-run mode"]
     fn relay_end_to_end_against_a_local_dry_run_server() {
         let server = crate::test_env::var("BUWIZ_SERVER_URL").expect("BUWIZ_SERVER_URL");
-        let cookie_file = crate::test_env::var("RELAY_E2E_COOKIE_FILE").expect("RELAY_E2E_COOKIE_FILE");
+        let cookie_file =
+            crate::test_env::var("RELAY_E2E_COOKIE_FILE").expect("RELAY_E2E_COOKIE_FILE");
         assert!(
             crate::test_env::var("BUWIZ_TRUST_KEYS").is_ok(),
             "BUWIZ_TRUST_KEYS"

@@ -3093,7 +3093,7 @@ mod tests {
                 let sign_out_done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
                 let done_in_thread = sign_out_done.clone();
                 let sign_out = std::thread::spawn(move || {
-                crate::test_env::inherit_write_scope();
+                    crate::test_env::inherit_write_scope();
                     let forgotten = forget_stored_account();
                     done_in_thread.store(true, std::sync::atomic::Ordering::SeqCst);
                     forgotten

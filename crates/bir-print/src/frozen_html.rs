@@ -9126,8 +9126,8 @@ mod tests {
     #[test]
     #[ignore = "writes the group table report"]
     fn uniform_amount_group_table() {
-        let path =
-            bir_core::test_env::var("GROUP_TABLE_OUT").unwrap_or_else(|_| "../../group-table.md".to_string());
+        let path = bir_core::test_env::var("GROUP_TABLE_OUT")
+            .unwrap_or_else(|_| "../../group-table.md".to_string());
         let out = uniform_amount_group_table_markdown();
         std::fs::write(&path, &out).expect("write group table");
         eprintln!("wrote {path} ({} bytes)", out.len());
