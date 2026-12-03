@@ -42,7 +42,7 @@ mod profiles;
 mod providers;
 mod queueable;
 mod reader;
-mod receipts;
+pub(crate) mod receipts;
 mod setups;
 pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment};
 pub use receipts::ReceiptConfirmationOutcome;

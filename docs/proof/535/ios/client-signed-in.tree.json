@@ -1,0 +1,2294 @@
+{
+  "v": 2,
+  "id": "1",
+  "ok": true,
+  "tree": {
+    "app": "Native Shell",
+    "platform": "mobile",
+    "ready": true,
+    "nodes": [
+      {
+        "id": "n1",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+          "x": 0.0,
+          "y": 0.0,
+          "w": 440.0,
+          "h": 956.0
+        },
+        "children": [
+          {
+            "id": "n2",
+            "role": "generic",
+            "name": "",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+              "x": 0.0,
+              "y": 0.0,
+              "w": 440.0,
+              "h": 956.0
+            },
+            "children": [
+              {
+                "id": "shell",
+                "role": "generic",
+                "name": "shell",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                  "x": 0.0,
+                  "y": 0.0,
+                  "w": 440.0,
+                  "h": 956.0
+                },
+                "children": [
+                  {
+                    "id": "frame",
+                    "role": "generic",
+                    "name": "frame",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                      "x": 0.0,
+                      "y": 0.0,
+                      "w": 440.0,
+                      "h": 956.0
+                    },
+                    "children": [
+                      {
+                        "id": "narrow-bar",
+                        "role": "generic",
+                        "name": "narrow-bar",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 0.0,
+                          "w": 440.0,
+                          "h": 106.0
+                        },
+                        "children": [
+                          {
+                            "id": "nb-title",
+                            "role": "note",
+                            "name": "eBIRForms",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 8.0,
+                              "y": 72.666664,
+                              "w": 280.0,
+                              "h": 23.0
+                            }
+                          },
+                          {
+                            "id": "nb-new",
+                            "role": "button",
+                            "name": "New return",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 292.0,
+                              "y": 62.0,
+                              "w": 44.0,
+                              "h": 44.0
+                            },
+                            "children": [
+                              {
+                                "id": "n8024",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 306.0,
+                                  "y": 76.0,
+                                  "w": 16.0,
+                                  "h": 16.0
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "nb-search",
+                            "role": "button",
+                            "name": "Search",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 340.0,
+                              "y": 62.0,
+                              "w": 44.0,
+                              "h": 44.0
+                            },
+                            "children": [
+                              {
+                                "id": "n8034",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 354.0,
+                                  "y": 76.0,
+                                  "w": 16.0,
+                                  "h": 16.0
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "nb-account-menu",
+                            "role": "generic",
+                            "name": "nb-account-menu",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 388.0,
+                              "y": 62.0,
+                              "w": 44.0,
+                              "h": 44.0
+                            },
+                            "children": [
+                              {
+                                "id": "n8042",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 388.0,
+                                  "y": 62.0,
+                                  "w": 44.0,
+                                  "h": 44.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "nb-avatar",
+                                    "role": "button",
+                                    "name": "Account",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 388.0,
+                                      "y": 62.0,
+                                      "w": 44.0,
+                                      "h": 44.0
+                                    },
+                                    "states": [
+                                      "collapsed"
+                                    ],
+                                    "children": [
+                                      {
+                                        "id": "n8084",
+                                        "role": "image",
+                                        "name": "E2E SMOKE TAXPAYER [grouped]",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                          "x": 396.0,
+                                          "y": 70.0,
+                                          "w": 28.0,
+                                          "h": 28.0
+                                        },
+                                        "states": [
+                                          "grouped"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "frame-body",
+                        "role": "generic",
+                        "name": "frame-body",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 106.0,
+                          "w": 440.0,
+                          "h": 759.0
+                        },
+                        "children": [
+                          {
+                            "id": "main-surface",
+                            "role": "generic",
+                            "name": "main-surface",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 0.0,
+                              "y": 106.0,
+                              "w": 440.0,
+                              "h": 759.0
+                            },
+                            "children": [
+                              {
+                                "id": "n7920",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 0.0,
+                                  "y": 107.0,
+                                  "w": 440.0,
+                                  "h": 757.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "main-scroll",
+                                    "role": "scroll",
+                                    "name": "main-scroll",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 0.0,
+                                      "y": 107.0,
+                                      "w": 440.0,
+                                      "h": 757.0
+                                    },
+                                    "children": [
+                                      {
+                                        "id": "n8808",
+                                        "role": "generic",
+                                        "name": "",
+                                        "enabled": true,
+                                        "focused": false,
+                                        "bounds": {
+                                          "x": 0.0,
+                                          "y": 107.0,
+                                          "w": 440.0,
+                                          "h": 1080.0
+                                        },
+                                        "children": [
+                                          {
+                                            "id": "content-column",
+                                            "role": "generic",
+                                            "name": "content-column",
+                                            "enabled": true,
+                                            "focused": false,
+                                            "bounds": {
+                                              "x": 16.0,
+                                              "y": 127.0,
+                                              "w": 408.0,
+                                              "h": 1004.0
+                                            },
+                                            "children": [
+                                              {
+                                                "id": "home",
+                                                "role": "generic",
+                                                "name": "home",
+                                                "enabled": true,
+                                                "focused": false,
+                                                "bounds": {
+                                                  "x": 16.0,
+                                                  "y": 127.0,
+                                                  "w": 408.0,
+                                                  "h": 1004.0
+                                                },
+                                                "children": [
+                                                  {
+                                                    "id": "home-dashboard",
+                                                    "role": "generic",
+                                                    "name": "home-dashboard",
+                                                    "enabled": true,
+                                                    "focused": false,
+                                                    "bounds": {
+                                                      "x": 16.0,
+                                                      "y": 127.0,
+                                                      "w": 408.0,
+                                                      "h": 1004.0
+                                                    },
+                                                    "children": [
+                                                      {
+                                                        "id": "n8910",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 127.0,
+                                                          "w": 408.0,
+                                                          "h": 61.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "n8912",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 16.0,
+                                                              "y": 127.0,
+                                                              "w": 408.0,
+                                                              "h": 61.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n8914",
+                                                                "role": "note",
+                                                                "name": "Good afternoon",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 16.0,
+                                                                  "y": 127.0,
+                                                                  "w": 408.0,
+                                                                  "h": 33.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n8918",
+                                                                "role": "note",
+                                                                "name": "Wednesday, December 2, 2026.",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 16.0,
+                                                                  "y": 166.0,
+                                                                  "w": 408.0,
+                                                                  "h": 22.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "home-tiles",
+                                                        "role": "generic",
+                                                        "name": "home-tiles",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 212.0,
+                                                          "w": 408.0,
+                                                          "h": 222.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "home-tile-overdue",
+                                                            "role": "button",
+                                                            "name": "Overdue: 0",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 16.0,
+                                                              "y": 212.0,
+                                                              "w": 200.0,
+                                                              "h": 107.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n8820",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 33.0,
+                                                                  "y": 227.0,
+                                                                  "w": 166.0,
+                                                                  "h": 20.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n8822",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 33.0,
+                                                                      "y": 229.0,
+                                                                      "w": 16.0,
+                                                                      "h": 16.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n8824",
+                                                                    "role": "note",
+                                                                    "name": "Overdue",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 55.0,
+                                                                      "y": 227.0,
+                                                                      "w": 144.0,
+                                                                      "h": 20.0
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "id": "n8828",
+                                                                "role": "note",
+                                                                "name": "0",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 33.0,
+                                                                  "y": 249.0,
+                                                                  "w": 13.0,
+                                                                  "h": 33.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n8832",
+                                                                "role": "note",
+                                                                "name": "past the due date",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 33.0,
+                                                                  "y": 284.0,
+                                                                  "w": 166.0,
+                                                                  "h": 20.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "id": "home-tile-week",
+                                                            "role": "button",
+                                                            "name": "Due in 7 days: 0",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 224.0,
+                                                              "y": 212.0,
+                                                              "w": 200.0,
+                                                              "h": 107.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n8838",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 241.0,
+                                                                  "y": 227.0,
+                                                                  "w": 166.0,
+                                                                  "h": 20.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n8840",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 241.0,
+                                                                      "y": 229.0,
+                                                                      "w": 16.0,
+                                                                      "h": 16.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n8842",
+                                                                    "role": "note",
+                                                                    "name": "Due in 7 days",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 263.0,
+                                                                      "y": 227.0,
+                                                                      "w": 144.0,
+                                                                      "h": 20.0
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "id": "n8846",
+                                                                "role": "note",
+                                                                "name": "0",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 241.0,
+                                                                  "y": 249.0,
+                                                                  "w": 13.0,
+                                                                  "h": 33.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n8850",
+                                                                "role": "note",
+                                                                "name": "by Dec 9",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 241.0,
+                                                                  "y": 284.0,
+                                                                  "w": 166.0,
+                                                                  "h": 20.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "id": "home-tile-drafts",
+                                                            "role": "button",
+                                                            "name": "Drafts: 0",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 16.0,
+                                                              "y": 327.0,
+                                                              "w": 200.0,
+                                                              "h": 107.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n8856",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 33.0,
+                                                                  "y": 342.0,
+                                                                  "w": 166.0,
+                                                                  "h": 20.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n8858",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 33.0,
+                                                                      "y": 344.0,
+                                                                      "w": 16.0,
+                                                                      "h": 16.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n8860",
+                                                                    "role": "note",
+                                                                    "name": "Drafts",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 55.0,
+                                                                      "y": 342.0,
+                                                                      "w": 144.0,
+                                                                      "h": 20.0
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "id": "n8864",
+                                                                "role": "note",
+                                                                "name": "0",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 33.0,
+                                                                  "y": 364.0,
+                                                                  "w": 13.0,
+                                                                  "h": 33.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n8868",
+                                                                "role": "note",
+                                                                "name": "started, not queued",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 33.0,
+                                                                  "y": 399.0,
+                                                                  "w": 166.0,
+                                                                  "h": 20.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "id": "home-tile-waiting",
+                                                            "role": "button",
+                                                            "name": "Waiting to send: 0",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 224.0,
+                                                              "y": 327.0,
+                                                              "w": 200.0,
+                                                              "h": 107.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n8874",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 241.0,
+                                                                  "y": 342.0,
+                                                                  "w": 166.0,
+                                                                  "h": 20.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n8876",
+                                                                    "role": "generic",
+                                                                    "name": "",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 241.0,
+                                                                      "y": 344.0,
+                                                                      "w": 16.0,
+                                                                      "h": 16.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n8878",
+                                                                    "role": "note",
+                                                                    "name": "Waiting to send",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 263.0,
+                                                                      "y": 342.0,
+                                                                      "w": 144.0,
+                                                                      "h": 20.0
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              },
+                                                              {
+                                                                "id": "n8882",
+                                                                "role": "note",
+                                                                "name": "0",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 241.0,
+                                                                  "y": 364.0,
+                                                                  "w": 13.0,
+                                                                  "h": 33.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n8886",
+                                                                "role": "note",
+                                                                "name": "queued to send",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 241.0,
+                                                                  "y": 399.0,
+                                                                  "w": 166.0,
+                                                                  "h": 20.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "n8890",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 462.0,
+                                                          "w": 408.0,
+                                                          "h": 38.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "n8892",
+                                                            "role": "note",
+                                                            "name": "Next 30 days",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 16.0,
+                                                              "y": 462.0,
+                                                              "w": 408.0,
+                                                              "h": 26.0
+                                                            }
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "n8922",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 500.0,
+                                                          "w": 408.0,
+                                                          "h": 114.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "home-strip",
+                                                            "role": "scroll",
+                                                            "name": "home-strip",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 16.0,
+                                                              "y": 500.0,
+                                                              "w": 408.0,
+                                                              "h": 92.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n8936",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 17.0,
+                                                                  "y": 501.0,
+                                                                  "w": 1431.0,
+                                                                  "h": 90.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "home-strip-2026-12-02",
+                                                                    "role": "button",
+                                                                    "name": "Today, Dec 2: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 29.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n8946",
+                                                                        "role": "note",
+                                                                        "name": "2",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 47.333332,
+                                                                          "y": 564.0,
+                                                                          "w": 7.3333335,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-03",
+                                                                    "role": "button",
+                                                                    "name": "Dec 3: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 76.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n8958",
+                                                                        "role": "note",
+                                                                        "name": "3",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 94.333336,
+                                                                          "y": 564.0,
+                                                                          "w": 7.3333335,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-04",
+                                                                    "role": "button",
+                                                                    "name": "Dec 4: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 123.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n8970",
+                                                                        "role": "note",
+                                                                        "name": "4",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 141.33333,
+                                                                          "y": 564.0,
+                                                                          "w": 7.3333335,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-05",
+                                                                    "role": "button",
+                                                                    "name": "Dec 5: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 170.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n8982",
+                                                                        "role": "note",
+                                                                        "name": "5",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 188.33333,
+                                                                          "y": 564.0,
+                                                                          "w": 7.3333335,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-06",
+                                                                    "role": "button",
+                                                                    "name": "Dec 6: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 217.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n8994",
+                                                                        "role": "note",
+                                                                        "name": "6",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 235.33333,
+                                                                          "y": 564.0,
+                                                                          "w": 7.3333335,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-07",
+                                                                    "role": "button",
+                                                                    "name": "Dec 7: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 264.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9006",
+                                                                        "role": "note",
+                                                                        "name": "7",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 282.33334,
+                                                                          "y": 564.0,
+                                                                          "w": 7.3333335,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-08",
+                                                                    "role": "button",
+                                                                    "name": "Dec 8: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 311.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9018",
+                                                                        "role": "note",
+                                                                        "name": "8",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 329.33334,
+                                                                          "y": 564.0,
+                                                                          "w": 7.3333335,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-09",
+                                                                    "role": "button",
+                                                                    "name": "Dec 9: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 358.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9030",
+                                                                        "role": "note",
+                                                                        "name": "9",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 376.33334,
+                                                                          "y": 564.0,
+                                                                          "w": 7.3333335,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-10",
+                                                                    "role": "button",
+                                                                    "name": "Dec 10: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "bounds": {
+                                                                      "x": 405.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9042",
+                                                                        "role": "note",
+                                                                        "name": "10",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "bounds": {
+                                                                          "x": 420.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-11",
+                                                                    "role": "button",
+                                                                    "name": "Dec 11: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 452.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9054",
+                                                                        "role": "note",
+                                                                        "name": "11",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 467.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-12",
+                                                                    "role": "button",
+                                                                    "name": "Dec 12: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 499.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9066",
+                                                                        "role": "note",
+                                                                        "name": "12",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 514.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-13",
+                                                                    "role": "button",
+                                                                    "name": "Dec 13: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 546.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9078",
+                                                                        "role": "note",
+                                                                        "name": "13",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 561.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-14",
+                                                                    "role": "button",
+                                                                    "name": "Dec 14: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 593.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9090",
+                                                                        "role": "note",
+                                                                        "name": "14",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 608.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-15",
+                                                                    "role": "button",
+                                                                    "name": "Dec 15: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 640.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9102",
+                                                                        "role": "note",
+                                                                        "name": "15",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 655.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-16",
+                                                                    "role": "button",
+                                                                    "name": "Dec 16: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 687.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9114",
+                                                                        "role": "note",
+                                                                        "name": "16",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 702.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-17",
+                                                                    "role": "button",
+                                                                    "name": "Dec 17: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 734.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9126",
+                                                                        "role": "note",
+                                                                        "name": "17",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 749.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-18",
+                                                                    "role": "button",
+                                                                    "name": "Dec 18: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 781.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9138",
+                                                                        "role": "note",
+                                                                        "name": "18",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 796.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-19",
+                                                                    "role": "button",
+                                                                    "name": "Dec 19: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 828.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9150",
+                                                                        "role": "note",
+                                                                        "name": "19",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 843.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-20",
+                                                                    "role": "button",
+                                                                    "name": "Dec 20: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 875.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9162",
+                                                                        "role": "note",
+                                                                        "name": "20",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 890.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-21",
+                                                                    "role": "button",
+                                                                    "name": "Dec 21: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 922.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9174",
+                                                                        "role": "note",
+                                                                        "name": "21",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 937.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-22",
+                                                                    "role": "button",
+                                                                    "name": "Dec 22: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 969.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9186",
+                                                                        "role": "note",
+                                                                        "name": "22",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 984.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-23",
+                                                                    "role": "button",
+                                                                    "name": "Dec 23: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1016.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9198",
+                                                                        "role": "note",
+                                                                        "name": "23",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1031.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-24",
+                                                                    "role": "button",
+                                                                    "name": "Dec 24: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1063.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9210",
+                                                                        "role": "note",
+                                                                        "name": "24",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1078.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-25",
+                                                                    "role": "button",
+                                                                    "name": "Dec 25: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1110.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9222",
+                                                                        "role": "note",
+                                                                        "name": "25",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1125.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-26",
+                                                                    "role": "button",
+                                                                    "name": "Dec 26: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1157.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9234",
+                                                                        "role": "note",
+                                                                        "name": "26",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1172.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-27",
+                                                                    "role": "button",
+                                                                    "name": "Dec 27: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1204.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9246",
+                                                                        "role": "note",
+                                                                        "name": "27",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1219.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-28",
+                                                                    "role": "button",
+                                                                    "name": "Dec 28: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1251.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9258",
+                                                                        "role": "note",
+                                                                        "name": "28",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1266.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-29",
+                                                                    "role": "button",
+                                                                    "name": "Dec 29: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1298.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9270",
+                                                                        "role": "note",
+                                                                        "name": "29",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1313.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-30",
+                                                                    "role": "button",
+                                                                    "name": "Dec 30: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1345.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9282",
+                                                                        "role": "note",
+                                                                        "name": "30",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1360.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  },
+                                                                  {
+                                                                    "id": "home-strip-2026-12-31",
+                                                                    "role": "button",
+                                                                    "name": "Dec 31: nothing due",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 1392.0,
+                                                                      "y": 511.0,
+                                                                      "w": 44.0,
+                                                                      "h": 80.0
+                                                                    },
+                                                                    "children": [
+                                                                      {
+                                                                        "id": "n9294",
+                                                                        "role": "note",
+                                                                        "name": "31",
+                                                                        "enabled": true,
+                                                                        "focused": false,
+                                                                        "visible": false,
+                                                                        "bounds": {
+                                                                          "x": 1407.0,
+                                                                          "y": 564.0,
+                                                                          "w": 14.333333,
+                                                                          "h": 18.0
+                                                                        }
+                                                                      }
+                                                                    ]
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          },
+                                                          {
+                                                            "id": "n8924",
+                                                            "role": "generic",
+                                                            "name": "",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 16.0,
+                                                              "y": 592.0,
+                                                              "w": 408.0,
+                                                              "h": 22.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n8926",
+                                                                "role": "note",
+                                                                "name": "Today, Dec 2",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 28.0,
+                                                                  "y": 596.0,
+                                                                  "w": 68.333336,
+                                                                  "h": 18.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n8930",
+                                                                "role": "note",
+                                                                "name": "Dec 31",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 376.66666,
+                                                                  "y": 596.0,
+                                                                  "w": 35.333332,
+                                                                  "h": 18.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "n8896",
+                                                        "role": "generic",
+                                                        "name": "",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 630.0,
+                                                          "w": 408.0,
+                                                          "h": 44.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "n8898",
+                                                            "role": "note",
+                                                            "name": "Open deadlines",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 16.0,
+                                                              "y": 640.6667,
+                                                              "w": 258.66666,
+                                                              "h": 23.0
+                                                            }
+                                                          },
+                                                          {
+                                                            "id": "home-open-calendar",
+                                                            "role": "button",
+                                                            "name": "Open Calendar",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 282.66666,
+                                                              "y": 630.0,
+                                                              "w": 141.33333,
+                                                              "h": 44.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n8908",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 295.66666,
+                                                                  "y": 644.0,
+                                                                  "w": 16.0,
+                                                                  "h": 16.0
+                                                                }
+                                                              },
+                                                              {
+                                                                "id": "n8904",
+                                                                "role": "note",
+                                                                "name": "Open Calendar",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 317.66666,
+                                                                  "y": 641.0,
+                                                                  "w": 93.333336,
+                                                                  "h": 22.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "home-due",
+                                                        "role": "generic",
+                                                        "name": "home-due",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 682.0,
+                                                          "w": 408.0,
+                                                          "h": 125.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "home-due-empty",
+                                                            "role": "generic",
+                                                            "name": "home-due-empty",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "bounds": {
+                                                              "x": 17.0,
+                                                              "y": 683.0,
+                                                              "w": 406.0,
+                                                              "h": 123.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n9302",
+                                                                "role": "note",
+                                                                "name": "Deadlines show here once a taxpayer has forms for a tax year.",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "bounds": {
+                                                                  "x": 45.33333,
+                                                                  "y": 723.0,
+                                                                  "w": 349.66666,
+                                                                  "h": 43.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "n9306",
+                                                        "role": "note",
+                                                        "name": "Each taxpayer at a glance",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 839.0,
+                                                          "w": 408.0,
+                                                          "h": 26.0
+                                                        }
+                                                      },
+                                                      {
+                                                        "id": "home-taxpayers",
+                                                        "role": "generic",
+                                                        "name": "home-taxpayers",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "visible": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 877.0,
+                                                          "w": 408.0,
+                                                          "h": 80.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "home-tp-111111114",
+                                                            "role": "generic",
+                                                            "name": "home-tp-111111114",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "visible": false,
+                                                            "bounds": {
+                                                              "x": 17.0,
+                                                              "y": 878.0,
+                                                              "w": 406.0,
+                                                              "h": 78.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n9314",
+                                                                "role": "image",
+                                                                "name": "E2E SMOKE TAXPAYER [grouped]",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "visible": false,
+                                                                "bounds": {
+                                                                  "x": 33.0,
+                                                                  "y": 903.0,
+                                                                  "w": 28.0,
+                                                                  "h": 28.0
+                                                                },
+                                                                "states": [
+                                                                  "grouped"
+                                                                ]
+                                                              },
+                                                              {
+                                                                "id": "n9322",
+                                                                "role": "generic",
+                                                                "name": "",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "visible": false,
+                                                                "bounds": {
+                                                                  "x": 73.0,
+                                                                  "y": 886.0,
+                                                                  "w": 334.0,
+                                                                  "h": 62.0
+                                                                },
+                                                                "children": [
+                                                                  {
+                                                                    "id": "n9324",
+                                                                    "role": "note",
+                                                                    "name": "E2E SMOKE TAXPAYER",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 73.0,
+                                                                      "y": 886.0,
+                                                                      "w": 334.0,
+                                                                      "h": 22.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n9328",
+                                                                    "role": "note",
+                                                                    "name": "Nothing was due yet this year",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 73.0,
+                                                                      "y": 908.0,
+                                                                      "w": 334.0,
+                                                                      "h": 20.0
+                                                                    }
+                                                                  },
+                                                                  {
+                                                                    "id": "n9332",
+                                                                    "role": "note",
+                                                                    "name": "Nothing due in 60 days",
+                                                                    "enabled": true,
+                                                                    "focused": false,
+                                                                    "visible": false,
+                                                                    "bounds": {
+                                                                      "x": 73.0,
+                                                                      "y": 928.0,
+                                                                      "w": 334.0,
+                                                                      "h": 20.0
+                                                                    }
+                                                                  }
+                                                                ]
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      },
+                                                      {
+                                                        "id": "n9336",
+                                                        "role": "note",
+                                                        "name": "Recently filed",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "visible": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 989.0,
+                                                          "w": 408.0,
+                                                          "h": 26.0
+                                                        }
+                                                      },
+                                                      {
+                                                        "id": "home-filed",
+                                                        "role": "generic",
+                                                        "name": "home-filed",
+                                                        "enabled": true,
+                                                        "focused": false,
+                                                        "visible": false,
+                                                        "bounds": {
+                                                          "x": 16.0,
+                                                          "y": 1027.0,
+                                                          "w": 408.0,
+                                                          "h": 104.0
+                                                        },
+                                                        "children": [
+                                                          {
+                                                            "id": "home-filed-empty",
+                                                            "role": "generic",
+                                                            "name": "home-filed-empty",
+                                                            "enabled": true,
+                                                            "focused": false,
+                                                            "visible": false,
+                                                            "bounds": {
+                                                              "x": 17.0,
+                                                              "y": 1028.0,
+                                                              "w": 406.0,
+                                                              "h": 102.0
+                                                            },
+                                                            "children": [
+                                                              {
+                                                                "id": "n9344",
+                                                                "role": "note",
+                                                                "name": "Filed returns show here.",
+                                                                "enabled": true,
+                                                                "focused": false,
+                                                                "visible": false,
+                                                                "bounds": {
+                                                                  "x": 146.0,
+                                                                  "y": 1068.0,
+                                                                  "w": 148.33333,
+                                                                  "h": 22.0
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ]
+                                                      }
+                                                    ]
+                                                  }
+                                                ]
+                                              }
+                                            ]
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "tab-bar",
+                        "role": "generic",
+                        "name": "tab-bar",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 865.0,
+                          "w": 440.0,
+                          "h": 91.0
+                        },
+                        "children": [
+                          {
+                            "id": "tab-row",
+                            "role": "generic",
+                            "name": "tab-row",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                              "x": 0.0,
+                              "y": 866.0,
+                              "w": 440.0,
+                              "h": 56.0
+                            },
+                            "children": [
+                              {
+                                "id": "tab-home",
+                                "role": "button",
+                                "name": "Home",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 0.0,
+                                  "y": 866.0,
+                                  "w": 110.0,
+                                  "h": 56.0
+                                },
+                                "states": [
+                                  "selected"
+                                ],
+                                "children": [
+                                  {
+                                    "id": "n8050",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 47.0,
+                                      "y": 876.0,
+                                      "w": 16.0,
+                                      "h": 16.0
+                                    }
+                                  },
+                                  {
+                                    "id": "n8052",
+                                    "role": "note",
+                                    "name": "Home",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 39.333332,
+                                      "y": 894.0,
+                                      "w": 31.333334,
+                                      "h": 18.0
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "tab-library",
+                                "role": "button",
+                                "name": "Forms",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 110.0,
+                                  "y": 866.0,
+                                  "w": 110.0,
+                                  "h": 56.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "n8058",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 157.0,
+                                      "y": 876.0,
+                                      "w": 16.0,
+                                      "h": 16.0
+                                    }
+                                  },
+                                  {
+                                    "id": "n8060",
+                                    "role": "note",
+                                    "name": "Forms",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 148.66667,
+                                      "y": 894.0,
+                                      "w": 33.0,
+                                      "h": 18.0
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "tab-filings",
+                                "role": "button",
+                                "name": "Filings",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 220.0,
+                                  "y": 866.0,
+                                  "w": 110.0,
+                                  "h": 56.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "n8066",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 267.0,
+                                      "y": 876.0,
+                                      "w": 16.0,
+                                      "h": 16.0
+                                    }
+                                  },
+                                  {
+                                    "id": "n8068",
+                                    "role": "note",
+                                    "name": "Filings",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 258.0,
+                                      "y": 894.0,
+                                      "w": 34.333332,
+                                      "h": 18.0
+                                    }
+                                  }
+                                ]
+                              },
+                              {
+                                "id": "tab-calendar",
+                                "role": "button",
+                                "name": "Calendar",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                  "x": 330.0,
+                                  "y": 866.0,
+                                  "w": 110.0,
+                                  "h": 56.0
+                                },
+                                "children": [
+                                  {
+                                    "id": "n8074",
+                                    "role": "generic",
+                                    "name": "",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 377.0,
+                                      "y": 876.0,
+                                      "w": 16.0,
+                                      "h": 16.0
+                                    }
+                                  },
+                                  {
+                                    "id": "n8076",
+                                    "role": "note",
+                                    "name": "Calendar",
+                                    "enabled": true,
+                                    "focused": false,
+                                    "bounds": {
+                                      "x": 361.33334,
+                                      "y": 894.0,
+                                      "w": 47.666668,
+                                      "h": 18.0
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "id": "sheet-profile",
+                        "role": "generic",
+                        "name": "sheet-profile",
+                        "enabled": true,
+                        "focused": false,
+                        "visible": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 956.0,
+                          "w": 440.0,
+                          "h": 0.0
+                        }
+                      },
+                      {
+                        "id": "sheet-notifications",
+                        "role": "generic",
+                        "name": "sheet-notifications",
+                        "enabled": true,
+                        "focused": false,
+                        "visible": false,
+                        "bounds": {
+                          "x": 0.0,
+                          "y": 956.0,
+                          "w": 440.0,
+                          "h": 0.0
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "n16",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "visible": false,
+                "bounds": {
+                  "x": 0.0,
+                  "y": 956.0,
+                  "w": 440.0,
+                  "h": 0.0
+                }
+              }
+            ]
+          },
+          {
+            "id": "toaster",
+            "role": "generic",
+            "name": "toaster",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+              "x": 0.0,
+              "y": 846.0,
+              "w": 440.0,
+              "h": 110.0
+            },
+            "children": [
+              {
+                "id": "n14",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                  "x": 16.0,
+                  "y": 846.0,
+                  "w": 408.0,
+                  "h": 0.0
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
