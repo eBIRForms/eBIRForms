@@ -49,8 +49,9 @@ export function LockPage(props: { face: LockInterface; automatic?: boolean }) {
   };
   const biometric = () => state().biometric;
   const forgot = () => {
-    props.face.forgot();
-    forgotNote.set(props.face.forgotShowsFallback());
+    void Promise.resolve(props.face.forgot())
+      .then((verified) => forgotNote.set(!verified))
+      .catch(() => forgotNote.set(true));
   };
   const signOutPressed = () => {
     if (state().returns_waiting > 0) signOutAsk.set(true);
