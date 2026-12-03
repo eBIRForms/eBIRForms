@@ -117,6 +117,20 @@ const ROOM_EXTRA = [
 ];
 let roomReadsLive = false;
 
+/** The owner-room fake's persisted host-side client record. Process death keeps device storage, not this engine's memory. */
+const OWNER_CLIENT_RECORD_KEY = "fixture.owner-client-record";
+let ownerClientRecord = false;
+const ownerClientRecordRead = Storage.getItem(OWNER_CLIENT_RECORD_KEY)
+  .then((value) => {
+    ownerClientRecord = value === "1";
+  })
+  .catch(() => {});
+
+function writeOwnerClientRecord(active: boolean): void {
+  ownerClientRecord = active;
+  void (active ? Storage.setItem(OWNER_CLIENT_RECORD_KEY, "1") : Storage.removeItem(OWNER_CLIENT_RECORD_KEY)).catch(() => {});
+}
+
 /** The host functions the app called that this fixture answers (the readout lists them). */
 const calls = signal<string[]>([]);
 const called = (name: string) => calls.set([...calls(), name]);
@@ -372,9 +386,20 @@ function fakeAccount(p: Params): void {
       failures: 0,
       wait_secs: 0,
     };
-    let clientEnded = false;
+    const realSignInPin = bir.sign_in_taxpayer_pin;
+    h.sign_in_taxpayer_pin = (tinRoot: string, pin: string) => {
+      const ok = realSignInPin(tinRoot, pin);
+      if (ok) writeOwnerClientRecord(true);
+      return ok;
+    };
+    const realSignInTotp = bir.sign_in_taxpayer_totp;
+    h.sign_in_taxpayer_totp = (tinRoot: string, token: string) => {
+      const ok = realSignInTotp(tinRoot, token);
+      if (ok) writeOwnerClientRecord(true);
+      return ok;
+    };
     h.owner_lock_state = () => {
-      const redacted = app.session().kind === "taxpayer" && !clientEnded;
+      const redacted = ownerClientRecord;
       return {
         ...owner,
         room_open: p.ownerRoom === true || gateOpen,
@@ -397,8 +422,8 @@ function fakeAccount(p: Params): void {
       if (pin === expected) {
         // The host's client-session rule: the first correct owner proof ends the client scope locked;
         // only the next proof unlocks the owner's room.
-        if (app.session().kind === "taxpayer" && !clientEnded) {
-          clientEnded = true;
+        if (ownerClientRecord) {
+          writeOwnerClientRecord(false);
           owner.unlocked = false;
           return false;
         }
@@ -665,4 +690,4 @@ function Demo() {
   );
 }
 
-mount(Demo);
+void ownerClientRecordRead.then(() => mount(Demo));

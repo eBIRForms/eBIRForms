@@ -302,6 +302,24 @@ def main():
     ids_client = tree_ids(window)
     record(rows, "client sign-in scopes the client profile", file="client-signin-gate.png", receipt="client-gate/receipt.json", owner_profile_hidden="home-tp-" + TIN_ROOT not in ids_client, mp4=mp4.name if mp4 else None, gif=gif.name if gif else None, ok=True)
 
+    # Force-stop with that client record persisted. Relaunch must read it as locked (never Set PIN), and the
+    # real two-proof owner return must open the owner's room again.
+    recording = record_start("android-client-relaunch")
+    adb("shell", "am", "force-stop", HOST)
+    time.sleep(1)
+    write_token(device_dir, token)
+    start_activity(dev_port, port)
+    r = recipe(window, "android-owner-return.json", params, d531 / "client-relaunch-return", log, timeout_s=180)
+    copy_step_png(d531 / "client-relaunch-return", r, "s6", d531 / "client-relaunch-owner-return.png")
+    mp4, gif = record_stop(recording, "android-client-relaunch", media_dir)
+    record(rows, "client process death relaunch locks", file="client-relaunch-owner-return.png", receipt="client-relaunch-return/receipt.json", mp4=mp4.name if mp4 else None, gif=gif.name if gif else None, ok=True)
+
+    # Sign the client in again for the background-return proof.
+    key(3)
+    time.sleep(.8)
+    start_activity(dev_port, port)
+    recipe(window, "android-client-sign-in.json", params, d531 / "client-signin-again", log)
+
     # Backgrounding the client gate locks again; owner PIN return is driven by a recipe.
     key(3)
     time.sleep(.8)

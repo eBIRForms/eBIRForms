@@ -10,11 +10,11 @@ test("mobile background locks; desktop minimising or other background does not",
   expect(lifecycleLocks("inactive", "ios")).toBe(false);
 });
 
-test("mobile returning from any non-active state locks because background can be missed; desktop return does not", () => {
+test("Android returning from any non-active state locks because background can be missed; iOS and desktop returns do not", () => {
   expect(lifecycleReturnLocks("background", "active", "android")).toBe(true);
-  expect(lifecycleReturnLocks("background", "active", "ios")).toBe(true);
+  expect(lifecycleReturnLocks("background", "active", "ios")).toBe(false);
   expect(lifecycleReturnLocks("inactive", "active", "android")).toBe(true);
-  expect(lifecycleReturnLocks("inactive", "active", "ios")).toBe(true);
+  expect(lifecycleReturnLocks("inactive", "active", "ios")).toBe(false);
   expect(lifecycleReturnLocks("active", "active", "android")).toBe(false);
   expect(lifecycleReturnLocks("background", "inactive", "android")).toBe(false);
   expect(lifecycleReturnLocks("background", "active", "macos")).toBe(false);
@@ -45,6 +45,7 @@ test("a filing-file credential never maps to Set PIN, and pinIsSet follows the o
   expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: false, has_credential: false, unlocked: false })).toEqual({ gate: "set", pinIsSet: false });
   expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: false, has_credential: true, needs_totp: true, totp_proven: false, unlocked: false })).toEqual({ gate: "locked", pinIsSet: false });
   expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: false, has_credential: true, needs_totp: true, totp_proven: true, unlocked: false })).toEqual({ gate: "set", pinIsSet: false });
+  expect(ownerGateForLockState({ room_open: true, store_lost: false, has_pin: null, has_credential: false, unlocked: false })).toEqual({ gate: "locked", pinIsSet: false });
 });
 
 test("the agent is locked during an owner lock", () => {

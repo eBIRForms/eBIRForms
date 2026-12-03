@@ -165,6 +165,30 @@ test("phone: the owner PIN ends a locked client scope, then returns as the owner
   expect(app.texts()).toContain("session: open");
 }, 30_000);
 
+test("phone: a relaunch with a persisted client record opens locked, never Set PIN, and the owner returns", async () => {
+  const params = { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true };
+  const app = await open(ENTRY, { width: 390, height: 844, platform: "android", host: { params } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.waitUntil(() => app.storage()["fixture.owner-client-record"] === "1");
+
+  // Process death starts a new engine over the device's kept storage. The host-side client record still
+  // redacts the owner's credential facts; null is locked, never a Set PIN page.
+  const relaunch = await open(ENTRY, { width: 390, height: 844, platform: "android", storage: app.storage(), host: { params } });
+  await relaunch.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(relaunch.shows("id:set-pin-page")).toBe(false);
+  expect(relaunch.shows("id:frame")).toBe(false);
+  await relaunch.type("id:owner-lock-pin", "1234");
+  await relaunch.waitFor("id:owner-lock-client-ended", { timeout: 5000 });
+  await relaunch.type("id:owner-lock-pin", "1234");
+  await relaunch.waitFor("id:frame", { timeout: 5000 });
+  expect(relaunch.texts()).toContain("session: open");
+}, 30_000);
+
 test("desktop: Not you? Sign out asks first with the waiting count, then returns to the account gate", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, signOut: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerWaiting: 2 } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });
