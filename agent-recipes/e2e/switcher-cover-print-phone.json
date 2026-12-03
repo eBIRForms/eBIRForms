@@ -14,6 +14,11 @@
    "target": "print-native-preview",
    "timeout_ms": 20000,
    "screenshot": true
+  },
+  {
+   "id": "external-capture-window",
+   "op": "wait",
+   "timeout_ms": 10000
   }
  ]
 }

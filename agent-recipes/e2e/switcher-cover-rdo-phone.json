@@ -130,6 +130,11 @@
    "target": "new-tp-rdo_code-list",
    "timeout_ms": 5000,
    "screenshot": true
+  },
+  {
+   "id": "external-capture-window",
+   "op": "wait",
+   "timeout_ms": 10000
   }
  ]
 }
