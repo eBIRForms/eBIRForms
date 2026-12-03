@@ -28,6 +28,8 @@ type Done = Box<dyn FnOnce(Result<()>) + Send>;
 
 /// `WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON`.
 const FLAG_KEEP_SCREEN_ON: i32 = 0x0000_0080;
+/// `WindowManager.LayoutParams.FLAG_SECURE`.
+const FLAG_SECURE: i32 = 0x0000_2000;
 
 /// How long the sign-in waits for the UI thread to start the browser.
 const OPEN_WAIT: Duration = Duration::from_secs(10);
@@ -63,6 +65,8 @@ static JOBS: Mutex<VecDeque<(Work, Done)>> = Mutex::new(VecDeque::new());
 static WAKE: AtomicI32 = AtomicI32::new(-1);
 /// Whether a send is in flight, as bir-core said last. The UI thread applies the latest value.
 static AWAKE: AtomicBool = AtomicBool::new(false);
+/// Whether the secure-window job has reached a window.
+static SECURED: AtomicBool = AtomicBool::new(false);
 /// The window the flag was set on (UI thread only), so it is cleared there even when another Activity is in front.
 static FLAGGED: Mutex<Option<GlobalRef>> = Mutex::new(None);
 
@@ -86,6 +90,7 @@ pub(crate) fn install() {
             }
         }));
     });
+    protect_window();
 }
 
 /// # Safety
@@ -248,6 +253,33 @@ fn android_id() -> Option<String> {
         return None;
     }
     found.and_then(|found| found.map_err(|error| tracing::warn!(%error, "Android: ANDROID_ID could not be read")).ok()).flatten()
+}
+
+/// Applies the app-switcher privacy flag unless this test environment explicitly asks for captures. Retried by
+/// later door calls when the first install runs before the foreground activity is visible.
+fn protect_window() {
+    let captures = matches!(bir_core::config::var("BIR_ANDROID_CAPTURES").as_deref(), Ok("1" | "true"));
+    if SECURED.load(Ordering::SeqCst)
+        || !crate::android_privacy_policy::secure_window_wanted(crate::door::test_environment(), captures)
+    {
+        return;
+    }
+    post(secure_window, |result| {
+        if let Err(error) = result {
+            tracing::warn!(%error, "Android privacy: FLAG_SECURE did not change");
+        }
+    });
+}
+
+/// `activity.getWindow().addFlags(FLAG_SECURE)` on the foreground Activity. UI thread only.
+fn secure_window(env: &mut JNIEnv<'_>) -> Result<()> {
+    let activity = foreground_activity(env)?;
+    let window = java(env.call_method(activity, "getWindow", "()Landroid/view/Window;", &[]))?
+        .l()
+        .map_err(|error| error.to_string())?;
+    java(env.call_method(window, "addFlags", "(I)V", &[JValue::Int(FLAG_SECURE)]))?;
+    SECURED.store(true, Ordering::SeqCst);
+    Ok(())
 }
 
 /// bir-core's "send in flight" hook: records the wish and hands it to the UI thread, which applies the latest one.
