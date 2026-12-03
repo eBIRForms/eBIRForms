@@ -1587,7 +1587,7 @@ mod tests {
                 "a database named in the environment is known at registration"
             );
         });
-        bir_core::test_env::with_var_scoped("EBIR_TEST_ENV", None::<&str>, || {
+        bir_core::test_env::with_var("EBIR_TEST_ENV", None::<&str>, || {
             assert!(!scratch_database_wanted());
         });
     }
@@ -1677,7 +1677,7 @@ mod tests {
             let late = use_database(&database.display().to_string()).unwrap_err();
             assert!(late.contains("already open"), "{late}");
         });
-        bir_core::test_env::with_var_scoped("EBIR_TEST_ENV", None::<&str>, || {
+        bir_core::test_env::with_var("EBIR_TEST_ENV", None::<&str>, || {
             let error = use_database("/tmp/whatever.db").unwrap_err();
             assert!(error.contains("test environments"), "{error}");
         });
@@ -1733,7 +1733,7 @@ mod tests {
             Some("enabled"),
             Some("anything"),
         ] {
-            bir_core::test_env::with_var_scoped("EBIR_TEST_ENV", value, || {
+            bir_core::test_env::with_var("EBIR_TEST_ENV", value, || {
                 assert_eq!(
                     test_environment(),
                     bir_core::db::test_environment(),
@@ -1742,12 +1742,12 @@ mod tests {
             });
         }
         for refused in ["enabled", "2", "anything", ""] {
-            bir_core::test_env::with_var_scoped("EBIR_TEST_ENV", Some(refused), || {
+            bir_core::test_env::with_var("EBIR_TEST_ENV", Some(refused), || {
                 assert!(!test_environment(), "{refused:?}");
             });
         }
         for accepted in ["1", "true", "yes", "on"] {
-            bir_core::test_env::with_var_scoped("EBIR_TEST_ENV", Some(accepted), || {
+            bir_core::test_env::with_var("EBIR_TEST_ENV", Some(accepted), || {
                 assert!(test_environment(), "{accepted:?}");
             });
         }
@@ -1763,7 +1763,7 @@ mod tests {
             (Some("1"), Some("true"), false),
             (None, Some("1"), false),
         ] {
-            bir_core::test_env::with_vars_scoped([("EBIR_TEST_ENV", test_env), (SHELL_POLL, poll)], || {
+            bir_core::test_env::with_vars([("EBIR_TEST_ENV", test_env), (SHELL_POLL, poll)], || {
                 assert_eq!(shell_poll(), expected, "{test_env:?} {poll:?}");
             });
         }
@@ -1775,7 +1775,7 @@ mod tests {
     #[cfg(not(target_os = "android"))]
     fn a_debug_build_always_switches_the_keychain_off_and_a_release_build_leaves_it() {
         for caller in [None, Some(""), Some("0"), Some("false"), Some("1")] {
-            bir_core::test_env::with_vars_scoped(
+            bir_core::test_env::with_vars(
                 [("BUWIZ_NO_KEYCHAIN", caller), ("EBIR_TEST_ENV", None)],
                 || {
                     switch_off_keychain(true);
@@ -1787,7 +1787,7 @@ mod tests {
                     assert!(bir_core::platform::keychain_disabled());
                 },
             );
-            bir_core::test_env::with_vars_scoped(
+            bir_core::test_env::with_vars(
                 [("BUWIZ_NO_KEYCHAIN", caller), ("EBIR_TEST_ENV", None)],
                 || {
                     switch_off_keychain(false);
@@ -2030,7 +2030,7 @@ mod tests {
     fn a_release_build_in_a_test_environment_switches_the_keychain_off() {
         for caller in [None, Some(""), Some("0"), Some("false"), Some("1")] {
             for test_run in ["1", "true", "yes", "on", " YES "] {
-                bir_core::test_env::with_vars_scoped(
+                bir_core::test_env::with_vars(
                     [
                         ("BUWIZ_NO_KEYCHAIN", caller),
                         ("EBIR_TEST_ENV", Some(test_run)),
@@ -2048,7 +2048,7 @@ mod tests {
             }
             // A value bir-core does not treat as a test run is not one here either.
             for not_a_test_run in [None, Some(""), Some("0"), Some("off"), Some("enabled")] {
-                bir_core::test_env::with_vars_scoped(
+                bir_core::test_env::with_vars(
                     [
                         ("BUWIZ_NO_KEYCHAIN", caller),
                         ("EBIR_TEST_ENV", not_a_test_run),
