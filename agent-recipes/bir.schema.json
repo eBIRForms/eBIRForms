@@ -617,6 +617,10 @@
         "claimed": {
           "type": "bool",
           "required": false
+        },
+        "started": {
+          "type": "bool",
+          "required": false
         }
       },
       "keywords": [
