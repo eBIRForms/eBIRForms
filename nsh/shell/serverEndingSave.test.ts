@@ -18,15 +18,10 @@ test("typing across the server-ending notice saves every digit in the room when 
   await page.press("id:fp-nav-2");
   await page.waitFor(BOX, { timeout: 15_000 });
   await page.press(BOX);
-  for (const ch of "12345") {
-    await page.keyboard.press(ch);
-    await page.waitUntil(() => (page.value(BOX) ?? "").endsWith(ch), { timeout: 1500 });
-  }
-  expect(page.value(BOX)).toBe("12345");
-
-  // Arm the server's end without moving the keys, then finish the number before the watcher's next tick reads it.
+  // Arm the server's end without moving the keys, then type the number across it in one input burst: slow key-by-key
+  // IPC would let the ordinary validation debounce rewrite the box before the notice tick and test the wrong race.
   await page.keyboard.press("cmd+shift+f12");
-  for (const ch of "67.89") await page.keyboard.press(ch);
+  await page.type(BOX, "1234567.89");
   await page.waitUntil(() => page.value(BOX) === "1234567.89", { timeout: 3000 });
 
   await page.waitFor("text:saveack 1", { timeout: 5000 });
@@ -38,7 +33,9 @@ test("typing across the server-ending notice saves every digit in the room when 
   expect(readout(page, "saveresults")).toBe("saveresults ok");
   expect(readout(page, "readcalls")).toBe("readcalls 1");
 
-  // Only the post-close generation brings the gate. By then every digit typed across the notice is in the room.
+  // The room itself already holds the whole number before the close: a skipped pre-close save cannot hide behind
+  // the still-open page's memory. Then the post-close generation closes the room and brings the gate.
+  await page.waitFor("text:roomprobe 1,234,567.89", { timeout: 5000 });
   await page.keyboard.press("cmd+shift+f12");
   await page.waitFor("text:cloudlocked true", { timeout: 5000 });
   await page.waitFor("text:probe 1,234,567.89", { timeout: 5000 });

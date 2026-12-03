@@ -89,6 +89,7 @@ const readCalls = signal(0);
 const serverEndingReadout = signal(0);
 const serverEndedReadout = signal(0);
 const serverSaveAck = signal(0);
+const serverRoomProbe = signal("");
 let fixtureServerEnding = 0;
 let fixtureServerEnded = 0;
 let count = 0;
@@ -116,6 +117,14 @@ function Fixture() {
     fake.cloud_account_server_ended_notice = () => fixtureServerEnded;
     fake.cloud_account_server_ending_save_done = (generation: number) => {
       serverSaveAck.set(generation);
+      // A skipped pre-close save cannot hide behind the page's memory: read the room through the host on this same
+      // engine once the acknowledgement says the save turn is over. The read is asynchronous so the host's sync
+      // acknowledgement call is never re-entered.
+      setTimeout(() => {
+        void bir.screen_form_open(tin, p.formCode ?? "2551Q", p.year ?? 2025, p.period ?? 1)
+          .then((host) => serverRoomProbe.set(p.probeKey ? (host.values[p.probeKey] ?? "") : ""))
+          .catch((error) => serverRoomProbe.set(`error ${error instanceof Error ? error.message : String(error)}`));
+      }, 0);
       return null;
     };
     void boot(undefined, { firstRun: false });
@@ -238,6 +247,7 @@ function Fixture() {
           <Text>{`serverending ${serverEndingReadout()}`}</Text>
           <Text>{`serverended ${serverEndedReadout()}`}</Text>
           <Text>{`saveack ${serverSaveAck()}`}</Text>
+          <Text>{`roomprobe ${serverRoomProbe()}`}</Text>
           <Text>{`cloudlocked ${app.cloudLocked()}`}</Text>
         </If>
         <Text testID="fx-box-xs">{`boxx ${JSON.stringify(boxFrames())}`}</Text>

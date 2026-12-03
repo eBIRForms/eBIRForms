@@ -1,9 +1,10 @@
 {
   "v": 1,
-  "description": "Issue #1044 server-ending pending-edit proof: sign in against the loopback mock, queue one 2551Q period so validation follows the one-minute queued bound, type a pending money amount in another 2551Q period without leaving its box, end the session through the mock account server's own logout route, then prove that the gate appears without another click. Needs --accounts mock and --allow-send.",
+  "description": "Issue #1044 server-ending pending-edit proof: sign in against the loopback mock, queue one 2551Q period so validation follows the one-minute queued bound, type a pending money amount in another 2551Q period without leaving its box, end the session through the mock account server's own logout route, prove that the gate appears without another click and the mock relay count is unchanged, then sign in again and read the typed amount back from the room. Needs --accounts mock and --allow-send.",
   "runner_mock_relay": true,
   "runner_steps": [
-    "end-mock-session"
+    "end-mock-session",
+    "assert-mock-relay-count"
   ],
   "params": {
     "tin": "11111111400000",
@@ -88,6 +89,25 @@
     {
       "name": "gate-over-form",
       "file": "gate-over-form-1044.wants",
+      "required": true
+    },
+    {
+      "name": "relay-count-unchanged",
+      "runner": "assert-mock-relay-count",
+      "required": true,
+      "accounts": "mock",
+      "precondition": "While the session is ended and before sign-in-again, the accepting mock relay must still have the count recorded at the server-side end."
+    },
+    {
+      "name": "sign-in-again",
+      "file": "sign-in-again-1044.wants",
+      "sign_in": true,
+      "required": true,
+      "accounts": "mock"
+    },
+    {
+      "name": "readback-saved-amount",
+      "file": "readback-server-ending-1044.wants",
       "required": true
     }
   ]

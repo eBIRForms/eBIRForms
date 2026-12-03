@@ -1,3 +1,2 @@
-python3 scripts/e2e 'check' '1044-server-ending-save' 
-no gpui-agent: recipe files checked by this script only
-1044-server-ending-save.json: 11 recipes, 0 files validated by gpui-agent-cli unknown, 0 problem(s)
+python3 scripts/e2e check 1044-server-ending-save --accounts mock
+1044-server-ending-save.json: 14 recipes, 16 files validated by gpui-agent-cli 0.5.0, 0 problem(s)

@@ -156,7 +156,8 @@ MOCK_ACCOUNT_CODE_COUNT = 8
 # inside the same evidence log and report boundary as a recipe.
 RUNNER_STEP_END_MOCK_SESSION = "end-mock-session"
 RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION = "await-mock-relay-submission"
-RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION}
+RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT = "assert-mock-relay-count"
+RUNNER_STEPS = {RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT}
 MOCK_RELAY_LISTENING = "[mock-relay] listening on "
 # The invented app-store review account and the public half of the offline key that signs mock_account's relay trust
 # list (crates/bir-core/src/mock_account.rs). Loopback/test-only; never production's account or key.
@@ -1267,7 +1268,7 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
             problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture" or "room-fixture"')
     runner_allowances = suite.get("runner_steps", [])
     if not isinstance(runner_allowances, list) or any(item not in RUNNER_STEPS for item in runner_allowances):
-        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission)')
+        problems.append('suite "runner_steps" is a list of known runner steps (end-mock-session, await-mock-relay-submission, assert-mock-relay-count)')
         runner_allowances = []
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
@@ -1309,9 +1310,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 problems.append(f"{where}: unknown runner step {runner_step!r}")
             elif runner_step not in runner_allowances:
                 problems.append(f'{where}: runner step {runner_step!r} is not in the suite\'s "runner_steps" allowance')
-            if runner_step in (RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION) and accounts != "mock":
+            if runner_step in (RUNNER_STEP_END_MOCK_SESSION, RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) and accounts != "mock":
                 problems.append(f"{where}: {runner_step} needs --accounts mock")
-            if runner_step == RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION and not suite.get("runner_mock_relay"):
+            if runner_step in (RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION, RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT) and not suite.get("runner_mock_relay"):
                 problems.append(f"{where}: {runner_step} needs the suite's mock relay")
             if entry_files(entry):
                 problems.append(f"{where}: a runner step names no recipe file")
@@ -2103,6 +2104,8 @@ def end_mock_session_now(context, log):
     if status != 200:
         return f"the mock account logout route answered HTTP {status}"
     log.line("runner", RUNNER_STEP_END_MOCK_SESSION, "mock session ended server-side", 0)
+    if context.get("mock_relay_root") is not None:
+        context["mock_relay_count_at_end"] = mock_relay_submission_count(context["mock_relay_root"])
     state = context.get("mock_relay_state", {})
     if state.get("proc") is not None:
         expected = context.get("env", {}).get("BIR_RELAY_URL")
@@ -2137,6 +2140,19 @@ def await_mock_relay_submission_now(entry, context, log):
     return f"the mock relay accepted {mock_relay_submission_count(root)} submission(s), fewer than the positive control's {wanted}"
 
 
+def assert_mock_relay_count_now(entry, context, log):
+    """Pass when the runner-started mock relay's accepted count is still the count the server-side end saw."""
+    root = context.get("mock_relay_root")
+    if root is None:
+        return "the suite has no runner-started mock relay"
+    wanted = int(entry.get("count", context.get("mock_relay_count_at_end", 0)))
+    count = mock_relay_submission_count(root)
+    if count != wanted:
+        return f"the mock relay accepted {count} submission(s), not the unchanged count {wanted}"
+    log.line("runner", RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT, f"mock relay count unchanged at {count}", 0)
+    return None
+
+
 def run_runner_entry(entry, context, log):
     """Run one runner-owned suite step."""
     started = time.monotonic()
@@ -2145,6 +2161,8 @@ def run_runner_entry(entry, context, log):
         error = end_mock_session_now(context, log)
     elif entry.get("runner") == RUNNER_STEP_AWAIT_MOCK_RELAY_SUBMISSION:
         error = await_mock_relay_submission_now(entry, context, log)
+    elif entry.get("runner") == RUNNER_STEP_ASSERT_MOCK_RELAY_COUNT:
+        error = assert_mock_relay_count_now(entry, context, log)
     else:
         error = f"unknown runner step {entry.get('runner')!r}"
     result["status"] = "fail" if error else "pass"
