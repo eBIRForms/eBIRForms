@@ -3101,14 +3101,20 @@ fn the_test_guard_is_the_production_room_open_rule() {
     let install = Install::new();
     close(unlocked(&install));
     let a = account("a");
-    let outcome = claim_unlocked(&install, &a);
-    let room = done_room(&outcome);
-    // The started half is satisfied for this session now. Wound the record back to Copied — a
-    // kill mid-move — so only the evidence half can refuse the open.
+    // Cut after the online backup has written the room but before the proof is settled and the
+    // original is renamed aside. The record is still Copied, the room matches its copy proof,
+    // and opening it would put unchecked move evidence at stake.
+    claim_cut_at(&install, &a, Cut::AfterLink);
     let claim = install.claim();
-    let mut wounded = claim.record().unwrap().expect("the claim's record");
-    wounded.step = Step::Copied;
-    claim.write_record(&wounded).unwrap();
+    let record = claim.record().unwrap().expect("the claim's record");
+    assert_eq!(record.step, Step::Copied);
+    let room = crate::rooms::RoomId::parse(
+        record
+            .room
+            .as_deref()
+            .expect("the copied record names the room"),
+    )
+    .unwrap();
     let refused = open_room_guarded(&install.layout, &room);
     assert!(
         refused.is_err(),
