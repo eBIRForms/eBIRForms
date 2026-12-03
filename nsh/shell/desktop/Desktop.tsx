@@ -126,7 +126,7 @@ function CloseDialog() {
             else={
               <>
                 <AppButton testID="close-ask-cancel" label="Cancel" onPress={() => answer(null)} />
-                <AppButton testID="close-ask-quit" variant="primary" label="Quit" onPress={() => answer("quit")} />
+                <AppButton testID="close-ask-quit" variant="primary" label="Quit" focusRef={(ref) => ref.focus()} onPress={() => answer("quit")} />
               </>
             }
           >

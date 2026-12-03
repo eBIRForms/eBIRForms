@@ -8,10 +8,10 @@ Safety: every app/test run used `BUWIZ_NO_KEYCHAIN=1 EBIR_TEST_ENV=1 BIR_AUTH_BY
 
 | gate | before adaptations | after adaptations |
 |---|---:|---:|
-| `just nsh-check` | failed: 4 TypeScript errors | failed: 2 TypeScript errors (`Menu.inGlobalMenu`, `Tray.available`) |
+| `just nsh-check` | failed: 4 TypeScript errors | passes after the module pin: 0 TypeScript errors |
 | nsh host crate tests inside `just nsh-test` | 181 run, 179 passed, 0 failed, 2 ignored | 181 run, 179 passed, 0 failed, 2 ignored |
-| TypeScript/headless files | 245 files, 229 passed, 16 failed | 245 files, 232 passed, 13 failed |
-| TypeScript/headless tests | 2444 run, 2398 passed, 45 failed, 1 skipped | 2444 run, 2405 passed, 38 failed, 1 skipped |
+| TypeScript/headless files | 245 files, 229 passed, 16 failed | 245 files, 238 passed, 7 failed after the desktop/menu/tray group |
+| TypeScript/headless tests | 2444 run, 2398 passed, 45 failed, 1 skipped | 2444 run, 2430 passed, 13 failed, 1 skipped after the desktop/menu/tray group |
 
 The before log is `/Users/devin/job-618/nsh080-test-before5.log`; the after log is `/Users/devin/job-618/nsh080-test-after.log` on the machine that ran the dry run.
 
@@ -20,26 +20,26 @@ The before log is `/Users/devin/job-618/nsh080-test-before5.log`; the after log 
 | file:line | first error | class | result |
 |---|---|---|---|
 | `nsh/ui/fields.tsx:507` and `:929` | wrapper object is missing `InputRef.clearSelection` and `InputRef.selectAll` | upstream API change: `ViewRef` gained these methods in upstream `c60e6d8af` (`text: Add ViewRef.selectAll()...`) | fixed in `bbd5bfb` by forwarding both methods |
-| `nsh/shell/chrome.ts:26` | `Property 'inGlobalMenu' does not exist on type 'MenuModule'` | old-fork API absent upstream | open; replacement module wiring does not work yet (below) |
-| `nsh/shell/desktop/actions.ts:48` | `Property 'available' does not exist on type 'TrayModule'` | old-fork API absent upstream | open; replacement module wiring does not work yet (below) |
+| `nsh/shell/chrome.ts:26` | `Property 'inGlobalMenu' does not exist on type 'MenuModule'` | old-fork API absent upstream | fixed by pinning `nsh-global-menu` `dfbb6620bc64504b84f3a1173b393e38f30720da` and following `GlobalMenu.onChange` |
+| `nsh/shell/desktop/actions.ts:48` | `Property 'available' does not exist on type 'TrayModule'` | old-fork API absent upstream | fixed by pinning `nsh-global-menu` `dfbb6620bc64504b84f3a1173b393e38f30720da`; macOS/Windows keep their always-available tray rule and Linux asks the module |
 
-## `nsh-global-menu` wiring probe
+## `nsh-global-menu` wiring result
 
-Wiring was tried exactly in the upstream shape:
+The module now wires in the upstream shape. The app pins:
 
 ```json
 "dependencies": {
   "nsh-global-menu": {
     "github": "hexuria/nsh-global-menu",
-    "rev": "70e816a6ded66e79126ff6a1548068a92748dcf4",
+    "rev": "dfbb6620bc64504b84f3a1173b393e38f30720da",
     "targets": ["linux"]
   }
 }
 ```
 
-`nsh add` resolved the private repository and wrote `nsh.lock`; **the wire does not work today**. `just nsh-check` then failed in the generated `describe` crate: `a crate of the app ... has no #[native_module("…")] at its root` for `nsh-global-menu`. The module's whole root is `#![cfg(target_os = "linux")]`, so on the macOS describe/host build the crate is empty. The generated upstream workspace still includes the module in `describe`, `test`, `macos-*`, `ios-*` and `windows-*` members while resolving all targets together. The module therefore needs a cross-target `#[native_module("nsh-global-menu")]` root with Linux implementation/stubs behind it, or upstream's target filtering needs to exclude it from the all-target describe/workspace path. The app-side wiring was reverted from this branch rather than hidden behind a fake.
+The first module fix (`e7b2a89e4595033eff55ce09b05c99f9bccf64e1`, module PR `hexuria/nsh-global-menu#1`) gives the crate an inert `#[native_module("nsh-global-menu")]` root off Linux, so the all-target describe build is clean. The second (`dfbb6620bc64504b84f3a1173b393e38f30720da`) depends on the published `nsh-*` 0.8.0 crates instead of a second Git copy; the app's generated workspace patches those crates to the one kit checkout. Direct cargo builds carry the same `[patch.crates-io]` table for the same reason. With that, `just nsh-check` passes with 0 TypeScript errors and builds `nsh-app-ebirforms, nsh-global-menu`.
 
-Upstream 0.8 test `OpenOptions` also no longer has the old fork's `tray` / `global_menu` booleans. `modules` fakes are the plausible test seam, but they could not be proved because the real module does not compile into the generated workspace as above.
+The desktop tests use `OpenOptions.modules` stand-ins only where a Linux test describes a panel with a StatusNotifier host (or explicitly no tray). This preserves the user-facing assertions: macOS/Windows still always offer tray hide; ordinary Linux does only while the module says a host exists; GNOME without one gets Quit/Cancel. One adjacent upstream focus change surfaced there: the no-tray dialog no longer had Quit on the keyboard, so the app now focuses that default destructive choice explicitly rather than weakening the Enter test.
 
 ## Adaptations committed on this branch
 
@@ -62,13 +62,13 @@ Upstream 0.8 test `OpenOptions` also no longer has the old fork's `tray` / `glob
 | `screens/taxpayer/tins.test.tsx:48` — fix row opens the account link | expected 1 read, got 2 | same initial-focus behavior | fixed by `35ff29c` |
 | `ui/pincells.test.tsx:102` — phone and desktop Mod+A cases (2 tests) | expected `"12349"`, got `"9"` | test written for old headless behavior; upstream standard menus/headless keyboard now perform select-all | fixed in the test by `4ed8d6b` |
 | `screens/form/FormPageRowDelete.test.tsx` — phone row amount | no pressable view matches `id:fp-txtATCAmt2` | test pressed a plain input unnecessarily; upstream press resolution does not treat the input itself as a pressable ancestor | fixed in the test by `76d0e37` |
-| `shell/desktop/desktop.test.tsx` — 13 tests with `Error: not a function` at `shell/desktop/actions.ts:48` or `shell/chrome.ts:26` | `Tray.available()` / `Menu.inGlobalMenu()` absent | old-fork API absent upstream | open on `nsh-global-menu` |
-| `shell/desktop/hotkeyRecorder.test.tsx` — recorder test | same `trayShows` failure at `shell/desktop/actions.ts:48` | old-fork API absent upstream | open on `nsh-global-menu` |
-| `shell/desktop/keysRecorder.test.tsx` — 3 tests | same `trayShows`/`Menu.inGlobalMenu` failure | old-fork API absent upstream | open on `nsh-global-menu` |
-| `shell/menuRow.test.tsx` — 3 tests | `Menu.inGlobalMenu` failure at `shell/chrome.ts:26` | old-fork API absent upstream | open on `nsh-global-menu` |
-| `shell/narrow.test.tsx` — narrow Windows/Linux menu | `Menu.inGlobalMenu` failure at `shell/chrome.ts:26` | old-fork API absent upstream | open on `nsh-global-menu` |
-| `shots/desktop.test.tsx` — 3 tests | `Tray.available` failure at `shell/desktop/actions.ts:48` | old-fork API absent upstream | open on `nsh-global-menu` |
-| `shell/desktop/desktop.test.tsx` — macOS Cmd+Q locked case | `mod+h had no effect in 15000 ms` | upstream standard application-menu completion (`f49b2724f`) added a parallel standard app menu because the locked menu lacked `hideOthers`/`showAll` | the duplicate real-macOS menu is fixed by `fc5a6ac`; the headless test remains open because hiding still calls missing `Tray.available()` |
+| `shell/desktop/desktop.test.tsx` — 13 tests with `Error: not a function` at `shell/desktop/actions.ts:48` or `shell/chrome.ts:26` | `Tray.available()` / `Menu.inGlobalMenu()` absent | old-fork API absent upstream | fixed by the module pin and call-site move; focused file is 22/22 green |
+| `shell/desktop/hotkeyRecorder.test.tsx` — recorder test | same `trayShows` failure at `shell/desktop/actions.ts:48` | old-fork API absent upstream | fixed by the module pin and call-site move |
+| `shell/desktop/keysRecorder.test.tsx` — 3 tests | same `trayShows`/`Menu.inGlobalMenu` failure | old-fork API absent upstream | fixed by the module pin, call-site move and Linux module fake; focused file is 4/4 green |
+| `shell/menuRow.test.tsx` — 3 tests | `Menu.inGlobalMenu` failure at `shell/chrome.ts:26` | old-fork API absent upstream | fixed by the module pin and call-site move |
+| `shell/narrow.test.tsx` — narrow Windows/Linux menu | `Menu.inGlobalMenu` failure at `shell/chrome.ts:26` | old-fork API absent upstream | fixed by the module pin and call-site move |
+| `shots/desktop.test.tsx` — 3 tests | `Tray.available` failure at `shell/desktop/actions.ts:48` | old-fork API absent upstream | fixed by the module pin and call-site move |
+| `shell/desktop/desktop.test.tsx` — macOS Cmd+Q locked case | `mod+h had no effect in 15000 ms` | upstream standard application-menu completion (`f49b2724f`) added a parallel standard app menu because the locked menu lacked `hideOthers`/`showAll` | fixed by `fc5a6ac` and the module pin; the headless desktop file is green |
 | `screens/auth/gate.test.tsx:531` — phone and desktop Change-email selection (2 tests) | expected `"x"`, got `"juana@example.comx"` | upstream input selection/focus behavior change; relevant upstream commits include `ae5bf454` (headless selection ordering) and `d4518d806` (stale selection sets dropped). `selectAll()` and a second-turn selection both still failed | open |
 | `screens/auth/gate.test.tsx` — after Resend, six digits typed with no tap | `id:frame` never showed in 15 s | upstream focus behavior around re-shown code boxes; exact commit not isolated | open |
 | `screens/taxpayer/tins.test.tsx` — owner change clears old chips | `id:tp-tin-status-state` never showed in 5 s after the owner flip | upstream focus/lifecycle/menu behavior change; exact commit not isolated | open |
@@ -116,7 +116,6 @@ The prerequisites are the repository's Windows prerequisites: MSVC Build Tools w
 
 ## Mechanical pin-PR blockers found today
 
-1. Fix or repackage `hexuria/nsh-global-menu` so its `#[native_module]` root exists when upstream builds/describes non-Linux targets; then wire it with `dependencies` + `targets: ["linux"]` and replace `Menu.inGlobalMenu`/`Tray.available` through a small reactive app wrapper.
-2. Decide the correct adaptation for upstream input selection/focus ordering in the sign-in email field and code cells. The fast-TIN reordering itself is fixed app-side; the remaining driver gap is that the kit macOS synthetic typing path cannot reproduce real keyboard ordering (issue text in `docs/proof/nsh-080/tin-burst.md`).
-3. Investigate the narrow date-touch pressability failures and the width/measurement regression before the pin move.
-4. Re-run the desktop/tray/menu suites after the module works; current failures mostly mask whatever upstream standard-menu behavior remains underneath.
+1. Decide the correct adaptation for upstream input selection/focus ordering in the sign-in email field and code cells. The fast-TIN reordering itself is fixed app-side; the remaining driver gap is that the kit macOS synthetic typing path cannot reproduce real keyboard ordering (issue text in `docs/proof/nsh-080/tin-burst.md`).
+2. Investigate the narrow date-touch pressability failures and the width/measurement regression before the pin move.
+3. Re-run the focus and narrow date/row-line suites after their adaptations; the desktop/tray/menu group is already green.

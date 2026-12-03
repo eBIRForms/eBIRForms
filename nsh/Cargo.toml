@@ -13,6 +13,7 @@ publish = false
 # the source from these paths (`cargo metadata` makes them absolute), so relative paths work with nsh check/build/test/run.
 # Never mix sources: a version or source mismatch is a cargo error. See nsh/AGENTS.md and docs/platforms/nsh.md.
 [dependencies]
+nsh-global-menu = { git = "https://github.com/hexuria/nsh-global-menu", rev = "dfbb6620bc64504b84f3a1173b393e38f30720da" }
 nsh-core = { path = "../../nsh/crates/nsh-core" }
 
 # The door: the UI-free host functions of the Rust brain, in plain SQLite (no sqlcipher, no database key).
@@ -134,6 +135,40 @@ mas_build = ["bir-app-api/mas_build", "bir-core/mas_build"]
 # Agent remote control, as the old app (`bir --features agent`): the shared gpui-agent session over a loopback listener,
 # and the plug's window control plane on every native platform. Compiled in only here; the listener still needs GPUI_AGENT=1 (see src/agent.rs).
 agent = ["bir-app-api/agent", "dep:gpui-agent", "dep:nsh-gpui-agent-macos", "dep:nsh-gpui-agent-linux", "dep:nsh-gpui-agent-windows", "dep:nsh-gpui-agent", "dep:nsh-gpui-agent-android"]
+
+# The module uses the published upstream crates so the generated workspace can patch them to this checkout. Give
+# direct cargo builds the same one-kit rule here; otherwise Linux links a second nsh-core through nsh-global-menu.
+[patch.crates-io]
+nsh-macros = { path = "../../nsh/crates/nsh-macros" }
+nsh-core = { path = "../../nsh/crates/nsh-core" }
+nsh-base = { path = "../../nsh/crates/nsh-base" }
+nsh-package = { path = "../../nsh/crates/nsh-package" }
+nsh-js = { path = "../../nsh/crates/nsh-js" }
+nsh-engine = { path = "../../nsh/crates/nsh-engine" }
+nsh-gpu = { path = "../../nsh/crates/nsh-gpu" }
+nsh-testing = { path = "../../nsh/crates/nsh-testing" }
+nsh-bundler = { path = "../../nsh/crates/nsh-bundler" }
+nsh-dev = { path = "../../nsh/crates/nsh-dev" }
+nsh-platform-apple = { path = "../../nsh/crates/nsh-platform-apple" }
+nsh-platform-ios = { path = "../../nsh/crates/nsh-platform-ios" }
+nsh-platform-android = { path = "../../nsh/crates/nsh-platform-android" }
+nsh-platform-linux = { path = "../../nsh/crates/nsh-platform-linux" }
+nsh-platform-macos = { path = "../../nsh/crates/nsh-platform-macos" }
+nsh-platform-windows = { path = "../../nsh/crates/nsh-platform-windows" }
+nsh-platform-web = { path = "../../nsh/crates/nsh-platform-web" }
+nsh-platform-tui = { path = "../../nsh/crates/nsh-platform-tui" }
+nsh-i18n = { path = "../../nsh/crates/nsh-i18n" }
+nsh-updater = { path = "../../nsh/crates/nsh-updater" }
+nsh-tui-host = { path = "../../nsh/crates/nsh-tui-host" }
+nsh-ios-host = { path = "../../nsh/crates/nsh-ios-host" }
+nsh-ios-app = { path = "../../nsh/crates/nsh-ios-app" }
+nsh-linux-host = { path = "../../nsh/crates/nsh-linux-host" }
+nsh-linux-app = { path = "../../nsh/crates/nsh-linux-app" }
+nsh-macos-host = { path = "../../nsh/crates/nsh-macos-host" }
+nsh-macos-app = { path = "../../nsh/crates/nsh-macos-app" }
+nsh-windows-host = { path = "../../nsh/crates/nsh-windows-host" }
+nsh-windows-app = { path = "../../nsh/crates/nsh-windows-app" }
+nsh-extra = { path = "../../nsh/crates/nsh-extra" }
 
 # One NSH per build: the plug declares its nsh-* crates as git dependencies on hexuria/nsh, and cargo treats the
 # same crate from two sources as two different crates. Redirect every nsh-* the plug pulls to this app's own

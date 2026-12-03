@@ -96,5 +96,14 @@
       "partnav": 760,
       "docked": 860
     }
+  },
+  "dependencies": {
+    "nsh-global-menu": {
+      "github": "hexuria/nsh-global-menu",
+      "rev": "dfbb6620bc64504b84f3a1173b393e38f30720da",
+      "targets": [
+        "linux"
+      ]
+    }
   }
 }
