@@ -87,6 +87,9 @@
     "android": [
      "s14",
      "s2"
+    ],
+    "linux": [
+     "s10"
     ]
    },
    "fallback": {
@@ -95,6 +98,9 @@
    },
    "needs_feature": {
     "ios": "system.keyboard_hide"
+   },
+   "may_scroll_reason": {
+    "linux": "s10 may scroll because the narrow Linux form places item 15 below the 844 px viewport; s12 proves the typed value landed"
    }
   },
   {
