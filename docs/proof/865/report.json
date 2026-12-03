@@ -25,7 +25,7 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-002854-dece9bae",
+ "device_dir": "<home>/BuwizNsh/agents/e2e-macos-20261203-002854-dece9bae",
  "recipes": [
   {
    "name": "sign-in-clear-race",
