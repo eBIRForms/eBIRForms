@@ -67,7 +67,9 @@ fn isolated(name: &str, body: impl FnOnce()) {
         body();
         return;
     }
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
+    let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+    bir_core::test_env::strip_inherited(&mut command);
+    let status = command
         .args([
             "--exact",
             &format!("bir_module::lock_tests::{name}"),

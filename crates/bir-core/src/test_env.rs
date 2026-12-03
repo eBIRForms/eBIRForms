@@ -315,6 +315,18 @@ pub fn var_os(name: &str) -> Option<std::ffi::OsString> {
 /// test spawns inside a `with_vars` closure read the mutated environment by
 /// design, so they must not block on the lock the writer holds. Call this at
 /// the top of the spawned thread's body.
+
+/// Removes every variable a test mutates through this module from a child
+/// command's inherited environment. A child spawned while another test's
+/// mutation is in flight would otherwise read that test's private state —
+/// the same process-wide leak the locks keep out of threads.
+pub fn strip_inherited(cmd: &mut std::process::Command) {
+    let registry = KEY_LOCKS.lock().unwrap_or_else(|error| error.into_inner());
+    for name in registry.keys() {
+        cmd.env_remove(name);
+    }
+}
+
 pub fn inherit_write_scope() {
     WRITER.with(|cell| cell.set(true));
 }
