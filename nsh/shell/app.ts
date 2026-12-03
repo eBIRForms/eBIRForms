@@ -1875,6 +1875,8 @@ export const app = {
   ownerUnlockSucceeded: readOnly(ownerUnlockSucceeded),
   pinIsSet: readOnly(pinIsSet),
   ownerLockFace,
+  /** The host has already accepted an owner proof outside the lock page: reload and enter the open account. */
+  ownerPinAccepted,
   biometricOffer: readOnly(biometricOffer),
   answerOwnerBiometricOffer,
   lockOwnerNow,

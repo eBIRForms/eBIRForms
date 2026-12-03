@@ -257,6 +257,9 @@ export function LegacyUnlockPage() {
       wait.set(0);
       noteMoveCounts(result);
       rereadMigration();
+      // The successful legacy credential is the owner proof the host has already bound;
+      // the account-open poll stopped at the legacy page, so this answer itself enters the frame.
+      void app.ownerPinAccepted();
     } else if (result.kind === "wrong") {
       wait.set(result.wait_secs);
       error.set(result.wait_secs > 0 ? `Too many wrong tries. Try again in ${Math.ceil(result.wait_secs / 60)} minutes.` : "That did not open the older data.");
