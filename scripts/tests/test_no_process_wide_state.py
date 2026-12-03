@@ -136,6 +136,8 @@ class NoProcessWideStateTests(unittest.TestCase):
         for path in rust_files():
             rel = str(path.relative_to(ROOT))
             for number, line in enumerate(path.read_text().splitlines(), 1):
+                if line.lstrip().startswith("//"):
+                    continue
                 if not pattern.search(line):
                     continue
                 if rel in allowlist:
