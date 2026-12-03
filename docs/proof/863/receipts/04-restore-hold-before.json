@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "restore-hold-before",
+  "fingerprint": "fnv1a64:052e0d94357af9a6",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 51,
+      "screenshot": {
+        "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-020622/04-restore-hold-before/001-s1.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "$HOME/BuwizNsh/evidence/e2e/linux-20261203-020622/04-restore-hold-before/001-s1.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 51
+}
