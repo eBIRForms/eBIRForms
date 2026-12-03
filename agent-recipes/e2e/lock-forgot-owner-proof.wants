@@ -2,7 +2,9 @@
 # macOS, Windows and iOS have an OS owner-proof reset path. The system proof sheet is outside the driver, so the proof
 # ends with the in-app facts the driver can see: the old unavailable note stays absent and the PIN lock page remains.
 wait_until frame --timeout-ms 20000
-key nav-home mod+l
+click account-row
+wait_until menu-lock --timeout-ms 5000
+click menu-lock
 wait_until owner-lock-page --timeout-ms 10000 --screenshot
 wait_until owner-lock-account --timeout-ms 5000
 wait_until owner-lock-pin --timeout-ms 5000
