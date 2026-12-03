@@ -79,6 +79,8 @@ fn isolated(name: &str, body: impl FnOnce()) {
         .env("BUWIZ_NO_KEYCHAIN", "1")
         .env("BIR_SFTP_DRY_RUN", "1")
         .env_remove("BIR_SFTP_LIVE")
+        .env_remove("BIR_DEVICE_DIR")
+        .env_remove("BIR_DATABASE_PATH")
         .status()
         .unwrap();
     assert!(status.success(), "{name}: the child failed");
@@ -584,7 +586,7 @@ fn recovery_key_and_mac_login_each_unlock_through_the_real_verbs() {
             );
             assert!(with_database(|_| Ok(())).is_ok());
 
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             {
                 assert!(lock_now());
                 locked(with_database(|_| Ok(())), "locked before mac_login");
@@ -1007,6 +1009,17 @@ fn an_owner_pin_retires_legacy_admin_totp_and_open_verbs() {
                 owner_async("verify_owner_pin", "0817").unwrap(),
                 HostValue::Bool(true),
                 "the legacy PIN is adopted as the owner PIN once"
+            );
+            assert_eq!(
+                with_database(|db| {
+                    Ok(db
+                        .taxpayer_credentials(ROOT)
+                        .map_err(|error| HostError::new(error.to_string()))?
+                        .pin_hash)
+                })
+                .unwrap(),
+                None,
+                "the one adoption clears the legacy taxpayer PIN hash"
             );
             with_database(|db| {
                 db.set_taxpayer_pin_hash(ROOT, Some(&bir_core::crypto::hash_pin("0817")))
