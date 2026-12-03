@@ -34,6 +34,7 @@ const toasts = signal<string[]>([]);
 /** The fixture's parameters (header). */
 interface Params {
   send?: SendState["stage"];
+  line?: string;
   nextTry?: string;
   refuse?: boolean;
 }
@@ -54,7 +55,7 @@ const LINES: Record<SendState["stage"], string> = {
 let send: SendState | null = params.send
   ? {
       stage: params.send,
-      line: LINES[params.send],
+      line: params.line ?? LINES[params.send],
       code: params.send === "refused" ? "tin_not_active" : null,
       next_try_at: params.send === "held" || params.send === "waiting" ? (params.nextTry ?? null) : null,
       can_resolve: params.send === "needs_attention",
