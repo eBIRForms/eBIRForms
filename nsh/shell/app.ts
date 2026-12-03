@@ -19,7 +19,7 @@ import { Door } from "ebirforms/native";
 import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
-import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
+import { answerBiometricOffer, biometricUnlockAction } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
@@ -376,11 +376,8 @@ const ownerLockFace: LockInterface = {
       void ownerPinAccepted();
     },
   }),
-  forgot: () => {
-    void proveOwnerForForgotPin().then((answer) => {
-      if (answer.proof === "verified") ownerGate.set("set");
-    });
-  },
+  // Until the account server offers an email-code reset there is no next step; LockPage shows the plain fallback.
+  forgot: () => undefined,
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();

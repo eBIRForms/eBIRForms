@@ -118,6 +118,9 @@ test("desktop: Lock app locks the account room; Forgot PIN says to try again lat
   expect(app.shows("id:frame")).toBe(false);
   await app.press("id:lock-forgot");
   await app.waitFor("text:PIN reset is not available yet. Try again later.", { timeout: 5000 });
+  await app.wait(300);
+  expect(app.shows("id:owner-lock-page")).toBe(true);
+  expect(app.shows("id:set-pin-page")).toBe(false);
 }, 30_000);
 
 test("desktop: Not you? Sign out asks first with the waiting count, then returns to the account gate", async () => {

@@ -394,6 +394,10 @@ function fakeAccount(p: Params): void {
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
     h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
+    h.prove_device_owner = async () => {
+      called("prove_device_owner");
+      return { proof: "verified" as const };
+    };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   const accountForEmail = p.twoRooms
