@@ -1,0 +1,11 @@
+# #531 minimize negative proof, macOS: minimizing is not closing, hiding or quitting, so it must not lock.
+# Minimize through the live window/menu keybinding, wait long enough for the lock action to have run if it were
+# wrongly wired, then activate the same process again. The PIN page must stay absent and the same frame must return.
+wait_until frame --timeout-ms 20000
+keybinding --id "$minimize_key" --scope global
+wait 1500
+assert owner-lock-page --absent
+keybinding --id "$reopen_key" --scope focused --activate
+wait_until frame --timeout-ms 10000
+assert owner-lock-page --absent --screenshot
+assert frame --screenshot
