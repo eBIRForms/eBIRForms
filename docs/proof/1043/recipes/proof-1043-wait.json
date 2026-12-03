@@ -1,0 +1,29 @@
+{
+ "v": 1,
+ "description": "#1043 before-proof: mock sign-in on a solo fixture, client handoff session, then owner-return behavior.",
+ "plant": "solo-fixture",
+ "recipes": [
+  {
+   "name": "proof-1043-signin",
+   "file": "proof-1043-signin.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "proof-1043-client-offer",
+   "file": "proof-1043-client-offer.wants",
+   "required": true
+  },
+  {
+   "name": "proof-1043-client-signin",
+   "file": "proof-1043-client-signin.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "proof-1043-owner-wait",
+   "file": "proof-1043-owner-wait.wants",
+   "required": true
+  }
+ ]
+}

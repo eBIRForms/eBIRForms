@@ -1,0 +1,8 @@
+# #1043 before-proof: sign taxpayer 123456788 in with its invented PIN. The digit keys go to the focused PIN cells
+# exactly as a person's keyboard does; no production credential exists.
+type auth-tin 123456788
+key auth-tp-pin 2
+key auth-tp-pin 4
+key auth-tp-pin 6
+key auth-tp-pin 8
+wait_until frame --timeout-ms 10000

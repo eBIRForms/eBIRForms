@@ -1,0 +1,60 @@
+{
+ "suite": "proof-1043-twice",
+ "target": "macos",
+ "started": "20261203-083925",
+ "out": "/Users/devin/machine-proof/1043/twice-run1",
+ "cli_version": "0.5.0",
+ "app_commit": "5784cf39",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-083925-ba514fe3",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-083925-ba514fe3/rooms/cb7d90f999e938c177dc002b844a8ad7/bir_data.db",
+ "recipes": [
+  {
+   "name": "proof-1043-signin",
+   "status": "pass",
+   "ms": 4920,
+   "note": null,
+   "file": "agent-recipes/e2e/proof-1043-signin.wants"
+  },
+  {
+   "name": "proof-1043-client-offer",
+   "status": "pass",
+   "ms": 1293,
+   "note": null,
+   "file": "agent-recipes/e2e/proof-1043-client-offer.wants"
+  },
+  {
+   "name": "proof-1043-client-signin",
+   "status": "pass",
+   "ms": 2533,
+   "note": null,
+   "file": "agent-recipes/e2e/proof-1043-client-signin.wants"
+  },
+  {
+   "name": "proof-1043-owner-twice",
+   "status": "pass",
+   "ms": 2447,
+   "note": null,
+   "file": "agent-recipes/e2e/proof-1043-owner-twice.wants"
+  }
+ ]
+}

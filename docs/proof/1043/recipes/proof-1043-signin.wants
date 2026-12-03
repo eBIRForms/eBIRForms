@@ -1,0 +1,13 @@
+# #1043 before-proof setup: sign in through the loopback mock on an already-solo planted fixture, set the owner PIN,
+# and reach the frame. The run seed adds only the invented client credential/handoff switch before launch.
+click gate-start-continue
+wait_until gate-email --timeout-ms 5000
+type gate-email $account_a
+click gate-continue
+wait_until gate-code-boxes --timeout-ms 20000
+type gate-code-boxes $code_1
+wait_until set-pin-page --timeout-ms 20000
+type set-pin-first $owner_pin
+type set-pin-again $owner_pin
+click set-pin-done
+wait_until frame --timeout-ms 20000

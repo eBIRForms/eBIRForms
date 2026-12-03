@@ -1,0 +1,9 @@
+# #1043 before-proof: after the client session, lock again and type the correct owner PIN. The first entry is answered
+# Wrong PIN; the second identical entry opens the room. Screenshots capture both states.
+wait_until frame --timeout-ms 10000 --screenshot
+key nav-home mod+l
+wait_until owner-lock-page --timeout-ms 10000 --screenshot
+type owner-lock-pin $owner_pin
+wait_until owner-lock-error --timeout-ms 5000 --screenshot
+type owner-lock-pin $owner_pin
+wait_until frame --timeout-ms 10000 --screenshot

@@ -1,0 +1,7 @@
+# #1043 before-proof: lock the owner room, prove Client sign-in is offered, and open the taxpayer sign-in card.
+wait_until frame --timeout-ms 10000 --screenshot
+key nav-home mod+l
+wait_until owner-lock-page --timeout-ms 10000 --screenshot
+assert lock-client-sign-in --visible --screenshot
+click lock-client-sign-in
+wait_until auth-card --timeout-ms 10000

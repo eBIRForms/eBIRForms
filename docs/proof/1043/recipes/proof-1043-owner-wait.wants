@@ -1,0 +1,40 @@
+# #1043 before-proof wait experiment: after the same first correct PIN is answered Wrong PIN, type wrong PIN 0000
+# repeatedly. If that first correct-but-misreported entry counted as a failure, the wait begins after five wrong
+# entries; otherwise it begins after six.
+wait_until frame --timeout-ms 10000 --screenshot
+key nav-home mod+l
+wait_until owner-lock-page --timeout-ms 10000 --screenshot
+type owner-lock-pin $owner_pin
+wait_until owner-lock-error --timeout-ms 5000 --screenshot
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+wait 700
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+wait 700
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+wait 700
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+wait 700
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+wait 700
+assert owner-lock-wait --absent
+assert owner-lock-page --visible --screenshot
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+key owner-lock-pin 0
+wait_until owner-lock-wait --timeout-ms 5000 --screenshot

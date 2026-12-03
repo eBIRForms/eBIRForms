@@ -1,0 +1,31 @@
+diff --git a/scripts/e2e/runner.py b/scripts/e2e/runner.py
+index eb5d1ed..a5141f1 100644
+--- a/scripts/e2e/runner.py
++++ b/scripts/e2e/runner.py
+@@ -89,7 +89,7 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
+ # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
+ # or the observation-only frame proof.
+ SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
+-SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
++SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-", "auth-")
+ # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
+ # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
+ # and wait_until may only observe them. The leaf ids here do not write. `setup-solo` is the one setup-writing control
+@@ -383,6 +383,8 @@ def recipe_steps(path):
+             if op in TYPING_OPS and op != "key" and len(rest) > 1:
+                 step["text"] = rest[1]
+                 typed_index = tokens.index(rest[1], tokens.index(rest[0], 1) + 1)
++            if op == "key" and len(rest) > 1:
++                step["key"] = rest[1]
+         if op == "assert":
+             step["target"] = assert_target_tokens(tokens[1:])
+         elif op == "wait_until":
+@@ -812,7 +814,7 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
+             continue
+         if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "owner-lock-pin"):
+             continue
+-        if (mock_digit or mock_erase) and any(is_sign_in_code_box(described) for described in descriptions):
++        if (mock_digit or mock_erase) and any(is_sign_in_code_box(described) or described in ("auth-tp-pin", "owner-lock-pin") for described in descriptions):
+             continue
+         return True
+     return False
