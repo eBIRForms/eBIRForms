@@ -17,4 +17,6 @@ Both runs passed 7/7 recipes. This VM gives 1x captures: every final capture is 
 | profile | [1440x900](light/shot-profile.png) | [1440x900](dark/shot-profile.png) | yes | sidebar taxpayer name visible |
 | settings | [1440x900](light/shot-settings.png) | [1440x900](dark/shot-settings.png) | yes | sidebar taxpayer name visible |
 
+Contact sheet (light rows first, dark rows second; each row: sign-in, form, totals, print preview, home, form library, profile, settings): [contact-sheet.png](contact-sheet.png).
+
 Reports: [light](light/report.md), [dark](dark/report.md).
