@@ -8,13 +8,13 @@
     {
       "id": "offer",
       "ok": true,
-      "elapsed_ms": 1
+      "elapsed_ms": 2
     },
     {
       "id": "yes",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 439
+      "elapsed_ms": 420
     },
     {
       "id": "system-sheet",
@@ -24,31 +24,31 @@
     {
       "id": "not-covered",
       "ok": true,
-      "elapsed_ms": 196,
+      "elapsed_ms": 169,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-003121/02-faceid-offer-inactive/004-not-covered.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/004-not-covered.png",
         "ok": true
       }
     },
     {
       "id": "setup",
       "ok": true,
-      "elapsed_ms": 169,
+      "elapsed_ms": 162,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-003121/02-faceid-offer-inactive/005-setup.png",
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/005-setup.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-003121/02-faceid-offer-inactive/004-not-covered.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/004-not-covered.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-003121/02-faceid-offer-inactive/005-setup.png",
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/005-setup.png",
       "ok": true
     }
   ],
-  "elapsed_ms": 807
+  "elapsed_ms": 754
 }
