@@ -755,11 +755,15 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
     names = names or {}
     mock_code = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                  not code_fixture_spilled(step) and is_runner_code_fixture(step.get("text"), params))
+    legacy_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                  step.get("text") == "$legacy_pin" and str((params or {}).get("legacy_pin")) == "2468")
     for item in found:
         descriptions = [item] + [described for resolved, described in names.items() if resolved and resolved in item]
         if not any(is_secret_text(described) for described in descriptions):
             continue
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
+            continue
+        if legacy_pin and any(str(described).strip() == "legacy-unlock-pin" for described in descriptions):
             continue
         return True
     return False
@@ -901,7 +905,7 @@ def send_env_ok(env):
 def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_COUNT):
     """The invented sign-in fixtures a mock run exposes to recipes: two example.com accounts and the mock's first
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
-    params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com"}
+    params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com", "legacy_pin": "2468"}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
     return params
@@ -1160,8 +1164,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if plant is not None:
         if accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
-        elif plant != "legacy-fixture":
-            problems.append('suite "plant" may name only "legacy-fixture"')
+        elif plant not in ("legacy-fixture", "released-v020-lock"):
+            problems.append('suite "plant" may name only "legacy-fixture" or "released-v020-lock"')
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -2473,6 +2477,7 @@ def run(args):
     if args.accounts == "mock":
         fixtures = mock_account_params()
         secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
+        secret_values.append(fixtures["legacy_pin"])
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
@@ -2516,8 +2521,10 @@ def run(args):
                 account_state = pin_account_state(env, db)
                 if not remove_files(account_state, log):
                     raise SuiteError("--accounts mock: stale sign-in state could not be removed")
-                if suite.get("plant"):
+                if suite.get("plant") == "legacy-fixture":
                     plant_legacy_fixture(args.just, mock_db_folder, log)
+                elif suite.get("plant") == "released-v020-lock":
+                    plant_released_v020_lock(mock_db_folder, log)
             if args.target == "android":
                 if args.accounts != "mock":
                     assert_android_dev_env_not_mock(env, log)
@@ -2983,6 +2990,17 @@ def plant_legacy_fixture(just, folder, log, run=run_child):
                          log.redact((done.stderr or done.stdout).strip() or "no error text"))
     log.line("plant", path, "legacy fixture generated", 0)
     return path
+
+
+def plant_released_v020_lock(folder, log):
+    """Plant the committed released-v0.2.0 locked fixture at exactly <run>/bir_data.db."""
+    source = ROOT / "docs" / "proof" / "524" / "v0.2.0-release-produced.db"
+    target = Path(folder) / "bir_data.db"
+    if target.exists():
+        raise SuiteError("the released-v0.2.0 fixture target already exists")
+    shutil.copyfile(source, target)
+    log.line("plant", target, "released-v0.2.0 locked fixture copied", 0)
+    return target
 
 
 def prove_test_database(data, context, log, timeout_s=60):

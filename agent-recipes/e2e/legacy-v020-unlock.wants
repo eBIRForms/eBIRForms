@@ -1,0 +1,6 @@
+# Open the released-v0.2.0 database with its invented old PIN. The recipe never names a real credential:
+# $legacy_pin is the runner-owned invented fixture value and the field is masked.
+wait_until legacy-unlock-pin --timeout-ms 20000
+type legacy-unlock-pin $legacy_pin
+wait_until frame --timeout-ms 30000
+wait_until home-tile-drafts --timeout-ms 20000 --screenshot
