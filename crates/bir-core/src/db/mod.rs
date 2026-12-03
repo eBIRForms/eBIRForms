@@ -118,6 +118,9 @@ pub struct SubmissionReceipt {
     pub raw_html: Option<String>,
     /// The confirmation email's own `Date` header (RFC 3339), when known.
     pub email_received_at: Option<String>,
+    /// Sender-authentication evidence read from the receiving provider's own
+    /// Authentication-Results header. `None` is a pre-v28 row, not a pass.
+    pub authentication: Option<crate::receipt_auth::ReceiptAuthenticationVerdict>,
     pub created_at: Option<String>,
 }
 impl_pii_format!(SubmissionReceipt, filename, tin; id, form_type, period, received_date, received_time, email_received_at, created_at);
@@ -727,16 +730,49 @@ pub fn single_room_database() -> Option<PathBuf> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-static ROOM_PATH_TEST_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static ROOM_PATH_TEST_TURN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
 /// One turn for every test touching the process-wide open-room path: the tests run in parallel in
 /// one process, and the path is process-wide in production now — never per-thread — so a test that
 /// sets it holds this turn and resets the path before letting go. This is the whole mechanism: no
 /// test reads a per-thread shadow of the slot, so a thread-local regression cannot hide (X1).
 #[cfg(any(test, feature = "test-support"))]
-pub fn room_path_test_turn() -> std::sync::MutexGuard<'static, ()> {
+thread_local! {
+    static ROOM_PATH_TEST_WRITE_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The write side of the test turn. Its drop releases the thread's write-depth marker.
+#[cfg(any(test, feature = "test-support"))]
+pub struct RoomPathTestTurn(std::sync::RwLockWriteGuard<'static, ()>);
+
+#[cfg(any(test, feature = "test-support"))]
+impl Drop for RoomPathTestTurn {
+    fn drop(&mut self) {
+        ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.set(depth.get() - 1));
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_write_held() -> bool {
+    ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.get() > 0)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_turn() -> RoomPathTestTurn {
+    let guard = ROOM_PATH_TEST_TURN
+        .write()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    ROOM_PATH_TEST_WRITE_DEPTH.with(|depth| depth.set(depth.get() + 1));
+    RoomPathTestTurn(guard)
+}
+
+/// A victim test's read turn: process-global account and room writers wait while an
+/// ephemeral-database test is mid-check. This is the other half of the test turn; production
+/// code never takes it.
+#[cfg(any(test, feature = "test-support"))]
+pub fn room_path_test_read() -> std::sync::RwLockReadGuard<'static, ()> {
     ROOM_PATH_TEST_TURN
-        .lock()
+        .read()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -2301,7 +2337,9 @@ impl Database {
         let grant = SendGrant {
             tin,
             form,
-            granted_at: chrono::Utc::now().to_rfc3339(),
+            // #669: every stored timestamp in the one canonical UTC form, so the
+            // places that sort or take the latest by text compare correctly.
+            granted_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         };
         grants.push(grant.clone());
         self.write_send_grants(&grants)?;
@@ -2750,6 +2788,29 @@ mod tests {
     /// must go through the TIN-aware masking. The keychain CLI's stderr is
     /// another program's error output embedded in a database error the same
     /// way.
+    /// #669 box 5: every stored timestamp is written in the one canonical UTC form
+    /// `YYYY-MM-DD HH:MM:SS`, so text sorting and latest-by-text compare correctly.
+    /// A send grant's time must not be an RFC 3339 string with its own shape.
+    #[test]
+    fn a_send_grants_time_is_stored_in_the_canonical_form() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("grants.db");
+        let db = super::Database::open(&path).unwrap();
+        let grant = db.grant_send("12345678900000", "1601C").unwrap();
+        let canonical = crate::db::taxpayers::canonical_stored_timestamp(&grant.granted_at);
+        assert_eq!(
+            canonical.as_deref(),
+            Some(grant.granted_at.as_str()),
+            "granted_at {:?} is not already in the canonical stored form",
+            grant.granted_at
+        );
+        assert!(
+            !grant.granted_at.contains('T') && !grant.granted_at.ends_with('Z'),
+            "granted_at {:?} carries the RFC 3339 shape",
+            grant.granted_at
+        );
+    }
+
     #[test]
     fn database_error_text_is_masked_as_tin_bearing() {
         let conn = rusqlite::Connection::open_in_memory().unwrap();

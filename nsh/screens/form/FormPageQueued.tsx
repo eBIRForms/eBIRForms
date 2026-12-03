@@ -52,6 +52,7 @@ const LINES: Record<SendState["stage"], string> = {
   refused: "This TIN is not on your Buwiz account.",
   sent: "Sent to the BIR through Buwiz. Waiting for the BIR's confirmation email.",
   test_sent: "Test send: not filed. Nothing reached the BIR.",
+  receipt_unverified: "Receipt email received, not verified: the mailbox provider did not leave usable sender-authentication evidence.",
 };
 /** The send the host's open answers while the return is as the parameters say (null once an answer moved it on). */
 let send: SendState | null = params.send
