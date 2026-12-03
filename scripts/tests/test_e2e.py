@@ -489,6 +489,29 @@ class SafetyTests(unittest.TestCase):
         self.assertNotIn("BIR_SFTP_HOST", env)
         self.assertNotIn("BIR_SFTP_LIVE", env)
 
+    def test_a_suite_launch_env_is_allowlisted_and_dotenv_guarded(self):
+        env = E2E.launch_env({"BIR_PRINT_PREVIEW_SIZE": "900x900"}, "tok", "127.0.0.1:1")
+        out = E2E.apply_suite_launch_env(env, {"launch_env": {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}})
+        self.assertEqual(out["BIR_PRINT_PREVIEW_SIZE"], "1440x900")
+        self.assertIn("BIR_PRINT_PREVIEW_SIZE", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
+
+    def test_check_suite_validates_a_suite_launch_env(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100\n")
+            for launch, wanted in (
+                ({"BIR_PRINT_PREVIEW_SIZE": "1440x900"}, []),
+                ({"PATH": "/bin"}, ["may not name PATH"]),
+                ({"BIR_PRINT_PREVIEW_SIZE": "1440"}, ["must match"]),
+            ):
+                with self.subTest(launch=launch):
+                    suite = suite_of(folder, [{"name": "shot", "file": "shot.wants"}])
+                    suite["launch_env"] = launch
+                    problems = E2E.check_suite(suite)
+                    for text in wanted:
+                        self.assertIn(text, "\n".join(problems))
+                    if not wanted:
+                        self.assertEqual(problems, [])
+
     def test_a_launcher_can_remove_a_pinned_key_without_letting_dotenv_restore_it(self):
         env = E2E.launch_env({}, "tok", "127.0.0.1:1")
         E2E.remove_launch_key(env, "BIR_AUTH_BYPASS")

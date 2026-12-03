@@ -1,6 +1,9 @@
 {
  "v": 1,
  "description": "App Store screenshot capture on a seeded scratch device: mock sign-in, invented taxpayer, a filled 2551Q, home, form library, totals, print preview, profile and settings. iPhone and iPad use the phone layout.",
+ "launch_env": {
+  "BIR_PRINT_PREVIEW_SIZE": "1440x900"
+ },
  "params": {
   "tin": "11111111400000",
   "name": "STORE DEMO",

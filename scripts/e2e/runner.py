@@ -201,6 +201,9 @@ LAUNCH_REMOVE = "BIR_LAUNCH_REMOVE"
 REMOVABLE_LAUNCH_VARS = ("BIR_AUTH_BYPASS",) + LIVE_SEND_VARS + ACCOUNT_VARS
 PINNED_LAUNCH_VARS = ("EBIR_TEST_ENV", "BIR_SFTP_DRY_RUN", "BUWIZ_NO_KEYCHAIN", "BIR_AUTH_BYPASS", "GPUI_AGENT",
                       "GPUI_AGENT_TOKEN", "GPUI_AGENT_ADDR", "BIR_DATABASE_PATH")
+# Test-only launch settings a suite may pin. This is an allow-list, not a pass-through: a recipe suite
+# can name only these keys, each with a tightly shaped value.
+SUITE_LAUNCH_ENV = {"BIR_PRINT_PREVIEW_SIZE": re.compile(r"[1-9][0-9]{2,4}x[1-9][0-9]{2,4}")}
 TARGET_OPS = {"click", "press", "type", "set_value", "key", "paste", "long_press", "assert", "wait_until", "scroll",
               "hover", "swipe"}
 PRESS_OPS = {"click", "press", "long_press", "key"}
@@ -1052,6 +1055,15 @@ def remove_launch_key(env, name):
     env[LAUNCH_REMOVE] = ",".join(removed)
 
 
+def apply_suite_launch_env(env, suite):
+    """Apply a suite's validated test-only launch variables and guard the names against repository dotenv files."""
+    chosen = suite.get("launch_env") or {}
+    for name, value in chosen.items():
+        env[name] = value
+    guard_dotenv_keys(env, chosen.keys())
+    return env
+
+
 def write_test_runner_marker(out):
     """The per-run proof that the production test-account launch came from this runner: a random token in a file
     inside this run's evidence folder. The recipe must read back the same token before it opens the account gate."""
@@ -1285,6 +1297,17 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
         if not isinstance(counts, dict) or set(counts) != {"ticket_posts", "submission_posts"} or \
                 any(not isinstance(value, int) or value < 0 for value in counts.values()):
             problems.append('suite "mock_counts" needs nonnegative integer ticket_posts and submission_posts')
+    launch = suite.get("launch_env")
+    if launch is not None:
+        if not isinstance(launch, dict):
+            problems.append('suite "launch_env" is a map of test-only variable names to values')
+        else:
+            for name, value in launch.items():
+                shape = SUITE_LAUNCH_ENV.get(name)
+                if shape is None:
+                    problems.append(f'suite "launch_env" may not name {name}')
+                elif not isinstance(value, str) or not shape.fullmatch(value):
+                    problems.append(f'suite "launch_env" value for {name} must match {shape.pattern}')
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -3060,6 +3083,7 @@ def run(args):
             raise SuiteError('suite "mock_relay" makes the loopback mock answer a real relay send; pass --allow-send')
         env = launch_env(launch_input, token, addr, accounts=args.accounts, device_dir=mock_device_dir,
                          database_path=mock_db, test_marker=test_marker, test_run_dir=out, mock_relay=mock_relay)
+        apply_suite_launch_env(env, suite)
         if not args.no_launch and (port_answers(addr) or port_answers(data_plane(addr))):
             raise SuiteError(f"something already listens on {addr} or {data_plane(addr)}: stop it, or pass "
                              "--no-launch to drive it")
