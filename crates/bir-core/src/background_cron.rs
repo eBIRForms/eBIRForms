@@ -10154,6 +10154,118 @@ mod tests {
         assert_eq!(after.submission_claim_token, claimed.submission_claim_token);
     }
 
+    /// A sign-out ends the worker while the relay is still holding A's send open. The send is
+    /// cancelled with its task: it stays a claimed send of A's room, and the room B's new worker
+    /// later opens carries neither that return nor a continuation of it. The hanging transport is
+    /// the mock relay that never answers; stopping the runtime is the worker end a sign-out performs.
+    #[test]
+    fn a_sign_out_mid_send_cancels_it_in_as_room_not_bs() {
+        let _queue_turn = queue_transport_test_turn_blocking();
+        let profile = test_profile();
+        let queued_a = queued_1601c_draft(&profile);
+        let db_a = Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()));
+        let id_a = db_a
+            .lock()
+            .unwrap()
+            .save_queued_1601c_draft(&queued_a)
+            .unwrap();
+        let summary_a = queued_1601c_summary(id_a, &queued_a);
+        let (started, sending) = std::sync::mpsc::channel();
+        let relay = Arc::new(HangingTransport {
+            started: Mutex::new(started),
+            sends: std::sync::atomic::AtomicUsize::new(0),
+        });
+        let runtime_a = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let (job_db, job_relay, job_profile) = (db_a.clone(), relay.clone(), profile.clone());
+        runtime_a.block_on(async move {
+            tokio::spawn(async move {
+                process_queued_1601c_with_transport(&summary_a, &job_profile, job_db, &*job_relay)
+                    .await;
+            });
+        });
+        sending
+            .recv_timeout(std::time::Duration::from_secs(30))
+            .expect("A's send is in flight");
+
+        // The sign-out's worker handoff drops the runtime at the send's open await.
+        runtime_a.shutdown_timeout(std::time::Duration::from_secs(1));
+        let stored_a = || {
+            db_a.lock()
+                .unwrap()
+                .get_1601c_draft(&queued_a.tin, queued_a.taxable_year, queued_a.month)
+                .unwrap()
+                .unwrap()
+        };
+        let cancelled = stored_a();
+        assert_eq!(cancelled.status, FilingStatus::Queued);
+        assert!(
+            cancelled.submission_claim_token.is_some(),
+            "still A's claim"
+        );
+        assert!(
+            cancelled.submission_put_started_at.is_some(),
+            "the started upload remains part of A's record"
+        );
+        assert!(cancelled.submitted_at.is_none(), "cancelled, never sent");
+
+        // B's room is a different database. Its worker can send B's own queued return, but it has
+        // no row or task for A's in-flight one, so nothing of that send continues there.
+        let db_b = Arc::new(Mutex::new(Database::open_in_memory_for_tests().unwrap()));
+        assert!(
+            db_b.lock()
+                .unwrap()
+                .get_1601c_draft(&queued_a.tin, queued_a.taxable_year, queued_a.month)
+                .unwrap()
+                .is_none(),
+            "B's room has no copy of A's send"
+        );
+        let mut queued_b = Form1601CDraft::new_from_profile(&profile, 2024, 6);
+        queued_b.any_taxes_withheld = false;
+        queued_b
+            .transition_to_queued()
+            .expect("B's reviewed 1601C draft should queue");
+        let id_b = db_b
+            .lock()
+            .unwrap()
+            .save_queued_1601c_draft(&queued_b)
+            .unwrap();
+        let b_transport = RecordingSubmissionTransport::new(TestTransportOutcome::Success);
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(process_queued_1601c_with_transport(
+                &queued_1601c_summary(id_b, &queued_b),
+                &profile,
+                db_b.clone(),
+                &b_transport,
+            ));
+        assert_eq!(b_transport.calls().len(), 1, "B's own return sends");
+        let b_sent = db_b
+            .lock()
+            .unwrap()
+            .get_1601c_draft(&queued_b.tin, queued_b.taxable_year, queued_b.month)
+            .unwrap()
+            .unwrap();
+        assert!(b_sent.submitted_at.is_some(), "B's own send finished in B");
+        assert_eq!(
+            relay.sends.load(Ordering::SeqCst),
+            1,
+            "A's send did not continue"
+        );
+        let after_a = stored_a();
+        assert_eq!(after_a.status, FilingStatus::Queued);
+        assert_eq!(
+            after_a.submission_claim_token,
+            cancelled.submission_claim_token
+        );
+        assert!(after_a.submitted_at.is_none());
+    }
+
     /// A job the runtime drops before it ever ran still gives its key back: the guard is part of the task's future,
     /// not made inside it on the first poll.
     #[test]
