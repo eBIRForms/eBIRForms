@@ -1,0 +1,24 @@
+2026-12-03T00:51:20.092Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-03T00:51:51.767Z	mock-account	127.0.0.1:3008	listening	31674ms
+2026-12-03T00:51:51.768Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261203-005118-4ac68c6b\bir_data.db	started	0ms
+2026-12-03T00:59:14.372Z	wait	window plane	ready	442602ms
+2026-12-03T00:59:14.373Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261203-005118-4ac68c6b\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-03T00:59:21.530Z	recipe	sign-in-mock-fresh	pass	5808ms
+2026-12-03T00:59:21.581Z	app.info	info	answered	50ms
+2026-12-03T00:59:22.210Z	recipe	setup-start	pass	628ms
+2026-12-03T00:59:23.278Z	resolve	$tin_field	new-tp-tin	38ms
+2026-12-03T00:59:29.323Z	recipe	sign-up	pass	6942ms
+2026-12-03T00:59:33.417Z	recipe	tax-year	pass	4093ms
+2026-12-03T00:59:42.039Z	recipe	navigate	pass	8622ms
+2026-12-03T00:59:51.133Z	recipe	open-2551q	pass	9094ms
+2026-12-03T01:00:07.501Z	recipe	money-boxes	pass	16368ms
+2026-12-03T01:00:18.467Z	recipe	sheet-press	pass	10966ms
+2026-12-03T01:00:25.624Z	resolve	$table	fp-table-drpATC1	86ms
+2026-12-03T01:00:30.044Z	recipe	delete-row	pass	11574ms
+2026-12-03T01:00:30.044Z	recipe	queue-send	skipped (needs --allow-send): needs --allow-send	0ms
+2026-12-03T01:00:52.390Z	recipe	queue	pass	22346ms
+2026-12-03T01:00:55.926Z	recipe	birth-date	pass	3536ms
+2026-12-03T01:00:58.808Z	recipe	sign-out	pass	2882ms
+2026-12-03T01:00:58.865Z	stop	app	stopped	56ms
+2026-12-03T01:00:58.916Z	stop	mock-account	stopped	51ms
+2026-12-03T01:00:58.922Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261203-005118-4ac68c6b	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261203-005118-4ac68c6b\\rooms\\820cbeaffa2cdb41d61f4a65979ad8a1\\bir_data.db'	0ms
