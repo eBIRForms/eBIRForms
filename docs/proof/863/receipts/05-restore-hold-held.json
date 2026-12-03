@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "e2e-restore-hold-held",
+  "fingerprint": "fnv1a64:591531013778ebcd",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "mark",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 48,
+      "result": {
+        "id": 2,
+        "ok": true,
+        "queued": true,
+        "restore_held": true
+      }
+    },
+    {
+      "id": "close",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 32,
+      "result": {
+        "discarded": true,
+        "dismissed": true,
+        "form": "2551Q"
+      }
+    },
+    {
+      "id": "open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 52,
+      "result": {
+        "dry_run": null,
+        "form": "2551Q",
+        "period": 1,
+        "send": {
+          "can_resolve": false,
+          "code": null,
+          "line": "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.",
+          "next_try_at": null,
+          "stage": "held"
+        },
+        "status": "Queued",
+        "tin": "12345678800000",
+        "year": 2025
+      }
+    }
+  ],
+  "elapsed_ms": 134
+}

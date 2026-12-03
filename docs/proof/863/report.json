@@ -1,0 +1,74 @@
+{
+ "suite": "restore-hold",
+ "target": "linux",
+ "started": "20261203-010757",
+ "out": "/home/ubuntu/e2e-restore-hold-evidence-final14",
+ "cli_version": "0.5.0",
+ "app_commit": "7b426ced",
+ "platform": "desktop",
+ "os": "linux",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2",
+ "database_path": "/home/ubuntu/BuwizNsh/agents/e2e-linux-20261203-010757-e49af7e2/rooms/19758972e1e1419e4cc9a309a7423c8f/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "status": "pass",
+   "ms": 5775,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock.wants"
+  },
+  {
+   "name": "restore-hold-setup",
+   "status": "pass",
+   "ms": 254,
+   "note": null,
+   "file": "agent-recipes/e2e/restore-hold-setup.json"
+  },
+  {
+   "name": "restore-hold-plain",
+   "status": "pass",
+   "ms": 437,
+   "note": null,
+   "file": "agent-recipes/e2e/restore-hold-plain.json"
+  },
+  {
+   "name": "restore-hold-before",
+   "status": "pass",
+   "ms": 95,
+   "note": null,
+   "file": "agent-recipes/e2e/restore-hold-before.wants"
+  },
+  {
+   "name": "restore-hold-held",
+   "status": "pass",
+   "ms": 198,
+   "note": null,
+   "file": "agent-recipes/e2e/restore-hold-held.json"
+  },
+  {
+   "name": "restore-hold-after",
+   "status": "pass",
+   "ms": 246,
+   "note": null,
+   "file": "agent-recipes/e2e/restore-hold-after.wants"
+  }
+ ]
+}
