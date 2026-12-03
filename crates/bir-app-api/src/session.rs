@@ -510,13 +510,19 @@ fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
         hooks::at("finish_close.before_worker_stop");
         // The worker is process-wide only for the life of the owner. close_locked took it under
         // SESSION and registered the handoff there, so a later claim or commit waits for this
-        // finish; only the wait and runtime drop happen here, outside the machine's lock. Queued
-        // work that was mid-flight keeps its database claim for its own owner's later return, and
-        // nothing of it can run under the next account.
+        // finish. The wait and runtime drop stay outside the machine's lock; when this close is
+        // itself running on the worker they are handed to the finisher thread before the handoff
+        // releases. Queued work that was mid-flight keeps its database claim for its own owner's
+        // later return, and nothing of it can run under the next account.
+        let worker_close_tracked = outcome.worker_close_tracked;
         if let Some(worker) = outcome.worker.take() {
-            crate::bir_module::finish_taken_submission_worker(worker);
-        }
-        if outcome.worker_close_tracked {
+            crate::bir_module::finish_taken_submission_worker(worker, move || {
+                if worker_close_tracked {
+                    end_closing_worker();
+                }
+            });
+            outcome.worker_close_tracked = false;
+        } else if worker_close_tracked {
             end_closing_worker();
             outcome.worker_close_tracked = false;
         }
@@ -2555,9 +2561,12 @@ pub(crate) fn reset_for_tests() {
         )
     };
     if let Some(worker) = worker {
-        crate::bir_module::finish_taken_submission_worker(worker);
-    }
-    if worker_close_tracked {
+        crate::bir_module::finish_taken_submission_worker(worker, move || {
+            if worker_close_tracked {
+                end_closing_worker();
+            }
+        });
+    } else if worker_close_tracked {
         end_closing_worker();
     }
     drop(dropped);
