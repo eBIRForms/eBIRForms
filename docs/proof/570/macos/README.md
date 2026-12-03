@@ -19,4 +19,6 @@ Both runs passed 7/7 recipes. This VM gives 1x captures: every final capture is 
 
 Contact sheet (light rows first, dark rows second; each row: sign-in, form, totals, print preview, home, form library, profile, settings): [contact-sheet.png](contact-sheet.png).
 
+Pager person-visible before/after (left: the former capture with the pager over Item 17; right: the fixed bottom clearance): [pager-before-after.png](pager-before-after.png).
+
 Reports: [light](light/report.md), [dark](dark/report.md).
