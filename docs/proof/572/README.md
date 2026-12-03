@@ -2,32 +2,30 @@
 
 ## Where the refusal lives
 
-Both halves are needed. The production relay/account service, outside this repository, must enforce the review account's `403 account_practice` answer. The app side belongs in this repository and is implemented here as a fail-closed client: every practice guard of main remains in force (practice is a dry run over live flags and lab hosts, never the panel test server, and never `Route::Buwiz`), but a queued practice send may make one ticket-only ask so the server can answer its refusal.
+Both halves are needed. The production relay/account service, outside this repository, must enforce the review account's `403 account_practice` answer. The app side belongs in this repository and is fail-closed: every practice guard of main remains in force, and the worker makes the dry-run decision before sealing or opening a transport.
 
-The worker makes the dry-run decision before sealing or opening a transport: when `practice_account()` is true it generates the plain XML needed for the ticket metadata, then takes the refusal path and never encrypts, opens an SFTP/relay session, simulates a success or posts `/api/v2/submissions`. The ticket-only ask is `bir_submit::Submitter::ticket_probe`, made only when a signed-in relay client exists: it posts only the ticket metadata and XML hash to `POST /api/tickets`. `relay::practice_send_refusal` uses the server's sentence only when the answer is exactly `403 account_practice`; a granted ticket, any other answer, an error or silence falls back to the app's own sentence. `RelaySession::store` also refuses practice as a belt-and-braces guard if a routing mistake ever reaches `Route::Buwiz`.
+When `practice_account()` is true the worker generates the plain XML needed for ticket metadata, takes the refusal path, and never encrypts, opens an SFTP/relay session, simulates success or posts `/api/v2/submissions`. The only network ask is `POST /api/tickets`, made only when a signed-in relay client exists. The app uses the server's sentence only for exactly `403 account_practice`; a granted ticket, any other answer, an error or silence falls back to the app's own practice sentence. `RelaySession::store` remains a belt-and-braces refusal if a routing mistake ever reaches `Route::Buwiz`.
 
-The production requirement is: when the bearer account has `practice=true`, `POST /api/tickets` must return `403 {"error":{"code":"account_practice","message":"This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR."}}` before issuing a ticket. No sealed submission may be accepted or forwarded to the BIR.
+Production requirement: for a bearer account with `practice=true`, `POST /api/tickets` must return `403 {"error":{"code":"account_practice","message":"This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR."}}` before issuing a ticket. No sealed submission may be accepted or forwarded to the BIR.
 
-## Red-first and green proof
+## Driven macOS proof
 
-The first implementation red-failed the reviewer's guard tests because it removed main's client-side practice guards. The bounded implementation restored those guards exactly and added the ticket-only proof. Focused result after merging `origin/main` (`871bdf34a`):
+Evidence merge: implementation `9901386eed10baf78462973cf388a43791ad3721` plus dependency commits `6b962e2e2` and `d4b55dc1f`, merge `bfaaf1290d9af361af1ddf92230c225341135e6b`; sibling kit/tool `88cc9f247be48ced75e5146843efcff13b8dcb67`. Command: `python3 scripts/e2e macos review-account-refusal --accounts mock --allow-send`, with no-keychain, test-environment and dry-run pins and scratch rooms.
 
-```text
-cargo test -p bir-core --lib practice --features mock-account
-10 passed, 0 failed
-```
+Result: **2 recipes passed**. The mock loopback log has exactly **1 `POST /api/tickets`**, answered `account_practice`, and **0 `POST /api/v2/submissions`**. The app log shows the queued `0619E` worker attempt and refusal; `macos-after.png` shows the visible sentence. Receipts, the full runner report and the mock log are beside this file. Media: `macos-flow.gif` here; full MP4 and hosted before/after images are on branch `proof-media/883`, commit `ba7ea22da7673bc4c3c298d9cf1806c0b7ebd9a4`.
 
-The two key integration proofs are:
+## Worker diagnosis
 
-- `relay::tests::a_practice_accounts_send_is_refused_by_the_server_before_a_submission`: one loopback `POST /api/tickets`, the exact server `account_practice` sentence, zero `POST /api/v2/submissions`;
-- `relay::tests::a_granted_practice_ticket_still_seals_and_uploads_nothing`: a mock that wrongly grants the practice ticket still sees zero submission posts and the app's own practice sentence.
+- Sign-in `commit` starts the worker through `ensure_worker` and immediately wakes it after the room is open.
+- The Queue verb persists through `save_queued_queueable` and calls `wake_submission_worker`.
+- Practice/dry-run does not skip the queue tick.
+- `0619E` dispatches through `process_queued_by_kind` into `process_queued_queueable`.
+- Main does not have a dead worker in mock mode.
 
-`scripts.tests.test_e2e`: 238 passed, 2 skipped. `just e2e check review-account-refusal --accounts mock`: 2 recipes, 6 files, 0 problems. `FormPageQueued.test.tsx --filter practice-account`: 1 passed in the earlier gate run.
+The independent zero-ticket run at `508609a2` had two distinct causes. The original fixture raw-updated only the outer SQL row to `Queued` while the serialized typed lifecycle stayed `Draft`; the worker correctly declined that malformed row through `queue_generation`. The fixture now stores a coherent typed draft. After that was corrected, this macOS run still saw no ticket because `nsh-run-agent`'s dotenv guard stripped the runner-pinned `BUWIZ_RELAY_SEND`/`BUWIZ_TRUST_KEYS` before launch, so `submitter()` failed before HTTP with the development trust-list error. The recipe harness now keeps those two names only for the runner's mock-relay mode; the final driven run proves ticket 1 / submission 0.
 
-## UI proof status
+## Unit and static proof
 
-`nsh/screens/form/FormPageQueued.test.tsx` proves the practice refusal is displayed plainly in `fp-send-notice-text` without the generic account-fix sentence.
+Focused worker and relay tests are green, including: one loopback ticket POST, exact server sentence, zero submission posts; and a mock that wrongly grants the practice ticket still sees zero submissions. `scripts.tests.test_e2e.SafetyTests` and `AccountsMockTests`: 106 passed. `just e2e check review-account-refusal --accounts mock`: 2 recipes, 6 files, 0 problems.
 
-The real macOS gpui-agent suite is `agent-recipes/e2e/review-account-refusal.json`. The evidence run is made on this branch merged with `origin/main` plus the still-open dependency branches PR #873 (`58c84829`, first-owner-PIN navigation) and PR #882 (`6b962e2e`, kit pin `88cc9f247be48ced75e5146843efcff13b8dcb67` for secure-field focus), exactly as the conductor ordered for the local run. Those dependency merges are not part of this PR's pushed branch.
-
-The suite uses only loopback: the runner itself pins `BUWIZ_RELAY_SEND=1` and the mock trust key for this one suite, starts the mock with `--practice account-review@example.com`, plants an invented scratch room, and requires `--allow-send` because the queued fixture exercises the ticket-only loopback path. Nothing is sent to the production relay or real BIR.
+No production relay or real BIR was contacted.

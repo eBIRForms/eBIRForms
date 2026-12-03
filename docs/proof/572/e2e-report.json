@@ -1,0 +1,46 @@
+{
+ "suite": "review-account-refusal",
+ "target": "macos",
+ "started": "20261202-190046",
+ "out": "/Users/devin/repos/e2e572-evidence27",
+ "cli_version": "0.5.0",
+ "app_commit": "bfaaf129",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261202-190046-589c882f",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261202-190046-589c882f/rooms/c5b757cfb5d850eb8770ebb74939cb23/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-review-account",
+   "status": "pass",
+   "ms": 5115,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-review.wants"
+  },
+  {
+   "name": "review-account-refusal",
+   "status": "pass",
+   "ms": 7514,
+   "note": null,
+   "file": "agent-recipes/e2e/review-account-refusal-desktop.json"
+  }
+ ]
+}
