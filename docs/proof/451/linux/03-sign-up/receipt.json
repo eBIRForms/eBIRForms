@@ -1,0 +1,167 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:f3a34ed7b010252d",
+ "session_reused": true,
+ "elapsed_ms": 11053,
+ "screenshots": [
+  {
+   "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/03-sign-up/slice-2-shots/008-s8.png",
+   "ok": true
+  },
+  {
+   "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/03-sign-up/slice-2-shots/013-s13.png",
+   "ok": true
+  },
+  {
+   "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/03-sign-up/slice-2-shots/014-s14.png",
+   "ok": true
+  },
+  {
+   "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/03-sign-up/slice-2-shots/018-s18.png",
+   "ok": true
+  }
+ ],
+ "recipe": "sign-up-linux.wants",
+ "steps": [
+  {
+   "id": "s1",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 431
+  },
+  {
+   "id": "s2",
+   "ok": true,
+   "elapsed_ms": 7
+  },
+  {
+   "id": "s3",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 366
+  },
+  {
+   "id": "s4",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 898
+  },
+  {
+   "id": "s5",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 994
+  },
+  {
+   "id": "s6",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 810
+  },
+  {
+   "id": "s7",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 700
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "elapsed_ms": 15
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 436
+  },
+  {
+   "id": "s10",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1323,
+   "screenshot": {
+    "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/03-sign-up/slice-2-shots/008-s8.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1134
+  },
+  {
+   "id": "s13",
+   "ok": true,
+   "elapsed_ms": 144
+  },
+  {
+   "id": "s14",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 463
+  },
+  {
+   "id": "s15",
+   "ok": true,
+   "elapsed_ms": 80
+  },
+  {
+   "id": "s16",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1425,
+   "screenshot": {
+    "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/03-sign-up/slice-2-shots/013-s13.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 628,
+   "screenshot": {
+    "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/03-sign-up/slice-2-shots/014-s14.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "elapsed_ms": 30
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 415
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "elapsed_ms": 648
+  },
+  {
+   "id": "s21",
+   "ok": true,
+   "elapsed_ms": 88,
+   "screenshot": {
+    "path": "%HOME%/BuwizNsh/evidence/e2e/linux-20261202-220435/03-sign-up/slice-2-shots/018-s18.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:93f8d21e81fecb8c",
+  "fnv1a64:f3a34ed7b010252d"
+ ],
+ "split": true,
+ "ok": true
+}
