@@ -17,6 +17,6 @@ Every run used a scratch device store and database, mock sign-in on loopback, in
 
 Screens in each folder: sign-in, a 2551Q being filled, totals, print preview, home after the print-preparation note is gone, form library, taxpayer profile, settings. The iPad landscape folder keeps the same run's images; `home-landscape.png` is the required landscape home capture.
 
-Visual inspection: no keyboard over content, no transient note in the final home captures, current logo, no clipped text found in the kept screenshots, no sign-in codes. The print preview is dismissed before home.
+Visual inspection: no keyboard over content, no transient note in the final home captures, current logo, no clipped text found in the kept screenshots, no sign-in codes. The print preview is dismissed before home with the driver `system back`; exact own-control clicking is driver-blocked by https://github.com/hexuria/nsh-gpui-agent/issues/50.
 
 `iphone/store-capture.gif` is a 9.4 s inline proof clip (1.2 MB); each folder's `store-capture.mp4` is the full capture recording. Reports and receipts have machine-local paths replaced by `<evidence-run>` / `<scratch-device>`.
