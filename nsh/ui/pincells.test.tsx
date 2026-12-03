@@ -69,8 +69,9 @@ for (const size of [
     // The public driver's fastest burst is key presses back to back, with no test-side wait between them;
     // parallel copies keep the event loop busy enough to expose a key/selection ordering race.
     await Promise.all(apps.map(async (app) => {
-      await app.press("id:p");
       for (let round = 0; round < 6; round++) {
+        // Clearing is itself a pressable control on a desktop and takes the keys; tap back into the code as the person does.
+        await app.press("id:p");
         for (const key of "246810") await app.keyboard.press(key);
         expect(app.value("id:p")).toBe("246810");
         await app.press("id:clear-code");

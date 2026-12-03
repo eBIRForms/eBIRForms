@@ -1297,6 +1297,8 @@ function DigitCellInput(props: DigitCellEditProps) {
         testID={props.testID}
         value={field()}
         onChange={(e) => change(e.value)}
+        onPress={() => input?.focus()}
+        onPressDown={() => input?.focus()}
         onKeyPress={() => {
           pasteEdit = false;
         }}
