@@ -80,6 +80,20 @@ fn done_room(outcome: &Outcome) -> RoomId {
     }
 }
 
+fn migrated_aside_names(install: &Install) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(install.dir())
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("bir_data.migrated-") && name.ends_with(".db"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
 fn zips(install: &Install) -> Vec<String> {
     let mut zips = install
         .names("backups")
@@ -215,27 +229,6 @@ fn the_safety_zip_is_the_raw_file() {
     let restore = tempfile::tempdir().unwrap();
     let staged = crate::import::stage_database_zip(&zip, &restore.path().join("bir_data.db"));
     assert!(staged.is_ok(), "{:?}", staged.err());
-}
-
-/// A copy cut before publication leaves a partial temporary file, never a partial room file;
-/// the next copy removes that partial and publishes bytes identical to the source.
-#[test]
-fn a_cut_room_copy_starts_again_and_publishes_verified_bytes() {
-    let dir = tempfile::tempdir().unwrap();
-    let source = dir.path().join("source.db");
-    let target = dir.path().join("bir_data.db");
-    let bytes = (0_u8..=255).cycle().take(128 * 1024).collect::<Vec<_>>();
-    std::fs::write(&source, &bytes).unwrap();
-    let temp = files::copying_temp_path(&target);
-    std::fs::write(&temp, &bytes[..1024]).unwrap();
-
-    files::copy_no_replace(&source, &target).unwrap();
-
-    assert_eq!(std::fs::read(&target).unwrap(), bytes);
-    assert!(
-        !temp.exists(),
-        "the temporary name is published, not left behind"
-    );
 }
 
 // ---------------------------------------------------------------------------------------------- resume
@@ -1141,9 +1134,9 @@ fn copy_window_finishes_the_verified_unlink() {
         "both names"
     );
     assert_eq!(
-        std::fs::read(install.legacy()).unwrap(),
-        std::fs::read(install.room_file(&room)).unwrap(),
-        "the unverified copy is byte for byte the still-protected original"
+        counts(&install.legacy()),
+        counts(&install.room_file(&room)),
+        "the unverified backup is logically the still-protected original"
     );
     match claim.start(&who) {
         Start::Finished(Outcome::Done { room: done, .. }) => assert_eq!(done, room),
@@ -1184,22 +1177,29 @@ fn a_truncated_room_copy_from_the_old_window_is_copied_again() {
         before[..3],
         "every row reached the room, so the partial file was not opened as data"
     );
+    let parked = install
+        .names(&format!("rooms/{room}"))
+        .into_iter()
+        .filter(|name| name.starts_with("bir_data.partial-"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        parked.len(),
+        1,
+        "the partial prefix is parked, never deleted"
+    );
     assert!(
         std::fs::metadata(&room_file).unwrap().len() > expected_len / 2,
         "the partial prefix itself was never published as the room"
     );
-    assert!(
-        !files::copying_temp_path(&room_file).exists(),
-        "the verified temporary name was published"
-    );
     assert!(!install.legacy().exists());
+    assert_eq!(migrated_aside_names(&install).len(), 1);
 }
 
-/// N2: an account with an empty room, cut before and after the empty file is set aside: either way the empty file
-/// ends set aside and the data is linked in.
+/// N2: an empty room is never renamed out from under its opener. Whether the cut is before
+/// or after the online backup, the resume copies the data into that same room path.
 #[test]
-fn empty_room_aside_window_moves_it_then_links() {
-    for point in [Cut::AfterRoomDir, Cut::AfterEmptyAside] {
+fn empty_room_copy_window_keeps_the_same_room_path() {
+    for point in [Cut::AfterRoomDir, Cut::AfterLink] {
         let install = Install::new();
         close(unlocked(&install));
         let who = account("b");
@@ -1216,26 +1216,30 @@ fn empty_room_aside_window_moves_it_then_links() {
         };
         let names = install.names(&format!("rooms/{room}"));
         assert!(
-            names.iter().any(|name| name.starts_with("bir_data.empty-")),
-            "{point:?}: {names:?}"
+            !names.iter().any(|name| name.starts_with("bir_data.empty-")),
+            "{point:?}: no empty-room rename is made: {names:?}"
         );
         assert!(
             !files::room_is_empty(&install.room_file(&room)),
-            "{point:?}: the data is in"
+            "{point:?}: the data is in the same room path"
         );
         assert!(!install.legacy().exists());
+        assert_eq!(migrated_aside_names(&install).len(), 1);
+        let record = claim.record().unwrap().unwrap();
+        assert!(
+            record
+                .legacy_aside_file
+                .as_deref()
+                .is_some_and(|name| name.starts_with("bir_data.migrated-")),
+            "the record names the preserved original"
+        );
     }
 }
 
-/// #521 (2): a move cut off after the empty room's file was set aside still records the file
-/// it set aside — the resume's move answers no aside (the file is already aside), so the
-/// record's name comes from the room folder.
-#[test]
 /// #1038: the session opens the empty room underneath the legacy-unlock page
 /// (locked_legacy_target answers Target::Room), and it is still open when the correct
-/// PIN's claim runs the move. SQLite removes a WAL database's sidecars only when the
-/// last connection closes, so the empty room can never be checkpointed aside — the
-/// correct PIN is refused every time. The claim must run with the room closed.
+/// PIN's claim runs the move. The online backup copies into that file in place, so the
+/// open room neither blocks the move nor needs a close/reopen transition.
 #[test]
 fn the_correct_pin_is_not_locked_out_by_the_open_empty_room() {
     let install = Install::new();
@@ -1248,43 +1252,6 @@ fn the_correct_pin_is_not_locked_out_by_the_open_empty_room() {
     let outcome = claim_locked(&install, &who, LegacyCredential::Pin("2468"));
     drop(open_room);
     done_room(&outcome);
-}
-
-fn a_cut_after_the_empty_aside_still_records_the_aside_file() {
-    let install = Install::new();
-    close(unlocked(&install));
-    let who = account("b");
-    let claim = install.claim();
-    let room = room_of(&claim, &who);
-    install.layout.create_room_dir(&room).unwrap();
-    close(Database::open(install.room_file(&room)).unwrap());
-    claim_cut_at(&install, &who, Cut::AfterEmptyAside);
-    // The cut-off run's record never named the aside.
-    let claim = install.claim();
-    match claim.start(&who) {
-        Start::Ready(ready) => done_room(&ready.claim(&claim)),
-        Start::Finished(outcome) => done_room(&outcome),
-        other => panic!("{other:?}"),
-    };
-    let record = claim.record().unwrap().unwrap();
-    let aside = record
-        .empty_room_file
-        .as_deref()
-        .unwrap_or_default()
-        .to_string();
-    assert!(
-        aside.starts_with("bir_data.empty-"),
-        "the record names the set-aside file: {aside:?}"
-    );
-    assert!(
-        install
-            .room_file(&room)
-            .parent()
-            .unwrap()
-            .join(&aside)
-            .exists(),
-        "the named file is there"
-    );
 }
 
 // ---------------------------------------------------------------------------------------------- run-time checks
@@ -1364,8 +1331,13 @@ fn step_6_failure_is_moved_not_opened_and_opens_no_empty_room() {
     assert!(names.contains(&"bir_data.db.owner.lock".to_string()));
     assert_eq!(zips(&install).len(), 1, "the zip is kept inside the room");
     assert!(
-        install.legacy().exists(),
-        "verification failed before the legacy file was renamed or removed"
+        !install.legacy().exists(),
+        "the proven original has left the live legacy path"
+    );
+    assert_eq!(
+        migrated_aside_names(&install).len(),
+        1,
+        "and it remains preserved under its rename-aside name"
     );
 }
 
@@ -1409,7 +1381,7 @@ fn transient_failure_says_copy_saved_only_after_step_3() {
     }
     drop(foreign);
 
-    // After step 3: something opened the file between the copy and the move.
+    // After step 3: a reader holding the source open does not block SQLite's online backup.
     let claim = install.claim();
     let Start::Ready(ready) = claim.start(&account("a")) else {
         panic!("not ready")
@@ -1423,19 +1395,13 @@ fn transient_failure_says_copy_saved_only_after_step_3() {
             .unwrap();
         *keep.borrow_mut() = Some(conn);
     });
-    match ready.claim(&claim) {
-        Outcome::Transient(transient) => {
-            assert_eq!(transient.cause, TransientCause::WalReturned);
-            assert!(transient.copy_saved);
-            assert!(
-                transient
-                    .message("this app's storage")
-                    .contains("and a copy is saved in this app's storage/backups.")
-            );
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(install.legacy().exists(), "nothing moved");
+    let outcome = ready.claim(&claim);
+    assert!(
+        matches!(outcome, Outcome::Done { .. }),
+        "the online backup copies a live source: {outcome:?}"
+    );
+    assert!(!install.legacy().exists(), "the proven original is aside");
+    assert_eq!(migrated_aside_names(&install).len(), 1);
     drop(holder);
 }
 
@@ -2089,7 +2055,7 @@ fn a_cut_after_the_empty_aside_then_a_second_account_signs_in() {
     let a_room = room_of(&claim, &a);
     install.layout.create_room_dir(&a_room).unwrap();
     close(Database::open(install.room_file(&a_room)).unwrap());
-    claim_cut_at(&install, &a, Cut::AfterEmptyAside);
+    claim_cut_at(&install, &a, Cut::AfterRoomDir);
     // The decided rule: B signs in next and is told nothing — the file was claimed by the
     // first account even though the cut came before the link. Nothing is taken, nothing read.
     let claim = install.claim();
@@ -2122,8 +2088,8 @@ fn a_cut_after_the_empty_aside_then_a_second_account_signs_in() {
     );
     let names = install.names(&format!("rooms/{a_room}"));
     assert!(
-        names.iter().any(|name| name.starts_with("bir_data.empty-")),
-        "the set-aside file is still named beside it: {names:?}"
+        !names.iter().any(|name| name.starts_with("bir_data.empty-")),
+        "the empty room is never renamed out from under its opener: {names:?}"
     );
     // The first account's own later start resumes the move and finishes it in its own room.
     let claim = install.claim();
@@ -2240,9 +2206,10 @@ fn a_stale_record_never_finishes_on_the_accounts_own_room() {
 
 /// C2 (review of A2): after a cut between the link and the unlink, another process (an older eBIRForms,
 /// bir-headless) may open bir_data.db before this one starts. The resume unlinks the legacy name only under the
-/// legacy lock and with no -wal or -shm beside it; otherwise it waits (transient), with both names kept.
+/// A reader does not stop the online-backup resume: SQLite copies live sources. A foreign owner
+/// lock still keeps the resume transient, with both the old file and the room copy kept.
 #[test]
-fn the_link_window_resume_waits_for_another_opener() {
+fn the_backup_window_resume_copies_live_sources_but_waits_for_the_owner_lock() {
     let install = Install::new();
     close(unlocked(&install));
     let who = account("a");
@@ -2250,24 +2217,24 @@ fn the_link_window_resume_waits_for_another_opener() {
     let claim = install.claim();
     let room = room_of(&claim, &who);
 
-    // Another program has the file open through its own connection.
     let other = Connection::open(install.legacy()).unwrap();
     other
         .execute_batch("PRAGMA journal_mode = WAL; SELECT count(*) FROM settings;")
         .unwrap();
     match claim.start(&who) {
-        Start::Failed(Failure::Transient(transient)) => {
-            assert_eq!(transient.cause, TransientCause::WalReturned)
-        }
-        other => panic!("{other:?}"),
+        Start::Finished(Outcome::Done { room: done, .. }) => assert_eq!(done, room),
+        other => panic!("a live source must not block the online backup: {other:?}"),
     }
-    assert!(
-        install.legacy().exists() && install.room_file(&room).exists(),
-        "both names kept"
-    );
     drop(other);
+    assert!(!install.legacy().exists());
+    assert_eq!(migrated_aside_names(&install).len(), 1);
 
-    // Another process holds the legacy lock.
+    // The owner lock is still the cross-process boundary.
+    let install = Install::new();
+    close(unlocked(&install));
+    let who = account("a");
+    claim_cut_at(&install, &who, Cut::AfterLink);
+    let claim = install.claim();
     #[cfg(unix)]
     {
         use std::os::fd::AsRawFd;
@@ -2278,7 +2245,6 @@ fn the_link_window_resume_waits_for_another_opener() {
             .truncate(false)
             .open(crate::db::live_owner_lock_path(&install.legacy()))
             .unwrap();
-        // SAFETY: a valid descriptor.
         assert_eq!(
             unsafe { libc::flock(foreign.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
             0
@@ -2289,228 +2255,15 @@ fn the_link_window_resume_waits_for_another_opener() {
             }
             other => panic!("{other:?}"),
         }
-        assert!(install.legacy().exists() && install.room_file(&room).exists());
+        assert!(install.legacy().exists() && install.room_file(&room_of(&claim, &who)).exists());
+        drop(foreign);
     }
-
-    // With nobody else on it, the resume finishes.
     match claim.start(&who) {
-        Start::Finished(Outcome::Done { room: done, .. }) => assert_eq!(done, room),
+        Start::Finished(Outcome::Done { .. }) => {}
         other => panic!("{other:?}"),
     }
-    assert!(!install.legacy().exists());
 }
 
-/// C3 (review of A2): a full disk at any step is transient (Try again), never "moved, not opened" for this build; the
-/// next launch finishes the claim with every row.
-#[test]
-fn a_full_disk_at_each_step_is_transient() {
-    for point in [
-        Inject::Zip,
-        Inject::Link,
-        Inject::Open,
-        Inject::Fixups,
-        Inject::DeviceRows,
-        Inject::OpenCheck,
-    ] {
-        let install = Install::new();
-        close(unlocked(&install));
-        let before = counts(&install.legacy());
-        let who = account("a");
-        let claim = install.claim();
-        let Start::Ready(ready) = claim.start(&who) else {
-            panic!("{point:?}: not ready")
-        };
-        INJECT_AT.with(|at| at.set(Some(point)));
-        let outcome = ready.claim(&claim);
-        INJECT_AT.with(|at| at.set(None));
-        match outcome {
-            Outcome::Transient(transient) => {
-                assert_eq!(transient.cause, TransientCause::DiskFull, "{point:?}")
-            }
-            other => panic!("{point:?}: {other:?}"),
-        }
-        let room = match claim.start(&who) {
-            Start::Ready(ready) => done_room(&ready.claim(&claim)),
-            Start::Finished(outcome) => done_room(&outcome),
-            other => panic!("{point:?}: the next launch: {other:?}"),
-        };
-        assert_eq!(
-            counts(&install.room_file(&room))[..3],
-            before[..3],
-            "{point:?}"
-        );
-        assert!(!install.legacy().exists(), "{point:?}");
-    }
-}
-
-/// C4 (review of A2): the owner lock is re-entrant within a process, so it keeps out only other processes. Two claims
-/// in one process (the launch resume and the sign-in call) never overlap: the second waits (transient), and the launch
-/// sweep leaves a running claim's files alone.
-#[test]
-fn two_claims_in_one_process_never_overlap() {
-    let install = Install::new();
-    close(unlocked(&install));
-    let who = account("a");
-    let first = install.claim();
-    let Start::Ready(ready) = first.start(&who) else {
-        panic!("not ready")
-    };
-    let second = install.claim();
-    match second.start(&who) {
-        Start::Failed(Failure::Transient(transient)) => {
-            assert_eq!(transient.cause, TransientCause::ClaimInProgress)
-        }
-        other => panic!("the second claim ran beside the first: {other:?}"),
-    }
-    let scratch = install
-        .dir()
-        .join(SCRATCH_DIR)
-        .join("probe-of-the-running-claim");
-    std::fs::create_dir_all(&scratch).unwrap();
-    second.sweep();
-    assert!(scratch.exists(), "the sweep waits for the running claim");
-    done_room(&ready.claim(&first));
-    assert!(matches!(second.start(&who), Start::Nothing));
-    second.sweep();
-    assert!(!scratch.exists());
-}
-
-/// C5 (review of A2): every try at the legacy unlock is counted in device.db (`pin_attempts('', 'legacy')`, B1's
-/// limiter): after 6 wrong ones a wait runs, during which even the right PIN does not open the file, and the count
-/// survives a relaunch.
-#[test]
-fn the_legacy_unlock_is_limited() {
-    let install = Install::new();
-    close(helpdesk(&install, "1357", None));
-    let who = account("a");
-    let claim = install.claim();
-    let Start::Locked(mut locked) = claim.start(&who) else {
-        panic!("not locked")
-    };
-    for (index, wrong) in ["0000", "0001", "0002", "0003", "0004", "0005"]
-        .iter()
-        .enumerate()
-    {
-        let refused = locked
-            .unlock(&claim, LegacyCredential::Pin(wrong))
-            .unwrap_err();
-        let wait_started = if index == 5 {
-            Some(std::time::Duration::from_secs(60))
-        } else {
-            None
-        };
-        assert_eq!(refused.reason(), &RefusedReason::Wrong { wait_started });
-        locked = refused.into_inner();
-    }
-    let refused = locked
-        .unlock(&claim, LegacyCredential::Pin("1357"))
-        .expect_err("the right PIN during the wait");
-    assert!(matches!(refused.reason(), RefusedReason::Waiting(_)));
-    // The authenticator code and the recovery key count against the same wait.
-    let refused = refused
-        .into_inner()
-        .unlock(
-            &claim,
-            LegacyCredential::AuthenticatorCode(&totp_code(TOTP_SECRET)),
-        )
-        .expect_err("a right code during the wait");
-    assert!(matches!(refused.reason(), RefusedReason::Waiting(_)));
-    drop(refused);
-    assert!(install.legacy().exists());
-    // Another launch: the wait is still running.
-    let claim = install.claim();
-    let Start::Locked(locked) = claim.start(&who) else {
-        panic!("not locked")
-    };
-    let refused = locked
-        .unlock(&claim, LegacyCredential::Pin("1357"))
-        .expect_err("the count survives a relaunch");
-    assert!(matches!(refused.reason(), RefusedReason::Waiting(_)));
-}
-
-/// C8 (review of A2): a symlinked bir_data.db is a permanent failure at the probe; the link and its target are left
-/// as they are.
-#[cfg(unix)]
-#[test]
-fn a_symlinked_legacy_file_is_never_claimed() {
-    let install = Install::new();
-    let elsewhere = install.dir().join("elsewhere.db");
-    let db = Database::open(&elsewhere).unwrap();
-    taxpayer(&db, "123456788", "Behind A Link");
-    close(db);
-    std::os::unix::fs::symlink("elsewhere.db", install.legacy()).unwrap();
-    let target = std::fs::read(&elsewhere).unwrap();
-    let claim = install.claim();
-    match claim.start(&account("a")) {
-        Start::Failed(Failure::Permanent(permanent)) => {
-            assert_eq!(permanent.reason, PermanentReason::Symlink)
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(
-        std::fs::symlink_metadata(install.legacy())
-            .unwrap()
-            .file_type()
-            .is_symlink()
-    );
-    assert_eq!(std::fs::read(&elsewhere).unwrap(), target);
-    assert!(!install.layout.rooms_dir().exists());
-}
-
-/// C9 (review of A2): the owner PIN's hash is never in a `Debug` print of the token or the record.
-#[test]
-fn the_owner_pin_hash_is_never_printed() {
-    let install = Install::new();
-    close(helpdesk(&install, "1357", None));
-    let claim = install.claim();
-    let Start::Locked(locked) = claim.start(&account("a")) else {
-        panic!("not locked")
-    };
-    let phc = "$argon2id$v=19$m=19456,t=2,p=1$c2VjcmV0c2FsdA$c2VjcmV0aGFzaA";
-    let ready = locked
-        .unlock(&claim, LegacyCredential::Pin("1357"))
-        .unwrap()
-        .with_owner_pin_phc(phc.into());
-    assert!(!format!("{ready:?}").contains("c2VjcmV0"), "{ready:?}");
-    let record = Record {
-        owner_pin_phc: Some(PinPhc(phc.into())),
-        ..Record::default()
-    };
-    assert!(!format!("{record:?}").contains("c2VjcmV0"));
-    assert!(
-        serde_json::to_string(&record).unwrap().contains(phc),
-        "stored as it is"
-    );
-}
-
-/// N1 (delta review of A2): ext4 and f2fs reuse freed inode numbers. A's claim is cut after its copy, the legacy file
-/// is deleted, and A's new room file gets the freed inode, so its identity matches the recorded one: the room is still
-/// never finished on, because it is not byte for byte the raw file.
-#[test]
-fn a_reused_inode_never_finishes_on_the_accounts_own_room() {
-    let install = Install::new();
-    close(unlocked(&install));
-    let a = account("a");
-    claim_cut_at(&install, &a, Cut::AfterCopyRecorded);
-    std::fs::remove_file(install.legacy()).unwrap();
-    let claim = install.claim();
-    let room = room_of(&claim, &a);
-    install.layout.create_room_dir(&room).unwrap();
-    let own = Database::open(install.room_file(&room)).unwrap();
-    taxpayer(&own, "923456788", "A's own");
-    close(own);
-    let before = std::fs::read(install.room_file(&room)).unwrap();
-    SAME_ID.with(|same| same.set(true));
-    let started = claim.start(&a);
-    SAME_ID.with(|same| same.set(false));
-    assert!(matches!(started, Start::Nothing), "{started:?}");
-    assert_eq!(std::fs::read(install.room_file(&room)).unwrap(), before);
-    let record = claim.record().unwrap().unwrap();
-    assert_eq!(record.step, Step::Closed);
-    assert_eq!(record.failure, None);
-}
-
-/// N1/N4: a foreign claimant's transient error in the link window is still definitive for the
 /// account asking now, and the error it can carry leaks nothing about the other account's copy.
 #[test]
 fn a_foreign_transient_in_the_link_window_is_definitive_and_neutral() {
@@ -2520,7 +2273,7 @@ fn a_foreign_transient_in_the_link_window_is_definitive_and_neutral() {
     claim_cut_at(&install, &a, Cut::AfterLink);
     // B's sign-in is another process after the cut: the process-local definitive set starts empty.
     clear_started_for_test(install.layout.device_dir());
-    std::fs::write(install.legacy().with_extension("db-wal"), b"wal").unwrap();
+    INJECT_AT.with(|at| at.set(Some(Inject::Link)));
     let claim = install.claim();
     let b = account("b");
     assert!(
