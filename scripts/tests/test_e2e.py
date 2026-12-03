@@ -104,11 +104,25 @@ def without_keyboard_hide(data):
     return data
 
 
-def assert_minus_keyboard_hide_equals(testcase, phone_file, copy_file):
+def without_profile_picker_steps(data):
+    # Steps driving the ZIP and RDO pickers of the open return (ids rdo*/zip*). The sign-up recipes differ by
+    # platform by design: sign-up-android makes the taxpayer without ZIP and RDO (sheet options are not pressable
+    # on Android) so the Android flow must pick them in the form; sign-up-linux, like every desktop, fills both in
+    # the profile, the boxes come locked from the profile and the picker steps have no target. Linux therefore
+    # cannot run them, and queue-desktop never had them.
+    data = dict(data)
+    data["steps"] = [step for step in data["steps"]
+                     if not str(step.get("id", "")).startswith(("rdo", "zip"))]
+    return data
+
+
+def assert_minus_keyboard_hide_equals(testcase, phone_file, copy_file, also_strip=None):
     folder = ROOT / "agent-recipes" / "e2e"
     phone = json.loads((folder / phone_file).read_text(encoding="utf-8"))
     copy = json.loads((folder / copy_file).read_text(encoding="utf-8"))
     expected = without_keyboard_hide(phone)
+    if also_strip is not None:
+        expected = also_strip(expected)
     testcase.assertEqual(expected["steps"], copy["steps"], copy_file)
     testcase.assertEqual({key: value for key, value in expected.items() if key != "name"},
                          {key: value for key, value in copy.items() if key != "name"}, copy_file)
@@ -282,6 +296,19 @@ class SafetyTests(unittest.TestCase):
         self.assertTrue(E2E.is_secret_entry({"op": "paste", "target": "secret-key"}))
         self.assertFalse(E2E.is_secret_entry({"op": "click", "target": "pin-input"}))
         self.assertFalse(E2E.is_secret_entry({"op": "type", "target": "new-tp-name"}))
+
+    def test_a_mock_run_types_the_owner_pin_fixture_into_the_lock_page_box(self):
+        params = E2E.mock_account_params()
+        pin = {"op": "type", "target": "owner-lock-pin", "text": "$owner_pin"}
+        self.assertFalse(E2E.is_secret_entry(pin, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(pin, params), "bypass mode still refuses the PIN box")
+        self.assertTrue(E2E.is_secret_entry(pin, params, accounts="bypass"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "owner-lock-pin", "text": "1234"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "login-password", "text": "$owner_pin"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "paste", "target": "owner-lock-pin", "text": "$owner_pin"}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["owner_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(pin, wrong, accounts="mock"))
 
     def test_a_send_needs_the_dry_run_test_environment(self):
         self.assertTrue(E2E.send_env_ok({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}))
@@ -1588,7 +1615,7 @@ class AccountsMockTests(unittest.TestCase):
         fixture = {"op": "type", "target": "set-pin-first", "text": "$owner_pin"}
         self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
-        for target in ("gate-code-boxes", "owner-lock-pin", "settings-pin-cells"):
+        for target in ("gate-code-boxes", "settings-pin-cells"):
             with self.subTest(target=target):
                 self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
         for text in ("1357", "${owner_pin}x", "$code_1", "$account_a", ""):
@@ -2825,7 +2852,7 @@ class SuiteTests(unittest.TestCase):
                                          ("queue-send-android.json", "queue-send-linux.json"),
                                          ("queue-after-send-android.json", "queue-after-send-linux.json")):
             with self.subTest(linux=linux_file):
-                assert_minus_keyboard_hide_equals(self, android_file, linux_file)
+                assert_minus_keyboard_hide_equals(self, android_file, linux_file, also_strip=without_profile_picker_steps)
 
     def test_ios_keyboard_hide_is_a_needs_or_removed_per_recipe(self):
         suite = E2E.load_suite("smoke")
