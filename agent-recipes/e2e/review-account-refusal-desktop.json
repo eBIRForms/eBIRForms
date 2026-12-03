@@ -12,23 +12,6 @@
    "timeout_ms": 5000
   },
   {
-   "id": "drafts",
-   "op": "click",
-   "target": "home-tile-drafts",
-   "needs": [
-    "settle"
-   ]
-  },
-  {
-   "id": "filings",
-   "op": "wait_until",
-   "target": "filings",
-   "timeout_ms": 10000,
-   "needs": [
-    "drafts"
-   ]
-  },
-  {
    "id": "card",
    "op": "wait_until",
    "target": "$draft_card",
