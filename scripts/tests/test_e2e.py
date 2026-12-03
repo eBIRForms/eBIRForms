@@ -1770,6 +1770,40 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-pin"}),
                          "node 'owner-lock-pin'")
 
+    def test_mock_mode_allows_a_runner_code_with_one_race_key_never_a_joined_literal(self):
+        params = E2E.mock_account_params()
+        probe = {"op": "type", "target": "gate-code-boxes", "text": "${code_2}22"}
+        self.assertFalse(E2E.is_secret_entry(probe, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(probe, params), "bypass mode still refuses the code box")
+        self.assertTrue(E2E.is_secret_entry({**probe, "text": "2468112"}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["code_2"] = "000000"
+        self.assertTrue(E2E.is_secret_entry(probe, wrong, accounts="mock"))
+
+    def test_mock_mode_allows_one_digit_and_erase_in_the_code_boxes_never_a_whole_literal_code(self):
+        params = E2E.mock_account_params()
+        digit = {"op": "type", "target": "gate-code-boxes", "text": "2"}
+        erase = {"op": "key", "target": "gate-code-boxes", "key": "Backspace"}
+        key_digit = {"op": "key", "target": "gate-code-boxes", "key": "2"}
+        self.assertFalse(E2E.is_secret_entry(digit, params, accounts="mock"))
+        self.assertFalse(E2E.is_secret_entry(erase, params, accounts="mock"))
+        self.assertFalse(E2E.is_secret_entry(key_digit, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(digit, params), "bypass mode still refuses the code box")
+        self.assertTrue(E2E.is_secret_entry({**digit, "text": "246810"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({**erase, "key": "a"}, params, accounts="mock"))
+
+    def test_mock_json_sign_in_evidence_may_pace_and_screenshot_observations(self):
+        step = {"op": "type", "target": "gate-code-boxes", "text": "$code_1", "key_delay_ms": 120}
+        self.assertIsNone(E2E.sign_in_recipe_problem(step, accounts="mock"))
+        self.assertEqual(E2E.sign_in_recipe_problem(step), "flag 'key-delay-ms'")
+        shot = {"op": "wait_until", "target": "gate-code-said", "name": "wrong", "screenshot": True}
+        self.assertIsNone(E2E.sign_in_recipe_problem(shot, accounts="mock"))
+        self.assertEqual(E2E.sign_in_recipe_problem(shot), "flag 'screenshot'")
+        self.assertEqual(
+            E2E.sign_in_recipe_problem({"op": "type", "target": "gate-code-boxes", "text": "$code_1", "screenshot": True},
+                                       accounts="mock"),
+            "flag 'screenshot'")
+
     def test_check_suite_plumbs_the_mock_code_exception_and_bypass_still_refuses(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "sign-in.wants", "type gate-code-boxes $code_1\n")
