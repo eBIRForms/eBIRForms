@@ -1,10 +1,10 @@
 {
  "suite": "lock-no-biometric",
  "target": "macos",
- "started": "20261202-175442",
+ "started": "20261202-191754",
  "out": "<run-evidence>",
  "cli_version": "0.5.0",
- "app_commit": "f7eefb52",
+ "app_commit": "a090eb74",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -26,19 +26,19 @@
  "database": null,
  "rooms_mode": true,
  "device_dir": "<run-device>",
- "database_path": "<run-device>",
+ "database_path": "<run-device>/rooms/cd914948dd9707bda0959c178c819647/bir_data.db",
  "recipes": [
   {
    "name": "sign-in-mock",
    "status": "pass",
-   "ms": 5248,
+   "ms": 12886,
    "note": null,
    "file": "agent-recipes/e2e/sign-in-mock.wants"
   },
   {
    "name": "lock-no-biometric",
    "status": "pass",
-   "ms": 1085,
+   "ms": 3168,
    "note": null,
    "file": "agent-recipes/e2e/lock-no-biometric.wants"
   }
