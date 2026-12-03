@@ -1,0 +1,14 @@
+{
+  "phase": "room",
+  "folder": "<home>/BuwizNsh/agents/e2e-macos-20261203-123305-15737bd3",
+  "trigger": "<home>/BuwizNsh/agents/e2e-macos-20261203-123305-15737bd3/rooms/9d8386c78dd76c826fe74a1972bc67eb/bir_data.db",
+  "trigger_size_at_kill": 20974544,
+  "trigger_detail": {
+    "main": 4096,
+    "-wal": 20904912,
+    "-shm": 65536
+  },
+  "killed_pid": 89160,
+  "runner_pid": 89086,
+  "runner_rc": null
+}

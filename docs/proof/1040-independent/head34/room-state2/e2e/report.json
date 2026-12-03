@@ -1,0 +1,52 @@
+{
+ "suite": "legacy-unlock-room-state-suite",
+ "target": "macos",
+ "started": "20261203-124612",
+ "out": "<home>/proof1040-head34/room-state2/e2e",
+ "cli_version": "0.5.0",
+ "app_commit": "34d09921",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "<home>/BuwizNsh/agents/e2e-macos-20261203-124612-548d4675",
+ "database_path": "<home>/BuwizNsh/agents/e2e-macos-20261203-124612-548d4675/rooms/41943f101217eb9ddacfd4b706df4bf6/bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-signin",
+   "status": "pass",
+   "ms": 2080,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-signin.wants"
+  },
+  {
+   "name": "legacy-unlock-room-state",
+   "status": "fail",
+   "ms": 30896,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-room-state.wants",
+   "step": "s3",
+   "error": "wait_until timed out: node `migration-offer` not found",
+   "error_code": "timeout",
+   "line": "wait_until migration-offer --timeout-ms 30000 --screenshot",
+   "screenshot": "<home>/proof1040-head34/room-state2/e2e/02-legacy-unlock-room-state/failure.png",
+   "tree": "<home>/proof1040-head34/room-state2/e2e/02-legacy-unlock-room-state/failure-tree.json"
+  }
+ ]
+}

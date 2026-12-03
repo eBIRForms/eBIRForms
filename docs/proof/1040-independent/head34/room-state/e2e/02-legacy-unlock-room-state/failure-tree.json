@@ -1,0 +1,474 @@
+{
+ "v": 2,
+ "id": "1",
+ "ok": true,
+ "tree": {
+  "app": "Native Shell",
+  "platform": "desktop",
+  "ready": true,
+  "nodes": [
+   {
+    "id": "n1",
+    "role": "generic",
+    "name": "",
+    "enabled": true,
+    "focused": false,
+    "bounds": {
+     "x": 0.0,
+     "y": 0.0,
+     "w": 1200.0,
+     "h": 800.0
+    },
+    "children": [
+     {
+      "id": "n2",
+      "role": "generic",
+      "name": "",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 0.0,
+       "w": 1200.0,
+       "h": 800.0
+      },
+      "children": [
+       {
+        "id": "shell",
+        "role": "generic",
+        "name": "shell",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 0.0,
+         "y": 0.0,
+         "w": 1200.0,
+         "h": 800.0
+        },
+        "children": [
+         {
+          "id": "locked-frame",
+          "role": "generic",
+          "name": "locked-frame",
+          "enabled": true,
+          "focused": false,
+          "bounds": {
+           "x": 0.0,
+           "y": 0.0,
+           "w": 1200.0,
+           "h": 800.0
+          },
+          "children": [
+           {
+            "id": "title-bar",
+            "role": "generic",
+            "name": "title-bar",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 0.0,
+             "w": 1200.0,
+             "h": 40.0
+            }
+           },
+           {
+            "id": "locked-screen",
+            "role": "generic",
+            "name": "locked-screen",
+            "enabled": true,
+            "focused": false,
+            "bounds": {
+             "x": 0.0,
+             "y": 40.0,
+             "w": 1200.0,
+             "h": 760.0
+            },
+            "children": [
+             {
+              "id": "open-page",
+              "role": "generic",
+              "name": "open-page",
+              "enabled": true,
+              "focused": false,
+              "bounds": {
+               "x": 0.0,
+               "y": 40.0,
+               "w": 1200.0,
+               "h": 760.0
+              },
+              "children": [
+               {
+                "id": "open-back-row",
+                "role": "generic",
+                "name": "open-back-row",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 0.0,
+                 "y": 40.0,
+                 "w": 1200.0,
+                 "h": 40.0
+                }
+               },
+               {
+                "id": "n274",
+                "role": "generic",
+                "name": "",
+                "enabled": true,
+                "focused": false,
+                "bounds": {
+                 "x": 0.0,
+                 "y": 80.0,
+                 "w": 1200.0,
+                 "h": 720.0
+                },
+                "children": [
+                 {
+                  "id": "auth-scroll",
+                  "role": "scroll",
+                  "name": "auth-scroll",
+                  "enabled": true,
+                  "focused": false,
+                  "bounds": {
+                   "x": 0.0,
+                   "y": 80.0,
+                   "w": 1200.0,
+                   "h": 720.0
+                  },
+                  "children": [
+                   {
+                    "id": "n278",
+                    "role": "generic",
+                    "name": "",
+                    "enabled": true,
+                    "focused": false,
+                    "bounds": {
+                     "x": 0.0,
+                     "y": 80.0,
+                     "w": 1200.0,
+                     "h": 720.0
+                    },
+                    "children": [
+                     {
+                      "id": "legacy-unlock",
+                      "role": "generic",
+                      "name": "legacy-unlock",
+                      "enabled": true,
+                      "focused": false,
+                      "bounds": {
+                       "x": 406.0,
+                       "y": 168.0,
+                       "w": 388.0,
+                       "h": 545.0
+                      },
+                      "children": [
+                       {
+                        "id": "n350",
+                        "role": "generic",
+                        "name": "",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 430.0,
+                         "y": 184.0,
+                         "w": 340.0,
+                         "h": 180.0
+                        },
+                        "children": [
+                         {
+                          "id": "brand-logo",
+                          "role": "generic",
+                          "name": "Buwiz Forms",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 517.0,
+                           "y": 184.0,
+                           "w": 166.0,
+                           "h": 180.0
+                          }
+                         }
+                        ]
+                       },
+                       {
+                        "id": "n282",
+                        "role": "generic",
+                        "name": "",
+                        "enabled": true,
+                        "focused": false,
+                        "bounds": {
+                         "x": 430.0,
+                         "y": 364.0,
+                         "w": 340.0,
+                         "h": 333.0
+                        },
+                        "children": [
+                         {
+                          "id": "n284",
+                          "role": "generic",
+                          "name": "",
+                          "enabled": true,
+                          "focused": false,
+                          "bounds": {
+                           "x": 430.0,
+                           "y": 388.0,
+                           "w": 340.0,
+                           "h": 309.0
+                          },
+                          "children": [
+                           {
+                            "id": "n286",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 430.0,
+                             "y": 388.0,
+                             "w": 340.0,
+                             "h": 135.0
+                            },
+                            "children": [
+                             {
+                              "id": "legacy-unlock-title",
+                              "role": "note",
+                              "name": "This older data is locked.",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 466.0,
+                               "y": 388.0,
+                               "w": 268.0,
+                               "h": 27.0
+                              }
+                             },
+                             {
+                              "id": "n292",
+                              "role": "note",
+                              "name": "Open it with its old PIN, authenticator code or recovery key. Not mine leaves it exactly where it is and opens an empty room.",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 431.0,
+                               "y": 427.0,
+                               "w": 339.0,
+                               "h": 64.0
+                              }
+                             },
+                             {
+                              "id": "legacy-unlock-error",
+                              "role": "note",
+                              "name": "the locked older data offer is not open now",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 478.0,
+                               "y": 503.0,
+                               "w": 244.0,
+                               "h": 20.0
+                              }
+                             }
+                            ]
+                           },
+                           {
+                            "id": "n296",
+                            "role": "generic",
+                            "name": "",
+                            "enabled": true,
+                            "focused": false,
+                            "bounds": {
+                             "x": 430.0,
+                             "y": 539.0,
+                             "w": 340.0,
+                             "h": 158.0
+                            },
+                            "children": [
+                             {
+                              "id": "n306",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 430.0,
+                               "y": 539.0,
+                               "w": 340.0,
+                               "h": 60.0
+                              },
+                              "children": [
+                               {
+                                "id": "n308",
+                                "role": "note",
+                                "name": "Old PIN",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 579.0,
+                                 "y": 539.0,
+                                 "w": 43.0,
+                                 "h": 20.0
+                                }
+                               },
+                               {
+                                "id": "n312",
+                                "role": "generic",
+                                "name": "",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 527.0,
+                                 "y": 567.0,
+                                 "w": 146.0,
+                                 "h": 32.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "legacy-unlock-pin",
+                                  "role": "textbox",
+                                  "name": "Old PIN, 4 digits",
+                                  "value": "\u2022\u2022\u2022\u2022",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 527.0,
+                                   "y": 567.0,
+                                   "w": 146.0,
+                                   "h": 32.0
+                                  },
+                                  "states": [
+                                   "masked"
+                                  ]
+                                 }
+                                ]
+                               }
+                              ]
+                             },
+                             {
+                              "id": "legacy-unlock-computer",
+                              "role": "button",
+                              "name": "Use this computer's login",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 430.0,
+                               "y": 615.0,
+                               "w": 340.0,
+                               "h": 46.0
+                              },
+                              "children": [
+                               {
+                                "id": "n346",
+                                "role": "note",
+                                "name": "Use this computer's login",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 508.0,
+                                 "y": 628.0,
+                                 "w": 185.0,
+                                 "h": 19.0
+                                }
+                               }
+                              ]
+                             },
+                             {
+                              "id": "n298",
+                              "role": "generic",
+                              "name": "",
+                              "enabled": true,
+                              "focused": false,
+                              "bounds": {
+                               "x": 430.0,
+                               "y": 677.0,
+                               "w": 340.0,
+                               "h": 20.0
+                              },
+                              "children": [
+                               {
+                                "id": "legacy-unlock-not-mine",
+                                "role": "button",
+                                "name": "Not mine",
+                                "enabled": true,
+                                "focused": false,
+                                "bounds": {
+                                 "x": 574.0,
+                                 "y": 677.0,
+                                 "w": 52.0,
+                                 "h": 20.0
+                                },
+                                "children": [
+                                 {
+                                  "id": "n302",
+                                  "role": "note",
+                                  "name": "Not mine",
+                                  "enabled": true,
+                                  "focused": false,
+                                  "bounds": {
+                                   "x": 574.0,
+                                   "y": 677.0,
+                                   "w": 52.0,
+                                   "h": 20.0
+                                  }
+                                 }
+                                ]
+                               }
+                              ]
+                             }
+                            ]
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "id": "toaster",
+      "role": "generic",
+      "name": "toaster",
+      "enabled": true,
+      "focused": false,
+      "bounds": {
+       "x": 0.0,
+       "y": 780.0,
+       "w": 1200.0,
+       "h": 20.0
+      },
+      "children": [
+       {
+        "id": "n8",
+        "role": "generic",
+        "name": "",
+        "enabled": true,
+        "focused": false,
+        "bounds": {
+         "x": 380.0,
+         "y": 780.0,
+         "w": 440.0,
+         "h": 0.0
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
+}

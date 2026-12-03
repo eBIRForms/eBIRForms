@@ -1,0 +1,46 @@
+{
+ "suite": "legacy-unlock-red-suite",
+ "target": "macos",
+ "started": "20261203-125122",
+ "out": "<home>/proof1040-head34/main-red",
+ "cli_version": "0.5.0",
+ "app_commit": "5784cf39",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "<home>/BuwizNsh/agents/e2e-macos-20261203-125122-a3e12dc3",
+ "database_path": "<home>/BuwizNsh/agents/e2e-macos-20261203-125122-a3e12dc3/rooms/722ac452efb85d0af4678a3afef91411/bir_data.db",
+ "recipes": [
+  {
+   "name": "legacy-unlock-signin",
+   "status": "pass",
+   "ms": 2052,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-signin.wants"
+  },
+  {
+   "name": "legacy-unlock-red",
+   "status": "pass",
+   "ms": 929,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-unlock-red.wants"
+  }
+ ]
+}

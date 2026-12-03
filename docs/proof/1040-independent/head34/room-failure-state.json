@@ -1,0 +1,33 @@
+{
+  "folder": "<home>/BuwizNsh/agents/e2e-macos-20261203-123305-15737bd3",
+  "root_exists": true,
+  "root_size": 268963840,
+  "asides": [],
+  "zips": [
+    {
+      "path": "<home>/BuwizNsh/agents/e2e-macos-20261203-123305-15737bd3/rooms/9d8386c78dd76c826fe74a1972bc67eb/bir_data.pre-rooms-20261203T203405950Z-e4c307f5a9938e88.zip",
+      "size": 268790602
+    }
+  ],
+  "partials": [],
+  "room_files": [
+    {
+      "path": "<home>/BuwizNsh/agents/e2e-macos-20261203-123305-15737bd3/rooms/9d8386c78dd76c826fe74a1972bc67eb/bir_data.db.owner.lock",
+      "size": 0
+    },
+    {
+      "path": "<home>/BuwizNsh/agents/e2e-macos-20261203-123305-15737bd3/rooms/9d8386c78dd76c826fe74a1972bc67eb/bir_data.db-shm",
+      "size": 32768
+    },
+    {
+      "path": "<home>/BuwizNsh/agents/e2e-macos-20261203-123305-15737bd3/rooms/9d8386c78dd76c826fe74a1972bc67eb/bir_data.db-wal",
+      "size": 0
+    },
+    {
+      "path": "<home>/BuwizNsh/agents/e2e-macos-20261203-123305-15737bd3/rooms/9d8386c78dd76c826fe74a1972bc67eb/bir_data.db",
+      "size": 266240
+    }
+  ],
+  "root_integrity": "ok",
+  "root_legacy_rows": 1
+}

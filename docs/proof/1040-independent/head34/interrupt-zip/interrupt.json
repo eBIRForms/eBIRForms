@@ -1,0 +1,12 @@
+{
+  "phase": "zip",
+  "folder": "<home>/BuwizNsh/agents/e2e-macos-20261203-122410-4de4da32",
+  "trigger": "<home>/BuwizNsh/agents/e2e-macos-20261203-122410-4de4da32/rooms/894d6f8f2bfd607e4a39575ef004b5ed/bir_data.pre-rooms-20261203T202520495Z-3cefb9b958eef65b.zip.partial",
+  "trigger_size_at_kill": 21262876,
+  "trigger_detail": {
+    "main": 21262876
+  },
+  "killed_pid": 88116,
+  "runner_pid": 88008,
+  "runner_rc": null
+}

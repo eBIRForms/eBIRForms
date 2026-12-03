@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "legacy-unlock-interrupt",
+  "fingerprint": "fnv1a64:d921cf0f84d6e28f",
+  "session_reused": false,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 128,
+      "screenshot": {
+        "path": "<home>/proof1040-head34/interrupt-zip/e2e/02-legacy-unlock-interrupt/001-s1.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 654
+    },
+    {
+      "id": "s3",
+      "ok": false,
+      "error": "connection closed",
+      "error_code": "no_reply",
+      "elapsed_ms": 42160,
+      "screenshot": {
+        "path": "<home>/proof1040-head34/interrupt-zip/e2e/02-legacy-unlock-interrupt/003-s3.png",
+        "ok": false,
+        "error": "connect 127.0.0.1:17421 failed: Connection refused (os error 61)"
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<home>/proof1040-head34/interrupt-zip/e2e/02-legacy-unlock-interrupt/001-s1.png",
+      "ok": true
+    },
+    {
+      "path": "<home>/proof1040-head34/interrupt-zip/e2e/02-legacy-unlock-interrupt/003-s3.png",
+      "ok": false,
+      "error": "connect 127.0.0.1:17421 failed: Connection refused (os error 61)"
+    }
+  ],
+  "elapsed_ms": 42944
+}
