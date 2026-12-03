@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock-minimize",
+  "fingerprint": "fnv1a64:4d123369f937dd96",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 65
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 888
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 82
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 267
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 73
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 155,
+      "screenshot": {
+        "path": "<run-evidence>/02-lock-minimize/007-s7.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 146,
+      "screenshot": {
+        "path": "<run-evidence>/02-lock-minimize/008-s8.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<run-evidence>/02-lock-minimize/007-s7.png",
+      "ok": true
+    },
+    {
+      "path": "<run-evidence>/02-lock-minimize/008-s8.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1680
+}

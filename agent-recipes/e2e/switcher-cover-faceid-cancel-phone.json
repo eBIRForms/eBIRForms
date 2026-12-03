@@ -4,7 +4,7 @@
  "app": "bir-shell",
  "steps": [
   {"id":"s1","op":"wait_until","target":"biometric-offer-page","timeout_ms":20000,"screenshot":true},
-  {"id":"external-face-id-cancel","op":"wait","timeout_ms":60000},
-  {"id":"s3","op":"wait_until","target":"setup-solo","timeout_ms":10000,"screenshot":true}
+  {"id":"s2","op":"click","target":"biometric-offer-yes"},
+  {"id":"s3","op":"wait_until","target":"setup-solo","timeout_ms":45000,"screenshot":true}
  ]
 }

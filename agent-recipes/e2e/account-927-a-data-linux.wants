@@ -1,0 +1,5 @@
+# #927 reproduction, Linux's narrow window: after the owner PIN opens A's room again, A's taxpayer is on Home.
+wait_until frame --timeout-ms 10000
+click tab-home
+wait_until home-tp-$tin_root --timeout-ms 5000
+assert home-tp-$tin_root --screenshot
