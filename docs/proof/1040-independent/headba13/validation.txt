@@ -1,0 +1,14 @@
+{
+  "root_exists": false,
+  "asides": [
+    "bir_data.migrated-20261203T211323622Z.db"
+  ],
+  "room": "<home>/BuwizNsh/agents/e2e-macos-20261203-130858-8eb488c6/rooms/ffb1692be9cba89d03754e8228de39d3/bir_data.db",
+  "integrity": "ok",
+  "taxpayers": 2,
+  "legacy": 2,
+  "profiles": 2,
+  "zips": [
+    "bir_data.pre-rooms-20261203T211323578Z-fc5db93d46539947.zip"
+  ]
+}
