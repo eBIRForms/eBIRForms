@@ -45,6 +45,12 @@
       "required": true
     },
     {
+      "name": "profile-facts",
+      "file": "profile-facts.wants",
+      "plane": "data",
+      "required": true
+    },
+    {
       "name": "open-2551q",
       "desktop": "open-2551q.wants",
       "phone": "open-2551q-phone.wants",

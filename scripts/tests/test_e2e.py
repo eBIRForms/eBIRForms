@@ -2820,6 +2820,30 @@ class FileTests(unittest.TestCase):
         self.assertIn("--port", calls[0])
         self.assertIn("51234", calls[0])
 
+    def test_a_restarted_mock_relay_reads_only_its_own_listening_line(self):
+        class Alive:
+            def poll(self):
+                return None
+
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            log = folder / "mock-relay.log"
+            log.write_text("[mock-relay] listening on http://127.0.0.1:51234\n", encoding="utf-8")
+            seen = []
+
+            def popen(command, **kwargs):
+                return Alive()
+
+            def sleep(seconds):
+                seen.append(E2E.mock_relay_listening_url(log, log.stat().st_size))
+                raise RuntimeError("stop the proof loop")
+
+            with mock.patch.object(E2E, "stop"):
+                with self.assertRaisesRegex(RuntimeError, "stop the proof loop"):
+                    E2E.start_mock_relay("just", {}, folder, E2E.RunLog(None, echo=False), 5,
+                                     popen=popen, sleep=sleep, port=51234)
+        self.assertEqual(seen, [None])
+
     def test_the_mock_relay_submission_count_counts_only_inbox_files(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

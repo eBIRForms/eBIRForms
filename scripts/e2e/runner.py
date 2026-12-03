@@ -2091,13 +2091,13 @@ def mock_account_listening_line(path):
     return any(line.startswith(MOCK_ACCOUNT_LISTENING) for line in text.splitlines())
 
 
-def mock_relay_listening_url(path):
-    """The loopback URL in the relay child's listening line, or None."""
+def mock_relay_listening_url(path, offset=0):
+    """The loopback URL in this relay child's own listening line, or None."""
     try:
         text = Path(path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    for line in text.splitlines():
+    for line in text[offset:].splitlines():
         if line.startswith(MOCK_RELAY_LISTENING):
             url = line[len(MOCK_RELAY_LISTENING):].strip()
             return url if is_loopback_url(url) else None
@@ -2129,8 +2129,13 @@ def start_mock_relay(just, env, out, log, timeout_s, popen=None, sleep=None, por
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
     else:
         kwargs["start_new_session"] = True
+    log_path = out / "mock-relay.log"
     try:
-        with (out / "mock-relay.log").open("a", encoding="utf-8") as relay_log:
+        offset = log_path.stat().st_size
+    except OSError:
+        offset = 0
+    try:
+        with log_path.open("a", encoding="utf-8") as relay_log:
             kwargs["stdout"] = relay_log
             proc = popen(command, **kwargs)
     except OSError as error:
@@ -2142,7 +2147,7 @@ def start_mock_relay(just, env, out, log, timeout_s, popen=None, sleep=None, por
             if proc.poll() is not None:
                 raise SuiteError(f"mock relay: mock_relay ended (exit {proc.returncode}) before listening; "
                                  f"see {out / 'mock-relay.log'}")
-            url = mock_relay_listening_url(out / "mock-relay.log")
+            url = mock_relay_listening_url(log_path, offset)
             if url:
                 break
             if time.monotonic() - t0 >= timeout_s:

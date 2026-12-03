@@ -49,6 +49,12 @@
       "required": true
     },
     {
+      "name": "profile-facts",
+      "file": "profile-facts.wants",
+      "plane": "data",
+      "required": true
+    },
+    {
       "name": "open-2551q",
       "desktop": "open-2551q.wants",
       "required": true
@@ -60,7 +66,7 @@
     },
     {
       "name": "queue-return",
-      "file": "queue-return-527.wants",
+      "file": "queue-positive-527.wants",
       "send": true,
       "required": true,
       "precondition": "The valid-session queued return must reach the loopback mock relay; the runner step proves the positive control before any server-ended negative proof is believed."
