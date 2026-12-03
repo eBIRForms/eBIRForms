@@ -331,7 +331,9 @@ fn unverified_receipt_send(
     else {
         return Ok(None);
     };
-    let verdict = receipt.authentication.clone().unwrap_or_default();
+    let Some(verdict) = receipt.authentication.clone() else {
+        return Ok(None);
+    };
     if bir_core::receipt_auth::receipt_is_authenticated(&verdict)
         == bir_core::receipt_auth::Authenticity::Verified
     {
@@ -503,6 +505,26 @@ mod tests {
             state.line.contains("did not leave usable"),
             "{}",
             state.line
+        );
+    }
+
+    #[test]
+    fn null_receipt_evidence_means_not_checked_and_has_no_unverified_stage() {
+        let db = Database::open_ephemeral().unwrap();
+        let filename = "00012345300000-1701Qv2018-122026Q1.xml";
+        db.save_submission_receipt_with_email_date(&receipt_confirmation(filename), None)
+            .unwrap();
+        let lifecycle = SubmissionLifecycle {
+            status: FilingStatus::Submitted,
+            relay_receipt: Some("relay-receipt".to_string()),
+            submission_filename: Some(filename.to_string()),
+            ..SubmissionLifecycle::default()
+        };
+        let json = serde_json::to_string(&lifecycle).unwrap();
+        assert!(
+            super::send_of_stored_with_receipts(&db, &lifecycle_summary(), &json)
+                .unwrap()
+                .is_none_or(|state| state.stage != "receipt_unverified")
         );
     }
 

@@ -109,8 +109,9 @@ impl Database {
     }
 
     /// The same save with the receiving provider's normalized sender-authentication
-    /// evidence. The evidence belongs to the stored mail and is never overwritten
-    /// when an exact duplicate mail is read again.
+    /// evidence. The evidence belongs to the stored mail. A later read may only
+    /// upgrade unchecked or unverified evidence to Verified; Verified evidence is
+    /// never replaced when an exact duplicate mail is read again.
     pub fn save_submission_receipt_with_email_date_and_authentication(
         &self,
         receipt: &BirReceiptConfirmation,
@@ -144,9 +145,15 @@ impl Database {
                 )?;
                 healed = true;
             }
-            if existing.authentication.is_none()
-                && let Some(authentication) = authentication
-            {
+            let upgrades_to_verified = authentication.is_some_and(|candidate| {
+                crate::receipt_auth::receipt_is_authenticated(candidate)
+                    == crate::receipt_auth::Authenticity::Verified
+                    && existing.authentication.as_ref().is_none_or(|stored| {
+                        crate::receipt_auth::receipt_is_authenticated(stored)
+                            != crate::receipt_auth::Authenticity::Verified
+                    })
+            });
+            if upgrades_to_verified && let Some(authentication) = authentication {
                 self.conn.execute(
                     "UPDATE submission_receipts SET
                         auth_trusted_header = ?2,
@@ -188,8 +195,16 @@ impl Database {
         // A mail never seen before is a new row, always: nothing is updated in place, so a
         // later mail can never overwrite an earlier receipt's raw text or HTML. The unique
         // index on content_key is the backstop should two saves race.
-        let empty_authentication = crate::receipt_auth::ReceiptAuthenticationVerdict::default();
-        let authentication = authentication.unwrap_or(&empty_authentication);
+        let auth_trusted_header = authentication.map(|auth| auth.trusted_header);
+        let auth_dkim_result = authentication.and_then(|auth| auth.dkim_result.clone());
+        let auth_dkim_domain = authentication.and_then(|auth| auth.dkim_domain.clone());
+        let auth_dkim_aligned = authentication.map(|auth| auth.dkim_aligned);
+        let auth_spf_result = authentication.and_then(|auth| auth.spf_result.clone());
+        let auth_spf_domain = authentication.and_then(|auth| auth.spf_domain.clone());
+        let auth_spf_aligned = authentication.map(|auth| auth.spf_aligned);
+        let auth_dmarc_result = authentication.and_then(|auth| auth.dmarc_result.clone());
+        let auth_dmarc_domain = authentication.and_then(|auth| auth.dmarc_domain.clone());
+        let auth_dmarc_aligned = authentication.map(|auth| auth.dmarc_aligned);
         self.conn.execute(
             "INSERT INTO submission_receipts
                 (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at, content_key,
@@ -210,16 +225,16 @@ impl Database {
                 receipt.raw_html,
                 email_received_at,
                 content_key,
-                authentication.trusted_header,
-                authentication.dkim_result,
-                authentication.dkim_domain,
-                authentication.dkim_aligned,
-                authentication.spf_result,
-                authentication.spf_domain,
-                authentication.spf_aligned,
-                authentication.dmarc_result,
-                authentication.dmarc_domain,
-                authentication.dmarc_aligned,
+                auth_trusted_header,
+                auth_dkim_result,
+                auth_dkim_domain,
+                auth_dkim_aligned,
+                auth_spf_result,
+                auth_spf_domain,
+                auth_spf_aligned,
+                auth_dmarc_result,
+                auth_dmarc_domain,
+                auth_dmarc_aligned,
             ],
         )?;
 
@@ -1447,5 +1462,48 @@ Time received by BIR: 3:13 PM
             .unwrap()
             .unwrap();
         assert_eq!(confirmed.status, FilingStatus::Confirmed);
+    }
+    #[test]
+    fn authentication_evidence_only_upgrades_to_verified_and_verified_is_never_replaced() {
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mail = bir_receipt(13, "upgrade receipt");
+        let (stored, _) = db
+            .save_submission_receipt_with_email_date_and_authentication(
+                &mail,
+                None,
+                Some(&crate::receipt_auth::ReceiptAuthenticationVerdict::default()),
+            )
+            .unwrap();
+        assert_eq!(
+            crate::receipt_auth::receipt_is_authenticated(stored.authentication.as_ref().unwrap()),
+            crate::receipt_auth::Authenticity::NoEvidence
+        );
+        let verified = crate::receipt_auth::verified_bir_authentication_for_tests();
+        let (upgraded, _) = db
+            .save_submission_receipt_with_email_date_and_authentication(
+                &mail,
+                None,
+                Some(&verified),
+            )
+            .unwrap();
+        assert_eq!(
+            crate::receipt_auth::receipt_is_authenticated(
+                upgraded.authentication.as_ref().unwrap()
+            ),
+            crate::receipt_auth::Authenticity::Verified
+        );
+        let (unchanged, _) = db
+            .save_submission_receipt_with_email_date_and_authentication(
+                &mail,
+                None,
+                Some(&crate::receipt_auth::ReceiptAuthenticationVerdict::default()),
+            )
+            .unwrap();
+        assert_eq!(
+            crate::receipt_auth::receipt_is_authenticated(
+                unchanged.authentication.as_ref().unwrap()
+            ),
+            crate::receipt_auth::Authenticity::Verified
+        );
     }
 }

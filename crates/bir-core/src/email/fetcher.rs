@@ -505,10 +505,18 @@ fn fetch_with_auth(
             let db_guard =
                 lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
             if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
-                let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
-                continue;
+                if receipt.authentication.as_ref().is_some_and(|verdict| {
+                    crate::receipt_auth::receipt_is_authenticated(verdict)
+                        == crate::receipt_auth::Authenticity::Verified
+                }) {
+                    let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                    continue;
+                }
+                // Unchecked or unverified evidence may improve once the parser/rule or
+                // provider shape is fixed: read the bounded SINCE-window mail again.
+            } else {
+                db_guard.delete_receipt_mail_message(uidvalidity, uid, profile.inbox_email())?;
             }
-            db_guard.delete_receipt_mail_message(uidvalidity, uid, profile.inbox_email())?;
         }
         let size_messages = session.uid_fetch(uid.to_string(), MESSAGE_SIZE_FETCH_ITEM)?;
         let size = size_messages
@@ -557,10 +565,16 @@ fn fetch_with_auth(
                 let db_guard = lock_timing::lock(&db)
                     .map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
                 if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
-                    let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
-                    continue;
+                    if receipt.authentication.as_ref().is_some_and(|verdict| {
+                        crate::receipt_auth::receipt_is_authenticated(verdict)
+                            == crate::receipt_auth::Authenticity::Verified
+                    }) {
+                        let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                        continue;
+                    }
+                } else {
+                    db_guard.delete_receipt_mail_message_id(message_id, profile.inbox_email())?;
                 }
-                db_guard.delete_receipt_mail_message_id(message_id, profile.inbox_email())?;
             }
         }
         let messages = session.uid_fetch(uid.to_string(), UNSEEN_SAFE_FETCH_ITEM)?;
@@ -2339,6 +2353,32 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_stored_mail_without_verified_evidence_is_read_again() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        for round in 0..2 {
+            let (connector, identity) = local_tls();
+            let (look_alike, bir) = exact_bir_fixture_unauthenticated();
+            let (port, commands) = local_imap_fetch_server(identity, look_alike, bir);
+            TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+            let profile = {
+                let guard = db.lock().unwrap();
+                verified_probe_profile(port, &guard)
+            };
+            let _ =
+                fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                    .expect("the local fetch completes");
+            let transcript = commands.lock().unwrap().join("");
+            assert_eq!(
+                transcript.matches("BODY.PEEK[]").count(),
+                1,
+                "round {round}: unchecked or unverified evidence is read again: {transcript}"
+            );
+        }
+    }
+
     #[test]
     fn the_same_message_id_is_not_downloaded_again_under_a_new_uid() {
         let database = Database::open_ephemeral().unwrap();

@@ -1366,6 +1366,28 @@ fn import_profile_data_with_creation_policy(
                             continue;
                         }
                     };
+                    let authentication = entry.get("authentication");
+                    let auth_bool = |name: &str| {
+                        authentication
+                            .and_then(|auth| auth.get(name))
+                            .and_then(|value| value.as_bool())
+                    };
+                    let auth_text = |name: &str| {
+                        authentication
+                            .and_then(|auth| auth.get(name))
+                            .and_then(|value| value.as_str())
+                            .map(str::to_string)
+                    };
+                    let auth_trusted_header = auth_bool("trusted_header");
+                    let auth_dkim_result = auth_text("dkim_result");
+                    let auth_dkim_domain = auth_text("dkim_domain");
+                    let auth_dkim_aligned = auth_bool("dkim_aligned");
+                    let auth_spf_result = auth_text("spf_result");
+                    let auth_spf_domain = auth_text("spf_domain");
+                    let auth_spf_aligned = auth_bool("spf_aligned");
+                    let auth_dmarc_result = auth_text("dmarc_result");
+                    let auth_dmarc_domain = auth_text("dmarc_domain");
+                    let auth_dmarc_aligned = auth_bool("dmarc_aligned");
                     let txt_name = format!("Receipts/{}.txt", entry_base);
                     let html_name = format!("Receipts/{}.html", entry_base);
 
@@ -1400,8 +1422,8 @@ fn import_profile_data_with_creation_policy(
                             raw_html.as_deref(),
                         );
                         if let Err(error) = db.conn.execute(
-                            "INSERT INTO submission_receipts (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, content_key)
-                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                            "INSERT INTO submission_receipts (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, content_key, auth_trusted_header, auth_dkim_result, auth_dkim_domain, auth_dkim_aligned, auth_spf_result, auth_spf_domain, auth_spf_aligned, auth_dmarc_result, auth_dmarc_domain, auth_dmarc_aligned)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)
                              ON CONFLICT(content_key) DO NOTHING",
                             rusqlite::params![
                                 filename,
@@ -1414,6 +1436,16 @@ fn import_profile_data_with_creation_policy(
                                 raw_text,
                                 raw_html,
                                 content_key,
+                                auth_trusted_header,
+                                auth_dkim_result,
+                                auth_dkim_domain,
+                                auth_dkim_aligned,
+                                auth_spf_result,
+                                auth_spf_domain,
+                                auth_spf_aligned,
+                                auth_dmarc_result,
+                                auth_dmarc_domain,
+                                auth_dmarc_aligned,
                             ],
                         ) {
                             note_unreadable(
@@ -5785,7 +5817,17 @@ mod tests {
                 raw_text: text.to_string(),
                 raw_html: None,
             };
-            source.save_submission_receipt(&receipt).unwrap();
+            if day == 13 {
+                source
+                    .save_submission_receipt_with_email_date_and_authentication(
+                        &receipt,
+                        None,
+                        Some(&crate::receipt_auth::verified_bir_authentication_for_tests()),
+                    )
+                    .unwrap();
+            } else {
+                source.save_submission_receipt(&receipt).unwrap();
+            }
         }
         crate::export::export_profile_data(&source, &tin, &archive, None).unwrap();
 
@@ -5812,6 +5854,30 @@ mod tests {
         };
         assert!(texts.contains(&"original receipt text".to_string()));
         assert!(texts.contains(&"amendment receipt text".to_string()));
+        let verified: i64 = db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE auth_dkim_result = 'pass' AND auth_dkim_aligned = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            verified, 1,
+            "the export carries receipt authentication evidence"
+        );
+        let unchecked: i64 = db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE auth_trusted_header IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            unchecked, 1,
+            "unchecked evidence stays NULL rather than becoming a false verdict"
+        );
     }
 
     /// #860 box 2: an original's and an amendment's receipt share one filename. The archive

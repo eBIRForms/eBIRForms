@@ -3321,7 +3321,7 @@ pub(crate) fn print_slug_for(form_code: &str) -> Option<&'static str> {
 /// The receipt page a confirmed draft appends — the shell port of the painted
 /// `form_html_preview_launcher::receipt_page_for`.
 fn receipt_authentication_line(receipt: &bir_core::db::SubmissionReceipt) -> Option<String> {
-    let verdict = receipt.authentication.clone().unwrap_or_default();
+    let verdict = receipt.authentication.clone()?;
     let authenticity = bir_core::receipt_auth::receipt_is_authenticated(&verdict);
     let reason = bir_core::receipt_auth::receipt_authentication_reason(&verdict);
     Some(match authenticity {

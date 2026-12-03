@@ -112,27 +112,57 @@ pub fn authentication_verdict_for_message(
         trusted_header: true,
         ..ReceiptAuthenticationVerdict::default()
     };
-    for clause in clauses.split(';') {
-        let mut tokens = clause.split_whitespace();
+    let mut seen_methods = std::collections::BTreeSet::new();
+    for clause in split_auth_clauses(clauses) {
+        let tokens = split_auth_tokens(&clause);
+        let mut tokens = tokens.iter().map(String::as_str);
         let Some(method) = tokens.next() else {
             continue;
         };
         let Some((name, result)) = method.split_once('=') else {
             continue;
         };
+        let name = name.trim().to_ascii_lowercase();
+        if !matches!(name.as_str(), "dkim" | "spf" | "dmarc") {
+            continue;
+        }
+        if !seen_methods.insert(name.clone()) {
+            // One method twice is ambiguous evidence, never something to combine.
+            return ReceiptAuthenticationVerdict {
+                trusted_header: true,
+                ..ReceiptAuthenticationVerdict::default()
+            };
+        }
         let result = result.trim().to_ascii_lowercase();
+        if result.contains(['"', ';']) {
+            return ReceiptAuthenticationVerdict {
+                trusted_header: true,
+                ..ReceiptAuthenticationVerdict::default()
+            };
+        }
         let mut properties = std::collections::BTreeMap::new();
+        let mut invalid = false;
         for token in tokens {
             if let Some((key, value)) = token.split_once('=') {
-                properties.insert(
-                    key.trim().to_ascii_lowercase(),
-                    normalize_domain(value.trim()),
-                );
+                let Some(value) = unquote_auth_value(value) else {
+                    invalid = true;
+                    break;
+                };
+                properties.insert(key.trim().to_ascii_lowercase(), normalize_domain(&value));
             }
         }
-        match name.trim().to_ascii_lowercase().as_str() {
+        if invalid {
+            return ReceiptAuthenticationVerdict {
+                trusted_header: true,
+                ..ReceiptAuthenticationVerdict::default()
+            };
+        }
+        match name.as_str() {
             "dkim" => {
-                let domain = properties.get("header.d").cloned();
+                let domain = properties
+                    .get("header.d")
+                    .or_else(|| properties.get("header.i"))
+                    .map(|domain| mailbox_domain_part(domain));
                 verdict.dkim_aligned = domain
                     .as_deref()
                     .is_some_and(aligned_with_bir_receipt_domain);
@@ -142,8 +172,8 @@ pub fn authentication_verdict_for_message(
             "spf" => {
                 let domain = properties
                     .get("smtp.mailfrom")
-                    .or_else(|| properties.get("smtp.helo"))
-                    .cloned();
+                    .map(|domain| mailbox_domain_part(domain))
+                    .or_else(|| properties.get("smtp.helo").cloned());
                 verdict.spf_aligned = domain
                     .as_deref()
                     .is_some_and(aligned_with_bir_receipt_domain);
@@ -162,6 +192,115 @@ pub fn authentication_verdict_for_message(
         }
     }
     verdict
+}
+
+/// Split clauses only on semicolons outside quoted strings.
+fn split_auth_clauses(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    for ch in input.chars() {
+        if escaped {
+            current.push(ch);
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' && quoted {
+            current.push(ch);
+            escaped = true;
+            continue;
+        }
+        if ch == '"' {
+            quoted = !quoted;
+            current.push(ch);
+            continue;
+        }
+        if ch == ';' && !quoted {
+            out.push(current.trim().to_string());
+            current.clear();
+        } else {
+            current.push(ch);
+        }
+    }
+    if !current.trim().is_empty() {
+        out.push(current.trim().to_string());
+    }
+    out
+}
+
+/// Split whitespace without splitting inside a quoted string.
+fn split_auth_tokens(input: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut current = String::new();
+    let mut quoted = false;
+    let mut escaped = false;
+    for ch in input.chars() {
+        if escaped {
+            current.push(ch);
+            escaped = false;
+            continue;
+        }
+        if ch == '\\' && quoted {
+            current.push(ch);
+            escaped = true;
+            continue;
+        }
+        if ch == '"' {
+            quoted = !quoted;
+            current.push(ch);
+            continue;
+        }
+        if ch.is_whitespace() && !quoted {
+            if !current.is_empty() {
+                out.push(std::mem::take(&mut current));
+            }
+        } else {
+            current.push(ch);
+        }
+    }
+    if !current.is_empty() {
+        out.push(current);
+    }
+    out
+}
+
+/// RFC 8601 quoted-string awareness. Quoting delimiters are fine; a quote or
+/// semicolon inside the value itself makes the whole header unusable evidence.
+fn unquote_auth_value(value: &str) -> Option<String> {
+    let value = value.trim();
+    if !value.starts_with('"') {
+        return (!value.contains(['"', ';'])).then(|| value.to_string());
+    }
+    let mut out = String::new();
+    let mut escaped = false;
+    let mut ended = false;
+    for ch in value[1..].chars() {
+        if ended {
+            if !ch.is_whitespace() {
+                return None;
+            }
+            continue;
+        }
+        if escaped {
+            out.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == '"' {
+            ended = true;
+        } else {
+            out.push(ch);
+        }
+    }
+    if !ended || out.contains(['"', ';']) {
+        return None;
+    }
+    Some(out)
+}
+
+fn mailbox_domain_part(value: &str) -> String {
+    normalize_domain(value.rsplit('@').next().unwrap_or(value))
 }
 
 fn aligned_with_bir_receipt_domain(domain: &str) -> bool {
@@ -369,5 +508,50 @@ mod tests {
             )),
             Authenticity::Verified
         );
+    }
+
+    #[test]
+    fn a_quoted_mailfrom_cannot_inject_a_dkim_clause() {
+        let raw = message(
+            "Authentication-Results: mx.google.com; spf=pass smtp.mailfrom=\"evil@example.com\"; dkim=pass header.d=bir.gov.ph\"",
+        );
+        let verdict = authentication_verdict_for_message(&raw, "imap.gmail.com");
+        assert_ne!(receipt_is_authenticated(&verdict), Authenticity::Verified);
+    }
+
+    #[test]
+    fn duplicate_methods_are_rejected() {
+        let raw = message(
+            "Authentication-Results: mx.google.com; dkim=fail header.d=evil.example; dkim=pass header.d=bir.gov.ph",
+        );
+        let verdict = authentication_verdict_for_message(&raw, "imap.gmail.com");
+        assert_ne!(receipt_is_authenticated(&verdict), Authenticity::Verified);
+    }
+
+    #[test]
+    fn dkim_header_i_and_spf_mailfrom_domain_align() {
+        let raw = message(
+            "Authentication-Results: mx.google.com; dkim=pass header.i=@bir.gov.ph; spf=pass smtp.mailfrom=ebirforms-noreply@bir.gov.ph; dmarc=fail header.from=bir.gov.ph",
+        );
+        let verdict = authentication_verdict_for_message(&raw, "imap.gmail.com");
+        assert_eq!(verdict.dkim_domain.as_deref(), Some("bir.gov.ph"));
+        assert_eq!(verdict.spf_domain.as_deref(), Some("bir.gov.ph"));
+        assert_eq!(receipt_is_authenticated(&verdict), Authenticity::Verified);
+    }
+
+    #[test]
+    fn outlook_and_yahoo_shapes_verify_with_aligned_dkim() {
+        for (host, authserv) in [
+            ("outlook.office365.com", "protection.outlook.com"),
+            ("imap.mail.yahoo.com", "mta1.yahoo.com"),
+        ] {
+            let raw = message(&format!(
+                "Authentication-Results: {authserv}; dkim=pass header.i=@bir.gov.ph; spf=pass smtp.mailfrom=ebirforms-noreply@bir.gov.ph"
+            ));
+            assert_eq!(
+                receipt_is_authenticated(&authentication_verdict_for_message(&raw, host)),
+                Authenticity::Verified
+            );
+        }
     }
 }
