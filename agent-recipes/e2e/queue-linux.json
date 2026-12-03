@@ -77,6 +77,17 @@
    "dy": 500
   },
   {
+   "id": "aclassw",
+   "op": "wait_until",
+   "target": "fp-ask-tax_classification-choices-\"SelfEmployed\"",
+   "timeout_ms": 3000
+  },
+  {
+   "id": "aclass",
+   "op": "click",
+   "target": "fp-ask-tax_classification-choices-\"SelfEmployed\""
+  },
+  {
    "id": "s19",
    "op": "click",
    "target": "fp-frm2551Qv2018:telNo"
@@ -152,14 +163,75 @@
    "text": "0"
   },
   {
+   "id": "aeopt",
+   "op": "click",
+   "target": "fp-ask-eopt_tier-choices-\"Micro\""
+  },
+  {
+   "id": "bstartw",
+   "op": "wait_until",
+   "target": "fp-set-profile-business_start_date",
+   "timeout_ms": 8000
+  },
+  {
+   "id": "bstartc",
+   "op": "click",
+   "target": "fp-set-profile-business_start_date"
+  },
+  {
+   "id": "bstartpause",
+   "op": "wait",
+   "timeout_ms": 800
+  },
+  {
+   "id": "bstartt",
+   "op": "set_value",
+   "target": "tp-branch-business_start_date-sheet-input",
+   "value": "01/01/2020"
+  },
+  {
+   "id": "bstartdone",
+   "op": "click",
+   "target": "tp-branch-business_start_date-sheet-done"
+  },
+  {
+   "id": "bstartgone",
+   "op": "wait_until",
+   "target": "tp-branch-business_start_date-sheet-input",
+   "timeout_ms": 5000,
+   "exists": false
+  },
+  {
+   "id": "bstarts",
+   "op": "click",
+   "target": "tp-branch-save"
+  },
+  {
+   "id": "eoptew",
+   "op": "wait_until",
+   "target": "fp-set-profile-income_tax_election",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "eoptec",
+   "op": "click",
+   "target": "fp-set-profile-income_tax_election"
+  },
+  {
+   "id": "eoptei",
+   "op": "wait_until",
+   "target": "tp-fact-income_tax_election-choice-EightPercent",
+   "timeout_ms": 8000
+  },
+  {
    "id": "eopte",
    "op": "click",
-   "target": "fp-election-eight_percent"
+   "target": "tp-fact-income_tax_election-choice-EightPercent"
   },
   {
    "id": "eopts",
    "op": "click",
-   "target": "fp-election-save"
+   "target": "tp-fact-income_tax_election-save"
   },
   {
    "id": "s26",

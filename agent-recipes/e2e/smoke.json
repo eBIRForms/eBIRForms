@@ -156,7 +156,15 @@
     "linux": "queue-after-send-linux.json",
     "android": "queue-after-send-android.json"
    },
-   "android": "queue-android.json"
+   "android": "queue-android.json",
+   "may_scroll": {
+    "linux": [
+     "aeopt"
+    ]
+   },
+   "may_scroll_reason": {
+    "linux": "aeopt may scroll because the EOPT-tier ask card sits above the item-15 scroll position in the narrow layout; eopts proves the election editor answered and s28 proves validation cleared"
+   }
   },
   {
    "name": "birth-date",
