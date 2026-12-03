@@ -111,7 +111,7 @@ test("desktop: a locked account names only the masked account, refuses a wrong P
 }, 30_000);
 
 test("desktop: Lock app locks the account room; Forgot PIN says to try again later", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  const app = await open(ENTRY, { ...WIDE, platform: "linux" as const, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
   await app.waitFor("id:frame", { timeout: 5000 });
   await app.keyboard.press("mod+l");
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });

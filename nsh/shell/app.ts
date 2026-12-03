@@ -19,7 +19,7 @@ import { Door } from "ebirforms/native";
 import { bir, clearRecoveredDatabaseNotice, dataChangeToken, doorStatus, recoveredDatabaseNotice, revealInFolder, setAgentAccess, shutdown, type Branch, type ReturnRow, type Taxpayer, type UpdateStatus } from "../bir";
 import { shellChromeVisible } from "../lib/chrome_gate";
 import { maskAccount, type LockInterface } from "../screens/auth/lockInterface";
-import { answerBiometricOffer, biometricUnlockAction } from "../screens/auth/biometricFlow";
+import { answerBiometricOffer, biometricUnlockAction, proveOwnerForForgotPin } from "../screens/auth/biometricFlow";
 import { migrationPage, rereadMigration, migrationPermanent, type MigrationPage } from "../screens/auth/migration";
 import { loadMigrationNoteShown } from "../screens/auth/migrationNote";
 import { errorText } from "../lib/errors";
@@ -376,8 +376,14 @@ const ownerLockFace: LockInterface = {
       void ownerPinAccepted();
     },
   }),
-  // Until the account server offers an email-code reset there is no next step; LockPage shows the plain fallback.
-  forgot: () => undefined,
+  forgot: () => {
+    // Linux has no OS owner check. Where the OS can check the owner, the proof may use a fresh
+    // email sign-in's one locked reset; everywhere else LockPage keeps its plain fallback.
+    if (platform.os !== "macos" && platform.os !== "windows" && platform.os !== "ios") return;
+    void proveOwnerForForgotPin().then((answer) => {
+      if (answer.proof === "verified") ownerGate.set("set");
+    });
+  },
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();
