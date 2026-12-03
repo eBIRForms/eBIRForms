@@ -42,6 +42,8 @@ export interface LockInterface {
   set(pin: string): MaybePromise<void>;
   biometric(): void;
   forgot(): void;
+  /** Whether the current platform has no owner-proof reset path, so Forgot PIN shows its plain fallback note. */
+  forgotShowsFallback(): boolean;
   signOut(): MaybePromise<void>;
   clientSignIn(): void;
 }

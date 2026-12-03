@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "description": "iPhone #988 active-state privacy-cover proof for a cancelled Face ID prompt. Requires Face ID enrolled and SIMCTL_CHILD_EBIR_TEST_OS_LOGIN=1. The recipe stops on the biometric offer, leaves a bounded external-interaction window, and waits for first-run setup; Use Face ID is pressed and the system prompt is cancelled externally during that window. The final screenshot must show setup, proving the native privacy cover did not stay up after the app became active.",
+ "recipes": [
+  {
+   "name": "sign-in-mock-faceid-offer",
+   "file": "sign-in-mock-faceid-offer.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "switcher-cover-faceid-cancel",
+   "phone": "switcher-cover-faceid-cancel-phone.json",
+   "required": true
+  }
+ ]
+}
