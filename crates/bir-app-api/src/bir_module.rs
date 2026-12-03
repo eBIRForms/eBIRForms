@@ -13129,6 +13129,9 @@ mod tests {
 
     #[test]
     fn unchecked_receipt_evidence_has_no_authentication_banner() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let receipt = bir_core::db::SubmissionReceipt {
             id: None,
             filename: "123456789000-1601C-102026.xml".to_string(),
