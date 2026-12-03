@@ -32,7 +32,7 @@
   {
    "id": "home1",
    "op": "click",
-   "target": "tab-home",
+   "target": "nav-home",
    "needs": [
     "shot-totals"
    ]
@@ -50,7 +50,7 @@
   {
    "id": "lib1",
    "op": "click",
-   "target": "tab-library",
+   "target": "nav-library",
    "needs": [
     "shot-home"
    ]
@@ -68,7 +68,7 @@
   {
    "id": "p1",
    "op": "click",
-   "target": "nb-search",
+   "target": "sb-search",
    "needs": [
     "shot-library"
    ]
@@ -130,7 +130,7 @@
   {
    "id": "set1",
    "op": "click",
-   "target": "nb-avatar",
+   "target": "account-row",
    "needs": [
     "shot-profile"
    ]
@@ -138,7 +138,7 @@
   {
    "id": "set2",
    "op": "wait_until",
-   "target": "nb-menu-settings",
+   "target": "menu-account",
    "timeout_ms": 5000,
    "needs": [
     "set1"
@@ -147,7 +147,7 @@
   {
    "id": "set3",
    "op": "click",
-   "target": "nb-menu-settings",
+   "target": "menu-account",
    "needs": [
     "set2"
    ]
