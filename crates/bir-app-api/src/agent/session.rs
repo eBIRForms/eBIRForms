@@ -48,7 +48,17 @@ impl UiQueue {
 
     pub fn push(&self, value: Value) {
         if !self.discard {
-            self.inner.lock().expect("agent ui queue").push_back(value);
+            // #527: the command is stamped with the session epoch of the account that
+            // asked for it. A sign-in advances the epoch, and `pop` drops every entry
+            // stamped before it, so one account's queued actions never apply under another.
+            let stamped = json!({
+                "epoch": bir_core::session_epoch::current(),
+                "command": value,
+            });
+            self.inner
+                .lock()
+                .expect("agent ui queue")
+                .push_back(stamped);
         }
     }
 
@@ -59,9 +69,19 @@ impl UiQueue {
 
     pub fn pop(&self) -> Option<Value> {
         if self.discard {
-            None
-        } else {
-            self.inner.lock().expect("agent ui queue").pop_front()
+            return None;
+        }
+        let mut queue = self.inner.lock().expect("agent ui queue");
+        loop {
+            let front = queue.pop_front()?;
+            // Entries stamped before the current session never apply: a sign-in or
+            // sign-out advances the epoch, and the account they belonged to is gone.
+            let stamped_epoch = front.get("epoch").and_then(Value::as_u64);
+            if stamped_epoch == Some(bir_core::session_epoch::current())
+                && let Some(command) = front.get("command").cloned()
+            {
+                return Some(command);
+            }
         }
     }
 }
@@ -1509,6 +1529,147 @@ impl Session {
         Ok(DispatchResult::json(outcome))
     }
 
+    /// Test-only evidence fixture: make the open 2551Q a queued row, optionally with the
+    /// restore-held relay evidence a whole-database restore preserves. The invoke is refused
+    /// outside the test environment and never wakes the submission worker.
+    fn test_restore_hold(&mut self, args: &Value) -> Result<DispatchResult, String> {
+        if !bir_core::db::test_environment() {
+            return Err("test.restore_hold exists only in the test environment".into());
+        }
+        // The evidence compares two stable queue states; the worker itself is proved in bir-core.
+        bir_core::background_cron::set_submission_paused(true);
+        let hold = args.get("hold").and_then(Value::as_bool) != Some(false);
+        let claimed = args.get("claimed").and_then(Value::as_bool) == Some(true);
+        let (kind, draft_value) = {
+            let open = self.open.as_ref().ok_or("open a 2551Q first (form.open)")?;
+            (open.kind, open.draft.clone())
+        };
+        if kind != AgentFormKind::Form2551Q {
+            return Err("test.restore_hold supports only an open 2551Q".into());
+        }
+        let mut typed: Form2551QDraft =
+            serde_json::from_value(draft_value).map_err(|error| error.to_string())?;
+        let was_queued = matches!(typed.status, FilingStatus::Queued);
+        if matches!(typed.status, FilingStatus::Draft) {
+            // The fixture needs one valid invented 2551Q, never a validation bypass: the
+            // recipe/profile supplies contact facts; only the unanswered election is filled here.
+            if matches!(
+                typed.item_13_election,
+                bir_core::forms::form_2551q::Item13Election::Unanswered
+            ) {
+                typed.item_13_election = bir_core::forms::form_2551q::Item13Election::EightPercent;
+            }
+            typed.transition_to_queued().map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|(field, message)| format!("{field}: {message}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+        }
+        if !matches!(typed.status, FilingStatus::Queued) {
+            return Err(format!(
+                "this return is {:?}, not a Draft or Queued",
+                typed.status
+            ));
+        }
+        let mark = |typed: &mut Form2551QDraft| {
+            typed.set_queue_auth_source(QueueAuthSource::AgentConfirm);
+            typed.restored_send_hold = hold;
+            if claimed {
+                typed.submission_claim_token = None;
+                typed.submission_claimed_at = None;
+                typed.submission_claim_lease_until = None;
+                typed.submission_put_started_at = None;
+                typed.relay_pending = None;
+            } else {
+                typed.submission_claim_token = None;
+                typed.submission_claimed_at = None;
+                typed.submission_claim_lease_until = None;
+                typed.submission_put_started_at = None;
+                typed.relay_pending = hold.then(|| {
+                    json!({
+                        "server": "http://localhost:3008",
+                        "submission_id": "restore-hold-proof",
+                        "jti": "restore-hold-proof-ticket",
+                        "xml_sha256": "0".repeat(64),
+                        "opening": false,
+                        "noted_at": "2026-12-03T00:00:00Z",
+                    })
+                    .to_string()
+                });
+            }
+        };
+        mark(&mut typed);
+        let db = self.lock_db()?;
+        if was_queued {
+            let stored = db
+                .get_2551q_draft(&typed.tin, typed.taxable_year, typed.quarter)
+                .map_err(|error| error.to_string())?
+                .filter(|stored| matches!(stored.status, FilingStatus::Queued))
+                .unwrap_or_else(|| typed.clone());
+            let mut without_id = stored.clone();
+            without_id.id = None;
+            typed = db
+                .cancel_queued_2551q_submission(&without_id)
+                .or_else(|_| db.cancel_queued_2551q_submission(&stored))
+                .map_err(|error| error.to_string())?;
+            typed.transition_to_queued().map_err(|errors| {
+                errors
+                    .iter()
+                    .map(|(field, message)| format!("{field}: {message}"))
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })?;
+            mark(&mut typed);
+        }
+        let id = db
+            .save_queued_2551q_draft_and_election(&typed)
+            .map_err(|error| error.to_string())?;
+        typed.id = Some(id);
+        if claimed {
+            let claim = db
+                .claim_queued_2551q_submission(
+                    &typed.tin,
+                    typed.taxable_year,
+                    typed.quarter,
+                    &typed.queued_submission_fingerprint,
+                    &typed.next_retry_at,
+                    typed.submission_attempts,
+                )
+                .map_err(|error| error.to_string())?;
+            let bir_core::db::Claim2551QSubmissionResult::Claimed { draft, token } = claim else {
+                return Err("the fixture's queued row could not be claimed".into());
+            };
+            if !db
+                .mark_claimed_2551q_put_started(
+                    &typed.tin,
+                    typed.taxable_year,
+                    typed.quarter,
+                    &token,
+                )
+                .map_err(|error| error.to_string())?
+            {
+                return Err("the fixture's claim could not be marked mid-upload".into());
+            }
+            typed = db
+                .get_2551q_draft(&typed.tin, typed.taxable_year, typed.quarter)
+                .map_err(|error| error.to_string())?
+                .unwrap_or(draft);
+        }
+        drop(db);
+        if let Some(open) = self.open.as_mut() {
+            open.draft = serde_json::to_value(&typed).map_err(|error| error.to_string())?;
+        }
+        Ok(DispatchResult::json(json!({
+            "ok": true,
+            "id": id,
+            "queued": true,
+            "restore_held": hold,
+            "claimed": claimed,
+        })))
+    }
+
     /// With `discard: true`, closes without writing the agent's copy. The NSH
     /// window saves the filer's typing on leave; classic GPUI `enterView`
     /// switches views without saving unsaved typing.
@@ -1646,6 +1807,16 @@ const INVOKES: &[Invoke] = &[
         session.form_review_in_app()
     }),
     invoke("form.send", |session, _| session.form_send()),
+    invoke("test.pause_submission", |_, _| {
+        if !bir_core::db::test_environment() {
+            return Err("test.pause_submission exists only in the test environment".into());
+        }
+        bir_core::background_cron::set_submission_paused(true);
+        Ok(DispatchResult::json(json!({"paused": true})))
+    }),
+    invoke("test.restore_hold", |session, args| {
+        session.test_restore_hold(args)
+    }),
     invoke("form.save_draft", |session, _| session.form_save_draft()),
     invoke("form.dismiss", |session, args| session.form_dismiss(args)),
     // Named so the refusal says why; none of them does anything.
@@ -2321,6 +2492,75 @@ fn stored_send_facts(db: &Database, id: Option<i64>) -> Result<SendFacts, String
 
 #[cfg(test)]
 mod tests {
+    /// #527: a command one account queued never applies after another signs in — proven
+    /// through the machine's real verbs: the epoch the queue compares against is advanced
+    /// by `sign_out` and `signed_in` themselves, never set by hand.
+    #[test]
+    fn a_queued_command_dies_with_its_accounts_session() {
+        let _turn = crate::session::test_turn();
+        crate::session::join_claim_threads();
+        crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        let folder = tempfile::tempdir().unwrap();
+        bir_core::platform::set_device_dir_override(Some(folder.path().to_path_buf()));
+
+        let stored_a = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-a".into(),
+            refresh_token: "refresh-a".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-a".into(),
+            email: Some("user-a@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_a, 1).expect("A signs in");
+        let queue = UiQueue::new();
+        queue.push(json!({"op": "go", "view": "returns"}));
+        assert!(
+            queue.pop().is_some(),
+            "the same session takes its own command"
+        );
+        queue.push(json!({"op": "go", "view": "returns"}));
+
+        // The real transition: A signs out, B signs in. Both verbs advance the machine's
+        // epoch exactly as production's do.
+        crate::session::sign_out();
+        let stored_b = bir_core::cloud_account::StoredAccount {
+            server_url: "https://buwiz.example.test".into(),
+            access_token: "access-b".into(),
+            refresh_token: "refresh-b".into(),
+            access_expires_at_unix: bir_core::cloud_account::unix_now() + 3600,
+            user_id: "user-b".into(),
+            email: Some("user-b@example.test".into()),
+            offline: false,
+            last_refresh_unix: 0,
+            practice: false,
+        };
+        crate::session::signed_in(&stored_b, 1).expect("B signs in");
+        assert!(
+            queue.pop().is_none(),
+            "after the sign-out and the other account's sign-in the queued command is gone"
+        );
+
+        // Put the machine back for the next test in the process.
+        crate::session::sign_out();
+        crate::session::join_claim_threads();
+        crate::open_room::reset_for_tests();
+        crate::session::reset_for_tests();
+        bir_core::db::set_open_room_database(None);
+        crate::account_gate::set_unlocked(false);
+        bir_core::account_session::clear_stored();
+        bir_core::account_session::reset_owner_cache_for_tests();
+        bir_core::platform::set_device_dir_override(None);
+    }
+
     use super::*;
     use gpui_agent::protocol::{Op, Request, ScreenshotMode};
     use gpui_agent::{handle_request, screenshot_unavailable};
@@ -2386,6 +2626,8 @@ mod tests {
         ),
         ("form.review_in_app", &[]),
         ("form.send", &[]),
+        ("test.pause_submission", &[]),
+        ("test.restore_hold", &["hold", "claimed"]),
         ("form.save_draft", &[]),
         ("form.dismiss", &["discard"]),
         ("form.file", &[]),
@@ -5563,6 +5805,35 @@ mod tests {
         let validation = call(&mut session, "form.validate", json!({})).unwrap();
         assert_eq!(validation["ok"], false);
         assert!(!validation["field_errors"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_restore_hold_fixture_queues_the_open_row_with_relay_evidence() {
+        let mut session = session();
+        save_scratch(&mut session);
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "rdo_code": "040", "registered_address": "1 TEST ST", "zip_code": "1000", "phone": "09170000000", "email": "e2e@example.com"}),
+        )
+        .unwrap();
+        call(
+            &mut session,
+            "form.open",
+            json!({"code": "2551Q", "year": 2026, "period": 1, "tin": TIN}),
+        )
+        .unwrap();
+        let answer = call(&mut session, "test.restore_hold", json!({"hold": true})).unwrap();
+        assert_eq!(answer["restore_held"], true);
+        let db = session.db.as_ref().unwrap().lock().unwrap();
+        let stored = db
+            .get_2551q_draft(TIN, 2026, 1)
+            .unwrap()
+            .expect("the fixture stored the row");
+        assert_eq!(stored.status, FilingStatus::Queued);
+        assert!(stored.restored_send_hold);
+        assert!(stored.relay_pending.is_some());
+        assert!(stored.submission_claim_token.is_none());
     }
 
     #[test]
