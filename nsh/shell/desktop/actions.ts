@@ -298,3 +298,20 @@ export function perform(action: MenuAction, os: Os, root?: string): void {
       return;
   }
 }
+
+/** How the host's shell-chrome notice is tracked against what the frame itself shows. */
+export interface ShellChromeMemory {
+  wasOpen: boolean;
+  externallyClosed: boolean;
+}
+
+/**
+ * One desktop poll of the host's chrome flag. A frame-hidden chrome close is deliberate (the account gate,
+ * first-run setup or the owner lock is in front), so it clears the memory; only a close while the frame still
+ * shows is the host ending the sign-in behind the shell's back.
+ */
+export function shellChromeMemory(seenOpen: boolean, frameVisible: boolean, wasOpen: boolean): ShellChromeMemory {
+  if (!frameVisible) return { wasOpen: false, externallyClosed: false };
+  if (seenOpen) return { wasOpen: true, externallyClosed: false };
+  return { wasOpen, externallyClosed: wasOpen };
+}

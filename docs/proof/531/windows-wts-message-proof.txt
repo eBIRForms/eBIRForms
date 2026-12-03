@@ -1,0 +1,24 @@
+Windows session-change delivered-message proof, 2026-12-02, local working tree at c3d73e2b plus the os_login session-message watcher change.
+
+What is real: a real Windows build and device run on Windows Server 2022 build 20348; a mock-account room with an owner PIN; gpui-agent assertions of the live agent tree; real minimisation with ShowWindowAsync; a real topmost full-screen covering window; and the production WTS session-change handling in the app. The Windows session itself was never locked.
+
+What is delivered by message: the proof harness sent WM_WTSSESSION_CHANGE (0x02b1) with WTS_SESSION_LOCK (7), then WTS_SESSION_UNLOCK (8), directly to the app's main window with SendMessageW. These are the same notification constants the real Windows session notification uses, but they were delivered test messages, not a real Win+L lock.
+
+Minimised result: PASS. The app was minimised while unlocked; WTS_SESSION_LOCK was delivered; after WTS_SESSION_UNLOCK and restore, gpui-agent found owner-lock-page, owner-lock-account, owner-lock-pin, lock-forgot and lock-sign-out, and not gate-root. The correct owner PIN returned to nav-home. See windows-wts-message-minimised-after-owner-lock.png.
+
+Covered result: PASS. A topmost full-screen coverage-test window covered the app (windows-wts-message-covered-before.png); the same two messages were delivered; after the cover closed and the app was restored, gpui-agent found the same owner-lock-page nodes. The correct owner PIN returned to nav-home. See windows-wts-message-covered-after-owner-lock.png.
+
+Harness note: the fresh-room mock sign-in intermittently returned to the email gate after verify; relaunching the same scratch device reached the already-signed-in Set PIN page. That sign-in behavior is separate from this delivered-lock proof.
+
+Harness output:
+initial hwnd 262840
+minimise-alone-before-message: no lock was driven; hidden tree is not inspectable
+sent session event 7 to 262840 result 0
+sent session event 8 to 262840 result 0
+windows-wts-message-minimised post-restore lock wait code 0
+windows-wts-message-minimised PASS
+sent session event 7 to 262840 result 0
+sent session event 8 to 262840 result 0
+windows-wts-message-covered post-restore lock wait code 0
+windows-wts-message-covered PASS
+SESSION-MESSAGE-PROOF-PASS

@@ -106,7 +106,10 @@ SIGN_IN_SETUP_IDS = SIGN_IN_SETUP_CONTAINERS + SIGN_IN_SETUP_ACTING_IDS + (SIGN_
 SIGN_IN_COMPLETION_IDS = ("frame",)
 # The first account sign-in may ask for this device's owner PIN before setup or migration. Mock mode supplies one
 # invented run-only fixture; the real press path stays inside the sign-in boundary, and no person's PIN is used.
-SIGN_IN_OWNER_PIN_IDS = ("set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done")
+SIGN_IN_OWNER_PIN_IDS = (
+    "set-pin-page", "set-pin-first", "set-pin-again", "set-pin-done",
+    "owner-lock-page", "owner-lock-pin",
+)
 # gpui-agent's recipe `type` op carries target and text (plus delivery/expect_fingerprint); RecipeStep adds id,
 # needs and screenshot, and gpui-agent-cli 0.4.1 adds key_delay_ms. line/words and the parser-ambiguity metadata are
 # this runner's own `.wants` reading.
@@ -891,6 +894,10 @@ def sign_in_recipe_problem(step, params=None):
         if item in ("set-pin-first", "set-pin-again") and op not in ("assert", "type", "wait_until"):
             allowed = False
         if item == "set-pin-done" and op not in ("assert", "click", "press", "wait_until"):
+            allowed = False
+        if item == "owner-lock-page" and op not in ("assert", "wait_until"):
+            allowed = False
+        if item == "owner-lock-pin" and op not in ("assert", "type", "wait_until"):
             allowed = False
         if not allowed:
             return f"node {item!r}"
@@ -2574,7 +2581,12 @@ def run(args):
                 if args.accounts != "mock":
                     assert_android_dev_env_not_mock(env, log)
                 if not args.keep_data:
-                    dev_env = android_mock_dev_env(addr, mock_device_dir) if args.accounts == "mock" else None
+                    if args.accounts == "mock":
+                        dev_env = android_mock_dev_env(addr, mock_device_dir)
+                    elif args.accounts == "bypass":
+                        dev_env = android_bypass_dev_env(addr)
+                    else:
+                        dev_env = None
                     if dev_env is not None:
                         env["E2E_ANDROID_DEV_ENV"] = dev_env
                     fresh_android(env, log, dev_env=dev_env, dev_env_state=android_dev_env_state)
@@ -2595,6 +2607,7 @@ def run(args):
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
         launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
         probe_reply = None
+        probe_error = None
         if args.accounts in ("mock", "test"):
             header["data_plane"] = False
             header["database"] = None
@@ -2662,9 +2675,10 @@ def run(args):
         # Mock mode's data plane is still locked here; test mode is probed immediately after its sign-in opens it.
         if launched_desktop and args.accounts != "mock":
             if args.accounts == "test":
-                probe_reply, _ = env_guard_probe(data)
+                probe_reply, probe_error = env_guard_probe(data)
             if not probe_reply:
-                raise SuiteError("the app's data plane never admitted the app.env_guard probe")
+                detail = f": {probe_error}" if probe_error else ""
+                raise SuiteError(f"the app's data plane never admitted the app.env_guard probe{detail}")
             removed = LIVE_SEND_VARS + (VERIFICATION_CODE_ENV,) + tuple(dotenv_skip_keys(env.get(LAUNCH_REMOVE)))
             problems = env_guard_problems(probe_reply, removed)
             if problems:
@@ -3236,6 +3250,20 @@ def remove_scratch(db, log):
     paths = (db, Path(f"{db}-wal"), Path(f"{db}-shm"), Path(f"{db}-journal"))
     if remove_files(paths, log):
         log.line("clean", db, "scratch database removed", 0)
+
+
+def android_bypass_dev_env(addr):
+    """The private Android dev.env of a bypass run: the same pinned settings the bake in nsh-run-agent
+    already carries (BIR_AUTH_BYPASS included, justfile's android_dev_env), so the write is a harmless
+    restatement that keeps the bypass run independent of the bake's timing (#751)."""
+    return "\n".join((
+        "EBIR_TEST_ENV=1",
+        "BIR_AUTH_BYPASS=1",
+        "BUWIZ_NO_KEYCHAIN=1",
+        "BIR_SFTP_DRY_RUN=1",
+        "GPUI_AGENT=1",
+        f"GPUI_AGENT_ADDR={addr}",
+    )) + "\n"
 
 
 def android_mock_dev_env(addr, device_dir=None):

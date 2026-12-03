@@ -1,0 +1,102 @@
+{
+ "suite": "accounts-927-second",
+ "target": "macos",
+ "started": "20261202-231331",
+ "out": "$HOME/BuwizNsh/evidence/e2e/macos-20261202-231331",
+ "cli_version": "0.5.0",
+ "app_commit": "897170d1",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "$HOME/BuwizNsh/agents/e2e-macos-20261202-231331-a0e8a8a3",
+ "database_path": "$HOME/BuwizNsh/agents/e2e-macos-20261202-231331-a0e8a8a3/rooms/2d81c038b805a10bbb89c45cc32fe46a/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 5040,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 648,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 8167,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "sign-out-a",
+   "status": "pass",
+   "ms": 2955,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "account-b-sign-in",
+   "status": "pass",
+   "ms": 4845,
+   "note": null,
+   "file": "agent-recipes/e2e/account-927-b.wants"
+  },
+  {
+   "name": "setup-start-b",
+   "status": "pass",
+   "ms": 632,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants"
+  },
+  {
+   "name": "sign-up-b",
+   "status": "pass",
+   "ms": 8268,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants"
+  },
+  {
+   "name": "sign-out-b",
+   "status": "pass",
+   "ms": 3071,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-desktop.wants"
+  },
+  {
+   "name": "account-a-return",
+   "status": "pass",
+   "ms": 3628,
+   "note": null,
+   "file": "agent-recipes/e2e/account-927-a-return.wants"
+  },
+  {
+   "name": "account-a-data",
+   "status": "pass",
+   "ms": 177,
+   "note": null,
+   "file": "agent-recipes/e2e/account-927-a-data.wants"
+  }
+ ]
+}
