@@ -37,7 +37,7 @@ export function ReturnCard(props: ReturnCardProps) {
         {(chip) => (
           <View testID={`return-${props.row.id}-send`} class="w-full flex-row items-center gap-1.5">
             <Chip testID={`return-${props.row.id}-send-chip`} label={chip().label} tone={chip().tone} />
-            <Line variant="meta" tone="fg2" class="flex-1">{chip().line}</Line>
+            <Line testID={`return-${props.row.id}-send-reason`} variant="meta" tone="fg2" class="flex-1">{chip().line}</Line>
           </View>
         )}
       </If>
