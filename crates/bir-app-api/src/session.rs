@@ -5220,121 +5220,90 @@ mod tests {
     /// the unwinding drop, so B's sign-in opens instead of parking on the dead close forever.
     #[test]
     fn a_panicking_finisher_still_releases_the_sign_in_handoff() {
-        const CHILD: &str = "BIR_SESSION_FINISHER_PANIC_CHILD";
-        fn body() {
-            let _turn = test_turn();
-            let _scratch = scratch();
-            permit_claim_threads();
-            let owner_a = seed_stored("user-a", false);
-            begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
-            join_claim_threads();
-            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
-            assert!(
-                crate::bir_module::submission_worker_started(),
-                "A's commit started the worker"
-            );
-
-            // Pause the close after its SESSION half: the phase is already SignedOut when B
-            // opens, so no replacement close of B's own consumes the panic hook — the
-            // panicking finisher is the ender's, as in production.
-            let close_gate = hooks::pause("finish_close.before_worker_stop");
-            crate::bir_module::FINISH_WORKER_PANIC_FOR_TEST
-                .store(true, std::sync::atomic::Ordering::SeqCst);
-            let key_a = bir_core::account_session::OwnerKey {
-                origin: owner_a.origin.clone(),
-                user_id: owner_a.user_id.clone(),
-            };
-            let epoch_a = snapshot().epoch;
-            let credential = format!("refresh-{}", owner_a.user_id);
-            let device = bir_core::platform::capture_device_dir_override();
-            let database = bir_core::db::capture_database_path_override();
-            let ender = std::thread::spawn(move || {
-                database.run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
-            });
-            close_gate.reached();
-
-            let owner_b = seed_stored("user-b", false);
-            begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-            close_gate.release();
-            // Bounded on purpose: before the fix B parks forever on the dead close — the red
-            // proof must fail, not hang.
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-            while snapshot().phase_kind != PhaseKind::Open {
+        crate::test_isolation::run_in_child(
+            "session::tests::a_panicking_finisher_still_releases_the_sign_in_handoff",
+            || {
+                let _turn = test_turn();
+                let _scratch = scratch();
+                permit_claim_threads();
+                let owner_a = seed_stored("user-a", false);
+                begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
                 assert!(
-                    std::time::Instant::now() < deadline,
-                    "B never opened: the panicking finisher took the handoff release with it"
+                    crate::bir_module::submission_worker_started(),
+                    "A's commit started the worker"
                 );
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            let _ = ender.join();
-        }
-        if std::env::var_os(CHILD).is_some() {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "session::tests::a_panicking_finisher_still_releases_the_sign_in_handoff",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("EBIR_TEST_ENV", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "the finisher-panic child failed");
+
+                // Pause the close after its SESSION half: the phase is already SignedOut when B
+                // opens, so no replacement close of B's own consumes the panic hook — the
+                // panicking finisher is the ender's, as in production.
+                let close_gate = hooks::pause("finish_close.before_worker_stop");
+                crate::bir_module::FINISH_WORKER_PANIC_FOR_TEST
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+                let key_a = bir_core::account_session::OwnerKey {
+                    origin: owner_a.origin.clone(),
+                    user_id: owner_a.user_id.clone(),
+                };
+                let epoch_a = snapshot().epoch;
+                let credential = format!("refresh-{}", owner_a.user_id);
+                let device = bir_core::platform::capture_device_dir_override();
+                let database = bir_core::db::capture_database_path_override();
+                let ender = std::thread::spawn(move || {
+                    database
+                        .run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
+                });
+                close_gate.reached();
+
+                let owner_b = seed_stored("user-b", false);
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                close_gate.release();
+                // Bounded on purpose: before the fix B parks forever on the dead close — the red
+                // proof must fail, not hang.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while snapshot().phase_kind != PhaseKind::Open {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "B never opened: the panicking finisher took the handoff release with it"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                let _ = ender.join();
+            },
+        );
     }
 
     /// #1033 (b): a release that never comes must not park a later claim forever — the wait
     /// is bounded, because past the bound the stragglers are fenced by epoch and owner.
     #[test]
     fn the_sign_in_handoff_wait_is_bounded() {
-        const CHILD: &str = "BIR_SESSION_HANDOFF_BOUND_CHILD";
-        fn body() {
-            begin_closing_worker();
-            let waiter = std::thread::spawn(|| {
-                let started = std::time::Instant::now();
-                wait_for_closing_worker();
-                started.elapsed()
-            });
-            // Bounded on purpose: before the fix the waiter never returns — the red proof
-            // must fail here, not hang.
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-            while !waiter.is_finished() {
+        crate::test_isolation::run_in_child(
+            "session::tests::the_sign_in_handoff_wait_is_bounded",
+            || {
+                begin_closing_worker();
+                let waiter = std::thread::spawn(|| {
+                    let started = std::time::Instant::now();
+                    wait_for_closing_worker();
+                    started.elapsed()
+                });
+                // Bounded on purpose: before the fix the waiter never returns — the red proof
+                // must fail here, not hang.
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                while !waiter.is_finished() {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the wait never returned: a release that never comes parks the claim forever"
+                    );
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                let waited = waiter.join().unwrap();
+                end_closing_worker();
                 assert!(
-                    std::time::Instant::now() < deadline,
-                    "the wait never returned: a release that never comes parks the claim forever"
+                    waited >= std::time::Duration::from_secs(5),
+                    "the wait gave up too early at {waited:?} — a real finish needs its time"
                 );
-                std::thread::sleep(std::time::Duration::from_millis(50));
-            }
-            let waited = waiter.join().unwrap();
-            end_closing_worker();
-            assert!(
-                waited >= std::time::Duration::from_secs(5),
-                "the wait gave up too early at {waited:?} — a real finish needs its time"
-            );
-        }
-        if std::env::var_os(CHILD).is_some() {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "session::tests::the_sign_in_handoff_wait_is_bounded",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("EBIR_TEST_ENV", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "the handoff-bound child failed");
+            },
+        );
     }
 
     /// The owner-ending close must take the old worker inside SESSION. Pausing after that
