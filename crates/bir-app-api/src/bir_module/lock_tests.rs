@@ -466,6 +466,7 @@ fn lock_now_clears_the_process_unlock_before_a_store_error() {
             let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
             let damaged = room.folder.path().join("damaged-device.db");
             std::fs::write(&damaged, b"not a sqlite store").unwrap();
+            bir_core::rooms::release_held_device_stores();
             std::fs::rename(damaged, layout.device_db()).unwrap();
             let _ = crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"))
                 .call("lock_now", &HostArguments::new(vec![]));
@@ -848,6 +849,7 @@ fn a_lost_device_store_gives_no_client_unlock() {
         create_taxpayer(OTHER_ROOT, "Other Trading Corp");
         set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
         crate::account_gate::lock_room_unlocked();
+        bir_core::rooms::release_held_device_stores();
         std::fs::remove_file(room.folder.path().join("device.db")).unwrap();
         assert!(
             verify_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).is_err(),
@@ -881,6 +883,7 @@ fn a_device_store_read_error_fails_the_owner_lock_closed() {
             let layout = bir_core::rooms::Layout::at(room.folder.path().to_path_buf());
             let damaged = room.folder.path().join("damaged-device.db");
             std::fs::write(&damaged, b"not a sqlite store").unwrap();
+            bir_core::rooms::release_held_device_stores();
             std::fs::rename(damaged, layout.device_db()).unwrap();
             let module = crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"));
             assert!(
