@@ -742,11 +742,48 @@ pub fn fetch_and_process_emails_for_address(
 
 /// [`fetch_and_process_emails_for_address`] for the queue worker: it stops between messages once `stop` says so (the
 /// worker is ending), and every read and write on the connection gives up after 30 seconds.
+#[cfg(test)]
+static BACKGROUND_POLL_CONTEXTS: std::sync::LazyLock<
+    std::sync::Mutex<Vec<Option<crate::account_session::OwnerKey>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
+
+#[cfg(test)]
+pub(crate) fn background_poll_contexts_for_tests()
+-> std::sync::MutexGuard<'static, Vec<Option<crate::account_session::OwnerKey>>> {
+    BACKGROUND_POLL_CONTEXTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+static BACKGROUND_POLL_HOOK: std::sync::Mutex<Option<fn()>> = std::sync::Mutex::new(None);
+
+#[cfg(test)]
+pub(crate) fn set_background_poll_hook_for_tests(hook: Option<fn()>) {
+    *BACKGROUND_POLL_HOOK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = hook;
+}
+
 pub fn fetch_and_process_emails_for_address_until(
     email_address: &str,
     db: std::sync::Arc<std::sync::Mutex<Database>>,
     stop: &dyn Fn() -> bool,
 ) -> (bool, bool, Option<String>) {
+    #[cfg(test)]
+    {
+        background_poll_contexts_for_tests().push(
+            crate::account_session::SEND_CONTEXT
+                .try_with(|context| context.owner.clone())
+                .ok(),
+        );
+        let hook = *BACKGROUND_POLL_HOOK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
     poll_inbox(email_address, db, stop, false)
 }
 
