@@ -603,70 +603,102 @@ mod tests {
         );
     }
 
+    /// This sign-out test exercises the process-wide room session. Run its body in a child
+    /// process, as the neighbouring lock tests do, so closing that session can never sign out or
+    /// re-scope unrelated tests sharing this test binary.
+    fn isolated_room_test(name: &str, body: impl FnOnce()) {
+        const CHILD: &str = "BIR_CLIENT_SCOPE_ROOM_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some_and(|running| running == name) {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                &format!("client_scope::tests::{name}"),
+                "--nocapture",
+            ])
+            .env(CHILD, name)
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "{name}: the child failed");
+    }
+
     #[test]
     fn an_owner_sign_out_is_not_refused_after_it_closes_the_room() {
-        let _turn = crate::open_room::room_test_turn();
-        let scratch = tempfile::tempdir().unwrap();
-        bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
-        let layout = bir_core::rooms::Layout::at(scratch.path());
-        std::fs::create_dir_all(layout.device_dir()).unwrap();
-        let origin = "https://api.buwiz.test";
-        let room_id = bir_core::rooms::room_id_for(origin, "owner-sign-out");
-        let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
-        store
-            .add_room(&bir_core::rooms::RoomRecord {
-                room_id: room_id.clone(),
-                origin: origin.into(),
-                user_id: "owner-sign-out".into(),
-                email: None,
-                created_at: "2026-12-03T00:00:00+00:00".into(),
-                from_legacy: false,
-            })
-            .unwrap();
-        drop(store);
-        let claim = bir_core::legacy_claim::LegacyClaim::at(layout.clone()).unwrap();
-        let started = claim.start(&bir_core::legacy_claim::Claimant {
-            server_url: origin.into(),
-            user_id: "owner-sign-out".into(),
-            email: None,
-            practice: false,
-        });
-        assert!(
-            matches!(started, bir_core::legacy_claim::Start::Nothing),
-            "the scratch device has nothing to claim: {started:?}"
-        );
-        let (_handle, _generation) = crate::session::open_room_in_place_for_test(
-            &layout,
-            room_id,
-            "owner-sign-out".into(),
-            origin.into(),
-        )
-        .unwrap();
-        assert!(
-            before("cloud_account_sign_out", &HostArguments::new(vec![])).is_ok(),
-            "the owner may start the sign-out"
-        );
+        isolated_room_test(
+            "an_owner_sign_out_is_not_refused_after_it_closes_the_room",
+            || {
+                let _turn = crate::open_room::room_test_turn();
+                let scratch = tempfile::tempdir().unwrap();
+                bir_core::platform::set_device_dir_override(Some(scratch.path().to_path_buf()));
+                let layout = bir_core::rooms::Layout::at(scratch.path());
+                std::fs::create_dir_all(layout.device_dir()).unwrap();
+                let origin = "https://api.buwiz.test";
+                let room_id = bir_core::rooms::room_id_for(origin, "owner-sign-out");
+                let store = bir_core::rooms::DeviceStore::open(&layout).unwrap();
+                store
+                    .add_room(&bir_core::rooms::RoomRecord {
+                        room_id: room_id.clone(),
+                        origin: origin.into(),
+                        user_id: "owner-sign-out".into(),
+                        email: None,
+                        created_at: "2026-12-03T00:00:00+00:00".into(),
+                        from_legacy: false,
+                    })
+                    .unwrap();
+                drop(store);
+                let claim = bir_core::legacy_claim::LegacyClaim::at(layout.clone()).unwrap();
+                let started = claim.start(&bir_core::legacy_claim::Claimant {
+                    server_url: origin.into(),
+                    user_id: "owner-sign-out".into(),
+                    email: None,
+                    practice: false,
+                });
+                assert!(
+                    matches!(started, bir_core::legacy_claim::Start::Nothing),
+                    "the scratch device has nothing to claim: {started:?}"
+                );
+                let (_handle, _generation) = crate::session::open_room_in_place_for_test(
+                    &layout,
+                    room_id,
+                    "owner-sign-out".into(),
+                    origin.into(),
+                )
+                .unwrap();
+                assert!(
+                    before("cloud_account_sign_out", &HostArguments::new(vec![])).is_ok(),
+                    "the owner may start the sign-out"
+                );
 
-        crate::session::close(crate::session::Reason::SignOut);
-        let second_before = before("cloud_account_sign_out", &HostArguments::new(vec![]));
-        let closed_before = before("cloud_account_session_closed", &HostArguments::new(vec![]));
-        let answer = after(
-            "cloud_account_sign_out",
-            &HostArguments::new(vec![]),
-            Ok(HostValue::Null),
-        );
-        bir_core::platform::set_device_dir_override(None);
-        assert!(
-            second_before.is_ok(),
-            "the async guard re-entered after the room closed and refused the owner: {second_before:?}"
-        );
-        assert!(
-            closed_before.is_ok(),
-            "the synchronous close hook was refused after it closed the room: {closed_before:?}"
-        );
-        assert!(
-            answer.is_ok(),
-            "the successful sign-out became the client refusal after the room closed: {answer:?}"
+                crate::session::close(crate::session::Reason::SignOut);
+                let second_before = before("cloud_account_sign_out", &HostArguments::new(vec![]));
+                let closed_before =
+                    before("cloud_account_session_closed", &HostArguments::new(vec![]));
+                let answer = after(
+                    "cloud_account_sign_out",
+                    &HostArguments::new(vec![]),
+                    Ok(HostValue::Null),
+                );
+                bir_core::platform::set_device_dir_override(None);
+                assert!(
+                    second_before.is_ok(),
+                    "the async guard re-entered after the room closed and refused the owner: {second_before:?}"
+                );
+                assert!(
+                    closed_before.is_ok(),
+                    "the synchronous close hook was refused after it closed the room: {closed_before:?}"
+                );
+                assert!(
+                    answer.is_ok(),
+                    "the successful sign-out became the client refusal after the room closed: {answer:?}"
+                );
+            },
         );
     }
 
