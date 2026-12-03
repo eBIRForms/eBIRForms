@@ -68,12 +68,6 @@ impl UiQueue {
         !self.discard
     }
 
-    /// Drop every waiting command. Navigation, selection and form commands are room-scoped:
-    /// nothing queued before the room or agent session ended may apply in the next one.
-    pub fn clear(&self) {
-        self.inner.lock().expect("agent ui queue").clear();
-    }
-
     pub fn pop(&self) -> Option<Value> {
         if self.discard {
             return None;
