@@ -708,8 +708,7 @@ fn configure(conn: &Connection) -> rusqlite::Result<()> {
 }
 
 fn is_transient_sqlite_lock(error: &DeviceStoreError) -> bool {
-    let DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(failure, _)) = error
-    else {
+    let DeviceStoreError::Sqlite(rusqlite::Error::SqliteFailure(failure, _)) = error else {
         return false;
     };
     matches!(
@@ -1478,8 +1477,9 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let layout = Layout::at(folder.path());
 
-        let store = DeviceStore::open(&layout)
-            .unwrap_or_else(|error| panic!("the first open did not retry a transient creation lock: {error}"));
+        let store = DeviceStore::open(&layout).unwrap_or_else(|error| {
+            panic!("the first open did not retry a transient creation lock: {error}")
+        });
         assert_eq!(store.schema_version().unwrap(), DEVICE_SCHEMA_VERSION);
     }
 
