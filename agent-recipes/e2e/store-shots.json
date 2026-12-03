@@ -32,7 +32,7 @@
   {
    "name": "sign-up",
    "desktop": "sign-up.wants",
-   "linux": "sign-up-linux.wants",
+   "linux": "store-sign-up-linux.wants",
    "android": "sign-up-android.json",
    "required": true,
    "resolve": {
