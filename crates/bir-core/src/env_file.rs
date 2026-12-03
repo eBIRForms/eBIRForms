@@ -66,7 +66,17 @@ fn canon(name: &str) -> String {
     name.to_owned()
 }
 
+fn env_load_lock() -> &'static std::sync::Mutex<()> {
+    static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
+    LOCK.get_or_init(|| std::sync::Mutex::new(()))
+}
+
 fn load_dotenv_path(path: &Path) -> Result<(), dotenvy::Error> {
+    // One load at a time process-wide: the check-then-apply sequence below must never interleave with a second
+    // load on another thread, so the race the old note left to the tests' own serialization is closed here (#751).
+    let _serialized = env_load_lock()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let bytes = fs::read(path).map_err(dotenvy::Error::Io)?;
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
     let skipped: BTreeSet<String> = skip_keys().iter().map(|name| canon(name)).collect();
@@ -78,10 +88,11 @@ fn load_dotenv_path(path: &Path) -> Result<(), dotenvy::Error> {
         if skipped.contains(&canon(&key)) || env::var_os(&key).is_some() {
             continue;
         }
-        // SAFETY: this replaces dotenvy's own load at the same startup configuration point. The app's callers use it
-        // before their worker runtime starts; tests reach it through `with_thread_subscriber` too, which several
-        // parallel tests can run at once, so applying one parsed key races concurrent env reads there exactly as
-        // dotenvy's own load would — temp_env serializes the tests that depend on it.
+        // SAFETY: the process-wide lock above serializes every application this loader makes, so no two writes
+        // interleave and no write races this loader's own existence reads. What remains is dotenvy's own contract:
+        // callers load at startup configuration time, before their worker runtime's threads read the environment —
+        // the same point dotenvy's own load is sound at. Tests that read the variables a load applies still
+        // serialize through temp_env, because a test's own reads are outside this loader's lock.
         unsafe { env::set_var(key, value) };
     }
     Ok(())
