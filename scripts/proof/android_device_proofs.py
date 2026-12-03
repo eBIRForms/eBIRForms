@@ -25,6 +25,7 @@ RECIPES = ROOT / "agent-recipes" / "e2e"
 
 def scrub(text):
     text = re.sub(r"/(?:Users|home|var/home)/[^\s,;\])]+", "<path>", str(text or ""))
+    text = "\n".join(line for line in text.splitlines() if "weak version `GLIBC_" not in line)
     return text[-500:]
 
 
@@ -286,7 +287,7 @@ def main():
         record(rows, "owner PIN returns", file="owner-pin-return-home.png", receipt="owner-return/receipt.json")
     except Exception as error:
         adb_shot(d531 / "owner-pin-return-missing.png")
-        record(rows, "owner PIN returns", ok=False, file="owner-pin-return-missing.png", receipt="owner-return/receipt.json", reason=scrub(error))
+        record(rows, "owner PIN returns", ok=False, file="owner-pin-return-missing.png", receipt="owner-return/receipt.json", reason=scrub(error), issue="https://github.com/eBIRForms/eBIRForms/issues/897")
 
     # Screen off/on while unlocked. adb performs the power/lockscreen operations.
     key(26)

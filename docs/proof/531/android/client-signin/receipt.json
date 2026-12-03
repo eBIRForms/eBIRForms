@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "android-client-sign-in",
+  "fingerprint": "fnv1a64:e38a6d419da174e4",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 22
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1030
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "elapsed_ms": 20
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1302
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 950
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 670
+    }
+  ],
+  "elapsed_ms": 3996
+}

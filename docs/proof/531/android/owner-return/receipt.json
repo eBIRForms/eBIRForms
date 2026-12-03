@@ -1,0 +1,17 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "android-owner-return",
+  "fingerprint": "fnv1a64:58f07220f8795d6f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": false,
+      "error": "wait_until timed out: node `owner-lock-pin` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 10007
+    }
+  ],
+  "elapsed_ms": 10007
+}

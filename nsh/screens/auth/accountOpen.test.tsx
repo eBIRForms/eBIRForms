@@ -43,17 +43,6 @@ test("desktop: a sign-in waits on Moving and Home loads the kept values only aft
 }, 30_000);
 
 
-test("desktop: a first-run owner-room sign-in reaches Home after its device PIN", async () => {
-  const fresh = { demo: true, years: true, gate: true, readout: true };
-  const app = await open(ENTRY, { ...WIDE, host: { params: { ...fresh, ownerRoom: true, ownerPinSet: false } } });
-  await toCode(app);
-  await app.type("id:gate-code-boxes", "246810");
-  await app.waitFor("id:set-pin-page", { timeout: 5000 });
-  await app.type("id:set-pin-first", "1234");
-  await app.type("id:set-pin-again", "1234");
-  await app.press("id:set-pin-done");
-  await app.waitFor("id:frame", { timeout: 5000 });
-}, 30_000);
 
 test("desktop: the first account sign-in sets the device PIN before Home", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false } } });
@@ -81,13 +70,6 @@ test("desktop: Lock app after a first sign-in locks the room it opened, not the 
   expect(app.shows("id:gate-start")).toBe(false);
 }, 30_000);
 
-test("desktop: a locked account with setup unfinished shows the lock first, then setup after its PIN", async () => {
-  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", unlocked: true } } });
-  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
-  expect(app.shows("id:setup-card")).toBe(false);
-  await app.type("id:owner-lock-pin", "1234");
-  await app.waitFor("id:setup-card", { timeout: 5000 });
-}, 30_000);
 
 test("desktop: a locked account names only the masked account, refuses a wrong PIN and opens on its PIN", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234" } } });

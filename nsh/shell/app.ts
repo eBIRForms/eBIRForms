@@ -437,7 +437,7 @@ const chromeVisible = computed(
 );
 
 /** First launch has not picked "Just me" or "I help other taxpayers" yet (only where first-run setup is on). */
-const needsSetup = () => FIRST_RUN_GATE() && !authState().setup_complete && (ownerGate() === "open" || !ownerLockApplies());
+const needsSetup = () => FIRST_RUN_GATE() && !ownerLockApplies() && !authState().setup_complete;
 
 function applyScope(): void {
   const s = session();
