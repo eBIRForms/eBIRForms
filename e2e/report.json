@@ -1,0 +1,46 @@
+{
+ "suite": "legacy-v020-lock",
+ "target": "macos",
+ "started": "20261203-150627",
+ "out": "/private/tmp/909-v020-main1040",
+ "cli_version": "0.5.0",
+ "app_commit": "c0bcb0ce",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-150627-da301489",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-150627-da301489/rooms/2a5acbd262fbe58f37656745dc66f8a9/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-legacy-mock",
+   "status": "pass",
+   "ms": 2207,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-legacy-mock.wants"
+  },
+  {
+   "name": "legacy-v020-unlock",
+   "status": "pass",
+   "ms": 1545,
+   "note": null,
+   "file": "agent-recipes/e2e/legacy-v020-unlock.wants"
+  }
+ ]
+}
