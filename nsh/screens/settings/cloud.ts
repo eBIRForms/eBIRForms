@@ -106,3 +106,9 @@ export async function signOut(leaveFlushed = false): Promise<void> {
   }
   busy.set(false);
 }
+
+// A sign-in after the gate is a new saved sign-in: the first Account open after each lock checks it again.
+app.onCloudLock(() => {
+  freshStarted = false;
+});
+
