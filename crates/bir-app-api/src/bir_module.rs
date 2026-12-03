@@ -7649,7 +7649,7 @@ mod tests {
     /// device store `system_info` reads, the device files) is in the temp folder, never the real data folder.
     #[test]
     fn host_tests_keep_out_of_the_real_data_folder() {
-        bir_core::test_env::with_vars_scoped(
+        bir_core::test_env::with_vars(
             [("BIR_LOG_DIR", None::<&str>), ("BIR_DATABASE_PATH", None)],
             || {
                 db::set_database_path_override(None);
@@ -10474,7 +10474,7 @@ mod tests {
     #[test]
     fn a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle() {
         if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
-            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 bir_core::platform::set_device_dir_override(Some(scratch.clone()));
@@ -10520,7 +10520,7 @@ mod tests {
     #[test]
     fn a_double_reopen_failure_makes_the_room_unavailable() {
         if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
-            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
+            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
