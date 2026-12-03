@@ -1278,7 +1278,6 @@ function DigitCellInput(props: DigitCellEditProps) {
           const end = typed.length;
           if (e.start !== end || e.end !== end) input?.setSelection(end, end);
         }}
-        }}
         onFocus={() => {
           pasteEdit = false;
           focused.set(true);
