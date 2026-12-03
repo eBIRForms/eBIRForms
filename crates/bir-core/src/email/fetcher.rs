@@ -2809,11 +2809,12 @@ mod tests {
             let at = chrono::DateTime::parse_from_rfc3339(received)
                 .unwrap()
                 .with_timezone(&chrono::Utc);
-            let bir = crate::mock_bir::receipt_eml(file, at).replacen(
-                &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
-                "From: BIR <ebirforms-noreply@bir.gov.ph>",
-                1,
-            );
+            let bir =
+                with_gmail_authentication_pass(&crate::mock_bir::receipt_eml(file, at).replacen(
+                    &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
+                    "From: BIR <ebirforms-noreply@bir.gov.ph>",
+                    1,
+                ));
             let look_alike = bir.replacen(
                 "From: BIR <ebirforms-noreply@bir.gov.ph>",
                 "From: \"ebirforms-noreply@bir.gov.ph\" <someone@example.com>",
