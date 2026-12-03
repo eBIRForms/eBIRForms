@@ -48,6 +48,16 @@ pub const MAX_UNVERIFIED: usize = 20;
 const MAX_NAME_BYTES: usize = 200;
 /// Test TIN roots: listed with `test_only`, never added from the app.
 pub const TEST_ROOTS: [&str; 2] = ["000000000", "111111114"];
+/// The Ed25519 public key that signs this mock's relay trust list. The e2e runner pins it in the child app; it is a
+/// test key, never production's.
+pub const MOCK_TRUST_KEY: &str = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw";
+/// The mock relay trust list as a compact JWS, signed by the offline test key whose public half is
+/// [`MOCK_TRUST_KEY`]. It names no relay host: this mock exists to prove the account refusal before any submission,
+/// not to carry a successful send.
+pub const MOCK_TRUST_JWS: &str = "eyJhbGciOiJFZERTQSIsImtpZCI6ImZlODEyYzEyZjNhYjRjZTYiLCJ0eXAiOiJidXdpei10cnVzdCtqd3QifQ.eyJob3N0cyI6W10sInNlYWxpbmdfa2V5cyI6W3sia2lkIjoibW9jay1zZWFsIiwia2VtIjoiREhLRU0oWDI1NTE5LCBIS0RGLVNIQTI1NikiLCJwdWJsaWNfa2V5IjoiQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TSJ9XSwicmVjZWlwdF9rZXlzIjpbeyJrdHkiOiJPS1AiLCJjcnYiOiJFZDI1NTE5Iiwia2lkIjoiZGJjMjk4MjUxYzUxMzIxYiIsIngiOiJfUmNrT0ZxZ3gxdGstM2pOWUMtaDJaSDk2X2RyRThXTzF3THF5RFhwOWhnIn1dLCJpYXQiOjEsImV4cCI6MjAwMDAwMDAwMH0.gq9ZzabNv9p4aVrB1F-6O0atmV1zgIddFKPONxnyFBuKjzxK4XIxJI9sE81AQ_wFX6zq6l224ZhFnAsav_jACA";
+const MOCK_HPKE_JSON: &str = r#"{"keys":[{"kid":"mock-seal","kem":"DHKEM(X25519, HKDF-SHA256)","public_key":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"}]}"#;
+const PRACTICE_REFUSAL: &str =
+    "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR.";
 /// The scope of the BIR app's token: the only one that sees full TINs and may add one.
 const SCOPE_APP: &str = "app";
 
@@ -71,6 +81,10 @@ pub struct MockOptions {
     pub no_email: bool,
     /// Addresses whose accounts are banned (`account_banned` at verify).
     pub banned: Vec<String>,
+    /// Addresses whose accounts are practice accounts (`practice` in `/me`, `account_practice` at a send).
+    pub practice: Vec<String>,
+    /// Answer every ticket with a grant, even a practice account's. The fail-closed proof uses this wrong answer.
+    pub grant_tickets: bool,
     /// `/auth/email/*` answer a challenge page (HTML, 200), as a rule in front of a server can.
     pub html: bool,
     /// `/auth/email/*` answer the outer rate limit's HTML 429.
@@ -89,6 +103,10 @@ pub struct MockOptions {
     pub tax_profile_adds: usize,
     /// The account site the rows' `action` links point at; `None`: this mock's own address.
     pub account_origin: Option<String>,
+    /// Where the account, grant and device state is kept across restarts
+    /// (`state.json` inside). `None`: everything disappears on exit, the default.
+    /// Test builds on loopback only; the binary refuses anything else.
+    pub state_dir: Option<std::path::PathBuf>,
 }
 
 impl Default for MockOptions {
@@ -102,10 +120,13 @@ impl Default for MockOptions {
             expired_codes: false,
             no_email: false,
             banned: Vec::new(),
+            practice: Vec::new(),
+            grant_tickets: false,
             html: false,
             html_429: false,
             start_per_network: START_PER_NETWORK_HOURLY,
             verify_per_network: VERIFY_PER_NETWORK_HOURLY,
+            state_dir: None,
             busy_verify: false,
             tax_profile_reads: PROFILE_READS_PER_SIGN_IN,
             tax_profile_adds: PROFILE_ADDS_PER_SIGN_IN,
@@ -115,7 +136,7 @@ impl Default for MockOptions {
 }
 
 /// Where a TIN stands on a mock account (a live claim; ended ones are not kept).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TinState {
     /// Approved and not paused: it sends.
     Approved,
@@ -132,7 +153,7 @@ pub enum TinState {
     },
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct User {
     id: String,
     email: String,
@@ -158,6 +179,7 @@ struct Grant {
     scope: String,
 }
 /// One live TIN claim of an account.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Claim {
     id: String,
     /// The account's user id.
@@ -218,6 +240,191 @@ struct State {
     profile_adds: HashMap<String, Vec<Instant>>,
     /// Every `POST /api/tax-profiles` request, answered or refused.
     profile_posts: usize,
+    /// `POST /api/tickets` calls, answered or refused.
+    ticket_posts: usize,
+    /// `POST /api/v2/submissions` calls, answered or refused. The practice proof expects zero.
+    submission_posts: usize,
+}
+
+/// The slice of the state a restart keeps, as `state.json` in
+/// [`MockOptions::state_dir`]: the accounts, their live sessions and grants,
+/// the registered devices and the TIN claims — everything a later run needs
+/// to sign in as the same user and to answer a session's stored tokens.
+/// Expiries persist as the seconds still left, rebased onto the load's clock.
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct Snapshot {
+    users: HashMap<String, User>,
+    sessions: HashMap<String, User>,
+    grants: Vec<GrantSnap>,
+    devices: HashMap<String, DeviceSnap>,
+    registered: Vec<RegisteredSnap>,
+    registered_sessions: Vec<String>,
+    claims: Vec<Claim>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct GrantSnap {
+    user: User,
+    session: String,
+    install: Option<String>,
+    access: String,
+    access_ttl_secs: u64,
+    refresh: String,
+    refresh_ttl_secs: u64,
+    scope: String,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct DeviceSnap {
+    install: Option<String>,
+    code: String,
+    ttl_secs: u64,
+    decision: Option<Option<User>>,
+    consumed: bool,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct RegisteredSnap {
+    account: String,
+    install: String,
+    id: String,
+    session: String,
+    platform: String,
+    name: String,
+}
+
+fn ttl(deadline: Instant, now: Instant) -> u64 {
+    deadline.saturating_duration_since(now).as_secs()
+}
+
+fn snapshot(state: &State) -> Snapshot {
+    let now = Instant::now();
+    Snapshot {
+        users: state.users.clone(),
+        sessions: state.sessions.clone(),
+        grants: state
+            .grants
+            .iter()
+            .map(|grant| GrantSnap {
+                user: grant.user.clone(),
+                session: grant.session.clone(),
+                install: grant.install.clone(),
+                access: grant.access.clone(),
+                access_ttl_secs: ttl(grant.access_expires, now),
+                refresh: grant.refresh.clone(),
+                refresh_ttl_secs: ttl(grant.refresh_expires, now),
+                scope: grant.scope.clone(),
+            })
+            .collect(),
+        devices: state
+            .devices
+            .iter()
+            .map(|(key, device)| {
+                (
+                    key.clone(),
+                    DeviceSnap {
+                        install: device.install.clone(),
+                        code: device.code.clone(),
+                        ttl_secs: ttl(device.expires, now),
+                        decision: device.decision.clone(),
+                        consumed: device.consumed,
+                    },
+                )
+            })
+            .collect(),
+        registered: state
+            .registered
+            .iter()
+            .map(|((account, install), row)| RegisteredSnap {
+                account: account.clone(),
+                install: install.clone(),
+                id: row.id.clone(),
+                session: row.session.clone(),
+                platform: row.platform.clone(),
+                name: row.name.clone(),
+            })
+            .collect(),
+        registered_sessions: state.registered_sessions.iter().cloned().collect(),
+        claims: state.claims.clone(),
+    }
+}
+
+fn restore(state: &mut State, snap: Snapshot) {
+    let now = Instant::now();
+    state.users = snap.users;
+    state.sessions = snap.sessions;
+    state.grants = snap
+        .grants
+        .into_iter()
+        .map(|grant| Grant {
+            user: grant.user,
+            session: grant.session,
+            install: grant.install,
+            access: grant.access,
+            access_expires: now + Duration::from_secs(grant.access_ttl_secs),
+            refresh: grant.refresh,
+            refresh_expires: now + Duration::from_secs(grant.refresh_ttl_secs),
+            scope: grant.scope,
+        })
+        .collect();
+    state.devices = snap
+        .devices
+        .into_iter()
+        .map(|(key, device)| {
+            (
+                key,
+                Device {
+                    install: device.install,
+                    code: device.code,
+                    expires: now + Duration::from_secs(device.ttl_secs),
+                    decision: device.decision,
+                    consumed: device.consumed,
+                },
+            )
+        })
+        .collect();
+    state.registered = snap
+        .registered
+        .into_iter()
+        .map(|row| {
+            (
+                (row.account, row.install),
+                DeviceRow {
+                    id: row.id,
+                    session: row.session,
+                    platform: row.platform,
+                    name: row.name,
+                },
+            )
+        })
+        .collect();
+    state.registered_sessions = snap.registered_sessions.into_iter().collect();
+    state.claims = snap.claims;
+}
+
+fn state_file(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("state.json")
+}
+
+/// Writes the state's persistent slice atomically; a crash mid-write cannot
+/// tear the file a restart reads.
+fn save_state(dir: &std::path::Path, state: &State) {
+    let file = state_file(dir);
+    let snap = snapshot(state);
+    let Ok(bytes) = serde_json::to_vec(&snap) else {
+        return;
+    };
+    let tmp = file.with_extension("json.tmp");
+    if std::fs::write(&tmp, &bytes).is_ok() {
+        let _ = std::fs::rename(&tmp, &file);
+    }
+}
+
+/// The saved state in `dir`, if any and readable; a corrupt file is no state
+/// at all rather than a refusal: the mock is a test rig, not a vault.
+fn load_state(dir: &std::path::Path) -> Option<Snapshot> {
+    let bytes = std::fs::read(state_file(dir)).ok()?;
+    serde_json::from_slice(&bytes).ok()
 }
 
 /// A running account server. Dropping it closes the listener.
@@ -241,10 +448,25 @@ impl MockAccount {
     pub async fn start_with(addr: SocketAddr, options: MockOptions) -> std::io::Result<Self> {
         let listener = TcpListener::bind(addr).await?;
         let addr = listener.local_addr()?;
-        let state = Arc::new(Mutex::new(State {
+        let state_dir = options.state_dir.clone();
+        let mut initial = State {
             options,
             ..State::default()
-        }));
+        };
+        if let Some(dir) = &state_dir {
+            if let Some(snap) = load_state(dir) {
+                restore(&mut initial, snap);
+                println!(
+                    "[mock-account] state loaded from {}: {} accounts, {} grants",
+                    state_file(dir).display(),
+                    initial.users.len(),
+                    initial.grants.len()
+                );
+            } else {
+                std::fs::create_dir_all(dir).ok();
+            }
+        }
+        let state = Arc::new(Mutex::new(initial));
         let shared = state.clone();
         let task = tokio::spawn(async move {
             while let Ok((mut stream, peer)) = listener.accept().await {
@@ -259,10 +481,15 @@ impl MockAccount {
                                     request.method,
                                     request.target.split('?').next().unwrap_or("/")
                                 );
-                                dispatch(
-                                    &request,
-                                    &mut state.lock().unwrap_or_else(|e| e.into_inner()),
-                                )
+                                {
+                                    let mut locked =
+                                        state.lock().unwrap_or_else(|e| e.into_inner());
+                                    let response = dispatch(&request, &mut locked);
+                                    if let Some(dir) = &locked.options.state_dir {
+                                        save_state(dir, &locked);
+                                    }
+                                    response
+                                }
                             }
                             Err(error) => oauth(400, "invalid_request", &error),
                         };
@@ -361,6 +588,20 @@ impl MockAccount {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .profile_posts
+    }
+    /// How many ticket requests came in, including the practice account's refused one.
+    pub fn ticket_posts(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .ticket_posts
+    }
+    /// How many sealed submissions came in. A correct practice-account refusal keeps this at zero.
+    pub fn submission_posts(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .submission_posts
     }
     /// The kind, TIN (`123-456-789-00000`), registered name and state of each claim on `email`'s account, oldest first.
     pub fn tins_of(&self, email: &str) -> Vec<(String, String, String, TinState)> {
@@ -572,12 +813,26 @@ fn redirect(next: &str) -> Response {
 fn token() -> String {
     Uuid::new_v4().to_string()
 }
+/// The deterministic id a practice account gets in the loopback mock. Rooms are keyed by user id; the e2e runner
+/// must know the invented review account's id before sign-in so it can plant that account's scratch room. This is
+/// mock-only test support: production user ids stay the server's own.
+pub fn practice_user_id(email: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(email.to_ascii_lowercase().as_bytes());
+    format!("practice-user-{}", hex::encode(digest)[..16].to_owned())
+}
+
 fn user(state: &mut State, email: &str) -> User {
     if let Some(held) = state.users.get(email) {
         return held.clone();
     }
+    let id = if is_practice(state, email) {
+        practice_user_id(email)
+    } else {
+        token()
+    };
     let made = User {
-        id: token(),
+        id,
         email: email.to_owned(),
     };
     state.users.insert(email.to_owned(), made.clone());
@@ -719,7 +974,11 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
             };
             if path == "/me" {
                 let u = &state.grants[i].user;
-                json_response(200, json!({"user_id":u.id,"email":u.email}))
+                let practice = is_practice(state, &u.email);
+                json_response(
+                    200,
+                    json!({"user_id":u.id,"email":u.email,"practice":practice}),
+                )
             } else {
                 state.grants.remove(i);
                 json_response(200, json!({}))
@@ -864,6 +1123,26 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
                 return refused;
             }
             email_verify(state, &value)
+        }
+        ("GET", "/.well-known/buwiz-trust.json") => Response {
+            status: 200,
+            kind: "application/jose",
+            body: MOCK_TRUST_JWS.into(),
+            headers: vec![],
+        },
+        ("GET", "/.well-known/buwiz-hpke.json") => json_response(
+            200,
+            serde_json::from_str(MOCK_HPKE_JSON).unwrap_or_else(|_| json!({"keys": []})),
+        ),
+        ("POST", "/api/tickets") => ticket(r, state),
+        ("POST", "/api/v2/submissions") => {
+            state.submission_posts += 1;
+            failure(
+                400,
+                "invalid_request",
+                "The mock relay accepts no submission in this proof.",
+                json!({}),
+            )
         }
         ("POST", "/api/devices") => register_device(r, state, &value),
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
@@ -1216,6 +1495,56 @@ fn email_verify(state: &mut State, value: &Value) -> Response {
     }
     let u = user(state, &email);
     issue(state, u, None, install)
+}
+
+fn is_practice(state: &State, email: &str) -> bool {
+    let email = email.to_ascii_lowercase();
+    state
+        .options
+        .practice
+        .iter()
+        .any(|practice| practice.to_ascii_lowercase() == email)
+}
+
+/// `POST /api/tickets`. A practice account is refused here, after the trust list and device registration but before
+/// any sealed return can be uploaded; other accounts meet the mock's test-TIN refusal because it carries no successful
+/// relay path.
+fn ticket(r: &Request, state: &mut State) -> Response {
+    state.ticket_posts += 1;
+    let bearer = r
+        .headers
+        .get("authorization")
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    let Some(grant) = state
+        .grants
+        .iter()
+        .find(|g| g.access == bearer && g.access_expires > Instant::now())
+    else {
+        return json_response(
+            401,
+            json!({"error":{"code":"invalid_token","message":"The sign-in token is not valid."}}),
+        );
+    };
+    let practice = is_practice(state, &grant.user.email);
+    if state.options.grant_tickets {
+        println!("[mock-account] ticket granted for the fail-closed proof");
+        return json_response(
+            200,
+            json!({"ticket":"mock-ticket","jti":"mock-jti","expires_at":2_000_000_000}),
+        );
+    }
+    if practice {
+        println!("[mock-account] ticket refused: account_practice");
+        return json_response(
+            403,
+            json!({"error":{"code":"account_practice","message":PRACTICE_REFUSAL}}),
+        );
+    }
+    json_response(
+        403,
+        json!({"error":{"code":"tin_test_only","message":"This TIN is for testing only; Buwiz never sends it to the BIR."}}),
+    )
 }
 
 /// `POST /api/devices` with the bearer token. One registration per sign-in (`409 device_registered`); with an install
@@ -1834,6 +2163,72 @@ mod tests {
         })
         .await
         .unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn state_dir_keeps_accounts_grants_and_devices_across_restarts() {
+        let dir = std::env::temp_dir().join(format!("mock-state-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let options = || MockOptions {
+            state_dir: Some(dir.clone()),
+            ..MockOptions::default()
+        };
+        // First life: a browser-approved sign-in, then the server goes away.
+        let (first_id, refresh) = {
+            let server = MockAccount::start_with("127.0.0.1:0".parse().unwrap(), options())
+                .await
+                .unwrap();
+            let url = server.url();
+            tokio::task::spawn_blocking(move || {
+                let mut http = BlockingHttp::new();
+                let challenge =
+                    cloud::start_device(&mut http, &url, cloud::unix_now(), INSTALL).unwrap();
+                browser_decision(&url, &challenge.user_code, "approve");
+                let tokens =
+                    cloud::poll_until(&mut http, &challenge, &mut cloud::unix_now, &mut |_| {
+                        panic!("already approved")
+                    })
+                    .unwrap();
+                let (id, _, _) =
+                    cloud::load_profile(&mut http, &url, &tokens.access_token).unwrap();
+                (id, tokens.refresh_token)
+            })
+            .await
+            .unwrap()
+        };
+        assert!(dir.join("state.json").is_file(), "the state is written");
+        // Second life: the stored grant still answers, and a new sign-in of
+        // the same address is the SAME user — what a migrating app needs.
+        let server = MockAccount::start_with("127.0.0.1:0".parse().unwrap(), options())
+            .await
+            .unwrap();
+        let url = server.url();
+        let first_id2 = first_id.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut http = BlockingHttp::new();
+            let renewed = cloud::refresh_tokens(&mut http, &url, &refresh).unwrap();
+            let (id, _, _) = cloud::load_profile(&mut http, &url, &renewed.access_token).unwrap();
+            assert_eq!(
+                id, first_id2,
+                "the persisted grant answers as the same user"
+            );
+            let challenge =
+                cloud::start_device(&mut http, &url, cloud::unix_now(), INSTALL).unwrap();
+            browser_decision(&url, &challenge.user_code, "approve");
+            let tokens =
+                cloud::poll_until(&mut http, &challenge, &mut cloud::unix_now, &mut |_| {
+                    panic!("already approved")
+                })
+                .unwrap();
+            let (again, _, _) = cloud::load_profile(&mut http, &url, &tokens.access_token).unwrap();
+            assert_eq!(
+                again, first_id2,
+                "a later sign-in of the same address is the same user"
+            );
+        })
+        .await
+        .unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

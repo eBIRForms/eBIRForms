@@ -9,6 +9,13 @@
    "target": "fp-check"
   },
   {
+   "id": "s2-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
    "id": "s2",
    "op": "wait_until",
    "target": "fp-nav-attention",
