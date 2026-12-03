@@ -1,0 +1,4 @@
+LAContext probe on this Mac (no enrollment or system-security change):
+canEvaluateBiometrics=false biometryType=1 errorCode=-7 error=Biometry is not enrolled.
+
+Consequence: the biometric row/prompt cannot be reached on this Mac without enrolling Touch ID, which the test constraints forbid.
