@@ -18,6 +18,7 @@ use dispatch2::{DispatchQueue, DispatchTime};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_foundation::{
     NSData, NSNotification, NSNotificationCenter, NSObjectProtocol, NSString, NSURL,
 };
@@ -69,6 +70,8 @@ pub(crate) fn install() {
         DispatchQueue::main().exec_async(|| {
             // SAFETY: on the main thread.
             unsafe { observe_privacy_lifecycle() };
+            // SAFETY: on the main thread.
+            unsafe { prepare_privacy_cover() };
         });
     }
 }
@@ -144,6 +147,9 @@ unsafe fn observe_privacy_lifecycle() {
             )
         };
         if active {
+            // SAFETY: delivered on the main queue; the first activation prepares the hidden cover long before
+            // a resignation edge can need it.
+            unsafe { prepare_privacy_cover() };
             hide_privacy_cover();
         } else {
             // SAFETY: this block is delivered on the main queue. The system-proof exception ends at the background
@@ -217,9 +223,20 @@ unsafe fn privacy_cover_window() -> Option<Retained<UIWindow>> {
         };
         if let Some(image) = UIImage::imageWithData_scale(&data, 1.0) {
             let logo = UIImageView::initWithImage(UIImageView::alloc(mtm), Some(&image));
-            logo.setFrame(window.bounds());
+            let bounds = window.bounds();
+            let size = image.size();
+            logo.setFrame(CGRect::new(
+                CGPoint::new(
+                    (bounds.size.width - size.width) / 2.0,
+                    (bounds.size.height - size.height) / 2.0,
+                ),
+                CGSize::new(size.width, size.height),
+            ));
             logo.setAutoresizingMask(
-                UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight,
+                UIViewAutoresizing::FlexibleLeftMargin
+                    | UIViewAutoresizing::FlexibleRightMargin
+                    | UIViewAutoresizing::FlexibleTopMargin
+                    | UIViewAutoresizing::FlexibleBottomMargin,
             );
             logo.setContentMode(UIViewContentMode::Center);
             root.addSubview(&logo);
@@ -233,6 +250,17 @@ unsafe fn privacy_cover_window() -> Option<Retained<UIWindow>> {
         *slot.borrow_mut() = Some(window.clone());
     });
     Some(window)
+}
+
+/// Creates and lays out the hidden cover before the first resignation edge, so that edge only unhides it.
+///
+/// # Safety
+/// Main thread only.
+unsafe fn prepare_privacy_cover() {
+    if let Some(window) = unsafe { privacy_cover_window() } {
+        window.layoutIfNeeded();
+        CATransaction::flush();
+    }
 }
 
 /// Shows the prepared white logo cover over the scene's whole window hierarchy.
@@ -249,9 +277,6 @@ unsafe fn show_privacy_cover(except_system_proof: bool) {
     };
     if !window.isHidden() {
         return;
-    }
-    if let Some(logo) = PRIVACY_LOGO.with(|logo| logo.borrow().clone()) {
-        logo.setFrame(window.bounds());
     }
     window.setHidden(false);
     window.layoutIfNeeded();
