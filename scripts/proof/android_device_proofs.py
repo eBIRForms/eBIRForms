@@ -51,7 +51,9 @@ def key(code):
 def record_start(name):
     remote = f"/sdcard/{name}.mp4"
     adb("shell", "rm", "-f", remote)
-    return subprocess.Popen([ADB, "-s", SERIAL, "shell", "screenrecord", remote], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    proc = subprocess.Popen([ADB, "-s", SERIAL, "shell", "screenrecord", remote], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(.7)  # screenrecord's startup latency is real; without it a short lock flow is one frame or none.
+    return proc
 
 
 def record_stop(proc, name, folder):

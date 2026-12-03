@@ -123,6 +123,22 @@ test("phone: Client sign-in from the owner lock shows the sign-in page, never th
   expect(app.shows("id:auth-open")).toBe(false);
 }, 30_000);
 
+
+test("phone: backgrounding a client session returns to the owner lock", async () => {
+  const app = await open(ENTRY, { host: { params: { ...BASE, second: true, pins: { "000111225": "4321" }, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", clientHandoff: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-client-sign-in");
+  await app.waitFor("id:sign-in", { timeout: 5000 });
+  await app.type("id:auth-tin", "000111225");
+  await app.type("id:auth-tp-pin", "4321");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.setLifecycle("background");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+
+
 test("desktop: Not you? Sign out asks first with the waiting count, then returns to the account gate", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, signOut: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerWaiting: 2 } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });

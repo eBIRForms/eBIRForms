@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lifecycleReturnLocks, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
 
 test("mobile background locks; desktop minimising or other background does not", () => {
   expect(lifecycleLocks("background", "ios")).toBe(true);
@@ -8,6 +8,14 @@ test("mobile background locks; desktop minimising or other background does not",
   expect(lifecycleLocks("background", "windows")).toBe(false);
   expect(lifecycleLocks("background", "linux")).toBe(false);
   expect(lifecycleLocks("inactive", "ios")).toBe(false);
+});
+
+test("mobile return from background locks as the missed-callback backstop; desktop return does not", () => {
+  expect(lifecycleReturnLocks("background", "active", "android")).toBe(true);
+  expect(lifecycleReturnLocks("background", "active", "ios")).toBe(true);
+  expect(lifecycleReturnLocks("background", "active", "macos")).toBe(false);
+  expect(lifecycleReturnLocks("inactive", "active", "android")).toBe(false);
+  expect(lifecycleReturnLocks("background", "inactive", "android")).toBe(false);
 });
 
 test("a wake count change locks; the first read and no change do not", () => {
