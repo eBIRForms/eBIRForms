@@ -74,7 +74,9 @@ fn env_load_lock() -> &'static std::sync::Mutex<()> {
 fn load_dotenv_path(path: &Path) -> Result<(), dotenvy::Error> {
     // One load at a time process-wide: the check-then-apply sequence below must never interleave with a second
     // load on another thread, so the race the old note left to the tests' own serialization is closed here (#751).
-    let _serialized = env_load_lock().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _serialized = env_load_lock()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let bytes = fs::read(path).map_err(dotenvy::Error::Io)?;
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
     let skipped: BTreeSet<String> = skip_keys().iter().map(|name| canon(name)).collect();

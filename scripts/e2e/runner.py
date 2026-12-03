@@ -3238,9 +3238,9 @@ def remove_scratch(db, log):
 
 
 def android_bypass_dev_env(addr):
-    """The private Android dev.env of a bypass run: the same pinned settings as a mock write, with the bypass on.
-    Without it the runner's BIR_AUTH_BYPASS=1 reaches only the host process, while the app reads its baked list —
-    a bypass-mode run would open the sign-in gate the recipes never drive (#751)."""
+    """The private Android dev.env of a bypass run: the same pinned settings the bake in nsh-run-agent
+    already carries (BIR_AUTH_BYPASS included, justfile's android_dev_env), so the write is a harmless
+    restatement that keeps the bypass run independent of the bake's timing (#751)."""
     return "\n".join((
         "EBIR_TEST_ENV=1",
         "BIR_AUTH_BYPASS=1",
