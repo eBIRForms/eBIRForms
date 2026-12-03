@@ -5179,10 +5179,7 @@ mod tests {
                 "B's commit started a fresh worker"
             );
         }
-        crate::test_isolation::run_in_child(
-            "session::tests::second_account_sign_in_starts_a_fresh_worker",
-            body,
-        );
+        body();
     }
 
     /// The owner-ending close must take the old worker inside SESSION. Pausing after that
@@ -5236,10 +5233,7 @@ mod tests {
                 "B's commit in the owner-close gap started a worker"
             );
         }
-        crate::test_isolation::run_in_child(
-            "session::tests::a_sign_in_in_the_owner_close_gap_still_gets_a_worker",
-            body,
-        );
+        body();
     }
 
     /// stored_b: a late 401 of A's send, arriving after B signed in, touches nothing of B's —
