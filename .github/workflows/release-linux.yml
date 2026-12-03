@@ -28,7 +28,7 @@ env:
   RUSTUP_TOOLCHAIN: '1.99.0'
   CARGO_INCREMENTAL: '0'
   NSH_REPOSITORY: hexuria/nsh
-  NSH_PINNED_REF: c47f05efb2aa2f3f8e6028400a51a060d24e16a6
+  NSH_PINNED_REF: 88cc9f247be48ced75e5146843efcff13b8dcb67
   # bir-core compiles Google's OAuth client in (option_env!). No build carries it unless the repository variable
   # STORE_GMAIL is exactly 1 (owner, 2026-11-28: 1.0.0 ships no Google client; the name predates it governing every
   # build). Gmail sign-in returns after 1.0.0 with native clients that hold no secret, and this switch's
