@@ -344,6 +344,9 @@ const ownerLockFace: LockInterface = {
   verify: async (pin) => {
     try {
       const matched = await bir.verify_owner_pin(pin);
+      // A verified owner proof in a client session has already ended that session in the host;
+      // mirror that here before opening the owner's room, or the frame keeps the client's scope.
+      if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
       if (matched) await ownerPinAccepted();
       return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
     } catch (error) {
