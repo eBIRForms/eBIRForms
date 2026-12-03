@@ -786,14 +786,19 @@ pub fn device_setting(key: &str) -> Option<String> {
 fn set_device_setting(key: &str, value: &str) -> Result<(), HostError> {
     crate::account_gate::ensure_unlocked()?;
     ensure_not_client_scoped()?;
-    match bir_core::rooms::set_device_setting(key, value) {
-        Ok(()) => Ok(()),
-        Err(error) if error.is_unusable() => with_database(|db| {
-            bir_core::rooms::set_device_setting_or(key, value, Some(db))
-                .map(|_| ())
-                .map_err(|error| HostError::new(error.to_string()))
-        }),
-        Err(error) => Err(HostError::new(error.to_string())),
+    // Always the draining write (#521 (3)): with a database open it first copies back whatever the fallback
+    // still owes the store, so this write — never a stale pending value — is the newest one there; and a
+    // successful store write drops the key's mark. With no database open nothing can drain, and the write
+    // is the plain store write it always was.
+    let write = |db: Option<&Database>| {
+        bir_core::rooms::set_device_setting_or(key, value, db)
+            .map(|_| ())
+            .map_err(|error| HostError::new(error.to_string()))
+    };
+    if DATABASE.with(|slot| slot.borrow().is_some()) {
+        with_database(|db| write(Some(db)))
+    } else {
+        write(None)
     }
 }
 
@@ -8020,6 +8025,69 @@ mod tests {
         assert_eq!(
             std::fs::read(folder.path().join("device.db")).unwrap(),
             garbage
+        );
+
+        db::set_database_path_override(None);
+        bir_core::rooms::use_ephemeral_device_store();
+    }
+
+    /// #521 (3): a write through the page's verb while one of the open database's keys is still pending
+    /// drains first, so the new value is the one the store keeps, and the key's pending mark is gone:
+    /// a stale fallback value never overwrites what the person picked after the store recovered.
+    #[test]
+    fn a_write_while_a_key_is_pending_wins_over_the_stale_fallback() {
+        setup();
+        bir_core::rooms::forget_ephemeral_device_store();
+        let folder = tempfile::tempdir().unwrap();
+        db::set_database_path_override(Some(folder.path().join("bir_data.db")));
+        let layout = bir_core::rooms::Layout::at(folder.path());
+        drop(bir_core::rooms::DeviceStore::open(&layout).unwrap());
+        let valid = std::fs::read(layout.device_db()).unwrap();
+        std::fs::create_dir_all(folder.path().join("rooms").join("x")).unwrap();
+        let garbage = b"not a device store, and long enough to be read".to_vec();
+        std::fs::write(layout.device_db(), &garbage).unwrap();
+
+        // The store is unreadable: Light falls back into the open database and is marked pending.
+        set_setting(&args(vec![s("theme_preference"), s("Light")])).unwrap();
+        assert_eq!(stored_setting("theme_preference").as_deref(), Some("Light"));
+
+        // The store reads again (the person restores a valid copy), and the person now picks Dark.
+        for suffix in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(folder.path().join(format!("device.db{suffix}")));
+        }
+        bir_core::rooms::forget_ephemeral_device_store();
+        std::fs::write(layout.device_db(), &valid).unwrap();
+        set_setting(&args(vec![s("theme_preference"), s("Dark")])).unwrap();
+
+        // The successful write itself dropped the key's mark: nothing stale is left to copy back.
+        with_database(|db| {
+            let mark = db
+                .get_setting("device_settings_pending_copy")
+                .ok()
+                .flatten();
+            assert!(
+                mark.as_deref()
+                    .unwrap_or("")
+                    .split(',')
+                    .all(|key| key != "theme_preference"),
+                "the pending mark survived the successful write: {mark:?}"
+            );
+            Ok(())
+        })
+        .unwrap();
+        // A later read with the database open runs the drain: nothing may overwrite Dark.
+        with_database(|db| {
+            assert_eq!(
+                bir_core::rooms::device_setting_or("theme_preference", Some(db)).as_deref(),
+                Some("Dark")
+            );
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            bir_core::rooms::device_setting("theme_preference").as_deref(),
+            Some("Dark"),
+            "the pending fallback value overwrote the newer write"
         );
 
         db::set_database_path_override(None);
