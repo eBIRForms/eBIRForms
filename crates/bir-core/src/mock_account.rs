@@ -48,6 +48,16 @@ pub const MAX_UNVERIFIED: usize = 20;
 const MAX_NAME_BYTES: usize = 200;
 /// Test TIN roots: listed with `test_only`, never added from the app.
 pub const TEST_ROOTS: [&str; 2] = ["000000000", "111111114"];
+/// The Ed25519 public key that signs this mock's relay trust list. The e2e runner pins it in the child app; it is a
+/// test key, never production's.
+pub const MOCK_TRUST_KEY: &str = "6kpsY-KcUgq-9VB7Ey7F-ZVHdq6-vnuSQh7qaRRG0iw";
+/// The mock relay trust list as a compact JWS, signed by the offline test key whose public half is
+/// [`MOCK_TRUST_KEY`]. It names no relay host: this mock exists to prove the account refusal before any submission,
+/// not to carry a successful send.
+pub const MOCK_TRUST_JWS: &str = "eyJhbGciOiJFZERTQSIsImtpZCI6ImZlODEyYzEyZjNhYjRjZTYiLCJ0eXAiOiJidXdpei10cnVzdCtqd3QifQ.eyJob3N0cyI6W10sInNlYWxpbmdfa2V5cyI6W3sia2lkIjoibW9jay1zZWFsIiwia2VtIjoiREhLRU0oWDI1NTE5LCBIS0RGLVNIQTI1NikiLCJwdWJsaWNfa2V5IjoiQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TSJ9XSwicmVjZWlwdF9rZXlzIjpbeyJrdHkiOiJPS1AiLCJjcnYiOiJFZDI1NTE5Iiwia2lkIjoiZGJjMjk4MjUxYzUxMzIxYiIsIngiOiJfUmNrT0ZxZ3gxdGstM2pOWUMtaDJaSDk2X2RyRThXTzF3THF5RFhwOWhnIn1dLCJpYXQiOjEsImV4cCI6MjAwMDAwMDAwMH0.gq9ZzabNv9p4aVrB1F-6O0atmV1zgIddFKPONxnyFBuKjzxK4XIxJI9sE81AQ_wFX6zq6l224ZhFnAsav_jACA";
+const MOCK_HPKE_JSON: &str = r#"{"keys":[{"kid":"mock-seal","kem":"DHKEM(X25519, HKDF-SHA256)","public_key":"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"}]}"#;
+const PRACTICE_REFUSAL: &str =
+    "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR.";
 /// The scope of the BIR app's token: the only one that sees full TINs and may add one.
 const SCOPE_APP: &str = "app";
 
@@ -71,6 +81,10 @@ pub struct MockOptions {
     pub no_email: bool,
     /// Addresses whose accounts are banned (`account_banned` at verify).
     pub banned: Vec<String>,
+    /// Addresses whose accounts are practice accounts (`practice` in `/me`, `account_practice` at a send).
+    pub practice: Vec<String>,
+    /// Answer every ticket with a grant, even a practice account's. The fail-closed proof uses this wrong answer.
+    pub grant_tickets: bool,
     /// `/auth/email/*` answer a challenge page (HTML, 200), as a rule in front of a server can.
     pub html: bool,
     /// `/auth/email/*` answer the outer rate limit's HTML 429.
@@ -106,6 +120,8 @@ impl Default for MockOptions {
             expired_codes: false,
             no_email: false,
             banned: Vec::new(),
+            practice: Vec::new(),
+            grant_tickets: false,
             html: false,
             html_429: false,
             start_per_network: START_PER_NETWORK_HOURLY,
@@ -224,6 +240,10 @@ struct State {
     profile_adds: HashMap<String, Vec<Instant>>,
     /// Every `POST /api/tax-profiles` request, answered or refused.
     profile_posts: usize,
+    /// `POST /api/tickets` calls, answered or refused.
+    ticket_posts: usize,
+    /// `POST /api/v2/submissions` calls, answered or refused. The practice proof expects zero.
+    submission_posts: usize,
 }
 
 /// The slice of the state a restart keeps, as `state.json` in
@@ -569,6 +589,20 @@ impl MockAccount {
             .unwrap_or_else(|e| e.into_inner())
             .profile_posts
     }
+    /// How many ticket requests came in, including the practice account's refused one.
+    pub fn ticket_posts(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .ticket_posts
+    }
+    /// How many sealed submissions came in. A correct practice-account refusal keeps this at zero.
+    pub fn submission_posts(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .submission_posts
+    }
     /// The kind, TIN (`123-456-789-00000`), registered name and state of each claim on `email`'s account, oldest first.
     pub fn tins_of(&self, email: &str) -> Vec<(String, String, String, TinState)> {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -779,12 +813,26 @@ fn redirect(next: &str) -> Response {
 fn token() -> String {
     Uuid::new_v4().to_string()
 }
+/// The deterministic id a practice account gets in the loopback mock. Rooms are keyed by user id; the e2e runner
+/// must know the invented review account's id before sign-in so it can plant that account's scratch room. This is
+/// mock-only test support: production user ids stay the server's own.
+pub fn practice_user_id(email: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(email.to_ascii_lowercase().as_bytes());
+    format!("practice-user-{}", hex::encode(digest)[..16].to_owned())
+}
+
 fn user(state: &mut State, email: &str) -> User {
     if let Some(held) = state.users.get(email) {
         return held.clone();
     }
+    let id = if is_practice(state, email) {
+        practice_user_id(email)
+    } else {
+        token()
+    };
     let made = User {
-        id: token(),
+        id,
         email: email.to_owned(),
     };
     state.users.insert(email.to_owned(), made.clone());
@@ -926,7 +974,11 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
             };
             if path == "/me" {
                 let u = &state.grants[i].user;
-                json_response(200, json!({"user_id":u.id,"email":u.email}))
+                let practice = is_practice(state, &u.email);
+                json_response(
+                    200,
+                    json!({"user_id":u.id,"email":u.email,"practice":practice}),
+                )
             } else {
                 state.grants.remove(i);
                 json_response(200, json!({}))
@@ -1071,6 +1123,26 @@ fn dispatch(r: &Request, state: &mut State) -> Response {
                 return refused;
             }
             email_verify(state, &value)
+        }
+        ("GET", "/.well-known/buwiz-trust.json") => Response {
+            status: 200,
+            kind: "application/jose",
+            body: MOCK_TRUST_JWS.into(),
+            headers: vec![],
+        },
+        ("GET", "/.well-known/buwiz-hpke.json") => json_response(
+            200,
+            serde_json::from_str(MOCK_HPKE_JSON).unwrap_or_else(|_| json!({"keys": []})),
+        ),
+        ("POST", "/api/tickets") => ticket(r, state),
+        ("POST", "/api/v2/submissions") => {
+            state.submission_posts += 1;
+            failure(
+                400,
+                "invalid_request",
+                "The mock relay accepts no submission in this proof.",
+                json!({}),
+            )
         }
         ("POST", "/api/devices") => register_device(r, state, &value),
         ("GET", "/api/tax-profiles") => tax_profiles(r, state, &query),
@@ -1423,6 +1495,56 @@ fn email_verify(state: &mut State, value: &Value) -> Response {
     }
     let u = user(state, &email);
     issue(state, u, None, install)
+}
+
+fn is_practice(state: &State, email: &str) -> bool {
+    let email = email.to_ascii_lowercase();
+    state
+        .options
+        .practice
+        .iter()
+        .any(|practice| practice.to_ascii_lowercase() == email)
+}
+
+/// `POST /api/tickets`. A practice account is refused here, after the trust list and device registration but before
+/// any sealed return can be uploaded; other accounts meet the mock's test-TIN refusal because it carries no successful
+/// relay path.
+fn ticket(r: &Request, state: &mut State) -> Response {
+    state.ticket_posts += 1;
+    let bearer = r
+        .headers
+        .get("authorization")
+        .and_then(|s| s.strip_prefix("Bearer "))
+        .unwrap_or_default();
+    let Some(grant) = state
+        .grants
+        .iter()
+        .find(|g| g.access == bearer && g.access_expires > Instant::now())
+    else {
+        return json_response(
+            401,
+            json!({"error":{"code":"invalid_token","message":"The sign-in token is not valid."}}),
+        );
+    };
+    let practice = is_practice(state, &grant.user.email);
+    if state.options.grant_tickets {
+        println!("[mock-account] ticket granted for the fail-closed proof");
+        return json_response(
+            200,
+            json!({"ticket":"mock-ticket","jti":"mock-jti","expires_at":2_000_000_000}),
+        );
+    }
+    if practice {
+        println!("[mock-account] ticket refused: account_practice");
+        return json_response(
+            403,
+            json!({"error":{"code":"account_practice","message":PRACTICE_REFUSAL}}),
+        );
+    }
+    json_response(
+        403,
+        json!({"error":{"code":"tin_test_only","message":"This TIN is for testing only; Buwiz never sends it to the BIR."}}),
+    )
 }
 
 /// `POST /api/devices` with the bearer token. One registration per sign-in (`409 device_registered`); with an install
