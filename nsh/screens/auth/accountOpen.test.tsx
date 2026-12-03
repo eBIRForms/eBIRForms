@@ -132,6 +132,14 @@ test("desktop: Not you? Sign out asks first with the waiting count, then returns
 }, 30_000);
 
 
+test("phone: a system prompt's inactive edge does not cover the app", async () => {
+  const app = await open(ENTRY, { host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.setLifecycle("inactive");
+  expect(app.shows("id:app-switcher-cover")).toBe(false);
+  expect(app.shows("id:frame")).toBe(true);
+}, 30_000);
+
 test("phone: going to the background locks and the switcher cover is the logo alone", async () => {
   const app = await open(ENTRY, { host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
   await app.waitFor("id:frame", { timeout: 5000 });

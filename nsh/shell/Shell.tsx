@@ -378,7 +378,7 @@ export function Shell(props: ShellProps) {
         </If>
       </If>
       {/* The kit's gallery brings a Toaster of its own: two would show every toast twice. */}
-      <If when={(platform.os === "ios" || platform.os === "android") && lifecycle() !== "active"}>
+      <If when={(platform.os === "ios" || platform.os === "android") && lifecycle() === "background"}>
         <View testID="app-switcher-cover" class="absolute inset-0 items-center justify-center bg-background">
           <BrandLogo height={180} />
         </View>
