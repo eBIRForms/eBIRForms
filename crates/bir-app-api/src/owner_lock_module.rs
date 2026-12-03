@@ -26,8 +26,8 @@ use bir_core::rooms::RoomId;
 use gpui_shell::host_modules::HostFuture;
 use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
 
-/// A TOTP proof of the filing file's owner, bound to the session epoch by the same one-writer rule when Set PIN adopts ownership.
-static TOTP_PROVEN: Mutex<Option<(String, u64)>> = Mutex::new(None);
+/// A TOTP proof of the filing file's owner, bound to the session epoch and lock count by the same one-writer rule when Set PIN adopts ownership.
+static TOTP_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
 
 /// A completed email-code sign-in permits exactly one locked Set PIN for the same account.
 /// It is not a room unlock, and a device-owner prompt never creates one.
@@ -36,6 +36,9 @@ static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<(String, String, u64, u64)>> = Mutex:
 pub(crate) fn record_email_sign_in_for_reset() {
     let snapshot = crate::session::snapshot();
     let Some(owner) = snapshot.owner else {
+        tracing::warn!(
+            "email sign-in completed without an owner session: no owner-PIN reset proof recorded"
+        );
         return;
     };
     *ACCOUNT_SIGN_IN_PROOF
@@ -70,6 +73,12 @@ fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
         });
     if matches {
         *proof = None;
+    } else {
+        tracing::warn!(
+            same_room,
+            proof_present = proof.is_some(),
+            "owner-PIN reset refused: no matching account sign-in proof"
+        );
     }
     matches
 }
@@ -80,8 +89,10 @@ fn totp_proven(room: &RoomId) -> bool {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .as_ref()
-        .is_some_and(|(proven_room, epoch)| {
-            proven_room == room.as_str() && *epoch == snapshot.epoch
+        .is_some_and(|(proven_room, epoch, locks)| {
+            proven_room == room.as_str()
+                && *epoch == snapshot.epoch
+                && *locks == crate::account_gate::room_lock_generation()
         })
 }
 
@@ -89,8 +100,11 @@ fn prove_totp(room: &RoomId) {
     let snapshot = crate::session::snapshot();
     *TOTP_PROVEN
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-        Some((room.as_str().to_owned(), snapshot.epoch));
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+        room.as_str().to_owned(),
+        snapshot.epoch,
+        crate::account_gate::room_lock_generation(),
+    ));
 }
 
 pub(crate) fn is_unlocked(_room: &RoomId) -> bool {
@@ -1005,6 +1019,9 @@ mod tests {
 
     #[test]
     fn the_first_owner_pin_completes_a_brand_new_account_room() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const ROOT: &str = "123456788";
         let _room = Room::open("user-first-owner-pin-new");
         add_taxpayer(ROOT);
@@ -1024,6 +1041,9 @@ mod tests {
 
     #[test]
     fn the_first_owner_pin_completes_without_taking_the_first_run_choice() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const ROOT: &str = "123456788";
         let _room = Room::open("user-first-owner-pin-legacy-choice");
         add_taxpayer(ROOT);
@@ -1067,6 +1087,9 @@ mod tests {
 
     #[test]
     fn lock_now_signed_out_is_a_noop() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-lock-signed-out");
         call("set_owner_pin", pin("0817")).unwrap();
 
@@ -1077,6 +1100,9 @@ mod tests {
 
     #[test]
     fn lock_now_in_a_client_session_keeps_the_client_scope_and_hides_owner_state() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const CLIENT: &str = "000123453";
         let _room = Room::open("user-lock-client-session");
         call("set_owner_pin", pin("0817")).unwrap();
@@ -1111,6 +1137,9 @@ mod tests {
 
     #[test]
     fn biometric_checks_run_off_the_calling_thread() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-biometric-thread");
         hold::HASHED_ON.lock().unwrap().clear();
         call("owner_biometric_state", vec![]).unwrap();
@@ -1121,6 +1150,9 @@ mod tests {
 
     #[test]
     fn biometric_verbs_fail_closed_without_a_platform_biometric() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-biometric-none");
         assert_eq!(
             call("set_owner_biometrics", vec![HostValue::Bool(true)])
@@ -1148,6 +1180,9 @@ mod tests {
 
     #[test]
     fn a_device_owner_prompt_alone_never_resets_an_owner_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-device-proof-reset");
         call("set_owner_pin", pin("0817")).unwrap();
         call("lock_now", vec![]).unwrap();
@@ -1169,6 +1204,9 @@ mod tests {
 
     #[test]
     fn a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         isolated(
             "a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset",
             || {
@@ -1205,6 +1243,9 @@ mod tests {
     /// adoption removes it, replacement never revives it, and every owner path refuses the old PIN.
     #[test]
     fn an_owner_pin_retires_the_legacy_admin_pin_on_every_owner_path() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const ROOT: &str = "123456788";
         let _room = Room::open("user-owner-pin-retires-legacy");
         crate::bir_module::with_database(|db| {
@@ -1411,6 +1452,9 @@ mod tests {
 
     #[test]
     fn a_verified_biometric_unlocks_the_same_account_when_switched_on() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-biometric-verified");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
@@ -1426,6 +1470,9 @@ mod tests {
 
     #[test]
     fn a_windows_hello_proof_in_a_client_session_never_unlocks_the_owner() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-windows-hello-client-exit");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_windows_biometrics(&room.id);
@@ -1445,6 +1492,9 @@ mod tests {
 
     #[test]
     fn a_device_owner_proof_in_a_client_session_ends_it_locked() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-device-proof-client-exit");
         call("set_owner_pin", pin("0817")).unwrap();
         assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
@@ -1467,6 +1517,9 @@ mod tests {
 
     #[test]
     fn lock_screen_biometric_verbs_need_sign_in_not_room_unlock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-biometric-lock-screen-gate");
         call("set_owner_pin", pin("0817")).unwrap();
         assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
@@ -1488,6 +1541,9 @@ mod tests {
 
     #[test]
     fn a_verified_biometric_without_the_switch_unlocks_nothing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-biometric-switch-off");
         call("set_owner_pin", pin("0817")).unwrap();
         assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
@@ -1500,6 +1556,9 @@ mod tests {
 
     #[test]
     fn a_changed_apple_enrolment_refuses_and_turns_the_switch_off() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-biometric-enrolment");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
@@ -1517,6 +1576,9 @@ mod tests {
 
     #[test]
     fn an_unavailable_biometric_proof_refuses_the_unlock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-biometric-unavailable");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
@@ -1531,6 +1593,9 @@ mod tests {
 
     #[test]
     fn a_biometric_proof_after_a_new_lock_unlocks_nothing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-biometric-lock-race");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
@@ -1551,6 +1616,9 @@ mod tests {
 
     #[test]
     fn a_biometric_proof_after_another_account_opens_unlocks_nothing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-biometric-account-race");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
@@ -1577,6 +1645,9 @@ mod tests {
 
     #[test]
     fn a_stuck_biometric_prompt_never_stalls_the_pin_worker() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-biometric-stuck");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_face_biometrics(&room.id);
@@ -1594,6 +1665,9 @@ mod tests {
 
     #[test]
     fn set_biometrics_rechecks_the_lock_and_account_after_the_prompt() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-biometric-set-race");
         call("set_owner_pin", pin("0817")).unwrap();
         let (os, hold, entered) =
@@ -1616,6 +1690,9 @@ mod tests {
 
     #[test]
     fn set_biometrics_rechecks_the_account_after_the_prompt() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-biometric-set-account-race");
         call("set_owner_pin", pin("0817")).unwrap();
         let (os, hold, entered) =
@@ -1644,6 +1721,9 @@ mod tests {
 
     #[test]
     fn the_owner_verbs_set_verify_and_lock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-verbs");
         let before = state();
         assert_eq!(before["room_open"], true);
@@ -1728,6 +1808,9 @@ mod tests {
 
     #[test]
     fn closing_the_room_forgets_the_owner_unlock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-close");
         call("set_owner_pin", pin("0817")).unwrap();
         assert!(
@@ -1756,6 +1839,9 @@ mod tests {
 
     #[test]
     fn with_no_room_open_the_verbs_say_so() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::open_room::room_test_turn();
         bir_core::db::set_open_room_database(None);
         bir_core::rooms::use_ephemeral_device_store();
@@ -1777,6 +1863,9 @@ mod tests {
     /// on a thread that is not the engine's.
     #[test]
     fn the_hash_runs_off_the_engine_thread() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-thread");
         let module = register(HostModule::new("bir"));
         let engine = std::thread::current().id();
@@ -1814,6 +1903,9 @@ mod tests {
 
     #[test]
     fn verify_owner_pin_reports_a_lock_that_refuses_the_unlock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-verify-lock-refusal");
         call("set_owner_pin", pin("0817")).unwrap();
         let module = register(HostModule::new("bir"));
@@ -1862,6 +1954,9 @@ mod tests {
     /// back, and the count stops at 6.
     #[test]
     fn twenty_verifies_sent_together_stop_at_the_wait() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-burst");
         call("set_owner_pin", pin("0817")).unwrap();
         for _ in 0..5 {
@@ -1901,6 +1996,9 @@ mod tests {
     /// device was locked; the check still answers, but the room stays locked.
     #[test]
     fn a_lock_during_the_hash_wins() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _room = Room::open("user-lock-race");
         call("set_owner_pin", pin("0817")).unwrap();
         assert_eq!(state()["unlocked"], true);
@@ -1958,6 +2056,9 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_device_db_deleted_under_the_held_connection_reads_lost() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-lost-held");
         call("set_owner_pin", pin("0817")).unwrap();
         let layout = Layout::at(room._folder.path());
@@ -1997,6 +2098,9 @@ mod tests {
     /// delete is checked, so a delete that silently fails can no longer pass for a loss.
     #[test]
     fn a_lost_device_db_reads_lost_and_refuses_a_set() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let room = Room::open("user-lost");
         call("set_owner_pin", pin("0817")).unwrap();
         bir_core::rooms::release_held_device_stores();

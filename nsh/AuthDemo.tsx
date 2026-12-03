@@ -81,6 +81,8 @@ interface Params extends EmailParams {
   clientHandoff?: boolean;
   /** The fake room has biometric unlock switched on. */
   ownerBiometric?: boolean;
+  /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
+  ownerBiometricUnlockMs?: number;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -441,6 +443,16 @@ function fakeAccount(p: Params): void {
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
     h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
+    h.prove_device_owner = async () => {
+      called("prove_device_owner");
+      return { proof: "verified" as const };
+    };
+    h.unlock_owner_biometric = async () => {
+      called("unlock_owner_biometric");
+      if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
+      owner.unlocked = true;
+      return { kind: "face_id" as const, enabled: true, proof: "verified" as const, unlocked: true };
+    };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   const accountForEmail = p.twoRooms

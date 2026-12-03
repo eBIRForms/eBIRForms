@@ -1,6 +1,6 @@
 {
  "v": 1,
- "description": "Microsoft Store asset walk (issue #573): the 1.0.0 first-launch screens, main, forms, a filled form, totals, validation, print preview, calendar, profile. Invented data only; run `just e2e windows store-shots --accounts mock`. Screenshots land in the evidence folder per recipe.",
+ "description": "Microsoft Store asset walk (issue #573): the 1.0.0 first-launch screens, main, forms, a filled form, totals, validation, print preview, calendar and profile at 1600x900. Invented data only; run `just e2e windows store-shots --accounts mock`, then `python scripts/store_shots_collect.py <evidence> <output>` for the ten Store filenames.",
  "params": {
   "tin": "11111111400000",
   "name": "STORE DEMO TAXPAYER",
@@ -32,7 +32,7 @@
   {
    "name": "sign-up",
    "desktop": "sign-up.wants",
-   "linux": "sign-up-linux.wants",
+   "linux": "store-sign-up-linux.wants",
    "android": "sign-up-android.json",
    "required": true,
    "resolve": {

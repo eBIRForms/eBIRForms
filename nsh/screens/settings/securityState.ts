@@ -7,6 +7,7 @@ import { signal } from "nsh";
 import { errorText } from "../../lib/errors";
 import { app, go, store, toast } from "../../shell";
 import { bir, type OwnerBiometricState } from "../../bir";
+import { withSystemProof } from "../auth/biometricFlow";
 
 const pin = signal("");
 const totpCode = signal("");
@@ -72,7 +73,7 @@ export function loadBiometricSecurity(): void {
 export function setBiometricSecurity(enabled: boolean): void {
   if (biometricBusy()) return;
   biometricBusy.set(true);
-  void bir.set_owner_biometrics(enabled)
+  void (enabled ? withSystemProof(() => bir.set_owner_biometrics(enabled)) : bir.set_owner_biometrics(enabled))
     .then((answer) => {
       biometric.set(answer.kind === "none" ? null : answer);
       toast(answer.enabled ? "Biometric unlock is on." : enabled ? "Biometric unlock was not turned on." : "Biometric unlock is off.", "lock");

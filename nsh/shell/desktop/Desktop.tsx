@@ -23,7 +23,7 @@ import { AppButton, Checkbox, Dialog, Text } from "../../ui";
 import { signOut as signOutOfTheAccount } from "../../screens/settings/cloud";
 import {
   aboutOpen, answerClose, answerSending, closeAsk, closePressed, listenToQuitRequests, mainWindow, perform, sendingAsk, setSignOutHandler,
-  showMain, toggleMain, trayShows, useSendingCount, windowShown,
+  showMain, shellChromeMemory, toggleMain, trayShows, useSendingCount, windowShown,
 } from "./actions";
 import { loadClosePrefs } from "./app_keys";
 import { createHotkey } from "./hotkey";
@@ -255,7 +255,6 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
   let seenRevision = 0;
   let screenLocksWere: number | null = null;
   let chromeWasOpen = false;
-  let chromeCloseUnchecked = false;
   cleanup(
     startPolls(
       [
@@ -267,18 +266,12 @@ export function DesktopHost(props: DesktopHostProps): JSX.Element {
             const seen = native.poll();
             screenLocksWere = screenLockPoll(screenLocksWere, seen.screenLocks, () => app.lockOwnerNow());
             if (seen.activate) showMain();
-            if (seen.chromeOpen) {
-              chromeWasOpen = true;
-              chromeCloseUnchecked = false;
-            } else {
-              if (chromeWasOpen) chromeCloseUnchecked = true;
-              chromeWasOpen = false;
-            }
-            // A server-ended sign-in closes the shell chrome without a Settings/menu sign-out. shell_set_chrome
-            // also goes false for the app's own sign-in and owner-lock pages, so the host's account fact decides
-            // once per close; while the owner lock is up the check waits for the page's outcome.
-            if (!seen.chromeOpen && chromeCloseUnchecked && !app.cloudLocked() && !(app.ownerLockApplies() && app.ownerGate() !== "open")) {
-              chromeCloseUnchecked = false;
+            const chrome = shellChromeMemory(seen.chromeOpen, app.chromeVisible(), chromeWasOpen);
+            chromeWasOpen = chrome.wasOpen;
+            // A server-ended sign-in closes the shell chrome without a Settings/menu sign-out. The frame-aware
+            // memory keeps the app's own sign-in and owner-lock covers out of that notice; when one does close
+            // behind the frame, the host account fact decides rather than the chrome flag alone.
+            if (chrome.externallyClosed && !app.cloudLocked() && !(app.ownerLockApplies() && app.ownerGate() !== "open")) {
               let accountOpen = false;
               try {
                 accountOpen = store.call("cloud_account_gate").unlocked;
