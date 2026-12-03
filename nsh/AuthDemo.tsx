@@ -69,16 +69,24 @@ interface Params extends EmailParams {
   gateProbe?: boolean;
   /** A synchronous throw inside loadKept before the admin-lock read (the migration note's storage read). */
   keptThrow?: boolean;
+  /** Account-room owner lock fake: the room exists, optionally with its PIN already set/locked. */
+  ownerRoom?: boolean;
+  /** The account sign-in opens the room: before it there is no room at all, as on first launch. */
+  ownerRoomAfterSignIn?: boolean;
+  ownerPin?: string;
+  ownerPinSet?: boolean;
+  ownerLocked?: boolean;
+  ownerWaiting?: number;
+  /** The fake room has biometric unlock switched on. */
+  ownerBiometric?: boolean;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
   clientRoute?: string;
   /** Show the create-probe button and its result (the client-session bit tests). */
   probe?: boolean;
-  /** Make the first TRUE client-session write fail (the fail-closed sign-in test). */
-  clientWriteFails?: boolean;
-  /** Make the first FALSE client-session write fail (the owner-path settle test). */
-  clientFalseWriteFails?: boolean;
+  /** Emulate two account rooms in one run: the second sign-in gets another database path and another taxpayer. */
+  rooms?: boolean;
 }
 
 /** The second taxpayer (generated data). */
@@ -119,13 +127,12 @@ const migrationReads = signal(0);
 /** The create probe's last answer (probe): "refused" is the host's client-session sentence exactly. */
 const probeResult = signal("probe: not run");
 /** How often a FALSE client-session write was attempted (the owner-path settle test). */
-const falseWrites = signal(0);
 /** The help desk's recovery key, as setup_helpdesk answered it (the readout shows it). */
 let recoveryKey = "";
 
 async function seed(p: Params): Promise<void> {
   if (p.demo) createDemoTaxpayer();
-  if ((p.second || p.twoRooms) && !bir.list_taxpayers().some((t) => t.tin_root === SECOND.root)) {
+  if ((p.second || p.twoRooms || p.rooms) && !bir.list_taxpayers().some((t) => t.tin_root === SECOND.root)) {
     bir.create_taxpayer({ tin_root: "000-111-225", name: SECOND.name, taxpayer_type: "Corporation", head_office: { rdo_code: "039", registered_address: "Quezon City", zip_code: "1100" } });
   }
   if (p.twoRooms) {
@@ -141,8 +148,7 @@ async function seed(p: Params): Promise<void> {
         bir.add_tax_year(head.tin, year, false);
         bir.set_yearly_forms(head.tin, year, ["1601C", "2551Q"]);
         if (!p.twoRooms || t.tin_root === ROOM_A.primary || t.tin_root === ROOM_B.primary) {
-          const opened = await bir.screen_form_open(head.tin, "1601C", year, 1);
-          bir.screen_form_save("1601C", opened.draft);
+          await seedSavedReturnFor(head.tin);
         }
       }
     }
@@ -154,6 +160,7 @@ async function seed(p: Params): Promise<void> {
   if (p.adminTotp) bir.set_admin_totp(p.adminTotp, totpCode(p.adminTotp));
   for (const [root, pin] of Object.entries(p.pins ?? {})) bir.set_taxpayer_pin(root, pin);
   for (const [root, secret] of Object.entries(p.totps ?? {})) bir.set_taxpayer_totp(root, secret, totpCode(secret));
+  if (p.rooms) roomFilterLive = true;
 }
 
 /** The gate and the email sign-in as a test needs them (the dev bypass opens the real gate; a test never reaches the network). */
@@ -165,31 +172,55 @@ const setFakeGateOpen = (unlocked: boolean) => {
   gateOpen = unlocked;
   gateOpenProbe.set(unlocked);
 };
+/** How many room sign-ins the fixture has committed (rooms), for effects that must rerun per room. */
+const roomVersion = signal(0);
+/** Whether the rooms fixture's per-room host view is live (off while the seed creates both rooms). */
+let roomFilterLive = false;
+/** How many cloud-room sign-ins the fixture committed; one is the first room, two the second. */
+let roomSignIns = 0;
+const FIRST_ROOM_ROOT = "000123453";
+function activeRoomRoot(): string {
+  return roomSignIns <= 1 ? FIRST_ROOM_ROOT : SECOND.root;
+}
+function roomVisible(root: string): boolean {
+  return !roomFilterLive || root === activeRoomRoot();
+}
+/** What the backing store really holds while the host view shows only the open room (rooms). */
+const backingVersion = signal(0);
+let backingSummary = () => {
+  backingVersion();
+  return "taxpayers: none | returns: none";
+};
+
+function seedYearsFor(tin: string): void {
+  const year = new Date().getFullYear();
+  if (bir.list_tax_years(tin).length === 0) {
+    bir.add_tax_year(tin, year, false);
+    bir.set_yearly_forms(tin, year, ["1601C", "2551Q"]);
+  }
+}
+
+async function seedSavedReturnFor(tin: string): Promise<void> {
+  const year = new Date().getFullYear();
+  const opened = await bir.screen_form_open(tin, "1601C", year, 1);
+  bir.screen_form_save("1601C", opened.draft);
+  backingVersion.update((n) => n + 1);
+}
+
+function replaceWithSecondRoom(): void {
+  const second = bir.list_taxpayers().find((t) => t.tin_root === SECOND.root);
+  const head = second?.branches[0];
+  if (head) {
+    seedYearsFor(head.tin);
+    void seedSavedReturnFor(head.tin);
+  }
+}
 
 function fakeAccount(p: Params): void {
   const h = bir as unknown as Record<string, unknown>;
   type MigrationKind = "opening" | "moving" | "transient" | "moved_not_opened" | "permanent" | "offered";
   setFakeGateOpen(p.unlocked === true);
   let migrationKind = (p.migrationBlocked ?? p.claim ?? null) as MigrationKind | null;
-  if (p.clientWriteFails || p.clientFalseWriteFails) {
-    const realCall = Door.call;
-    let failedTrue = false;
-    let failedFalse = false;
-    (Door as unknown as { call: typeof Door.call }).call = (name, args) => {
-      if (name === "set_client_session") {
-        if (args[0] === false) falseWrites.set(falseWrites() + 1);
-        if (p.clientWriteFails && !failedTrue && args[0] === true) {
-          failedTrue = true;
-          throw new Error("injected client-session write failure");
-        }
-        if (p.clientFalseWriteFails && !failedFalse && args[0] === false) {
-          failedFalse = true;
-          throw new Error("injected client-session false write failure");
-        }
-      }
-      return realCall(name, args);
-    };
-  }
   if (p.keptThrow) {
     // A synchronous throw, not a rejection: the migration note's storage read inside loadKept is not
     // try-wrapped, so this lands before the admin-lock read exactly as an unexpected exception would.
@@ -211,6 +242,29 @@ function fakeAccount(p: Params): void {
   if (p.gate) {
     const active = (kind: MigrationKind | null) => kind === "opening" || kind === "moving";
     let gateReads = 0;
+    if (p.rooms) {
+      const realSystemInfo = bir.system_info;
+      const realListTaxpayers = bir.list_taxpayers;
+      const realListReturns = bir.list_returns;
+      const realListTaxYears = bir.list_tax_years;
+      const realDeadlinesBetween = bir.deadlines_between;
+      const realAsNeededForms = bir.as_needed_forms;
+      h.system_info = () => ({
+        ...realSystemInfo(),
+        database_path: `/device/rooms/${roomSignIns <= 1 ? "aaaaaaaa" : "bbbbbbbb"}/bir_data.db`,
+      });
+      h.list_taxpayers = () => realListTaxpayers().filter((t) => roomVisible(t.tin_root));
+      h.list_returns = (which: Parameters<typeof bir.list_returns>[0]) => realListReturns(which).filter((row) => roomVisible(row.tin_root));
+      h.list_tax_years = (tin: string) => (roomVisible(tin.slice(0, 9)) ? realListTaxYears(tin) : []);
+      h.deadlines_between = (from: string, to: string) => realDeadlinesBetween(from, to).filter((row) => roomVisible(row.tin_root));
+      h.as_needed_forms = (year: number) => realAsNeededForms(year).filter((row) => roomVisible(row.tin_root));
+      backingSummary = () => {
+        backingVersion();
+        const taxpayers = [...new Set(realListTaxpayers().map((row) => row.tin_root))].sort().join(",");
+        const returns = [...new Set(realListReturns("saved").map((row) => row.tin_root))].sort().join(",");
+        return `taxpayers: ${taxpayers || "none"} | returns: ${returns || "none"}`;
+      };
+    }
     let migrationReadCount = 0;
     const commitAfter = () => p.commitAfter ?? 3;
     const realOpened = bir.cloud_account_session_opened;
@@ -270,7 +324,7 @@ function fakeAccount(p: Params): void {
       const unlocked = gateOpen;
       // lateCommit: the commit lands just after this read, so only the NEXT read answers unlocked.
       if (p.lateCommit) setFakeGateOpen(true);
-      return { unlocked, offline: false, server_url: "http://localhost:3008", email: null, detail: "" };
+      return { unlocked, offline: false, server_url: "http://localhost:3008", email: gateOpen ? "juana@example.com" : null, detail: "" };
     };
     h.migration_state = () => {
       migrationReadCount += 1;
@@ -291,6 +345,9 @@ function fakeAccount(p: Params): void {
     h.cloud_account_session_opened = () => {
       called("cloud_account_session_opened");
       gateReads = 0;
+      roomSignIns += 1;
+      if (p.rooms && roomSignIns === 2) replaceWithSecondRoom();
+      roomVersion.set(roomSignIns);
       if (p.signInClaim) migrationKind = p.signInClaim;
       else setFakeGateOpen(true);
       return realOpened();
@@ -300,6 +357,45 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
+  if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
+    const expected = p.ownerPin ?? "1234";
+    const owner = {
+      room_open: p.ownerRoom === true,
+      store_lost: false,
+      has_pin: p.ownerPinSet === true,
+      has_credential: p.ownerPinSet === true,
+      set_at: null,
+      unlocked: p.ownerLocked !== true,
+      failures: 0,
+      wait_secs: 0,
+    };
+    h.owner_lock_state = () => ({ ...owner, room_open: p.ownerRoom === true || gateOpen });
+    h.set_owner_pin = async (pin: string) => {
+      called("set_owner_pin");
+      owner.has_pin = true;
+      owner.has_credential = true;
+      owner.unlocked = true;
+      return null;
+    };
+    h.verify_owner_pin = async (pin: string) => {
+      called("verify_owner_pin");
+      if (pin === expected) {
+        owner.unlocked = true;
+        return true;
+      }
+      owner.failures += 1;
+      return false;
+    };
+    h.lock_now = () => {
+      called("lock_now");
+      if (!owner.has_pin) return false;
+      owner.unlocked = false;
+      return true;
+    };
+    h.returns_waiting_count = () => p.ownerWaiting ?? 0;
+    h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
+  }
+  if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   const accountForEmail = p.twoRooms
     ? (email: string) => {
         const normalized = email.trim().toLowerCase();
@@ -342,11 +438,12 @@ function Readout() {
         <Text testID="demo-gate">{`gate: ${gateOpenProbe() ? "unlocked" : "locked"}`}</Text>
       </If>
       <Text testID="demo-calls">{`calls: ${calls().join(",") || "none"}`}</Text>
+      <Text testID="demo-notification-withdrawals">{`system notification withdrawals: ${app.systemNotificationWithdrawals()}`}</Text>
       <Text testID="demo-pending-reads">{`pending reads: ${pendingReads()}`}</Text>
       <Text testID="demo-migration-reads">{`migration reads: ${migrationReads()}`}</Text>
       <Text testID="demo-fit">{fitLine()}</Text>
       <Text testID="demo-key">{`key: ${recoveryKey}`}</Text>
-      <Text testID="demo-false-writes">{`false writes: ${falseWrites()}`}</Text>
+      <Text testID="demo-rooms-backing">{`rooms backing ${backingSummary()}`}</Text>
     </View>
   );
 }
@@ -446,13 +543,17 @@ function Demo() {
     });
   }
   if (p.recent) {
-    let pushed = false;
+    let pushedVersion = -1;
     effect(() => {
-      if (!app.booted() || app.cloudLocked() || pushed) return;
-      pushed = true;
+      const version = roomVersion();
+      if (!app.booted() || app.cloudLocked() || pushedVersion === version) return;
+      pushedVersion = version;
       const year = new Date().getFullYear();
       untracked(() => {
-        for (const t of bir.list_taxpayers()) app.pushRecent({ tin: t.branches[0].tin, code: "1601C", year, period: 1, returnKey: null });
+        for (const t of bir.list_taxpayers()) {
+          app.selectTaxpayer(t.tin_root, { quiet: true });
+          app.pushRecent({ tin: t.branches[0].tin, code: "1601C", year, period: 1, returnKey: null });
+        }
       });
     });
   }

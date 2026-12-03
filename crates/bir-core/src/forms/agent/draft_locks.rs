@@ -365,6 +365,58 @@ pub mod annual_corporate {
     /// They are locked the way 1702MX's others rows are, their amounts
     /// computed as fields.json marks them. A draft stored with values there
     /// still files them as stored (form_1702ex.rs is unchanged).
+    /// 1702RT Part III items 23-26 (the payment rows): the official page
+    /// keeps every one of these 16 controls disabled from the markup on
+    /// (BIR-Form1702RTv2018C.hta lines 1027-1111, never re-enabled outside
+    /// the print-only path), so a filed 1702RT can never carry them and the
+    /// official save writes the text boxes "" and the amounts "0". Locked
+    /// here for the page and the assistant alike (#851).
+    pub const RT_PAYMENT_KEYS: [&str; 16] = [
+        "txtPg1Pt3I23DebitMemoC1",
+        "txtPg1Pt3I23DebitMemoC2",
+        "txtPg1Pt3I23DebitMemoC3Date",
+        "txtPg1Pt3I23DebitMemoC4Amount",
+        "txtPg1Pt3I24CheckC1",
+        "txtPg1Pt3I24CheckC2",
+        "txtPg1Pt3I24CheckC3Date",
+        "txtPg1Pt3I24CheckC4Amount",
+        "txtPg1Pt3I25TaxDebitC2",
+        "txtPg1Pt3I25TaxDebitDate",
+        "txtPg1Pt3I25TaxDebitC4Amount",
+        "txtPg1Pt3I26Others",
+        "txtPg1Pt3I26OthersC1",
+        "txtPg1Pt3I26OthersC2",
+        "txtPg1Pt3I26OthersC3Date",
+        "txtPg1Pt3I26OthersC4Amount",
+    ];
+
+    /// 1702MX Part I items 26-29 (the payment rows): the official page keeps
+    /// every one of these 16 controls disabled from the markup on
+    /// (BIR-Form1702MXv2018C.hta lines 1014-1094, never re-enabled outside
+    /// the print-only path), so a filed 1702MX can never carry them. Locked
+    /// here for the page and the assistant alike (#851).
+    pub const MX_PAYMENT_KEYS: [&str; 16] = [
+        "txtPg1Pt1I26CashC1",
+        "txtPg1Pt1I26CashC2",
+        "txtPg1Pt1I26CashC3",
+        "txtPg1Pt1I26CashC4",
+        "txtPg1Pt1I27CheckC1",
+        "txtPg1Pt1I27CheckC2",
+        "txtPg1Pt1I27CheckC3",
+        "txtPg1Pt1I27CheckC4",
+        "txtPg1Pt1I28TaxDebitC2",
+        "txtPg1Pt1I28TaxDebitC3",
+        "txtPg1Pt1I28TaxDebitC4",
+        "txtPg1Pt1I29Others",
+        "txtPg1Pt1I29OthersC1",
+        "txtPg1Pt1I29OthersC2",
+        "txtPg1Pt1I29OthersC3",
+        "txtPg1Pt1I29OthersC4",
+    ];
+
+    /// The lock both payment tables share, in a taxpayer's words (#851).
+    pub const PAYMENT_LOCK: &str = "the official form does not accept payment details here, so anything typed or imported in these boxes will not be filed";
+
     pub const EX_ATTACHED_ROWS: [(&str, &[&str]); 7] = [
         (
             "Item 49",
@@ -736,6 +788,18 @@ pub mod annual_corporate {
                 if let Some(reason) = mx_attached_lock(&key) {
                     locks.insert(key, json!(reason));
                 }
+            }
+        }
+        // 1702RT/1702MX's payment rows BIR's program keeps shut from the
+        // markup on (#851): the official form never files them.
+        if code == "1702RT" {
+            for key in RT_PAYMENT_KEYS {
+                locks.insert(format!("frm1702RT:{key}"), json!(PAYMENT_LOCK));
+            }
+        }
+        if code == "1702MX" {
+            for key in MX_PAYMENT_KEYS {
+                locks.insert(format!("frm1702MX:{key}"), json!(PAYMENT_LOCK));
             }
         }
     }
@@ -2719,6 +2783,7 @@ pub mod pending_notices {
                 item16_2551q_clearance,
                 installment_1606_clearance,
                 previous_payment_clearance,
+                payment_details_notice,
                 schedule1_1601fq_clearance,
                 gated_rows_clearance,
             ],
@@ -2726,6 +2791,51 @@ pub mod pending_notices {
     }
 
     type ClearanceCheck = fn(AgentFormKind, &Value, &Value) -> Vec<(String, String)>;
+
+    /// #851's no-silent-loss notice: a 1702RT or 1702MX draft that newly
+    /// holds payment-detail values (typed before the rows were shut, or
+    /// imported) cannot file them - the official form keeps those controls
+    /// shut and the save drops them. The values stay stored; the notice
+    /// says plainly that they will not be filed.
+    fn payment_details_notice(
+        kind: AgentFormKind,
+        before: &Value,
+        after: &Value,
+    ) -> Vec<(String, String)> {
+        if !matches!(kind.form_code(), "1702RT" | "1702MX") {
+            return Vec::new();
+        }
+        let held = |draft: &Value| {
+            draft["payment_details"]
+                .as_array()
+                .map(|rows| {
+                    rows.iter().any(|row| {
+                        row.as_object().is_some_and(|row| {
+                            row.iter().any(|(key, value)| {
+                                key != "particulars"
+                                    && match value {
+                                        Value::String(text) => !text.is_empty(),
+                                        Value::Number(number) => {
+                                            number.as_f64().unwrap_or(0.0).abs() >= 0.005
+                                        }
+                                        Value::Object(_) => !value.is_null(),
+                                        _ => false,
+                                    }
+                            })
+                        })
+                    })
+                })
+                .unwrap_or(false)
+        };
+        if !held(before) && held(after) {
+            return vec![(
+                "payment_details".to_string(),
+                "The official form does not accept payment details here; these values will not be filed."
+                    .to_string(),
+            )];
+        }
+        Vec::new()
+    }
 
     fn collect_clearances(
         kind: AgentFormKind,
@@ -3010,6 +3120,32 @@ pub mod pending_notices {
 
         use super::{clearance, collect_clearances};
         use crate::forms::agent::AgentFormKind;
+
+        #[test]
+        fn payment_details_notice_fires_only_when_values_newly_appear() {
+            let before = json!({"payment_details": []});
+            let after = json!({"payment_details": [{"drawee": "Sample Bank", "number": "", "amount": 0, "date": null}]});
+            let hits = clearance(AgentFormKind::from_code("1702RT").unwrap(), &before, &after);
+            assert_eq!(hits.len(), 1, "imported payment values are announced");
+            assert!(
+                hits[0].1.contains("will not be filed"),
+                "the note is the plain taxpayer line: {}",
+                hits[0].1
+            );
+            // A re-save of the same draft says nothing again.
+            assert!(
+                clearance(AgentFormKind::from_code("1702RT").unwrap(), &after, &after).is_empty(),
+                "no repeat once the values were already there"
+            );
+            // 1702MX shares the rule; other forms never fire it.
+            assert_eq!(
+                clearance(AgentFormKind::from_code("1702MX").unwrap(), &before, &after).len(),
+                1
+            );
+            assert!(
+                clearance(AgentFormKind::from_code("1702EX").unwrap(), &before, &after).is_empty()
+            );
+        }
 
         #[test]
         fn clearance_collects_every_gate_as_owned_row_keyed_strings() {

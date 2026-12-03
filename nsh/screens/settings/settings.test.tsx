@@ -196,13 +196,13 @@ for (const { name, size } of SIZES) {
         "Importing a backup replaces this account's tax profiles with the backup's. Returns sent after this backup was made will not be in it."
       );
       if (kind === "database") {
-        // The result line carries both sentences: the returns warning and the truthful way back
-        // (no in-app row imports a safety copy back, so it names the support route).
+        // The result line carries both sentences: the returns warning and the way back —
+        // Undo this import, in the app (#523).
         await app.waitFor("id:settings-import-result");
         const line = app.texts().find((t) => t.startsWith("Database imported. Returns sent after this backup"));
         expect(line).toBe(
           "Database imported. Returns sent after this backup was made will not be in it. " +
-            "A copy of what was here before is kept on this device; write to support@buwiz.com to get it back."
+            "A copy of what was here before is kept on this device — Undo this import puts it back."
         );
       } else {
         expect(app.shows("id:settings-import-result")).toBe(false);
@@ -211,6 +211,24 @@ for (const { name, size } of SIZES) {
       await app.waitFor("text:Import", { timeout: 5000 });
       expect(app.enabled("id:settings-import-btn")).toBe(true);
     }
+  }, 120_000);
+
+  test(`${name}: #523 — after an import the result line and Settings show Undo this import, and the undo answers`, async () => {
+    const app = await openSettings(size, { import: "database" }, "transfer");
+    await app.waitFor("id:settings-import-btn");
+    // No copy yet: no Undo control.
+    expect(app.shows("id:settings-import-undo-btn")).toBe(false);
+    await app.press("id:settings-import-btn");
+    await app.waitFor("id:settings-import-result");
+    // The result line's Undo control shows once the copy is on the device.
+    await app.waitFor("id:settings-import-undo-btn");
+    await app.press("id:settings-import-undo-btn");
+    await app.waitFor("text:calls: import_archive | undo_last_import");
+    await app.waitFor("text:The import is undone: the data from before it is back. What was here after the import is kept as a safety copy.");
+    // Settings > Account's safety-copy row shows the same Undo (a phone returns to the list first:
+    // the section is a page of its own there).
+    if (name === "phone") await backToList(app);
+    await goSection(app, "account", "id:settings-account-import-undo-btn");
   }, 120_000);
 
   test(`${name}: Export is the Tax profile's card; with no taxpayer there is nothing to export`, async () => {

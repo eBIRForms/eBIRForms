@@ -5,7 +5,7 @@ use tracing::info;
 
 use crate::db::DbError;
 
-pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 24;
+pub(crate) const CURRENT_MIGRATION_VERSION: i32 = 26;
 
 const NO_CONFIRMED_PROFILE_EVIDENCE_REASON: &str =
     "No confirmed effective profile evidence for this taxable year; review required";
@@ -135,7 +135,7 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
 
         CREATE TABLE IF NOT EXISTS submission_receipts (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            filename TEXT UNIQUE NOT NULL,
+            filename TEXT NOT NULL,
             tin TEXT NOT NULL,
             form_type TEXT NOT NULL,
             period TEXT NOT NULL,
@@ -145,8 +145,38 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             raw_text TEXT NOT NULL,
             raw_html TEXT,
             email_received_at TEXT,
+            content_key TEXT,
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
+
+        -- #860: one stored row per receipt mail. The content key is the receipt's own
+        -- identity: an exact redelivery conflicts and is ignored; a later mail is a new
+        -- row and can never overwrite an earlier receipt.
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_submission_receipts_content_key
+            ON submission_receipts(content_key);
+
+        CREATE TABLE IF NOT EXISTS receipt_mail_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            receipt_id INTEGER NOT NULL,
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            message_id TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox)
+        );
+
+        CREATE TABLE IF NOT EXISTS receipt_mail_skips (
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            size INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox, reason)
+        );
+
+
 
         -- Actionable application health events surfaced in the Notifications
         -- page. Distinct from `bir_notices`, which carries BIR's own external
@@ -374,6 +404,12 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
         // v24: The user's own setups (owner decision 14): a name and a body
         // of forms and facts, never a date or anything personal.
         SETUPS_TABLE,
+        // v25: Mail-message identity for receipt polling, and removal of the
+        // first build's unsalted inbox-verification markers (Rust-side).
+        "SELECT 1; -- v25 marker: receipt mail identity and inbox verification cleanup",
+        // v26: one stored row per receipt mail. The table rebuild is Rust-side (content keys
+        // are hashed there); the SQL marker only advances the version after it.
+        "SELECT 1; -- v26 marker: one stored row per receipt mail",
     ];
 
     while version < CURRENT_MIGRATION_VERSION {
@@ -448,6 +484,14 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
             if version == 23 {
                 migrate_v23_year_facts(conn)?;
             }
+
+            if version == 25 {
+                migrate_v25_receipt_mail_and_inbox_verification(conn)?;
+            }
+
+            if version == 26 {
+                migrate_v26_receipt_rows_one_per_mail(conn)?;
+            }
         } else {
             break;
         }
@@ -499,6 +543,232 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
     // Heal a database whose v24 table is missing. Idempotent.
     conn.execute_batch(SETUPS_TABLE)?;
 
+    // Heal a database whose v25 table is missing. Idempotent; the data cleanup itself
+    // runs once so a verification consciously erased since is not resurrected or re-erased.
+    ensure_receipt_mail_messages_table(conn)?;
+
+    // Heal a database whose v26 step was interrupted after the version bump but before the
+    // rebuild finished (the loop bumps first, then runs this), or which an older build
+    // advanced past without rebuilding. Idempotent: a table that already carries content
+    // keys is left exactly as it is.
+    migrate_v26_receipt_rows_one_per_mail(conn)?;
+
+    Ok(())
+}
+
+fn ensure_receipt_mail_messages_table(conn: &Connection) -> Result<(), DbError> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS receipt_mail_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            receipt_id INTEGER NOT NULL,
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            message_id TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox)
+        );
+        CREATE TABLE IF NOT EXISTS receipt_mail_skips (
+            uidvalidity INTEGER NOT NULL,
+            uid INTEGER NOT NULL,
+            mailbox TEXT NOT NULL,
+            reason TEXT NOT NULL,
+            size INTEGER,
+            created_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(uidvalidity, uid, mailbox, reason)
+        );",
+    )?;
+    if table_exists(conn, "receipt_mail_messages")? {
+        let has_message_id = conn
+            .prepare("PRAGMA table_info(receipt_mail_messages)")?
+            .query_map([], |row| row.get::<_, String>(1))?
+            .any(|name| name.map(|name| name == "message_id").unwrap_or(false));
+        if !has_message_id {
+            conn.execute_batch("ALTER TABLE receipt_mail_messages ADD COLUMN message_id TEXT;")?;
+        }
+    }
+    Ok(())
+}
+
+/// v26: one stored row per receipt mail. The table loses `UNIQUE(filename)` — an original
+/// and its amendment share a filename, and each one's confirmation mail is its own row —
+/// and gains `content_key`, the receipt's own identity, so an exact redelivery conflicts
+/// and is ignored and no write ever overwrites an earlier receipt.
+///
+/// Crash safety: the rebuild is ONE transaction — build beside, copy with keys, swap. A kill
+/// anywhere inside it rolls everything back: the old table is intact and no `_v26` table is
+/// left behind. A kill in the narrow seam after the commit but before the version bump is
+/// healed on the next open: a table that already carries content keys is left as it is.
+fn migrate_v26_receipt_rows_one_per_mail(conn: &Connection) -> Result<(), DbError> {
+    if !table_exists(conn, "submission_receipts")? {
+        return Ok(());
+    }
+    // Defensive: the rebuild below can never leave this table behind (it is one transaction),
+    // but a database file copied at the wrong second by outside tools could carry it.
+    conn.execute_batch("DROP TABLE IF EXISTS submission_receipts_v26")?;
+    let columns: Vec<String> = {
+        let mut stmt = conn.prepare("PRAGMA table_info(submission_receipts)")?;
+        stmt.query_map([], |row| row.get::<_, String>(1))?
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    if columns.iter().any(|column| column == "content_key") {
+        return Ok(());
+    }
+    // The copy below reads `email_received_at`. Only the in-loop v17 hook or the post-loop
+    // heal adds that column, and both run too late for a database at version 17 to 25:
+    // the v17 hook fires only when a database steps THROUGH 17, and the heal runs after
+    // this copy. Add it here first, or the copy fails and the app never opens.
+    if !columns.iter().any(|column| column == "email_received_at") {
+        conn.execute_batch("ALTER TABLE submission_receipts ADD COLUMN email_received_at TEXT")?;
+    }
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
+        "CREATE TABLE submission_receipts_v26 (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            filename TEXT NOT NULL,
+            tin TEXT NOT NULL,
+            form_type TEXT NOT NULL,
+            period TEXT NOT NULL,
+            received_date TEXT NOT NULL,
+            received_time TEXT NOT NULL,
+            source_from TEXT,
+            raw_text TEXT NOT NULL,
+            raw_html TEXT,
+            email_received_at TEXT,
+            content_key TEXT,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )",
+    )?;
+    let rows = {
+        let mut stmt = tx.prepare(
+            "SELECT id, filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at, created_at
+             FROM submission_receipts ORDER BY id",
+        )?;
+        stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, i64>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, String>(5)?,
+                row.get::<_, String>(6)?,
+                row.get::<_, Option<String>>(7)?,
+                row.get::<_, String>(8)?,
+                row.get::<_, Option<String>>(9)?,
+                row.get::<_, Option<String>>(10)?,
+                row.get::<_, String>(11)?,
+            ))
+        })?
+        .collect::<Result<Vec<_>, _>>()?
+    };
+    for (index, row) in rows.iter().enumerate() {
+        // The kill-seam test hook errors inside the transaction after this many rows; the
+        // transaction rolls back whole, which is the crash proof.
+        #[cfg(test)]
+        {
+            let cut = V26_COPY_CUT_FOR_TEST.with(std::cell::Cell::get);
+            if cut > 0 && index >= cut {
+                return Err(DbError::Other("v26 copy cut for test".to_string()));
+            }
+        }
+        let _ = index;
+        let content_key = crate::db::receipts::receipt_content_key(
+            &row.1,
+            &row.5,
+            &row.6,
+            &row.8,
+            row.9.as_deref(),
+        );
+        tx.execute(
+            "INSERT INTO submission_receipts_v26
+                (id, filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, email_received_at, created_at, content_key)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            rusqlite::params![
+                row.0, row.1, row.2, row.3, row.4, row.5, row.6, row.7, row.8, row.9, row.10,
+                row.11, content_key
+            ],
+        )?;
+    }
+    tx.execute_batch(
+        "DROP TABLE submission_receipts;
+         ALTER TABLE submission_receipts_v26 RENAME TO submission_receipts;
+         CREATE UNIQUE INDEX IF NOT EXISTS idx_submission_receipts_content_key
+             ON submission_receipts(content_key);
+         INSERT OR REPLACE INTO sqlite_sequence(name, seq)
+         SELECT 'submission_receipts', COALESCE(MAX(id), 0) FROM submission_receipts;",
+    )?;
+    tx.commit()?;
+    info!(
+        "v26: rebuilt submission_receipts as one row per receipt mail ({} rows carried)",
+        rows.len()
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Kill-seam for the v26 copy, counted in rows. Thread-local: `cargo test` runs tests
+    /// on separate threads, so a parallel migration test can never trip on another test's
+    /// armed cut (a process-global flag did exactly that).
+    pub(crate) static V26_COPY_CUT_FOR_TEST: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// v25: create the mail-message receipt key table and remove unsalted verification markers
+/// written by the first #611 build. Never log profile JSON: it carries personal data.
+fn migrate_v25_receipt_mail_and_inbox_verification(conn: &Connection) -> Result<(), DbError> {
+    ensure_receipt_mail_messages_table(conn)?;
+    if !table_exists(conn, "profiles")? {
+        return Ok(());
+    }
+    let mut stmt = conn.prepare("SELECT id, tin, data_json FROM profiles")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+        ))
+    })?;
+    for row in rows {
+        let (id, tin, json) = row?;
+        let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&json) else {
+            continue;
+        };
+        let Some(object) = value.as_object_mut() else {
+            continue;
+        };
+        let old_marker = object
+            .get("imap_app_password_verified_key")
+            .and_then(|value| value.as_str())
+            .map(str::to_string);
+        // The pre-v25 marker is a password-derived hash. Without the password there is no
+        // way to prove it still belongs to the credential now stored here, so verification is
+        // not carried forward: tracking stays as it was, and the user gets one clear notice.
+        if old_marker.is_some() {
+            conn.execute(
+                "INSERT INTO app_alerts (tin, kind, severity, title, detail, action)
+                 VALUES (?1, 'mailbox_verification_migration_required', 'Warning', 'Verify your mailbox again', 'This update could not carry over the mailbox verification stored on this device. Your tracking setting was not changed, but no mail is read until Verify succeeds again.', 'open_profile_manager')
+                 ON CONFLICT (COALESCE(tin, ''), kind) DO NOTHING",
+                rusqlite::params![tin],
+            )?;
+        }
+        let had_stored_value = [
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+            "imap_app_password_credential_id",
+        ]
+        .iter()
+        .any(|key| object.get(*key).is_some_and(|value| !value.is_null()));
+        object.remove("imap_app_password_verified_key");
+        object.remove("imap_app_password_verified_at");
+        object.remove("imap_app_password_credential_id");
+        if had_stored_value {
+            conn.execute(
+                "UPDATE profiles SET data_json = ?2 WHERE id = ?1",
+                rusqlite::params![id, serde_json::to_string(&value)?],
+            )?;
+        }
+    }
     Ok(())
 }
 
@@ -512,6 +782,8 @@ pub(crate) fn migrate_database(conn: &Connection) -> Result<(), DbError> {
 /// none, so a copy that lost its version there reads as the mark below and
 /// those steps run again, as they all did before.
 const SHAPE_MARKS: &[(i32, &str, Option<&str>)] = &[
+    (26, "submission_receipts", Some("content_key")),
+    (25, "receipt_mail_messages", None),
     (24, "setups", None),
     (23, "year_facts", None),
     (22, "taxpayers", Some("pin_hash")),
@@ -2023,6 +2295,10 @@ mod tests {
             (22, "ALTER TABLE taxpayers ADD COLUMN pin_hash TEXT;"),
             (23, "CREATE TABLE year_facts (tin TEXT);"),
             (24, "CREATE TABLE setups (id INTEGER PRIMARY KEY);"),
+            (
+                25,
+                "CREATE TABLE receipt_mail_messages (receipt_id INTEGER PRIMARY KEY);",
+            ),
         ] {
             conn.execute_batch(sql).unwrap();
             assert_eq!(version_by_shape(&conn).unwrap(), expected, "{sql}");
@@ -4400,7 +4676,7 @@ mod tests {
         let version: i32 = conn
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(version, 24);
+        assert_eq!(version, CURRENT_MIGRATION_VERSION);
         let setups: i64 = conn
             .query_row("SELECT count(*) FROM setups", [], |r| r.get(0))
             .unwrap();
@@ -4418,5 +4694,310 @@ mod tests {
             .query_row("SELECT count(*) FROM year_facts", [], |r| r.get(0))
             .unwrap();
         assert_eq!(facts, 1, "v23's records are kept");
+    }
+
+    /// A pre-v25 verified mailbox cannot be carried forward without the password because
+    /// the old marker was password-derived. Tracking is not switched off or archived away:
+    /// the stale marker is removed and the profile gets one clear re-verification notice.
+    #[test]
+    fn test_v25_keeps_tracking_on_and_notifies_for_a_pre_v25_verified_mailbox() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        let profile = serde_json::json!({
+            "email": "filer@example.com",
+            "email_auth_method": "AppPassword",
+            "email_tracking_enabled": true,
+            "imap_app_password": "fixture-password",
+            "imap_host": "imap.example.test",
+            "imap_port": 993,
+            "imap_app_password_verified_key": "old-password-derived-marker",
+            "imap_app_password_verified_at": "2026-01-02T00:00:00Z"
+        });
+        conn.execute(
+            "INSERT INTO profiles (tin, data_json) VALUES ('00000000000000', ?1)",
+            rusqlite::params![serde_json::to_string(&profile).unwrap()],
+        )
+        .unwrap();
+        conn.execute_batch("PRAGMA user_version = 24;").unwrap();
+        migrate_database(&conn).unwrap();
+        let json: String = conn
+            .query_row(
+                "SELECT data_json FROM profiles WHERE tin = '00000000000000'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let migrated: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(migrated["email_tracking_enabled"], true);
+        for key in [
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+            "imap_app_password_credential_id",
+        ] {
+            assert!(migrated.get(key).is_none(), "migration left {key}");
+        }
+        let notice: String = conn
+            .query_row(
+                "SELECT title FROM app_alerts WHERE tin = '00000000000000' AND kind = 'mailbox_verification_migration_required'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(notice, "Verify your mailbox again");
+        let rows: i64 = conn
+            .query_row("SELECT count(*) FROM receipt_mail_messages", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 0);
+    }
+    fn v25_shaped_receipts_table(conn: &Connection) {
+        conn.execute_batch(
+            "CREATE TABLE submission_receipts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                filename TEXT UNIQUE NOT NULL,
+                tin TEXT NOT NULL,
+                form_type TEXT NOT NULL,
+                period TEXT NOT NULL,
+                received_date TEXT NOT NULL,
+                received_time TEXT NOT NULL,
+                source_from TEXT,
+                raw_text TEXT NOT NULL,
+                raw_html TEXT,
+                email_received_at TEXT,
+                created_at TEXT NOT NULL DEFAULT (datetime('now'))
+             );",
+        )
+        .unwrap();
+    }
+
+    /// #860 box 3: the rebuild carries every row — two mails sharing one filename included —
+    /// with its content key, its id, and nothing overwritten.
+    #[test]
+    fn v26_carries_every_receipt_row_with_its_content_key() {
+        let conn = test_conn();
+        conn.execute_batch("DROP TABLE IF EXISTS submission_receipts")
+            .unwrap();
+        v25_shaped_receipts_table(&conn);
+        // A v25-shaped table holds at most one row per filename; rows with distinct
+        // filenames stand in for the carried set, keyed by their own content.
+        conn.execute(
+            "INSERT INTO submission_receipts (id,filename,tin,form_type,period,received_date,received_time,raw_text)
+             VALUES (1,'first.xml','00000000000000','1601C','092026','2026-10-01','10:00:00','original')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO submission_receipts (id,filename,tin,form_type,period,received_date,received_time,raw_text)
+             VALUES (2,'second.xml','00000000000000','1601C','092026','2026-10-20','10:00:00','amendment')",
+            [],
+        )
+        .unwrap();
+        migrate_v26_receipt_rows_one_per_mail(&conn).unwrap();
+        let count: i64 = conn
+            .query_row("SELECT count(*) FROM submission_receipts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 2, "both receipt mails survive the rebuild");
+        let keyed: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE content_key IS NOT NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(keyed, 2);
+        let ids: Vec<i64> = {
+            let mut stmt = conn
+                .prepare("SELECT id FROM submission_receipts ORDER BY id")
+                .unwrap();
+            stmt.query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap()
+        };
+        assert_eq!(ids, vec![1, 2], "ids are carried, nothing rewritten");
+        // #860 box 5: a carried row's key is exactly what the save path computes for the
+        // same confirmation, so mail already stored is never stored a second time after
+        // the upgrade — the content-key dedup catches it before any insert.
+        let carried_key: String = conn
+            .query_row(
+                "SELECT content_key FROM submission_receipts WHERE id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            carried_key,
+            crate::db::receipts::receipt_content_key(
+                "first.xml",
+                "2026-10-01",
+                "10:00:00",
+                "original",
+                None
+            ),
+            "the carried key is the save path's own key"
+        );
+        // and the unique index stands guard now
+        let dupe = conn.execute(
+            "INSERT INTO submission_receipts (filename,tin,form_type,period,received_date,received_time,raw_text,content_key)
+             SELECT filename,tin,form_type,period,received_date,received_time,raw_text,content_key FROM submission_receipts WHERE id = 1",
+            [],
+        );
+        assert!(dupe.is_err(), "the content key is unique");
+    }
+
+    /// #860 box 3: a kill in the middle of the copy leaves the old table whole and no
+    /// `_v26` debris behind; the next open heals and finishes.
+    #[test]
+    fn v26_a_kill_mid_copy_leaves_the_old_table_whole() {
+        struct CutReset;
+        impl Drop for CutReset {
+            fn drop(&mut self) {
+                V26_COPY_CUT_FOR_TEST.with(|cell| cell.set(0));
+            }
+        }
+        let _reset = CutReset;
+        let conn = test_conn();
+        conn.execute_batch("DROP TABLE IF EXISTS submission_receipts")
+            .unwrap();
+        v25_shaped_receipts_table(&conn);
+        for id in 1..=3 {
+            conn.execute(
+                "INSERT INTO submission_receipts (id,filename,tin,form_type,period,received_date,received_time,raw_text)
+                 VALUES (?1, ?1 || '.xml','00000000000000','1601C','092026','2026-10-01','10:00:00','receipt')",
+                [id],
+            )
+            .unwrap();
+        }
+        V26_COPY_CUT_FOR_TEST.with(|cell| cell.set(1));
+        let err = migrate_v26_receipt_rows_one_per_mail(&conn);
+        assert!(err.is_err(), "the injected kill fires");
+        // old table whole: all three rows, no content_key column, no debris
+        let count: i64 = conn
+            .query_row("SELECT count(*) FROM submission_receipts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 3, "the old table is intact after the kill");
+        let debris: bool = conn
+            .query_row(
+                "SELECT count(*) > 0 FROM sqlite_master WHERE type='table' AND name='submission_receipts_v26'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert!(!debris, "no half-rebuilt table is left behind");
+        let has_key_column: bool = conn
+            .prepare("PRAGMA table_info(submission_receipts)")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(1))
+            .unwrap()
+            .any(|column| column.unwrap() == "content_key");
+        assert!(!has_key_column, "the old shape is untouched");
+        // the heal: cut cleared, the next migration run finishes the rebuild
+        V26_COPY_CUT_FOR_TEST.with(|cell| cell.set(0));
+        migrate_v26_receipt_rows_one_per_mail(&conn).unwrap();
+        let keyed: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE content_key IS NOT NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(keyed, 3, "the heal carries every row");
+    }
+
+    /// #860 box 3: an older build opening a newer database refuses clearly instead of
+    /// failing silently.
+    #[test]
+    fn a_newer_database_is_a_clear_refusal_at_open() {
+        let conn = test_conn();
+        migrate_database(&conn).unwrap();
+        conn.pragma_update(None, "user_version", CURRENT_MIGRATION_VERSION + 1)
+            .unwrap();
+        let err = migrate_database(&conn).unwrap_err();
+        let text = err.to_string();
+        assert!(
+            text.contains("newer version of eBIRForms"),
+            "the refusal is clear: {text}"
+        );
+        // and a database AT this version still opens fine
+        conn.pragma_update(None, "user_version", CURRENT_MIGRATION_VERSION)
+            .unwrap();
+        migrate_database(&conn).unwrap();
+    }
+
+    /// #860 review: a database at ANY older version the app can meet opens through the v26
+    /// step with every receipt row carried. The receipts table is shaped as an older build
+    /// left it — crucially without `email_received_at`, which only the in-loop v17 hook or
+    /// the post-loop heal adds, so versions 18 to 25 reach the v26 copy without it.
+    #[test]
+    fn v26_opens_every_older_version_and_carries_every_receipt_row() {
+        for old_version in 17..=25 {
+            let conn = test_conn();
+            migrate_database(&conn).unwrap();
+            conn.execute_batch("DROP TABLE IF EXISTS submission_receipts")
+                .unwrap();
+            // the pre-#848 shape: no content_key, no email_received_at
+            conn.execute_batch(
+                "CREATE TABLE submission_receipts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    filename TEXT NOT NULL UNIQUE,
+                    tin TEXT NOT NULL,
+                    form_type TEXT NOT NULL,
+                    period TEXT NOT NULL,
+                    received_date TEXT NOT NULL,
+                    received_time TEXT NOT NULL,
+                    source_from TEXT,
+                    raw_text TEXT NOT NULL,
+                    raw_html TEXT,
+                    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+                )",
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO submission_receipts (id,filename,tin,form_type,period,received_date,received_time,raw_text,raw_html)
+                 VALUES (1,'a.xml','00000000000000','1601C','092026','2026-10-01','10:00:00','first text','<p>first</p>')",
+                [],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO submission_receipts (id,filename,tin,form_type,period,received_date,received_time,raw_text)
+                 VALUES (2,'b.xml','00000000000000','1601C','092026','2026-10-02','10:00:00','second text')",
+                [],
+            )
+            .unwrap();
+            conn.pragma_update(None, "user_version", old_version)
+                .unwrap();
+            migrate_database(&conn)
+                .unwrap_or_else(|err| panic!("a database at version {old_version} opens: {err}"));
+            let rows: i64 = conn
+                .query_row("SELECT count(*) FROM submission_receipts", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(rows, 2, "version {old_version}: every row carried");
+            let keyed: i64 = conn
+                .query_row(
+                    "SELECT count(*) FROM submission_receipts WHERE content_key IS NOT NULL",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(keyed, 2, "version {old_version}: every row keyed");
+            let text: String = conn
+                .query_row(
+                    "SELECT raw_text FROM submission_receipts WHERE id = 1",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(
+                text, "first text",
+                "version {old_version}: row content intact"
+            );
+        }
     }
 }

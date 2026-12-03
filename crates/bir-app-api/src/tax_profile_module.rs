@@ -15,7 +15,6 @@ use bir_core::forms::agent::carry;
 use bir_core::forms::registry::canonical_form_code;
 use bir_core::profile::{
     EmailAuthMethod, IncomeTaxElection, TaxClassification, TaxpayerProfile, TaxpayerType,
-    inbox_emails_match,
 };
 use bir_core::tax_profile::{
     BranchFacts, BranchField, BranchUpdate, FieldSetting, FormTemplate, NewBranch, NewTaxpayer,
@@ -241,6 +240,14 @@ export interface InboxState {
     google_available: boolean;
     oauth_inbox_email: string | null;
     oauth_updated_at: string | null;
+    /** Tracking is on but this device has no verified credential for the stored app password. */
+    verification_needed: boolean;
+    /** Empty unless verification is needed; person-facing, with no mailbox address. */
+    verification_message: string;
+    /** Count of receipt mail skipped because it exceeded the implementation's 2 MiB safety cap. */
+    skipped_too_large: number;
+    /** Count of receipt mail skipped because the mail server did not report its size. */
+    skipped_size_unknown: number;
     /** A return on this inbox, sent within the last `window_days` days, still waits for its BIR email: the inbox is checked. */
     still_pending: boolean;
     /** A return on this inbox sent more than `window_days` days ago is still Submitted: no BIR email was found and it is no longer looked for. */
@@ -690,7 +697,9 @@ fn reject_wrong_check_digit(tin_root: &str) -> Result<(), HostError> {
 }
 
 fn create_taxpayer(arguments: &HostArguments) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
+    // Fail closed before input validation: a client never learns whether a
+    // would-be profile's fields were otherwise valid.
+    with_database(crate::client_session::ensure_profile_creation_allowed)?;
     let input = object_argument(arguments, 0)?;
     let head = input.get("head_office").cloned().unwrap_or(Value::Null);
     let fact = |key: &str| -> Result<String, HostError> {
@@ -772,7 +781,6 @@ fn move_taxpayer_tin(arguments: &HostArguments) -> HostResult {
 // ---------- branches ----------
 
 fn create_branch(arguments: &HostArguments) -> HostResult {
-    crate::client_session::ensure_profile_creation_allowed()?;
     let tin_root = arguments.string(0)?;
     let input = object_argument(arguments, 1)?;
     let new = NewBranch {
@@ -781,6 +789,7 @@ fn create_branch(arguments: &HostArguments) -> HostResult {
         fields: field_settings(&input)?,
     };
     with_database(|db| {
+        crate::client_session::ensure_profile_creation_allowed(db)?;
         let branch = db.create_branch(tin_root, new).map_err(host_error)?;
         Ok(branch_record(&branch))
     })
@@ -1248,6 +1257,16 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
         .into_iter()
         .filter(|job| job.command.as_deref() == Some(poll_command.as_str()))
         .max_by_key(|job| job.last_run_at.clone().unwrap_or_default());
+    let verification_needed = profile.email_tracking_enabled
+        && profile.email_auth_method == EmailAuthMethod::AppPassword
+        && profile
+            .imap_app_password
+            .as_deref()
+            .is_some_and(|password| !password.trim().is_empty())
+        && !profile.has_verified_imap_app_password();
+    let (skipped_too_large, skipped_size_unknown) = db
+        .receipt_mail_skip_counts(&inbox)
+        .map_err(|error| HostError::new(error.to_string()))?;
     Ok(HostObject::new()
         .field("tin", tin)
         .field("inbox_email", inbox.clone())
@@ -1259,6 +1278,15 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
             },
         )
         .field("tracking_enabled", profile.email_tracking_enabled)
+        .field("verification_needed", verification_needed)
+        .field(
+            "verification_message",
+            if verification_needed {
+                "Verify your mailbox again to continue receipt tracking."
+            } else {
+                ""
+            },
+        )
         .field("imap_login", profile.imap_email.clone().unwrap_or_default())
         .field(
             "imap_host",
@@ -1299,6 +1327,8 @@ fn inbox_state_value(db: &Database, tin: &str) -> Result<HostValue, HostError> {
                 .map_or(HostValue::Null, HostValue::Str),
         )
         .field("still_pending", still_pending)
+        .field("skipped_too_large", skipped_too_large)
+        .field("skipped_size_unknown", skipped_size_unknown)
         .field("past_window", past_window)
         .field("window_days", bir_core::email::BIR_EMAIL_WINDOW_DAYS)
         .field("matching_tins", strings(matching_tins))
@@ -1387,24 +1417,8 @@ fn set_inbox_app_password(arguments: &HostArguments) -> HostResult {
         // Choosing app-password sign-in retires the inbox's Google grant, exactly like Disconnect.
         db.disconnect_google_oauth_for_inbox(&inbox)
             .map_err(|error| HostError::new(error.to_string()))?;
-        // One mailbox has one IMAP login. Keep every TIN sharing it on the credential Verify used,
-        // so the inbox-keyed poll cannot pick a sibling with a different server or password.
-        let source = load_inbox_profile(db, tin)?;
-        for mut sibling in db
-            .list_profiles()
-            .map_err(|error| HostError::new(error.to_string()))?
-        {
-            if sibling.tin.full() == tin || !inbox_emails_match(sibling.inbox_email(), &inbox) {
-                continue;
-            }
-            sibling.email_auth_method = EmailAuthMethod::AppPassword;
-            sibling.imap_email = source.imap_email.clone();
-            sibling.imap_host = source.imap_host.clone();
-            sibling.imap_port = source.imap_port;
-            sibling.imap_app_password = source.imap_app_password.clone();
-            db.save_profile(sibling)
-                .map_err(|error| HostError::new(error.to_string()))?;
-        }
+        // Profiles keep their own credentials. The poll orders the credentials already stored on
+        // the mailbox instead of copying this one onto a sibling, another host, or another method.
         // A return still waiting for the BIR's email is watched again through the new way in.
         bir_core::background_cron::reschedule_email_polls_for_inbox(db, &inbox);
         inbox_state_value(db, tin)
@@ -1552,6 +1566,7 @@ fn apply_connection_result(
     tin: &str,
     result: Result<Option<String>, anyhow::Error>,
     generation: Option<u64>,
+    tested_key: Option<String>,
 ) -> HostResult {
     refuse_if_room_changed(generation)?;
     let guard = lock_db(db)?;
@@ -1563,11 +1578,24 @@ fn apply_connection_result(
                 let _ = guard.update_inbox_oauth_access_token(&inbox, &token);
             }
             let mut profile = load_inbox_profile(&guard, tin)?;
+            if let Some(key) = tested_key.as_deref()
+                && !profile.mark_imap_app_password_verified(key, chrono::Utc::now())
+            {
+                return Ok(HostObject::new()
+                    .field("ok", false)
+                    .field(
+                        "message",
+                        "The password changed while it was being verified. Verify the new password.",
+                    )
+                    .field("state", inbox_state_value(&guard, tin)?)
+                    .into());
+            }
             profile.email_tracking_enabled = true;
             let inbox = profile.inbox_email().to_string();
             guard
                 .save_profile(profile)
                 .map_err(|error| HostError::new(error.to_string()))?;
+            let _ = guard.resolve_alert(Some(tin), "mailbox_verification_migration_required");
             bir_core::background_cron::reschedule_email_polls_for_inbox(&guard, &inbox);
             Ok(HostObject::new()
                 .field("ok", true)
@@ -1579,16 +1607,23 @@ fn apply_connection_result(
                 .into())
         }
         Err(error) => {
-            tracing::warn!(%error, "IMAP login failed");
+            tracing::warn!(
+                "{}",
+                bir_core::logging::redact_external_text_for_log(
+                    &bir_core::email::masked_external_error_text(&error)
+                )
+            );
             let mut profile = load_inbox_profile(&guard, tin)?;
             let app_password_login = profile.email_auth_method == EmailAuthMethod::AppPassword;
-            profile.email_tracking_enabled = false;
-            guard
-                .save_profile(profile)
-                .map_err(|error| HostError::new(error.to_string()))?;
             let probe_kind = error
                 .downcast_ref::<bir_core::email::MailProbeError>()
                 .map(|probe| probe.kind());
+            if probe_kind == Some(bir_core::email::MailProbeFailureKind::LoginRefused) {
+                profile.email_tracking_enabled = false;
+                guard
+                    .save_profile(profile)
+                    .map_err(|error| HostError::new(error.to_string()))?;
+            }
             let failure = probe_kind
                 .map(|kind| kind.name().to_string())
                 .unwrap_or_else(|| {
@@ -1622,11 +1657,30 @@ fn test_inbox_connection_run(
 ) -> HostResult {
     let profile = {
         let guard = lock_db(db)?;
-        load_inbox_profile(&guard, tin)?
+        let mut profile = load_inbox_profile(&guard, tin)?;
+        // A credential written before random verification ids existed gets one before its first
+        // verification; otherwise success could never be tied to the tuple that was probed.
+        if profile.email_auth_method == EmailAuthMethod::AppPassword
+            && profile.imap_app_password_credential_key().is_none()
+        {
+            let before = profile.imap_app_password_credential_id.clone();
+            profile.ensure_imap_app_password_credential_key();
+            if profile.imap_app_password_credential_id != before
+                && profile.imap_app_password_credential_id.is_some()
+            {
+                guard
+                    .save_profile(profile.clone())
+                    .map_err(|error| HostError::new(error.to_string()))?;
+            }
+        }
+        profile
     };
+    // Verify binds its result to the exact mailbox/host/port/password it is about to test.
+    // A Save that changes any of them while the probe runs cannot inherit the verdict.
+    let tested_key = profile.imap_app_password_credential_key();
     // The IMAP probe runs with the lock released — it can take many seconds.
     let result = run_connection_test(&profile)?;
-    apply_connection_result(db, tin, result, generation)
+    apply_connection_result(db, tin, result, generation, tested_key)
 }
 
 /// The IMAP login probe leg: bir-core's `test_connection`. Tests run only a
@@ -2222,9 +2276,15 @@ mod tests {
     #[test]
     fn create_taxpayer_refuses_a_client_session() {
         use_ephemeral_database();
-        crate::client_session::set_client_session(true);
-        let error = create_with("000-123-453").unwrap_err();
-        crate::client_session::set_client_session(false);
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
+        let error = call(
+            create_taxpayer,
+            vec![
+                json!({"tin_root": "000-123-453", "name": "Juana Santos", "taxpayer_type": "Individual", "head_office": {}}),
+            ],
+        )
+        .unwrap_err();
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         let exists =
             with_database(|db| Ok(db.get_taxpayer("000123453").map_err(host_error)?.is_some()))
@@ -2235,7 +2295,7 @@ mod tests {
     #[test]
     fn create_branch_refuses_a_client_session() {
         setup();
-        crate::client_session::set_client_session(true);
+        with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = call(
             create_branch,
             vec![
@@ -2244,7 +2304,7 @@ mod tests {
             ],
         )
         .unwrap_err();
-        crate::client_session::set_client_session(false);
+        with_database(|db| crate::client_session::clear_taxpayer_sign_in(db)).unwrap();
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         let branches = with_database(|db| {
             Ok(db
@@ -2292,6 +2352,7 @@ mod tests {
 
     #[test]
     fn a_wrong_digit_spaced_like_the_store_allows_is_still_refused() {
+        let _turn = crate::open_room::room_test_turn();
         // The store's own normalization drops spaces as well as dashes, so
         // the check sees the same nine digits however they were spaced.
         for typed in ["000 123 454", " 000123454 ", "000-123 454"] {
@@ -2927,8 +2988,10 @@ mod tests {
         assert!(refused.unwrap_err().contains("inbox email"));
     }
 
+    /// #611: saving credentials on one profile never copies them onto a sibling. In particular a sibling
+    /// using another sign-in method or another IMAP server keeps exactly what it had.
     #[test]
-    fn set_inbox_app_password_clears_google_and_copies_the_credentials_to_every_sibling() {
+    fn set_inbox_app_password_clears_google_without_copying_credentials_to_a_sibling() {
         setup();
         ok(
             create_taxpayer,
@@ -2946,6 +3009,11 @@ mod tests {
                 None,
             )
             .unwrap();
+            let mut sibling = db.get_profile("00012345300000").unwrap().unwrap();
+            sibling.email_auth_method = bir_core::profile::EmailAuthMethod::GoogleOAuth;
+            sibling.imap_host = Some("imap.sibling.test".to_string());
+            sibling.imap_port = Some(995);
+            db.save_profile(sibling).unwrap();
             Ok(())
         })
         .unwrap();
@@ -2963,20 +3031,26 @@ mod tests {
                     .unwrap()
                     .is_none()
             );
-            for tin in [HEAD, "00012345300000"] {
-                let profile = db.get_profile(tin).unwrap().unwrap();
-                assert_eq!(
-                    profile.email_auth_method,
-                    bir_core::profile::EmailAuthMethod::AppPassword
-                );
-                assert_eq!(profile.imap_host.as_deref(), Some("imap.example.test"));
-                assert_eq!(profile.imap_port, Some(993));
-                assert_eq!(
-                    profile.imap_app_password.as_deref(),
-                    Some("fixture-password")
-                );
-                assert!(!profile.has_usable_oauth_refresh());
-            }
+            let profile = db.get_profile(HEAD).unwrap().unwrap();
+            assert_eq!(
+                profile.email_auth_method,
+                bir_core::profile::EmailAuthMethod::AppPassword
+            );
+            assert_eq!(profile.imap_host.as_deref(), Some("imap.example.test"));
+            assert_eq!(profile.imap_port, Some(993));
+            assert_eq!(
+                profile.imap_app_password.as_deref(),
+                Some("fixture-password")
+            );
+
+            let sibling = db.get_profile("00012345300000").unwrap().unwrap();
+            assert_eq!(
+                sibling.email_auth_method,
+                bir_core::profile::EmailAuthMethod::GoogleOAuth
+            );
+            assert_eq!(sibling.imap_host.as_deref(), Some("imap.sibling.test"));
+            assert_eq!(sibling.imap_port, Some(995));
+            assert_eq!(sibling.imap_app_password, None);
             Ok(())
         })
         .unwrap();
@@ -3138,21 +3212,27 @@ mod tests {
     }
 
     #[test]
-    fn apply_connection_result_enables_tracking_on_success_and_clears_on_failure() {
+    fn apply_connection_result_enables_tracking_and_a_network_failure_changes_nothing() {
         setup();
         let db = database_handle().unwrap();
-        let success = to_json(&apply_connection_result(&db, HEAD, Ok(None), None).unwrap());
+        let success = to_json(&apply_connection_result(&db, HEAD, Ok(None), None, None).unwrap());
         assert_eq!(success["ok"], true);
         assert_eq!(success["state"]["tracking_enabled"], true);
 
         let failure = to_json(
-            &apply_connection_result(&db, HEAD, Err(anyhow::anyhow!("IMAP login refused")), None)
-                .unwrap(),
+            &apply_connection_result(
+                &db,
+                HEAD,
+                Err(anyhow::anyhow!("connection reset by peer")),
+                None,
+                None,
+            )
+            .unwrap(),
         );
         assert_eq!(failure["ok"], false);
         assert_eq!(
             failure["message"].as_str().unwrap(),
-            "Connection failed: server not reached"
+            "Connection failed: could not reach the mail server, try again"
         );
         assert!(
             !failure["message"]
@@ -3160,7 +3240,7 @@ mod tests {
                 .unwrap()
                 .contains("IMAP login refused")
         );
-        assert_eq!(failure["state"]["tracking_enabled"], false);
+        assert_eq!(failure["state"]["tracking_enabled"], true);
     }
 
     #[test]
@@ -3170,7 +3250,7 @@ mod tests {
         for (kind, name) in [
             (
                 bir_core::email::MailProbeFailureKind::ServerNotReached,
-                "server not reached",
+                "could not reach the mail server, try again",
             ),
             (
                 bir_core::email::MailProbeFailureKind::SecureConnectionFailed,
@@ -3185,18 +3265,71 @@ mod tests {
                 "not a mail server",
             ),
         ] {
+            with_database(|db| {
+                let mut profile = db.get_profile(HEAD).unwrap().unwrap();
+                profile.email_tracking_enabled = true;
+                db.save_profile(profile).unwrap();
+                Ok(())
+            })
+            .unwrap();
             let error = anyhow::Error::new(bir_core::email::MailProbeError::new(
                 kind,
                 "local mock detail",
             ));
-            let failure = to_json(&apply_connection_result(&db, HEAD, Err(error), None).unwrap());
+            let failure =
+                to_json(&apply_connection_result(&db, HEAD, Err(error), None, None).unwrap());
             let expected = if kind == bir_core::email::MailProbeFailureKind::LoginRefused {
                 format!("Connection failed: {name}. Type the app password.")
             } else {
                 format!("Connection failed: {name}")
             };
             assert_eq!(failure["message"].as_str().unwrap(), expected);
+            let expected_tracking = kind != bir_core::email::MailProbeFailureKind::LoginRefused;
+            assert_eq!(
+                failure["state"]["tracking_enabled"], expected_tracking,
+                "only a server refusal may turn tracking off"
+            );
         }
+    }
+
+    #[test]
+    fn missing_mailbox_verification_never_archives_the_check_job() {
+        setup();
+        ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "app_password": "abcd efgh ijkl mnop"}),
+            ],
+        );
+        with_database(|db| {
+            db.save_job(poll_job("receipts@example.com")).unwrap();
+            Ok(())
+        })
+        .unwrap();
+        TEST_INBOX_POLL.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_email, _db| {
+                (
+                    false,
+                    true,
+                    Some("Verify your mailbox again to continue receipt tracking.".to_string()),
+                )
+            }));
+        });
+        let db = database_handle().unwrap();
+        let result = to_json(&check_inbox_now_run(HEAD, &db).unwrap());
+        assert_eq!(result["still_pending"], true);
+        with_database(|db| {
+            let job = db
+                .list_jobs()
+                .unwrap()
+                .into_iter()
+                .find(|job| job.command.as_deref() == Some("bir_poll_email receipts@example.com"))
+                .unwrap();
+            assert_eq!(job.status, "Queued");
+            Ok(())
+        })
+        .unwrap();
     }
 
     #[test]
@@ -3426,12 +3559,103 @@ mod tests {
         TEST_INBOX_CONNECTION.with(|slot| {
             *slot.borrow_mut() = Some(Box::new(|profile| {
                 assert_eq!(profile.inbox_email(), "office@example.com");
-                Err(anyhow::anyhow!("IMAP login refused"))
+                Err(anyhow::Error::new(bir_core::email::MailProbeError::new(
+                    bir_core::email::MailProbeFailureKind::LoginRefused,
+                    "IMAP login refused",
+                )))
             }));
         });
         let verdict = to_json(&test_inbox_connection_run(HEAD, &db, None).unwrap());
         assert_eq!(verdict["ok"], false);
         assert_eq!(verdict["state"]["tracking_enabled"], false);
+    }
+
+    /// #611: a successful Verify marks the exact app-password credential it logged in with.
+    #[test]
+    fn verify_marks_the_exact_app_password_it_tested() {
+        setup();
+        ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "imap_host": "imap.example.test", "imap_port": 993, "app_password": "fixture-password"}),
+            ],
+        );
+        TEST_INBOX_CONNECTION.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|profile| {
+                assert_eq!(profile.imap_host.as_deref(), Some("imap.example.test"));
+                Ok(None)
+            }));
+        });
+        with_database(|db| {
+            db.record_alert(
+                Some(HEAD),
+                "mailbox_verification_migration_required",
+                bir_core::db::AlertSeverity::Warning,
+                "Verify your mailbox again",
+                "fixture migration notice",
+                bir_core::db::AlertAction::OpenProfileManager,
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+        let db = database_handle().unwrap();
+        let verdict = to_json(&test_inbox_connection_run(HEAD, &db, None).unwrap());
+        assert_eq!(verdict["ok"], true);
+        with_database(|db| {
+            let profile = db.get_profile(HEAD).unwrap().unwrap();
+            assert!(profile.has_verified_imap_app_password());
+            assert!(profile.imap_app_password_verified_at.is_some());
+            assert!(
+                !db.list_active_alerts(Some(HEAD))
+                    .unwrap()
+                    .iter()
+                    .any(|alert| alert.kind == "mailbox_verification_migration_required")
+            );
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    /// #611: if Save changes the password while Verify is running, the successful probe of the old
+    /// password must not make the untested replacement count as verified.
+    #[test]
+    fn a_save_during_verify_does_not_make_the_untested_password_verified() {
+        setup();
+        ok(
+            set_inbox_app_password,
+            vec![
+                json!(HEAD),
+                json!({"imap_email": "receipts@example.com", "imap_host": "imap.example.test", "imap_port": 993, "app_password": "fixture-password"}),
+            ],
+        );
+        TEST_INBOX_CONNECTION.with(|slot| {
+            *slot.borrow_mut() = Some(Box::new(|_profile| {
+                with_database(|db| {
+                    let mut current = db.get_profile(HEAD).unwrap().unwrap();
+                    current.imap_app_password = Some("untested-fixture-password".to_string());
+                    db.save_profile(current).unwrap();
+                    Ok(())
+                })
+                .unwrap();
+                Ok(None)
+            }));
+        });
+        let db = database_handle().unwrap();
+        let verdict = to_json(&test_inbox_connection_run(HEAD, &db, None).unwrap());
+        assert_eq!(verdict["ok"], false);
+        with_database(|db| {
+            let profile = db.get_profile(HEAD).unwrap().unwrap();
+            assert_eq!(
+                profile.imap_app_password.as_deref(),
+                Some("untested-fixture-password")
+            );
+            assert!(!profile.has_verified_imap_app_password());
+            assert_eq!(profile.imap_app_password_verified_key, None);
+            Ok(())
+        })
+        .unwrap();
     }
 
     /// The browser sign-in refuses without a fake on its thread, through the

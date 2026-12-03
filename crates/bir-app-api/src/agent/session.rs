@@ -405,7 +405,7 @@ impl Session {
             }
             saved_name
         } else {
-            crate::client_session::ensure_profile_creation_allowed()
+            crate::client_session::ensure_profile_creation_allowed(&db)
                 .map_err(|error| error.message().to_string())?;
             let name =
                 name.ok_or("profile.save requires args.name when the taxpayer does not exist")?;
@@ -2331,6 +2331,7 @@ mod tests {
     const SPOUSE_TIN: &str = "12345678800000";
 
     fn session() -> Session {
+        crate::bir_module::use_ephemeral_database();
         let db = Arc::new(Mutex::new(
             Database::open_ephemeral().expect("ephemeral database"),
         ));
@@ -2674,16 +2675,16 @@ mod tests {
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
-                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                    Some("BIR_SFTP_HOST,BIR_SFTP_LIVE"),
                 ),
-                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_HOST", None),
                 ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
             ],
             || {
                 let info = call(&mut session, "app.env_guard", json!({})).unwrap();
                 assert_eq!(
                     info["env_guard"]["skip"],
-                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_HOST", "BIR_SFTP_LIVE"])
                 );
                 assert_eq!(
                     info["env_guard"]["present"],
@@ -2701,16 +2702,16 @@ mod tests {
             [
                 (
                     bir_core::env_file::DOTENV_SKIP_ENV,
-                    Some("BIR_AUTH_BYPASS,BIR_SFTP_LIVE"),
+                    Some("BIR_SFTP_HOST,BIR_SFTP_LIVE"),
                 ),
-                ("BIR_AUTH_BYPASS", None),
+                ("BIR_SFTP_HOST", None),
                 ("BIR_SFTP_LIVE", Some("invented-live-sentinel")),
             ],
             || {
                 let info = call(&mut session, "app.info", json!({})).unwrap();
                 assert_eq!(
                     info["env_guard"]["skip"],
-                    json!(["BIR_AUTH_BYPASS", "BIR_DOTENV_SKIP", "BIR_SFTP_LIVE"])
+                    json!(["BIR_DOTENV_SKIP", "BIR_SFTP_HOST", "BIR_SFTP_LIVE"])
                 );
                 assert_eq!(
                     info["env_guard"]["present"],
@@ -2724,14 +2725,20 @@ mod tests {
     #[test]
     fn profile_save_refuses_to_create_in_a_client_session() {
         let mut session = session();
-        crate::client_session::set_client_session(true);
+        {
+            let db = session.lock_db().unwrap();
+            crate::client_session::record_taxpayer_sign_in(&db, "123456788").unwrap();
+        }
         let error = call(
             &mut session,
             "profile.save",
             json!({"tin": TIN, "name": "TEST", "rdo_code": "040"}),
         )
         .unwrap_err();
-        crate::client_session::set_client_session(false);
+        {
+            let db = session.lock_db().unwrap();
+            crate::client_session::clear_taxpayer_sign_in(&db).unwrap();
+        }
         assert_eq!(error, crate::client_session::ADD_PROFILE_REFUSED);
         assert!(
             session

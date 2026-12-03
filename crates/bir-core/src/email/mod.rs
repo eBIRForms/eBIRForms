@@ -6,7 +6,7 @@
 
 mod auth_oauth;
 mod auth_password;
-mod fetcher;
+pub(crate) mod fetcher;
 pub mod gmail_api;
 pub(crate) mod google_error;
 mod inbox;
@@ -36,7 +36,7 @@ pub use inbox::{
 /// Mask IMAP/TLS/server detail carried by a mail error for the alert or other
 /// person-facing copy. A caller that writes the same failure to the log applies
 /// the full external log mask to this text.
-pub(crate) fn masked_external_error_text(error: &anyhow::Error) -> String {
+pub fn masked_external_error_text(error: &anyhow::Error) -> String {
     crate::logging::redact_external_text_for_note(&format!("{error:#}"))
 }
 

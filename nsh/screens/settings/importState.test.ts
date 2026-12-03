@@ -14,6 +14,12 @@ test("one restored item singular, zero parts left out", () => {
   );
 });
 
+test("a mixed client import names the profile creation refusal", () => {
+  expect(importSentence({ restored: 3, profiles_refused: 1, profiles_merged: 1 })).toBe(
+    "Restored 3 items from the backup. A client cannot add a tax profile. Sign in as the owner or the help desk admin.",
+  );
+});
+
 test("nothing restored, nothing skipped", () => {
   expect(importSentence({ kept_newer: 5, kept_further_along: 5 })).toBe(
     "Nothing was restored. 5 were left as they are because this device's version is further along or newer.",

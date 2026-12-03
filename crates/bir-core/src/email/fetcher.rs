@@ -10,7 +10,7 @@ use crate::receipt::parse_bir_receipt_email;
 
 use super::auth_oauth::{GOOGLE_NOT_IN_THIS_VERSION, GoogleOAuthAuth, google_sign_in_available};
 use super::auth_password::AppPasswordAuth;
-use super::inbox::{plan_email_poll_for_address, resolve_inbox_fetch_profile};
+use super::inbox::{plan_email_poll_for_address, resolve_inbox_fetch_profiles};
 
 /// How long one read or write on the IMAP connection may wait. A stalled server ends the poll with an error
 /// instead of holding the poll (and the database handle it was given) for ever.
@@ -29,7 +29,7 @@ pub enum MailProbeFailureKind {
 impl MailProbeFailureKind {
     pub fn name(self) -> &'static str {
         match self {
-            Self::ServerNotReached => "server not reached",
+            Self::ServerNotReached => "could not reach the mail server, try again",
             Self::SecureConnectionFailed => "secure connection failed",
             Self::LoginRefused => "login refused",
             Self::NotMailServer => "not a mail server",
@@ -205,30 +205,50 @@ fn fetch_and_process_emails_until(
         return Ok(vec![]);
     }
 
-    let fetch_profile = overlay_shared_inbox_credentials(profile, &db);
-    fetch_with_resolved_profile(&fetch_profile, db, stop, since)
+    let fetch_profiles = shared_inbox_fetch_profiles(profile, &db);
+    fetch_with_resolved_profiles(&fetch_profiles, db, stop, since)
 }
 
-fn overlay_shared_inbox_credentials(
+fn shared_inbox_fetch_profiles(
     profile: &TaxpayerProfile,
     db: &std::sync::Arc<std::sync::Mutex<Database>>,
-) -> TaxpayerProfile {
+) -> Vec<TaxpayerProfile> {
     let Ok(db_guard) = lock_timing::lock(db) else {
-        return profile.clone();
+        return Vec::new();
     };
-    match resolve_inbox_fetch_profile(&db_guard, profile.inbox_email()) {
-        Ok(Some(resolved)) => resolved,
-        _ => profile.clone(),
-    }
+    resolve_inbox_fetch_profiles(&db_guard, profile.inbox_email()).unwrap_or_default()
 }
 
-fn fetch_with_resolved_profile(
-    profile: &TaxpayerProfile,
+/// Try the shared inbox's credentials in order. Login refusal moves to the next stored app
+/// password; the first credential that logs in performs the whole check. Any other failure is
+/// a server or mail-path failure, not a reason to try another password.
+fn fetch_with_resolved_profiles(
+    profiles: &[TaxpayerProfile],
     db: std::sync::Arc<std::sync::Mutex<Database>>,
     stop: &dyn Fn() -> bool,
     since: chrono::NaiveDate,
 ) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
-    super::masked_external_result(fetch_with_resolved_profile_inner(profile, db, stop, since))
+    super::masked_external_result((|| {
+        let mut last_login_refusal = None;
+        for (index, profile) in profiles.iter().enumerate() {
+            if stop() {
+                return Err(anyhow::anyhow!("email polling stopped"));
+            }
+            match fetch_with_resolved_profile_inner(profile, db.clone(), stop, since) {
+                Ok(receipts) => return Ok(receipts),
+                Err(error)
+                    if index + 1 < profiles.len()
+                        && error.downcast_ref::<MailProbeError>().is_some_and(|probe| {
+                            probe.kind() == MailProbeFailureKind::LoginRefused
+                        }) =>
+                {
+                    last_login_refusal = Some(error);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Err(last_login_refusal.unwrap_or_else(|| anyhow::anyhow!("no inbox credential")))
+    })())
 }
 
 fn fetch_with_resolved_profile_inner(
@@ -285,7 +305,7 @@ fn masked_probe_error(error: anyhow::Error) -> anyhow::Error {
     if let Some(probe) = error.downcast_ref::<MailProbeError>() {
         return probe_error(
             probe.kind(),
-            crate::logging::redact_external_text_for_note(&probe.detail),
+            crate::logging::redact_external_text_for_log(&probe.detail),
         );
     }
     super::masked_external_error(error)
@@ -333,10 +353,22 @@ fn test_connection_with_connector(
         };
     let client = imap_connect(&host, imap_port(profile), tls)?;
     let (mut session, new_access_token) = authenticator.authenticate(client).map_err(|error| {
-        probe_error(
-            MailProbeFailureKind::LoginRefused,
-            format!("the mailbox refused the user name or app password ({error})"),
-        )
+        if error
+            .downcast_ref::<imap::Error>()
+            .is_some_and(|imap_error| {
+                matches!(imap_error, imap::Error::No(_) | imap::Error::Bad(_))
+            })
+        {
+            probe_error(
+                MailProbeFailureKind::LoginRefused,
+                format!("the mailbox refused the user name or app password ({error})"),
+            )
+        } else {
+            probe_error(
+                MailProbeFailureKind::ServerNotReached,
+                format!("could not reach the mail server, try again ({error})"),
+            )
+        }
     })?;
     session.examine("INBOX").map_err(|error| {
         probe_error(
@@ -356,6 +388,57 @@ fn test_connection_with_connector(
 // ── Private ──────────────────────────────────────────────────────────────────
 
 const UNSEEN_SAFE_FETCH_ITEM: &str = "BODY.PEEK[]";
+const SENDER_HEADER_FETCH_ITEM: &str = "BODY.PEEK[HEADER.FIELDS (FROM MESSAGE-ID)]";
+const MESSAGE_SIZE_FETCH_ITEM: &str = "RFC822.SIZE";
+pub(crate) const MAX_RECEIPT_EMAIL_BYTES: u32 = 2 * 1024 * 1024;
+const BIR_SENDER_ADDRESS: &str = "ebirforms-noreply@bir.gov.ph";
+
+/// Whether these header bytes name BIR's sender as the one parsed mailbox.
+/// IMAP's FROM search is a substring search of the whole header, so a display
+/// name containing BIR's address is not enough to open the message.
+pub(crate) fn exact_bir_sender_header(header: &[u8]) -> bool {
+    // `mail-parser` exposes one From value even when a message carries the header twice.
+    // Count the physical header names first: ambiguity is never proof of the exact sender.
+    let text = String::from_utf8_lossy(header);
+    let from_headers = text
+        .lines()
+        .filter(|line| {
+            !line.starts_with([' ', '\t'])
+                && line
+                    .as_bytes()
+                    .get(..5)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"from:"))
+        })
+        .count();
+    if from_headers != 1 {
+        return false;
+    }
+    let Some(parsed) = mail_parser::MessageParser::default().parse(header) else {
+        return false;
+    };
+    let Some(mail_parser::Address::List(addresses)) = parsed.from() else {
+        return false;
+    };
+    addresses.len() == 1
+        && addresses[0]
+            .address
+            .as_deref()
+            .is_some_and(|address| address.eq_ignore_ascii_case(BIR_SENDER_ADDRESS))
+}
+
+#[cfg(test)]
+thread_local! {
+    static TEST_FETCH_TLS_CONNECTOR: std::cell::RefCell<Option<native_tls::TlsConnector>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn fetch_tls_connector() -> Result<native_tls::TlsConnector, anyhow::Error> {
+    #[cfg(test)]
+    if let Some(connector) = TEST_FETCH_TLS_CONNECTOR.with(|slot| slot.borrow().clone()) {
+        return Ok(connector);
+    }
+    Ok(native_tls::TlsConnector::builder().build()?)
+}
 
 fn fetch_with_auth(
     auth: &dyn ImapAuthenticator,
@@ -365,9 +448,24 @@ fn fetch_with_auth(
     stop: &dyn Fn() -> bool,
     since: chrono::NaiveDate,
 ) -> Result<Vec<SubmissionReceipt>, anyhow::Error> {
-    let tls = native_tls::TlsConnector::builder().build()?;
+    let tls = fetch_tls_connector()?;
     let client = imap_connect(host, imap_port(profile), &tls)?;
-    let (mut session, new_access_token) = auth.authenticate(client)?;
+    let (mut session, new_access_token) = match auth.authenticate(client) {
+        Ok(authenticated) => authenticated,
+        Err(error) if profile.email_auth_method == EmailAuthMethod::AppPassword => {
+            if error
+                .downcast_ref::<imap::Error>()
+                .is_some_and(|imap_error| matches!(imap_error, imap::Error::No(_)))
+            {
+                return Err(probe_error(
+                    MailProbeFailureKind::LoginRefused,
+                    "the mailbox refused the user name or app password",
+                ));
+            }
+            return Err(error);
+        }
+        Err(error) => return Err(error),
+    };
 
     // Save the new access token if it was refreshed. Fan-out so siblings and
     // the inbox-keyed row do not keep a stale access token beside a live refresh.
@@ -377,30 +475,95 @@ fn fetch_with_auth(
         let _ = db_guard.update_inbox_oauth_access_token(profile.inbox_email(), &token);
     }
 
-    session.examine("INBOX")?;
+    let mailbox = session.examine("INBOX")?;
+    let uidvalidity = mailbox
+        .uid_validity
+        .ok_or_else(|| anyhow::anyhow!("the IMAP server did not provide UIDVALIDITY"))?;
 
-    // Search ALL BIR confirmation emails from the last 30 days.
-    //
-    // IMPORTANT: We intentionally do NOT use `UNSEEN` here. If the user reads
-    // a confirmation email on their phone or in Gmail web before our background
-    // poller runs, the `UNSEEN` filter would silently skip it, causing the
-    // draft to stay stuck in "Submitted" forever. Instead, we search ALL
-    // matching emails and rely on the `submission_receipts` table's
-    // `UNIQUE(filename)` constraint for deduplication — processing the same
-    // email twice is harmless (ON CONFLICT DO UPDATE is a no-op for identical data).
-    // From `since`: the background poll's window plus a day, or how far an explicit check reaches (`search_since`).
+    // Search ALL BIR confirmation emails from the last 30 days. UIDs, never sequence numbers,
+    // connect the header decision to the exact same body even if another client expunges mail.
     let since_date = since.format("%d-%b-%Y").to_string();
     let search_query = format!("FROM \"ebirforms-noreply@bir.gov.ph\" SINCE {}", since_date);
-    let seqs = session.search(&search_query)?;
+    let uids = session.uid_search(&search_query)?;
 
     let mut processed = Vec::new();
 
-    for seq in seqs {
+    for uid in uids {
         if stop() {
             tracing::info!("Email polling stopped early: the queue worker is ending");
             break;
         }
-        let messages = session.fetch(seq.to_string(), UNSEEN_SAFE_FETCH_ITEM)?;
+        let stored_receipt_id = {
+            let db_guard =
+                lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+            db_guard.receipt_mail_message_receipt_id(uidvalidity, uid, profile.inbox_email())?
+        };
+        if let Some(receipt_id) = stored_receipt_id {
+            // The mail is already evidence. Do not download it again, but do retry confirmation:
+            // it may have arrived before its return was marked Submitted. A metadata row whose
+            // receipt row is gone is stale: forget it and fall through to the real mail again.
+            let db_guard =
+                lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+            if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
+                let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                continue;
+            }
+            db_guard.delete_receipt_mail_message(uidvalidity, uid, profile.inbox_email())?;
+        }
+        let size_messages = session.uid_fetch(uid.to_string(), MESSAGE_SIZE_FETCH_ITEM)?;
+        let size = size_messages
+            .iter()
+            .filter_map(|message| message.size)
+            .max();
+        let skip_reason = match size {
+            None => Some("size_unknown"),
+            Some(size) if size > MAX_RECEIPT_EMAIL_BYTES => Some("too_large"),
+            _ => None,
+        };
+        if let Some(reason) = skip_reason {
+            let db_guard =
+                lock_timing::lock(&db).map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+            db_guard.record_receipt_mail_skip(
+                uidvalidity,
+                uid,
+                profile.inbox_email(),
+                reason,
+                size,
+            )?;
+            continue;
+        }
+        let headers = session.uid_fetch(uid.to_string(), SENDER_HEADER_FETCH_ITEM)?;
+        let mut exact_bir_sender = false;
+        let mut message_id = None;
+        for header in headers.iter().filter_map(|message| message.header()) {
+            if exact_bir_sender_header(header) {
+                exact_bir_sender = true;
+                message_id = mail_parser::MessageParser::default()
+                    .parse(header)
+                    .and_then(|parsed| parsed.message_id().map(str::to_string));
+                break;
+            }
+        }
+        if !exact_bir_sender {
+            continue;
+        }
+        if let Some(message_id) = message_id.as_deref() {
+            let stored_receipt_id = {
+                let db_guard = lock_timing::lock(&db)
+                    .map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+                db_guard.receipt_mail_message_id_receipt_id(message_id, profile.inbox_email())?
+            };
+            if let Some(receipt_id) = stored_receipt_id {
+                let db_guard = lock_timing::lock(&db)
+                    .map_err(|_| anyhow::anyhow!("database lock poisoned"))?;
+                if let Some(receipt) = db_guard.get_submission_receipt_by_id(receipt_id)? {
+                    let _ = db_guard.confirm_submission_from_receipt(&receipt)?;
+                    continue;
+                }
+                db_guard.delete_receipt_mail_message_id(message_id, profile.inbox_email())?;
+            }
+        }
+        let messages = session.uid_fetch(uid.to_string(), UNSEEN_SAFE_FETCH_ITEM)?;
         for msg in messages.iter() {
             if let Some(body) = msg.body()
                 && let Some(parsed_mail) = mail_parser::MessageParser::default().parse(body)
@@ -436,11 +599,20 @@ fn fetch_with_auth(
                                     email_received_at.as_deref(),
                                 )
                         {
+                            if let Some(receipt_id) = submission_receipt.id {
+                                let _ = db_guard.save_receipt_mail_message_with_id(
+                                    receipt_id,
+                                    uidvalidity,
+                                    uid,
+                                    profile.inbox_email(),
+                                    message_id.as_deref(),
+                                );
+                            }
                             // Always attempt confirm. A previous poll may have
                             // saved the receipt while Submitted→Confirmed was
-                            // ignored (clock skew, 1601-C matcher gap). UNIQUE
-                            // filename makes a second save a no-op; confirm
-                            // of an already-Confirmed row is Ignored.
+                            // ignored (clock skew, 1601-C matcher gap). The content
+                            // key makes a second save of the same receipt a no-op;
+                            // confirm of an already-Confirmed row is Ignored.
                             let confirmed = match db_guard
                                 .confirm_submission_from_receipt(&submission_receipt)
                             {
@@ -570,11 +742,48 @@ pub fn fetch_and_process_emails_for_address(
 
 /// [`fetch_and_process_emails_for_address`] for the queue worker: it stops between messages once `stop` says so (the
 /// worker is ending), and every read and write on the connection gives up after 30 seconds.
+#[cfg(test)]
+static BACKGROUND_POLL_CONTEXTS: std::sync::LazyLock<
+    std::sync::Mutex<Vec<Option<crate::account_session::OwnerKey>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
+
+#[cfg(test)]
+pub(crate) fn background_poll_contexts_for_tests()
+-> std::sync::MutexGuard<'static, Vec<Option<crate::account_session::OwnerKey>>> {
+    BACKGROUND_POLL_CONTEXTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+static BACKGROUND_POLL_HOOK: std::sync::Mutex<Option<fn()>> = std::sync::Mutex::new(None);
+
+#[cfg(test)]
+pub(crate) fn set_background_poll_hook_for_tests(hook: Option<fn()>) {
+    *BACKGROUND_POLL_HOOK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = hook;
+}
+
 pub fn fetch_and_process_emails_for_address_until(
     email_address: &str,
     db: std::sync::Arc<std::sync::Mutex<Database>>,
     stop: &dyn Fn() -> bool,
 ) -> (bool, bool, Option<String>) {
+    #[cfg(test)]
+    {
+        background_poll_contexts_for_tests().push(
+            crate::account_session::SEND_CONTEXT
+                .try_with(|context| context.owner.clone())
+                .ok(),
+        );
+        let hook = *BACKGROUND_POLL_HOOK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
     poll_inbox(email_address, db, stop, false)
 }
 
@@ -585,7 +794,7 @@ fn poll_inbox(
     stop: &dyn Fn() -> bool,
     explicit: bool,
 ) -> (bool, bool, Option<String>) {
-    let (profile, still_pending, since) = {
+    let (profile, still_pending, since, verification_missing) = {
         let db_guard = match lock_timing::lock(&db) {
             Ok(g) => g,
             // Still pending: a lock failure says nothing about the inbox, so the job keeps its place.
@@ -595,23 +804,44 @@ fn poll_inbox(
         let now = chrono::Utc::now();
         let plan = plan_email_poll_for_address(&db_guard, email_address, now);
         let since = search_since(&db_guard, email_address, now, explicit);
-        (plan.auth_profile, plan.still_pending, since)
+        let verification_missing = match db_guard.list_profiles() {
+            Ok(profiles) => profiles.into_iter().any(|profile| {
+                inbox_emails_match(profile.inbox_email(), email_address)
+                    && profile.email_tracking_enabled
+                    && profile.email_auth_method == crate::profile::EmailAuthMethod::AppPassword
+                    && profile
+                        .imap_app_password
+                        .as_deref()
+                        .is_some_and(|password| !password.trim().is_empty())
+                    && !profile.has_verified_imap_app_password()
+            }),
+            Err(_) => {
+                return (
+                    false,
+                    true,
+                    Some("The mail check could not read the filing state; try again.".to_string()),
+                );
+            }
+        };
+        (
+            plan.auth_profile,
+            plan.still_pending,
+            since,
+            verification_missing,
+        )
     };
 
     let Some(since) = since else {
         return (true, false, None);
     };
 
-    if let Some(mut profile) = profile {
+    if let Some(profile) = profile {
         // A Google grant in a build that cannot renew it: said once (one alert, one banner), and the poll stops rather
         // than failing the same way every interval. Only a grant that is really stored: after Disconnect the method
         // may still read GoogleOAuth with no grant, and that is not a connection to warn about.
         if google_grant_unusable(&profile, google_sign_in_available()) {
             return google_unavailable_poll(&db, &profile);
         }
-        // Sibling Submitted drafts (Jane) must still be polled even when the
-        // grant lives on Juan and Juan's tracking toggle is off.
-        profile.email_tracking_enabled = true;
         match fetch_and_process_emails_until(&profile, db.clone(), stop, since) {
             Ok(_) => {
                 let db_guard = match lock_timing::lock(&db) {
@@ -620,15 +850,34 @@ fn poll_inbox(
                 };
                 let mut remaining_pending = false;
                 let now = chrono::Utc::now();
-                let profiles = db_guard.list_profiles().unwrap_or_default();
+                let profiles = match db_guard.list_profiles() {
+                    Ok(profiles) => profiles,
+                    Err(_) => {
+                        return (
+                            false,
+                            true,
+                            Some(
+                                "The mail check could not read the filing state; try again."
+                                    .to_string(),
+                            ),
+                        );
+                    }
+                };
                 for p in profiles {
                     // A dry run waits for no email: only a real send keeps the poll on.
-                    if inbox_emails_match(p.inbox_email(), email_address)
-                        && db_guard
-                            .has_return_awaiting_bir_email(&p.tin.full(), now)
-                            .unwrap_or(false)
-                    {
-                        remaining_pending = true;
+                    if inbox_emails_match(p.inbox_email(), email_address) {
+                        match db_guard.has_return_awaiting_bir_email(&p.tin.full(), now) {
+                            Ok(true) => remaining_pending = true,
+                            Ok(false) => {}
+                            Err(_) => return (
+                                false,
+                                true,
+                                Some(
+                                    "The mail check could not read the filing state; try again."
+                                        .to_string(),
+                                ),
+                            ),
+                        }
                     }
                 }
                 // The connection works, so clear any standing alert for every
@@ -665,14 +914,17 @@ fn poll_inbox(
                 (false, still_pending, Some(err_msg))
             }
         }
+    } else if verification_missing {
+        (
+            false,
+            true,
+            Some("Verify your mailbox again to continue receipt tracking.".to_string()),
+        )
     } else {
         (
             false,
             false,
-            Some(format!(
-                "No profile found matching email: {}",
-                email_address
-            )),
+            Some("No profile found matching the inbox".to_string()),
         )
     }
 }
@@ -799,6 +1051,33 @@ mod tests {
             .unwrap();
         db.set_sent_at_for_tests(&tin, sent);
         db
+    }
+
+    /// A migrated mailbox whose verification was lost is asked to verify again; an explicit
+    /// check of a still-unconfirmed return is not archived away as a failed job.
+    #[test]
+    fn a_missing_mailbox_verification_never_archives_an_explicit_check() {
+        let db = inbox_with(true, Some("2027-01-20T10:00:00+08:00"));
+        let tin = crate::filing_queue::mandatory_lab_1601c_profile()
+            .tin
+            .full();
+        let mut profile = db.get_profile_by_tin(&tin).unwrap().unwrap();
+        profile.imap_app_password = Some("fixture-password".to_string());
+        profile.imap_host = Some("imap.example.test".to_string());
+        profile.imap_port = Some(993);
+        db.save_profile(profile).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(db));
+        let (poll_success, still_pending, message) =
+            fetch_and_process_emails_for_address(INBOX, db);
+        assert!(
+            !poll_success,
+            "missing verification is not a failed mail-check job"
+        );
+        assert!(still_pending, "the unconfirmed return is not archived away");
+        assert_eq!(
+            message.as_deref(),
+            Some("Verify your mailbox again to continue receipt tracking.")
+        );
     }
 
     /// #508 D1: a return sent 40 days ago whose BIR email came late. The background poll no longer searches for it; an
@@ -980,7 +1259,10 @@ mod tests {
     #[test]
     fn probe_failures_have_the_four_person_facing_names() {
         for (kind, name) in [
-            (MailProbeFailureKind::ServerNotReached, "server not reached"),
+            (
+                MailProbeFailureKind::ServerNotReached,
+                "could not reach the mail server, try again",
+            ),
             (
                 MailProbeFailureKind::SecureConnectionFailed,
                 "secure connection failed",
@@ -1163,7 +1445,7 @@ mod tests {
             Some(format!("{tag} OK login completed\r\n"))
         } else if upper.contains(" EXAMINE ") {
             Some(format!(
-                "* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n* 0 EXISTS\r\n* 0 RECENT\r\n{tag} OK [READ-ONLY] examine completed\r\n"
+                "* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n* 0 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 123] uid validity\r\n{tag} OK [READ-ONLY] examine completed\r\n"
             ))
         } else if upper.contains(" LOGOUT") {
             Some(format!(
@@ -1332,6 +1614,1036 @@ mod tests {
             "the test never logs credentials"
         );
     }
+
+    /// One loopback IMAP server with two matching search hits: a display-name look-alike and a real BIR message.
+    /// It records the exact FETCH commands and answers enough of the real fetch path for them.
+    fn local_imap_fetch_server(
+        identity: native_tls::Identity,
+        look_alike: String,
+        bir: String,
+    ) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        local_imap_fetch_server_sized(identity, look_alike, bir, 100)
+    }
+
+    fn local_imap_fetch_server_sized(
+        identity: native_tls::Identity,
+        look_alike: String,
+        bir: String,
+        reported_size: u32,
+    ) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        local_imap_fetch_server_shifted(identity, look_alike, bir, reported_size, 0)
+    }
+
+    fn local_imap_fetch_server_shifted(
+        identity: native_tls::Identity,
+        look_alike: String,
+        bir: String,
+        reported_size: u32,
+        uid_shift: u32,
+    ) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = commands.clone();
+        std::thread::spawn(move || {
+            let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
+            loop {
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
+                };
+                let Ok(mut tls) = acceptor.accept(stream) else {
+                    return;
+                };
+                use std::io::Write;
+                let _ = tls.write_all(b"* OK local IMAP test server ready\r\n");
+                let header_of = |message: &str| {
+                    message
+                        .split("\r\n\r\n")
+                        .next()
+                        .unwrap_or(message)
+                        .to_string()
+                        + "\r\n\r\n"
+                };
+                loop {
+                    let line = read_imap_line(&mut tls);
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    let tag = line.split_whitespace().next().unwrap_or("a").to_string();
+                    let upper = line.to_ascii_uppercase();
+                    let recorded = if upper.contains(" LOGIN ") {
+                        format!("{tag} LOGIN <redacted>\r\n")
+                    } else {
+                        line.clone()
+                    };
+                    seen.lock().unwrap().push(recorded);
+                    let answer = if upper.contains(" LOGIN ") {
+                        format!("{tag} OK login completed\r\n")
+                    } else if upper.contains(" EXAMINE ") {
+                        format!(
+                            "* 2 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 123] uid validity\r\n{tag} OK [READ-ONLY] examine completed\r\n"
+                        )
+                    } else if upper.contains(" UID SEARCH ") {
+                        format!(
+                            "* SEARCH {} {}\r\n{tag} OK search completed\r\n",
+                            1 + uid_shift,
+                            2 + uid_shift
+                        )
+                    } else if upper.contains(" UID FETCH ") {
+                        let uid = upper
+                            .split_whitespace()
+                            .nth(3)
+                            .and_then(|part| part.parse::<u32>().ok())
+                            .unwrap_or(0);
+                        let seq = uid;
+                        if upper.contains("RFC822.SIZE") {
+                            if reported_size == 0 {
+                                format!("* {seq} FETCH (UID {uid})\r\n{tag} OK fetch completed\r\n")
+                            } else {
+                                format!(
+                                    "* {seq} FETCH (UID {uid} RFC822.SIZE {reported_size})\r\n{tag} OK fetch completed\r\n"
+                                )
+                            }
+                        } else {
+                            let message = if uid == 1 + uid_shift {
+                                &look_alike
+                            } else {
+                                &bir
+                            };
+                            let (section, content) = if upper.contains("HEADER.FIELDS") {
+                                ("BODY[HEADER.FIELDS (FROM)]", header_of(message))
+                            } else {
+                                ("BODY[]", message.clone())
+                            };
+                            format!(
+                                "* {seq} FETCH (UID {uid} {section} {{{}}}\r\n{})\r\n{tag} OK fetch completed\r\n",
+                                content.len(),
+                                content
+                            )
+                        }
+                    } else if upper.contains(" LOGOUT") {
+                        format!("* BYE logging out\r\n{tag} OK logout completed\r\n")
+                    } else {
+                        format!("{tag} OK completed\r\n")
+                    };
+                    let _ = tls.write_all(answer.as_bytes());
+                    let _ = tls.flush();
+                    if upper.contains(" LOGOUT") {
+                        break;
+                    }
+                }
+            }
+        });
+        (port, commands)
+    }
+
+    /// A loopback server that refuses every app password except one fixture password. It never records the
+    /// password; only whether each login was accepted, so the real fetch path proves its credential order.
+    fn local_imap_login_matrix_server(
+        identity: native_tls::Identity,
+        accepted_password: String,
+        refuse_with_no: bool,
+    ) -> (
+        u16,
+        std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
+        std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    ) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let outcomes = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let commands = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let outcomes_thread = outcomes.clone();
+        let commands_thread = commands.clone();
+        std::thread::spawn(move || {
+            let acceptor = native_tls::TlsAcceptor::new(identity).unwrap();
+            for _ in 0..2 {
+                let Ok((stream, _)) = listener.accept() else {
+                    return;
+                };
+                let Ok(mut tls) = acceptor.accept(stream) else {
+                    return;
+                };
+                use std::io::Write;
+                let _ = tls.write_all(b"* OK local IMAP test server ready\r\n");
+                let _ = tls.flush();
+                loop {
+                    let line = read_imap_line(&mut tls);
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                    let tag = line.split_whitespace().next().unwrap_or("a").to_string();
+                    let upper = line.to_ascii_uppercase();
+                    if upper.contains(" LOGIN ") {
+                        commands_thread
+                            .lock()
+                            .unwrap()
+                            .push(format!("{tag} LOGIN <redacted>\r\n"));
+                        let accepted = line.contains(accepted_password.as_str());
+                        outcomes_thread.lock().unwrap().push(accepted);
+                        if !accepted {
+                            if refuse_with_no {
+                                let _ =
+                                    tls.write_all(format!("{tag} NO login refused\r\n").as_bytes());
+                                let _ = tls.flush();
+                            }
+                            break;
+                        }
+                        let _ = tls.write_all(format!("{tag} OK login completed\r\n").as_bytes());
+                    } else {
+                        commands_thread.lock().unwrap().push(line.clone());
+                        let answer = if upper.contains(" EXAMINE ") {
+                            format!(
+                                "* FLAGS (\\Answered \\Flagged \\Deleted \\Seen \\Draft)\r\n* 0 EXISTS\r\n* 0 RECENT\r\n* OK [UIDVALIDITY 123] uid validity\r\n{tag} OK [READ-ONLY] examine completed\r\n"
+                            )
+                        } else if upper.contains(" UID SEARCH ") {
+                            format!("* SEARCH\r\n{tag} OK search completed\r\n")
+                        } else if upper.contains(" LOGOUT") {
+                            format!("* BYE logging out\r\n{tag} OK logout completed\r\n")
+                        } else {
+                            format!("{tag} OK completed\r\n")
+                        };
+                        let _ = tls.write_all(answer.as_bytes());
+                    }
+                    let _ = tls.flush();
+                    if upper.contains(" LOGOUT") {
+                        break;
+                    }
+                }
+            }
+        });
+        (port, outcomes, commands)
+    }
+
+    /// #611 through the real mail-check path: the newest verified credential is tried first; when the
+    /// server refuses it, the next stored credential is tried and the check stops at the first login.
+    #[test]
+    fn the_mail_check_tries_verified_credentials_in_order_and_stops_at_the_first_login() {
+        let correct_password = "correct-fixture-password".to_string();
+        let (connector, identity) = local_tls();
+        let (port, outcomes, commands) =
+            local_imap_login_matrix_server(identity, correct_password.clone(), true);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+
+        let mut first = probe_profile(port);
+        first.full_name = "Alejandro".to_string();
+        first.imap_app_password = Some("refused-fixture-password".to_string());
+        let first_key = first.ensure_imap_app_password_credential_key().unwrap();
+        first.mark_imap_app_password_verified(
+            &first_key,
+            chrono::DateTime::parse_from_rfc3339("2026-01-02T00:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        );
+        first.email_tracking_enabled = true;
+
+        let mut second = probe_profile(port);
+        second.full_name = "Jane".to_string();
+        second.tin.segment2 = "124".to_string();
+        second.imap_app_password = Some(correct_password);
+        let second_key = second.ensure_imap_app_password_credential_key().unwrap();
+        second.mark_imap_app_password_verified(
+            &second_key,
+            chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        );
+        second.email_tracking_enabled = true;
+
+        let database = Database::open_ephemeral().unwrap();
+        database.save_profile(first.clone()).unwrap();
+        database.save_profile(second.clone()).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let result = fetch_and_process_emails_until(&first, db, &|| false, day("2026-11-01"));
+        for _ in 0..80 {
+            if outcomes.lock().unwrap().len() >= 2 {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(*outcomes.lock().unwrap(), [false, true], "{result:?}");
+        assert!(result.is_ok(), "{result:?}");
+        let transcript = commands.lock().unwrap().join("");
+        assert!(!transcript.contains("refused-fixture-password"));
+        assert!(!transcript.contains("correct-fixture-password"));
+    }
+
+    /// The exact sender rule rejects ambiguous or look-alike headers before a body can be opened.
+    #[test]
+    fn the_exact_from_rule_rejects_multiple_group_subdomain_and_display_name_look_alikes() {
+        let bir = "ebirforms-noreply@bir.gov.ph";
+        assert!(exact_bir_sender_header(
+            format!("From: BIR <{bir}>\r\n\r\n").as_bytes()
+        ));
+        assert!(exact_bir_sender_header(
+            format!("from: BIR <{}>\r\n\r\n", bir.to_ascii_uppercase()).as_bytes()
+        ));
+        for header in [
+            format!("From: x@evil.example\r\nFrom: BIR <{bir}>\r\n\r\n"),
+            format!("From: BIR <{bir}>\r\nFrom: x@evil.example\r\n\r\n"),
+            format!("From: Group:{bir};\r\n\r\n"),
+            format!("From: BIR <{bir}>, x@evil.example\r\n\r\n"),
+            format!("From: BIR <anything@sub.bir.gov.ph>\r\n\r\n"),
+            format!("From: \"{bir}\" <x@evil.example>\r\n\r\n"),
+            format!("From: x@evil.example\r\nSender: BIR <{bir}>\r\n\r\n"),
+            format!("From: x@evil.example\r\nReply-To: BIR <{bir}>\r\n\r\n"),
+        ] {
+            assert!(
+                !exact_bir_sender_header(header.as_bytes()),
+                "ambiguous or look-alike header accepted"
+            );
+        }
+        assert!(exact_bir_sender_header(
+            format!(
+                "Sender: x@evil.example\r\nReply-To: x@evil.example\r\nFrom: BIR <{bir}>\r\n\r\n"
+            )
+            .as_bytes()
+        ));
+        assert!(!exact_bir_sender_header("Frééé: x\r\n\r\n".as_bytes()));
+    }
+
+    /// A network failure is not a server refusal: the check stops instead of trying the next password.
+    #[test]
+    fn a_network_login_failure_does_not_try_the_next_credential() {
+        let correct_password = "correct-fixture-password".to_string();
+        let (connector, identity) = local_tls();
+        let (port, outcomes, _) =
+            local_imap_login_matrix_server(identity, correct_password.clone(), false);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+
+        let mut first = probe_profile(port);
+        first.full_name = "Alejandro".to_string();
+        first.imap_app_password = Some("dropped-fixture-password".to_string());
+        let first_key = first.ensure_imap_app_password_credential_key().unwrap();
+        first.mark_imap_app_password_verified(
+            &first_key,
+            chrono::DateTime::parse_from_rfc3339("2026-01-02T00:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        );
+        first.email_tracking_enabled = true;
+
+        let mut second = probe_profile(port);
+        second.full_name = "Jane".to_string();
+        second.tin.segment2 = "124".to_string();
+        second.imap_app_password = Some(correct_password);
+        let second_key = second.ensure_imap_app_password_credential_key().unwrap();
+        second.mark_imap_app_password_verified(
+            &second_key,
+            chrono::DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
+                .unwrap()
+                .with_timezone(&chrono::Utc),
+        );
+        second.email_tracking_enabled = true;
+
+        let database = Database::open_ephemeral().unwrap();
+        database.save_profile(first.clone()).unwrap();
+        database.save_profile(second).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let result = fetch_and_process_emails_until(&first, db, &|| false, day("2026-11-01"));
+        assert!(result.is_err(), "the network failure must stop the check");
+        assert_eq!(*outcomes.lock().unwrap(), [false]);
+    }
+
+    /// The worker stop flag is honored between stored credentials: a refusal does not start
+    /// another network login after the worker has been asked to stop.
+    #[test]
+    fn the_check_stops_between_credentials() {
+        let correct_password = "correct-fixture-password".to_string();
+        let (connector, identity) = local_tls();
+        let (port, outcomes, _) =
+            local_imap_login_matrix_server(identity, correct_password.clone(), true);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+
+        let mut first = probe_profile(port);
+        first.imap_app_password = Some("refused-fixture-password".to_string());
+        let first_key = first.ensure_imap_app_password_credential_key().unwrap();
+        first.mark_imap_app_password_verified(&first_key, chrono::Utc::now());
+        first.email_tracking_enabled = true;
+        let mut second = probe_profile(port);
+        second.tin.segment2 = "124".to_string();
+        second.imap_app_password = Some(correct_password);
+        let second_key = second.ensure_imap_app_password_credential_key().unwrap();
+        second.mark_imap_app_password_verified(&second_key, chrono::Utc::now());
+        second.email_tracking_enabled = true;
+
+        let database = Database::open_ephemeral().unwrap();
+        database.save_profile(first.clone()).unwrap();
+        database.save_profile(second.clone()).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let stop = || calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0;
+        let result = fetch_with_resolved_profiles(&[first, second], db, &stop, day("2026-11-01"));
+        assert!(result.is_err(), "stop must end the credential loop");
+        assert_eq!(*outcomes.lock().unwrap(), [false]);
+    }
+
+    fn verified_probe_profile(port: u16, database: &Database) -> TaxpayerProfile {
+        let mut profile = probe_profile(port);
+        profile.tin.segment2 = format!(
+            "{:03}",
+            200 + database
+                .list_profiles()
+                .map(|profiles| profiles.len())
+                .unwrap_or(0)
+        );
+        profile.email_tracking_enabled = true;
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        database.save_profile(profile.clone()).unwrap();
+        profile
+    }
+
+    /// An unverified app password is never used as the caller's own fallback.
+    #[test]
+    fn an_unverified_credential_is_not_used_even_for_the_calling_profile() {
+        let correct_password = "correct-fixture-password".to_string();
+        let (connector, identity) = local_tls();
+        let (port, outcomes, _) =
+            local_imap_login_matrix_server(identity, correct_password.clone(), true);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let mut profile = probe_profile(port);
+        profile.email_tracking_enabled = true;
+        profile.imap_app_password = Some(correct_password);
+        let database = Database::open_ephemeral().unwrap();
+        database.save_profile(profile.clone()).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let result = fetch_and_process_emails_until(&profile, db, &|| false, day("2026-11-01"));
+        assert!(
+            result.is_err(),
+            "an unverified credential must not be tried"
+        );
+        assert!(outcomes.lock().unwrap().is_empty());
+    }
+
+    /// A verified credential whose tracking switch is off is never forced back on or used.
+    #[test]
+    fn tracking_off_is_not_forced_on_and_the_credential_is_not_used() {
+        let correct_password = "correct-fixture-password".to_string();
+        let (connector, identity) = local_tls();
+        let (port, outcomes, _) =
+            local_imap_login_matrix_server(identity, correct_password.clone(), true);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let mut profile = probe_profile(port);
+        profile.email_tracking_enabled = false;
+        profile.imap_app_password = Some(correct_password);
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        let database = Database::open_ephemeral().unwrap();
+        database.save_profile(profile.clone()).unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let result =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"));
+        assert!(result.unwrap().is_empty(), "tracking off is a no-op");
+        assert!(outcomes.lock().unwrap().is_empty());
+        assert!(
+            !db.lock()
+                .unwrap()
+                .list_profiles()
+                .unwrap()
+                .first()
+                .unwrap()
+                .email_tracking_enabled
+        );
+    }
+
+    /// #604: the real IMAP fetch path reads headers first. A display-name look-alike is never opened; the exact
+    /// BIR address is the only message whose body is fetched, with PEEK in both stages.
+    #[test]
+    fn the_fetch_reads_a_body_only_for_the_exact_bir_sender() {
+        let (connector, identity) = local_tls();
+        let file = "00012345300000-1601Cv2018-102026#filer@example.com#.xml";
+        let at = chrono::DateTime::parse_from_rfc3339("2026-11-13T07:13:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let template = crate::mock_bir::receipt_eml(file, at);
+        let template = template.replacen(
+            &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
+            "From: BIR <ebirforms-noreply@bir.gov.ph>",
+            1,
+        );
+        let look_alike = template.replacen(
+            "From: BIR <ebirforms-noreply@bir.gov.ph>",
+            "From: \"ebirforms-noreply@bir.gov.ph\" <someone@example.com>",
+            1,
+        );
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, template);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let database = Database::open_ephemeral().unwrap();
+        let profile = verified_probe_profile(port, &database);
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let result = fetch_and_process_emails_until(&profile, db, &|| false, day("2026-11-01"));
+        let receipts =
+            result.unwrap_or_else(|error| panic!("the local fetch must complete: {error:?}"));
+        assert_eq!(receipts.len(), 1, "the exact BIR message is read");
+        for _ in 0..80 {
+            if commands
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|line| line.contains("LOGOUT"))
+            {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let commands = commands.lock().unwrap();
+        let transcript = commands.join("");
+        assert!(transcript.contains("EXAMINE"), "{transcript}");
+        let fetches: Vec<&String> = commands
+            .iter()
+            .filter(|line| line.to_ascii_uppercase().contains(" FETCH "))
+            .collect();
+        assert_eq!(fetches.len(), 5, "{transcript}");
+        let header_one = fetches.iter().position(|line| {
+            line.contains("UID FETCH 1") && line.contains("BODY.PEEK[HEADER.FIELDS")
+        });
+        let header_two = fetches.iter().position(|line| {
+            line.contains("UID FETCH 2") && line.contains("BODY.PEEK[HEADER.FIELDS")
+        });
+        let body_two = fetches
+            .iter()
+            .position(|line| line.contains("UID FETCH 2") && line.contains("BODY.PEEK[]"));
+        assert!(header_one.is_some(), "{transcript}");
+        assert!(header_two.is_some(), "{transcript}");
+        assert!(
+            body_two.is_some_and(|body| header_two.is_some_and(|header| header < body)),
+            "only the exact sender's body is opened, after its header: {transcript}"
+        );
+        assert!(
+            !fetches
+                .iter()
+                .any(|line| line.contains("UID FETCH 1") && line.contains("BODY.PEEK[]")),
+            "the display-name look-alike's body is never opened: {transcript}"
+        );
+    }
+
+    fn exact_bir_fixture() -> (String, String) {
+        let file = "00012345300000-1601Cv2018-102026#filer@example.com#.xml";
+        let at = chrono::DateTime::parse_from_rfc3339("2026-11-13T07:13:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let template = crate::mock_bir::receipt_eml(file, at).replacen(
+            &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
+            "From: BIR <ebirforms-noreply@bir.gov.ph>",
+            1,
+        );
+        let look_alike = template.replacen(
+            "From: BIR <ebirforms-noreply@bir.gov.ph>",
+            "From: \"ebirforms-noreply@bir.gov.ph\" <someone@example.com>",
+            1,
+        );
+        (look_alike, template)
+    }
+
+    #[test]
+    fn a_message_above_the_size_cap_is_never_opened() {
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture();
+        let (port, commands) =
+            local_imap_fetch_server_sized(identity, look_alike, bir, MAX_RECEIPT_EMAIL_BYTES + 1);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let database = Database::open_ephemeral().unwrap();
+        let profile = verified_probe_profile(port, &database);
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("oversize mail is skipped, not a fetch failure");
+        assert!(receipts.is_empty());
+        let transcript = commands.lock().unwrap().join("");
+        assert!(transcript.contains("RFC822.SIZE"), "{transcript}");
+        assert!(!transcript.contains("HEADER.FIELDS"), "{transcript}");
+        assert!(!transcript.contains("BODY.PEEK[]"), "{transcript}");
+        assert_eq!(
+            db.lock()
+                .unwrap()
+                .receipt_mail_skip_counts("inbox@example.test")
+                .unwrap(),
+            (2, 0)
+        );
+    }
+
+    #[test]
+    fn a_message_without_a_size_is_never_opened_and_is_counted() {
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture();
+        let (port, commands) = local_imap_fetch_server_sized(identity, look_alike, bir, 0);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let database = Database::open_ephemeral().unwrap();
+        let profile = verified_probe_profile(port, &database);
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let receipts =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("unknown-size mail is skipped, not a fetch failure");
+        assert!(receipts.is_empty());
+        let transcript = commands.lock().unwrap().join("");
+        assert!(transcript.contains("RFC822.SIZE"), "{transcript}");
+        assert!(!transcript.contains("HEADER.FIELDS"), "{transcript}");
+        assert!(!transcript.contains("BODY.PEEK[]"), "{transcript}");
+        assert_eq!(
+            db.lock()
+                .unwrap()
+                .receipt_mail_skip_counts("inbox@example.test")
+                .unwrap(),
+            (0, 2)
+        );
+    }
+
+    /// Through the real poll: a receipt stored before its return is Submitted is
+    /// re-evaluated from the database on the next poll without downloading the body again.
+    #[test]
+    fn a_receipt_arriving_before_submission_confirms_on_a_later_poll() {
+        use crate::db::Claim1601CSubmissionResult;
+        use crate::forms::FilingStatus;
+        use crate::forms::form_1601c::Form1601CDraft;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, bir_template) = exact_bir_fixture();
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, bir_template.clone());
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = {
+            let guard = db.lock().unwrap();
+            let mut profile = probe_profile(port);
+            profile.email_tracking_enabled = true;
+            let key = profile.ensure_imap_app_password_credential_key().unwrap();
+            profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+            guard.save_profile(profile.clone()).unwrap();
+            profile
+        };
+        let first =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the first local fetch completes");
+        assert_eq!(first.len(), 1);
+
+        let mut draft = Form1601CDraft::new_from_profile(&profile, 2026, 10);
+        draft.is_amended = false;
+        draft.any_taxes_withheld = false;
+        draft.category_of_agent = "P".to_string();
+        draft.compute();
+        {
+            let guard = db.lock().unwrap();
+            guard.save_1601c_draft(&draft).unwrap();
+            draft.transition_to_queued().unwrap();
+            guard.save_queued_1601c_draft(&draft).unwrap();
+            let claim = guard
+                .claim_queued_1601c_submission(
+                    &draft.tin,
+                    draft.taxable_year,
+                    draft.month,
+                    &draft.queued_submission_fingerprint,
+                    &draft.next_retry_at,
+                    0,
+                )
+                .unwrap();
+            let Claim1601CSubmissionResult::Claimed {
+                draft: mut claimed,
+                token,
+            } = claim
+            else {
+                panic!("expected a claim");
+            };
+            claimed.transition_to_submitted(draft.default_submission_filename(), false);
+            guard
+                .finish_claimed_1601c_submission(&claimed, &token)
+                .unwrap();
+            let mut stored = guard
+                .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+                .unwrap()
+                .unwrap();
+            stored
+                .queue_authorization
+                .as_mut()
+                .expect("queued fixture records authorization")
+                .authorized_at = "2026-11-13T07:00:00Z".to_string();
+            stored.submitted_at = Some("2026-11-13T07:05:00Z".to_string());
+            let json = serde_json::to_string(&stored).unwrap();
+            guard
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1
+                     WHERE tin = ?2 AND form_code = '1601C' AND taxable_year = ?3 AND quarter = ?4",
+                    rusqlite::params![
+                        json,
+                        stored.tin,
+                        i64::from(stored.taxable_year),
+                        i64::from(stored.month)
+                    ],
+                )
+                .unwrap();
+        }
+
+        let second =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the second local fetch completes");
+        assert!(second.is_empty());
+        let transcript = commands.lock().unwrap().join("");
+        assert_eq!(
+            transcript.matches("BODY.PEEK[]").count(),
+            1,
+            "the second poll uses the stored receipt: {transcript}"
+        );
+        let confirmed = db
+            .lock()
+            .unwrap()
+            .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+            .unwrap()
+            .unwrap();
+        assert_eq!(confirmed.status, FilingStatus::Confirmed);
+    }
+
+    #[test]
+    fn a_stored_receipt_mail_message_is_not_downloaded_again() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        for round in 0..2 {
+            let (connector, identity) = local_tls();
+            let (look_alike, bir) = exact_bir_fixture();
+            let (port, commands) = local_imap_fetch_server(identity, look_alike, bir);
+            TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+            let profile = {
+                let guard = db.lock().unwrap();
+                verified_probe_profile(port, &guard)
+            };
+            let receipts =
+                fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                    .expect("the local fetch completes");
+            let _ = receipts;
+            let transcript = commands.lock().unwrap().join("");
+            let bodies = transcript.matches("BODY.PEEK[]").count();
+            if round == 0 {
+                assert_eq!(
+                    bodies, 1,
+                    "first poll downloads the exact body: {transcript}"
+                );
+            } else {
+                assert_eq!(
+                    bodies, 0,
+                    "second poll must not download it again: {transcript}"
+                );
+                assert!(!transcript.contains("UID FETCH 2"), "{transcript}");
+            }
+        }
+    }
+    #[test]
+    fn the_same_message_id_is_not_downloaded_again_under_a_new_uid() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (look_alike, bir) = exact_bir_fixture();
+        for (round, shift) in [(0, 0), (1, 2)] {
+            let (connector, identity) = local_tls();
+            let (port, commands) = local_imap_fetch_server_shifted(
+                identity,
+                look_alike.clone(),
+                bir.clone(),
+                100,
+                shift,
+            );
+            TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+            let profile = {
+                let guard = db.lock().unwrap();
+                verified_probe_profile(port, &guard)
+            };
+            let receipts =
+                fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                    .expect("the local fetch completes");
+            let transcript = commands.lock().unwrap().join("");
+            let bodies = transcript.matches("BODY.PEEK[]").count();
+            if round == 0 {
+                assert_eq!(receipts.len(), 1);
+                assert_eq!(bodies, 1, "first poll downloads the body: {transcript}");
+            } else {
+                assert!(receipts.is_empty());
+                assert_eq!(
+                    bodies, 0,
+                    "same Message-ID is not opened again: {transcript}"
+                );
+            }
+        }
+    }
+
+    fn verified_fetch_profile(
+        port: u16,
+        db: &std::sync::Arc<std::sync::Mutex<Database>>,
+    ) -> TaxpayerProfile {
+        let guard = db.lock().unwrap();
+        let mut profile = probe_profile(port);
+        profile.email_tracking_enabled = true;
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        guard.save_profile(profile.clone()).unwrap();
+        profile
+    }
+
+    fn stored_receipt_count(db: &std::sync::Arc<std::sync::Mutex<Database>>) -> i64 {
+        db.lock()
+            .unwrap()
+            .conn
+            .query_row("SELECT COUNT(*) FROM submission_receipts", [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    }
+
+    /// Through the real poll: metadata pointing at a receipt row that is gone must not
+    /// swallow the mail; the stale key is forgotten and the body is stored again.
+    #[test]
+    fn a_stored_uid_whose_receipt_row_is_gone_is_downloaded_again() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture();
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, bir);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+
+        let first =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the first local fetch completes");
+        assert_eq!(first.len(), 1);
+        db.lock()
+            .unwrap()
+            .conn
+            .execute("DELETE FROM submission_receipts", [])
+            .unwrap();
+
+        let second =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the second local fetch completes");
+        assert_eq!(second.len(), 1);
+        let transcript = commands.lock().unwrap().join("");
+        assert_eq!(
+            transcript.matches("BODY.PEEK[]").count(),
+            2,
+            "the missing receipt row lets the poll open the same mail again: {transcript}"
+        );
+        assert_eq!(stored_receipt_count(&db), 1);
+    }
+
+    /// Through the real poll: deleting and re-adding a profile does not strand its mailbox.
+    #[test]
+    fn deleting_and_readding_a_profile_lets_its_receipt_mail_return() {
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let (connector, identity) = local_tls();
+        let (look_alike, bir) = exact_bir_fixture();
+        let (port, commands) = local_imap_fetch_server(identity, look_alike, bir);
+        TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+        let profile = verified_fetch_profile(port, &db);
+
+        let first =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the first local fetch completes");
+        assert_eq!(first.len(), 1);
+        db.lock()
+            .unwrap()
+            .delete_profile(&profile.tin.full())
+            .unwrap();
+        assert_eq!(stored_receipt_count(&db), 0);
+        {
+            let guard = db.lock().unwrap();
+            guard.save_profile(profile.clone()).unwrap();
+        }
+
+        let second =
+            fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                .expect("the re-added profile's local fetch completes");
+        assert_eq!(second.len(), 1);
+        let transcript = commands.lock().unwrap().join("");
+        assert_eq!(
+            transcript.matches("BODY.PEEK[]").count(),
+            2,
+            "the re-added mailbox is read again: {transcript}"
+        );
+        assert_eq!(stored_receipt_count(&db), 1);
+    }
+
+    /// #860 boxes 1 and 7 through the real poll: the original's mail and the amendment's
+    /// mail arrive as two different mails in two polls; each is its own stored row with its
+    /// own date, nothing is overwritten, and the amendment's receipt confirms the amended
+    /// generation.
+    #[test]
+    fn two_receipt_mails_for_one_filing_arrive_through_the_poll_as_two_rows() {
+        use crate::db::Claim1601CSubmissionResult;
+        use crate::forms::form_1601c::Form1601CDraft;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let file = "00012345300000-1601Cv2018-102026#filer@example.com#.xml";
+
+        // The mailbox profile exists before anything is filed; each round only re-points
+        // its port at that round's fake server. The object itself is kept: its verification
+        // and credential key are the ones the poll resolves.
+        let mut mailbox = {
+            let guard = db.lock().unwrap();
+            let mut profile = probe_profile(1);
+            profile.email_tracking_enabled = true;
+            let key = profile.ensure_imap_app_password_credential_key().unwrap();
+            profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+            guard.save_profile(profile.clone()).unwrap();
+            profile
+        };
+
+        // The return goes out as the original generation.
+        let submit = |is_amended: bool, authorized: &str, submitted: &str| {
+            let guard = db.lock().unwrap();
+            let profile = guard.list_profiles().unwrap().into_iter().next().unwrap();
+            let mut draft = Form1601CDraft::new_from_profile(&profile, 2026, 10);
+            draft.is_amended = is_amended;
+            draft.any_taxes_withheld = false;
+            draft.category_of_agent = "P".to_string();
+            draft.compute();
+            if is_amended {
+                guard
+                    .conn
+                    .execute(
+                        "UPDATE form_drafts SET status = 'Draft', data_json = ?1
+                         WHERE tin = ?2 AND form_code = '1601C' AND taxable_year = ?3 AND quarter = ?4",
+                        rusqlite::params![
+                            serde_json::to_string(&draft).unwrap(),
+                            draft.tin,
+                            i64::from(draft.taxable_year),
+                            i64::from(draft.month)
+                        ],
+                    )
+                    .unwrap();
+            } else {
+                guard.save_1601c_draft(&draft).unwrap();
+            }
+            draft.transition_to_queued().unwrap();
+            guard.save_queued_1601c_draft(&draft).unwrap();
+            let claim = guard
+                .claim_queued_1601c_submission(
+                    &draft.tin,
+                    draft.taxable_year,
+                    draft.month,
+                    &draft.queued_submission_fingerprint,
+                    &draft.next_retry_at,
+                    0,
+                )
+                .unwrap();
+            let Claim1601CSubmissionResult::Claimed {
+                draft: mut claimed,
+                token,
+            } = claim
+            else {
+                panic!("expected a claim");
+            };
+            claimed.transition_to_submitted(draft.default_submission_filename(), false);
+            guard
+                .finish_claimed_1601c_submission(&claimed, &token)
+                .unwrap();
+            let mut stored = guard
+                .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+                .unwrap()
+                .unwrap();
+            stored
+                .queue_authorization
+                .as_mut()
+                .expect("queued fixture records authorization")
+                .authorized_at = authorized.to_string();
+            stored.submitted_at = Some(submitted.to_string());
+            let json = serde_json::to_string(&stored).unwrap();
+            guard
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1
+                     WHERE tin = ?2 AND form_code = '1601C' AND taxable_year = ?3 AND quarter = ?4",
+                    rusqlite::params![
+                        json,
+                        stored.tin,
+                        i64::from(stored.taxable_year),
+                        i64::from(stored.month)
+                    ],
+                )
+                .unwrap();
+        };
+
+        submit(false, "2026-11-13T07:00:00Z", "2026-11-13T07:05:00Z");
+
+        for (round, shift, received) in [
+            (0, 0u32, "2026-11-13T07:13:00Z"),
+            (1, 10u32, "2026-11-20T07:13:00Z"),
+        ] {
+            let (connector, identity) = local_tls();
+            let at = chrono::DateTime::parse_from_rfc3339(received)
+                .unwrap()
+                .with_timezone(&chrono::Utc);
+            let bir = crate::mock_bir::receipt_eml(file, at).replacen(
+                &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
+                "From: BIR <ebirforms-noreply@bir.gov.ph>",
+                1,
+            );
+            let look_alike = bir.replacen(
+                "From: BIR <ebirforms-noreply@bir.gov.ph>",
+                "From: \"ebirforms-noreply@bir.gov.ph\" <someone@example.com>",
+                1,
+            );
+            let (this_port, commands) =
+                local_imap_fetch_server_shifted(identity, look_alike, bir, 100, shift);
+            TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+            // Re-point the stored copy at this round's server: data_json carries the port,
+            // and the poll reads the profile back from the database.
+            mailbox.imap_port = Some(this_port);
+            {
+                let guard = db.lock().unwrap();
+                guard
+                    .conn
+                    .execute(
+                        "UPDATE profiles SET data_json = ?1 WHERE tin = ?2",
+                        rusqlite::params![
+                            serde_json::to_string(&mailbox).unwrap(),
+                            mailbox.tin.full()
+                        ],
+                    )
+                    .unwrap();
+            }
+            let profile = mailbox.clone();
+            let receipts =
+                fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                    .expect("the local fetch completes");
+            assert_eq!(
+                receipts.len(),
+                1,
+                "round {round}: the receipt mail is stored"
+            );
+            let transcript = commands.lock().unwrap().join("");
+            assert!(
+                transcript.contains("BODY.PEEK[]"),
+                "round {round}: the new mail is downloaded exactly once"
+            );
+            if round == 0 {
+                // The original confirmed; now the amendment goes out as a new generation.
+                submit(true, "2026-11-19T07:00:00Z", "2026-11-19T07:05:00Z");
+            }
+        }
+        let guard = db.lock().unwrap();
+        let filename = "00012345300000-1601Cv2018-102026.xml";
+        let rows = guard.get_submission_receipts_by_filename(filename).unwrap();
+        assert_eq!(rows.len(), 2, "one stored row per receipt mail");
+        let dates: Vec<&str> = rows.iter().map(|row| row.received_date.as_str()).collect();
+        assert!(
+            dates.contains(&"2026-11-13") && dates.contains(&"2026-11-20"),
+            "each receipt keeps its own date: {dates:?}"
+        );
+        let draft_tin: String = guard
+            .conn
+            .query_row(
+                "SELECT tin FROM form_drafts WHERE form_code = '1601C' LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let confirmed = guard
+            .get_1601c_draft(&draft_tin, 2026, 10)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            confirmed.status,
+            crate::forms::FilingStatus::Confirmed,
+            "the amendment's receipt confirms the amended generation"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1346,6 +2658,17 @@ mod external_log_tests {
         });
         assert!(!text.contains("1234567890000"), "{text}");
         assert!(!text.contains("payroll.team@example.com"), "{text}");
+    }
+
+    #[test]
+    fn verify_and_no_profile_error_strings_never_reach_the_log_raw() {
+        let error = super::probe_error(
+            super::MailProbeFailureKind::ServerNotReached,
+            "could not reach payroll.team@example.com for TIN 1234567890000",
+        );
+        let masked = super::masked_probe_error(error);
+        assert!(!masked.to_string().contains("payroll.team@example.com"));
+        assert!(!masked.to_string().contains("1234567890000"));
     }
 
     #[test]

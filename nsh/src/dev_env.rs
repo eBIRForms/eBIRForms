@@ -27,6 +27,8 @@ const ALLOWED: &[&str] = &[
     // engine's data folder; the guard accepts only a path inside its `test-data` folder in a test run
     // (`guards::android_test_database_refusal`), never the app's own database.
     "BIR_DATABASE_PATH",
+    // A controlled e2e run's rooms-mode device folder. The value is device-side on Android; bir-core validates it.
+    "BIR_DEVICE_DIR",
 ];
 
 /// The dev list's key whose relative value is taken under the engine's data folder.

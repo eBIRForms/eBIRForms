@@ -7,6 +7,7 @@ import { Tray as GlobalMenuTray } from "nsh-global-menu";
 import { bir } from "../../bir";
 import { errorText } from "../../lib/errors";
 import { app } from "../app";
+import { desktopActionLocks } from "../lockEvents";
 import { store } from "../store";
 import { closePrefs, setCloseChoice } from "./app_keys";
 import { closePolicy, SUPPORT_URL, WEBSITE_URL, type MenuAction, type Os } from "./menu_model";
@@ -64,6 +65,7 @@ export function showMain(): void {
  * taskbar or the dock brings it back), and the app keeps sending.
  */
 export function hideToTray(): void {
+  if (desktopActionLocks("hide")) app.lockOwnerNow();
   const window = mainWindow();
   if (!window) return;
   if (!untracked(trayShows)) {
@@ -88,6 +90,7 @@ export function toggleMain(): void {
  * then the door shuts down, then the app ends. Resolves once the hooks are done; "exit" is for a test.
  */
 export function quitApp(exit?: () => void): Promise<void> {
+  if (desktopActionLocks("quit")) app.lockOwnerNow();
   return app.quit(exit);
 }
 
@@ -163,6 +166,7 @@ export const closeAsk = signal(false);
  * ask, or do what "Don't ask again" remembered. A close the system asks for (another program, the session ending) quits without a word.
  */
 export function closePressed(os: Os, reason: CloseReason = "closeButton"): void {
+  if (desktopActionLocks("close")) app.lockOwnerNow();
   if (reason === "system") {
     void quitApp();
     return;

@@ -42,7 +42,7 @@ mod profiles;
 mod providers;
 mod queueable;
 mod reader;
-mod receipts;
+pub(crate) mod receipts;
 mod setups;
 pub use queueable::{AmendmentBase, ClaimQueueableResult, RevertedForAmendment};
 pub use receipts::ReceiptConfirmationOutcome;
@@ -1515,6 +1515,15 @@ impl Database {
         })
     }
 
+    /// Whether this connection is SQLite's in-memory database. Ephemeral test databases have
+    /// no file a safety copy could come from, whatever the process's app database path is.
+    pub fn is_in_memory(&self) -> bool {
+        self.conn
+            .query_row("PRAGMA database_list", [], |row| row.get::<_, String>(2))
+            .map(|file: String| file.is_empty())
+            .unwrap_or(false)
+    }
+
     #[cfg(test)]
     pub(crate) fn open_in_memory_for_tests() -> Result<Self, DbError> {
         Self::open_ephemeral()
@@ -2204,6 +2213,8 @@ impl Database {
              DELETE FROM form_drafts;
              DELETE FROM data_providers;
              DELETE FROM submission_receipts;
+             DELETE FROM receipt_mail_messages;
+             DELETE FROM receipt_mail_skips;
              DELETE FROM job_queue;
              DELETE FROM settings;",
         )?;
@@ -2852,6 +2863,9 @@ mod tests {
             imap_host: None,
             test_notification_enabled: false,
             imap_app_password: None,
+            imap_app_password_credential_id: None,
+            imap_app_password_verified_key: None,
+            imap_app_password_verified_at: None,
             oauth_access_token: None,
             oauth_refresh_token: None,
             profile_versions: vec![],

@@ -89,6 +89,7 @@ pub mod profile;
 pub mod receipt;
 pub mod reference;
 pub mod relay;
+pub mod restore_guard;
 pub mod rooms;
 pub mod safe_fs;
 pub mod schema;

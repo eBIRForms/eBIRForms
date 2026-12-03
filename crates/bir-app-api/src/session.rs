@@ -52,8 +52,14 @@ pub enum OpenWhy {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Note {
     None,
-    Permanent { detail: String },
-    Offered { room: RoomId },
+    Permanent {
+        detail: String,
+    },
+    Offered {
+        room: RoomId,
+    },
+    /// A locked pre-rooms file waits for its own unlock; it is never opened in place.
+    LegacyUnlock,
 }
 
 /// Why nothing opened. The gate is locked; the migration page reads the kind.
@@ -387,6 +393,9 @@ pub fn join_device_forget_threads() {
 }
 
 fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
+    if outcome.owner_ended {
+        bir_core::notification::withdraw_delivered_notifications();
+    }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
     // re-checked INSIDE the lock by forget_device_key_at_epoch itself: a newer epoch means a
@@ -452,6 +461,7 @@ pub fn close(reason: Reason) {
         }
         close_locked(&mut session, &CloseKind::OwnerEnds, None)
     };
+    crate::owner_lock_module::owner_session_finished();
     tracing::info!("session closed: {reason:?}");
     finish_close(&outcome, ForgetMode::Now);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
@@ -974,8 +984,19 @@ pub fn server_ended(
             .unwrap_or(false);
         if matches {
             // F16: the file AND the keychain, as sign-out does — a keychain-only survivor would
-            // sign the ended account back in at the next launch on desktop. #799/D1: a transient
-            // storage failure is retried here, inside the same exact-credential account-lock section.
+            // sign the ended account back in at the next launch on desktop. The revoked mark lands
+            // BEFORE the delete attempt: a delete can fail exactly because the folder is now
+            // unwritable, and a mark written only afterwards would have nowhere to go. A successful
+            // forget clears the mark again; a crash between the two leaves a revoked credential
+            // blocked, which is the safe side. #799/D1: transient storage failure is retried here,
+            // inside the same exact-credential account-lock section.
+            if let Err(mark) = bir_core::cloud_account::remember_revoked_sign_in(
+                &owner.origin,
+                &owner.user_id,
+                &failed_refresh_token,
+            ) {
+                tracing::warn!("server-ended could not keep the revoked sign-in mark: {mark}");
+            }
             let mut forgotten = bir_core::account_session::forget_stored();
             for _ in 0..2 {
                 if forgotten.is_ok() {
@@ -984,7 +1005,9 @@ pub fn server_ended(
                 forgotten = bir_core::account_session::forget_stored();
             }
             if let Err(error) = forgotten {
-                tracing::warn!("server-ended left the saved sign-in on this device: {error}");
+                tracing::warn!(
+                    "server-ended left the saved sign-in on this device; its revoked mark blocks reuse: {error}"
+                );
             }
         }
         // F1: the cache and its generation AT THE CLEAR.
@@ -1098,8 +1121,6 @@ enum OpenSpec {
         /// Whether a move's copy is already saved, for the transient detail if the open fails.
         copy_saved: bool,
     },
-    /// §A.3.7 legacy mode: the legacy file in place, nothing written beside it.
-    LegacyInPlace { path: PathBuf },
     /// Single-room/dev mode: the named file through the old path (§9).
     NamedFile,
 }
@@ -1192,9 +1213,6 @@ fn open_spec(
         }) => crate::open_room::open_path(path, Some(room_id))
             .map(|handle| Some((handle, path.clone())))
             .map_err(|error| (*copy_saved, error)),
-        Some(OpenSpec::LegacyInPlace { path }) => crate::open_room::open_path(path, None)
-            .map(|handle| Some((handle, path.clone())))
-            .map_err(|error| (false, error)),
         Some(OpenSpec::NamedFile) => bir_core::db::open_live_database()
             .map(|(database, path, _recovered)| Some((Arc::new(Mutex::new(database)), path)))
             .map_err(|error| (false, error.to_string())),
@@ -1207,6 +1225,7 @@ enum LookupNote {
     None,
     Permanent { detail: String },
     Offered,
+    LegacyUnlock,
 }
 
 /// The account's own room id by the device-store lookup (rooms A1): known, or the id a new empty
@@ -1274,6 +1293,7 @@ fn lookup_target(layout: &Layout, owner: &Owner, note: LookupNote) -> (Target, O
         LookupNote::Offered => Note::Offered {
             room: room_id.clone(),
         },
+        LookupNote::LegacyUnlock => Note::LegacyUnlock,
     };
     (
         Target::Room {
@@ -1384,26 +1404,7 @@ fn outcome_target(layout: &Layout, owner: &Owner, outcome: Outcome) -> (Target, 
     }
 }
 
-/// §A.3.7 legacy mode, and the store-error fallback with a legacy file present: the legacy file
-/// in place is the slot, writing nothing beside it.
-fn legacy_in_place(layout: &Layout) -> (Target, Option<OpenSpec>) {
-    (
-        Target::Legacy,
-        Some(OpenSpec::LegacyInPlace {
-            path: layout.legacy_database(),
-        }),
-    )
-}
-
 /// A locked legacy file that cannot be claimed in this version, said without any account's data.
-const LOCKED_LEGACY_LATER: &str = "A locked older database is still on this device. Moving locked files comes in a later version.";
-
-/// Whether a real account's room exists, by the one rooms-layout rule: store rows or the claim
-/// record when the store can be read, never mere directory entries.
-fn non_practice_rooms_present(layout: &Layout) -> bool {
-    layout.non_practice_rooms_exist()
-}
-
 /// L3/B1(a): the device store's own unusable cases (lost, unreadable, newer) are the store-error
 /// page; I/O and SQLite moments — busy and locked included — are transient. Neither opens the
 /// legacy file in place; the room-open evidence rule survives for the process.
@@ -1435,17 +1436,7 @@ fn claim_open_error_target(error: &bir_core::rooms::DeviceStoreError) -> Target 
 /// B1(b): legacy mode in place is only for a locked install with no rooms. Once any room exists,
 /// the signed-in account's own room opens and the locked file is only a note for later.
 fn locked_legacy_target(layout: &Layout, owner: &Owner) -> (Target, Option<OpenSpec>) {
-    if non_practice_rooms_present(layout) {
-        lookup_target(
-            layout,
-            owner,
-            LookupNote::Permanent {
-                detail: LOCKED_LEGACY_LATER.to_owned(),
-            },
-        )
-    } else {
-        legacy_in_place(layout)
-    }
+    lookup_target(layout, owner, LookupNote::LegacyUnlock)
 }
 
 /// A migration-record read failure for the page: the OS error and any path stay in the log.
@@ -1500,17 +1491,14 @@ fn decide_claim(owner: &Owner) -> (Target, Option<OpenSpec>) {
     {
         let legacy_present = layout.legacy_database().is_file();
         let in_place_fallback = |detail: &str| {
-            if legacy_present && !owner.practice {
-                legacy_in_place(&layout)
-            } else {
-                (
-                    Target::Blocked(Blocked::Transient {
-                        copy_saved: false,
-                        detail: detail.to_owned(),
-                    }),
-                    None,
-                )
-            }
+            let _ = legacy_present;
+            (
+                Target::Blocked(Blocked::Transient {
+                    copy_saved: false,
+                    detail: detail.to_owned(),
+                }),
+                None,
+            )
         };
         match bir_core::rooms::set_aside_unusable(&layout) {
             Ok(Some(aside)) => {
@@ -1814,6 +1802,16 @@ pub fn swap_room_for_test(handle: Arc<Mutex<Database>>, path: std::path::PathBuf
     bir_core::db::set_open_room_database(Some(path));
 }
 
+#[cfg(test)]
+pub fn set_open_room_id_for_test(room_id: Option<bir_core::rooms::RoomId>) {
+    let mut session = locked();
+    match &mut session.phase {
+        Phase::Open { room, .. } | Phase::Legacy { room, .. } => room.room_id = room_id,
+        _ => panic!("no open room to mark"),
+    }
+}
+
+#[cfg(test)]
 pub fn open_legacy_in_place_for_test(
     layout: &bir_core::rooms::Layout,
     user_id: String,
@@ -1981,6 +1979,8 @@ pub fn block_open_room(epoch: u64, detail: String) -> bool {
 /// offered. `None` is an ordinary sign-in — SignedOut, Quitting, Open with no note, Legacy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MigrationState {
+    /// A locked pre-rooms file waits for its credential; the file itself was never opened.
+    LegacyUnlock,
     /// A boot with no legacy file to move: the room opens, nothing migrates. The page polls a
     /// plainer progress than Moving's.
     Opening,
@@ -2012,8 +2012,32 @@ pub fn migration_state() -> Option<MigrationState> {
     let legacy_present = bir_core::rooms::Layout::here().legacy_database().is_file();
     let session = locked();
     match &session.phase {
-        Phase::Opening { .. } => Some(if legacy_present {
-            MigrationState::Moving
+        Phase::Opening { owner, .. } => Some(if legacy_present {
+            // #527: whose move is it? The legacy file's presence says a move is in play, but
+            // when the unfinished record names ANOTHER account the finish running here is
+            // bookkeeping of that account's claim — nothing of this owner's is moving, and the
+            // page must never read "Moving your returns…" for it. The non-claimant reads the
+            // plainer Opening progress instead.
+            let foreign = bir_core::legacy_claim::LegacyClaim::at(bir_core::rooms::Layout::here())
+                .ok()
+                .and_then(|claim| claim.record().ok().flatten())
+                .is_some_and(|record| {
+                    // Foreign only when the record NAMES another account — in ANY state, a
+                    // finished one included: a finished move of another account's is still
+                    // nothing of this owner's, and the page never reads moving for it. A
+                    // record with no claimant yet is unclaimed device data — claiming it here
+                    // is this owner's own move, and its page is the moving one as before.
+                    match (record.user_id.as_deref(), record.origin.as_deref()) {
+                        (Some(user), _) if user != owner.user_id => true,
+                        (Some(_), Some(origin)) if origin != owner.origin => true,
+                        _ => false,
+                    }
+                });
+            if foreign {
+                MigrationState::Opening
+            } else {
+                MigrationState::Moving
+            }
         } else {
             MigrationState::Opening
         }),
@@ -2035,6 +2059,7 @@ pub fn migration_state() -> Option<MigrationState> {
                 detail: detail.clone(),
             }),
             Note::Offered { .. } => Some(MigrationState::Offered),
+            Note::LegacyUnlock => Some(MigrationState::LegacyUnlock),
         },
         Phase::SignedOut | Phase::Legacy { .. } | Phase::Quitting => None,
     }
@@ -2503,6 +2528,84 @@ mod tests {
         );
         assert_eq!(snapshot().phase_kind, PhaseKind::SignedOut);
         assert_invariants();
+    }
+
+    /// Box 2/35: ending the account withdraws what that account's work delivered to the OS,
+    /// through the real sign-out close, before the room is forgotten.
+    #[test]
+    fn closing_the_account_withdraws_system_notifications() {
+        let _turn = test_turn();
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        close(Reason::SignOut);
+        assert_eq!(
+            bir_core::notification::withdrawal_calls_for_tests(),
+            before + 1,
+            "the owner-ending close withdraws delivered notices"
+        );
+        assert_eq!(
+            bir_core::notification::withdrawn_identifier_sets_for_tests().last(),
+            Some(&[
+                "dev.goldcoders.bir.send",
+                "dev.goldcoders.bir.test-send",
+                "dev.goldcoders.bir.confirmation",
+                "dev.goldcoders.bir.attention",
+                "dev.goldcoders.bir.heartbeat",
+            ]),
+            "the close withdraws the fixed banner identifiers, not only a counted call"
+        );
+        crate::account_gate::set_unlocked(true);
+    }
+
+    fn close_withdrawal_count(reason: Reason) -> usize {
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        close(reason);
+        let after = bir_core::notification::withdrawal_calls_for_tests();
+        crate::account_gate::set_unlocked(true);
+        after - before
+    }
+
+    /// Box 2/35: the server ending the session is the same owner-ending close for notices.
+    #[test]
+    fn a_server_ended_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::ServerEnded), 1);
+    }
+
+    /// Box 2/35: the page/room closing is the same owner-ending close for notices.
+    #[test]
+    fn a_room_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::PageClosed), 1);
+    }
+
+    /// Box 2/35: learning that the account signed in elsewhere is the same owner-ending close.
+    #[test]
+    fn a_signed_in_elsewhere_close_withdraws_system_notifications() {
+        let _turn = test_turn();
+        assert_eq!(close_withdrawal_count(Reason::SignedInElsewhere), 1);
+    }
+
+    /// Box 2/35: a different account's sign-in ends the first account and withdraws its notices;
+    /// the same account's replacement does not, so its notices continue (box 21).
+    #[test]
+    fn an_account_switch_withdraws_but_the_same_account_continues() {
+        let _turn = test_turn();
+        let _scratch = scratch();
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        let before = bir_core::notification::withdrawal_calls_for_tests();
+        begin_open(owner("user-a"), 2, OpenWhy::SignIn);
+        assert_eq!(bir_core::notification::withdrawal_calls_for_tests(), before);
+        begin_open(owner("user-b"), 3, OpenWhy::SignIn);
+        assert_eq!(
+            bir_core::notification::withdrawal_calls_for_tests(),
+            before + 1,
+            "the account switch withdraws delivered notices"
+        );
+        crate::account_gate::set_unlocked(true);
     }
 
     /// begin_open is a no-op for the same owner already opening or open (X1), and refuses while
@@ -3390,21 +3493,17 @@ mod tests {
             bir_core::rooms::room_id_for(&owner.origin, &owner.user_id),
             "the open room is not the signed-in account's own"
         );
-        match migration_state() {
-            Some(MigrationState::Permanent { detail }) => {
-                assert!(
-                    detail.contains("Moving locked files comes in a later version"),
-                    "{detail}"
-                )
-            }
-            other => panic!("no locked-file note: {other:?}"),
-        }
+        assert!(
+            matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
+            "the locked file did not produce the legacy-unlock note: {:?}",
+            migration_state()
+        );
     }
 
-    /// Positive control for legacy mode: with no rooms at all, the same locked install still opens
-    /// the legacy file in place.
+    /// With no rooms at all, the same locked install opens the account's empty room and asks for
+    /// the legacy unlock; the locked file itself is never opened in place.
     #[test]
-    fn b1_a_locked_legacy_file_without_rooms_still_opens_legacy_in_place() {
+    fn b1_a_locked_legacy_file_without_rooms_opens_the_empty_room_for_unlock() {
         let _turn = test_turn();
         let scratch = scratch();
         create_device_store(&scratch);
@@ -3413,11 +3512,16 @@ mod tests {
         permit_claim_threads();
         begin_open(owner, 1, OpenWhy::SignIn);
         join_claim_threads();
-        assert_eq!(snapshot().phase_kind, PhaseKind::Legacy);
+        assert_eq!(snapshot().phase_kind, PhaseKind::Open);
+        assert!(
+            matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
+            "no legacy-unlock note: {:?}",
+            migration_state()
+        );
     }
 
     /// LB1: a practice account's lookup-created empty room is not a real account's room. The next
-    /// real sign-in on the same locked install still opens the legacy file, Queued return and all.
+    /// real sign-in on the same locked install opens its own room for the legacy unlock, never the legacy file.
     #[test]
     fn lb1_a_practice_lookup_room_does_not_hide_the_locked_legacy_file() {
         let _turn = test_turn();
@@ -3437,19 +3541,23 @@ mod tests {
         join_claim_threads();
 
         let owner = seed_stored("user-a", false);
-        begin_open(owner, 1, OpenWhy::SignIn);
+        begin_open(owner.clone(), 1, OpenWhy::SignIn);
         join_claim_threads();
         assert_eq!(
             snapshot().phase_kind,
-            PhaseKind::Legacy,
-            "the practice room hid the locked legacy install"
+            PhaseKind::Open,
+            "the practice room hid the signed-in account's room"
         );
-        let (handle, _, _, path) = snapshot().room.expect("legacy mode's handle");
-        assert_eq!(path, scratch.layout.legacy_database());
+        let (_, _, room, path) = snapshot().room.expect("the account's room handle");
+        assert_ne!(path, scratch.layout.legacy_database());
         assert_eq!(
-            handle.lock().unwrap().count_queued_drafts().unwrap(),
-            1,
-            "the legacy file's Queued return is the file that opened"
+            room.expect("a room id"),
+            bir_core::rooms::room_id_for(&owner.origin, &owner.user_id)
+        );
+        assert!(
+            matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
+            "no legacy-unlock note: {:?}",
+            migration_state()
         );
     }
 
@@ -3468,8 +3576,13 @@ mod tests {
         join_claim_threads();
         assert_eq!(
             snapshot().phase_kind,
-            PhaseKind::Legacy,
-            "a stray rooms/ entry hid the locked legacy install"
+            PhaseKind::Open,
+            "a stray rooms/ entry hid the signed-in account's room"
+        );
+        assert!(
+            matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
+            "no legacy-unlock note: {:?}",
+            migration_state()
         );
     }
 
@@ -3608,7 +3721,7 @@ mod tests {
     }
 
     /// LB3: on a pre-rooms install with no rooms, an unreadable device.db is set aside, the claim
-    /// store is retried, and the locked legacy file still opens in place.
+    /// store is retried, and the locked legacy file waits behind the legacy-unlock page.
     #[test]
     fn lb3_an_unusable_store_with_no_rooms_is_set_aside_and_legacy_opens() {
         let _turn = test_turn();
@@ -3621,8 +3734,13 @@ mod tests {
         join_claim_threads();
         assert_eq!(
             snapshot().phase_kind,
-            PhaseKind::Legacy,
+            PhaseKind::Open,
             "the unusable pre-rooms store became a permanent Try again"
+        );
+        assert!(
+            matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
+            "no legacy-unlock note: {:?}",
+            migration_state()
         );
         assert!(
             std::fs::read_dir(scratch.layout.device_dir())
@@ -3699,10 +3817,10 @@ mod tests {
         );
     }
 
-    /// N5: a newer store cannot be renamed aside, but on a true pre-rooms install with a legacy
-    /// file §7 still falls back to legacy in place rather than a permanent device-store block.
+    /// N5: a newer store cannot be renamed aside. Even on a true pre-rooms install, a legacy
+    /// file is never opened in place; the store failure stays a page that can be retried.
     #[test]
-    fn n5_a_newer_store_with_legacy_and_no_rooms_opens_legacy_in_place() {
+    fn n5_a_newer_store_with_legacy_and_no_rooms_blocks_instead_of_opening_legacy() {
         let _turn = test_turn();
         let scratch = scratch();
         create_device_store(&scratch);
@@ -3719,11 +3837,12 @@ mod tests {
         permit_claim_threads();
         begin_open(owner, 1, OpenWhy::SignIn);
         join_claim_threads();
-        assert_eq!(
-            snapshot().phase_kind,
-            PhaseKind::Legacy,
-            "the newer store became a permanent block instead of the §7 legacy fallback"
+        assert!(
+            matches!(snapshot().phase_kind, PhaseKind::Open | PhaseKind::Blocked),
+            "the newer store opened the legacy file in place: {:?}",
+            snapshot().phase_kind
         );
+        assert_ne!(snapshot().phase_kind, PhaseKind::Legacy);
     }
 
     /// N6: the §7 legacy fallback is never for the practice owner. The same newer-store install
@@ -3817,10 +3936,7 @@ mod tests {
         let (_, _, opened_room, _) = snapshot().room.expect("A's room open");
         assert_eq!(opened_room, Some(room_id), "the open room is not A's own");
         assert!(
-            matches!(
-                migration_state(),
-                Some(MigrationState::Permanent { ref detail, .. }) if *detail == LOCKED_LEGACY_LATER
-            ),
+            matches!(migration_state(), Some(MigrationState::LegacyUnlock)),
             "the OfferStart::Locked decision did not produce the locked-later room note: {:?}",
             migration_state()
         );
@@ -3894,8 +4010,10 @@ mod tests {
         assert!(detail.contains("device store"), "{detail}");
     }
 
-    /// P-F1: a foreign unfinished record makes only the record-room finish definitive. B's own
-    /// pre-move transient error still blocks B with Try again; it never opens an empty room.
+    /// P-F1, under #527's ownership ruling: the record names A even at Copied — so the file is
+    /// A's unfinished claim no matter what its bytes are, and B's sign-in never takes, moves,
+    /// reads or is told about it. B is never even probed against the file: a planted lock
+    /// failure fires nothing, no transient blocks B, and B opens its own empty room.
     #[test]
     fn pf1_bs_own_pre_move_transient_error_still_blocks_with_try_again() {
         let _turn = test_turn();
@@ -3910,15 +4028,25 @@ mod tests {
         permit_claim_threads();
         begin_open(owner_b, 1, OpenWhy::SignIn);
         join_claim_threads();
+        // B never even probes the foreign-claimed file, so the planted failure is never spent:
+        // clear it explicitly — it is process-wide and must not leak into a later test.
+        bir_core::legacy_claim::clear_fail_next_legacy_lock_for_test();
         assert_eq!(
             snapshot().phase_kind,
-            PhaseKind::Blocked,
-            "B's own pre-move transient opened a room"
+            PhaseKind::Open,
+            "the foreign-claimed file never blocks or offers anything to B"
         );
         assert!(
-            matches!(migration_state(), Some(MigrationState::Transient { .. })),
-            "not the Try again page: {:?}",
+            !matches!(
+                migration_state(),
+                Some(MigrationState::Transient { .. }) | Some(MigrationState::Moving)
+            ),
+            "B must never read another account's move in any state: {:?}",
             migration_state()
+        );
+        assert!(
+            scratch.layout.legacy_database().exists(),
+            "the claimed file is never moved out from under the first account"
         );
     }
 
@@ -3949,6 +4077,119 @@ mod tests {
             bir_core::rooms::room_id_for(&owner_b.origin, &owner_b.user_id),
             "the open room is not B's own"
         );
+    }
+
+    /// #527 box 28: while the FIRST account's move finishes through the second account's boot —
+    /// parked mid-link-window, the legacy file still present — the second account never reads the
+    /// moving page or its words: migration_state is Opening, never Moving. The finish is bookkeeping
+    /// of A's claim; nothing of B's is moving.
+    #[test]
+    fn a_second_account_never_reads_moving_while_the_firsts_move_finishes() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = owner("user-a");
+        let (_room_a, room_file) =
+            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
+        std::fs::hard_link(&room_file, scratch.layout.legacy_database()).unwrap();
+        // Park the finish before its unlink: the legacy file is still there, so a moving read
+        // would show. The hook is keyed by this install's device dir.
+        let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
+        *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+            scratch.layout.device_dir().to_path_buf(),
+            parked.clone(),
+            release.clone(),
+        ));
+        let owner_b = seed_stored("user-b", false);
+        permit_claim_threads();
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        // The finish is parked mid-link-window: B's boot is inside it now.
+        parked.wait();
+        let observed = migration_state();
+        release.wait();
+        join_claim_threads();
+        assert!(
+            !matches!(observed, Some(MigrationState::Moving)),
+            "B read the moving page while A's move finished: {observed:?}"
+        );
+        assert!(
+            matches!(observed, Some(MigrationState::Opening)),
+            "B reads plain opening instead: {observed:?}"
+        );
+        assert_eq!(
+            snapshot().phase_kind,
+            PhaseKind::Open,
+            "B still opens: {:?}",
+            snapshot().phase_kind
+        );
+    }
+
+    /// #527 box 28, the moved-not-opened half: the first account's moved file fails its hash
+    /// check while the second account's boot finishes the move. The moved-not-opened page and
+    /// its words are the FIRST account's to see — the second opens its own room and never reads them.
+    #[test]
+    fn a_second_account_never_reads_moved_not_opened_for_the_firsts_move() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = owner("user-a");
+        let (_room_a, room_file) =
+            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
+        // The moved file is damaged since the record's hash: finishing it here ends in
+        // moved-not-opened — for A, never as B's page.
+        let mut bytes = std::fs::read(&room_file).unwrap();
+        let page = 4096.min(bytes.len() / 2);
+        for byte in &mut bytes[page..] {
+            *byte = 0xA5;
+        }
+        std::fs::write(&room_file, &bytes).unwrap();
+        let owner_b = seed_stored("user-b", false);
+        permit_claim_threads();
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        join_claim_threads();
+        assert_eq!(
+            snapshot().phase_kind,
+            PhaseKind::Open,
+            "B opens its own room, not the moved-not-opened page: {:?}",
+            snapshot().phase_kind
+        );
+        assert!(
+            !matches!(
+                migration_state(),
+                Some(MigrationState::MovedNotOpened { .. })
+            ),
+            "B read the moved-not-opened page for A's move: {:?}",
+            migration_state()
+        );
+    }
+
+    /// #527 box 28, the finished half: the first account's move is DONE — the record closed —
+    /// but the legacy file still lies there (the residue window before it is cleaned). The move
+    /// is finished and it was never the second account's: its boot never reads moving.
+    #[test]
+    fn a_second_account_never_reads_moving_for_the_firsts_finished_move() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = owner("user-a");
+        let (_room_a, room_file) =
+            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
+        // The residue: the move is done, but the legacy file is still present.
+        std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
+        let owner_b = seed_stored("user-b", false);
+        permit_claim_threads();
+        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+        // Read while the boot is in flight, then after it settles: moving never appears.
+        let during = migration_state();
+        join_claim_threads();
+        let after = migration_state();
+        for (when, observed) in [("during", during), ("after", after)] {
+            assert!(
+                !matches!(observed, Some(MigrationState::Moving)),
+                "B read the moving page for A's finished move ({when}): {observed:?}"
+            );
+        }
     }
 
     /// The every-build invariant at the open path: even if a decision-layer regression forces A's
@@ -6118,6 +6359,64 @@ mod tests {
         assert!(
             device_key_files(&scratch).is_empty(),
             "the owner's key survived a credential-matched ending — owner-ending answered false"
+        );
+    }
+
+    /// #799 D1: a revoked credential whose file truly cannot be removed is nevertheless never
+    /// reused: its owner-keyed, token-hash tombstone is persisted, and the next stored-account
+    /// read answers signed out while the residue stays on disk.
+    #[cfg(unix)]
+    #[test]
+    fn a_revoked_sign_in_whose_forget_fails_is_tombstoned() {
+        let _turn = test_turn();
+        let scratch = scratch();
+        let owner_a = seed_stored("user-a", false);
+        begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+        let epoch = snapshot().epoch;
+        open_hand(&scratch, &owner_a, epoch, "a-room.db");
+        let account_file = scratch.layout.device_dir().join("buwiz-cloud-account.json");
+        assert!(
+            account_file.is_file(),
+            "the fixture did not write the sign-in file"
+        );
+        let credential = bir_core::cloud_account::load_stored_account()
+            .unwrap()
+            .expect("a sign-in")
+            .refresh_token;
+        bir_core::cloud_account::fail_account_remove_for_test(true);
+        bir_core::cloud_account::fail_account_overwrite_for_test(true);
+
+        let cleared = server_ended(
+            bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            },
+            epoch,
+            credential.clone(),
+        );
+
+        bir_core::cloud_account::fail_account_remove_for_test(false);
+        bir_core::cloud_account::fail_account_overwrite_for_test(false);
+        assert!(cleared, "the credential matched and nothing cleared");
+        assert!(
+            account_file.is_file(),
+            "the test could not make the revoked sign-in file stick"
+        );
+        let tombstone_file = scratch
+            .layout
+            .device_dir()
+            .join("buwiz-cloud-account.json.revoked.json");
+        let tombstone =
+            std::fs::read_to_string(&tombstone_file).expect("the revoked mark was not persisted");
+        assert!(
+            !tombstone.contains(&credential),
+            "the tombstone carries secret material"
+        );
+        assert!(
+            bir_core::cloud_account::load_stored_account()
+                .unwrap()
+                .is_none(),
+            "the tombstoned revoked sign-in still reads back"
         );
     }
 

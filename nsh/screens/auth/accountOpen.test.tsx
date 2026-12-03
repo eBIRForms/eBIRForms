@@ -42,6 +42,113 @@ test("desktop: a sign-in waits on Moving and Home loads the kept values only aft
   expect(app.texts()).toContain("returns: 000123453 | deadlines: 000123453 | taxpayers: 000123453");
 }, 30_000);
 
+
+test("desktop: the first account sign-in sets the device PIN before Home", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoom: true, ownerPinSet: false } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  await app.type("id:set-pin-first", "1234");
+  await app.type("id:set-pin-again", "1234");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: a first sign-in without first-run setup shows setup after Set PIN, never a blank page", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, ownerRoomAfterSignIn: true, ownerPinSet: false } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.type("id:set-pin-first", "1234");
+  await app.type("id:set-pin-again", "1234");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  await app.press("id:setup-solo");
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: Lock app after a first sign-in locks the room it opened, not the account gate", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, ownerRoomAfterSignIn: true, ownerPinSet: false } } });
+  await toCode(app);
+  await app.type("id:gate-code-boxes", "246810");
+  await app.waitFor("id:set-pin-page", { timeout: 5000 });
+  await app.type("id:set-pin-first", "1234");
+  await app.type("id:set-pin-again", "1234");
+  await app.press("id:set-pin-done");
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:gate-start")).toBe(false);
+}, 30_000);
+
+test("desktop: a locked account with setup unfinished shows the lock first, then setup after its PIN", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { demo: true, gate: true, readout: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", unlocked: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:setup-card")).toBe(false);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:setup-card", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: a locked account offers an enabled biometric on the lock page", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerBiometric: true } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.waitFor("id:lock-biometric", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: a locked account names only the masked account, refuses a wrong PIN and opens on its PIN", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234" } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  expect(app.texts()).toContain("ju•••@example.com");
+  expect(app.texts()).not.toContain("juana@example.com");
+  await app.type("id:owner-lock-pin", "0000");
+  await app.waitFor("id:owner-lock-error", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  await app.type("id:owner-lock-pin", "1234");
+  await app.waitFor("id:frame", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: Lock app locks the account room; Forgot PIN says to try again later", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.keyboard.press("mod+l");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+  await app.press("id:lock-forgot");
+  await app.waitFor("text:PIN reset is not available yet. Try again later.", { timeout: 5000 });
+}, 30_000);
+
+test("desktop: Not you? Sign out asks first with the waiting count, then returns to the account gate", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, signOut: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerWaiting: 2 } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.press("id:lock-sign-out");
+  await app.waitFor("id:lock-sign-out-ask", { timeout: 5000 });
+  expect(app.texts()).toContain("2 returns are still waiting to be sent.");
+  await app.press("id:lock-sign-out-confirm");
+  await app.waitFor("id:gate-start", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+
+test("phone: going to the background locks and the switcher cover is the logo alone", async () => {
+  const app = await open(ENTRY, { host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.setLifecycle("background");
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.waitFor("id:app-switcher-cover", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
+test("desktop: wake locks; minimising alone is not a lock event in the decision table", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: false, ownerPin: "1234" } } });
+  await app.waitFor("id:frame", { timeout: 5000 });
+  await app.wake();
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  expect(app.shows("id:frame")).toBe(false);
+}, 30_000);
+
 test("desktop: a blocked move shows its page and Try again starts the polling again", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, migrationBlocked: "transient", commitAfter: 3 } } });
   await run(app, 100);

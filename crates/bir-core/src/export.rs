@@ -173,26 +173,35 @@ fn write_profile_to_zip<W: Write + std::io::Seek>(
     zip.start_file(format!("{}drafts.json", base_dir), options)?;
     zip.write_all(drafts_json.as_bytes())?;
 
-    // 4. Receipts JSON and HTMLs
+    // 4. Receipts JSON and HTMLs. #860: an original and its amendment share one filename,
+    // so each row's zip entry is its own (`file` is the receipt's real filename, `as` the
+    // entry it is stored under); a bare filename is used while it is unique.
     let mut stmt = db
         .conn
-        .prepare("SELECT filename, raw_text, raw_html FROM submission_receipts WHERE tin = ?1")?;
+        .prepare("SELECT id, filename, raw_text, raw_html FROM submission_receipts WHERE tin = ?1 ORDER BY id")?;
     let receipts_iter = stmt.query_map([tin], |row| {
         Ok((
-            row.get::<_, String>(0)?,
+            row.get::<_, i64>(0)?,
             row.get::<_, String>(1)?,
-            row.get::<_, Option<String>>(2)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, Option<String>>(3)?,
         ))
     })?;
 
     let mut receipts_metadata = Vec::new();
+    let mut taken: std::collections::HashSet<String> = std::collections::HashSet::new();
     for receipt_res in receipts_iter {
-        let (filename, raw_text, raw_html) = receipt_res?;
-        receipts_metadata.push(filename.clone());
-        zip.start_file(format!("{}Receipts/{}.txt", base_dir, filename), options)?;
+        let (id, filename, raw_text, raw_html) = receipt_res?;
+        let entry_base = if taken.insert(filename.clone()) {
+            filename.clone()
+        } else {
+            format!("{filename}~{id}")
+        };
+        receipts_metadata.push(serde_json::json!({"file": filename, "as": entry_base}));
+        zip.start_file(format!("{}Receipts/{}.txt", base_dir, entry_base), options)?;
         zip.write_all(raw_text.as_bytes())?;
         if let Some(html) = raw_html {
-            zip.start_file(format!("{}Receipts/{}.html", base_dir, filename), options)?;
+            zip.start_file(format!("{}Receipts/{}.html", base_dir, entry_base), options)?;
             zip.write_all(html.as_bytes())?;
         }
     }
@@ -477,6 +486,37 @@ fn zip_plaintext_database(database_path: &Path, zip_path: &Path) -> Result<(), D
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_profile_export_carries_no_inbox_verification_marker() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let archive_path = directory.path().join("profile.zip");
+        let db = Database::open_in_memory_for_tests().unwrap();
+        let mut profile = crate::filing_queue::mandatory_lab_1601c_profile();
+        profile.email_auth_method = crate::profile::EmailAuthMethod::AppPassword;
+        profile.imap_app_password = Some("fixture-password".to_string());
+        let key = profile.ensure_imap_app_password_credential_key().unwrap();
+        profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+        let tin = profile.tin.full();
+        db.save_profile(profile).unwrap();
+        export_profile_data(&db, &tin, &archive_path, None).unwrap();
+        let archive_file = fs::File::open(&archive_path).unwrap();
+        let mut archive = zip::ZipArchive::new(archive_file).unwrap();
+        let mut json = String::new();
+        archive
+            .by_name("profile.json")
+            .unwrap()
+            .read_to_string(&mut json)
+            .unwrap();
+        for key in [
+            "imap_app_password_credential_id",
+            "imap_app_password_verified_key",
+            "imap_app_password_verified_at",
+        ] {
+            assert!(!json.contains(key), "export carried {key}");
+        }
+    }
+
     use super::*;
 
     #[test]
