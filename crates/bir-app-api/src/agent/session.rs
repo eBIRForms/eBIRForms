@@ -333,6 +333,15 @@ impl Session {
                 .ok_or("profile.save requires args.tin")?,
         )?;
         let name = optional_str(args, "name");
+        let pin = optional_str(args, "pin");
+        if let Some(pin) = pin.as_deref() {
+            if pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err("profile.save args.pin must be exactly 4 digits".to_string());
+            }
+            if !bir_core::db::test_environment() {
+                return Err("profile.save args.pin is a test-environment fixture only".to_string());
+            }
+        }
         let birth = optional_str(args, "birth_date")
             .map(|raw| {
                 chrono::NaiveDate::parse_from_str(&raw, "%Y-%m-%d")
@@ -420,6 +429,11 @@ impl Session {
                 .map_err(|error| error.to_string())?;
             created.taxpayer.name
         };
+        if let Some(pin) = pin {
+            let pin_hash = bir_core::pin::hash(&pin).map_err(|error| error.to_string())?;
+            db.set_taxpayer_pin_hash(&root, Some(&pin_hash))
+                .map_err(|error| error.to_string())?;
+        }
         if db
             .get_setting("access_mode")
             .map_err(|error| error.to_string())?
@@ -2406,6 +2420,7 @@ mod tests {
         "zip_code",
         "phone",
         "email",
+        "pin",
     ];
     const FORMS_SET_ARGS: &[&str] = &["confirm", "year", "tin", "q", "codes", "reason"];
     const FORM_OPEN_ARGS: &[&str] = &["code", "year", "period", "tin", "q"];
@@ -2749,6 +2764,32 @@ mod tests {
                 .is_none(),
             "a refused create added the taxpayer"
         );
+    }
+
+    #[test]
+    fn profile_save_can_seed_a_fixture_client_pin() {
+        let mut session = session();
+        call(
+            &mut session,
+            "profile.save",
+            json!({"tin": TIN, "name": "TEST", "pin": "4321"}),
+        )
+        .unwrap();
+        let stored = session
+            .lock_db()
+            .unwrap()
+            .taxpayer_credentials(ROOT)
+            .unwrap()
+            .pin_hash
+            .expect("client PIN hash");
+        assert!(matches!(
+            bir_core::pin::check(&stored, "4321"),
+            Ok(bir_core::pin::Check::Match { .. })
+        ));
+        assert!(matches!(
+            bir_core::pin::check(&stored, "1234"),
+            Ok(bir_core::pin::Check::Miss)
+        ));
     }
 
     #[test]

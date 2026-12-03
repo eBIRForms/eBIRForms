@@ -144,6 +144,10 @@ plug)
                 (
                     while kill -0 "$launcher" 2>/dev/null; do
                         printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > files/gpui-agent-token.new && mv files/gpui-agent-token.new files/gpui-agent-token'" >/dev/null 2>&1 || true
+                        printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
+                        if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ]; then
+                            printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > $E2E_ANDROID_DEVICE_DIR/agent-token.new && mv $E2E_ANDROID_DEVICE_DIR/agent-token.new $E2E_ANDROID_DEVICE_DIR/agent-token'" >/dev/null 2>&1 || true
+                        fi
                         sleep "${NSH_AGENT_TOKEN_PAUSE:-0.5}"
                     done
                 ) &

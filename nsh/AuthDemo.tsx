@@ -77,6 +77,8 @@ interface Params extends EmailParams {
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
   ownerWaiting?: number;
+  /** The client-handoff switch a locked owner page offers. */
+  clientHandoff?: boolean;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -355,6 +357,7 @@ function fakeAccount(p: Params): void {
       return realClosed();
     };
   }
+  if (p.clientHandoff === true) h.client_handoff_state = () => ({ enabled: true });
   if (p.ownerRoom === true || p.ownerRoomAfterSignIn === true) {
     const expected = p.ownerPin ?? "1234";
     const owner = {

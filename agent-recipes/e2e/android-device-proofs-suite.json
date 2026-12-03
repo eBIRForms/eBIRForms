@@ -1,0 +1,62 @@
+{
+ "v": 1,
+ "description": "Static validation suite for the Android account-lock device-proof recipes; OS events and ordering are driven by scripts/proof/android_device_proofs.py.",
+ "params": {
+  "account_a": "account-a@example.com",
+  "code_1": "246810",
+  "pin": "1234",
+  "client_pin": "4321",
+  "owner_tin_root": "000123456",
+  "client_tin_root": "000654321"
+ },
+ "recipes": [
+  {
+   "name": "android-account-setup",
+   "file": "android-account-setup.json",
+   "required": true,
+   "sign_in": true
+  },
+  {
+   "name": "android-account-retry-setup",
+   "file": "android-account-retry-setup.json",
+   "required": true,
+   "sign_in": true
+  },
+  {
+   "name": "android-owner-home-proof",
+   "file": "android-owner-home-proof.json",
+   "required": true
+  },
+  {
+   "name": "android-enable-client-handoff",
+   "android": "android-enable-client-handoff.json",
+   "required": true
+  },
+  {
+   "name": "android-owner-lock-proof",
+   "file": "android-owner-lock-proof.json",
+   "required": true
+  },
+  {
+   "name": "android-lock-no-biometric",
+   "file": "android-lock-no-biometric.json",
+   "required": true
+  },
+  {
+   "name": "android-client-gate-proof",
+   "file": "android-client-gate-proof.json",
+   "required": true
+  },
+  {
+   "name": "android-client-sign-in",
+   "required": true,
+   "sign_in": true,
+   "android": "android-client-sign-in.json"
+  },
+  {
+   "name": "android-owner-return",
+   "file": "android-owner-return.json",
+   "required": true
+  }
+ ]
+}

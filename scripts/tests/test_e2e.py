@@ -283,6 +283,17 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(E2E.is_secret_entry({"op": "click", "target": "pin-input"}))
         self.assertFalse(E2E.is_secret_entry({"op": "type", "target": "new-tp-name"}))
 
+    def test_mock_device_pin_fixtures_are_allowed_only_on_their_test_controls(self):
+        params = {"pin": "1234", "client_pin": "4321"}
+        for target in ("set-pin-first", "set-pin-again", "settings-pin-cells", "owner-lock-pin", "auth-tp-pin"):
+            step = {"op": "type", "target": target, "text": "$pin"}
+            self.assertFalse(E2E.is_secret_entry(step, params, accounts="mock"), target)
+            self.assertTrue(E2E.is_secret_entry(step, params, accounts="bypass"), target)
+        step = {"op": "type", "target": "owner-lock-pin", "text": "1234"}
+        self.assertTrue(E2E.is_secret_entry(step, params, accounts="mock"))
+        step = {"op": "type", "target": "new-tp-pin", "text": "$pin"}
+        self.assertTrue(E2E.is_secret_entry(step, params, accounts="mock"))
+
     def test_a_send_needs_the_dry_run_test_environment(self):
         self.assertTrue(E2E.send_env_ok({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}))
         self.assertFalse(E2E.send_env_ok({"EBIR_TEST_ENV": "1"}))
@@ -408,6 +419,15 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("fp-queue", E2E.sign_in_recipe_problem(step, {}))
         step = {"op": "click", "target": {"id": "gate-continue"}}
         self.assertIsNone(E2E.sign_in_recipe_problem(step, {}))
+
+    def test_client_sign_in_submit_and_android_keyboard_hide_are_boundary_safe(self):
+        submit = {"op": "click", "target": "auth-submit"}
+        self.assertIsNone(E2E.sign_in_recipe_problem(submit, {}))
+        self.assertFalse(E2E.is_send_step(submit, {}))
+        hide = {"op": "system", "action": "keyboard_hide"}
+        self.assertIsNone(E2E.sign_in_recipe_problem(hide, {}))
+        show = {"op": "system", "action": "keyboard_show"}
+        self.assertIsNotNone(E2E.sign_in_recipe_problem(show, {}))
 
     def test_the_launch_environment_has_no_live_settings(self):
         env = E2E.launch_env({"BIR_SFTP_HOST": "sftp.example", "BIR_SFTP_PASSWORD": "pw", "BIR_SFTP_LIVE": "1",

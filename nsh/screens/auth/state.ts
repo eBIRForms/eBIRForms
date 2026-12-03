@@ -166,7 +166,7 @@ async function submitMacLogin(): Promise<void> {
 /** The admin has no code, so there is nothing to sign in with: the owner is at the keyboard. */
 function openWithoutSignIn(): void {
   // The host's own "no code" (asked now), never the cached read whose fallback is "no code" too.
-  if (app.adminCodeNow() !== false) return;
+  if (app.ownerLockApplies() || app.adminCodeNow() !== false) return;
   begin({ kind: "open" });
 }
 

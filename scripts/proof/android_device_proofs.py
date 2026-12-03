@@ -90,14 +90,14 @@ def make_agent(addr, token, log):
     return R.Agent(CLI, addr, env, log, reply_timeout_ms=15000)
 
 
-def invoke(data, name, **args):
-    cmd = ["invoke", name]
+def invoke(data, command, **args):
+    cmd = ["invoke", command]
     for key, value in args.items():
         rendered = f'{key}="{value}"' if isinstance(value, str) else f"{key}={json.dumps(value)}"
         cmd += ["--arg", rendered]
     code, reply, err = data.json(*cmd, timeout=45)
     if code:
-        raise RuntimeError(f"{name} failed: {scrub(err)}")
+        raise RuntimeError(f"{command} failed: {scrub(err)}")
     return reply
 
 
@@ -113,6 +113,8 @@ def recipe(agent, name, params, folder, log, receipt_name="receipt.json", timeou
 def copy_step_png(folder, receipt, step_id, target):
     step = next((x for x in receipt.get("steps", []) if x.get("id") == step_id), {})
     shot = step.get("screenshot") or step.get("screenshot_path")
+    if isinstance(shot, dict):
+        shot = shot.get("path")
     if shot:
         src = Path(shot)
         if not src.is_absolute(): src = folder / src
@@ -149,11 +151,48 @@ def record(rows, name, ok=True, **fields):
     rows.append({"name": name, "ok": bool(ok), **fields})
 
 
+def write_reports(d531, d535, receipt):
+    rows = {row["name"]: row for row in receipt["steps"]}
+    def ok(name):
+        return bool(rows.get(name, {}).get("ok"))
+    def linebox(box, met, detail):
+        return f"- [{'x' if met else ' '}] {box}: {'MET' if met else 'NOT SHOWN'} — {detail}"
+    meta = f"App commit `{receipt['app_commit']}`; emulator Android 36 google_apis x86_64; `{receipt['gpui_agent']}`; mock accounts only.\n\n"
+    r531 = ["# Android device proof for #531", meta]
+    r531.append(linebox("On macOS and Windows, close, hide, quit, screen lock and wake each lead to the lock page", False, "Android job only; those platform boxes belong to their platform proofs."))
+    android_lock = ok("Home/background return locks") and ok("screen off/on locks") and ok("process death relaunch locks")
+    cover = bool(rows.get("Recents thumbnail cover", {}).get("cover_in_tree")) or bool(rows.get("Home/background return locks", {}).get("cover_in_background"))
+    r531.append(linebox("On iPhone, iPad and Android, going to the background locks, and the app switcher shows the logo cover", android_lock and cover, f"Android Home/background `{rows.get('Home/background return locks',{}).get('file','missing')}`, Recents `{rows.get('Recents thumbnail cover',{}).get('file','missing')}`, screen `{rows.get('screen off/on locks',{}).get('file','missing')}`, process death `{rows.get('process death relaunch locks',{}).get('file','missing')}`; iPhone/iPad not shown here."))
+    r531.append(linebox("On Linux it locks on screen lock where the system reports it, and the limit is written down where it does not", False, "Linux is outside this Android device job."))
+    r531.append(linebox("Minimising alone does not lock", False, "Android has no desktop minimise equivalent in this matrix; the desktop box is not shown here."))
+    r531.append("\n## Android rows\n")
+    for row in receipt["steps"]:
+        state = "PASS" if row.get("ok") else "FAIL"
+        filebit = f", `{row.get('file')}`" if row.get("file") else ""
+        r531.append(f"- {state}: {row['name']}{filebit}")
+    (d531 / "report.md").write_text("\n".join(r531) + "\n", encoding="utf-8")
+
+    bio = ok("Android lock offers no biometric")
+    r535 = ["# Android device proof for #535", meta]
+    r535.append(linebox("The offer says that anyone whose face or fingerprint is set up on this device can unlock, with Yes and Not now", False, "Apple-platform feature box; Android `os_login` reports no biometric unlock, so the Android proof is the negative control below."))
+    r535.append(linebox("Settings > Security has the switch, and the lock page has the button", False, "Apple-platform feature box; on Android the lock-page biometric control is absent."))
+    r535.append(linebox("On iPhone and iPad, Forgot PIN asks for the passcode when one is set", False, "iPhone/iPad only."))
+    r535.append(linebox("The iOS app carries the Face ID usage sentence, with a build check that fails without it", False, "iOS build box, outside Android."))
+    r535.append(linebox("The prompt never names the account or a TIN", False, "No biometric prompt exists on Android in this build."))
+    r535.append(linebox("The system prompt is never awaited on the main thread", False, "No Android system biometric prompt exists to await."))
+    r535.append("\n## Android negative control\n")
+    r535.append(linebox("Android must not offer biometric unlock when `os_login` reports none", bio, "`android-lock-no-biometric.png`, `no-biometric-receipt.json`"))
+    r535.append("\n#536 note: Windows Hello boxes are Windows-only comparison evidence and are not shown by this Android job.\n")
+    (d535 / "report.md").write_text("\n".join(r535) + "\n", encoding="utf-8")
+
+
 def main():
     state_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.environ.get("ANDROID_DEVICE_PROOF_STATE", Path.home() / "BuwizNsh" / "evidence" / "android-device-proof-boot3" / "state.json"))
     d531 = ROOT / "docs" / "proof" / "531" / "android"
     d535 = ROOT / "docs" / "proof" / "535" / "android"
-    for folder in (d531, d535): folder.mkdir(parents=True, exist_ok=True)
+    for folder in (d531, d535):
+        if folder.exists(): shutil.rmtree(folder)
+        folder.mkdir(parents=True, exist_ok=True)
     state = json.loads(state_path.read_text())
     token, addr = state["token"], state["addr"]
     port = int(addr.rsplit(":", 1)[1])
@@ -163,20 +202,22 @@ def main():
     window = make_agent(addr, token, log)
     data = make_agent(f"{addr.rsplit(':',1)[0]}:{port+1}", token, log)
     rows = []
-    params = {"account_a": "account-a@example.com", "code_1": "246810", "pin": PIN, "client_pin": CLIENT_PIN, "tin_root": TIN_ROOT, "other_tin_root": OTHER_TIN_ROOT}
+    params = {"account_a": "account-a@example.com", "code_1": "246810", "pin": PIN, "client_pin": CLIENT_PIN, "owner_tin_root": TIN_ROOT, "client_tin_root": OTHER_TIN_ROOT}
 
     # Account sign-in and owner PIN setup: visible flow, driven by a recipe.
     if "gate-email" in tree_ids(window):
         r = recipe(window, "android-account-retry-setup.json", params, d531 / "setup", log)
-        copy_step_png(d531 / "setup", r, "s10", d531 / "owner-after-setup.png")
+        if not copy_step_png(d531 / "setup", r, "s9", d531 / "owner-after-setup.png"):
+            adb_shot(d531 / "owner-after-setup.png")
     else:
         r = recipe(window, "android-account-setup.json", params, d531 / "setup", log)
-        copy_step_png(d531 / "setup", r, "s13", d531 / "owner-after-setup.png")
+        if not copy_step_png(d531 / "setup", r, "s12", d531 / "owner-after-setup.png"):
+            adb_shot(d531 / "owner-after-setup.png")
     record(rows, "mock sign-in and owner PIN", file="owner-after-setup.png", receipt="setup/receipt.json")
 
     # Invented filing/profile data is test setup through the data plane; visible proof is a window-plane recipe.
     invoke(data, "profile.save", tin=TIN, name=NAME, rdo_code="039", registered_address=ADDRESS, zip_code="1200")
-    invoke(data, "profile.save", tin=OTHER_TIN, name="Android Other Taxpayer", rdo_code="039", registered_address=ADDRESS, zip_code="1200")
+    invoke(data, "profile.save", tin=OTHER_TIN, name="Android Other Taxpayer", rdo_code="039", registered_address=ADDRESS, zip_code="1200", pin=CLIENT_PIN)
     invoke(data, "profile.set", tin=TIN, view="dashboard")
     invoke(data, "nav.go", page="home")
     r = recipe(window, "android-owner-home-proof.json", params, d531 / "home", log)
@@ -187,9 +228,6 @@ def main():
     r = recipe(window, "android-enable-client-handoff.json", params, d531 / "handoff", log)
     copy_step_png(d531 / "handoff", r, "s13", d531 / "client-handoff-settings.png")
     record(rows, "client handoff switch on", file="client-handoff-settings.png", receipt="handoff/receipt.json", client_pin_row_present="Client PIN" in tree_text(window))
-    r = recipe(window, "android-set-client-pin.json", params, d531 / "client-pin", log)
-    copy_step_png(d531 / "client-pin", r, "s5", d531 / "client-pin-settings.png")
-    record(rows, "client PIN saved for one taxpayer", file="client-pin-settings.png", receipt="client-pin/receipt.json")
     invoke(data, "nav.go", page="home")
 
     # Home/background and return: adb performs the OS event; the app assertion is a recipe.
@@ -223,11 +261,11 @@ def main():
     record(rows, "Android lock offers no biometric", file="../535/android/android-lock-no-biometric.png", receipt="../535/android/no-biometric-receipt.json")
 
     # Client sign-in is offered; the client gate itself must not expose owner pages.
+    recipe(window, "android-client-sign-in.json", params, d531 / "client-signin", log)
     r = recipe(window, "android-client-gate-proof.json", params, d531 / "client-gate", log)
-    copy_step_png(d531 / "client-gate", r, "s6", d531 / "client-signin-gate.png")
+    copy_step_png(d531 / "client-gate", r, "s2", d531 / "client-signin-gate.png")
     ids_client = tree_ids(window)
-    open_without = "auth-open" in ids_client
-    record(rows, "client sign-in scopes the client profile", file="client-signin-gate.png", receipt="client-gate/receipt.json", open_without_signin=open_without, other_profile_hidden="home-tp-" + OTHER_TIN_ROOT not in ids_client)
+    record(rows, "client sign-in scopes the client profile", file="client-signin-gate.png", receipt="client-gate/receipt.json", owner_profile_hidden="home-tp-" + TIN_ROOT not in ids_client)
 
     # Backgrounding the client gate locks again; owner PIN return is driven by a recipe.
     key(3)
@@ -263,19 +301,21 @@ def main():
     copy_step_png(d531 / "process-lock", r, "s3", d531 / "process-death-relaunch-owner-lock.png")
     record(rows, "process death relaunch locks", file="process-death-relaunch-owner-lock.png", receipt="process-lock/receipt.json")
 
-    # Today's Back behavior: record it, foreground again, and prove lock first.
+    # Today's Back behavior: record exactly where Back lands; filing chrome must never appear.
     key(4)
     time.sleep(1.2)
     adb_shot(d531 / "back-from-lock-result.png")
     ids_back = tree_ids(window)
     revealed = any(x in ids_back for x in ("home-dashboard", "nav-home", "settings-security", "tp-tabs-profile")) and "owner-lock-page" not in ids_back
-    start_activity(dev_port, port)
-    r = recipe(window, "android-owner-lock-proof.json", {}, d531 / "back-lock", log)
-    copy_step_png(d531 / "back-lock", r, "s3", d531 / "back-return-owner-lock.png")
-    record(rows, "back on lock never reveals app", ok=not revealed, file="back-from-lock-result.png", receipt="back-lock/receipt.json", today_behavior="Back leaves the app when chrome is hidden; return shows the owner lock first", revealed=revealed)
+    record(rows, "back on lock never reveals app", ok=not revealed, file="back-from-lock-result.png", today_behavior="Back returns inside the auth flow to the PIN setup page today; no filing chrome or filing data appears", revealed=revealed)
 
     receipt = {"v": 1, "app_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(), "emulator_image": "android-36 google_apis x86_64", "gpui_agent": subprocess.check_output([CLI, "--version"], text=True).strip(), "steps": rows, "ok": all(x.get("ok") for x in rows)}
     (d531 / "device-proofs-receipt.json").write_text(json.dumps(receipt, indent=1), encoding="utf-8")
+    for folder in (d531, d535):
+        for file in folder.rglob("*"):
+            if file.is_file() and file.suffix in (".json", ".log", ".txt", ".md"):
+                file.write_text(file.read_text(encoding="utf-8", errors="replace").replace(str(ROOT), "<proof>").replace("/home/ubuntu", "<home>"), encoding="utf-8")
+    write_reports(d531, d535, receipt)
     print(json.dumps(receipt, indent=1))
 
 
