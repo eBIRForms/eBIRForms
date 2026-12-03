@@ -236,6 +236,26 @@ pub fn snapshot() -> Snap {
     }
 }
 
+/// Run `work` while the session lock proves the same room generation is still open. A close
+/// cannot interleave with the work because the close needs this same lock; callers use this only
+/// for the final irreversible step, never for network or long copy work.
+pub(crate) fn with_same_room_open<T>(
+    epoch: u64,
+    generation: u64,
+    path: &std::path::Path,
+    work: impl FnOnce() -> T,
+) -> Option<T> {
+    let session = locked();
+    let same = session.epoch == epoch
+        && match &session.phase {
+            Phase::Open { room, .. } | Phase::Legacy { room, .. } => {
+                room.generation == generation && room.path == path
+            }
+            _ => false,
+        };
+    same.then(work)
+}
+
 /// What an open computes outside the lock and commits by compare-and-swap (§3 step 3).
 pub enum Target {
     Room {
@@ -2430,6 +2450,25 @@ mod tests {
 
     // ---------- the helpers ----------
 
+    /// #910: a barrier wait with a bound. std's Barrier is untimed, so the wait rides a thread
+    /// and the proof is the channel: when a claim thread never starts or dies before the pause
+    /// point, the test fails in seconds with WHAT was waited on instead of parking the whole
+    /// test binary behind test_turn forever.
+    fn wait_bounded(barrier: &std::sync::Arc<std::sync::Barrier>, what: &str) {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let barrier = barrier.clone();
+        std::thread::spawn(move || {
+            barrier.wait();
+            let _ = sender.send(());
+        });
+        assert!(
+            receiver
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .is_ok(),
+            "{what}: the barrier was never satisfied in 10s — a thread that should reach it never started or died"
+        );
+    }
+
     struct Scratch {
         layout: Layout,
         _folder: tempfile::TempDir,
@@ -4112,9 +4151,9 @@ mod tests {
         permit_claim_threads();
         begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
         // The finish is parked mid-link-window: B's boot is inside it now.
-        parked.wait();
+        wait_bounded(&parked, "the link-finish pause of the second boot");
         let observed = migration_state();
-        release.wait();
+        wait_bounded(&release, "the link-finish release of the second boot");
         join_claim_threads();
         assert!(
             !matches!(observed, Some(MigrationState::Moving)),
@@ -6898,10 +6937,10 @@ mod tests {
         let barrier = Arc::new(std::sync::Barrier::new(2));
         let barrier2 = barrier.clone();
         let ended = std::thread::spawn(move || {
-            barrier2.wait();
+            wait_bounded(&barrier2, "the server_ended/commit race start");
             server_ended(key_a, epoch, "refresh-user-a".to_string());
         });
-        barrier.wait();
+        wait_bounded(&barrier, "the server_ended/commit race start");
         let (handle, path) = scratch_handle(&scratch, "commit-room.db");
         commit(epoch, room_target(&owner_a), Some((handle, path)));
         // The bounded join is the failure margin: a lock-ordering inversion (SESSION vs the
@@ -6945,7 +6984,7 @@ mod tests {
             threads.push(std::thread::spawn(move || {
                 database.run(move || {
                     device.run(move || {
-                        barrier.wait();
+                        wait_bounded(&barrier, "the two-engine boot race start");
                         begin_open(owner, engine, OpenWhy::Launch);
                     });
                 });
