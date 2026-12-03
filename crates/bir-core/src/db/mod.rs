@@ -2301,7 +2301,9 @@ impl Database {
         let grant = SendGrant {
             tin,
             form,
-            granted_at: chrono::Utc::now().to_rfc3339(),
+            // #669: every stored timestamp in the one canonical UTC form, so the
+            // places that sort or take the latest by text compare correctly.
+            granted_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
         };
         grants.push(grant.clone());
         self.write_send_grants(&grants)?;
@@ -2750,6 +2752,29 @@ mod tests {
     /// must go through the TIN-aware masking. The keychain CLI's stderr is
     /// another program's error output embedded in a database error the same
     /// way.
+    /// #669 box 5: every stored timestamp is written in the one canonical UTC form
+    /// `YYYY-MM-DD HH:MM:SS`, so text sorting and latest-by-text compare correctly.
+    /// A send grant's time must not be an RFC 3339 string with its own shape.
+    #[test]
+    fn a_send_grants_time_is_stored_in_the_canonical_form() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("grants.db");
+        let db = super::Database::open(&path).unwrap();
+        let grant = db.grant_send("12345678900000", "1601C").unwrap();
+        let canonical = crate::db::taxpayers::canonical_stored_timestamp(&grant.granted_at);
+        assert_eq!(
+            canonical.as_deref(),
+            Some(grant.granted_at.as_str()),
+            "granted_at {:?} is not already in the canonical stored form",
+            grant.granted_at
+        );
+        assert!(
+            !grant.granted_at.contains('T') && !grant.granted_at.ends_with('Z'),
+            "granted_at {:?} carries the RFC 3339 shape",
+            grant.granted_at
+        );
+    }
+
     #[test]
     fn database_error_text_is_masked_as_tin_bearing() {
         let conn = rusqlite::Connection::open_in_memory().unwrap();
