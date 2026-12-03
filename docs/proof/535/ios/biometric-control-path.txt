@@ -1,0 +1,16 @@
+Face ID control path on the iOS 27.0 simulator (Xcode 27), proven working this run:
+
+1. macOS accessibility menuitem presses on the Simulator process, no menu opening needed:
+   osascript -e 'tell application "System Events" to tell process "Simulator"
+     click menu item "Enrolled" of menu of menu item "Face ID" of menu "Features" of menu bar item "Features" of menu bar 1
+   end tell'
+   Items under Features > Face ID: "Enrolled" (checkmark toggles, verified via AXMenuItemMarkChar = checkmark),
+   "Matching Face", "Non-matching Face".
+   Same path exists for Touch ID-capable devices. This acts on the frontmost simulator window's device.
+2. xcrun simctl: no biometric subcommand exists in Xcode 27 (simctl help has no face/touch/biometric entry);
+   enrollment/matching is not exposed there.
+3. notifyutil pearl notifications (com.apple.BiometricKit pearl-inquiry etc): not needed; menu path suffices.
+4. Inside the app the biometric prompt itself is the real LAContext system prompt: the run sets
+   SIMCTL_CHILD_EBIR_TEST_OS_LOGIN=1, the nsh os_login escape hatch that keeps the real OS sheet inside
+   EBIR_TEST_ENV (nsh/src/os_login.rs). Simulator log at PIN-set time shows LAContext created and
+   canEvaluatePolicy answered "Biometry is not enrolled" before enrollment was toggled on.
