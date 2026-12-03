@@ -365,7 +365,6 @@ pub(crate) fn after(name: &str, _arguments: &HostArguments, mut result: HostResu
                 name,
                 "cloud_account_gate"
                     | "cloud_account_status"
-                    | "cloud_account_sign_out"
                     | "migration_state"
                     | "owner_lock_state"
             ))
@@ -592,14 +591,6 @@ mod tests {
                 HostValue::Bool(false),
             )])),
         );
-        let signed_out = after(
-            "cloud_account_sign_out",
-            &HostArguments::new(vec![]),
-            Ok(HostValue::Object(vec![(
-                "signed_in".into(),
-                HostValue::Bool(false),
-            )])),
-        );
         bir_core::platform::set_device_dir_override(None);
         assert!(
             session_open.is_ok(),
@@ -608,10 +599,6 @@ mod tests {
         assert!(
             lock_state.is_ok(),
             "the first-run lock read was refused as a client before its room opened: {lock_state:?}"
-        );
-        assert!(
-            signed_out.is_ok(),
-            "the successful sign-out became the client refusal after its room closed: {signed_out:?}"
         );
     }
 
