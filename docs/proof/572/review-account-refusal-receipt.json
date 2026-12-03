@@ -5,15 +5,15 @@
  "elapsed_ms": 7341,
  "screenshots": [
   {
-   "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/004-form.png",
+   "path": "<run-evidence>/02-review-account-refusal/slice-2-shots/004-form.png",
    "ok": true
   },
   {
-   "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/006-queue-after.png",
+   "path": "<run-evidence>/02-review-account-refusal/slice-2-shots/006-queue-after.png",
    "ok": true
   },
   {
-   "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/008-refusal.png",
+   "path": "<run-evidence>/02-review-account-refusal/slice-2-shots/008-refusal.png",
    "ok": true
   }
  ],
@@ -51,7 +51,7 @@
    "ok": true,
    "elapsed_ms": 234,
    "screenshot": {
-    "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/004-form.png",
+    "path": "<run-evidence>/02-review-account-refusal/slice-2-shots/004-form.png",
     "ok": true
    }
   },
@@ -66,7 +66,7 @@
    "ok": true,
    "elapsed_ms": 122,
    "screenshot": {
-    "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/006-queue-after.png",
+    "path": "<run-evidence>/02-review-account-refusal/slice-2-shots/006-queue-after.png",
     "ok": true
    }
   },
@@ -80,7 +80,7 @@
    "ok": true,
    "elapsed_ms": 197,
    "screenshot": {
-    "path": "/Users/devin/repos/e2e572-evidence28/02-review-account-refusal/slice-2-shots/008-refusal.png",
+    "path": "<run-evidence>/02-review-account-refusal/slice-2-shots/008-refusal.png",
     "ok": true
    }
   }
