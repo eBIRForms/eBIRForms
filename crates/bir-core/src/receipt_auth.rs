@@ -382,6 +382,7 @@ fn strip_rfc_comments(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut depth = 0usize;
     let mut escaped = false;
+    let mut quoted = false;
     let mut last_was_space = false;
     for ch in input.chars() {
         if escaped {
@@ -399,9 +400,15 @@ fn strip_rfc_comments(input: &str) -> String {
             }
             continue;
         }
+        if ch == '"' && depth == 0 {
+            quoted = !quoted;
+            out.push(ch);
+            last_was_space = false;
+            continue;
+        }
         match ch {
-            '(' => depth += 1,
-            ')' => depth = depth.saturating_sub(1),
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth = depth.saturating_sub(1),
             _ if depth == 0 => {
                 if ch.is_whitespace() {
                     if !last_was_space {
@@ -517,6 +524,16 @@ mod tests {
         );
         let verdict = authentication_verdict_for_message(&raw, "imap.gmail.com");
         assert_ne!(receipt_is_authenticated(&verdict), Authenticity::Verified);
+    }
+
+    #[test]
+    fn quoted_strings_are_honoured_while_comments_are_stripped() {
+        let raw = message(
+            "Authentication-Results: mx.google.com (provider comment); spf=pass smtp.mailfrom=\"user@example(comment).com\"; dkim=pass header.i=@bir.gov.ph",
+        );
+        let verdict = authentication_verdict_for_message(&raw, "imap.gmail.com");
+        assert_eq!(verdict.spf_domain.as_deref(), Some("example(comment).com"));
+        assert_eq!(receipt_is_authenticated(&verdict), Authenticity::Verified);
     }
 
     #[test]
