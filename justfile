@@ -1570,6 +1570,11 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
             device_settings="BIR_DEVICE_DIR=${BIR_DEVICE_DIR:?nsh-run-agent: mock mode needs BIR_DEVICE_DIR};BIR_DATABASE_PATH=${BIR_DATABASE_PATH:?nsh-run-agent: mock mode needs BIR_DATABASE_PATH};"
         fi
         export BUWIZ_ANDROID_DEV_ENV="${android_dev_env};${account_settings}${device_settings}GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:$port"
+        if [ "${E2E_ACCOUNTS:-bypass}" = mock ]; then
+            # Those paths are device-side on Android. Leave them exported and the host-side describe/build tools read
+            # them as their own desktop paths; the Android app receives the same values only through the baked list.
+            unset BIR_DEVICE_DIR BIR_DATABASE_PATH BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE
+        fi
         # One adb and one device for the whole launch: the SDK's adb and the device nsh starts the app on, checked before
         # anything is built (nsh/agent/android-handoff.sh). The writer ends with this launcher: a failed or cancelled launch
         # writes no token afterwards.

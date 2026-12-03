@@ -1,0 +1,114 @@
+probe run 2026-12-02T13:21:09.0519193+00:00
+hosts-file non-comment lines: 18
+resolver: system
+stepA bir.brickftp.com -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA bir.gov.ph -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA birdata.ph -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA birgovph.com -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA birgovph.org -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA ebirforms.bir.gov.ph -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA ebirformsversion.ph -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA ebirformsversiontest.ph -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA efps-rearch.bir.gov.ph -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA efps.bir.gov.ph -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA smtp1.birgovph.org -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA ws1.birgovph.com -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA ws2.birgovph.com -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA www.bir.gov.ph -> 0.0.0.0 (null route); hosts-file entry present: True
+stepA-control example.com -> 104.20.23.154,172.66.147.243,2606:4700:10::6814:179a,2606:4700:10::ac42:93f3 (resolution works)
+rawtcp bir.brickftp.com:443 reachable=False
+rawtcp bir.gov.ph:443 reachable=False
+rawtcp birdata.ph:443 reachable=False
+rawtcp birgovph.com:443 reachable=False
+rawtcp birgovph.org:443 reachable=False
+rawtcp ebirforms.bir.gov.ph:443 reachable=False
+rawtcp ebirformsversion.ph:443 reachable=False
+rawtcp ebirformsversiontest.ph:443 reachable=False
+rawtcp efps-rearch.bir.gov.ph:443 reachable=False
+rawtcp efps.bir.gov.ph:443 reachable=False
+rawtcp smtp1.birgovph.org:443 reachable=False
+rawtcp ws1.birgovph.com:443 reachable=False
+rawtcp ws2.birgovph.com:443 reachable=False
+rawtcp www.bir.gov.ph:443 reachable=False
+rawtcp bir.brickftp.com:80 reachable=False
+rawtcp bir.gov.ph:80 reachable=False
+rawtcp birdata.ph:80 reachable=False
+rawtcp birgovph.com:80 reachable=False
+rawtcp birgovph.org:80 reachable=False
+rawtcp ebirforms.bir.gov.ph:80 reachable=False
+rawtcp ebirformsversion.ph:80 reachable=False
+rawtcp ebirformsversiontest.ph:80 reachable=False
+rawtcp efps-rearch.bir.gov.ph:80 reachable=False
+rawtcp efps.bir.gov.ph:80 reachable=False
+rawtcp smtp1.birgovph.org:80 reachable=False
+rawtcp ws1.birgovph.com:80 reachable=False
+rawtcp ws2.birgovph.com:80 reachable=False
+rawtcp www.bir.gov.ph:80 reachable=False
+rawtcp bir.brickftp.com:21 reachable=False
+rawtcp bir.gov.ph:21 reachable=False
+rawtcp birdata.ph:21 reachable=False
+rawtcp birgovph.com:21 reachable=False
+rawtcp birgovph.org:21 reachable=False
+rawtcp ebirforms.bir.gov.ph:21 reachable=False
+rawtcp ebirformsversion.ph:21 reachable=False
+rawtcp ebirformsversiontest.ph:21 reachable=False
+rawtcp efps-rearch.bir.gov.ph:21 reachable=False
+rawtcp efps.bir.gov.ph:21 reachable=False
+rawtcp smtp1.birgovph.org:21 reachable=False
+rawtcp ws1.birgovph.com:21 reachable=False
+rawtcp ws2.birgovph.com:21 reachable=False
+rawtcp www.bir.gov.ph:21 reachable=False
+rawtcp bir.brickftp.com:22 reachable=False
+rawtcp bir.gov.ph:22 reachable=False
+rawtcp birdata.ph:22 reachable=False
+rawtcp birgovph.com:22 reachable=False
+rawtcp birgovph.org:22 reachable=False
+rawtcp ebirforms.bir.gov.ph:22 reachable=False
+rawtcp ebirformsversion.ph:22 reachable=False
+rawtcp ebirformsversiontest.ph:22 reachable=False
+rawtcp efps-rearch.bir.gov.ph:22 reachable=False
+rawtcp efps.bir.gov.ph:22 reachable=False
+rawtcp smtp1.birgovph.org:22 reachable=False
+rawtcp ws1.birgovph.com:22 reachable=False
+rawtcp ws2.birgovph.com:22 reachable=False
+rawtcp www.bir.gov.ph:22 reachable=False
+rawtcp-control example.com:80 reachable=True
+probe-stacks run 12/2/2026 1:21:10 PM
+MSXML2.XMLHTTP [wininet] http://example.com/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://example.com/?cb=2302514910 -> status=200 len=577
+MSXML2.XMLHTTP [wininet] http://bir.brickftp.com/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://bir.brickftp.com/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://bir.gov.ph/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://bir.gov.ph/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://birdata.ph/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birdata.ph/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://birgovph.com/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birgovph.com/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://birgovph.org/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://birgovph.org/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ebirforms.bir.gov.ph/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirforms.bir.gov.ph/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ebirformsversion.ph/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirformsversion.ph/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ebirformsversiontest.ph/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ebirformsversiontest.ph/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://efps-rearch.bir.gov.ph/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://efps-rearch.bir.gov.ph/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://efps.bir.gov.ph/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://efps.bir.gov.ph/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://smtp1.birgovph.org/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://smtp1.birgovph.org/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ws1.birgovph.com/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ws1.birgovph.com/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://ws2.birgovph.com/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://ws2.birgovph.com/?cb=2302514910 -> FAIL err=-2147012889
+MSXML2.XMLHTTP [wininet] http://www.bir.gov.ph/?cb=2302514910 -> FAIL err=-2146697211
+MSXML2.ServerXMLHTTP [winhttp] http://www.bir.gov.ph/?cb=2302514910 -> FAIL err=-2147012889
+probe-stacks-complete
+hashcheck ebfSFTP.exe at \ebfSFTP.exe sha256=a920e26b55a28d01816c8692b4c2df2ae8e69329dba3513bae2e5ad9f6c941e1 not-the-real-binary
+hashcheck cFTPSend.exe at \cFTPSend.exe sha256=30dcabde7cf351c30058d96be38a38c77994179bd8694135032b74fbd7c31c40 not-the-real-binary
+hashcheck WinSCP.exe at \WinSCP.exe sha256=be2be81ac79a5d055165aa8893041840c6c969e0f597b71e9c8c925f0fc9f404 not-the-real-binary
+hashcheck WinSCP.com at \WinSCP.com sha256=be2be81ac79a5d055165aa8893041840c6c969e0f597b71e9c8c925f0fc9f404 not-the-real-binary
+stub-run exit code=1
+stub-log line: 2026-12-02T13:21:41.7426071+00:00 ebfsftp.exe invoked argc=7 args=probehost 21 *** *** *** *** ***
+PROBE-VERDICT: PASS - step A proved every probed host null-routed before any connection; every stack fails; controls prove the mechanism; copy holds only stubs
