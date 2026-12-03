@@ -545,8 +545,6 @@ pub fn adopt_device_key(owner: &crate::account_session::OwnerKey) -> bool {
 /// What [`register_after_sign_in`] did. Never an error the sign-in sees.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Registration {
-    /// A practice account never sends, so it registers no device.
-    Practice,
     /// No client for this build or server (a development build without a test trust key, say): the first send
     /// registers, or says why it cannot.
     NoClient(String),
@@ -558,14 +556,11 @@ pub enum Registration {
 }
 
 /// Adds this device to the account right after a sign-in's tokens are saved (after [`forget_device`]): once, with the
-/// install id and the platform. A practice account registers none. Blocks the calling thread for the one request, so the
+/// install id and the platform. Blocks the calling thread for the one request, so the
 /// host calls it off the sign-in's path; nothing here can fail the sign-in.
 pub fn register_after_sign_in() -> Registration {
-    let outcome = register_with(crate::transport::practice_account(), submitter);
+    let outcome = register_with(submitter);
     match &outcome {
-        Registration::Practice => {
-            tracing::info!("device registration: a practice account adds no device")
-        }
         Registration::NoClient(why) => {
             tracing::info!("device registration: not now ({why}); the first send registers")
         }
@@ -580,13 +575,7 @@ pub fn register_after_sign_in() -> Registration {
     outcome
 }
 
-fn register_with(
-    practice: bool,
-    client: impl FnOnce() -> Result<Arc<Submitter>, TransportError>,
-) -> Registration {
-    if practice {
-        return Registration::Practice;
-    }
+fn register_with(client: impl FnOnce() -> Result<Arc<Submitter>, TransportError>) -> Registration {
     let submitter = match client() {
         Ok(submitter) => submitter,
         Err(error) => return Registration::NoClient(error.to_string()),
@@ -859,18 +848,22 @@ mod tests {
     }
 
     #[test]
-    fn a_practice_account_registers_no_device_and_no_client_is_not_a_failure() {
+    fn a_practice_account_registers_a_device_and_no_client_is_not_a_failure() {
         let asked = std::cell::Cell::new(false);
-        let outcome = register_with(true, || {
+        let outcome = register_with(|| {
             asked.set(true);
             Err(TransportError::Config("unused".into()))
         });
-        assert_eq!(outcome, Registration::Practice);
-        assert!(!asked.get(), "no client is made for a practice account");
         assert_eq!(
-            register_with(false, || Err(TransportError::Config(
-                "no test trust key".into()
-            ))),
+            outcome,
+            Registration::NoClient(TransportError::Config("unused".into()).to_string())
+        );
+        assert!(
+            asked.get(),
+            "the relay client is made so the server can answer"
+        );
+        assert_eq!(
+            register_with(|| Err(TransportError::Config("no test trust key".into()))),
             Registration::NoClient(TransportError::Config("no test trust key".into()).to_string())
         );
         // Through the real entry point in a test run: a debug build has no test trust key here, so no client; nothing
@@ -881,6 +874,55 @@ mod tests {
                 Registration::NoClient(_) | Registration::Failed(_)
             ));
         }
+    }
+
+    /// Issue #572's proof against the in-repo mock: a practice account's send reaches the server's ticket endpoint,
+    /// is refused there with `account_practice`, and no sealed submission is ever uploaded.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_practice_accounts_send_is_refused_by_the_server_before_a_submission() {
+        use crate::mock_account::{MOCK_TRUST_KEY, MockAccount, MockOptions};
+
+        let email = "review@example.com";
+        let server = MockAccount::start_with(
+            "127.0.0.1:0".parse().unwrap(),
+            MockOptions {
+                practice: vec![email.into()],
+                ..MockOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+        let url = server.url();
+        let token = server.app_token(email);
+        let mut config = SubmitConfig::new(&url).unwrap();
+        config.trust_keys = vec![MOCK_TRUST_KEY.into()];
+        config.install_id = Some("install-id-of-this-test-572".into());
+        config.platform = Some("macos".into());
+        let client = Submitter::new(
+            config,
+            Box::new(bir_submit::secrets::MemoryStore::default()),
+            Arc::new(Fixed(token)),
+        );
+        let error = client
+            .send(
+                "11111111400000-2551Q-052026#e2e@example.com#.xml",
+                br#"<?xml version="1.0"?><return/>"#,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.refusal(),
+            Some(bir_submit::TinRefusal::AccountPractice),
+            "{error:?}"
+        );
+        assert!(
+            error.to_string().contains(
+                "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+            ),
+            "{error}"
+        );
+        assert_eq!(server.ticket_posts(), 1);
+        assert_eq!(server.submission_posts(), 0);
     }
 
     /// Against the in-repo mock: after an email sign-in the device is added once with the install id; a second time
@@ -921,7 +963,6 @@ mod tests {
                 let mut config = SubmitConfig::new(&url).unwrap();
                 config.install_id = Some(install.into());
                 config.platform = Some("macos".into());
-                use bir_submit::secrets::SecretStore;
                 struct Shared(Arc<bir_submit::secrets::MemoryStore>);
                 impl bir_submit::secrets::SecretStore for Shared {
                     fn get(
@@ -949,10 +990,10 @@ mod tests {
                 ))
             };
             let store = Arc::new(bir_submit::secrets::MemoryStore::default());
-            let first = register_with(false, || Ok(client(store.clone())));
-            let again = register_with(false, || Ok(client(store.clone())));
+            let first = register_with(|| Ok(client(store.clone())));
+            let again = register_with(|| Ok(client(store.clone())));
             // A fresh store (the id forgotten) on the same sign-in: the server's 409 is "already done".
-            let fresh = register_with(false, || {
+            let fresh = register_with(|| {
                 Ok(client(
                     Arc::new(bir_submit::secrets::MemoryStore::default()),
                 ))
@@ -974,7 +1015,7 @@ mod tests {
         assert_eq!(platform, "macos");
         drop(server);
         let dead = std::thread::spawn(|| {
-            register_with(false, || {
+            register_with(|| {
                 let config = SubmitConfig::new("http://127.0.0.1:9").unwrap();
                 Ok(Arc::new(Submitter::new(
                     config,

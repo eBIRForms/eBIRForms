@@ -480,18 +480,16 @@ pub fn set_practice_account(on: bool) {
     PRACTICE_ACCOUNT.store(on, Ordering::SeqCst);
 }
 
-/// A practice account never sends to BIR: every send is a dry run.
+/// The signed-in account is a practice account. The app sends it through the
+/// normal Buwiz path; the server answers the refusal that keeps it from the BIR.
 pub fn practice_account() -> bool {
     PRACTICE_ACCOUNT.load(Ordering::SeqCst)
 }
 
 /// Dry run from the environment, or from the Dev Mode panel (debug builds
 /// only, and only while no `BIR_SFTP_*` mode variable is set). A practice
-/// account is always a dry run, whatever Dev Mode says.
+/// account follows the same route as any other account.
 pub fn is_sftp_dry_run() -> bool {
-    if practice_account() {
-        return true;
-    }
     match crate::dev_mode::panel_submission_mode() {
         Some(mode) => mode == crate::dev_mode::SubmissionMode::DryRun,
         None => sftp_dry_run_requested(),
@@ -508,15 +506,14 @@ pub(crate) struct SftpDryRunInputs {
     pub live_enabled: bool,
     pub lab_host: bool,
     pub debug: bool,
-    pub practice: bool,
 }
 
 /// Dry run when a test/dry flag forces it, including over a lab host.
 /// An explicit live ack or a lab host stays live. With no flags, a debug
 /// build is dry and a release build proceeds to the dispatcher. A practice
-/// account is dry over every live flag.
+/// account follows the same route: the server, not the app, refuses its send.
 pub(crate) fn dry_run_from_inputs(inputs: SftpDryRunInputs) -> bool {
-    if inputs.test_env || inputs.dry_run || inputs.live_disabled || inputs.practice {
+    if inputs.test_env || inputs.dry_run || inputs.live_disabled {
         return true;
     }
     if inputs.live_enabled || inputs.lab_host {
@@ -533,7 +530,6 @@ fn sftp_dry_run_requested() -> bool {
         live_enabled: env_flag_enabled("BIR_SFTP_LIVE"),
         lab_host: env_nonempty("BIR_SFTP_HOST").is_some(),
         debug: cfg!(debug_assertions),
-        practice: practice_account(),
     })
 }
 
@@ -644,8 +640,7 @@ fn route() -> Route {
     // run and a test server; it can never reach the production dispatcher.
     match crate::dev_mode::panel_submission_mode() {
         Some(crate::dev_mode::SubmissionMode::DryRun) => return Route::PanelDryRun,
-        // A practice account falls through to the dry run below instead.
-        Some(crate::dev_mode::SubmissionMode::TestServer) if !practice_account() => {
+        Some(crate::dev_mode::SubmissionMode::TestServer) => {
             return Route::PanelTestServer;
         }
         _ => {}
@@ -654,9 +649,8 @@ fn route() -> Route {
     if let Some(url) = relay_url() {
         return Route::MockRelay(url);
     }
-    // The local Buwiz relay comes before the dry run for the same reason, but never before a practice account:
-    // that one only simulates, and no request for it reaches a relay.
-    if buwiz_relay_requested() && !practice_account() {
+    // The local Buwiz relay comes before the dry run for the same reason.
+    if buwiz_relay_requested() {
         return Route::Buwiz;
     }
     if sftp_dry_run_requested() {
@@ -694,7 +688,7 @@ pub fn buwiz_relay_requested() -> bool {
     cfg!(debug_assertions) && env_flag_enabled(RELAY_SEND_ENV)
 }
 
-/// The send goes through the Buwiz relay ([`crate::relay`]), not over SFTP. A practice account never does.
+/// The send goes through the Buwiz relay ([`crate::relay`]), not over SFTP.
 pub fn sends_through_buwiz() -> bool {
     matches!(route(), Route::Buwiz)
 }
@@ -1933,7 +1927,6 @@ mod tests {
             live_enabled: false,
             lab_host: false,
             debug: false,
-            practice: false,
         };
         assert!(!dry_run_from_inputs(none));
         assert!(dry_run_from_inputs(SftpDryRunInputs {
@@ -1964,24 +1957,6 @@ mod tests {
         }));
     }
 
-    #[test]
-    fn a_practice_account_is_a_dry_run_over_a_live_ack_and_a_lab_host() {
-        let live = SftpDryRunInputs {
-            test_env: false,
-            dry_run: false,
-            live_disabled: false,
-            live_enabled: true,
-            lab_host: true,
-            debug: false,
-            practice: false,
-        };
-        assert!(!dry_run_from_inputs(live));
-        assert!(dry_run_from_inputs(SftpDryRunInputs {
-            practice: true,
-            ..live
-        }));
-    }
-
     /// Resets the process-wide flag even when an assertion fails.
     struct PracticeReset;
 
@@ -1994,7 +1969,7 @@ mod tests {
     // Runs under the temp_env lock (as every test that expects a live target
     // does), so no other test sees the flag set.
     #[tokio::test]
-    async fn the_practice_flag_forces_a_dry_run_and_resetting_restores_it() {
+    async fn the_practice_flag_does_not_force_a_dry_run_and_resetting_restores_it() {
         isolated_sftp_env_async(
             [
                 ("BIR_SFTP_HOST", Some("127.0.0.1")),
@@ -2007,7 +1982,10 @@ mod tests {
                 assert!(!is_sftp_dry_run(), "a lab host is live without the flag");
                 set_practice_account(true);
                 assert!(practice_account());
-                assert!(is_sftp_dry_run());
+                assert!(
+                    !is_sftp_dry_run(),
+                    "a practice account still uses the server's answer"
+                );
                 let target = resolve_sftp_endpoint("1601Cv2018", "000000000")
                     .await
                     .unwrap();
@@ -2080,10 +2058,11 @@ mod tests {
         assert!(unavailable_for(&default_route(false, true), false));
     }
 
-    /// In a release build the relay is the fall-through, not an override: every dry-run flag, a test environment
-    /// and a practice account still come first (here a development build shows the same order holds).
+    /// In a release build the relay is the fall-through, not an override: every dry-run flag and a test environment
+    /// still come first, while a practice account follows the route and the server answers (shown in a development build).
     #[test]
-    fn a_dry_run_flag_a_test_environment_and_a_practice_account_come_before_the_default_route() {
+    fn a_dry_run_flag_and_a_test_environment_come_before_the_default_route_but_a_practice_account_does_not()
+     {
         for vars in [
             [("EBIR_TEST_ENV", Some("1")), ("BIR_SFTP_LIVE", Some("1"))],
             [("EBIR_TEST_ENV", None), ("BIR_SFTP_DRY_RUN", Some("1"))],
@@ -2105,8 +2084,8 @@ mod tests {
                 let _reset = ResetPractice;
                 set_practice_account(true);
                 assert!(
-                    matches!(route(), Route::DryRun),
-                    "a practice account only simulates"
+                    !matches!(route(), Route::DryRun),
+                    "a practice account is not forced into a client-side dry run"
                 );
             },
         );
@@ -2220,9 +2199,9 @@ mod tests {
     }
 
     /// The local Buwiz relay is asked for like the mock relay: it wins over the dry-run flags and a test environment
-    /// (a development build only), and never over a practice account.
+    /// (a development build only), including for a practice account.
     #[test]
-    fn the_local_buwiz_relay_wins_over_a_dry_run_but_never_over_a_practice_account() {
+    fn the_local_buwiz_relay_wins_over_a_dry_run_for_a_practice_account_too() {
         struct ResetPractice;
         impl Drop for ResetPractice {
             fn drop(&mut self) {
@@ -2241,8 +2220,12 @@ mod tests {
                 assert!(!sending_unavailable());
                 let _reset = ResetPractice;
                 set_practice_account(true);
-                assert!(!sends_through_buwiz(), "a practice account only simulates");
-                assert!(matches!(route(), Route::DryRun));
+                assert_eq!(
+                    sends_through_buwiz(),
+                    cfg!(debug_assertions),
+                    "a practice account still asks the server"
+                );
+                assert!(matches!(route(), Route::Buwiz));
             },
         );
         isolated_sftp_env([(RELAY_SEND_ENV, None)], || {

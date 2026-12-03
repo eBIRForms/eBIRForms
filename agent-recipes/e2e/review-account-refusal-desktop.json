@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "name": "e2e-review-account-refusal-desktop",
+ "app": "bir-shell",
+ "params": ["draft_card"],
+ "steps": [
+  {
+   "id": "settle",
+   "op": "wait",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "card",
+   "op": "wait_until",
+   "target": "$draft_card",
+   "timeout_ms": 10000
+  },
+  {
+   "id": "open",
+   "op": "click",
+   "target": "$draft_card",
+   "needs": ["card"]
+  },
+  {
+   "id": "form",
+   "op": "wait_until",
+   "target": "form-page",
+   "timeout_ms": 20000,
+   "screenshot": true,
+   "needs": ["open"]
+  },
+  {
+   "id": "refusal",
+   "op": "wait_until",
+   "target": "fp-send-notice-text",
+   "name": "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)",
+   "timeout_ms": 30000,
+   "screenshot": true,
+   "needs": ["form"]
+  }
+ ]
+}

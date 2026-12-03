@@ -297,6 +297,14 @@ test("desktop: a refused return opens as a Draft with the reason, and the Buwiz 
   expect(app.shows("id:fp-queue")).toBe(true);
 });
 
+test("desktop: the server's practice-account refusal is shown plainly without the account-fix sentence", async () => {
+  const app = await open(ENTRY, DESK({ send: "refused", practice: true }));
+  await app.waitFor("id:fp-send-notice-text", { timeout: 15_000 });
+  expect(app.texts()).toContain("This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)");
+  expect(app.texts()).not.toContain("Open your Buwiz account to fix this: https://account.buwiz.com");
+  expect(app.shows("id:fp-queue")).toBe(true);
+});
+
 test("phone: a refused return's notice, and an unknown outcome's two answers", async () => {
   const refused = await open(ENTRY, { host: { params: { send: "refused" } } });
   await refused.waitUntil(() => refused.texts().includes("This TIN is not on your Buwiz account."), { timeout: 15_000 });

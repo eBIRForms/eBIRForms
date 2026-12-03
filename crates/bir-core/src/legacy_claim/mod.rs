@@ -2481,6 +2481,20 @@ pub mod fixture {
         Ok(())
     }
 
+    /// The same invented taxpayer and Queued return after the ownership choice an old solo file implies:
+    /// `access_mode` and `admin_tin_root` are what today's migration infers for that one taxpayer. The runner uses
+    /// this only for a signed-out, already-set-up scratch device; the unadorned legacy fixture keeps its first-boot
+    /// claim rehearsal shape.
+    pub fn write_solo_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_legacy_fixture(run_folder, target)?;
+        let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
+        db.set_setting("access_mode", "solo")
+            .map_err(|error| error.to_string())?;
+        db.set_setting("admin_tin_root", "123456788")
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     fn write_one_queued_draft(db: &mut crate::db::Database) -> Result<(), String> {
         #[derive(serde::Serialize)]
         struct Draft {
@@ -2524,6 +2538,31 @@ pub mod fixture {
             let db = crate::db::Database::open(&target).unwrap();
             let taxpayers = db.list_taxpayers().unwrap();
             assert_eq!(taxpayers.len(), 1, "one taxpayer profile");
+            let drafts = db
+                .conn
+                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E'")
+                .unwrap()
+                .query_map([], |row| row.get::<_, String>(0))
+                .unwrap()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(drafts, vec!["Queued".to_owned()], "one Queued return");
+        }
+
+        #[test]
+        fn the_solo_fixture_carries_the_inferred_owner_choice() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_solo_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            assert_eq!(
+                db.get_setting("access_mode").unwrap().as_deref(),
+                Some("solo")
+            );
+            assert_eq!(
+                db.get_setting("admin_tin_root").unwrap().as_deref(),
+                Some("123456788")
+            );
             let drafts = db
                 .conn
                 .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E'")
