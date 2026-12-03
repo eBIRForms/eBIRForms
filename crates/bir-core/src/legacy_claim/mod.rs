@@ -2491,8 +2491,8 @@ pub(crate) fn cut(point: Cut) {
 }
 
 /// The legacy-fixture generator (the BIR_DEVICE_DIR contract point 9), test-support only:
-/// an UNLOCKED pre-rooms database — the current schema, as v0.2.0 writes it — with one
-/// taxpayer profile and one Queued return, for a run folder's first-boot claim rehearsal.
+/// an UNLOCKED pre-rooms database — the current schema, as v0.2.0 writes it — with the
+/// planted taxpayer profiles and return rows the run-folder rehearsals need.
 /// Writes ONLY to a path it creates inside the named run folder: an existing file or a path
 /// outside it is refused.
 #[cfg(feature = "test-support")]
@@ -2519,20 +2519,22 @@ pub mod fixture {
             ));
         }
         let mut db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
-        db.create_taxpayer(crate::tax_profile::NewTaxpayer {
-            tin_root: "111111114".into(),
-            name: "Legacy Fixture Taxpayer".into(),
-            taxpayer_type: crate::profile::TaxpayerType::Individual,
-            birth_date: None,
-            head_office: crate::tax_profile::BranchFacts {
-                rdo_code: "039".into(),
-                registered_address: "Quezon City".into(),
-                zip_code: "1100".into(),
-                phone: "09170000000".into(),
-                email: "legacy@example.test".into(),
-            },
-        })
-        .map_err(|error| error.to_string())?;
+        for tin_root in ["111111114", "123456788"] {
+            db.create_taxpayer(crate::tax_profile::NewTaxpayer {
+                tin_root: tin_root.into(),
+                name: "Legacy Fixture Taxpayer".into(),
+                taxpayer_type: crate::profile::TaxpayerType::Individual,
+                birth_date: None,
+                head_office: crate::tax_profile::BranchFacts {
+                    rdo_code: "039".into(),
+                    registered_address: "Quezon City".into(),
+                    zip_code: "1100".into(),
+                    phone: "09170000000".into(),
+                    email: "legacy@example.test".into(),
+                },
+            })
+            .map_err(|error| error.to_string())?;
+        }
         db.set_yearly_forms("11111111400000", 2026, &["0619E"])
             .map_err(|error| error.to_string())?;
         db.set_year_facts(
@@ -2547,11 +2549,30 @@ pub mod fixture {
         )
         .map_err(|error| error.to_string())?;
         crate::legacy_claim::fixture::write_one_draft_return(&mut db)?;
+        // #551 box 2: the fixture rehearses the upgrade this notice exists for — a 0.2 install
+        // whose inbox was connected with Google sign-in, carried into a build that has none.
+        let tin = "12345678800000";
+        let mut profile = db
+            .get_profile(tin)
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "the fixture taxpayer has no profile".to_owned())?;
+        profile.imap_email = Some("legacy-inbox@example.test".into());
+        profile.email_auth_method = crate::profile::EmailAuthMethod::GoogleOAuth;
+        db.save_profile(profile)
+            .map_err(|error| error.to_string())?;
+        db.persist_google_oauth_for_inbox(
+            "legacy-inbox@example.test",
+            "fixture-access-token",
+            "fixture-refresh-token",
+            Some(tin),
+        )
+        .map_err(|error| error.to_string())?;
+        crate::legacy_claim::fixture::write_one_queued_draft(&mut db)?;
         Ok(())
     }
 
-    /// The same invented taxpayer and Draft return after the ownership choice an old solo file implies:
-    /// `access_mode` and `admin_tin_root` are what today's migration infers for that one taxpayer. The runner uses
+    /// The same planted file after the ownership choice an old solo file implies:
+    /// `access_mode` and `admin_tin_root` are what today's migration infers for the active taxpayer. The runner uses
     /// this only for a signed-out, already-set-up scratch device; the unadorned legacy fixture keeps its first-boot
     /// claim rehearsal shape.
     pub fn write_solo_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
@@ -2580,6 +2601,31 @@ pub mod fixture {
         Ok(())
     }
 
+    fn write_one_queued_draft(db: &mut crate::db::Database) -> Result<(), String> {
+        #[derive(serde::Serialize)]
+        struct Draft {
+            fixture: bool,
+        }
+        db.save_form_draft(
+            "12345678800000",
+            "0619E",
+            2026,
+            Some(1),
+            &crate::forms::FilingStatus::Draft,
+            &Draft { fixture: true },
+        )
+        .map_err(|error| error.to_string())?;
+        // the queue is form_drafts.status; the row is set raw, as the reviewed queue paths
+        // leave it, so the fixture never depends on the send paths it rehearses
+        db.conn
+            .execute_batch(
+                "UPDATE form_drafts SET status = 'Queued'
+                 WHERE tin = '12345678800000' AND form_code = '0619E';",
+            )
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     /// The fixture's target inside a run folder, for the just recipe's callers.
     pub fn fixture_target(run_folder: &Path) -> PathBuf {
         run_folder.join("bir_data.db")
@@ -2590,23 +2636,27 @@ pub mod fixture {
         use super::*;
 
         #[test]
-        fn the_fixture_has_one_taxpayer_and_one_draft_return() {
+        fn the_fixture_has_both_planted_taxpayers_and_returns() {
             let run = tempfile::tempdir().unwrap();
             let target = fixture_target(run.path());
             write_legacy_fixture(run.path(), &target).unwrap();
             assert!(target.exists(), "the fixture file exists");
             let db = crate::db::Database::open(&target).unwrap();
             let taxpayers = db.list_taxpayers().unwrap();
-            assert_eq!(taxpayers.len(), 1, "one taxpayer profile");
+            assert_eq!(taxpayers.len(), 2, "both planted taxpayer profiles");
             let drafts = db
                 .conn
-                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E'")
+                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E' ORDER BY status")
                 .unwrap()
                 .query_map([], |row| row.get::<_, String>(0))
                 .unwrap()
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
-            assert_eq!(drafts, vec!["Draft".to_owned()], "one Draft return");
+            assert_eq!(
+                drafts,
+                vec!["Draft".to_owned(), "Queued".to_owned()],
+                "the valid practice draft and the planted queued row"
+            );
             let draft: crate::forms::form_0619e::Form0619EDraft = db
                 .get_form_draft("11111111400000", "0619E", 2026, Some(11))
                 .unwrap()
@@ -2631,13 +2681,38 @@ pub mod fixture {
             );
             let drafts = db
                 .conn
-                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E'")
+                .prepare("SELECT status FROM form_drafts WHERE form_code = '0619E' ORDER BY status")
                 .unwrap()
                 .query_map([], |row| row.get::<_, String>(0))
                 .unwrap()
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
-            assert_eq!(drafts, vec!["Queued".to_owned()], "one Queued return");
+            assert_eq!(
+                drafts,
+                vec!["Draft".to_owned(), "Queued".to_owned()],
+                "the solo fixture keeps both planted returns"
+            );
+        }
+
+        #[test]
+        fn the_fixture_inbox_is_connected_to_google_as_in_zero_two() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_legacy_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            let profile = db.get_profile("12345678800000").unwrap().unwrap();
+            assert_eq!(
+                profile.email_auth_method,
+                crate::profile::EmailAuthMethod::GoogleOAuth,
+                "the 0.2 fixture's inbox is on Google sign-in"
+            );
+            let rows: i64 = db
+                .conn
+                .query_row("SELECT COUNT(*) FROM inbox_oauth_tokens", [], |row| {
+                    row.get(0)
+                })
+                .unwrap();
+            assert_eq!(rows, 1, "one persisted Google grant");
         }
 
         #[test]
