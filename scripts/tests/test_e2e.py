@@ -857,6 +857,7 @@ class AccountsMockTests(unittest.TestCase):
         self.assertNotIn("unset SIMCTL_CHILD_BIR_AUTH_BYPASS", ios_mock)
         self.assertIn('SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
         self.assertIn('SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
+        self.assertIn('export SIMCTL_CHILD_BIR_RELAY_URL="$mock_relay_child"', ios_mock)
         for name in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "BUWIZ_TRUST_KEYS"):
             self.assertIn(f"SIMCTL_CHILD_{name}", ios_mock)
         self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=1", ios_bypass)

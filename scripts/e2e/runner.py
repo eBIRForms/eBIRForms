@@ -2727,6 +2727,8 @@ def run(args):
         raise SuiteError("--accounts test needs a gpui-agent-cli whose type command supports --stdin")
     if suite.get("mock_relay") and args.accounts != "mock":
         raise SuiteError('suite "mock_relay" needs --accounts mock: the relay proof is part of the controlled loopback run')
+    if suite.get("runner_mock_relay") and args.accounts != "mock":
+        raise SuiteError('suite "runner_mock_relay" needs --accounts mock: the relay proof is part of the controlled loopback run')
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     out = Path(args.out) if args.out else Path.home() / "BuwizNsh" / "evidence" / "e2e" / f"{args.target}-{stamp}"
     out = out.expanduser().resolve()
