@@ -33,6 +33,7 @@ import { deviceCopy, dismissToast, ICONS, toast as kitToast, type IconName, phon
 import { eventToast, takeFresh } from "./events";
 import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
 import { lockPagesDebugCompiled } from "./lockDebug";
+import { systemNotificationWithdrawals, withdrawSystemNotifications } from "./systemNotifications";
 import { isViewName, ROUTES, type Route, type ViewName, type ViewParams } from "./routes";
 import { allowedStart, parseStart, parseStartForm } from "./start";
 import { POLL_KEYS, store, WORKER_KEYS } from "./store";
@@ -146,6 +147,23 @@ const themePref = signal<ThemePreference>("system");
 const session = signal<Session>({ kind: "open" });
 const appLocked = signal(false);
 const cloudLocked = signal(false);
+let cloudSessionOpened = false;
+let cloudNoticesWithdrawn = false;
+
+function unlockCloudGate(): void {
+  cloudSessionOpened = true;
+  cloudNoticesWithdrawn = false;
+  cloudLocked.set(false);
+}
+
+function lockCloudGate(): void {
+  if (cloudSessionOpened && !cloudNoticesWithdrawn) {
+    cloudNoticesWithdrawn = true;
+    withdrawSystemNotifications();
+  }
+  cloudLocked.set(true);
+}
+
 /** The account room's own gate: checking (fail closed), open, the PIN lock, or the first PIN still to set. */
 type OwnerGate = "checking" | "open" | "locked" | "set" | "offer";
 const ownerGate = signal<OwnerGate>("checking");
@@ -377,6 +395,9 @@ const ownerLockFace: LockInterface = {
 
 /** Lock the account room now. False only where this database is not an account room or it has no PIN yet. */
 function lockOwnerNow(): boolean {
+  // Signed out there is no account room open and no owner state to hide. The host lock is deliberately a
+  // no-op there too; never reset the email page the person was typing into.
+  if (cloudLocked()) return false;
   let locked = false;
   try {
     locked = bir.lock_now();
@@ -1636,7 +1657,7 @@ async function accountOpened(start?: string): Promise<void> {
   const owner = readOwnerGate();
   ownerGate.set(owner);
   if (owner !== "open") {
-    cloudLocked.set(false);
+    unlockCloudGate();
     if (owner === "locked") ownerUnlockOffered.update((n) => n + 1);
     return;
   }
@@ -1646,7 +1667,7 @@ async function accountOpened(start?: string): Promise<void> {
       // Unlocked only once loadKept has succeeded: a throw leaves the gate up, so the admin PIN or
       // authenticator screen is never skipped. The unlock comes before the start route: openPalette
       // and togglePanel refuse while the frame is locked, so a route that runs first is lost.
-      cloudLocked.set(false);
+      unlockCloudGate();
       // At the first synchronous boot unlock the route runs after booted, as before A3a: fixture effects
       // that sign a session in when booted first fire must not erase it. A later commit is already after boot.
       if (start && !initialAccountOpen) runStartRoute(start);
@@ -1657,7 +1678,7 @@ async function accountOpened(start?: string): Promise<void> {
         // so Recent, the selection and read notifications are read and written under the new room's path.
         await loadKept();
       }
-      cloudLocked.set(false);
+      unlockCloudGate();
       store.bump();
     }
   } catch (error) {
@@ -1675,7 +1696,7 @@ async function accountOpenStep(): Promise<AccountOpenOutcome> {
       await accountOpened(bootStart);
       return "unlocked";
     }
-    cloudLocked.set(true);
+    lockCloudGate();
     if (read.kind === "opening" || read.kind === "moving") return "waiting";
     // The gate and migration reads are not one host transaction: the commit may land between them,
     // whatever the migration read answered. Re-read the gate once before stopping the poll, or that
@@ -1741,7 +1762,7 @@ async function finishUnlock(): Promise<boolean> {
   } catch (error) {
     batch(() => {
       gateError.set(errorText(error));
-      cloudLocked.set(true);
+      lockCloudGate();
     });
     return false;
   }
@@ -1775,7 +1796,7 @@ function lockCloud(): void {
   batch(() => {
     for (const hook of cloudLockHooks) hook();
     gateError.set(null);
-    cloudLocked.set(true);
+    lockCloudGate();
   });
   store.cancelRereads();
   dismissToast();
@@ -1842,6 +1863,7 @@ export const app = {
   themePref: readOnly(themePref),
   notifications,
   unreadCount,
+  systemNotificationWithdrawals,
   // Session and the gate.
   session: readOnly(session),
   appLocked: readOnly(appLocked),
@@ -1926,7 +1948,7 @@ export const app = {
   endSession,
   startSession,
   setAppLocked: (locked: boolean) => appLocked.set(locked),
-  setCloudLocked: (locked: boolean) => cloudLocked.set(locked),
+  setCloudLocked: (locked: boolean) => (locked ? lockCloudGate() : unlockCloudGate()),
   setSetup: (pending: string | null, step: string) => setup.set({ pending, step }),
   setGateError: (message: string | null) => gateError.set(message),
   finishUnlock,

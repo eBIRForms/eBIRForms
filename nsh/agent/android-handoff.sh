@@ -61,7 +61,7 @@ plug)
     adb="$2" serial="$3" launcher="$4" port="$5" devport="$6"
     [ -n "${GPUI_AGENT_TOKEN:-}" ] || fail "set GPUI_AGENT_TOKEN first"
     tries="${NSH_AGENT_TOKEN_TRIES:-1800}"
-    seen_pid="__unset__" window_token="" forwarded=""
+    seen_pid="__unset__" window_token="" forwarded="" device_ready="" saw_uninstalled=""
     for _ in $(seq "$tries"); do
         if ! kill -0 "$launcher" 2>/dev/null; then
             # The run ended before the relaunch: only forwards this watcher made are removed — a stale one may
@@ -73,6 +73,18 @@ plug)
             exit 0
         fi
         if "$adb" -s "$serial" shell run-as "$host" true >/dev/null 2>&1; then
+            # A mock e2e run's device folder and dev.env are private to the host, so they cannot be written before
+            # the host is installed. The first launch may not have the agent extras; this watcher prepares both and
+            # the relaunch below is the run's real start.
+            if [ -z "$device_ready" ] && [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ]; then
+                "$adb" -s "$serial" shell run-as "$host" mkdir -p "$E2E_ANDROID_DEVICE_DIR" >/dev/null 2>&1 || true
+            fi
+            if [ -n "${E2E_ANDROID_DEV_ENV:-}" ]; then
+                printf %s "$E2E_ANDROID_DEV_ENV" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/dev.env'" >/dev/null 2>&1 || true
+            fi
+            if [ -z "${E2E_ANDROID_DEVICE_DIR:-}" ] || "$adb" -s "$serial" shell run-as "$host" test -d "$E2E_ANDROID_DEVICE_DIR" >/dev/null 2>&1; then
+                device_ready=1
+            fi
             # The planes' clients reach the host over forwarded loopback: set them up as soon as it is installed.
             "$adb" -s "$serial" forward "tcp:$port" "tcp:$port" >/dev/null 2>&1 || true
             "$adb" -s "$serial" forward "tcp:$((port + 1))" "tcp:$((port + 1))" >/dev/null 2>&1 || true
@@ -89,23 +101,43 @@ plug)
             # poll, so pidof can miss it). The first pid observed could still be a stale host; a new one is
             # always `nsh run`'s own launch.
             pid="$("$adb" -s "$serial" shell pidof "$host" 2>/dev/null | tr -d '[:space:]' || true)"
-            if [ "$seen_pid" = "__unset__" ]; then
+            should_relaunch=""
+            if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ] && [ -n "$saw_uninstalled" ]; then
+                # A first install in a mock e2e run: nsh's first launch never carries the agent extras and may
+                # already have ended before this poll saw a pid. Once the private folder is ready, relaunch whether
+                # a pid was observed or not. A pre-installed host instead uses the pid-change rule below: its
+                # per-run folder was created synchronously, so its first launch is not racing this write.
+                should_relaunch=1
+            elif [ "$seen_pid" = "__unset__" ]; then
+                if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ] && [ -n "$pid" ]; then
+                    should_relaunch=1
+                fi
                 seen_pid="$pid"
             elif [ -n "$pid" ] && [ "$pid" != "$seen_pid" ]; then
-                # The first launch's process has read and deleted the data plane's token by now: store it again
-                # for the process the relaunch starts (its take_token waits for it). Rewriting the same value
-                # early is harmless.
+                should_relaunch=1
+            fi
+            if [ -n "$should_relaunch" ] && [ -n "$device_ready" ]; then
+                # Stop the first launch before storing the data plane's token again: its take_token may still
+                # be waiting and would otherwise consume the replacement in the race before `am start -S` ends it.
+                "$adb" -s "$serial" shell am force-stop "$host" >/dev/null 2>&1 || true
                 printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && mkdir -p $dir && cat > $dir/agent-token.new && mv $dir/agent-token.new $dir/agent-token'" >/dev/null 2>&1 || true
+                if [ -n "${E2E_ANDROID_DEVICE_DIR:-}" ]; then
+                    # In rooms mode the app reads the token from platform::data_dir(), which is this run's device
+                    # folder rather than the static folder beside dev.env.
+                    printf %s "$GPUI_AGENT_TOKEN" | "$adb" -s "$serial" shell -T "run-as $host sh -c 'umask 077 && cat > $E2E_ANDROID_DEVICE_DIR/agent-token.new && mv $E2E_ANDROID_DEVICE_DIR/agent-token.new $E2E_ANDROID_DEVICE_DIR/agent-token'" >/dev/null 2>&1 || true
+                fi
                 # The window plane reads its switch and address from the launch intent's extras (AgentBridge
                 # .agentConfig): nsh's first launch carried none. Relaunch the activity on the same dev-server
-                # url — -S force-stops the first process.
-                "$adb" -s "$serial" shell am start -S \
+                # url. The first process was force-stopped above, before the replacement token was written.
+                "$adb" -s "$serial" shell am start \
                     -n "$host/com.longbridge.nsh.DevActivity" \
                     --es url "ws://127.0.0.1:$devport/ws" \
                     --es GPUI_AGENT 1 \
                     --es GPUI_AGENT_ADDR "127.0.0.1:$port" >/dev/null 2>&1 || true
                 exit 0
             fi
+        else
+            saw_uninstalled=1
         fi
         sleep "${NSH_AGENT_TOKEN_PAUSE:-0.5}"
     done
