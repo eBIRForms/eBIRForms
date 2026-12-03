@@ -97,6 +97,18 @@ test("desktop: a locked account offers an enabled biometric on the lock page", a
   await app.waitFor("id:lock-biometric", { timeout: 5000 });
 }, 30_000);
 
+test("desktop: a delayed Windows Hello availability read still shows the button and asks once by itself", async () => {
+  const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234", ownerBiometric: true, ownerBiometricKind: "windows_hello", ownerBiometricStateMs: 200, ownerBiometricUnlockMs: 1000 } } });
+  await app.waitFor("id:owner-lock-page", { timeout: 5000 });
+  await app.waitFor("id:lock-biometric", { timeout: 5000 });
+  expect(app.shows("id:owner-lock-pin")).toBe(true);
+  expect(app.texts()).toContain("Unlock with Windows Hello");
+  await app.waitFor("text:calls: unlock_owner_biometric", { timeout: 5000 });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(app.texts()).toContain("calls: unlock_owner_biometric");
+  expect(app.texts()).not.toContain("calls: unlock_owner_biometric,unlock_owner_biometric");
+}, 30_000);
+
 test("desktop: a locked account names only the masked account, refuses a wrong PIN and opens on its PIN", async () => {
   const app = await open(ENTRY, { ...WIDE, host: { params: { ...BASE, unlocked: true, ownerRoom: true, ownerPinSet: true, ownerLocked: true, ownerPin: "1234" } } });
   await app.waitFor("id:owner-lock-page", { timeout: 5000 });

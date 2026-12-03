@@ -81,6 +81,10 @@ interface Params extends EmailParams {
   ownerBiometric?: boolean;
   /** Delay the fake biometric proof this many milliseconds, so a test can inspect the prompt-pending state. */
   ownerBiometricUnlockMs?: number;
+  /** The fake biometric kind; the integration default is Face ID because only Windows Hello asks by itself. */
+  ownerBiometricKind?: "face_id" | "windows_hello";
+  /** Delay the fake biometric availability read this many milliseconds, as a host round trip can arrive after the lock page. */
+  ownerBiometricStateMs?: number;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -395,12 +399,16 @@ function fakeAccount(p: Params): void {
       return true;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
-    h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
+    const biometricKind = p.ownerBiometricKind ?? "face_id";
+    h.owner_biometric_state = async () => {
+      if (p.ownerBiometricStateMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricStateMs));
+      return { kind: p.ownerBiometric ? biometricKind : ("none" as const), enabled: p.ownerBiometric === true };
+    };
     h.unlock_owner_biometric = async () => {
       called("unlock_owner_biometric");
       if (p.ownerBiometricUnlockMs) await new Promise<void>((resolve) => setTimeout(resolve, p.ownerBiometricUnlockMs));
       owner.unlocked = true;
-      return { kind: "face_id" as const, enabled: true, proof: "verified" as const, unlocked: true };
+      return { kind: biometricKind, enabled: true, proof: "verified" as const, unlocked: true };
     };
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
