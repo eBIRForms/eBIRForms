@@ -1,0 +1,67 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "sign-out-mock-desktop",
+  "fingerprint": "fnv1a64:032317c8eb10e63d",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 355
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 56
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 623
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 30
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 368
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 43
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 579
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 37
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 571
+    },
+    {
+      "id": "s10",
+      "ok": false,
+      "error": "wait_until timed out: node `gate-start` not found",
+      "error_code": "timeout",
+      "elapsed_ms": 20032
+    }
+  ],
+  "elapsed_ms": 22698
+}
