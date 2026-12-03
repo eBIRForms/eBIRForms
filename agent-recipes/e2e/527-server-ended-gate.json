@@ -2,7 +2,9 @@
   "v": 1,
   "description": "Issue #527 server-ended session proof: sign in against the loopback mock, queue a 2551Q, open Settings > Jobs, end the session through the mock account server's own logout route, then prove that the shell tick shows the gate without another click and that the loopback mock relay accepted zero submissions. Needs --accounts mock and --allow-send.",
   "runner_mock_relay": true,
-  "runner_steps": ["end-mock-session"],
+  "runner_steps": [
+    "end-mock-session"
+  ],
   "params": {
     "tin": "11111111400000",
     "name": "E2E SERVER END TAXPAYER",
@@ -32,7 +34,10 @@
       "required": true,
       "resolve": {
         "tin_field": {
-          "role": ["textbox", "textfield"],
+          "role": [
+            "textbox",
+            "textfield"
+          ],
           "name_regex": "^TIN, 9 digits",
           "before_first_use": true
         }
@@ -71,8 +76,9 @@
     },
     {
       "name": "jobs-open",
-      "file": "jobs-open-527.wants",
-      "required": true
+      "required": true,
+      "desktop": "jobs-open-527.wants",
+      "phone": "jobs-open-527-phone.wants"
     },
     {
       "name": "jobs-queued-proof",
