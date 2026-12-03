@@ -285,6 +285,7 @@ class SafetyTests(unittest.TestCase):
         for step in send:
             self.assertTrue(E2E.is_send_step(step, {"button": "fp-send"}), step)
         for step in [{"op": "click", "target": "tab-filings"}, {"op": "click", "target": "nav-filings"},
+                     {"op": "click", "target": "setup-pin-submit"},
                      {"op": "click", "target": "tp-profile-years"}, {"op": "wait_until", "target": "fp-cancel-queue"},
                      {"op": "type", "target": "fp-frm2551Qv2018:txt15", "text": "1"},
                      {"op": "invoke", "name": "profile.save"}]:
@@ -1722,6 +1723,7 @@ class AccountsMockTests(unittest.TestCase):
         params = E2E.mock_account_params()
         fixture = {"op": "type", "target": "set-pin-first", "text": "$owner_pin"}
         self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        self.assertFalse(E2E.is_secret_entry({**fixture, "target": "setup-admin-pin"}, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
         self.assertFalse(E2E.is_secret_entry({**fixture, "target": "owner-lock-pin"}, params, accounts="mock"))
         for target in ("gate-code-boxes", "settings-pin-cells"):
