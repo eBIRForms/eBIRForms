@@ -90,6 +90,9 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
 SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
+# An entry marked "observe" may only frame and read the window. It never writes app data, so in rooms mode it may
+# run before sign-in has opened the account room (the post-sign-in database proof still precedes every writing recipe).
+OBSERVE_RECIPE_OPS = {"assert", "wait_until", "viewport"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
 # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
 # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
@@ -593,8 +596,12 @@ FEATURE_OPS = {"press": "press", "scroll": "scroll", "scroll_until": "scroll", "
 # op is gated by it; `screenshot_inline` is not listed there.
 DESKTOP_HOST_FEATURES = {"press", "scroll", "hover", "drag", "viewport", "press_within", "assert_states"}
 IOS_HOST_FEATURES = {"press", "scroll", "drag", "swipe", "long_press", "system.back", "paste", "press_within",
-                     "assert_states"}
-ANDROID_HOST_FEATURES = IOS_HOST_FEATURES | {"system.rotate", "system.keyboard_show", "system.keyboard_hide"}
+                     "assert_states",
+                     # The runner performs these two on iOS simulators through simctl while the pinned host cannot
+                     # (hexuria/nsh-gpui-agent#52); every other feature in this set is the host's own advertisement.
+                     "system.background", "system.foreground"}
+ANDROID_HOST_FEATURES = (IOS_HOST_FEATURES - {"system.background", "system.foreground"}) | {
+    "system.rotate", "system.keyboard_show", "system.keyboard_hide"}
 DESKTOP_TARGETS = ("macos", "linux", "windows")
 MOBILE_TARGETS = ("ios", "android")
 
@@ -1305,9 +1312,14 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 for param in sorted(recipe_declared_params(path) - used_placeholders):
                     problems.append(f"{where}: {file}: param `{param}` is declared but no step uses ${param}")
             bound = {**params, **(entry.get("set") or {}), **runner_params}
+            if entry.get("observe") and entry.get("sign_in"):
+                problems.append(f"{where}: observe and sign_in are mutually exclusive")
             for step in steps:
                 if step.get("key_delay_ms") is not None and step.get("op") != "type":
                     problems.append(f"{where}: {file}: key_delay_ms on {step.get('op')} (only type is paced)")
+                if entry.get("observe") and step.get("op") not in OBSERVE_RECIPE_OPS:
+                    problems.append(f"{where}: {file}: observe recipes may use only "
+                                    f"{', '.join(sorted(OBSERVE_RECIPE_OPS))} (step {step.get('id') or step.get('op')})")
             for context in feature_check_contexts(feature_check):
                 target, form_factor = context["target"], context["form_factor"]
                 primaries = {variant(entry, form_factor, target)}
@@ -1322,6 +1334,9 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
                 for position, step in enumerate(steps, 1):
                     feature = step_feature(step)
                     if not feature or feature in features:
+                        continue
+                    if (target == "ios" and step.get("op") == "system"
+                            and step.get("action") in ("background", "foreground")):
                         continue
                     if not fallback_only and host_need_covers(entry, feature, context):
                         continue
@@ -1680,6 +1695,132 @@ def write_recipe_slices(path, points, folder):
                       "ids": original_ids, "id_map": dict(zip(local_ids, original_ids))})
         start = end
     return parts
+
+
+def ios_external_system_positions(path, context):
+    """The positions of a JSON recipe's iOS background/foreground steps the runner must perform itself.
+
+    The pinned iOS window-plane host does not implement those actions (hexuria/nsh-gpui-agent#52). On iOS
+    simulator runs the runner therefore drives the real operating-system transition through simctl between gpui-agent
+    slices. Once the host advertises the feature the op runs through gpui-agent itself and this list is empty.
+    """
+    if context.get("target") != "ios" or not is_json_recipe(path):
+        return []
+    positions = []
+    for index, step in enumerate(json.loads(Path(path).read_text(encoding="utf-8")).get("steps") or []):
+        if step.get("op") != "system" or step.get("action") not in ("background", "foreground"):
+            continue
+        if f"system.{step.get('action')}" in set(context.get("features") or ()):
+            continue
+        positions.append(index)
+    return positions
+
+
+def write_ios_system_recipe_parts(path, positions, folder):
+    """Write JSON slices that omit the externally performed system steps, preserving the original step ids."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    source = data["steps"]
+    ids = step_ids(path)
+    sequence = []
+    start = 0
+    number = 0
+    for position in positions:
+        if position > start:
+            number += 1
+            part_path = Path(folder) / f"system-slice-{number}.json"
+            part_steps = source[start:position]
+            part = dict(data)
+            part["steps"] = part_steps
+            if isinstance(part.get("params"), list):
+                used = set()
+                for step in part_steps:
+                    used |= placeholders_in_step(step, ids)
+                part["params"] = [param for param in part["params"] if param_declaration_name(param) in used]
+            part_path.write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
+            original_ids = ids[start:position]
+            sequence.append({"kind": "recipe", "path": part_path, "start": start, "end": position,
+                             "number": number, "ids": original_ids,
+                             "id_map": dict(zip(original_ids, original_ids))})
+        action = source[position].get("action")
+        sequence.append({"kind": "system", "action": action, "position": position, "id": ids[position]})
+        start = position + 1
+    if start < len(source):
+        number += 1
+        part_path = Path(folder) / f"system-slice-{number}.json"
+        part_steps = source[start:]
+        part = dict(data)
+        part["steps"] = part_steps
+        if isinstance(part.get("params"), list):
+            used = set()
+            for step in part_steps:
+                used |= placeholders_in_step(step, ids)
+            part["params"] = [param for param in part["params"] if param_declaration_name(param) in used]
+        part_path.write_text(json.dumps(part, indent=1) + "\n", encoding="utf-8")
+        original_ids = ids[start:]
+        sequence.append({"kind": "recipe", "path": part_path, "start": start, "end": len(source),
+                         "number": number, "ids": original_ids,
+                         "id_map": dict(zip(original_ids, original_ids))})
+    return sequence
+
+
+def ios_system_simctl(action, log):
+    """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None."""
+    bundle = "com.longbridge.nsh.host"
+    if action == "background":
+        command = ["xcrun", "simctl", "openurl", "booted", "https://example.com/"]
+    else:
+        command = ["xcrun", "simctl", "launch", "booted", bundle]
+    run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    output = (run.stderr or run.stdout or "").strip()
+    log.line("ios-system", action, output or "done", 0)
+    if run.returncode:
+        return f"simctl {action} failed: {output}"
+    # The lifecycle notification and the window's settle need wall-clock time; keep the app visibly away long
+    # enough that a missing lock cannot hide inside the same frame.
+    time.sleep(2.0 if action == "background" else 1.0)
+    return None
+
+
+def run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder, positions, note, started):
+    """Run one JSON iOS recipe around externally performed background/foreground system steps."""
+    sequence = write_ios_system_recipe_parts(path, positions, folder)
+    parts = [item for item in sequence if item["kind"] == "recipe"]
+    runs = []
+    terminal = None
+    system_error = None
+    for item in sequence:
+        if item["kind"] == "system":
+            system_error = ios_system_simctl(item["action"], log)
+            if system_error:
+                terminal = {"part": parts[-1] if parts else {"id_map": {}}, "code": 1, "stdout": "",
+                            "stderr": f"{item['id']}: {system_error}", "receipt": None, "receipt_path": None}
+                break
+            continue
+        code, stdout, stderr, receipt, receipt_path = run_recipe_file(
+            agent, item["path"], params, entry, folder, log, receipt_name=f"system-slice-{item['number']}-receipt.json",
+            screenshot_dir=folder / f"system-slice-{item['number']}-shots")
+        run = {"part": item, "code": code, "stdout": stdout, "stderr": stderr, "receipt": receipt,
+               "receipt_path": receipt_path}
+        runs.append(run)
+        if not (code == 0 and isinstance(receipt, dict) and receipt.get("ok")):
+            terminal = run
+            break
+    if terminal is None:
+        if runs:
+            terminal = runs[-1]
+        else:
+            terminal = {"part": {"id_map": {}}, "code": 1, "stdout": "", "stderr": "no non-system steps",
+                        "receipt": None, "receipt_path": None}
+    step_hint = None
+    if terminal.get("receipt") is None and terminal.get("part"):
+        mapped_stderr, step_hint = map_slice_stderr(path, terminal["part"], terminal.get("stderr") or "")
+        terminal = {**terminal, "stderr": mapped_stderr}
+    if recorder:
+        result["video"] = recorder.stop()
+    merged, merged_path = write_merged_receipt(path, parts, runs, folder)
+    redact_file(merged_path, log)
+    return finish_recipe(result, entry, path, terminal["code"], terminal["stdout"], terminal["stderr"], merged, note,
+                         started, context, agent, log, folder, step_hint=step_hint)
 
 
 def run_recipe_file(agent, path, params, entry, folder, log, receipt_name="receipt.json", screenshot_dir=None):
@@ -2054,6 +2195,10 @@ def run_entry(index, entry, suite, context, agent, log, out):
         log.line("recipe", entry["name"], f"refused: {result['error']}", 0)
         return result
     recorder = context["recorder"](folder) if context.get("recorder") else None
+    ios_system_positions = ios_external_system_positions(path, context)
+    if ios_system_positions:
+        return run_ios_system_recipe(result, entry, path, params, folder, log, context, agent, recorder,
+                                     ios_system_positions, note, started)
     relaunch_at = relaunch_steps(path)
     if relaunch_at:
         if context.get("relaunch") is None:
@@ -2201,8 +2346,7 @@ def mock_count_problems(path, expected):
     return problems
 
 
-def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None,
-                       state_dir=None, practice=None):
+def start_mock_account(just, env, out, log, timeout_s, popen=None, answers=None, sleep=None, state_dir=None, practice=None):
     """Start the repository's own in-memory account mock on its fixed loopback port and wait for it.
 
     The command is the same one the Android development scripts use (`just mock-account --auto-approve`), with the
@@ -2339,6 +2483,49 @@ class Recorder:
             run_child([self.adb, "pull", "/sdcard/e2e-recording.mp4", str(self.file)], capture_output=True)
             run_child([self.adb, "shell", "rm", "-f", "/sdcard/e2e-recording.mp4"], capture_output=True)
         return str(self.file) if self.file.exists() else None
+
+
+
+
+def booted_ios_udid():
+    """The booted iOS Simulator UDID, when exactly one is booted."""
+    try:
+        out = run_child(["xcrun", "simctl", "list", "devices", "booted", "-j"], capture_output=True, text=True, timeout=20).stdout
+        devices = json.loads(out).get("devices", {})
+    except Exception:
+        return None
+    booted = [device.get("udid") for runtime in devices.values() for device in runtime if device.get("state") == "Booted"]
+    return booted[0] if len(booted) == 1 else None
+
+
+
+def ios_status_bar_preset(preset, log):
+    """Apply an iOS Simulator status-bar preset through devicectl (deterministic store screenshots)."""
+    udid = booted_ios_udid()
+    if not udid:
+        raise SuiteError("the booted iOS Simulator could not be identified for its status-bar preset")
+    done = run_child(["xcrun", "devicectl", "device", "simulate", "statusBar", "preset", "--device", udid, preset],
+                     capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise SuiteError(f"the iOS Simulator status-bar preset `{preset}` was refused: "
+                         f"{(done.stderr or done.stdout).strip()[-160:]}")
+    log.line("status-bar", preset, "iOS Simulator status bar set", 0)
+
+
+def rotate_ios_simulator(orientation, log):
+    """Rotate the booted iOS Simulator through devicectl (simctl itself has no orientation verb)."""
+    udid = booted_ios_udid()
+    if not udid:
+        raise SuiteError("the booted iOS Simulator could not be identified for a store-shot rotation")
+    value = {"landscape": "landscapeLeft", "portrait": "portrait"}.get(orientation)
+    if value is None:
+        raise SuiteError(f"unknown iOS Simulator orientation `{orientation}`")
+    done = run_child(["xcrun", "devicectl", "device", "orientation", "set", "--device", udid, value],
+                     capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise SuiteError(f"the iOS Simulator would not rotate to {orientation}: "
+                         f"{(done.stderr or done.stdout).strip()[-160:]}")
+    log.line("rotate", value, "iOS Simulator orientation set", 0)
 
 
 def launch(target, db, env, out, log, just):
@@ -2576,6 +2763,7 @@ def parse_args(argv):
                         help="with --accounts mock: keep the mock's accounts, sessions and devices in DIR "
                              "across restarts, so a later run signs in as the same user (the mock's --state)")
     parser.add_argument("--keep-data", action="store_true", help="Android: keep the emulator's test database")
+    parser.add_argument("--android-no-captures", action="store_true", help="Android: leave FLAG_SECURE on in the test run")
     parser.add_argument("--allow-send", action="store_true",
                         help="run recipes marked send (Queue): also needs EBIR_TEST_ENV=1 and BIR_SFTP_DRY_RUN=1")
     parser.add_argument("--only", action="append", default=[], help="run only this recipe (repeatable)")
@@ -2861,7 +3049,7 @@ def run(args):
                     assert_android_dev_env_not_mock(env, log)
                 if not args.keep_data:
                     if args.accounts == "mock":
-                        dev_env = android_mock_dev_env(addr, mock_device_dir)
+                        dev_env = android_mock_dev_env(addr, mock_device_dir, captures=not args.android_no_captures)
                     elif args.accounts == "bypass":
                         dev_env = android_bypass_dev_env(addr)
                     else:
@@ -2883,6 +3071,8 @@ def run(args):
         features = list(hello.get("features") or [])
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
         header.update(platform=hello.get("platform"), os=hello.get("os"), features=features, form_factor=form_factor)
+        if args.target == "ios" and suite.get("status_bar"):
+            ios_status_bar_preset(suite["status_bar"], log)
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
         launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
         probe_reply = None
@@ -2997,7 +3187,7 @@ def run(args):
                                 "note": f"{stopped} failed and the suite needs it"})
                 continue
             if args.accounts in ("mock", "test") and not context.get("rooms_database_proven") and (
-                    not entry.get("sign_in") or entry.get("plane") == "data"):
+                    entry.get("plane") == "data" or (not entry.get("sign_in") and not entry.get("observe"))):
                 if not mock_layout_is_proven(data, context, log, need_database=True):
                     raise SuiteError("the rooms-mode database proof failed: "
                                      f"{context.get('layout_error') or 'no answer'}; stopping before a recipe that writes")
@@ -3019,6 +3209,10 @@ def run(args):
                     raise SuiteError("the suite cannot run on this host after the rooms-mode database proof:\n  " +
                                      "\n  ".join(problems))
                 prevalidated.update(index for index, _entry in unvalidated)
+            if entry.get("rotate"):
+                if args.target != "ios":
+                    raise SuiteError(f"{entry['name']}: rotate is only for the iOS Simulator")
+                rotate_ios_simulator(entry["rotate"], log)
             agent = data if entry.get("plane") == "data" else window
             result = run_entry(index, entry, suite, context, agent, log, out)
             results.append(result)
@@ -3631,7 +3825,7 @@ def android_bypass_dev_env(addr):
     )) + "\n"
 
 
-def android_mock_dev_env(addr, device_dir=None):
+def android_mock_dev_env(addr, device_dir=None, captures=True):
     """The private Android dev.env of a mock run: the same pinned settings baked into the development build, with the
     bypass set to 0 (set, but not exactly 1) so an old file cannot re-open the account gate."""
     return "\n".join((
@@ -3643,7 +3837,8 @@ def android_mock_dev_env(addr, device_dir=None):
         f"BUWIZ_ACCOUNT_URL={MOCK_ACCOUNT_URL}",
         "GPUI_AGENT=1",
         f"GPUI_AGENT_ADDR={addr}",
-    ) + (("BIR_DEVICE_DIR=" + str(device_dir),) if device_dir is not None else ())) + "\n"
+    ) + (("BIR_ANDROID_CAPTURES=1",) if captures else ())
+    + (("BIR_DEVICE_DIR=" + str(device_dir),) if device_dir is not None else ())) + "\n"
 
 
 def android_host_installed(adb, serial):

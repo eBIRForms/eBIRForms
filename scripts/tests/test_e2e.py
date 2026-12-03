@@ -437,6 +437,19 @@ class SafetyTests(unittest.TestCase):
                     problems = "\n".join(E2E.check_suite(suite))
                     self.assertIn("sign_in recipes may use only", problems)
 
+    def test_observe_recipes_only_frame_and_read_before_sign_in(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100 --screenshot\n")
+            suite = suite_of(folder, [{"name": "shot", "file": "shot.wants", "observe": True}])
+            self.assertEqual(E2E.check_suite(suite), [])
+
+            write(folder, "write.wants", "click gate-continue\n")
+            suite = suite_of(folder, [{"name": "shot", "file": "write.wants", "observe": True}])
+            self.assertIn("observe recipes may use only", "\n".join(E2E.check_suite(suite)))
+
+            suite = suite_of(folder, [{"name": "shot", "file": "shot.wants", "observe": True, "sign_in": True}])
+            self.assertIn("observe and sign_in are mutually exclusive", "\n".join(E2E.check_suite(suite)))
+
     def test_a_sign_in_recipe_target_param_is_checked_in_both_directions(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "param.wants", "click $target\n")
@@ -501,6 +514,8 @@ class SafetyTests(unittest.TestCase):
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
+        self.assertIn('export SIMCTL_CHILD_BUWIZ_RELAY_SEND=1 SIMCTL_CHILD_BUWIZ_TRUST_KEYS="$BUWIZ_TRUST_KEYS"', recipe)
+        self.assertIn("unset SIMCTL_CHILD_BIR_RELAY_URL", recipe)
         # the safety names themselves live in the shared guard files, never inline in the recipe
         names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
@@ -902,7 +917,7 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn('SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
         self.assertIn('SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
         for name in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "BUWIZ_TRUST_KEYS"):
-            self.assertIn(f"SIMCTL_CHILD_{name}", ios_mock)
+            self.assertIn(f"SIMCTL_CHILD_{name}", ios)
         self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=1", ios_bypass)
         self.assertIn("unset SIMCTL_CHILD_BIR_DEVICE_DIR", ios_bypass)
 
@@ -969,7 +984,10 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn("BUWIZ_SERVER_URL=http://127.0.0.1:3008", lines)
         self.assertIn("BUWIZ_ACCOUNT_URL=http://127.0.0.1:3008", lines)
         self.assertIn("GPUI_AGENT_ADDR=127.0.0.1:17421", lines)
+        self.assertIn("BIR_ANDROID_CAPTURES=1", lines)
         self.assertIn("BIR_DEVICE_DIR=/device/e2e-run", lines)
+        protected = E2E.android_mock_dev_env("127.0.0.1:17421", "/device/e2e-run", captures=False)
+        self.assertNotIn("BIR_ANDROID_CAPTURES=1", protected.splitlines())
 
     def test_android_mock_mode_overwrites_dev_env_with_the_pinned_set(self):
         calls = []
