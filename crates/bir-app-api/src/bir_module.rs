@@ -5479,6 +5479,9 @@ mod tests {
     /// in the tick; if owner or epoch were read again afterwards this test turns red.
     #[test]
     fn room_source_carries_one_snapshots_owner_and_epoch() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::session::test_turn();
         crate::session::reset_for_tests();
         let folder = tempfile::tempdir().unwrap();
@@ -5513,6 +5516,9 @@ mod tests {
 
     #[test]
     fn locked_state_refuses_data_verbs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         crate::account_gate::force_locked(|| {
             let error = list_profiles().expect_err("profiles are filing data");
             assert_eq!(error.message(), crate::account_gate::LOCKED_MESSAGE);
@@ -5552,6 +5558,9 @@ mod tests {
     /// not a TIN's 9/12/14).
     #[test]
     fn the_profile_export_name_has_no_tin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let name = profile_export_name();
         assert!(name.starts_with("BIR_Profile_"), "{name}");
         assert!(name.ends_with(".zip"), "{name}");
@@ -5565,6 +5574,9 @@ mod tests {
 
     #[test]
     fn print_preview_title_is_the_form_number_only() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         // So that whichever of #629 and #502 merges second fails loudly if a profile name comes back.
         assert_eq!(print_preview_title("2551Q"), "BIR Form 2551Q");
         assert_eq!(print_preview_title("1701Q"), "BIR Form 1701Q");
@@ -5573,6 +5585,9 @@ mod tests {
 
     #[test]
     fn print_preview_files_have_random_exclusive_private_names() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let slug = print_slug_for("2551Q").expect("2551Q print sheet");
         let one = open_print_preview(
             slug,
@@ -5611,6 +5626,9 @@ mod tests {
 
     #[test]
     fn write_preview_private_refuses_an_existing_name() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let dir = std::env::temp_dir().join(format!("bir-preview-test-{}", preview_unique_name()));
         preview_private_dir(&dir).unwrap();
         let path = dir.join("one.html");
@@ -5634,6 +5652,9 @@ mod tests {
 
     #[test]
     fn print_preview_file_is_in_data_dir_previews_and_removed_after_read() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let slug = print_slug_for("2551Q").expect("2551Q print sheet");
         let opened = open_print_preview(
             slug,
@@ -5791,6 +5812,9 @@ mod tests {
 
     #[test]
     fn the_email_came_makes_each_shape_submitted_as_a_real_send() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         for (code, period, reason_key) in SHAPES {
             let id = unknown_outcome(code, period, reason_key);
@@ -5835,6 +5859,9 @@ mod tests {
     /// While the worker asks Buwiz how the send went (`checking`), neither answer is taken and nothing moves.
     #[test]
     fn a_send_being_checked_with_buwiz_takes_no_answer() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         for (code, period, reason_key) in SHAPES {
             let id = unknown_outcome(code, period, reason_key);
@@ -5865,6 +5892,9 @@ mod tests {
 
     #[test]
     fn it_did_not_arrive_puts_each_shape_back_to_draft() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         for (code, period, reason_key) in SHAPES {
             let id = unknown_outcome(code, period, reason_key);
@@ -5902,6 +5932,9 @@ mod tests {
 
     #[test]
     fn an_answer_is_refused_unless_the_return_waits_for_one() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::open_room::room_test_turn();
         setup();
         for (code, period, reason_key) in SHAPES {
@@ -6011,6 +6044,9 @@ mod tests {
     /// `submitted_dry_run` is the worker's: a save never stores a client's.
     #[test]
     fn a_save_never_stores_a_clients_dry_run_fact() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let sent = serde_json::json!({
             "created_at": "2026-02-01T00:00:00+00:00",
@@ -6046,6 +6082,9 @@ mod tests {
     /// `trigger_date_entered`; a stored flag for the same date is kept.
     #[test]
     fn the_generic_save_keeps_only_the_stored_trigger_flag() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let save = |data: serde_json::Value| {
             save_form_draft(&args(vec![
@@ -6148,6 +6187,9 @@ mod tests {
     /// a 1606 sale copied from a flagged entry 1 does not inherit its flag.
     #[test]
     fn the_generic_save_checks_the_row_it_writes() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let sale = serde_json::json!({
             "transaction_month": 9, "transaction_day": 18, "transaction_year": 2026,
@@ -6206,6 +6248,9 @@ mod tests {
     /// without its arm settling it.
     #[test]
     fn the_typed_arms_of_the_generic_save_store_no_trigger_flag() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         for (code, slot) in [("2551Q", 1_i64), ("1601C", 1)] {
             save_form_draft(&args(vec![
@@ -6255,6 +6300,9 @@ mod tests {
 
     #[test]
     fn global_hotkey_round_trip_rejects_an_unknown_key() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let info = to_json(&system_info().unwrap());
         assert!(info["global_hotkey"].is_null());
@@ -6293,6 +6341,9 @@ mod tests {
     /// NSH app registers are refused by `set_global_hotkey`, whatever the case, and the stored chord is left as it was.
     #[test]
     fn global_hotkey_refuses_the_keys_only_the_nsh_app_registers() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         set_global_hotkey(&args(vec![s("control+alt+E")])).unwrap();
         for key in crate::hotkey_combo::NSH_KEYS {
@@ -6320,6 +6371,9 @@ mod tests {
 
     #[test]
     fn log_retention_round_trip_refuses_out_of_range() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         set_log_retention(&args(vec![30_i64.into()])).unwrap();
         assert_eq!(to_json(&system_info().unwrap())["log_retention_days"], 30);
@@ -6382,6 +6436,9 @@ mod tests {
     /// writes through the real exported verbs before any of their bodies run.
     #[test]
     fn client_host_verbs_refuse_owner_writes_and_allow_only_the_clients_own_tin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_second_taxpayer();
         client_sign_in();
@@ -6440,6 +6497,9 @@ mod tests {
     /// scope in the same host call.
     #[test]
     fn only_a_verified_client_sign_in_replaces_the_scope() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_second_taxpayer();
         set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
@@ -6490,6 +6550,9 @@ mod tests {
     /// into the client scope its next verb sees.
     #[test]
     fn a_real_client_sign_in_verb_scopes_the_next_host_write() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         setup_helpdesk(&args(vec![s("1234")])).unwrap();
         set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
@@ -6509,6 +6572,9 @@ mod tests {
     /// exported verb inside the client session.
     #[test]
     fn client_host_reads_answer_only_the_clients_own_profile() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_second_taxpayer();
         client_sign_in();
@@ -6532,6 +6598,9 @@ mod tests {
     /// record; a verified owner/help-desk credential does.
     #[test]
     fn client_exit_needs_verified_owner_proof() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         client_sign_in();
         let host = module();
@@ -6561,6 +6630,9 @@ mod tests {
     /// transiently the old bare SHA-256 form.
     #[test]
     fn client_host_pin_writes_store_salted_slow_hashes_immediately() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         client_sign_in();
         let host = module();
@@ -6577,6 +6649,9 @@ mod tests {
     /// refused by the host table before any network or filing-row work can start.
     #[test]
     fn device_filing_pull_is_owner_only_in_a_client_session() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         client_sign_in();
         let error = module()
@@ -6589,6 +6664,9 @@ mod tests {
     /// not the recovery-key or authenticator facts, and not the owner root.
     #[test]
     fn client_auth_state_hides_every_owner_credential_fact() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_second_taxpayer();
         module().call("setup_solo", &args(vec![s(ROOT)])).unwrap();
@@ -6640,6 +6718,9 @@ mod tests {
 
     #[test]
     fn set_taxpayer_totp_needs_a_matching_code_and_clears_with_null() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let wrong = set_taxpayer_totp(&args(vec![s(ROOT), s(SECRET), s("000000")]));
         if current_code(SECRET) != "000000" {
@@ -6658,6 +6739,9 @@ mod tests {
 
     #[test]
     fn credentials_are_stored_once_per_taxpayer_not_on_branches() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_branch();
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
@@ -6688,6 +6772,9 @@ mod tests {
 
     #[test]
     fn six_wrong_pins_make_even_the_right_one_wait() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
         for _ in 0..5 {
@@ -6706,6 +6793,9 @@ mod tests {
 
     #[test]
     fn auth_state_is_unset_until_first_launch_setup() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         assert_eq!(
             state(),
@@ -6764,6 +6854,9 @@ mod tests {
 
     #[test]
     fn change_owner_moves_the_admin_to_another_taxpayer() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_other_taxpayer();
         setup_solo(&args(vec![s(ROOT)])).unwrap();
@@ -6801,6 +6894,9 @@ mod tests {
 
     #[test]
     fn wrong_admin_codes_at_a_setup_change_count_toward_the_lockout() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_other_taxpayer();
         setup_solo(&args(vec![s(ROOT)])).unwrap();
@@ -6822,6 +6918,9 @@ mod tests {
 
     #[test]
     fn change_to_helpdesk_and_back_to_an_owner() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_other_taxpayer();
         setup_solo(&args(vec![s(ROOT)])).unwrap();
@@ -6888,6 +6987,9 @@ mod tests {
 
     #[test]
     fn solo_admin_is_the_owner_taxpayer() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         assert!(setup_solo(&args(vec![s("000000000")])).is_err());
         assert!(
@@ -6928,6 +7030,9 @@ mod tests {
 
     #[test]
     fn helpdesk_admin_uses_the_settings_and_keeps_one_way_in() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         assert!(setup_helpdesk(&args(vec![s("12")])).is_err());
         let created = to_json(&setup_helpdesk(&args(vec![s("0817")])).unwrap());
@@ -6963,6 +7068,9 @@ mod tests {
 
     #[test]
     fn a_recovery_key_works_once_and_a_new_one_replaces_it() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let first = to_json(&setup_helpdesk(&args(vec![s("0817")])).unwrap())["recovery_key"]
             .as_str()
@@ -6987,6 +7095,9 @@ mod tests {
 
     #[test]
     fn the_admin_taxpayer_cannot_be_archived_or_deleted() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_branch();
         setup_solo(&args(vec![s(ROOT)])).unwrap();
@@ -7010,6 +7121,9 @@ mod tests {
 
     #[test]
     fn other_taxpayers_archive_and_delete_across_every_branch() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_branch();
         set_taxpayer_archived(&args(vec![s(ROOT), HostValue::Bool(true)])).unwrap();
@@ -7152,6 +7266,9 @@ mod tests {
     /// and the rest of the record is there.
     #[test]
     fn profile_detail_sends_no_credential() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         store_credentials(TIN);
         let detail = profile_detail(&args(vec![s(TIN)])).unwrap();
@@ -7163,6 +7280,9 @@ mod tests {
     /// credential keys) saves its own edit and keeps all five stored values.
     #[test]
     fn save_profile_without_the_credential_keys_keeps_the_stored_ones() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         store_credentials(TIN);
         let mut page = to_json(&profile_detail(&args(vec![s(TIN)])).unwrap());
@@ -7181,6 +7301,9 @@ mod tests {
     /// nulls: the page can neither set nor clear a credential.
     #[test]
     fn save_profile_ignores_forged_credentials() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         store_credentials(TIN);
         let page = to_json(&profile_detail(&args(vec![s(TIN)])).unwrap());
@@ -7215,6 +7338,9 @@ mod tests {
 
     #[test]
     fn a_successful_client_sign_in_is_the_host_creation_guard() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         setup_helpdesk(&args(vec![s("1234")])).unwrap();
         set_taxpayer_pin(&args(vec![s(ROOT), s("4321")])).unwrap();
@@ -7229,6 +7355,9 @@ mod tests {
 
     #[test]
     fn an_admin_override_is_the_host_creation_guard() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         setup_helpdesk(&args(vec![s("1234")])).unwrap();
         assert!(!truthy(open_taxpayer_with_admin_pin(&args(vec![
@@ -7245,6 +7374,9 @@ mod tests {
 
     #[test]
     fn save_profile_refuses_to_create_in_a_client_session() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         with_database(|db| crate::client_session::record_taxpayer_sign_in(db, ROOT)).unwrap();
         let error = save_profile(&args(vec![json(new_profile_payload())])).unwrap_err();
@@ -7268,6 +7400,9 @@ mod tests {
     /// the payload carries.
     #[test]
     fn save_profile_for_a_new_tin_stores_no_credential() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let mut page = new_profile_payload();
         for (key, value) in PROFILE_CREDENTIAL_KEYS.into_iter().zip(FORGED_CREDENTIALS) {
@@ -7286,6 +7421,9 @@ mod tests {
     /// the new TIN has no row of its own to take them from.
     #[test]
     fn save_profile_that_moves_the_tin_keeps_the_rows_credentials() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_branch();
         store_credentials(BRANCH);
@@ -7304,6 +7442,9 @@ mod tests {
     /// credentials stored and leaves them out of the answer.
     #[test]
     fn set_profile_archived_answers_without_credentials() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         store_credentials(TIN);
         let archived = set_profile_archived(&args(vec![s(TIN), HostValue::Bool(true)])).unwrap();
@@ -7318,6 +7459,9 @@ mod tests {
     /// `set_profile_totp` still clears and sets it.
     #[test]
     fn the_authenticator_writers_survive_a_profile_round_trip() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_branch();
         set_taxpayer_totp(&args(vec![s(ROOT), s(SECRET), s(&current_code(SECRET))])).unwrap();
@@ -7348,6 +7492,9 @@ mod tests {
     /// so the taxpayer stays without a PIN.
     #[test]
     fn a_pin_hash_from_the_page_is_not_stored() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let planted = bir_core::crypto::hash_pin("1234");
         let mut page = to_json(&profile_detail(&args(vec![s(TIN)])).unwrap());
@@ -7390,6 +7537,9 @@ mod tests {
     /// leaves it on the row.
     #[test]
     fn a_stored_pin_hash_survives_a_page_round_trip_unseen() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let stored = bir_core::crypto::hash_pin("0817");
         with_database(|db| {
@@ -7432,6 +7582,9 @@ mod tests {
     /// `change_to_helpdesk`'s new admin PIN.
     #[test]
     fn the_pin_writers_survive_a_profile_round_trip() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_branch();
         let round_trip = |pin: &str| {
@@ -7490,6 +7643,9 @@ mod tests {
     /// still opens, a wrong one does not, and a PIN changed before the rehash lands is never overwritten.
     #[test]
     fn client_sha_pin_rehashes_on_first_match() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         add_branch();
         let stored_pin = || {
@@ -7575,6 +7731,9 @@ mod tests {
     /// version stored in the old SHA-256 form still opens and is upgraded on its first match.
     #[test]
     fn pins_written_from_b1_on_become_argon2id() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let stored_pin = || {
             with_database(|db| Ok(taxpayer_credentials(db, ROOT)?.pin_hash))
@@ -7620,6 +7779,9 @@ mod tests {
     /// wrong authenticator code shares the PIN's count.
     #[test]
     fn a_clients_count_is_kept_in_the_device_store() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
         let count = || {
@@ -7670,6 +7832,9 @@ mod tests {
     /// is device-wide).
     #[test]
     fn the_theme_preference_round_trips_through_the_page_verbs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let key = || s("theme_preference");
         assert_eq!(get_setting(&args(vec![key()])).unwrap(), HostValue::Null);
@@ -7692,7 +7857,10 @@ mod tests {
     /// device store `system_info` reads, the device files) is in the temp folder, never the real data folder.
     #[test]
     fn host_tests_keep_out_of_the_real_data_folder() {
-        bir_core::test_env::with_vars(
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        temp_env::with_vars(
             [("BIR_LOG_DIR", None::<&str>), ("BIR_DATABASE_PATH", None)],
             || {
                 db::set_database_path_override(None);
@@ -7719,6 +7887,9 @@ mod tests {
     /// `device_settings` has a value; every write goes to `device_settings`.
     #[test]
     fn device_settings_fall_back_to_the_open_database() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         with_database(|db| {
             for (key, value) in [
@@ -7794,7 +7965,7 @@ mod tests {
     fn signed_in_as<R>(user_id: &str, email: &str, body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("account.json");
-        bir_core::test_env::with_vars_scoped(
+        temp_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -7824,7 +7995,7 @@ mod tests {
     /// `body` with no saved sign-in.
     fn signed_out<R>(body: impl FnOnce() -> R) -> R {
         let dir = tempfile::tempdir().unwrap();
-        bir_core::test_env::with_vars_scoped(
+        temp_env::with_vars(
             [
                 ("BUWIZ_NO_KEYCHAIN", Some("1")),
                 ("BUWIZ_SERVER_URL", Some(WELCOME_SERVER)),
@@ -7863,6 +8034,9 @@ mod tests {
     /// A's id and address, and the welcome's own settings are refused, as the admin's secret is.
     #[test]
     fn a_page_signed_in_as_b_learns_nothing_about_a_from_any_page_readable_setting() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use_ephemeral_database();
         signed_in_as(A_ID, A_EMAIL, || assert!(welcome(), "A's first sign-in"));
         signed_in_as(B_ID, B_EMAIL, || {
@@ -7895,6 +8069,9 @@ mod tests {
     /// time; with no account signed in, false and nothing recorded.
     #[test]
     fn welcome_first_time_answers_once_per_account() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use_ephemeral_database();
         signed_out(|| assert!(!welcome(), "no account signed in"));
         assert_eq!(
@@ -7920,6 +8097,9 @@ mod tests {
     /// database's settings, by the welcome check and by the launch.
     #[test]
     fn the_old_welcomed_list_is_dropped_from_both_stores() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use_ephemeral_database();
         let old = bir_core::welcome::OLD_WELCOMED_SETTING;
         let plant = || {
@@ -7952,6 +8132,9 @@ mod tests {
     /// no address, and another device's hash of the same account differs.
     #[test]
     fn the_stored_value_is_a_keyed_hash_not_the_id_or_email() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         use_ephemeral_database();
         signed_in_as(A_ID, A_EMAIL, || assert!(welcome()));
         signed_in_as("", A_EMAIL, || assert!(welcome()));
@@ -7989,6 +8172,9 @@ mod tests {
     /// was.
     #[test]
     fn setting_writes_go_through_when_the_device_store_is_unusable() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         bir_core::rooms::forget_ephemeral_device_store();
         let folder = tempfile::tempdir().unwrap();
@@ -8033,6 +8219,9 @@ mod tests {
     /// a stale fallback value never overwrites what the person picked after the store recovered.
     #[test]
     fn a_write_while_a_key_is_pending_wins_over_the_stale_fallback() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         bir_core::rooms::forget_ephemeral_device_store();
         let folder = tempfile::tempdir().unwrap();
@@ -8095,6 +8284,9 @@ mod tests {
     /// page's read is refused, and the refusal carries no value.
     #[test]
     fn the_page_cannot_read_the_admin_authenticator_secret() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         set(ADMIN_TOTP_SECRET, SECRET);
         let answer = get_setting(&args(vec![s(ADMIN_TOTP_SECRET)]));
@@ -8112,6 +8304,9 @@ mod tests {
     /// (c) The page cannot rewrite the access mode.
     #[test]
     fn the_page_cannot_rewrite_the_access_mode() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         setup_solo(&args(vec![s(ROOT)])).unwrap();
         let answer = set_setting(&args(vec![s(ACCESS_MODE), s("helpdesk")]));
@@ -8125,6 +8320,9 @@ mod tests {
     /// is the same afterwards, and the key it belongs to still works.
     #[test]
     fn the_page_cannot_delete_the_recovery_key() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let key = key_of(setup_helpdesk(&args(vec![s("0817")])));
         let before = stored_setting(RECOVERY_KEY_HASH);
@@ -8143,6 +8341,9 @@ mod tests {
     /// that only looks like the page's.
     #[test]
     fn every_other_setting_is_refused_by_all_three_verbs() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         const STORED: &str = "stored-setting-P8D2";
         for key in [
@@ -8176,6 +8377,9 @@ mod tests {
 
     #[test]
     fn mac_login_answers_without_blocking_the_caller_off_macos() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         if mac_login_available() {
             return; // would show a real OS prompt
@@ -8276,6 +8480,9 @@ mod tests {
     /// imports nothing; `import_archive_from` is no verb at all.
     #[test]
     fn import_archive_refuses_any_argument() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("refused");
         let archive = profile_archive(&scratch);
@@ -8302,6 +8509,9 @@ mod tests {
 
     #[test]
     fn import_archive_from_refuses_a_client_session() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("client-refused");
         let archive = profile_archive(&scratch);
@@ -8318,6 +8528,9 @@ mod tests {
     /// RED until the profile branch saves one.
     #[test]
     fn import_archive_from_a_client_session_merges_an_existing_profile() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("client-existing");
         let archive = scratch.path().join("existing.zip");
@@ -8334,6 +8547,9 @@ mod tests {
 
     #[test]
     fn import_archive_from_a_client_session_still_refuses_a_database_restore() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("client-database");
         let archive = scratch.path().join("database.zip");
@@ -8355,6 +8571,9 @@ mod tests {
     /// database, and answers `invalid` for a zip that is neither export.
     #[test]
     fn import_archive_from_imports_a_profile_archive() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("profile");
         let archive = profile_archive(&scratch);
@@ -8392,6 +8611,9 @@ mod tests {
     /// not just a top-level `profile.json`.
     #[test]
     fn import_archive_from_imports_a_combined_archive() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("combined");
         let source = Database::open_ephemeral().unwrap();
@@ -8432,8 +8654,11 @@ mod tests {
     /// database.
     #[test]
     fn a_profile_import_leaves_a_safety_copy() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_UNDO_PROFILE_COPY_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let file = scratch.join("bir_data.db");
             assert_eq!(db::app_database_path(), file, "the scratch database");
@@ -8489,6 +8714,9 @@ mod tests {
     /// 9 before 10.
     #[test]
     fn only_the_newest_three_safety_copies_are_kept() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = ScratchDir::new("prune-copies");
         for stamp in [9u64, 10, 11, 12, 13] {
             std::fs::write(
@@ -8521,8 +8749,11 @@ mod tests {
     /// the undo can be undone.
     #[test]
     fn undo_last_import_puts_back_the_pre_import_data() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_UNDO_ROUNDTRIP_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(
                 db::app_database_path(),
@@ -8593,8 +8824,11 @@ mod tests {
     /// runs, the positive control that the refusal really is the send.
     #[test]
     fn undo_last_import_during_a_send_is_refused() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_UNDO_BUSY_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(
                 db::app_database_path(),
@@ -8666,8 +8900,11 @@ mod tests {
     /// the worker is started, so its first tick makes no transport call.
     #[test]
     fn undo_gives_back_restored_queued_returns_before_sending_resumes() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_UNDO_QUEUED_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
             std::thread::scope(|scope| {
@@ -8747,8 +8984,11 @@ mod tests {
     /// the same undo succeeds once the injection is gone.
     #[test]
     fn undo_install_copy_failure_leaves_the_live_database_as_it_is() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_UNDO_COPY_FAIL_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
             with_database(|db| {
@@ -8817,8 +9057,11 @@ mod tests {
     /// there is never mistaken for it or deleted.
     #[test]
     fn a_failed_profile_import_removes_only_its_own_safety_copy() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_PROFILE_COPY_FAIL_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
             with_database(|db| {
@@ -8889,8 +9132,11 @@ mod tests {
     /// injected after bytes are written, and neither the target nor its temporary sibling stays.
     #[test]
     fn a_failed_safety_copy_is_never_published() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_COPY_NOT_PUBLISHED_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let source = scratch.join("source.db");
             let target = scratch.join("bir_data.safety-9.db");
@@ -8947,6 +9193,9 @@ mod tests {
     /// stamp names the new copy, exactly as undo's collision loop does.
     #[test]
     fn a_safety_copy_name_skips_stamps_already_in_use() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = ScratchDir::new("copy-name-collision");
         std::fs::write(scratch.path().join("bir_data.safety-10.db"), b"old").unwrap();
         std::fs::write(scratch.path().join("bir_data.safety-11.db"), b"old").unwrap();
@@ -8960,6 +9209,9 @@ mod tests {
     /// that copy and deletes the next eldest instead.
     #[test]
     fn pruning_never_deletes_the_copy_just_taken_after_a_backward_clock_step() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = ScratchDir::new("prune-backward-clock");
         for stamp in [20u64, 21, 22, 23] {
             std::fs::write(
@@ -8982,8 +9234,11 @@ mod tests {
     /// and nothing changes.
     #[test]
     fn undo_last_import_without_a_copy_is_refused() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_UNDO_NO_COPY_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             assert_eq!(db::app_database_path(), scratch.join("bir_data.db"));
             setup();
@@ -9026,7 +9281,10 @@ mod tests {
     /// rolls back both halves of that record before the call returns.
     #[test]
     fn final_cut2_restore_placeholder_failure_rolls_back_copy_record() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let inputs = ScratchDir::new("cut2a-profile-inputs");
             import_archive_from(&profile_archive(&inputs)).unwrap();
@@ -9063,6 +9321,9 @@ mod tests {
     /// last-import record names, even when it has the oldest stamp.
     #[test]
     fn final_cut2_pruning_never_deletes_the_recorded_copy() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let scratch = ScratchDir::new("cut2a-prune-recorded");
         for stamp in 1..=4 {
             std::fs::write(
@@ -9088,7 +9349,10 @@ mod tests {
     /// the live database — no restore mark and no worker demotion of its queued row.
     #[test]
     fn final_cut2_undo_placeholder_failure_clears_mark_and_keeps_live_queue() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let mut profile = demo_profile();
             profile
@@ -9185,7 +9449,10 @@ mod tests {
     /// even when an earlier profile import wrote the record first.
     #[test]
     fn final_cut_database_import_records_the_copy_undo_uses() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let inputs = ScratchDir::new("cut1-profile-inputs");
             import_archive_from(&profile_archive(&inputs)).unwrap();
@@ -9225,7 +9492,10 @@ mod tests {
     /// and pruning can never delete the copy the record still names.
     #[test]
     fn final_cut_failed_database_restore_removes_its_copy_and_protects_the_record() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let data = db::app_database_path().parent().unwrap().to_path_buf();
             let db_path = db::app_database_path();
@@ -9270,8 +9540,11 @@ mod tests {
     /// swapped away; when that write fails, rooms mode is still open on the data it had.
     #[test]
     fn final_cut_mark_write_failure_leaves_the_room_open_on_live_data() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_MARK_WRITE_FAIL_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let _turn = crate::session::test_turn();
             crate::open_room::reset_for_tests();
@@ -9358,7 +9631,10 @@ mod tests {
     /// #523: every restored row with send evidence is restore-held; only a plain row demotes.
     #[test]
     fn undo_preserves_send_evidence_and_demotes_plain_rows_before_sending_resumes() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let started = serde_json::json!({
                 "status":"Queued",
@@ -9449,8 +9725,11 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn undo_demotes_the_restored_file_before_a_reopen_failure_returns() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_UNDO_REOPEN_FAIL_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let _turn = crate::session::test_turn();
             crate::open_room::reset_for_tests();
@@ -9536,8 +9815,11 @@ mod tests {
     /// it did. The live database remains what it was.
     #[test]
     fn a_failed_undo_install_never_says_the_database_was_put_back() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_UNDO_FAILED_INSTALL_REOPEN_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             let scratch = std::path::PathBuf::from(scratch);
             let _turn = crate::session::test_turn();
             crate::open_room::reset_for_tests();
@@ -9620,7 +9902,10 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_failed_undo_demotion_blocks_sending_after_restart_and_removes_its_copy() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             insert_draft(
                 "2551Q",
@@ -9700,7 +9985,10 @@ mod tests {
     /// numeric stamp, so a backward clock cannot make an older copy win.
     #[test]
     fn undo_restores_the_recorded_copy_after_a_backward_clock_step() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let data = db::app_database_path().parent().unwrap().to_path_buf();
             for (stamp, tin, name) in [
@@ -9747,8 +10035,11 @@ mod tests {
     /// database.
     #[test]
     fn import_archive_from_restores_a_database_archive() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_IMPORT_ARCHIVE_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             restore_a_database_archive_in(std::path::Path::new(&scratch));
             return;
         }
@@ -10016,6 +10307,9 @@ mod tests {
     /// pause truth instead of restoring the boolean it captured.
     #[test]
     fn restore_unpause_rederives_the_pause_after_a_sign_out() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::session::test_turn();
         crate::session::reset_for_tests();
         crate::open_room::reset_for_tests();
@@ -10057,6 +10351,9 @@ mod tests {
     /// whatever the default path names.
     #[test]
     fn a_database_restore_without_an_open_room_fails_closed() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::session::test_turn();
         crate::session::reset_for_tests();
         crate::open_room::reset_for_tests();
@@ -10092,7 +10389,10 @@ mod tests {
     /// connection, no safety copy is made, no staging file is left.
     #[test]
     fn a_database_archive_that_fails_its_checks_changes_nothing() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = scratch.join("inputs").join("bad.zip");
             let mut zip = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
@@ -10129,7 +10429,10 @@ mod tests {
     /// positive control that the refusal really is the registered send.
     #[test]
     fn r1_a_send_registering_before_the_import_swap_is_seen() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             let key = bir_core::background_cron::room_job_key(
@@ -10175,6 +10478,9 @@ mod tests {
     /// Nothing is installed; after the room is opened again the same archive is the positive control.
     #[test]
     fn a_close_during_a_database_import_installs_nothing() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
@@ -10220,7 +10526,10 @@ mod tests {
     /// database keeps its data, and nothing is left behind.
     #[test]
     fn a_failed_safety_copy_stops_the_database_import() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             FAIL_NEXT_SAFETY_COPY.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -10259,7 +10568,10 @@ mod tests {
     /// commit still in the -wal, and the install deleted the -wal.)
     #[test]
     fn a_checkpoint_a_reader_holds_back_stops_the_database_import() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             let db_path = db::app_database_path();
@@ -10338,7 +10650,10 @@ mod tests {
     /// checkpoint, and the copy missed it.)
     #[test]
     fn a_commit_between_the_checkpoint_and_the_safety_copy_waits_or_is_copied() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             let handle = open_database_slot().unwrap();
@@ -10412,7 +10727,7 @@ mod tests {
         scratch_dir: &'static str,
         month_five_claimed_unstarted: bool,
     ) {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let source = Database::open(scratch.join("inputs").join("queued-source.db")).unwrap();
             source
@@ -10572,6 +10887,9 @@ mod tests {
     /// pause and running the worker sends nothing.
     #[test]
     fn a_restored_queued_row_is_not_sent_after_the_pause_lifts() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         restored_queued_rows_case(
             "a_restored_queued_row_is_not_sent_after_the_pause_lifts",
             "restore-queued",
@@ -10583,6 +10901,9 @@ mod tests {
     /// backup lease is expired at restore, and the worker reconciles but never sends it.
     #[test]
     fn a_restored_claimed_unstarted_queued_row_is_not_sent() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         restored_queued_rows_case(
             "a_restored_claimed_unstarted_queued_row_is_not_sent",
             "restore-claimed-unstarted",
@@ -10596,8 +10917,11 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_failed_reopen_reopens_the_restored_file_in_the_rooms_handle() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
-            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 bir_core::platform::set_device_dir_override(Some(scratch.clone()));
@@ -10642,8 +10966,11 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_double_reopen_failure_makes_the_room_unavailable() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
-            bir_core::test_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -10703,8 +11030,11 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn an_install_and_reopen_failure_blocks_the_room() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
-            bir_core::test_env::with_var_scoped("BIR_DATABASE_PATH", None::<&str>, || {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
+            temp_env::with_var("BIR_DATABASE_PATH", None::<&str>, || {
                 let _turn = crate::session::test_turn();
                 let scratch = std::path::PathBuf::from(scratch);
                 std::fs::create_dir_all(scratch.join("inputs")).unwrap();
@@ -10781,6 +11111,9 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_failed_install_reopens_the_rooms_live_file() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         let _turn = crate::session::test_turn();
         crate::open_room::reset_for_tests();
         crate::session::reset_for_tests();
@@ -10825,7 +11158,10 @@ mod tests {
     #[cfg(not(feature = "sqlcipher"))]
     #[test]
     fn a_database_replace_that_fails_puts_the_connection_back() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             let archive = good_database_archive(&scratch);
             let db_path = db::app_database_path();
@@ -10857,8 +11193,11 @@ mod tests {
     /// the live database, never BIR.
     #[test]
     fn the_shell_launch_starts_the_submission_worker() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         const SCRATCH: &str = "BIR_SHELL_SUBMISSION_WORKER_SCRATCH";
-        if let Some(scratch) = bir_core::test_env::var_os(SCRATCH) {
+        if let Some(scratch) = std::env::var_os(SCRATCH) {
             start_the_submission_worker_in(std::path::Path::new(&scratch));
             return;
         }
@@ -10896,7 +11235,10 @@ mod tests {
     /// the latch and the worker are once per process.
     #[test]
     fn a_refused_worker_is_started_by_no_route() {
-        if let Some(scratch) = bir_core::test_env::var_os(IMPORT_CHILD) {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        if let Some(scratch) = std::env::var_os(IMPORT_CHILD) {
             let scratch = import_child(&scratch);
             assert!(!submission_worker_refused());
             refuse_submission_worker();
@@ -11002,7 +11344,7 @@ mod tests {
     const ENGINE_CHILD: &str = "BIR_ENGINE_LIFECYCLE_CHILD_SCRATCH";
 
     fn run_engine_child(name: &str) {
-        if bir_core::test_env::var_os(ENGINE_CHILD).is_some() {
+        if std::env::var_os(ENGINE_CHILD).is_some() {
             return;
         }
         let scratch = ScratchDir::new("engines");
@@ -11044,7 +11386,7 @@ mod tests {
     /// The child's scratch folder, after the checks that it runs on a scratch
     /// database, never the live one, and never sends anywhere.
     fn engine_child() -> Option<std::path::PathBuf> {
-        let scratch = std::path::PathBuf::from(bir_core::test_env::var_os(ENGINE_CHILD)?);
+        let scratch = std::path::PathBuf::from(std::env::var_os(ENGINE_CHILD)?);
         assert_eq!(
             db::app_database_path(),
             scratch.join("data").join("bir_data.db"),
@@ -11169,6 +11511,9 @@ mod tests {
     /// database.)
     #[test]
     fn one_engine_after_another_each_sends_what_it_queued() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         run_engine_child("one_engine_after_another_each_sends_what_it_queued");
         let Some(scratch) = engine_child() else {
             return;
@@ -11216,6 +11561,9 @@ mod tests {
     /// (the owner lock held) while that engine lives, and closes at its end.
     #[test]
     fn a_quit_on_another_thread_stops_the_worker() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         run_engine_child("a_quit_on_another_thread_stops_the_worker");
         let Some(scratch) = engine_child() else {
             return;
@@ -11261,6 +11609,9 @@ mod tests {
     /// the other engine's worker runs on, and that engine's end frees the lock.
     #[test]
     fn an_engine_end_that_logs_while_its_thread_goes_does_not_abort() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         run_engine_child("an_engine_end_that_logs_while_its_thread_goes_does_not_abort");
         let Some(scratch) = engine_child() else {
             return;
@@ -11333,6 +11684,9 @@ mod tests {
     /// what a desktop relaunch after a quit mid-send does.
     #[test]
     fn an_engine_ended_mid_send_abandons_the_send_and_the_next_does_not_resend() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         run_engine_child("an_engine_ended_mid_send_abandons_the_send_and_the_next_does_not_resend");
         let Some(scratch) = engine_child() else {
             return;
@@ -11442,6 +11796,9 @@ mod tests {
     /// update does not relaunch); it is free once that goes.
     #[test]
     fn a_desktop_quit_stops_the_worker_and_releases_the_lock() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         run_engine_child("a_desktop_quit_stops_the_worker_and_releases_the_lock");
         let Some(scratch) = engine_child() else {
             return;
@@ -11502,6 +11859,9 @@ mod tests {
     /// its own, which sends what the second queues.
     #[test]
     fn two_engines_on_one_thread_each_send_what_they_queued() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         run_engine_child("two_engines_on_one_thread_each_send_what_they_queued");
         let Some(scratch) = engine_child() else {
             return;
@@ -11537,6 +11897,9 @@ mod tests {
     /// its own.
     #[test]
     fn a_launch_that_found_the_database_held_finishes_on_the_next_open() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         run_engine_child("a_launch_that_found_the_database_held_finishes_on_the_next_open");
         let Some(scratch) = engine_child() else {
             return;
@@ -11618,6 +11981,9 @@ mod tests {
     /// exists, and the right PIN writes it.
     #[test]
     fn export_profile_to_needs_a_pinned_taxpayers_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
         let scratch = ScratchDir::new("export");
@@ -11646,6 +12012,9 @@ mod tests {
     /// and an authenticator alone is not a PIN.
     #[test]
     fn export_profile_to_exports_ungated_without_a_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("export-open");
         let archive = scratch.path().join("profile.zip");
@@ -11668,6 +12037,9 @@ mod tests {
     /// a dialog opens; `export_profile_to` is no verb at all.
     #[test]
     fn export_profile_refuses_anything_past_the_pin() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let module = module();
         assert!(module.has("export_profile"));
@@ -11695,6 +12067,9 @@ mod tests {
     /// nothing is written or imported.
     #[test]
     fn file_dialog_verbs_need_a_running_app() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let module = module();
         for (verb, call) in [
@@ -11718,6 +12093,9 @@ mod tests {
     /// waits — and a missing PIN is not a try.
     #[test]
     fn export_profile_wrong_pins_share_the_taxpayer_lockout() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         set_taxpayer_pin(&args(vec![s(ROOT), s("0817")])).unwrap();
         // `map(drop)`: the future is not `Debug`; only the refusal matters.
@@ -11866,6 +12244,9 @@ mod tests {
     /// along never puts its status or data back.
     #[test]
     fn an_import_never_lowers_a_returns_status() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("never-lowers");
         insert_draft(
@@ -11902,6 +12283,9 @@ mod tests {
     /// comes in as a Draft.
     #[test]
     fn a_queued_return_in_the_file_comes_in_as_a_draft() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("queued-as-draft");
         let archive = archive_with_drafts(
@@ -11930,6 +12314,9 @@ mod tests {
     /// as a second row.
     #[test]
     fn an_import_updates_a_null_quarter_return_in_place_never_a_second_row() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("null-quarter");
         insert_draft(
@@ -11964,6 +12351,9 @@ mod tests {
     /// forms list.
     #[test]
     fn year_facts_and_the_yearly_forms_list_survive_an_older_file() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("older-file");
         with_database(|db| {
@@ -12041,6 +12431,9 @@ mod tests {
     /// return without a claim replaces, rank and time both for it.
     #[test]
     fn a_row_without_a_claim_is_replaced_by_a_newer_submitted() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("no-claim-control");
         insert_draft(
@@ -12076,6 +12469,9 @@ mod tests {
     /// is never replaced.
     #[test]
     fn a_row_holding_a_claim_token_is_never_replaced() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("claim-token");
         with_database(|db| {
@@ -12120,6 +12516,9 @@ mod tests {
     /// lowered and no newer work is overwritten.
     #[test]
     fn an_old_format_archive_without_updated_at_still_imports() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("old-format");
         let legacy_drafts = serde_json::json!([{
@@ -12188,6 +12587,9 @@ mod tests {
     /// in place, and an import into an empty one brings both in.
     #[test]
     fn two_open_ended_returns_never_collapse_on_import() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("open-ended");
         // A source database holding two 0605 returns of one year.
@@ -12281,6 +12683,9 @@ mod tests {
     /// nothing and replaces nothing: the row counts as unmatched.
     #[test]
     fn an_old_archive_row_over_several_candidates_is_never_guessed() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("no-key-multi");
         with_database(|db| {
@@ -12339,6 +12744,9 @@ mod tests {
     /// app's own revert puts a send back.
     #[test]
     fn a_queued_return_comes_in_editable_not_stuck() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("not-stuck");
         let lifecycle = serde_json::json!({
@@ -12408,6 +12816,9 @@ mod tests {
     /// original never replaces a newer in-place amendment of the return.
     #[test]
     fn a_submitted_original_never_replaces_a_newer_amendment() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("amendment");
         insert_draft(
@@ -12444,6 +12855,9 @@ mod tests {
     /// file applies.
     #[test]
     fn a_zoned_timestamp_compares_as_its_instant() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("zoned");
         insert_draft(
@@ -12477,6 +12891,9 @@ mod tests {
     /// The verb answers what the import did.
     #[test]
     fn the_import_answers_its_counts() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("counts");
         let archive = archive_with_drafts(
@@ -12503,6 +12920,9 @@ mod tests {
     /// replaces the row's data in place.
     #[test]
     fn a_newer_file_at_the_same_status_still_imports() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let scratch = ScratchDir::new("newer-imports");
         insert_draft(
@@ -12535,6 +12955,9 @@ mod tests {
     }
     #[test]
     fn client_scope_tin_roots_are_read_by_characters_and_digits() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         assert_eq!(tin_root_chars("123456788").as_deref(), Some("123456788"));
         assert_eq!(tin_root_chars("123-456-788").as_deref(), Some("123456788"));
         assert_eq!(tin_root_chars("12345678é"), None);

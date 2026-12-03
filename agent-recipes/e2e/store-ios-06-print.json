@@ -1,0 +1,49 @@
+{
+ "v": 1,
+ "name": "store-ios-06-print",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "fp-print"
+  },
+  {
+   "id": "preparing",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1"
+   ]
+  },
+  {
+   "id": "print-ready",
+   "op": "wait_until",
+   "target": "toast",
+   "timeout_ms": 20000,
+   "exists": false,
+   "needs": [
+    "preparing"
+   ]
+  },
+  {
+   "id": "native-shown",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "timeout_ms": 20000,
+   "needs": [
+    "print-ready"
+   ]
+  },
+  {
+   "id": "shot06",
+   "op": "wait",
+   "timeout_ms": 18000,
+   "screenshot": true,
+   "needs": [
+    "native-shown"
+   ]
+  }
+ ]
+}

@@ -14,6 +14,8 @@ const ALLOWED: &[&str] = &[
     // token comes from a private file at run time (`agent::take_token`) and `GPUI_AGENT_TOKEN` is refused here.
     "GPUI_AGENT",
     "GPUI_AGENT_ADDR",
+    // A test run's explicit choice to leave the window capturable; without it Android protects even test data.
+    "BIR_ANDROID_CAPTURES",
     // The Buwiz account server and its site, and the test key a development build's relay client trusts
     // (`bir_core::cloud_account::configured_server` / `configured_account`, `bir_core::relay`): an emulator has no
     // launch environment, so without them an Android development build could only sign in to production. A
@@ -370,10 +372,11 @@ mod tests {
     #[test]
     fn the_agent_token_is_refused_baked_and_in_the_file() {
         assert_eq!(
-            parse_baked("GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:17422").unwrap(),
+            parse_baked("GPUI_AGENT=1;GPUI_AGENT_ADDR=127.0.0.1:17422;BIR_ANDROID_CAPTURES=1").unwrap(),
             vec![
                 ("GPUI_AGENT".into(), "1".into()),
                 ("GPUI_AGENT_ADDR".into(), "127.0.0.1:17422".into()),
+                ("BIR_ANDROID_CAPTURES".into(), "1".into()),
             ]
         );
         assert!(!ALLOWED.iter().any(|key| key.contains("TOKEN")));
