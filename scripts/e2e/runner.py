@@ -830,8 +830,8 @@ def sign_in_recipe_problem(step, params=None):
     # `--delivery` at lines 2311-2321, assert's `--id`, `--target`, `--name`, `--value`, `--role`, `--checked`,
     # `--exists`, `--absent`, `--visible`, `--in-viewport`/`--in_viewport` and key=value forms (including
     # `state`/`states`) at lines 2323-2424, and wait_until's timeout at lines 2446-2475. In a sign_in recipe the
-    # runner models only target selection; assertion state, screenshots, fingerprints and pacing hide semantics
-    # this boundary does not check, so everything but --id/--target/--name (and wait_until's timeout) is refused.
+    # runner models target selection plus wait_until's visibility/absence check; the remaining assertion state,
+    # screenshots, fingerprints and pacing hide semantics this boundary does not check, so they are refused.
     for flag in ("--screenshot", "--fp", "--key-delay-ms"):
         if flag in tokens:
             return f"flag {flag!r}"
@@ -841,18 +841,22 @@ def sign_in_recipe_problem(step, params=None):
     if op in ("assert", "wait_until"):
         allowed = {"--id", "--target", "--name"}
         if op == "wait_until":
-            allowed |= {"--timeout-ms", "--timeout_ms"}
+            allowed |= {"--timeout-ms", "--timeout_ms", "--absent"}
         for token in tokens:
             if token.startswith("--") and token not in allowed:
                 return f"flag {token!r}"
             if "=" in token and not token.startswith("-"):
-                key = token.split("=", 1)[0].replace("-", "_")
-                if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
+                key, value = token.split("=", 1)
+                key = key.replace("-", "_")
+                visible_wait = op == "wait_until" and key == "visible" and value.lower() in ("true", "false")
+                if (key not in {"id", "target", "name"} and not visible_wait
+                        and not (op == "wait_until" and key == "timeout_ms")):
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
                      "state", "states", "screenshot", "fp", "key_delay_ms"}
         for field in unmodeled & set(step):
-            if field in step and step.get(field) is not None:
+            visible_wait_field = op == "wait_until" and field in ("visible", "absent") and isinstance(step.get(field), bool)
+            if field in step and step.get(field) is not None and not visible_wait_field:
                 return f"flag {field.replace('_', '-')!r}"
     target = step.get("target")
     if target is None and op in TARGET_OPS:

@@ -1641,6 +1641,16 @@ class AccountsMockTests(unittest.TestCase):
         self.assertEqual(E2E.sign_in_recipe_problem({"op": "click", "target": "owner-lock-pin"}),
                          "node 'owner-lock-pin'")
 
+    def test_sign_in_wait_until_may_check_visibility_and_absence(self):
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "setup-solo", "visible": True}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "gate-start", "absent": True}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "setup-solo",
+                                                      "tokens": ["setup-solo", "visible=true"]}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "gate-start",
+                                                      "tokens": ["gate-start", "--absent"]}))
+        self.assertEqual(E2E.sign_in_recipe_problem({"op": "assert", "target": "setup-solo", "visible": True}),
+                         "flag 'visible'")
+
     def test_check_suite_plumbs_the_mock_code_exception_and_bypass_still_refuses(self):
         with tempfile.TemporaryDirectory() as folder:
             write(folder, "sign-in.wants", "type gate-code-boxes $code_1\n")
