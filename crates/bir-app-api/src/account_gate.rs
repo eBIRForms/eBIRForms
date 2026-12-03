@@ -257,39 +257,9 @@ pub fn ensure_unlocked() -> Result<(), HostError> {
         }
         return Err(HostError::new(LOCKED_MESSAGE));
     }
-    if room_unlocked() {
-        return Ok(());
-    }
-    if crate::bir_module::open_room_has_no_lock_configured()? {
-        // The auto-unlock is one atomic checkpoint: the binding is written under
-        // the state hold and the verdict is the write itself, never a second
-        // look. The generation-capturing `unlock_room` cannot serve here: a
-        // parallel lock or sign-out between the capture, the write and the
-        // re-check makes the unlock a no-op or undoes it before the re-check,
-        // and a verb that entered before that lock event is refused with the
-        // gate closed — the #1004 interference, where session tests flipping
-        // the process-wide sign-in state fail unrelated sign-in-dependent
-        // tests mid-flight. Serialising the decision point is the correct
-        // ordering: this verb is decided before the concurrent lock event,
-        // and the next verb after it is not.
-        if let Some(binding) = current_unlock_binding() {
-            let client_session = crate::client_session::client_session_active_here();
-            if client_session {
-                crate::bir_module::with_account_database(|db| {
-                    crate::client_session::clear_taxpayer_sign_in(db)
-                })?;
-            } else {
-                crate::bir_module::with_account_database(|db| {
-                    crate::client_session::clear_taxpayer_sign_in(db)
-                })?;
-                let mut state = room_unlock_state();
-                if state.binding.as_ref() == Some(&binding) {
-                    return Ok(());
-                }
-                state.binding = Some(binding);
-                return Ok(());
-            }
-        }
+    if !room_unlocked() && crate::bir_module::open_room_has_no_lock_configured()? {
+        let generation = room_lock_generation();
+        unlock_room(generation, UnlockSubject::Owner)?;
     }
     if room_unlocked() {
         Ok(())
