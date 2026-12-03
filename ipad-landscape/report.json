@@ -1,0 +1,91 @@
+{
+ "suite": "store-shots",
+ "target": "ios",
+ "started": "20261202-175947",
+ "out": "<evidence-run>",
+ "cli_version": "0.5.0",
+ "app_commit": "630316d9",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "<scratch-device>",
+ "database_path": "<scratch-device>",
+ "recipes": [
+  {
+   "name": "store-sign-in",
+   "status": "pass",
+   "ms": 10665,
+   "note": null,
+   "file": "agent-recipes/e2e/store-sign-in-mock.json",
+   "video": "<evidence-run>/01-store-sign-in/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1753,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "<evidence-run>/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 24700,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "<evidence-run>/03-sign-up/recording.mp4"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 11106,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants",
+   "video": "<evidence-run>/04-tax-year/recording.mp4"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 4009,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants",
+   "video": "<evidence-run>/05-open-2551q/recording.mp4"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 19157,
+   "note": null,
+   "file": "agent-recipes/e2e/store-money-phone.json",
+   "video": "<evidence-run>/06-money-boxes/recording.mp4"
+  },
+  {
+   "name": "store-capture",
+   "status": "pass",
+   "ms": 16521,
+   "note": null,
+   "file": "agent-recipes/e2e/store-capture-phone.json",
+   "video": "<evidence-run>/07-store-capture/recording.mp4"
+  }
+ ]
+}

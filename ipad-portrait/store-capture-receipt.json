@@ -1,0 +1,205 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-capture-phone",
+  "fingerprint": "fnv1a64:0891ac086b5dff68",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "shot-form-filled",
+      "ok": true,
+      "elapsed_ms": 352,
+      "screenshot": {
+        "path": "<evidence-run>/07-store-capture/001-shot-form-filled.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 836
+    },
+    {
+      "id": "shot-totals",
+      "ok": true,
+      "elapsed_ms": 301,
+      "screenshot": {
+        "path": "<evidence-run>/07-store-capture/003-shot-totals.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "print-open",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 2814
+    },
+    {
+      "id": "print-note-shown",
+      "ok": true,
+      "elapsed_ms": 214
+    },
+    {
+      "id": "shot-print",
+      "ok": true,
+      "elapsed_ms": 2225,
+      "screenshot": {
+        "path": "<evidence-run>/07-store-capture/006-shot-print.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "print-close",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1582
+    },
+    {
+      "id": "print-note-gone",
+      "ok": true,
+      "elapsed_ms": 748
+    },
+    {
+      "id": "home1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 498
+    },
+    {
+      "id": "shot-home",
+      "ok": true,
+      "elapsed_ms": 322,
+      "screenshot": {
+        "path": "<evidence-run>/07-store-capture/010-shot-home.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "lib1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 422
+    },
+    {
+      "id": "shot-library",
+      "ok": true,
+      "elapsed_ms": 253,
+      "screenshot": {
+        "path": "<evidence-run>/07-store-capture/012-shot-library.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "p1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1019
+    },
+    {
+      "id": "p2",
+      "ok": true,
+      "elapsed_ms": 8
+    },
+    {
+      "id": "p3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 994
+    },
+    {
+      "id": "p4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 954
+    },
+    {
+      "id": "p5",
+      "ok": true,
+      "elapsed_ms": 23
+    },
+    {
+      "id": "p6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 424
+    },
+    {
+      "id": "shot-profile",
+      "ok": true,
+      "elapsed_ms": 304,
+      "screenshot": {
+        "path": "<evidence-run>/07-store-capture/019-shot-profile.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "set1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 462
+    },
+    {
+      "id": "set2",
+      "ok": true,
+      "elapsed_ms": 24
+    },
+    {
+      "id": "set3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 450
+    },
+    {
+      "id": "set4",
+      "ok": true,
+      "elapsed_ms": 9
+    },
+    {
+      "id": "set5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 440
+    },
+    {
+      "id": "shot-settings",
+      "ok": true,
+      "elapsed_ms": 240,
+      "screenshot": {
+        "path": "<evidence-run>/07-store-capture/025-shot-settings.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<evidence-run>/07-store-capture/001-shot-form-filled.png",
+      "ok": true
+    },
+    {
+      "path": "<evidence-run>/07-store-capture/003-shot-totals.png",
+      "ok": true
+    },
+    {
+      "path": "<evidence-run>/07-store-capture/006-shot-print.png",
+      "ok": true
+    },
+    {
+      "path": "<evidence-run>/07-store-capture/010-shot-home.png",
+      "ok": true
+    },
+    {
+      "path": "<evidence-run>/07-store-capture/012-shot-library.png",
+      "ok": true
+    },
+    {
+      "path": "<evidence-run>/07-store-capture/019-shot-profile.png",
+      "ok": true
+    },
+    {
+      "path": "<evidence-run>/07-store-capture/025-shot-settings.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 15931
+}

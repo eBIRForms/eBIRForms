@@ -1,0 +1,87 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "store-sign-in-mock",
+  "fingerprint": "fnv1a64:8cdb7bf26aeddc42",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "shot-signin",
+      "ok": true,
+      "elapsed_ms": 179,
+      "screenshot": {
+        "path": "<evidence-run>/01-store-sign-in/001-shot-signin.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 441
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 3430
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 632
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 4
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1141
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "elapsed_ms": 743
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1328
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1190
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 492
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "elapsed_ms": 2
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<evidence-run>/01-store-sign-in/001-shot-signin.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 9588
+}
