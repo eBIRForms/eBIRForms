@@ -101,10 +101,12 @@ class MsixStorePackageTests(unittest.TestCase):
             "ebirforms-no-self-update",
             "ebirforms-store-package",
             "resources.pri",
+            "MakePri.exe was not found in the newest Windows SDK",
             "The Store package is never signed here",
             "SHA256SUMS-windows-store-x64.txt",
         ):
             self.assertIn(required, self.package_msix + self.package_windows)
+        self.assertNotIn("if (Test-Path $makePri)", self.package_msix)
 
         store_job = re.search(r"(?ms)^  build-windows-store:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", self.release)
         self.assertIsNotNone(store_job)
