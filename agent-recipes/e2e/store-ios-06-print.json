@@ -37,11 +37,14 @@
   },
   {
    "id": "close-ipad",
-   "op": "press",
+   "op": "invoke",
+   "name": "nav.go",
+   "args": {
+    "page": "home"
+   },
    "needs": [
     "settle"
-   ],
-   "target": "Close"
+   ]
   },
   {
    "id": "closed",
