@@ -163,26 +163,25 @@
   {
    "id": "bstartsw",
    "op": "wait_until",
-   "target": "tp-branch-business_start_date-sheet-input",
+   "target": "tp-branch-business_start_date",
    "timeout_ms": 5000
   },
   {
-   "id": "bstartt",
-   "op": "set_value",
-   "target": "tp-branch-business_start_date-sheet-input",
-   "value": "01/01/2020"
-  },
-  {
-   "id": "bstartdone",
+   "id": "bstartfc",
    "op": "click",
-   "target": "tp-branch-business_start_date-sheet-done"
+   "target": "tp-branch-business_start_date"
   },
   {
-   "id": "bstartgone",
-   "op": "wait_until",
-   "target": "tp-branch-business_start_date-sheet-input",
-   "timeout_ms": 5000,
-   "exists": false
+   "id": "bstartt",
+   "op": "type",
+   "target": "tp-branch-business_start_date",
+   "text": "01/01/2020"
+  },
+  {
+   "id": "bstarta",
+   "op": "assert",
+   "target": "tp-branch-business_start_date",
+   "value": "01/01/2020"
   },
   {
    "id": "bstarts",
