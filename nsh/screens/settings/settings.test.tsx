@@ -176,7 +176,7 @@ for (const { name, size } of SIZES) {
       ["database", "Database imported."],
       [
         "profile",
-        "Restored 2 items from the backup. 1 was left as they are because this device's version is further along or newer. 1 couldn't be matched or read and was skipped.",
+        "Restored 2 items from the backup. 1 return came in as a draft instead of queued. 1 was left as they are because this device's version is further along or newer. 1 was left untouched because this device is sending it. 1 was left as they are because the backup was not newer. 1 was skipped because the backup copy was mid-send. 1 row has no date, so newer cannot be proven from the backup. 1 couldn't be matched or read and was skipped. Could not read: year_facts.json.",
       ],
       ["invalid", "That zip has no taxpayer or database export in it."],
       ["fail", "Import failed: The backup's database could not be restored. The current database was left as it is."],
