@@ -12591,6 +12591,27 @@ mod tests {
             "a strictly newer file no longer imports: {rows:?}"
         );
     }
+
+    #[test]
+    fn unchecked_receipt_evidence_has_no_authentication_banner() {
+        let receipt = bir_core::db::SubmissionReceipt {
+            id: None,
+            filename: "123456789000-1601C-102026.xml".to_string(),
+            tin: "123456789000".to_string(),
+            form_type: "1601C".to_string(),
+            period: "102026".to_string(),
+            received_date: "2026-11-13".to_string(),
+            received_time: "07:13:00".to_string(),
+            source_from: None,
+            raw_text: "receipt".to_string(),
+            raw_html: None,
+            email_received_at: None,
+            authentication: None,
+            created_at: None,
+        };
+        assert_eq!(receipt_authentication_line(&receipt), None);
+    }
+
     #[test]
     fn client_scope_tin_roots_are_read_by_characters_and_digits() {
         assert_eq!(tin_root_chars("123456788").as_deref(), Some("123456788"));
