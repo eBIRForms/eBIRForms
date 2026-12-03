@@ -1,0 +1,2 @@
+# before: the same row as an ordinary queued return
+wait_until fp-send-line --name 'Queued to send.' --timeout-ms 10000 --screenshot
