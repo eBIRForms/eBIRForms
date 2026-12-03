@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "name": "store-ios-00-signin-shot",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "shot01",
+   "op": "wait_until",
+   "target": "gate-start",
+   "timeout_ms": 30000,
+   "screenshot": true
+  }
+ ]
+}
