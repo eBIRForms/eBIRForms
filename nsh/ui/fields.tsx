@@ -68,6 +68,8 @@ export interface TextFieldProps {
   autoComplete?: string;
   maxLength?: number;
   autoFocus?: boolean;
+  /** Select the whole text when the input takes the focus (used for a programmatic re-edit, not for later taps). */
+  selectTextOnFocus?: boolean;
   returnKeyType?: "default" | "done" | "go" | "next" | "search" | "send";
   onFocus?: () => void;
   onBlur?: () => void;
@@ -131,6 +133,7 @@ export function TextField(props: TextFieldProps) {
           autoComplete={props.autoComplete as never}
           maxLength={props.maxLength}
           autoFocus={props.autoFocus}
+          selectTextOnFocus={props.selectTextOnFocus}
           returnKeyType={props.returnKeyType}
           accessibilityLabel={props.label ?? props.accessibilityLabel}
           accessibilityDescribedBy={props.accessibilityDescribedBy ?? (message() ? messageRef() : null)}

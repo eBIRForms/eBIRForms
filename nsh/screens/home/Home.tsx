@@ -224,8 +224,9 @@ export function Home() {
   const refresh = setTimeout(() => held && store.forget(SAVED_RETURNS_KEY), 0);
   cleanup(() => clearTimeout(refresh));
   const width = signal(firstWidth());
+  const column = () => firstWidth();
   return (
-    <View testID="home" class="w-full" onLayout={(e) => e.bounds.size.width > 0 && width.set(Math.round(e.bounds.size.width))}>
+    <View testID="home" class="w-full" onLayout={(e) => e.bounds.size.width > 0 && width.set(Math.min(Math.round(e.bounds.size.width), column()))}>
       <WelcomeNote />
       <If when={app.isFresh()} else={<Dashboard width={width} />}>
         <Welcome />
