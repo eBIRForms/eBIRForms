@@ -1144,6 +1144,11 @@ function DigitCellInput(props: DigitCellEditProps) {
   let correct: ReturnType<typeof setTimeout> | undefined;
   let correcting: string | undefined;
   let completed: string | undefined;
+  // An outside clear can race keys already typed into the native input: its raw text still starts
+  // from the code being cleared until the clear's write reaches it.
+  let clearFrom: string | undefined;
+  let clearTo = "";
+  let clearNative: string | undefined;
   cleanup(() => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
@@ -1169,6 +1174,11 @@ function DigitCellInput(props: DigitCellEditProps) {
       return;
     }
     echoes = [];
+    if (typed !== value && typed && [...value].length < [...typed].length) {
+      clearFrom = untracked(field) || typed;
+      clearTo = value;
+      clearNative = clearFrom;
+    }
     typed = value;
     if (correct) clearTimeout(correct);
     correct = undefined;
@@ -1192,6 +1202,26 @@ function DigitCellInput(props: DigitCellEditProps) {
     if (correct) clearTimeout(correct);
     correct = undefined;
     correcting = undefined;
+    if (clearFrom !== undefined) {
+      const nativeRaw = raw;
+      if (raw.startsWith(clearFrom)) {
+        raw = clearTo + raw.slice(clearFrom.length);
+        clearNative = nativeRaw;
+      } else if (
+        clearNative !== undefined &&
+        clearNative.startsWith(raw) &&
+        clearNative.length === raw.length + 1 &&
+        clearFrom.startsWith(raw)
+      ) {
+        // Backspacing inside the stale copy of a code whose boxes are already empty deletes nothing new.
+        clearNative = raw;
+        return;
+      } else {
+        clearFrom = undefined;
+        clearTo = "";
+        clearNative = undefined;
+      }
+    }
     const before = untracked(field);
     const [deleted, inserted] = cellDiff(before, raw);
     const shown = typed;
