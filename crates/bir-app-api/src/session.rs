@@ -2437,7 +2437,7 @@ pub(crate) mod hooks {
 /// the account gate and the claim state are process-wide, so no two tests may hold them at once.
 /// The turn is bir-core's room test turn, so bir-core's room tests serialise with these.
 #[cfg(test)]
-pub fn test_turn() -> std::sync::MutexGuard<'static, ()> {
+pub fn test_turn() -> bir_core::db::RoomPathTestTurn {
     bir_core::db::room_path_test_turn()
 }
 

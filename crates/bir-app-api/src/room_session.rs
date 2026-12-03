@@ -645,7 +645,7 @@ mod tests {
     }
 
     struct OfferScratch {
-        _turn: std::sync::MutexGuard<'static, ()>,
+        _turn: bir_core::db::RoomPathTestTurn,
         layout: Layout,
         room: Arc<Mutex<Database>>,
         room_id: bir_core::rooms::RoomId,

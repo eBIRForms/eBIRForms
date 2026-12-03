@@ -1099,7 +1099,20 @@ pub(crate) fn clear_thread_database_slot_for_tests() {
 /// test (one thread each) runs against its own scratch data and never opens
 /// the live database through `BIR_DATABASE_PATH`.
 #[cfg(test)]
+thread_local! {
+    static EPHEMERAL_TEST_TURNS: std::cell::RefCell<
+        Vec<std::sync::RwLockReadGuard<'static, ()>>,
+    > = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
 pub(crate) fn use_ephemeral_database() {
+    EPHEMERAL_TEST_TURNS.with(|turns| {
+        let mut turns = turns.borrow_mut();
+        if turns.is_empty() && !bir_core::db::room_path_test_write_held() {
+            turns.push(bir_core::db::room_path_test_read());
+        }
+    });
     // Its device settings in memory too: never a device.db in a real folder. A scratch
     // database is a new room, never a continuation of a taxpayer session of the last one.
     bir_core::rooms::use_ephemeral_device_store();
