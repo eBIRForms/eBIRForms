@@ -53,6 +53,14 @@ pub fn pop_command() -> Option<Value> {
         .and_then(session::UiQueue::pop)
 }
 
+/// Drop every queued UI command. The session close calls this before another room can open:
+/// a command queued for one owner must never survive into the next owner's room.
+pub fn clear_commands() {
+    if let Some(queue) = UI_COMMANDS.lock().expect("agent ui queue").as_ref() {
+        queue.clear();
+    }
+}
+
 /// A running listener: what the host's drain needs, and what keeps the
 /// discovery record alive.
 pub struct Started {
