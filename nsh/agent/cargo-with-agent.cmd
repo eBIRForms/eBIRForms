@@ -2,6 +2,7 @@
 rem Windows counterpart of cargo-with-agent.sh: stands in for `cargo` while nsh builds the app's generated hosts, so
 rem they carry the app's `agent` feature. Only a `cargo build` in the generated workspace (nsh\.nsh\rust) is changed;
 rem every other command passes through. Used by `just nsh-run-agent` on Windows; nothing else sets %CARGO%.
+rem NSH_AGENT_PATCH_ONLY=1 only mirrors the generated workspace's NSH patch, for CI's cargo-tree proof.
 setlocal
 set "real=%NSH_REAL_CARGO%"
 if not defined real set "real=cargo"
@@ -34,6 +35,7 @@ goto build
 echo cargo-with-agent: "%manifest%" has no [patch.crates-io] NSH table to mirror. 1>&2
 exit /b 1
 :build
+if /I "%NSH_AGENT_PATCH_ONLY%"=="1" exit /b 0
 "%real%" %* --features app_nsh_app_ebirforms/agent
 exit /b %errorlevel%
 :pass
