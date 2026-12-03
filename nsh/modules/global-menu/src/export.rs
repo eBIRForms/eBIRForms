@@ -478,13 +478,15 @@ fn registrar_up_main() -> bool {
     if let Some(up) = REGISTRAR_UP.with(|u| u.get()) {
         return up;
     }
-    let Some(bus) = bus_main() else {
+    if bus_main().is_none() {
         return false;
-    };
-    let up = name_has_owner(&bus, REGISTRAR);
-    REGISTRAR_UP.with(|u| u.set(Some(up)));
+    }
+    // The watch itself delivers the initial state asynchronously. Asking
+    // `NameHasOwner` here would be a synchronous bus round-trip on the GTK
+    // main thread, so a bus that connected and then stopped answering would
+    // still freeze the window.
     watch_registrar();
-    up
+    false
 }
 
 /// Watches the registrar's name once per process: a Global Menu widget
