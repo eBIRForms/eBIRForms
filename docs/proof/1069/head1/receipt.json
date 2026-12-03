@@ -1,0 +1,90 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:82c986ecd0dc0fa4",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-144309/06-lock-background-ios/system-slice-2-shots/001-pin-first.png",
+   "ok": true
+  },
+  {
+   "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-144309/06-lock-background-ios/system-slice-2-shots/003-pin-visible.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 13851,
+ "recipe": "lock-background-ios.json",
+ "steps": [
+  {
+   "id": "room-before",
+   "ok": true,
+   "elapsed_ms": 175,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-144309/06-lock-background-ios/system-slice-1-shots/001-room-before.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "part-open",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1365
+  },
+  {
+   "id": "field-before",
+   "ok": true,
+   "elapsed_ms": 185,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-144309/06-lock-background-ios/system-slice-1-shots/003-field-before.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "pin-first",
+   "ok": true,
+   "elapsed_ms": 168,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-144309/06-lock-background-ios/system-slice-2-shots/001-pin-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-room-before-pin",
+   "ok": true,
+   "elapsed_ms": 139
+  },
+  {
+   "id": "pin-visible",
+   "ok": true,
+   "elapsed_ms": 136,
+   "screenshot": {
+    "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-144309/06-lock-background-ios/system-slice-2-shots/003-pin-visible.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "unlock",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1653
+  },
+  {
+   "id": "frame-after-pin",
+   "ok": true,
+   "elapsed_ms": 9
+  },
+  {
+   "id": "same-room",
+   "ok": false,
+   "error": "wait_until timed out: node `form-page` not found",
+   "error_code": "timeout",
+   "elapsed_ms": 10018
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:1ac12fe06e8a148c",
+  "fnv1a64:82c986ecd0dc0fa4"
+ ],
+ "split": true,
+ "ok": false
+}
