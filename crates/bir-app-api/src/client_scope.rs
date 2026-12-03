@@ -84,7 +84,6 @@ pub(crate) const RULES: &[(&str, Rule)] = &[
     ("record_screen_log", Rule::Owner),
     ("agent_take", Rule::Owner),
     ("pull_device_filings", Rule::Owner),
-    ("accept_device_filing", Rule::Owner),
     ("shell_set_chrome", Rule::Owner),
     ("cloud_account_status", Rule::Always),
     ("cloud_account_gate", Rule::Always),
@@ -778,16 +777,23 @@ mod tests {
     }
 
     #[test]
-    fn every_exported_bir_verb_has_one_client_scope_rule() {
+    fn the_client_scope_table_is_two_way_with_the_exported_bir_verbs() {
         let module = crate::bir_module::module();
         let registered = module.function_names().into_iter().collect::<BTreeSet<_>>();
         let ruled = RULES.iter().map(|(name, _)| *name).collect::<BTreeSet<_>>();
         for name in &registered {
             assert!(ruled.contains(name), "{name} has no client-scope rule");
         }
-        assert!(
-            ruled.contains("accept_device_filing"),
-            "the agent filing acceptance helper stays owner-only even where the feature registers no verb"
+        for name in &ruled {
+            assert!(
+                registered.contains(name),
+                "{name} has a client-scope rule but is not an exported bir verb"
+            );
+        }
+        assert_eq!(
+            ruled.len(),
+            RULES.len(),
+            "a verb appears twice in the client-scope table"
         );
     }
 }

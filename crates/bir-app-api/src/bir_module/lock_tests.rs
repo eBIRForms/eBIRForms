@@ -584,7 +584,7 @@ fn recovery_key_and_mac_login_each_unlock_through_the_real_verbs() {
             );
             assert!(with_database(|_| Ok(())).is_ok());
 
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
             {
                 assert!(lock_now());
                 locked(with_database(|_| Ok(())), "locked before mac_login");
