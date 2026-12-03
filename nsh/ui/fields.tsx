@@ -502,9 +502,27 @@ function MaskedField(props: MaskedProps) {
   // edit session stay exactly where they are; the blur later still settles and reports whatever the box holds then.
   props.field.readRef?.(() => {
     if (!untracked(focused)) return;
+    // A box never edited in this focus holds the amount the return already has: reporting the focused text then reads
+    // a never-edited return as a draft at server end, and a normal leave would report nothing. The read returns early
+    // exactly as the leave does (#1057 box 3).
+    if (!edited) return;
     const reading = untracked(text);
     if (!commaValid(reading, true)) return;
-    report(commaValueOf(reading, true));
+    // Not a leave: the keys, the caret, the text and the edit session stay exactly where they are. But the value the
+    // read reports is the leave's: an outside value that arrived during the focus wins where it wins on a leave (the
+    // emptied box refilled from outside), and the settle rounding applies unless the caller reports unrounded.
+    const blankUnstored = reading.trim() === "" && props.field.amountStored && !props.field.amountStored();
+    const refillWins = outsideAfterEmpty && reading.trim() === "";
+    const filerEdited = edited && !refillWins;
+    const heldZero = reading.trim() === "" && !blankUnstored && isZeroAmount(props.value ?? "") ? (props.value ?? "") : commaValueOf(reading, true);
+    const laidOut = filerEdited ? props.shown(heldZero, false) : props.shown(outsideValue ?? props.value ?? "", false);
+    const semanticShown = filerEdited && props.settle && !props.reportUnrounded ? props.settle(laidOut) : laidOut;
+    if (overLimitValue !== undefined) {
+      report(overLimitValue);
+      return;
+    }
+    const parsed = props.reportUnrounded && filerEdited ? commaValueOf(reading, true) : commaValueOf(semanticShown, true);
+    report(parsed);
   });
 
   return (
