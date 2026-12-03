@@ -1337,7 +1337,6 @@ async function validateCloudAccount(minMs: number): Promise<void> {
   accountValidateLast = now;
   accountValidateRunning = true;
   try {
-    await flushLeaveHooks();
     await bir.cloud_account_refresh();
   } catch (error) {
     store.logScreen("warn", `account validation: ${errorText(error)}`);

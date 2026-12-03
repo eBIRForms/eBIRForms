@@ -43,7 +43,7 @@ fake.cloud_account_refresh = async () => {
 };
 fake.cloud_account_server_ended_notice = () => serverEnded;
 
-test("account validation has floors, flushes edits, survives errors, is single-flight, and locks on every platform", async () => {
+test("account validation has floors, never flushes an edit, survives errors, is single-flight, and locks on every platform", async () => {
   await boot(undefined, { firstRun: false });
   let flushes = 0;
   const unhook = app.beforeLeave(() => {
@@ -55,7 +55,7 @@ test("account validation has floors, flushes edits, survives errors, is single-f
   const stop = startAccountValidationWatch(20);
   try {
     await until(() => attempts === 1, "the first signed-in validation");
-    expect(flushes).toBe(1); // edits inside the autosave window are flushed before the refresh call
+    expect(flushes).toBe(0); // validation must not flush or blur the edit being typed (#1044 is the real fix)
 
     skew += 60_000;
     await pause(100);
@@ -88,7 +88,7 @@ test("account validation has floors, flushes edits, survives errors, is single-f
     await until(() => attempts === 3, "one focus validation after the minute floor");
     await pause(80);
     expect(attempts).toBe(3);
-    expect(flushes).toBe(3);
+    expect(flushes).toBe(0);
 
     // A transient network error is only logged: the next validation still happens and never ends the session by itself.
     throwNext = true;
