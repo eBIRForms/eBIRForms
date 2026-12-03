@@ -123,8 +123,7 @@
     }
    },
    "known_gap": {
-    "phone": "gap 1: the row drawer is a sheet on a phone",
-    "linux": "gap 1: in the narrow layout of the Linux window, presses inside a sheet are refused as offscreen too (linux-final birth-date s14)"
+    "phone": "gap 1: the row drawer is a sheet on a phone"
    },
    "desktop": "delete-row-desktop.json",
    "linux": "delete-row.json",
@@ -169,10 +168,7 @@
    "name": "birth-date",
    "desktop": "birth-date.wants",
    "linux": "birth-date-phone.json",
-   "phone": "birth-date-phone.json",
-   "known_gap": {
-    "linux": "gap 1: in the narrow layout of the Linux window, presses inside a sheet are refused as offscreen too (linux-final birth-date s14)"
-   }
+   "phone": "birth-date-phone.json"
   },
   {
    "name": "sign-out",
