@@ -3103,7 +3103,12 @@ mod tests {
         crate::test_env::with_var("BIR_DATABASE_PATH", Some(&from_env), || {
             assert_eq!(app_database_path(), from_env);
             set_database_path_override(Some(in_process.clone()));
-            let seen_elsewhere = std::thread::spawn(app_database_path).join().unwrap();
+            let seen_elsewhere = std::thread::spawn(|| {
+                crate::test_env::inherit_write_scope();
+                app_database_path()
+            })
+            .join()
+            .unwrap();
             let seen_here = app_database_path();
             set_database_path_override(None);
             assert_eq!(seen_here, in_process);

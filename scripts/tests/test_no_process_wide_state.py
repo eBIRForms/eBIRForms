@@ -174,6 +174,47 @@ class NoProcessWideStateTests(unittest.TestCase):
             "or justify a new allowlist entry:\n" + "\n".join(findings),
         )
 
+
+    def test_no_spawn_inside_a_blocking_writer_closure_without_inherit(self):
+        import re as _re
+        findings = []
+        for path in rust_files():
+            rel = str(path.relative_to(ROOT))
+            txt = path.read_text()
+            for m in _re.finditer(r"(?:test_env::)?(?:with_var|with_vars|async_with_vars)\s*(?:<[^>]*>)?\s*\(", txt):
+                if "scoped" in txt[max(0, m.start() - 30):m.end()]:
+                    continue
+                seg = txt[m.end():m.end() + 400]
+                ci = seg.find("|")
+                if ci < 0:
+                    continue
+                start = m.end() + ci
+                brace = txt.find("{", start)
+                if brace < 0 or brace - start > 120:
+                    continue
+                depth = 0
+                i = brace
+                while i < len(txt):
+                    if txt[i] == "{":
+                        depth += 1
+                    elif txt[i] == "}":
+                        depth -= 1
+                        if depth == 0:
+                            break
+                    i += 1
+                body = txt[brace:i]
+                if "thread::spawn" in body and "inherit_write_scope" not in body:
+                    line = txt[:m.start()].count("\n") + 1
+                    findings.append(f"{rel}:{line}")
+        self.assertEqual(
+            [],
+            findings,
+            "a blocking-tier writer closure that spawns a thread must have the "
+            "thread call test_env::inherit_write_scope() first, or it deadlocks "
+            "against its own held key locks:\n" + "\n".join(findings),
+        )
+
+
     def enclosing_fn(self, lines, line_number):
         for i in range(line_number - 1, max(0, line_number - 300), -1):
             match = re.search(r"fn ([a-z_0-9]+)(?:<[^>]*>)?\(", lines[i - 1])
