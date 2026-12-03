@@ -1139,6 +1139,8 @@ function DigitCellInput(props: DigitCellEditProps) {
   let clearFrom: string | undefined;
   let clearTo = "";
   let clearNative: string | undefined;
+  let clearExtra = 0;
+  let clearUntil = 0;
   cleanup(() => {
     if (blink) clearInterval(blink);
     if (hold) clearTimeout(hold);
@@ -1168,6 +1170,8 @@ function DigitCellInput(props: DigitCellEditProps) {
       clearFrom = untracked(field) || typed;
       clearTo = value;
       clearNative = clearFrom;
+      clearExtra = 0;
+      clearUntil = Date.now() + 250;
     }
     typed = value;
     if (correct) clearTimeout(correct);
@@ -1192,28 +1196,45 @@ function DigitCellInput(props: DigitCellEditProps) {
     if (correct) clearTimeout(correct);
     correct = undefined;
     correcting = undefined;
+    let edit: [number, string] | undefined;
     if (clearFrom !== undefined) {
-      const nativeRaw = raw;
-      if (raw.startsWith(clearFrom)) {
-        raw = clearTo + raw.slice(clearFrom.length);
-        clearNative = nativeRaw;
-      } else if (
-        clearNative !== undefined &&
-        clearNative.startsWith(raw) &&
-        clearNative.length === raw.length + 1 &&
-        clearFrom.startsWith(raw)
-      ) {
-        // Backspacing inside the stale copy of a code whose boxes are already empty deletes nothing new.
-        clearNative = raw;
-        return;
-      } else {
+      const closeClear = () => {
         clearFrom = undefined;
         clearTo = "";
         clearNative = undefined;
+        clearExtra = 0;
+        clearUntil = 0;
+      };
+      if (raw === clearTo || raw === typed) {
+        // The clear's own write (or a corrected write) reached the input. Restore only the native copy;
+        // the logical code was already reported when its keys arrived.
+        closeClear();
+        if (raw === clearTo && typed !== clearTo) {
+          field.set(typed);
+          input?.setSelection(typed.length, typed.length);
+        }
+        return;
+      }
+      if (Date.now() > clearUntil) {
+        closeClear();
+      } else if (clearNative !== undefined && raw.startsWith(clearNative) && raw.length > clearNative.length) {
+        const insertedNow = raw.slice(clearNative.length);
+        clearNative = raw;
+        clearExtra += insertedNow.length;
+        edit = [0, insertedNow];
+        raw = typed + insertedNow;
+      } else if (clearNative !== undefined && clearNative.startsWith(raw) && clearNative.length === raw.length + 1) {
+        clearNative = raw;
+        if (clearExtra === 0) return; // a Backspace in the stale copy deletes no digit of the new code
+        clearExtra -= 1;
+        edit = [1, ""];
+        raw = typed.slice(0, -1);
+      } else {
+        closeClear();
       }
     }
     const before = untracked(field);
-    const [deleted, inserted] = cellDiff(before, raw);
+    const [deleted, inserted] = edit ?? cellDiff(before, raw);
     const shown = typed;
     const next = cellEdit(shown, deleted, inserted, len(), pasted);
     // Correct the native field before the page hears the edit, so a page that clears a complete code cannot have it restored after that answer.

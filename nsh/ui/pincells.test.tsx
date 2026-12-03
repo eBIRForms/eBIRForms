@@ -101,6 +101,48 @@ for (const size of [
     expect(app.texts()).toContain("DoneCount: 2");
   });
 
+  test(`${size.name}: Backspace inside a completion clear deletes no stale digit and never resubmits it`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p-auto");
+    await app.type("id:p-auto", "123");
+    const completing = app.keyboard.press("4");
+    const backspace = app.keyboard.press("Backspace");
+    const next = app.keyboard.press("5");
+    await Promise.all([completing, backspace, next]);
+    expect(app.value("id:p-auto")).toBe("5");
+    expect(app.texts()).toContain("DoneCount: 1");
+    expect(app.texts()).not.toContain("Done: 1235");
+  });
+
+  test(`${size.name}: a one-digit paste and one-time-code autofill after a clear are new input`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "123456");
+    await app.press("id:clear-code");
+    await app.paste("id:p", { text: "5" });
+    expect(app.value("id:p")).toBe("5");
+    await app.clear("id:p");
+    await app.paste("id:p", { text: "123-456" });
+    expect(app.value("id:p")).toBe("123456");
+    expect(app.texts()).toContain("Done: 123456");
+  });
+
+  test(`${size.name}: paste of exactly the just-cleared code is new input, even after the clear window`, async () => {
+    const app = await open(ENTRY, size.options);
+    await app.waitFor("id:p");
+    await app.type("id:p", "123456");
+    expect(app.texts()).toContain("DoneCount: 1");
+    await app.press("id:clear-code");
+    await app.paste("id:p", { text: "123456" });
+    expect(app.value("id:p")).toBe("123456");
+    expect(app.texts()).toContain("DoneCount: 2");
+    await app.press("id:clear-code");
+    await app.wait(300);
+    await app.paste("id:p", { text: "123456" });
+    expect(app.value("id:p")).toBe("123456");
+    expect(app.texts()).toContain("DoneCount: 3");
+  });
+
   test(`${size.name}: a tap inside the code never moves the edit point or the drawn caret`, async () => {
     const app = await open(ENTRY, size.options);
     await app.waitFor("id:p");
