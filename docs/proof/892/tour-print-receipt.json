@@ -1,0 +1,109 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "tour-print",
+  "fingerprint": "fnv1a64:e5f41246ab4e5ad7",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "elapsed_ms": 134
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1965
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1932
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1913
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1936
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1929
+    },
+    {
+      "id": "s7",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1946
+    },
+    {
+      "id": "s8",
+      "ok": true,
+      "elapsed_ms": 141
+    },
+    {
+      "id": "s9",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 357
+    },
+    {
+      "id": "s10",
+      "ok": true,
+      "elapsed_ms": 506,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/plugbackport-print3/15-print/010-s10.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s11",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 377
+    },
+    {
+      "id": "s12",
+      "ok": true,
+      "elapsed_ms": 238,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/plugbackport-print3/15-print/012-s12.png",
+        "ok": true
+      }
+    },
+    {
+      "id": "s12wait",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "s10shot",
+      "ok": true,
+      "elapsed_ms": 123,
+      "result": {
+        "path": "/var/folders/jj/fwmm45ns4dz80954vdr61l2w0000gn/T/gpui-agent-screenshots/print-window.png"
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/plugbackport-print3/15-print/010-s10.png",
+      "ok": true
+    },
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/plugbackport-print3/15-print/012-s12.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 13505
+}
