@@ -77,11 +77,6 @@
    "dy": 500
   },
   {
-   "id": "s18",
-   "op": "click",
-   "target": "fp-ask-tax_classification-choices-\"SelfEmployed\""
-  },
-  {
    "id": "s19",
    "op": "click",
    "target": "fp-frm2551Qv2018:telNo"
@@ -161,38 +156,6 @@
    "op": "scroll",
    "target": "form-scroll",
    "dy": 600
-  },
-  {
-   "id": "eopt1",
-   "op": "click",
-   "target": "fp-ask-eopt_tier-choices-\"Micro\""
-  },
-  {
-   "id": "eoptr0",
-   "op": "scroll",
-   "target": "form-scroll",
-   "dy": -1200
-  },
-  {
-   "id": "eoptb",
-   "op": "set_value",
-   "target": "fp-ask-business_start_date-input",
-   "value": "01/01/2020"
-  },
-  {
-   "id": "eoptf",
-   "op": "click",
-   "target": "fp-ask-business_start_date-save"
-  },
-  {
-   "id": "eopte",
-   "op": "click",
-   "target": "fp-election-eight_percent"
-  },
-  {
-   "id": "eopts",
-   "op": "click",
-   "target": "fp-election-save"
   },
   {
    "id": "eoptn-scroll",
