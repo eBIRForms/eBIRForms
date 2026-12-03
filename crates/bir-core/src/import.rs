@@ -303,11 +303,13 @@ fn merge_existing_profile(
                 filled += 1;
             }
             merged.insert(key.clone(), incoming_field.clone());
-        } else if !empty && !value_empty(incoming_field) && merged.get(key) != Some(incoming_field) {
+        } else if !empty && !value_empty(incoming_field) && merged.get(key) != Some(incoming_field)
+        {
             kept += 1;
         }
     }
-    let merged = serde_json::from_value(serde_json::Value::Object(merged)).map_err(DbError::from)?;
+    let merged =
+        serde_json::from_value(serde_json::Value::Object(merged)).map_err(DbError::from)?;
     Ok((merged, kept, filled))
 }
 
@@ -849,8 +851,6 @@ fn json_filing_generation(data_json: &str) -> u64 {
 
 pub const CREATE_PROFILE_REFUSED: &str =
     "A client cannot add a tax profile. Sign in as the owner or the help desk admin.";
-
-
 
 pub fn import_profile_data(db: &Database, import_file: &Path) -> Result<ImportCounts, DbError> {
     import_profile_data_with_creation_policy(db, import_file, true, None)
