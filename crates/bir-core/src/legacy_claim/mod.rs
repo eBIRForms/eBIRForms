@@ -2546,11 +2546,11 @@ pub mod fixture {
             .map_err(|error| error.to_string())?,
         )
         .map_err(|error| error.to_string())?;
-        crate::legacy_claim::fixture::write_one_queued_draft(&mut db)?;
+        crate::legacy_claim::fixture::write_one_draft_return(&mut db)?;
         Ok(())
     }
 
-    /// The same invented taxpayer and Queued return after the ownership choice an old solo file implies:
+    /// The same invented taxpayer and Draft return after the ownership choice an old solo file implies:
     /// `access_mode` and `admin_tin_root` are what today's migration infers for that one taxpayer. The runner uses
     /// this only for a signed-out, already-set-up scratch device; the unadorned legacy fixture keeps its first-boot
     /// claim rehearsal shape.
@@ -2564,7 +2564,7 @@ pub mod fixture {
         Ok(())
     }
 
-    fn write_one_queued_draft(db: &mut crate::db::Database) -> Result<(), String> {
+    fn write_one_draft_return(db: &mut crate::db::Database) -> Result<(), String> {
         let profile = db
             .get_profile("11111111400000")
             .map_err(|error| error.to_string())?
@@ -2584,14 +2584,6 @@ pub mod fixture {
             &draft,
         )
         .map_err(|error| error.to_string())?;
-        // the queue is form_drafts.status; the row is set raw, as the reviewed queue paths
-        // leave it, so the fixture never depends on the send paths it rehearses
-        db.conn
-            .execute_batch(
-                "UPDATE form_drafts SET status = 'Queued'
-                 WHERE tin = '11111111400000' AND form_code = '0619E';",
-            )
-            .map_err(|error| error.to_string())?;
         Ok(())
     }
 
@@ -2605,7 +2597,7 @@ pub mod fixture {
         use super::*;
 
         #[test]
-        fn the_fixture_has_one_taxpayer_and_one_queued_return() {
+        fn the_fixture_has_one_taxpayer_and_one_draft_return() {
             let run = tempfile::tempdir().unwrap();
             let target = fixture_target(run.path());
             write_legacy_fixture(run.path(), &target).unwrap();
@@ -2621,7 +2613,7 @@ pub mod fixture {
                 .unwrap()
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
-            assert_eq!(drafts, vec!["Queued".to_owned()], "one Queued return");
+            assert_eq!(drafts, vec!["Draft".to_owned()], "one Draft return");
             let draft: crate::forms::form_0619e::Form0619EDraft = db
                 .get_form_draft("11111111400000", "0619E", 2026, Some(11))
                 .unwrap()
