@@ -91,7 +91,7 @@ def desktop_only_recipe_tuples(root):
                     if not path.is_file():
                         continue
                     for selector, _op, _where in recipe_selector_hits(path):
-                        hits.append((str(suite_path.relative_to(root)), name, target, recipe, selector))
+                        hits.append((suite_path.relative_to(root).as_posix(), name, target, recipe, selector))
     return hits
 
 
