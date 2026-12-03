@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "apple-proof-lock-owner-phone",
+  "fingerprint": "fnv1a64:f0bd094e9aff4111",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 706
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 10
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 452
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 2
+    }
+  ],
+  "elapsed_ms": 1171
+}

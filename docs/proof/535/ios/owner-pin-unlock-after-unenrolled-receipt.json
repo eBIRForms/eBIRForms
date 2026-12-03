@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "apple-proof-owner-pin-unlock",
+  "fingerprint": "fnv1a64:9a047a34ece7cb40",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1228
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 19
+    }
+  ],
+  "elapsed_ms": 1248
+}
