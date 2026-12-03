@@ -5313,74 +5313,59 @@ mod tests {
     /// claiming its room in that window.
     #[test]
     fn a_sign_in_waits_for_the_closing_worker() {
-        const CHILD: &str = "BIR_SESSION_WORKER_CLOSE_ORDER_CHILD";
-        fn body() {
-            let _turn = test_turn();
-            let _scratch = scratch();
-            permit_claim_threads();
-            let owner_a = seed_stored("user-a", false);
-            begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
-            join_claim_threads();
-            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
-            assert!(
-                crate::bir_module::submission_worker_started(),
-                "A's commit started the worker"
-            );
+        crate::test_isolation::run_in_child(
+            "session::tests::a_sign_in_waits_for_the_closing_worker",
+            || {
+                let _turn = test_turn();
+                let _scratch = scratch();
+                permit_claim_threads();
+                let owner_a = seed_stored("user-a", false);
+                begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+                assert!(
+                    crate::bir_module::submission_worker_started(),
+                    "A's commit started the worker"
+                );
 
-            let close_gate = hooks::pause("finish_close.before_worker_stop");
-            let key_a = bir_core::account_session::OwnerKey {
-                origin: owner_a.origin.clone(),
-                user_id: owner_a.user_id.clone(),
-            };
-            let epoch_a = snapshot().epoch;
-            let credential = format!("refresh-{}", owner_a.user_id);
-            let device = bir_core::platform::capture_device_dir_override();
-            let database = bir_core::db::capture_database_path_override();
-            let ender = std::thread::spawn(move || {
-                database.run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
-            });
-            close_gate.reached();
+                let close_gate = hooks::pause("finish_close.before_worker_stop");
+                let key_a = bir_core::account_session::OwnerKey {
+                    origin: owner_a.origin.clone(),
+                    user_id: owner_a.user_id.clone(),
+                };
+                let epoch_a = snapshot().epoch;
+                let credential = format!("refresh-{}", owner_a.user_id);
+                let device = bir_core::platform::capture_device_dir_override();
+                let database = bir_core::db::capture_database_path_override();
+                let ender = std::thread::spawn(move || {
+                    database
+                        .run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
+                });
+                close_gate.reached();
 
-            let owner_b = seed_stored("user-b", false);
-            begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-            wait_for_closing_worker_waiter();
-            assert_eq!(
-                snapshot().phase_kind,
-                PhaseKind::Opening,
-                "B is still opening while A's worker is unfinished"
-            );
+                let owner_b = seed_stored("user-b", false);
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                wait_for_closing_worker_waiter();
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Opening,
+                    "B is still opening while A's worker is unfinished"
+                );
 
-            close_gate.release();
-            assert!(ender.join().unwrap(), "A's server-ended close ran");
-            join_claim_threads();
-            assert_eq!(
-                snapshot().phase_kind,
-                PhaseKind::Open,
-                "B opens after A's worker finish"
-            );
-            assert!(
-                crate::bir_module::submission_worker_started(),
-                "B's worker started after the ordered handoff"
-            );
-        }
-        if std::env::var_os(CHILD).is_some() {
-            body();
-            return;
-        }
-        let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args([
-                "--exact",
-                "session::tests::a_sign_in_waits_for_the_closing_worker",
-                "--nocapture",
-            ])
-            .env(CHILD, "1")
-            .env("EBIR_TEST_ENV", "1")
-            .env("BUWIZ_NO_KEYCHAIN", "1")
-            .env("BIR_SFTP_DRY_RUN", "1")
-            .env_remove("BIR_SFTP_LIVE")
-            .status()
-            .unwrap();
-        assert!(status.success(), "the worker-close order child failed");
+                close_gate.release();
+                assert!(ender.join().unwrap(), "A's server-ended close ran");
+                join_claim_threads();
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "B opens after A's worker finish"
+                );
+                assert!(
+                    crate::bir_module::submission_worker_started(),
+                    "B's worker started after the ordered handoff"
+                );
+            },
+        );
     }
 
     /// The owner-ending close must take the old worker inside SESSION. Pausing after that
