@@ -26,7 +26,7 @@
       "ok": true,
       "elapsed_ms": 169,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/004-not-covered.png",
+        "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/004-not-covered.png",
         "ok": true
       }
     },
@@ -35,18 +35,18 @@
       "ok": true,
       "elapsed_ms": 162,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/005-setup.png",
+        "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/005-setup.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/004-not-covered.png",
+      "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/004-not-covered.png",
       "ok": true
     },
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/005-setup.png",
+      "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-012752/02-faceid-offer-inactive/005-setup.png",
       "ok": true
     }
   ],

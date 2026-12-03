@@ -28,14 +28,14 @@
       "error_code": "assert_failed",
       "elapsed_ms": 247,
       "screenshot": {
-        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-000132/02-faceid-offer-inactive/004-not-covered.png",
+        "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-000132/02-faceid-offer-inactive/004-not-covered.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-000132/02-faceid-offer-inactive/004-not-covered.png",
+      "path": "<home>/BuwizNsh/evidence/e2e/ios-20261203-000132/02-faceid-offer-inactive/004-not-covered.png",
       "ok": true
     }
   ],
