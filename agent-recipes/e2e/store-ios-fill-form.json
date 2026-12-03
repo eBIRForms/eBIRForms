@@ -70,31 +70,11 @@
    ]
   },
   {
-   "id": "s5",
-   "op": "scroll_until",
-   "target": "form-scroll",
-   "until": "fp-frm2551Qv2018:txt15",
-   "dy": 600,
-   "max_steps": 5,
-   "needs": [
-    "s4"
-   ]
-  },
-  {
-   "id": "s6",
-   "op": "wait_until",
-   "target": "fp-frm2551Qv2018:txt15",
-   "timeout_ms": 5000,
-   "needs": [
-    "s5"
-   ]
-  },
-  {
    "id": "s7",
    "op": "click",
    "target": "fp-frm2551Qv2018:txt16",
    "needs": [
-    "s6"
+    "s4"
    ]
   },
   {
@@ -117,11 +97,31 @@
    ]
   },
   {
+   "id": "s5",
+   "op": "scroll_until",
+   "target": "form-scroll",
+   "until": "fp-frm2551Qv2018:txt15",
+   "dy": -300,
+   "max_steps": 8,
+   "needs": [
+    "s9"
+   ]
+  },
+  {
+   "id": "s6",
+   "op": "wait_until",
+   "target": "fp-frm2551Qv2018:txt15",
+   "timeout_ms": 5000,
+   "needs": [
+    "s5"
+   ]
+  },
+  {
    "id": "s10",
    "op": "click",
    "target": "fp-frm2551Qv2018:txt15",
    "needs": [
-    "s9"
+    "s6"
    ]
   },
   {
