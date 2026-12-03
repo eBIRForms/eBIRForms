@@ -1,0 +1,16 @@
+python scripts/e2e 'windows' 'windows-hello-no-hardware' --accounts mock
+2026-12-03T01:43:15.184Z	mock-account	mock-account --auto-approve --bind 127.0.0.1 --port 3008	started	0ms
+2026-12-03T01:43:16.693Z	mock-account	127.0.0.1:3008	listening	1509ms
+2026-12-03T01:43:16.694Z	launch	nsh-run-agent windows C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261203-014313-9bb33a88\bir_data.db	started	0ms
+2026-12-03T01:43:23.297Z	wait	window plane	ready	6602ms
+2026-12-03T01:43:23.298Z	device-marker	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261203-014313-9bb33a88\.ebirforms-test-device.json	rooms-mode device marker proved	0ms
+2026-12-03T01:43:27.917Z	recipe	sign-in-mock-fresh	pass	4590ms
+2026-12-03T01:43:27.938Z	app.info	info	answered	20ms
+2026-12-03T01:43:28.542Z	recipe	setup-start	pass	603ms
+2026-12-03T01:43:29.365Z	resolve	$tin_field	new-tp-tin	47ms
+2026-12-03T01:43:35.317Z	recipe	sign-up	pass	6774ms
+2026-12-03T01:43:38.738Z	recipe	windows-hello-no-hardware	pass	3420ms
+2026-12-03T01:43:38.791Z	stop	app	stopped	52ms
+2026-12-03T01:43:38.837Z	stop	mock-account	stopped	46ms
+2026-12-03T01:43:38.839Z	clean	C:\Users\Administrator\BuwizNsh\agents\e2e-windows-20261203-014313-9bb33a88	not removed: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\Administrator\\BuwizNsh\\agents\\e2e-windows-20261203-014313-9bb33a88\\rooms\\d45121f26536f9fdb3a8f1bb04e40969\\bir_data.db'	0ms
+e2e windows-hello-no-hardware on windows: 4 pass. Report: C:\Users\Administrator\BuwizNsh\evidence\e2e\windows-20261203-014313\report.md
