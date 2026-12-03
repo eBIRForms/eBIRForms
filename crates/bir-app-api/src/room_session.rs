@@ -260,6 +260,27 @@ fn legacy_unlock_try_work(kind: &str, secret: &str) -> HostResult {
     let claimant = claimant_now()?;
     let claim = legacy_claim_now()?;
     let started = claim.start(&claimant);
+    if matches!(
+        &started,
+        bir_core::legacy_claim::Start::Finished(bir_core::legacy_claim::Outcome::Done { .. })
+    ) {
+        let bir_core::legacy_claim::Start::Finished(outcome) = started else {
+            unreachable!()
+        };
+        // A duplicate completion event after the move is success, never a second claim.
+        crate::session::clear_offer_note();
+        let generation = crate::account_gate::room_lock_generation();
+        let _ =
+            crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner);
+        crate::session::post_menu_notice();
+        return claim_outcome_result(outcome);
+    }
+    if matches!(&started, bir_core::legacy_claim::Start::Failed(_)) {
+        let bir_core::legacy_claim::Start::Failed(failure) = started else {
+            unreachable!()
+        };
+        return claim_outcome_result(failure.into());
+    }
     if let bir_core::legacy_claim::Start::Locked(locked) = started {
         let ready = match locked.unlock(&claim, credential) {
             Ok(ready) => ready,
