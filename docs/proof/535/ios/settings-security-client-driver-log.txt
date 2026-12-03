@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "apple-proof-open-settings-security-phone",
+  "fingerprint": "fnv1a64:ae4c5abb0e8e50e0",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": false,
+      "error": "target_gone: nb-avatar",
+      "error_code": "target_gone",
+      "delivery_status": "not_delivered",
+      "elapsed_ms": 107
+    }
+  ],
+  "elapsed_ms": 107
+}
+
+STDERR:
+error: target_gone: nb-avatar

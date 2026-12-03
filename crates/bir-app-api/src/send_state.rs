@@ -324,7 +324,7 @@ fn unverified_receipt_send(
     let Some(filename) = submission_filename else {
         return Ok(None);
     };
-    let Some(receipt) = db.get_submission_receipt_by_filename(filename)? else {
+    let Some(receipt) = db.get_submission_receipts_by_filename(filename)?.into_iter().next() else {
         return Ok(None);
     };
     let verdict = receipt.authentication.clone().unwrap_or_default();
