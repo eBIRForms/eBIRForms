@@ -14,11 +14,14 @@ emit_lock() {
 
 before=$(ls -dt ~/BuwizNsh/evidence/e2e/linux-* 2>/dev/null | head -1 || true)
 
+# On a host that already provides the display (the recording wrapper sets DISPLAY to its own Xvfb) the suite
+# uses it as-is; headless it starts its own Xvfb.
+if [ -n "${DISPLAY:-}" ]; then xvfb=(); elif [ -n "${XVFB_SERVER_NUM:-}" ]; then xvfb=(xvfb-run --server-num="$XVFB_SERVER_NUM" --server-args="-screen 0 1280x900x24"); else xvfb=(xvfb-run -a); fi
 XDG_SESSION_ID=e2elock GSK_RENDERER=cairo \
-  xvfb-run -a just e2e linux lock-linux --accounts mock &
+  "${xvfb[@]}" just e2e linux lock-linux --accounts mock &
 run_pid=$!
 
-# Emit the lock notice once the PIN is set: the suite's set-pin recipe passing is the marker. Loop a few times
+# Emit the lock notice once the PIN is set: the suite's sign-in recipe passing is the marker (the PIN is set inside sign-in). Loop a few times
 # so the notice lands inside the lock-linux recipe's wait window whatever the timing; extra notices can only
 # ever re-lock, which is the safe direction.
 folder=""
@@ -26,13 +29,13 @@ for _ in $(seq 1 240); do
   sleep 5
   [ -n "$folder" ] || folder=$(ls -dt ~/BuwizNsh/evidence/e2e/linux-* 2>/dev/null | grep -vx "$before" | head -1 || true)
   [ -n "$folder" ] || folder=$(ls -dt ~/BuwizNsh/evidence/e2e/linux-* 2>/dev/null | head -1 || true)
-  if [ -n "$folder" ] && grep -q $'^[^\t]*\trecipe\tset-pin\tpass' "$folder/run.log" 2>/dev/null; then
+  if [ -n "$folder" ] && grep -q $'^[^\t]*\trecipe\tsign-in-mock-fresh\tpass' "$folder/run.log" 2>/dev/null; then
     break
   fi
   kill -0 $run_pid 2>/dev/null || break
 done
 
-if [ -n "$folder" ] && grep -q $'^[^\t]*\trecipe\tset-pin\tpass' "$folder/run.log" 2>/dev/null; then
+if [ -n "$folder" ] && grep -q $'^[^\t]*\trecipe\tsign-in-mock-fresh\tpass' "$folder/run.log" 2>/dev/null; then
   for _ in $(seq 1 20); do
     kill -0 $run_pid 2>/dev/null || break
     emit_lock || true
