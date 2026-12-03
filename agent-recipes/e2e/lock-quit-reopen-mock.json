@@ -1,0 +1,27 @@
+{
+ "v": 1,
+ "description": "#531 quit/reopen lock proof: sign in through the persistent loopback mock, quit through the real application-menu keybinding, let the runner relaunch the same scratch device and data directory, prove the owner PIN page is first, then open the same room with the PIN. Requires --accounts mock --mock-state DIR.",
+ "plant": "legacy-fixture",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "lock-quit-reopen",
+   "file": "lock-quit-reopen.json",
+   "required": true,
+   "yes": true,
+   "resolve": {
+    "quit_key": {
+     "keybinding_chords": [
+      "cmd-q",
+      "ctrl-q"
+     ]
+    }
+   }
+  }
+ ]
+}
