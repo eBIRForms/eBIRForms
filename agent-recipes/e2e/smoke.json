@@ -111,7 +111,8 @@
     "phone": "s2 may scroll because the form's floating section bar can cover the Part IV toggle; s2a proves the section opened and s6 proves the row sheet opened"
    },
    "linux": "sheet-press-linux.json",
-   "android": "sheet-press-android.json"
+   "android": "sheet-press-android.json",
+   "desktop": "sheet-press-desktop.json"
   },
   {
    "name": "delete-row",
