@@ -1,0 +1,52 @@
+{
+ "v": 1,
+ "name": "store-ios-07-profile",
+ "app": "bir-shell",
+ "params": [
+  "name"
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "nb-search"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "palette-input",
+   "timeout_ms": 5000,
+   "needs": [
+    "s1"
+   ]
+  },
+  {
+   "id": "s3",
+   "op": "type",
+   "target": "palette-input",
+   "text": "$name",
+   "needs": [
+    "s2"
+   ]
+  },
+  {
+   "id": "s4",
+   "op": "key",
+   "target": "palette-input",
+   "key": "Enter",
+   "needs": [
+    "s3"
+   ]
+  },
+  {
+   "id": "shot07",
+   "op": "wait_until",
+   "target": "tp-profile-tab",
+   "timeout_ms": 10000,
+   "screenshot": true,
+   "needs": [
+    "s4"
+   ]
+  }
+ ]
+}
