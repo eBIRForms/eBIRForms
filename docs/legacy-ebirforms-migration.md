@@ -95,12 +95,3 @@ approximately line 1394 onward). It reads `txtTIN1/2/3`, `txtBranchCode`,
 `txtLineBus`, `txtAddress`, `txtZipCode`, `txtTelNum`, and `txtEmail`. Form
 field prefixes vary; migration matches the suffix after the final `:`. When
 multiple returns can supply a profile, the latest period is used.
-
-## Settings while the device store is unreadable
-
-If the device store was unreadable when a setting was written, the setting is
-kept only in the room-scoped fallback for that account room. It is not copied
-back into the device store when the store becomes readable again. This is a
-deliberate limit of the migration: the room value remains authoritative for
-that room, and changing the setting again after the store is readable writes
-the new value normally.
