@@ -2651,13 +2651,13 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(steps[scroll]["op"], "scroll")
         self.assertEqual(steps[checked]["state"], "checked")
 
-    def test_phone_queue_files_scroll_item_20_into_view_after_item_15(self):
+    def test_phone_queue_files_keep_the_post_item_15_scroll_before_tax_rate_sync(self):
         for file in ("queue-phone.json", "queue-send-phone.json"):
             with self.subTest(file=file):
                 steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
                 ids = [step.get("id") for step in steps]
                 self.assertLess(ids.index("i15d"), ids.index("i15u"), file)
-                self.assertLess(ids.index("i15u"), ids.index("eopte"), file)
+                self.assertLess(ids.index("i15u"), ids.index("eoptn-scroll"), file)
                 scroll = steps[ids.index("i15u")]
                 self.assertEqual((scroll["op"], scroll["target"], scroll["dy"]), ("scroll", "form-scroll", 600), file)
 
