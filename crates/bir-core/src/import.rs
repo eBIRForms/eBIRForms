@@ -2,6 +2,7 @@ use crate::db::{Database, DbError, Submission};
 use crate::integration::providers::ProviderConfig;
 use crate::private_temp::{PrivateTempDir, unique_name};
 use crate::profile::{PROFILE_CREDENTIAL_KEYS, ProfileCredentials, TaxpayerProfile};
+use rusqlite::OptionalExtension;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
@@ -694,6 +695,31 @@ pub struct ImportCounts {
     pub profile_details_filled: u32,
     /// Archive parts that were present but could not be read or parsed.
     pub unreadable_parts: Vec<String>,
+}
+
+/// #669: count a year record (forms list or facts) the device kept for the reason it was
+/// really kept: the device's strictly newer stamp is further along, the same stamp is a
+/// tie, and a file row without a readable date is neither. `existing` is the stored stamp
+/// read in the same transaction before the restore was tried; the restore was already
+/// refused, so a strictly newer incoming stamp cannot reach here.
+fn count_kept_year_record(
+    counts: &mut ImportCounts,
+    existing: Option<&str>,
+    incoming: Option<&str>,
+) {
+    counts.kept_newer += 1;
+    let existing =
+        existing.filter(|stamp| !crate::db::taxpayers::far_future_stored_timestamp(stamp));
+    let incoming =
+        incoming.filter(|stamp| !crate::db::taxpayers::far_future_stored_timestamp(stamp));
+    let existing_time = existing.and_then(crate::db::taxpayers::parse_stored_timestamp);
+    let incoming_time = incoming.and_then(crate::db::taxpayers::parse_stored_timestamp);
+    match (existing_time, incoming_time) {
+        (Some(existing), Some(incoming)) if incoming < existing => counts.kept_further_along += 1,
+        (Some(_), Some(_)) => counts.kept_tie += 1,
+        (_, None) => counts.kept_file_undated += 1,
+        (None, Some(_)) => counts.kept_tie += 1,
+    }
 }
 
 /// The lifecycle rewrite the app's own revert performs
@@ -1777,6 +1803,17 @@ fn import_profile_data_with_creation_policy(
                         .get(&year.to_string())
                         .and_then(|v| v.as_str())
                         .and_then(canonical_stored_timestamp);
+                    let existing_stamp: Option<String> = db
+                        .conn
+                        .query_row(
+                            "SELECT MAX(updated_at) FROM per_year_forms WHERE tin = ?1 AND taxable_year = ?2",
+                            rusqlite::params![tin, i64::from(year)],
+                            |row| row.get::<_, Option<String>>(0),
+                        )
+                        .optional()
+                        .ok()
+                        .flatten()
+                        .flatten();
                     let written = crate::db::taxpayers::restore_yearly_forms(
                         &db.conn,
                         &tin,
@@ -1788,8 +1825,11 @@ fn import_profile_data_with_creation_policy(
                     if written {
                         counts.restored += 1;
                     } else {
-                        counts.kept_newer += 1;
-                        counts.kept_tie += 1;
+                        count_kept_year_record(
+                            &mut counts,
+                            existing_stamp.as_deref(),
+                            updated_at.as_deref(),
+                        );
                     }
                 }
             }
@@ -1832,6 +1872,16 @@ fn import_profile_data_with_creation_policy(
                         counts.unmatched += 1;
                         continue;
                     };
+                    let existing_stamp: Option<String> = db
+                        .conn
+                        .query_row(
+                            "SELECT updated_at FROM year_facts WHERE tin = ?1 AND taxable_year = ?2",
+                            rusqlite::params![tin, i64::from(year)],
+                            |row| row.get::<_, String>(0),
+                        )
+                        .optional()
+                        .ok()
+                        .flatten();
                     let written = crate::db::taxpayers::restore_year_facts(
                         &db.conn,
                         &tin,
@@ -1842,8 +1892,11 @@ fn import_profile_data_with_creation_policy(
                     if written {
                         counts.restored += 1;
                     } else {
-                        counts.kept_newer += 1;
-                        counts.kept_tie += 1;
+                        count_kept_year_record(
+                            &mut counts,
+                            existing_stamp.as_deref(),
+                            updated_at.as_deref(),
+                        );
                     }
                 }
             }
@@ -6639,6 +6692,83 @@ mod tests {
         // here, and the summary's "nothing was restored" is then true.
         let again = import_profile_data(&db, &archive).unwrap();
         assert_eq!(again.restored, 0, "a re-import inserts no copy twice");
+    }
+
+    /// #669: a year record the device keeps is counted for the reason it was really kept:
+    /// the device's newer stamp (further along), equal stamps (a tie), or the file's
+    /// missing stamp — never always a tie.
+    #[test]
+    fn an_import_says_why_a_year_record_was_kept() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        db.save_profile(branch_profile("Juana", TIN_X)).unwrap();
+        // 2024: the device's stamp is NEWER than the file's. 2025: the same stamp. 2026:
+        // the device is dated and the file carries no stamp at all.
+        for year in [2024u16, 2025, 2026] {
+            crate::db::taxpayers::restore_yearly_forms(
+                &db.conn,
+                TIN_X,
+                year,
+                &["2551Q".to_string()],
+                Some("2024-06-01 00:00:00"),
+            )
+            .unwrap();
+            crate::db::taxpayers::restore_year_facts(
+                &db.conn,
+                TIN_X,
+                year,
+                &crate::tax_profile::YearFacts::default(),
+                Some("2024-06-01 00:00:00"),
+            )
+            .unwrap();
+        }
+        let archive = dir.path().join("years.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "yearly_forms.json",
+                    serde_json::json!({
+                        "2024": ["0605"],
+                        "2025": ["0605"],
+                        "2026": ["0605"],
+                    })
+                    .to_string(),
+                ),
+                (
+                    "yearly_forms_meta.json",
+                    serde_json::json!({
+                        "2024": "2024-05-01 00:00:00",
+                        "2025": "2024-06-01 00:00:00",
+                    })
+                    .to_string(),
+                ),
+                (
+                    "year_facts.json",
+                    serde_json::json!({
+                        "2024": {"income_tax_election": "EightPercent", "updated_at": "2024-05-01 00:00:00"},
+                        "2025": {"income_tax_election": "EightPercent", "updated_at": "2024-06-01 00:00:00"},
+                        "2026": {"income_tax_election": "EightPercent"},
+                    })
+                    .to_string(),
+                ),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(
+            counts.kept_further_along, 2,
+            "2024's forms and facts: the device is strictly newer — not a tie: {counts:?}"
+        );
+        assert_eq!(
+            counts.kept_tie, 2,
+            "2025's forms and facts: the same stamp is a tie: {counts:?}"
+        );
+        assert_eq!(
+            counts.kept_file_undated, 2,
+            "2026's forms and facts: the file rows carry no readable date: {counts:?}"
+        );
     }
 
     /// Legacy archives carry the manifest as plain strings; they still import.
