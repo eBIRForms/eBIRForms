@@ -35,6 +35,7 @@ const toasts = signal<string[]>([]);
 /** The fixture's parameters (header). */
 interface Params {
   send?: SendState["stage"];
+  line?: string;
   nextTry?: string;
   refuse?: boolean;
   practice?: boolean;
@@ -56,9 +57,9 @@ const LINES: Record<SendState["stage"], string> = {
 let send: SendState | null = params.send
   ? {
       stage: params.send,
-      line: params.send === "refused" && params.practice
+      line: params.line ?? (params.send === "refused" && params.practice
         ? "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
-        : LINES[params.send],
+        : LINES[params.send]),
       code: params.send === "refused" ? (params.practice ? "account_practice" : "tin_not_active") : null,
       next_try_at: params.send === "held" || params.send === "waiting" ? (params.nextTry ?? null) : null,
       can_resolve: params.send === "needs_attention",

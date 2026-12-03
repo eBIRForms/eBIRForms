@@ -1498,6 +1498,19 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         export BIR_AUTH_BYPASS=1
         unset BIR_DEVICE_DIR BUWIZ_CLOUD_ACCOUNT_FILE BUWIZ_PENDING_SIGN_IN_FILE
     fi
+    # On Linux the pinned nsh (built in Ubuntu 24.04 for GTK 4) runs in that image through the
+    # wrapper scripts/setup-linux-nsh.sh writes; inside the image already, or on a Mac, it runs as it is.
+    NSH_RUN=()
+    if [ "$(uname -s)" = Linux ] && [ ! -f /.dockerenv ]; then
+        TOOLS="${NSH_TOOLS:-$HOME/BuwizNsh/tools}"
+        REAL_TOOLS="$({{PYTHON}} -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$TOOLS")"
+        SHARED_TOOLS="$({{PYTHON}} -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$HOME/BuwizNsh/tools")"
+        if [ "$REAL_TOOLS" = "$SHARED_TOOLS" ]; then DEFAULT_WRAPPER="$HOME/BuwizNsh/nsh2404.sh"
+        else DEFAULT_WRAPPER="$(dirname "$REAL_TOOLS")/nsh2404-$(basename "$REAL_TOOLS").sh"; fi
+        WRAPPER="${NSH_WRAPPER:-$DEFAULT_WRAPPER}"
+        [ -x "$WRAPPER" ] || { echo "nsh-run-agent: no $WRAPPER: run scripts/setup-linux-nsh.sh" >&2; exit 1; }
+        NSH_RUN=("$WRAPPER")
+    fi
     export GPUI_AGENT=1 GPUI_AGENT_ADDR="${GPUI_AGENT_ADDR:-127.0.0.1:17421}"
     # .env (dotenv-load) may hold the live SFTP account and relay: the guard below removes every one of them.
     # An account server that is not on this machine neither: a debug build then talks to the local mock.
@@ -1638,7 +1651,7 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
         echo "nsh-run-agent: window plane on 127.0.0.1:$port, data plane on 127.0.0.1:$((port + 1))"
     fi
     cd nsh
-    CARGO="$root/nsh/agent/cargo-with-agent.sh" exec nsh run --target {{target}} "${run_args[@]}" {{args}}
+    CARGO="$root/nsh/agent/cargo-with-agent.sh" exec "${NSH_RUN[@]}" nsh run --target {{target}} "${run_args[@]}" {{args}}
 
 # Windows: the same in PowerShell (target windows, or android with the emulator and adb on this machine). $CARGO is
 # nsh/agent/cargo-with-agent.cmd, the counterpart of cargo-with-agent.sh.
