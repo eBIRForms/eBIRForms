@@ -2967,6 +2967,53 @@ fn a_truncated_room_copy_is_parked_before_the_retry_opens_the_room() {
     assert!(!install.legacy().exists(), "the proven original is aside");
 }
 
+/// Which PIN belongs to whom after a help-desk move: the legacy administrator PIN typed at the
+/// legacy unlock is the room owner PIN; it is not a client taxpayer PIN. The client taxpayer PIN
+/// is copied with that taxpayer and stays client-scoped, so typing the owner PIN at a taxpayer
+/// sign-in is correctly rejected while the client's own PIN remains present for that client.
+#[test]
+fn after_a_helpdesk_move_the_admin_pin_is_the_owner_pin_and_client_pins_stay_client_scoped() {
+    let install = Install::new();
+    close(helpdesk(&install, "1357", None));
+    let who = account("owner");
+    let claim = install.claim();
+    let Start::Locked(locked) = claim.start(&who) else {
+        panic!("not locked")
+    };
+    let ready = locked
+        .unlock(&claim, LegacyCredential::Pin("1357"))
+        .expect("the legacy administrator PIN opens the file")
+        .with_owner_pin_phc(crate::pin::hash("1357").unwrap());
+    let outcome = ready.claim(&claim);
+    let room = done_room(&outcome);
+    let store = crate::rooms::DeviceStoreRef::File(install.layout.clone());
+    let now = crate::boot_clock::read();
+    assert_eq!(
+        crate::owner_lock::verify_owner_pin(&store, &room, "1357", &now).unwrap(),
+        crate::owner_lock::Attempt::Matched,
+        "the legacy administrator PIN opens the owner lock after the move"
+    );
+    assert!(
+        matches!(
+            crate::owner_lock::verify_owner_pin(&store, &room, "5000", &now).unwrap(),
+            crate::owner_lock::Attempt::Missed { .. }
+        ),
+        "a client taxpayer PIN is not the owner PIN"
+    );
+    let conn = Connection::open(install.room_file(&room)).unwrap();
+    let client_hash: Option<String> = conn
+        .query_row(
+            "SELECT pin_hash FROM taxpayers WHERE tin_root = '423456788'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(
+        client_hash.is_some(),
+        "the first client taxpayer's own PIN is still stored with that client"
+    );
+}
+
 // ------------------------------------------------------------------------- L1, the orchestrator's ruling
 
 /// The mark protects nothing and can strand a person: after a kill during the copy (the record is
