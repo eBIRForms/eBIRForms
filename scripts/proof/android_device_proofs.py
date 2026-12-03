@@ -261,11 +261,13 @@ def main():
     record(rows, "Android lock offers no biometric", file="../535/android/android-lock-no-biometric.png", receipt="../535/android/no-biometric-receipt.json")
 
     # Client sign-in is offered; the client gate itself must not expose owner pages.
+    recording = record_start("android-client-signin")
     recipe(window, "android-client-sign-in.json", params, d531 / "client-signin", log)
     r = recipe(window, "android-client-gate-proof.json", params, d531 / "client-gate", log)
+    mp4, gif = record_stop(recording, "android-client-signin", media_dir)
     copy_step_png(d531 / "client-gate", r, "s2", d531 / "client-signin-gate.png")
     ids_client = tree_ids(window)
-    record(rows, "client sign-in scopes the client profile", file="client-signin-gate.png", receipt="client-gate/receipt.json", owner_profile_hidden="home-tp-" + TIN_ROOT not in ids_client)
+    record(rows, "client sign-in scopes the client profile", file="client-signin-gate.png", receipt="client-gate/receipt.json", owner_profile_hidden="home-tp-" + TIN_ROOT not in ids_client, mp4=mp4.name if mp4 else None, gif=gif.name if gif else None)
 
     # Backgrounding the client gate locks again; owner PIN return is driven by a recipe.
     key(3)
