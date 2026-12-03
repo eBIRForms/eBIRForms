@@ -3002,7 +3002,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.62.2",
+ "windows 0.56.0",
 ]
 
 [[package]]
@@ -3557,7 +3557,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.62.2",
+ "windows-core 0.56.0",
 ]
 
 [[package]]
@@ -4749,7 +4749,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-base"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "chrono",
  "html5ever 0.27.0",
@@ -4779,7 +4779,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-core"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "cap-std",
  "crc32fast",
@@ -4820,7 +4820,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-dev"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "base64 0.22.1",
  "dunce",
@@ -4832,7 +4832,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-engine"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "block2 0.6.2",
  "crossbeam-channel",
@@ -4876,7 +4876,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-gpu"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "nsh-core",
  "serde_json",
@@ -4975,11 +4975,11 @@ dependencies = [
 
 [[package]]
 name = "nsh-i18n"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[package]]
 name = "nsh-js"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "futures-util",
  "getrandom 0.4.3",
@@ -5003,7 +5003,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-linux-host"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "log",
  "nsh-base",
@@ -5014,7 +5014,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-macos-host"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "log",
  "nsh-base",
@@ -5025,7 +5025,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-macros"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "imagesize",
  "proc-macro2",
@@ -5037,7 +5037,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-package"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 3.0.0",
@@ -5050,7 +5050,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-android"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "jni 0.21.1",
  "jni 0.22.4",
@@ -5071,7 +5071,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-apple"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "block2 0.6.2",
  "cc",
@@ -5095,7 +5095,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-ios"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -5124,7 +5124,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-linux"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "crossbeam-channel",
  "gtk4",
@@ -5146,7 +5146,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-macos"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "block2 0.6.2",
  "crossbeam-channel",
@@ -5176,7 +5176,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-platform-windows"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "crossbeam-channel",
  "image",
@@ -5198,7 +5198,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-testing"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "base64 0.22.1",
  "crossbeam-channel",
@@ -5214,7 +5214,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-updater"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 3.0.0",
@@ -5231,7 +5231,7 @@ dependencies = [
 
 [[package]]
 name = "nsh-windows-host"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 dependencies = [
  "log",
  "nsh-base",
@@ -10927,48 +10927,48 @@ dependencies = [
 
 [[patch.unused]]
 name = "nsh-bundler"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-extra"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-ios-app"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-ios-host"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-linux-app"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-macos-app"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-platform-tui"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-platform-web"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-tui-host"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-windows-app"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-cli"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
 
 [[patch.unused]]
 name = "nsh-ios-host"
-version = "0.8.0+hexuria.1"
+version = "0.8.0"
