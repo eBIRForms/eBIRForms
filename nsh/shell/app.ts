@@ -337,9 +337,18 @@ const ownerLockFace: LockInterface = {
   lockState: ownerLockPageState,
   verify: async (pin) => {
     try {
+      const clientBefore = session().kind === "taxpayer";
       const matched = await bir.verify_owner_pin(pin);
+      // In a client session the first correct owner proof only ends that client scope and stays locked.
+      // The second proof is the owner's unlock: it must never restore the client scope the proof just ended.
+      if (matched && session().kind === "taxpayer") startSession({ kind: "open" });
       if (matched) await ownerPinAccepted();
-      return matched ? { kind: "ok" as const } : { kind: "wrong" as const };
+      if (matched) return { kind: "ok" as const };
+      // owner_lock_state is redacted in a client session. A correct first proof clears that client record
+      // in the host but still answers false, so the credential facts becoming readable is the host's own
+      // sign that this was the client-ending proof rather than a wrong PIN.
+      if (clientBefore && readOwnerLockState()?.has_pin === true) return { kind: "client-ended" as const };
+      return { kind: "wrong" as const };
     } catch (error) {
       const state = readOwnerLockState();
       if (!state || state.store_lost) return { kind: "lost" as const };

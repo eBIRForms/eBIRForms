@@ -30,6 +30,7 @@ export interface LockPresentation {
 export type VerifyResult =
   | { kind: "ok" }
   | { kind: "wrong" }
+  | { kind: "client-ended" }
   | { kind: "wait"; secs: number }
   | { kind: "lost" };
 

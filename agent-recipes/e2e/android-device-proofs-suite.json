@@ -28,6 +28,11 @@
    "required": true
   },
   {
+   "name": "android-data-visible-proof",
+   "required": true,
+   "android": "android-data-visible-proof.json"
+  },
+  {
    "name": "android-enable-client-handoff",
    "android": "android-enable-client-handoff.json",
    "required": true

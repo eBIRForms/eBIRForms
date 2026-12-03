@@ -76,6 +76,26 @@ def start_activity(dev_port, port):
     adb("shell", "am", "start", "-n", ACTIVITY, "--es", "url", f"ws://127.0.0.1:{dev_port}/ws", "--es", "GPUI_AGENT", "1", "--es", "GPUI_AGENT_ADDR", f"127.0.0.1:{port}")
 
 
+def window_focus_text():
+    code, out, err = adb("shell", "dumpsys", "window", "windows")
+    if code != 0:
+        raise RuntimeError(err.decode(errors="replace")[-300:])
+    return "\n".join(line for line in out.decode(errors="replace").splitlines() if "mCurrentFocus" in line or "mFocusedApp" in line)
+
+
+def thumbnail_data_ratio(path):
+    # The fixed Android-36 Recents layout puts the app card in this region. Text-heavy filing
+    # content has many dark pixels across it; the logo-only switcher cover is almost empty.
+    from PIL import Image
+    im = Image.open(path).convert("RGB")
+    w, h = im.size
+    crop = im.crop((int(w * .15), int(h * .20), int(w * .84), int(h * .77)))
+    pix = crop.load()
+    width, height = crop.size
+    dark = sum(1 for y in range(height) for x in range(width) if sum(pix[x, y]) / 3 < 120)
+    return dark / (width * height)
+
+
 def write_token(device_dir, token):
     for directory in {f"files/nsh/dev.goldcoders.bir", device_dir}:
         remote = f"run-as {HOST} sh -c 'umask 077 && mkdir -p {directory} && cat > {directory}/agent-token.new && mv {directory}/agent-token.new {directory}/agent-token'"
@@ -165,6 +185,9 @@ def write_reports(d531, d535, receipt):
     r531.append(linebox("On iPhone, iPad and Android, going to the background locks, and the app switcher shows the logo cover", android_lock and cover, f"Android Home/background `{rows.get('Home/background return locks',{}).get('file','missing')}`, Recents `{rows.get('Recents thumbnail cover',{}).get('file','missing')}`, screen `{rows.get('screen off/on locks',{}).get('file','missing')}`, process death `{rows.get('process death relaunch locks',{}).get('file','missing')}`; iPhone/iPad not shown here."))
     r531.append(linebox("On Linux it locks on screen lock where the system reports it, and the limit is written down where it does not", False, "Linux is outside this Android device job."))
     r531.append(linebox("Minimising alone does not lock", False, "Android has no desktop minimise equivalent in this matrix; the desktop box is not shown here."))
+    recents = rows.get("Recents thumbnail cover", {})
+    if recents.get("thumbnail_shows_data"):
+        r531.append("\nPrivacy gap: `recents-thumbnail.png` shows unlocked filing data in the Android Recents thumbnail. This needs a real cover that is part of the switcher snapshot or FLAG_SECURE; the proof does not hide it.\n")
     r531.append("\n## Android rows\n")
     for row in receipt["steps"]:
         state = "PASS" if row.get("ok") else "FAIL"
@@ -219,10 +242,13 @@ def main():
     invoke(data, "profile.save", tin=TIN, name=NAME, rdo_code="039", registered_address=ADDRESS, zip_code="1200")
     invoke(data, "profile.save", tin=OTHER_TIN, name="Android Other Taxpayer", rdo_code="039", registered_address=ADDRESS, zip_code="1200", pin=CLIENT_PIN)
     invoke(data, "profile.set", tin=TIN, view="dashboard")
-    invoke(data, "nav.go", page="home")
-    r = recipe(window, "android-owner-home-proof.json", params, d531 / "home", log)
-    copy_step_png(d531 / "home", r, "s2", d531 / "owner-filing-data-visible.png")
-    record(rows, "filing data visible before background", file="owner-filing-data-visible.png", receipt="home/receipt.json", ok=True)
+    year = time.localtime().tm_year
+    invoke(data, "profile.forms_set", tin=TIN, year=year, codes=["2551Q"], confirm=True)
+    invoke(data, "form.open", code="2551Q", year=year, period=1, tin=TIN)
+    invoke(data, "form.fill", fields={"frm2551Qv2018:txt15": "1234.56"}, source="ai")
+    r = recipe(window, "android-data-visible-proof.json", params, d531 / "data-visible", log)
+    copy_step_png(d531 / "data-visible", r, "s4", d531 / "owner-filing-data-visible.png")
+    record(rows, "filing data visible before background", file="owner-filing-data-visible.png", receipt="data-visible/receipt.json", ok=True)
 
     # Client handoff is visible settings behavior, driven by a recipe.
     r = recipe(window, "android-enable-client-handoff.json", params, d531 / "handoff", log)
@@ -240,7 +266,11 @@ def main():
     flags_code, flags_out, _ = adb("shell", "dumpsys", "window", "windows")
     secure = "FLAG_SECURE" in flags_out.decode(errors="replace")
     (d531 / "window-flags.txt").write_text(f"FLAG_SECURE present in dumpsys window windows: {secure}\napp-switcher-cover present while backgrounded: {recents_cover}\nowner lock page present while backgrounded: {recents_lock}\n", encoding="utf-8")
-    record(rows, "Recents thumbnail cover", ok=recents_cover or secure, file="recents-thumbnail.png", cover_in_tree=recents_cover, lock_page_in_tree=recents_lock, flag_secure=secure)
+    data_ratio = thumbnail_data_ratio(d531 / "recents-thumbnail.png")
+    thumbnail_shows_data = data_ratio > .006
+    # The visual thumbnail is the decision. A lock/cover in the live tree can still leave the
+    # switcher's earlier bitmap showing the filing; that is a failure, not a pass.
+    record(rows, "Recents thumbnail cover", ok=secure or ((recents_cover or recents_lock) and not thumbnail_shows_data), file="recents-thumbnail.png", cover_in_tree=recents_cover, lock_page_in_tree=recents_lock, flag_secure=secure, thumbnail_dark_ratio=round(data_ratio, 5), thumbnail_shows_data=thumbnail_shows_data)
     start_activity(dev_port, port)
     time.sleep(1.0)
 
@@ -313,9 +343,12 @@ def main():
     key(4)
     time.sleep(1.2)
     adb_shot(d531 / "back-from-lock-result.png")
-    ids_back = tree_ids(window)
-    revealed = any(x in ids_back for x in ("home-dashboard", "nav-home", "settings-security", "tp-tabs-profile")) and "owner-lock-page" not in ids_back
-    record(rows, "back on lock never reveals app", ok=not revealed, file="back-from-lock-result.png", today_behavior="Back returns inside the auth flow to the PIN setup page today; no filing chrome or filing data appears", revealed=revealed)
+    focus = window_focus_text()
+    in_app = HOST in focus
+    ids_back = tree_ids(window) if in_app else set()
+    revealed = in_app and any(x in ids_back for x in ("home-dashboard", "nav-home", "settings-security", "tp-tabs-profile")) and "owner-lock-page" not in ids_back
+    behavior = "Back leaves eBIRForms for the launcher today; no filing chrome or filing data appears" if not in_app else "Back stays inside eBIRForms today; the proof fails if filing chrome appears without the lock page"
+    record(rows, "back on lock never reveals app", ok=not revealed, file="back-from-lock-result.png", today_behavior=behavior, revealed=revealed, foreground=in_app, focus=focus.replace(str(ROOT), "<proof>"))
 
     receipt = {"v": 1, "app_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(), "emulator_image": "android-36 google_apis x86_64", "gpui_agent": subprocess.check_output([CLI, "--version"], text=True).strip(), "steps": rows, "ok": all(x.get("ok") for x in rows)}
     (d531 / "device-proofs-receipt.json").write_text(json.dumps(receipt, indent=1), encoding="utf-8")

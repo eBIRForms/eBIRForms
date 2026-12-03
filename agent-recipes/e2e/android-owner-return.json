@@ -21,7 +21,7 @@
   {
    "id": "s3",
    "op": "wait_until",
-   "target": "owner-lock-error",
+   "target": "owner-lock-client-ended",
    "timeout_ms": 10000
   },
   {

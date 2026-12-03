@@ -372,7 +372,19 @@ function fakeAccount(p: Params): void {
       failures: 0,
       wait_secs: 0,
     };
-    h.owner_lock_state = () => ({ ...owner, room_open: p.ownerRoom === true || gateOpen });
+    let clientEnded = false;
+    h.owner_lock_state = () => {
+      const redacted = app.session().kind === "taxpayer" && !clientEnded;
+      return {
+        ...owner,
+        room_open: p.ownerRoom === true || gateOpen,
+        has_pin: redacted ? null : owner.has_pin,
+        has_credential: redacted ? null : owner.has_credential,
+        needs_totp: redacted ? null : false,
+        totp_proven: redacted ? null : false,
+        set_at: redacted ? null : owner.set_at,
+      };
+    };
     h.set_owner_pin = async (pin: string) => {
       called("set_owner_pin");
       owner.has_pin = true;
@@ -383,6 +395,13 @@ function fakeAccount(p: Params): void {
     h.verify_owner_pin = async (pin: string) => {
       called("verify_owner_pin");
       if (pin === expected) {
+        // The host's client-session rule: the first correct owner proof ends the client scope locked;
+        // only the next proof unlocks the owner's room.
+        if (app.session().kind === "taxpayer" && !clientEnded) {
+          clientEnded = true;
+          owner.unlocked = false;
+          return false;
+        }
         owner.unlocked = true;
         return true;
       }
