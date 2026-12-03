@@ -1,0 +1,30 @@
+{
+ "v": 1,
+ "name": "store-09-profile",
+ "app": "bir-shell",
+ "steps": [
+  {
+   "id": "s1",
+   "op": "click",
+   "target": "tb-panel"
+  },
+  {
+   "id": "s2",
+   "op": "wait_until",
+   "target": "panel-open-profile",
+   "timeout_ms": 5000
+  },
+  {
+   "id": "s3",
+   "op": "click",
+   "target": "panel-open-profile"
+  },
+  {
+   "id": "s4",
+   "op": "wait_until",
+   "target": "tp-profile-years",
+   "timeout_ms": 10000,
+   "screenshot": true
+  }
+ ]
+}

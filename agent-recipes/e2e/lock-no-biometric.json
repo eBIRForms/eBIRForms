@@ -1,0 +1,18 @@
+{
+ "v": 1,
+ "description": "#535 fallback without biometric hardware: sign-in sets the owner PIN and reaches setup with no biometric offer, then Lock app shows the PIN lock page with no biometric button. Mock accounts on loopback.",
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "sign-in-mock.wants",
+   "sign_in": true,
+   "required": true
+  },
+  {
+   "name": "lock-no-biometric",
+   "file": "lock-no-biometric.wants",
+   "required": true
+  }
+ ],
+ "plant": "legacy-fixture"
+}

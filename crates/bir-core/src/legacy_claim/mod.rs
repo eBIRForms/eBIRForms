@@ -529,6 +529,11 @@ pub enum Outcome {
     Done {
         room: RoomId,
         unlocked_by: UnlockedBy,
+        /// Rows the direct move carried into the room. Kept and skipped are zero here:
+        /// a first claim moves into an empty or absent room rather than merging over rows.
+        restored: u32,
+        kept: u32,
+        skipped: u32,
     },
     /// The file is in the room and this build could not open it: no empty room, the zip kept, the support page.
     MovedNotOpened(MovedNotOpened),
@@ -924,21 +929,9 @@ impl LegacyClaim {
                                 .into(),
                         }));
                     }
-                    #[cfg(any(test, feature = "test-support"))]
-                    {
-                        let pause = LINK_FINISH_PAUSE_FOR_TEST
-                            .lock()
-                            .unwrap_or_else(|poisoned| poisoned.into_inner())
-                            .clone();
-                        if let Some((dir, parked, release)) = pause
-                            && dir == self.layout.device_dir()
-                        {
-                            parked.wait();
-                            release.wait();
-                        }
-                    }
-                    files::remove_and_sync(&legacy, self.layout.device_dir())
-                        .map_err(|error| record_room_failure(io_failure(error)))?;
+                    // Verification has not run yet in this resumed copy either. The
+                    // legacy file stays in place; finish_after_move unlinks it only
+                    // after the room copy opens cleanly.
                     drop(lock);
                     let mut record = record.clone();
                     record.step = record.step.max(Step::Moved);
@@ -964,7 +957,9 @@ impl LegacyClaim {
                 if moved_here {
                     let outcome =
                         record_room_outcome(self.finish_after_move(&room, record.clone()));
-                    if !legacy_present || !matches!(outcome, Outcome::Done { .. }) {
+                    let legacy_still_present = files::exists(&legacy)
+                        .map_err(|error| record_room_failure(io_failure(error)))?;
+                    if !legacy_still_present || !matches!(outcome, Outcome::Done { .. }) {
                         return Ok(Start::Finished(outcome));
                     }
                     // Done now, and a legacy file is there again: it is offered below.
@@ -1044,8 +1039,17 @@ impl LegacyClaim {
         let room_file = self.layout.room_database(&room.room_id);
         let mut empty_room_aside = false;
         if !offer && files::exists(&room_file).map_err(io_failure)? {
+            let truncated_move_copy = record.as_ref().is_some_and(|record| {
+                record.step == Step::Copied
+                    && record.room_id() == Some(room.room_id.clone())
+                    && files::is_truncated_copy_of(&room_file, &legacy)
+            });
             if files::room_is_empty(&room_file) {
                 empty_room_aside = true;
+            } else if truncated_move_copy {
+                // A crash in the pre-atomic copy window left a prefix of this
+                // very legacy file. The move below restarts that copy rather
+                // than offering the partial database as if it were room data.
             } else {
                 offer = true;
             }
@@ -1111,21 +1115,23 @@ impl LegacyClaim {
         })
     }
 
-    /// Whether `legacy` and `room_file` are one file: equal identity (device and inode; the Windows volume serial and
-    /// file index), else, where no identity can be read, equal `raw_sha256` (N2).
+    /// Whether `legacy` and `room_file` are the moved file: equal identity (a hard link or
+    /// rename), or both exactly the recorded raw bytes. Byte equality is what a copy-window
+    /// resume sees; a file with different bytes is never the move, whatever its inode is.
     fn same_file(&self, legacy: &Path, room_file: &Path, record: &Record) -> std::io::Result<bool> {
-        match (
+        if let (Ok(a), Ok(b)) = (
             crate::safe_fs::file_id(legacy),
             crate::safe_fs::file_id(room_file),
-        ) {
-            (Ok(a), Ok(b)) => Ok(a == b),
-            _ => Ok(match &record.raw_sha256 {
-                Some(raw) => {
-                    files::sha256_file(legacy)? == *raw && files::sha256_file(room_file)? == *raw
-                }
-                None => false,
-            }),
+        ) && a == b
+        {
+            return Ok(true);
         }
+        Ok(match &record.raw_sha256 {
+            Some(raw) => {
+                files::sha256_file(legacy)? == *raw && files::sha256_file(room_file)? == *raw
+            }
+            None => false,
+        })
     }
 
     /// Whether `room_file` is the legacy file moved (C1). ext4 and f2fs reuse freed inode numbers (N1): a deleted
@@ -1333,6 +1339,34 @@ impl LegacyClaim {
         }
         cut(Cut::AfterOpenChecked);
 
+        // Only now that the copied room database has opened cleanly does the
+        // legacy file leave its old place. Until this point verification can
+        // fail without having renamed or mutated the person's only copy.
+        let legacy = self.layout.legacy_database();
+        let legacy_there = files::exists(&legacy).unwrap_or(false);
+        #[cfg(any(test, feature = "test-support"))]
+        if legacy_there {
+            let pause = LINK_FINISH_PAUSE_FOR_TEST
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .clone();
+            if let Some((dir, parked, release)) = pause
+                && dir == self.layout.device_dir()
+            {
+                parked.wait();
+                release.wait();
+            }
+        }
+        if legacy_there
+            && let Err(error) = files::remove_and_sync(&legacy, self.layout.device_dir())
+        {
+            return self.transient_after_move(
+                &mut record,
+                io_cause(&error),
+                "the verified legacy file cannot leave its old place".into(),
+            );
+        }
+
         // 8. Done. The accounts that said "Not mine" are forgotten: there is no legacy file left to say it to.
         record.step = Step::Done;
         record.done_at = Some(now_text());
@@ -1351,6 +1385,9 @@ impl LegacyClaim {
         Outcome::Done {
             room: room.room_id.clone(),
             unlocked_by: record.unlocked_by.unwrap_or(UnlockedBy::NoLock),
+            restored: files::moved_item_count(&room_file),
+            kept: 0,
+            skipped: 0,
         }
     }
 
@@ -1434,9 +1471,19 @@ impl LegacyClaim {
                 }
             }
             transaction.commit()?;
+            crate::restore_guard::mark_restored_rows_pending(room_file)
+                .map_err(crate::db::DbError::Io)?;
+            crate::import::demote_restored_queued_returns(&db)?;
+            if crate::import::queued_send_evidence_pending(&db)? {
+                tracing::info!("legacy claim: moved queued rows carry send evidence; sending stays held for reconciliation");
+            } else {
+                let _ = crate::restore_guard::clear_restored_rows_pending(room_file);
+            }
             Ok(device_values)
         })()
-        .map_err(|error| db_failure(MovedNotOpenedReason::Fixups, error))?;
+        .map_err(|error| {
+            db_failure(MovedNotOpenedReason::Fixups, error)
+        })?;
         drop(db);
 
         let device = (|| -> Result<(), DeviceStoreError> {
@@ -1604,12 +1651,20 @@ impl LegacyClaim {
         if !record.room_opened_since {
             return Err(ZipKept::RoomNotOpened);
         }
-        Ok(files::pre_rooms_zips(&self.layout))
+        let room = record
+            .room
+            .as_deref()
+            .and_then(crate::rooms::RoomId::parse)
+            .ok_or(ZipKept::NoClaim)?;
+        Ok(files::pre_rooms_zips_in(&self.layout.room_dir(&room)))
     }
 
     /// Delete the pre-rooms zips when [`LegacyClaim::zip_due`] says so; the deletion is logged and recorded.
     pub fn delete_zip_if_due(&self, now: DateTime<Utc>) -> Result<Vec<PathBuf>, ZipKept> {
         let zips = self.zip_due(now)?;
+        let sync_folder = zips
+            .first()
+            .and_then(|zip| zip.parent().map(Path::to_path_buf));
         let mut deleted = Vec::new();
         for zip in zips {
             match std::fs::remove_file(&zip) {
@@ -1622,7 +1677,9 @@ impl LegacyClaim {
                 }
             }
         }
-        let _ = crate::safe_fs::sync_dir(&self.layout.backups_dir());
+        if let Some(parent) = sync_folder {
+            let _ = crate::safe_fs::sync_dir(&parent);
+        }
         if let Ok(Some(mut record)) = self.record() {
             record.zip_deleted_at = Some(now.to_rfc3339());
             let _ = self.write_record(&record);
@@ -2000,7 +2057,7 @@ impl ReadyClaim {
         }
 
         // 3. The raw safety copy.
-        let copy = match files::raw_safety_copy(&claim.layout, &legacy) {
+        let copy = match files::raw_safety_copy(&claim.layout, &room, &legacy) {
             Ok(copy) => copy,
             Err(files::CopyError::Permanent(permanent)) => {
                 let _ = claim.record_permanent(&permanent);
@@ -2117,6 +2174,12 @@ pub struct Offer {
 pub struct Added {
     /// The profiles the archive carried into the room.
     pub profiles: usize,
+    /// Rows and records the import wrote.
+    pub restored: u32,
+    /// Rows and records left because the room already had the same or newer version.
+    pub kept: u32,
+    /// Rows and records that could not be matched or read, or were kept out mid-send.
+    pub skipped: u32,
     /// What the legacy file is called now (in the device folder).
     pub offered_file: PathBuf,
 }
