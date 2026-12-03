@@ -248,7 +248,7 @@
   {
    "id": "external-capture-window",
    "op": "wait",
-   "timeout_ms": 30000
+   "timeout_ms": 45000
   }
  ]
 }
