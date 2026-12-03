@@ -20,6 +20,8 @@ const DATALESS = new Set([
   "cloud_account_gate",
   "cloud_account_refresh",
   "cloud_account_server_ended_notice",
+  "cloud_account_server_ending_notice",
+  "cloud_account_server_ending_save_done",
   "cloud_account_session_closed",
   "cloud_account_session_opened",
   "cloud_account_sign_out",

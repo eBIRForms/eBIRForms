@@ -511,6 +511,17 @@ export async function flushNowDetailed(): Promise<FlushNowResult> {
   return { ok: done.every((s) => s.ok), failures: done.flatMap((s) => (s.failure ? [s.failure] : [])) };
 }
 
+/** Every open form page: read and save the focused box's pending text without taking the keys out of it. */
+export async function saveNowDetailed(): Promise<FlushNowResult> {
+  const done = await Promise.all(
+    [...live].map(async (s) => {
+      const ok = await s.savePendingNow();
+      return { ok, failure: s.flushFailure() };
+    }),
+  );
+  return { ok: done.every((s) => s.ok), failures: done.flatMap((s) => (s.failure ? [s.failure] : [])) };
+}
+
 /** Every open form page: typing flushed and saved now where autosave may (the frame awaits it before quit or navigation). False when a save was refused (its message was toasted). */
 export async function flushNow(): Promise<boolean> {
   return (await flushNowDetailed()).ok;
@@ -966,6 +977,21 @@ export class FormSession {
     else this.leavers.delete(k);
   }
   private leavers = new Map<string, () => void>();
+
+  /** How amount box k reports the text it is focused in without leaving it (the server-ending save). */
+  registerRead(k: string, read: (() => void) | null) {
+    if (read) this.readers.set(k, read);
+    else this.readers.delete(k);
+  }
+  private readers = new Map<string, () => void>();
+
+  /** The focused amount's pending text enters the staged edits without its box leaving focus. */
+  readFocusedNow() {
+    const held = this.st.focusKey;
+    const kind = held ? this.kindOf.get(held) : undefined;
+    if (!held || !NUMBER_KINDS.has(kind ?? "")) return;
+    this.readers.get(held)?.();
+  }
 
   /**
    * F1: the focused amount box leaves now. flushNow (before quit or navigation) and dispose save in the same turn, where a blur would
@@ -5146,6 +5172,20 @@ export class FormSession {
     if (this.reopening || this.st.loading) await this.ready();
     if (this.reopening) await this.idle();
     this.leaveFocusedNow(true);
+    const failed = this.finish();
+    this.syncPreviewNow();
+    this.publish();
+    if (failed) this.toast(failed, "triangle-alert");
+    this.leaveSaid = failed;
+    return !failed;
+  }
+
+  /** The focused amount is read and saved with the keys still in its box: the server-ended close must lose no digit and never cut typing off. */
+  async savePendingNow(): Promise<boolean> {
+    if (this.disposed) return true;
+    if (this.reopening || this.st.loading) await this.ready();
+    if (this.reopening) await this.idle();
+    this.readFocusedNow();
     const failed = this.finish();
     this.syncPreviewNow();
     this.publish();

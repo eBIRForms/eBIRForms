@@ -188,6 +188,8 @@ export type MaskedFieldProps = Omit<TextFieldProps, "value" | "onChange" | "keyb
   onOutsideKept?: (typed: string, shown: string) => void;
   /** Receives how to leave the box at once, in this turn, as unmount does (no write to the native box): a page that saves before quit or navigation. */
   leaveRef?: (leave: () => void) => void;
+  /** Receives how to report the focused box's current text without leaving it: no blur, no rewrite, no focus or edit-state change. */
+  readRef?: (read: () => void) => void;
 };
 
 interface MaskedProps {
@@ -495,6 +497,14 @@ function MaskedField(props: MaskedProps) {
   // The same leave, asked for by the page (its flush before quit or navigation, its going) while the box has the keys.
   props.field.leaveRef?.(() => {
     if (untracked(focused)) finishLeave(false);
+  });
+  // A pre-close save reads the focused text as a value only. It is not a leave: the keys, the caret, the text and the
+  // edit session stay exactly where they are; the blur later still settles and reports whatever the box holds then.
+  props.field.readRef?.(() => {
+    if (!untracked(focused)) return;
+    const reading = untracked(text);
+    if (!commaValid(reading, true)) return;
+    report(commaValueOf(reading, true));
   });
 
   return (

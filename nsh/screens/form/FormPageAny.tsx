@@ -1,11 +1,12 @@
 // A test fixture, not a screen: the form page for the demo taxpayer, the form named by the test
 // (open(..., { host: { params: { formCode, year, period, mode } } })). Toasts are listed as texts (testID fx-toasts), and the
 // ids of dismissed ones too, so a test reads what the page said.
-import { cleanup, host, mount, signal, Text, View } from "nsh";
+import { cleanup, host, keymap, mount, signal, Text, View } from "nsh";
 import { bir } from "../../bir";
 import "../../theme/fonts";
 import { createDemoTaxpayer, DEMO, installFakeTins, type FakeActivateKind, type FakeTinsKind } from "../../bir/testing";
 import { app, store } from "../../shell";
+import { boot, startServerEndedNoticeWatch } from "../../shell/app";
 import { FormPage, type FormTarget } from "./FormPage";
 import { boxFrames, pollBoxFrames, watchBoxFrames } from "./layoutProbe";
 
@@ -59,6 +60,10 @@ interface Params {
   activate?: FakeActivateKind;
   /** Year facts set for the demo taxpayer before the page opens (e.g. the EOPT tier a queue needs answered). */
   facts?: Record<string, string>;
+  /** Fake the server-ending generations inside this fixture and run the shell's notice watch; cmd+shift+f12 first raises ending, then ended. */
+  serverEndingSave?: boolean;
+  /** The fixture watcher's tick (long enough for the test to type across the armed notice). */
+  serverNoticeMs?: number;
 }
 
 async function seedParity(tin: string) {
@@ -77,6 +82,15 @@ const sessionFields = signal("");
 const probeValue = signal("");
 const probeSamples = signal(0);
 const blurKeys = signal<string[]>([]);
+const readKeys = signal<string[]>([]);
+const saveCalls = signal(0);
+const saveResults = signal<string[]>([]);
+const readCalls = signal(0);
+const serverEndingReadout = signal(0);
+const serverEndedReadout = signal(0);
+const serverSaveAck = signal(0);
+let fixtureServerEnding = 0;
+let fixtureServerEnded = 0;
 let count = 0;
 
 const tinsCalls = signal<string[]>([]);
@@ -96,6 +110,23 @@ function Fixture() {
   cleanup(() => {
     if (probeTimer !== undefined) clearInterval(probeTimer);
   });
+  if (p.serverEndingSave) {
+    const fake = bir as unknown as Record<string, unknown>;
+    fake.cloud_account_server_ending_notice = () => fixtureServerEnding;
+    fake.cloud_account_server_ended_notice = () => fixtureServerEnded;
+    fake.cloud_account_server_ending_save_done = (generation: number) => {
+      serverSaveAck.set(generation);
+      return null;
+    };
+    void boot(undefined, { firstRun: false });
+    cleanup(startServerEndedNoticeWatch(p.serverNoticeMs ?? 1000));
+    keymap.bind("cmd+shift+f12", () => {
+      if (fixtureServerEnding === 0) fixtureServerEnding = 1;
+      else fixtureServerEnded = 1;
+      serverEndingReadout.set(fixtureServerEnding);
+      serverEndedReadout.set(fixtureServerEnded);
+    }, { when: "always" });
+  }
   if (p.compact) app.setPref("compactFormNav", true);
   const seeded = signal(!p.seed);
   if (p.seed) void seedParity(tin).then(() => seeded.set(true));
@@ -119,6 +150,30 @@ function Fixture() {
               s.blur = (key) => {
                 blurKeys.set([...blurKeys(), key]);
                 realBlur(key);
+              };
+              const realSavePending = s.savePendingNow.bind(s);
+              s.savePendingNow = async () => {
+                saveCalls.set(saveCalls() + 1);
+                const ok = await realSavePending();
+                saveResults.set([...saveResults(), ok ? "ok" : "failed"]);
+                return ok;
+              };
+              const realReadFocused = s.readFocusedNow.bind(s);
+              s.readFocusedNow = () => {
+                readCalls.set(readCalls() + 1);
+                realReadFocused();
+              };
+              const realRegisterRead = s.registerRead.bind(s);
+              s.registerRead = (key, read) => {
+                realRegisterRead(
+                  key,
+                  read
+                    ? () => {
+                        readKeys.set([...readKeys(), key]);
+                        read();
+                      }
+                    : read,
+                );
               };
             }
             if (p.reopenOnTinsRead || p.swapFiledOriginalOnTinsRead || p.swapTargetOnTinsRead || p.pickOnTinsRead || p.typeOnTinsRead) {
@@ -176,6 +231,14 @@ function Fixture() {
         <If when={p.observeLeave === true}>
           <Text>{`probe-samples ${probeSamples()}`}</Text>
           <Text>{`blurs ${blurKeys().join(",")}`}</Text>
+          <Text>{`reads ${readKeys().join(",")}`}</Text>
+          <Text>{`savecalls ${saveCalls()}`}</Text>
+          <Text>{`saveresults ${saveResults().join(",")}`}</Text>
+          <Text>{`readcalls ${readCalls()}`}</Text>
+          <Text>{`serverending ${serverEndingReadout()}`}</Text>
+          <Text>{`serverended ${serverEndedReadout()}`}</Text>
+          <Text>{`saveack ${serverSaveAck()}`}</Text>
+          <Text>{`cloudlocked ${app.cloudLocked()}`}</Text>
         </If>
         <Text testID="fx-box-xs">{`boxx ${JSON.stringify(boxFrames())}`}</Text>
         <Each of={toasts()}>{(t) => <Text>{t()}</Text>}</Each>

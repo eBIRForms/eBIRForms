@@ -1,0 +1,3 @@
+python3 scripts/e2e 'check' '1044-server-ending-save' 
+no gpui-agent: recipe files checked by this script only
+1044-server-ending-save.json: 11 recipes, 0 files validated by gpui-agent-cli unknown, 0 problem(s)

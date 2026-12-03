@@ -44,6 +44,10 @@ export function cloud_account_session_opened(): null;
 export function cloud_account_session_closed(): null;
 /** Counts server-ended sign-ins whose close ran in this process; the shell compares generations so the gate returns on every platform. */
 export function cloud_account_server_ended_notice(): number;
+/** Counts server-ended sign-ins after the end is known but before the room closes. Reading this generation arms the shell's bounded pre-close save wait. */
+export function cloud_account_server_ending_notice(): number;
+/** The shell finished its non-blurring pre-close save for one server-ending generation. */
+export function cloud_account_server_ending_save_done(generation: number): null;
 /** Whether the signed-in account signs in on this device for the first time (the welcome line shows); a first time is recorded. False, and nothing recorded, when no account is signed in. The page learns nothing else: what the device keeps is a keyed hash, host-only. */
 export function welcome_first_time(): boolean;
 "#;
@@ -61,6 +65,21 @@ pub fn register(module: HostModule) -> HostModule {
                 crate::session::server_ended_notice() as f64
             ))
         })
+        .function("cloud_account_server_ending_notice", |_| {
+            Ok(HostValue::Number(
+                crate::session::server_ending_notice() as f64
+            ))
+        })
+        .function(
+            "cloud_account_server_ending_save_done",
+            |arguments| {
+                let generation = arguments.integer(0)?;
+                let generation = u64::try_from(generation)
+                    .map_err(|_| HostError::new("generation must not be negative"))?;
+                crate::session::server_ending_save_done(generation);
+                Ok(HostValue::Null)
+            },
+        )
         .function("welcome_first_time", |_| welcome_first_time())
 }
 
