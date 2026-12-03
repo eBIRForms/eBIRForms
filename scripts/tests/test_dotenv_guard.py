@@ -115,6 +115,8 @@ class PassThroughTests(unittest.TestCase):
             line = line.strip()
             if line and not line.startswith("#"):
                 names.update(line.split())
+        # These are skip-listed rather than pinned because tests must not inherit a caller's value,
+        # and no single safe value exists for paths, host keys, validation or print overrides.
         for name in ("GPUI_AGENT_ALLOW_REMOTE", "NSH_DESKTOP_TEST_MODE", "BIR_SFTP_FOLDER",
                      "BIR_SFTP_HOST_KEY_SHA256", "BIR_SFTP_USER", "EBIR_RELAXED_VALIDATION",
                      "BIR_PRINT_OVERRIDES"):
