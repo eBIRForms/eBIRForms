@@ -145,9 +145,24 @@ pub fn room_move_evidence_clear(
         Err(_) => None,
     };
     let pending = record.is_some_and(|record| {
-        record.step >= Step::Copied
+        if !(record.step >= Step::Copied
             && record.step < Step::HashChecked
-            && record.room.as_deref() == Some(room_id.as_str())
+            && record.room.as_deref() == Some(room_id.as_str()))
+        {
+            return false;
+        }
+        // `Copied` is written before the online backup starts so a crash can recognise a
+        // completed copy. If the backup itself failed or the process died inside it, the room
+        // is still empty or partial and does not match that proof. Then there is no copied
+        // room evidence to protect: opening the clean room behind a fresh legacy-unlock retry
+        // is exactly how the claim recovers. A proof-matching room stays pending; start() must
+        // finish its move evidence first.
+        if record.step == Step::Copied
+            && let Some(proof) = &record.copy_proof
+        {
+            return files::logical_copy_matches(&layout.room_database(room_id), proof);
+        }
+        true
     });
     if pending {
         return Err(
@@ -2703,6 +2718,21 @@ pub mod fixture {
         db.set_setting("access_mode", "solo")
             .map_err(|error| error.to_string())?;
         db.set_setting("admin_tin_root", "111111114")
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    /// The planted file with a help-desk legacy lock: `1357` is the administrator credential the
+    /// legacy unlock accepts, while `123456788`'s taxpayer PIN is `2222`. This is a fixed invented
+    /// scratch fixture only; those values are never secrets.
+    pub fn write_locked_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_legacy_fixture(run_folder, target)?;
+        let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
+        db.set_setting("access_mode", "helpdesk")
+            .map_err(|error| error.to_string())?;
+        db.set_setting("app_lock_pin_hash", &crate::crypto::hash_pin("1357"))
+            .map_err(|error| error.to_string())?;
+        db.set_taxpayer_pin_hash("123456788", Some(&crate::crypto::hash_pin("2222")))
             .map_err(|error| error.to_string())?;
         Ok(())
     }
