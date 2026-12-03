@@ -2609,6 +2609,125 @@ class FileTests(unittest.TestCase):
         self.assertIn("BIR_AUTH_BYPASS is present in the launched process", problems)
 
 
+    def test_the_mock_relay_guard_keeps_only_the_runner_started_loopback_url(self):
+        text = (E2E.ROOT / "justfile").read_text(encoding="utf-8")
+        unix_at = text.index("[unix]\nnsh-run-agent")
+        windows_at = text.index("[windows]\nnsh-run-agent")
+        unix = text[unix_at:windows_at]
+        windows = text[windows_at:]
+        self.assertIn('if [ -n "${E2E_MOCK_RELAY:-}" ]; then', unix)
+        self.assertIn('if [ "$E2E_MOCK_RELAY" != "${BIR_RELAY_URL:-}" ]; then', unix)
+        self.assertIn('http://127.0.0.1:*|http://localhost:*|http://\\[::1\\]:*', unix)
+        self.assertIn('keep="$keep BIR_RELAY_URL"', unix)
+        self.assertIn('if ($env:E2E_MOCK_RELAY)', windows)
+        self.assertIn('if ($env:E2E_MOCK_RELAY -cne $env:BIR_RELAY_URL)', windows)
+        self.assertIn('$guardKeep = "$guardKeep BIR_RELAY_URL"', windows)
+
+    def test_a_non_loopback_relay_url_is_still_stripped_without_the_runner_marker(self):
+        bash = script_bash()
+        if bash is None:
+            self.skipTest("no bash on this machine")
+        script = (
+            "BIR_RELAY_URL=https://relay.example; "
+            "source scripts/dotenv-skip-guard.sh; "
+            "if [ -n \"${BIR_RELAY_URL+x}\" ]; then echo present; else echo absent; fi"
+        )
+        ran = subprocess.run([bash, "-c", script], cwd=E2E.ROOT, env={"PATH": os.environ.get("PATH", "")},
+                             capture_output=True, text=True, timeout=10)
+        self.assertEqual((ran.returncode, ran.stdout.strip()), (0, "absent"), ran.stderr)
+
+    def test_runner_steps_need_their_allowance_and_mock_accounts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            suite = suite_of(folder, [{"name": "server-ends", "runner": "end-mock-session"}])
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn("not in the suite", problems)
+            suite["runner_steps"] = ["end-mock-session"]
+            problems = "\n".join(E2E.check_suite(suite, accounts="bypass"))
+            self.assertIn("needs --accounts mock", problems)
+            self.assertEqual(E2E.check_suite(suite, accounts="mock"), [])
+            suite["recipes"][0]["runner"] = "invented"
+            problems = "\n".join(E2E.check_suite(suite, accounts="mock"))
+            self.assertIn("unknown runner step", problems)
+
+    def test_starting_the_mock_relay_can_hold_its_first_answers_unavailable(self):
+        class Alive:
+            pid = 4321
+            returncode = None
+
+            def poll(self):
+                return None
+
+        fake = Alive()
+        calls = []
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+
+            def popen(command, **kwargs):
+                calls.append(command)
+                return fake
+
+            def sleep(seconds):
+                (folder / "mock-relay.log").write_text(
+                    "[mock-relay] listening on http://127.0.0.1:51234\n", encoding="utf-8")
+
+            proc, url, root = E2E.start_mock_relay("just", {}, folder, E2E.RunLog(None, echo=False), 5,
+                                                   popen=popen, sleep=sleep, port=51234, failure="unavailable")
+        self.assertIs(proc, fake)
+        self.assertEqual((url, root), ("http://127.0.0.1:51234", folder / "mock-relay"))
+        self.assertEqual(calls[0][-2:], ["--fail", "unavailable"])
+        self.assertIn("--port", calls[0])
+        self.assertIn("51234", calls[0])
+
+    def test_the_mock_relay_submission_count_counts_only_inbox_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self.assertEqual(E2E.mock_relay_submission_count(root), 0)
+            (root / "inbox" / "2551Qv2018").mkdir(parents=True)
+            (root / "inbox" / "2551Qv2018" / "one.xml").write_text("x", encoding="utf-8")
+            (root / "receipts").mkdir()
+            (root / "receipts" / "not-a-submission.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(E2E.mock_relay_submission_count(root), 1)
+
+    def test_the_server_end_step_restarts_the_relay_accepting_without_exposing_the_token(self):
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        old = object()
+        new = object()
+        stops = []
+        starts = []
+        with tempfile.TemporaryDirectory() as folder:
+            account = Path(folder) / "account.json"
+            account.write_text(json.dumps({"access_token": "secret-access"}), encoding="utf-8")
+            context = {
+                "env": {E2E.ACCOUNT_FILE_VAR: str(account), "BIR_RELAY_URL": "http://127.0.0.1:51234"},
+                "just": "just", "out": Path(folder), "launch_timeout": 5,
+                "mock_relay_state": {"proc": old},
+            }
+
+            def start(*args, **kwargs):
+                starts.append((args, kwargs))
+                return new, "http://127.0.0.1:51234", Path(folder) / "mock-relay"
+
+            log = E2E.RunLog(None, echo=False)
+            with mock.patch.object(E2E.urllib.request, "urlopen", return_value=Response()) as urlopen, \
+                    mock.patch.object(E2E, "start_mock_relay", side_effect=start), \
+                    mock.patch.object(E2E, "stop", side_effect=lambda proc, log, what: stops.append(proc)):
+                error = E2E.end_mock_session_now(context, log)
+        self.assertIsNone(error)
+        self.assertEqual(stops, [old])
+        self.assertIs(context["mock_relay_state"]["proc"], new)
+        self.assertEqual(starts[0][1]["port"], 51234)
+        request = urlopen.call_args[0][0]
+        self.assertEqual(request.get_header("Authorization"), "Bearer secret-access")
+
+
 class SuiteTests(unittest.TestCase):
     def test_desktop_host_features_match_the_pinned_plug(self):
         self.assertEqual(E2E.DESKTOP_HOST_FEATURES, {

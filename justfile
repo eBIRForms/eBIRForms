@@ -1533,7 +1533,20 @@ nsh-run-agent target db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (_
     # recipe manages itself — its mode-dependent sign-in bypass and account servers, the database it resolved, the
     # device folder and account files a mock or test sign-in needs, the agent caller's token — are kept exactly as
     # set; every other listed name dotenv-load exported is removed (#751).
-    export BIR_GUARD_KEEP="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
+    keep="$(grep -v '^#' scripts/test-guard-keep-agent.txt | tr '\n' ' ')"
+    if [ -n "${E2E_MOCK_RELAY:-}" ]; then
+        case "${BIR_RELAY_URL:-}" in
+            http://127.0.0.1:*|http://localhost:*|http://\[::1\]:*) ;;
+            *) echo "nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback" >&2; exit 1 ;;
+        esac
+        if [ "$E2E_MOCK_RELAY" != "${BIR_RELAY_URL:-}" ]; then
+            echo "nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL" >&2
+            exit 1
+        fi
+        keep="$keep BIR_RELAY_URL"
+    fi
+    unset E2E_MOCK_RELAY
+    export BIR_GUARD_KEEP="$keep"
     source scripts/dotenv-skip-guard.sh
     port="${GPUI_AGENT_ADDR##*:}"
     run_args=()
@@ -1772,7 +1785,20 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
     # itself (its mode-dependent sign-in bypass and account servers, the database it resolved, the device folder
     # and account files a mock or test sign-in needs, the agent caller's token) are kept exactly as set; every
     # other listed name dotenv-load exported is removed (#751).
-    $env:BIR_GUARD_KEEP = (Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }) -join ' '
+    $guardKeep = (Get-Content scripts/test-guard-keep-agent.txt | Where-Object { $_ -and -not $_.StartsWith('#') }) -join ' '
+    if ($env:E2E_MOCK_RELAY) {
+        if ($env:BIR_RELAY_URL -notmatch '^http://(localhost|127\.0\.0\.1|\[::1\]):\d+(/|$)') {
+            [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY needs BIR_RELAY_URL on loopback')
+            exit 1
+        }
+        if ($env:E2E_MOCK_RELAY -cne $env:BIR_RELAY_URL) {
+            [Console]::Error.WriteLine('nsh-run-agent: E2E_MOCK_RELAY does not match the runner-started BIR_RELAY_URL')
+            exit 1
+        }
+        $guardKeep = "$guardKeep BIR_RELAY_URL"
+    }
+    Remove-Item Env:E2E_MOCK_RELAY -ErrorAction SilentlyContinue
+    $env:BIR_GUARD_KEEP = $guardKeep
     . ./scripts/test-guard-prologue.ps1
     if ('{{target}}' -eq 'android') {
         # Same Android hand-off as the Unix recipe: the dry-run switches and the data plane's switch and address are baked
