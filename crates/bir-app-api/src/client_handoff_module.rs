@@ -55,6 +55,10 @@ fn client_handoff_state() -> HostResult {
     crate::bir_module::with_reader_ungated(|db| {
         Ok(HostObject::new()
             .field("enabled", client_handoff_enabled(db)?)
+            .field(
+                "client_active",
+                crate::client_session::client_session_active(db),
+            )
             .into())
     })
 }
@@ -84,6 +88,8 @@ pub(crate) const DECLARATIONS: &str = r#"
 export interface ClientHandoffState {
     /** Whether the device offers client sign-in. */
     enabled: boolean;
+    /** A taxpayer client scope is active now; never which TIN it is. */
+    client_active: boolean;
 }
 /** Read the client-handoff switch. */
 export function client_handoff_state(): ClientHandoffState;
