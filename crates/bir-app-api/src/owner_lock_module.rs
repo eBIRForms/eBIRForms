@@ -443,12 +443,13 @@ fn verify_owner_totp(arguments: &HostArguments) -> HostResult {
 /// unlocked) and this process forgot its unlock; false, and nothing done, in a room with no lock (N5) or with no
 /// room open. B2 makes the host enforce it.
 fn lock_now() -> HostResult {
-    crate::account_gate::lock_room_unlocked();
-    crate::account_gate::ensure_signed_in()?;
-    if !crate::bir_module::room_is_open() || crate::bir_module::open_room_has_no_lock_configured()?
+    if !crate::account_gate::is_unlocked()
+        || !crate::bir_module::room_is_open()
+        || crate::bir_module::open_room_has_no_lock_configured()?
     {
         return Ok(HostValue::Bool(false));
     }
+    crate::account_gate::lock_room_unlocked();
     Ok(HostValue::Bool(true))
 }
 
@@ -884,6 +885,30 @@ mod tests {
         }
     }
 
+    /// The real email sign-in moves the process-wide account session, so this test runs in a child.
+    fn isolated(name: &str, body: impl FnOnce()) {
+        const CHILD: &str = "BIR_OWNER_LOCK_TEST_CHILD";
+        if std::env::var_os(CHILD).is_some_and(|running| running == name) {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                &format!("owner_lock_module::tests::{name}"),
+                "--nocapture",
+            ])
+            .env(CHILD, name)
+            .env("EBIR_TEST_ENV", "1")
+            .env("BIR_AUTH_BYPASS", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "{name}: the child failed");
+    }
+
     fn call(name: &str, values: Vec<HostValue>) -> HostResult {
         let module = register(HostModule::new("bir"));
         let arguments = HostArguments::new(values);
@@ -899,6 +924,63 @@ mod tests {
 
     fn pin(value: &str) -> Vec<HostValue> {
         vec![HostValue::Str(value.into())]
+    }
+
+    /// A scripted account server for the email-code path a forgotten-PIN reset relies on.
+    struct ResetEmailHttp;
+
+    impl bir_core::cloud_account::Http for ResetEmailHttp {
+        fn exchange(
+            &mut self,
+            request: &bir_core::cloud_account::HttpRequest,
+        ) -> Result<bir_core::cloud_account::HttpResponse, bir_core::cloud_account::CloudError>
+        {
+            let body = if request.url.ends_with("/auth/email/start") {
+                r#"{"request_id":"reset-request","expires_in":300,"resend_after":300,"code_length":6}"#
+            } else if request.url.ends_with("/auth/email/verify") {
+                r#"{"access_token":"access","refresh_token":"refresh","expires_in":900}"#
+            } else if request.url.ends_with("/me") {
+                r#"{"user_id":"user-email-proof-reset","email":"owner@example.test"}"#
+            } else {
+                return Err(bir_core::cloud_account::CloudError::Network(
+                    "unexpected account-server path".into(),
+                ));
+            };
+            Ok(bir_core::cloud_account::HttpResponse {
+                status: 200,
+                body: body.into(),
+            })
+        }
+    }
+
+    /// Start and approve a real email-code sign-in; the approved verify is what records the reset proof.
+    fn verify_email_code_for_reset(room: &Room) {
+        const SERVER: &str = "https://api.buwiz.com";
+        let pending = room._folder.path().join("reset-pending.json");
+        let account = room._folder.path().join("reset-account.json");
+        temp_env::with_vars(
+            [
+                (
+                    bir_core::email_sign_in::ENV_PENDING_FILE,
+                    Some(pending.to_str().unwrap()),
+                ),
+                (
+                    bir_core::cloud_account::ENV_ACCOUNT_FILE,
+                    Some(account.to_str().unwrap()),
+                ),
+            ],
+            || {
+                let mut http = ResetEmailHttp;
+                crate::cloud_email::start_with(&mut http, SERVER, "owner@example.test", 1_000)
+                    .unwrap();
+                let answer = crate::cloud_email::verify_with(&mut http, "123456", 1_010).unwrap();
+                assert_eq!(
+                    crate::bir_module::to_json(&answer)["outcome"],
+                    "approved",
+                    "the reset proof comes from the real verify path"
+                );
+            },
+        );
     }
 
     fn add_taxpayer(root: &str) {
@@ -984,6 +1066,50 @@ mod tests {
     }
 
     #[test]
+    fn lock_now_signed_out_is_a_noop() {
+        let _room = Room::open("user-lock-signed-out");
+        call("set_owner_pin", pin("0817")).unwrap();
+
+        let answer = crate::account_gate::force_locked(|| call("lock_now", vec![]));
+        assert_eq!(answer.unwrap(), HostValue::Bool(false));
+        assert_eq!(state()["unlocked"], true);
+    }
+
+    #[test]
+    fn lock_now_in_a_client_session_keeps_the_client_scope_and_hides_owner_state() {
+        const CLIENT: &str = "000123453";
+        let _room = Room::open("user-lock-client-session");
+        call("set_owner_pin", pin("0817")).unwrap();
+        crate::bir_module::with_lock_database(|db| {
+            db.set_setting("access_mode", "helpdesk")
+                .map_err(|error| HostError::new(error.to_string()))?;
+            crate::client_session::record_taxpayer_sign_in(db, CLIENT)
+        })
+        .unwrap();
+
+        assert_eq!(call("lock_now", vec![]).unwrap(), HostValue::Bool(true));
+        assert_eq!(
+            crate::account_gate::client_scope().unwrap().as_deref(),
+            Some(CLIENT)
+        );
+        let host = crate::bir_module::module();
+        let auth = crate::bir_module::to_json(
+            &host
+                .call("auth_state", &HostArguments::new(vec![]))
+                .unwrap(),
+        );
+        for key in [
+            "mode",
+            "admin_root",
+            "has_admin_pin",
+            "has_admin_totp",
+            "has_recovery_key",
+        ] {
+            assert!(auth[key].is_null(), "{key} leaked owner state: {auth}");
+        }
+    }
+
+    #[test]
     fn biometric_checks_run_off_the_calling_thread() {
         let _room = Room::open("user-biometric-thread");
         hold::HASHED_ON.lock().unwrap().clear();
@@ -1043,30 +1169,35 @@ mod tests {
 
     #[test]
     fn a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset() {
-        let _room = Room::open("user-email-proof-reset");
-        call("set_owner_pin", pin("0817")).unwrap();
-        record_email_sign_in_for_reset();
-        call("lock_now", vec![]).unwrap();
-        assert_eq!(
-            call("set_owner_pin", pin("2468")).unwrap_err().message(),
-            "Unlock with your current PIN first.",
-            "a proof from before this lock is stale"
-        );
-        record_email_sign_in_for_reset();
-        call("set_owner_pin", pin("2468")).unwrap();
-        assert_eq!(
-            state()["unlocked"],
-            false,
-            "resetting the forgotten PIN never reuses the old unlock"
-        );
-        assert_eq!(
-            call("set_owner_pin", pin("1357")).unwrap_err().message(),
-            "Unlock with your current PIN first.",
-            "the account proof is single use"
-        );
-        assert_eq!(
-            call("verify_owner_pin", pin("2468")).unwrap(),
-            HostValue::Bool(true)
+        isolated(
+            "a_fresh_email_sign_in_permits_exactly_one_locked_owner_pin_reset",
+            || {
+                let room = Room::open("user-email-proof-reset");
+                call("set_owner_pin", pin("0817")).unwrap();
+                verify_email_code_for_reset(&room);
+                call("lock_now", vec![]).unwrap();
+                assert_eq!(
+                    call("set_owner_pin", pin("2468")).unwrap_err().message(),
+                    "Unlock with your current PIN first.",
+                    "a proof from before this lock is stale"
+                );
+                verify_email_code_for_reset(&room);
+                call("set_owner_pin", pin("2468")).unwrap();
+                assert_eq!(
+                    state()["unlocked"],
+                    false,
+                    "resetting the forgotten PIN never reuses the old unlock"
+                );
+                assert_eq!(
+                    call("set_owner_pin", pin("1357")).unwrap_err().message(),
+                    "Unlock with your current PIN first.",
+                    "the account proof is single use"
+                );
+                assert_eq!(
+                    call("verify_owner_pin", pin("2468")).unwrap(),
+                    HostValue::Bool(true)
+                );
+            },
         );
     }
 

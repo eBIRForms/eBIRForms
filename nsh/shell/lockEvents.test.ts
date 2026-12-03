@@ -1,5 +1,5 @@
 import { expect, test } from "nsh/test";
-import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, wakeLocks } from "./lockEvents";
+import { agentLockActive, desktopActionLocks, lifecycleLocks, lockWithSessionReset, ownerGateForLockState, screenLockLocks, screenLockPoll, wakeLocks } from "./lockEvents";
 
 test("mobile background locks; desktop minimising or other background does not", () => {
   expect(lifecycleLocks("background", "ios")).toBe(true);
@@ -13,6 +13,12 @@ test("mobile background locks; desktop minimising or other background does not",
 test("a wake count change locks; the first read and no change do not", () => {
   expect(wakeLocks(0, 0)).toBe(false);
   expect(wakeLocks(4, 5)).toBe(true);
+});
+
+test("the first screen-lock count is only the baseline; a later change locks", () => {
+  expect(screenLockLocks(null, 0)).toBe(false);
+  expect(screenLockLocks(2, 2)).toBe(false);
+  expect(screenLockLocks(2, 3)).toBe(true);
 });
 
 test("close, hide and quit lock; minimise alone does not", () => {
@@ -41,4 +47,15 @@ test("a successful owner lock resets session screens; no lock does not", () => {
   expect(resets).toBe(0);
   expect(lockWithSessionReset(() => true, () => resets++)).toBe(true);
   expect(resets).toBe(1);
+});
+
+
+test("the desktop screen-lock poll keeps the first count as baseline and calls the owner lock only on a later change", () => {
+  const locks: string[] = [];
+  const lock = () => locks.push("lock");
+  expect(screenLockPoll(null, 4, lock)).toBe(4);
+  expect(screenLockPoll(4, 4, lock)).toBe(4);
+  expect(locks).toEqual([]);
+  expect(screenLockPoll(4, 5, lock)).toBe(5);
+  expect(locks).toEqual(["lock"]);
 });

@@ -1,0 +1,134 @@
+[
+  {
+    "click": "frm0605:itemFiscalStartMonth:_1"
+  },
+  {
+    "set": "frm0605:itemYearEndMonth",
+    "value": "12"
+  },
+  {
+    "set": "frm0605:txtYearEnded",
+    "value": "2025"
+  },
+  {
+    "set": "frm0605:txtNoOfSheets",
+    "value": "1"
+  },
+  {
+    "set": "frm0605:txtDueDateMonth",
+    "value": "01"
+  },
+  {
+    "set": "frm0605:txtDueDateDay",
+    "value": "31"
+  },
+  {
+    "set": "frm0605:txtDueDateYear",
+    "value": "2026"
+  },
+  {
+    "set": "frm0605:txtReturnPeriodMonth",
+    "value": "12"
+  },
+  {
+    "set": "frm0605:txtReturnPeriodDay",
+    "value": "31"
+  },
+  {
+    "set": "frm0605:txtReturnPeriodYear",
+    "value": "2025"
+  },
+  {
+    "set": "frm0605:txtTIN1",
+    "value": "123"
+  },
+  {
+    "set": "frm0605:txtTIN2",
+    "value": "456"
+  },
+  {
+    "set": "frm0605:txtTIN3",
+    "value": "788"
+  },
+  {
+    "set": "frm0605:txtBranchCode",
+    "value": "00000"
+  },
+  {
+    "set": "frm0605:txtRDOCode",
+    "value": "039"
+  },
+  {
+    "click": "frm0605:txtClassification:_1"
+  },
+  {
+    "set": "frm0605:txtLineBus",
+    "value": "FICTITIOUS SERVICES"
+  },
+  {
+    "set": "frm0605:txtTaxPayerName",
+    "value": "FICTIONAL TAXPAYER ONE"
+  },
+  {
+    "set": "frm0605:txtTelNum",
+    "value": "021234567"
+  },
+  {
+    "set": "frm0605:txtAddress",
+    "value": "123 FICTITIOUS STREET"
+  },
+  {
+    "set": "frm0605:txtZipCode",
+    "value": "1000"
+  },
+  {
+    "set": "txtEmail",
+    "value": "fictional@example.test"
+  },
+  {
+    "click": "TaxTypeCode10"
+  },
+  {
+    "call": "getTaxTypeCode()"
+  },
+  {
+    "click": "AtcCode27"
+  },
+  {
+    "call": "getATCCode()"
+  },
+  {
+    "click": "frm0605:itemMannerOfPayment:_1"
+  },
+  {
+    "click": "frm0605:itemModeOfPayment:_3"
+  },
+  {
+    "set": "frm0605:txtTax19",
+    "value": "12345.68"
+  },
+  {
+    "set": "frm0605:txtTax20A",
+    "value": "1234.5"
+  },
+  {
+    "set": "frm0605:txtTax20B",
+    "value": "99.995"
+  },
+  {
+    "set": "frm0605:txtTax20C",
+    "value": "1000"
+  },
+  {
+    "call": "validate()"
+  },
+  {
+    "call": "saveXML(false)"
+  },
+  {
+    "call": "saveEncryptedProfile()"
+  },
+  {
+    "wait": 500
+  }
+]
