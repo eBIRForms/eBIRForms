@@ -19,13 +19,16 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, ProtocolObject};
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
 use objc2_foundation::{
-    NSData, NSNotification, NSNotificationCenter, NSObjectProtocol, NSOperationQueue, NSString, NSURL,
+    NSData, NSNotification, NSNotificationCenter, NSObjectProtocol, NSString, NSURL,
 };
+use objc2_quartz_core::CATransaction;
 use objc2_ui_kit::{
-    UIApplication, UIApplicationDidBecomeActiveNotification, UIApplicationDidEnterBackgroundNotification,
-    UIApplicationWillResignActiveNotification, UIColor, UIImage, UIImageView, UIViewContentMode, UIViewController,
-    UIWindow, UIWindowLevelAlert, UIWindowScene, UISceneDidActivateNotification, UISceneWillDeactivateNotification,
-    UIApplicationState,
+    UIApplication, UIApplicationDidBecomeActiveNotification,
+    UIApplicationDidEnterBackgroundNotification, UIApplicationState,
+    UIApplicationWillResignActiveNotification, UIColor, UIImage, UIImageView,
+    UISceneDidActivateNotification, UISceneDidEnterBackgroundNotification,
+    UISceneWillDeactivateNotification, UIViewAutoresizing, UIViewContentMode, UIViewController,
+    UIWindow, UIWindowLevelAlert, UIWindowScene,
 };
 
 /// `UIBackgroundTaskInvalid`.
@@ -46,6 +49,8 @@ thread_local! {
     static TASK: Cell<usize> = const { Cell::new(NO_TASK) };
     /// The privacy window while the app is inactive or away (main thread only).
     static PRIVACY_WINDOW: RefCell<Option<Retained<UIWindow>>> = RefCell::new(None);
+    /// The privacy window's logo image view (main thread only).
+    static PRIVACY_LOGO: RefCell<Option<Retained<UIImageView>>> = RefCell::new(None);
     /// The notification registrations of the privacy cover (main thread only).
     static PRIVACY_OBSERVERS: RefCell<Vec<Retained<ProtocolObject<dyn NSObjectProtocol>>>> = RefCell::new(Vec::new());
 }
@@ -75,7 +80,15 @@ pub(crate) fn system_proof_begin() -> u64 {
     OPEN_SYSTEM_PROOFS.lock().unwrap().insert(id);
     // A prompt can begin after willResignActive has already put the cover up (the first inactive edge can belong to
     // the system sheet itself). Take it down now; the observer will not put it back while this id is open.
-    DispatchQueue::main().exec_async(hide_privacy_cover);
+    DispatchQueue::main().exec_async(|| {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let application = UIApplication::sharedApplication(mtm);
+        if application.applicationState() == UIApplicationState::Active {
+            hide_privacy_cover();
+        }
+    });
     let Ok(when) = DispatchTime::try_from(SYSTEM_PROOF_BOUND) else {
         return id;
     };
@@ -96,7 +109,7 @@ pub(crate) fn system_proof_end(id: u64) {
             return;
         };
         let application = UIApplication::sharedApplication(mtm);
-        if application.applicationState() != UIApplicationState::Active {
+        if application.applicationState() == UIApplicationState::Background {
             // SAFETY: on the main thread.
             unsafe { show_privacy_cover(true) };
         }
@@ -111,7 +124,7 @@ fn system_proof_pending() -> bool {
 ///
 /// NSH sheets, dialogs and the system print sheet are modal presentations of their own; the shell's TSX cover is below
 /// them. This window is above every presentation in the scene, is created synchronously at `willResignActive` (and again
-/// at the background edge as a backstop), and is dropped only at `didBecomeActive`.
+/// at the background edge as a backstop), and stays prepared hidden while the app is active.
 ///
 /// # Safety
 /// Main thread only.
@@ -124,8 +137,10 @@ unsafe fn observe_privacy_lifecycle() {
         let (active, background) = unsafe {
             let name = note.as_ref().name();
             (
-                *name == *UIApplicationDidBecomeActiveNotification || *name == *UISceneDidActivateNotification,
-                *name == *UIApplicationDidEnterBackgroundNotification,
+                *name == *UIApplicationDidBecomeActiveNotification
+                    || *name == *UISceneDidActivateNotification,
+                *name == *UIApplicationDidEnterBackgroundNotification
+                    || *name == *UISceneDidEnterBackgroundNotification,
             )
         };
         if active {
@@ -144,6 +159,7 @@ unsafe fn observe_privacy_lifecycle() {
             UIApplicationDidBecomeActiveNotification,
             UISceneWillDeactivateNotification,
             UISceneDidActivateNotification,
+            UISceneDidEnterBackgroundNotification,
         ]
     };
     let center = NSNotificationCenter::defaultCenter();
@@ -153,27 +169,22 @@ unsafe fn observe_privacy_lifecycle() {
             // SAFETY: the block only touches UIKit objects on the main queue it is delivered on, and the returned
             // observer is retained here so the registration stays alive for the process.
             observers.push(unsafe {
-                center.addObserverForName_object_queue_usingBlock(
-                    Some(name),
-                    None,
-                    Some(&NSOperationQueue::mainQueue()),
-                    &block,
-                )
+                center.addObserverForName_object_queue_usingBlock(Some(name), None, None, &block)
             });
         }
     });
 }
 
-/// Shows the white logo cover over the scene's whole window hierarchy, if it is not already up.
+/// Creates the hidden white logo cover window if it does not exist yet, and answers it.
 ///
 /// # Safety
 /// Main thread only.
-unsafe fn show_privacy_cover(except_system_proof: bool) {
-    if (except_system_proof && system_proof_pending()) || PRIVACY_WINDOW.with(|window| window.borrow().is_some()) {
-        return;
+unsafe fn privacy_cover_window() -> Option<Retained<UIWindow>> {
+    if let Some(window) = PRIVACY_WINDOW.with(|window| window.borrow().clone()) {
+        return Some(window);
     }
     let Some(mtm) = MainThreadMarker::new() else {
-        return;
+        return None;
     };
     let application = UIApplication::sharedApplication(mtm);
     // The app has one scene; connectedScenes is the non-deprecated way to reach it. (keyWindow and windows are
@@ -188,41 +199,72 @@ unsafe fn show_privacy_cover(except_system_proof: bool) {
     }
     let Some(scene) = scene else {
         tracing::warn!("privacy cover: the app has no window scene");
-        return;
+        return None;
     };
     let window = UIWindow::initWithWindowScene(UIWindow::alloc(mtm), &scene);
     // Above UIWindowLevelAlert, so presented sheets and alerts are below it too.
     // SAFETY: an immutable UIKit constant.
     window.setWindowLevel(unsafe { UIWindowLevelAlert } + 1.0);
     window.setUserInteractionEnabled(false);
+    window.setHidden(true);
 
     let controller = UIViewController::init(UIViewController::alloc(mtm));
     if let Some(root) = controller.view() {
         root.setBackgroundColor(Some(&UIColor::whiteColor()));
         // SAFETY: the bytes are the compile-time logo asset and outlive the call; NSData copies them.
-        let data = unsafe { NSData::dataWithBytes_length(LOGO_PNG.as_ptr() as *const c_void, LOGO_PNG.len()) };
+        let data = unsafe {
+            NSData::dataWithBytes_length(LOGO_PNG.as_ptr() as *const c_void, LOGO_PNG.len())
+        };
         if let Some(image) = UIImage::imageWithData_scale(&data, 1.0) {
             let logo = UIImageView::initWithImage(UIImageView::alloc(mtm), Some(&image));
             logo.setFrame(window.bounds());
+            logo.setAutoresizingMask(
+                UIViewAutoresizing::FlexibleWidth | UIViewAutoresizing::FlexibleHeight,
+            );
             logo.setContentMode(UIViewContentMode::Center);
             root.addSubview(&logo);
+            PRIVACY_LOGO.with(|slot| {
+                *slot.borrow_mut() = Some(logo.clone());
+            });
         }
     }
     window.setRootViewController(Some(&controller));
-    window.setHidden(false);
     PRIVACY_WINDOW.with(|slot| {
-        *slot.borrow_mut() = Some(window);
+        *slot.borrow_mut() = Some(window.clone());
     });
+    Some(window)
 }
 
-/// Takes the privacy window down once the app is active again.
+/// Shows the prepared white logo cover over the scene's whole window hierarchy.
+///
+/// # Safety
+/// Main thread only.
+unsafe fn show_privacy_cover(except_system_proof: bool) {
+    if except_system_proof && system_proof_pending() {
+        return;
+    }
+    // SAFETY: the caller guarantees the main thread.
+    let Some(window) = (unsafe { privacy_cover_window() }) else {
+        return;
+    };
+    if !window.isHidden() {
+        return;
+    }
+    if let Some(logo) = PRIVACY_LOGO.with(|logo| logo.borrow().clone()) {
+        logo.setFrame(window.bounds());
+    }
+    window.setHidden(false);
+    window.layoutIfNeeded();
+    // Resignation and the snapshot are the same edge: flush the layer transaction now, not on the next runloop turn.
+    CATransaction::flush();
+}
+
+/// Takes the privacy window down once the app is active again. The window stays prepared for the next edge.
 fn hide_privacy_cover() {
-    PRIVACY_WINDOW.with(|slot| {
-        if let Some(window) = slot.borrow_mut().take() {
-            window.setHidden(true);
-            window.setRootViewController(None);
-        }
-    });
+    let window = PRIVACY_WINDOW.with(|slot| slot.borrow().clone());
+    if let Some(window) = window {
+        window.setHidden(true);
+    }
 }
 
 /// Opens `url` (already checked by bir-core) in the system browser and answers whether UIKit opened it.
@@ -252,13 +294,16 @@ fn open_url(url: &str) -> Result<(), String> {
 /// # Safety
 /// Main thread only.
 unsafe fn open_on_main(url: &str, answer: Option<mpsc::Sender<bool>>) -> Result<(), String> {
-    let address = NSURL::URLWithString(&NSString::from_str(url)).ok_or("Not a URL iOS can open.")?;
+    let address =
+        NSURL::URLWithString(&NSString::from_str(url)).ok_or("Not a URL iOS can open.")?;
     // SAFETY: documented UIKit and Foundation API, on the main thread (the caller's contract). The completion block
     // runs once, on the main thread.
     unsafe {
         let application = shared_application().ok_or("UIKit has no application.")?;
-        let options: Retained<AnyObject> =
-            msg_send![AnyClass::get(c"NSDictionary").ok_or("Foundation is missing.")?, dictionary];
+        let options: Retained<AnyObject> = msg_send![
+            AnyClass::get(c"NSDictionary").ok_or("Foundation is missing.")?,
+            dictionary
+        ];
         let done = RcBlock::new(move |opened: Bool| {
             if let Some(answer) = &answer {
                 let _ = answer.send(opened.as_bool());

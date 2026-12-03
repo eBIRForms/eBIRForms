@@ -7,6 +7,7 @@ import {
   Button, Collapsible, Dialog as BaseDialog, Menu as BaseMenu, MenuItem as BaseMenuItem, MenuSeparator as BaseMenuSeparator,
   Popover as BasePopover, Sheet as BaseSheet, Toast, type ToastEntry, ToastManager, ToastStack, Tooltip as BaseTooltip,
 } from "nsh/base";
+import { systemProofPending } from "../lib/systemProof";
 import { SIZE } from "../theme/tokens";
 import { AppButton, IconButton } from "./buttons";
 import type { IconName } from "./icons";
@@ -23,7 +24,7 @@ type Align = "start" | "center" | "end";
  */
 function LayerPrivacyCover() {
   return (
-    <If when={(platform.os === "ios" || platform.os === "android") && lifecycle() !== "active"}>
+    <If when={(platform.os === "ios" || platform.os === "android") && (lifecycle() === "background" || (lifecycle() === "inactive" && !systemProofPending()))}>
       <Overlay testID="layer-privacy-cover" class="inset-0 bg-background" />
     </If>
   );

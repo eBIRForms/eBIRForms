@@ -16,9 +16,11 @@
    "screenshot": true
   },
   {
-   "id": "external-capture-window",
-   "op": "wait",
-   "timeout_ms": 10000
+   "id": "capture-complete",
+   "op": "wait_until",
+   "target": "print-native-preview",
+   "exists": false,
+   "timeout_ms": 45000
   }
  ]
 }

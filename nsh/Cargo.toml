@@ -111,6 +111,7 @@ objc2-local-authentication = { version = "0.3.2", default-features = false, feat
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "objc2", "CFCGTypes"] }
 # The native privacy cover (src/phone_ios.rs): a UIWindow above every presented sheet while the app is inactive.
+objc2-quartz-core = { version = "0.3.2", default-features = false, features = ["CATransaction"] }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-core-foundation", "UIApplication", "UIColor", "UIGeometry", "UIImage", "UIImageView", "UIResponder", "UIScene", "UIView", "UIViewController", "UIWindow", "UIWindowScene"] }
 # The pre-main logger installs no kit patch: it delegates each already-masked record to the kit's own unified-log
 # writer, so system-log categories, chunking and stderr behavior stay the kit's.
