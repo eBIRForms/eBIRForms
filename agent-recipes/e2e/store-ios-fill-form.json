@@ -34,14 +34,6 @@
    ]
   },
   {
-   "id": "s1",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:amendedRtn_1",
-   "needs": [
-    "radio-visible"
-   ]
-  },
-  {
    "id": "s2",
    "op": "scroll_until",
    "target": "form-scroll",
@@ -49,7 +41,7 @@
    "dy": 600,
    "max_steps": 8,
    "needs": [
-    "s1"
+    "radio-visible"
    ]
   },
   {
@@ -176,25 +168,6 @@
    "screenshot": true,
    "needs": [
     "s15"
-   ]
-  },
-  {
-   "id": "s17",
-   "op": "scroll_until",
-   "target": "form-scroll",
-   "until": "fp-frm2551Qv2018:amendedRtn_2",
-   "dy": -600,
-   "max_steps": 8,
-   "needs": [
-    "s16"
-   ]
-  },
-  {
-   "id": "s18",
-   "op": "click",
-   "target": "fp-frm2551Qv2018:amendedRtn_2",
-   "needs": [
-    "s17"
    ]
   }
  ]
