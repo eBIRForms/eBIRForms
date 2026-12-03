@@ -2007,6 +2007,14 @@ nsh-run-agent target $db=env_var_or_default("BIR_DATABASE_PATH", "") *args="": (
 e2e target="check" suite="smoke" *args="":
     {{PYTHON}} scripts/e2e {{quote(target)}} {{quote(suite)}} {{args}}
 
+# Microsoft Store screenshots on a seeded scratch device; default Windows, pass another target only for a port of the suite.
+store-shots target="windows" *args="":
+    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots --accounts mock {{args}}
+
+# App Store screenshots on a seeded scratch device; default iOS, pass macos/linux/windows/android for another target.
+store-shots-apple target="ios" *args="":
+    {{PYTHON}} scripts/e2e {{quote(target)}} store-shots-apple --accounts mock {{args}}
+
 # NSH: the Android device choice and token hand-off of nsh-run-agent, against a stand-in adb (no device needed).
 [unix]
 nsh-agent-handoff-test:

@@ -27,7 +27,7 @@
     }
    }
   },
-  { "name": "sign-out-a", "desktop": "sign-out-mock-desktop.wants", "phone": "sign-out-mock-phone.wants", "required": true },
+  { "name": "sign-out-a", "desktop": "sign-out-mock-desktop.wants", "linux": "sign-out-mock-phone.wants", "phone": "sign-out-mock-phone.wants", "required": true },
   { "name": "account-b-sign-in", "file": "account-927-b.wants", "sign_in": true, "required": true, "accounts": "mock" },
   { "name": "setup-start-b", "file": "setup-start.wants", "required": true },
   {
@@ -36,7 +36,7 @@
    "linux": "sign-up-linux.wants",
    "phone": "sign-up-phone.json",
    "required": true,
-   "set": { "tin": "12345678800000", "name": "E2E SECOND TAXPAYER" },
+   "set": { "tin": "12345678800000", "name": "E2E SECOND TAXPAYER", "tin_root": "123456788" },
    "resolve": {
     "tin_field": {
      "role": ["textbox", "textfield"],
@@ -45,8 +45,8 @@
     }
    }
   },
-  { "name": "sign-out-b", "desktop": "sign-out-mock-desktop.wants", "phone": "sign-out-mock-phone.wants", "required": true },
+  { "name": "sign-out-b", "desktop": "sign-out-mock-desktop.wants", "linux": "sign-out-mock-phone.wants", "phone": "sign-out-mock-phone.wants", "required": true },
   { "name": "account-a-return", "file": "account-927-a-return.wants", "sign_in": true, "required": true, "accounts": "mock" },
-  { "name": "account-a-data", "file": "account-927-a-data.wants", "required": true, "set": { "name": "E2E SMOKE TAXPAYER" } }
+  { "name": "account-a-data", "file": "account-927-a-data.wants", "linux": "account-927-a-data-linux.wants", "required": true, "set": { "name": "E2E SMOKE TAXPAYER" } }
  ]
 }
