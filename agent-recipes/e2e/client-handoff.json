@@ -19,19 +19,18 @@
   "recipes": [
     {
       "name": "sign-in-mock-fresh",
-      "file": "sign-in-mock-fresh.wants",
       "sign_in": true,
       "required": true,
-      "accounts": "mock"
+      "accounts": "mock",
+      "file": "sign-in-mock-fresh.wants"
     },
     {
       "name": "setup-start",
-      "file": "setup-start.wants",
-      "required": true
+      "required": true,
+      "file": "setup-start.wants"
     },
     {
       "name": "sign-up",
-      "file": "sign-up-linux.wants",
       "required": true,
       "resolve": {
         "tin_field": {
@@ -42,39 +41,44 @@
           "name_regex": "^TIN, 9 digits",
           "before_first_use": true
         }
-      }
+      },
+      "linux": "sign-up-linux.wants",
+      "macos": "sign-up-macos.wants"
     },
     {
       "name": "client-second-profile",
-      "file": "client-second-profile.json",
       "plane": "data",
-      "required": true
+      "required": true,
+      "file": "client-second-profile.json"
     },
     {
       "name": "linux-enable-client-handoff",
-      "file": "linux-enable-client-handoff.json",
-      "required": true
+      "required": true,
+      "linux": "linux-enable-client-handoff.json",
+      "macos": "macos-enable-client-handoff.json"
     },
     {
       "name": "linux-client-sign-in-open",
-      "file": "linux-client-sign-in-open.json",
-      "required": true
+      "required": true,
+      "linux": "linux-client-sign-in-open.json",
+      "macos": "macos-client-sign-in-open.json"
     },
     {
       "name": "linux-client-sign-in-submit",
-      "file": "linux-client-sign-in-submit.json",
       "required": true,
-      "sign_in": true
+      "sign_in": true,
+      "file": "linux-client-sign-in-submit.json"
     },
     {
       "name": "linux-client-scope-proof",
-      "file": "linux-client-scope-proof.json",
-      "required": true
+      "required": true,
+      "file": "linux-client-scope-proof.json"
     },
     {
       "name": "linux-owner-return",
-      "file": "linux-owner-return.json",
-      "required": true
+      "required": true,
+      "linux": "linux-owner-return.json",
+      "macos": "macos-owner-return.json"
     }
   ]
 }
