@@ -489,6 +489,29 @@ class SafetyTests(unittest.TestCase):
         self.assertNotIn("BIR_SFTP_HOST", env)
         self.assertNotIn("BIR_SFTP_LIVE", env)
 
+    def test_a_suite_launch_env_is_allowlisted_and_dotenv_guarded(self):
+        env = E2E.launch_env({"BIR_PRINT_PREVIEW_SIZE": "900x900"}, "tok", "127.0.0.1:1")
+        out = E2E.apply_suite_launch_env(env, {"launch_env": {"BIR_PRINT_PREVIEW_SIZE": "1440x900"}})
+        self.assertEqual(out["BIR_PRINT_PREVIEW_SIZE"], "1440x900")
+        self.assertIn("BIR_PRINT_PREVIEW_SIZE", E2E.dotenv_skip_keys(out[E2E.DOTENV_SKIP]))
+
+    def test_check_suite_validates_a_suite_launch_env(self):
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "shot.wants", "wait_until gate-start --timeout-ms 100\n")
+            for launch, wanted in (
+                ({"BIR_PRINT_PREVIEW_SIZE": "1440x900"}, []),
+                ({"PATH": "/bin"}, ["may not name PATH"]),
+                ({"BIR_PRINT_PREVIEW_SIZE": "1440"}, ["must match"]),
+            ):
+                with self.subTest(launch=launch):
+                    suite = suite_of(folder, [{"name": "shot", "file": "shot.wants"}])
+                    suite["launch_env"] = launch
+                    problems = E2E.check_suite(suite)
+                    for text in wanted:
+                        self.assertIn(text, "\n".join(problems))
+                    if not wanted:
+                        self.assertEqual(problems, [])
+
     def test_a_launcher_can_remove_a_pinned_key_without_letting_dotenv_restore_it(self):
         env = E2E.launch_env({}, "tok", "127.0.0.1:1")
         E2E.remove_launch_key(env, "BIR_AUTH_BYPASS")
@@ -2599,6 +2622,26 @@ class SignInBoundaryParserTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertIn("sign_in recipes may use only",
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
+
+    def test_an_explicit_screenshot_result_is_copied_into_the_recipe_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "scratch" / "print-preview.png"
+            source.parent.mkdir()
+            source.write_bytes(b"\x89PNG\r\n\x1a\n" + b"png")
+            evidence = root / "evidence"
+            evidence.mkdir()
+            receipt_path = evidence / "receipt.json"
+            receipt = {"steps": [{"id": "shot-print", "result": {"path": str(source)}}]}
+            out = E2E.materialize_explicit_screenshots(receipt, receipt_path, evidence)
+            copied = evidence / "shot-print-explicit.png"
+            self.assertEqual(out["steps"][0]["result"]["path"], str(copied))
+            self.assertEqual(copied.read_bytes(), source.read_bytes())
+
+    def test_sign_in_viewport_is_an_observation_only_step(self):
+        steps = [{"op": "viewport", "width": 1440, "height": 900},
+                 {"op": "wait_until", "target": "gate-root", "screenshot": True}]
+        self.assertEqual(E2E.step_problems(steps, E2E.mock_account_params(), "x.json", {"sign_in": True}, accounts="mock"), [])
 
     def test_sign_in_observation_screenshots_are_allowed_only_before_secret_entry(self):
         before = [{"op": "wait_until", "target": "gate-root", "screenshot": True},
