@@ -99,6 +99,19 @@ class PassThroughTests(unittest.TestCase):
             self.assertRegex(name, r"^[A-Za-z][A-Za-z0-9_]*(\(x86\))?$")
         self.assertIn("PATH", PASS)
 
+    def test_the_issue_751_extra_names_are_skip_listed(self):
+        names = set()
+        for line in (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                names.update(line.split())
+        # These are skip-listed rather than pinned because tests must not inherit a caller's value,
+        # and no single safe value exists for paths, host keys, validation or print overrides.
+        for name in ("GPUI_AGENT_ALLOW_REMOTE", "NSH_DESKTOP_TEST_MODE", "BIR_SFTP_FOLDER",
+                     "BIR_SFTP_HOST_KEY_SHA256", "BIR_SFTP_USER", "EBIR_RELAXED_VALIDATION",
+                     "BIR_PRINT_OVERRIDES"):
+            self.assertIn(name, names)
+
 
 class RecipeShapeTests(unittest.TestCase):
     def test_the_known_test_recipes_survive_the_derivation(self):
@@ -192,15 +205,32 @@ class EmptiedEnvironmentTests(unittest.TestCase):
         planted = {"BUWIZ_RELAY_SEND": "x", "DEVELOPER_MODE": "1", "BIR_LOG_DIR": "/tmp/x",
                    "BIR_GUARD_KEEP": "BUWIZ_RELAY_SEND", "SOMETHING_NEVER_HEARD_OF": "1",
                    "BIR_PRINT_BLESS_INVENTORY": "0", "GOOGLE_CLIENT_SECRET": "x", "HOME": "/invented"}
-        # Seed exactly what the pass-through contract promises: the pass-through names the launching
-        # machine actually has (on Windows that is SystemRoot, TEMP, PATHEXT — the child cannot start
-        # or make a temp folder without them), never anything else, plus the planted leak attempts.
-        env = {}
-        for name, value in os.environ.items():
-            if name in PASS or any(name.startswith(prefix) for prefix in PREFIXES):
-                env[name] = value
+        # Do not seed this controlled run from the caller's exported names: a pass-through value can
+        # itself be broken on a developer machine (for example TMPDIR in a repository .env pointing at
+        # a missing folder made all three recipes fail before their first probe). Unix needs only the
+        # fixed system utility path; Windows needs its real process-creation anchors. Everything else
+        # is a deterministic pass-through representative, so the result judges the recipe text alone.
         if sys.platform == "win32":
-            env.setdefault("SystemRoot", os.environ.get("SystemRoot", r"C:\Windows"))
+            env = {"PATH": os.environ.get("PATH", os.defpath)}
+            for boot in ("SystemRoot", "TEMP", "TMP", "PATHEXT", "COMSPEC"):
+                if boot in os.environ:
+                    env[boot] = os.environ[boot]
+            env.setdefault("SystemRoot", r"C:\Windows")
+        else:
+            env = {"PATH": "/usr/bin:/bin", "TMPDIR": "/tmp"}
+        env.update({
+            "CARGO_HOME": "/guard-pass-through/cargo",
+            "RUSTUP_HOME": "/guard-pass-through/rustup",
+            "RUSTUP_TOOLCHAIN": "guard-toolchain",
+            "CARGO_TARGET_DIR": "/guard-pass-through/target",
+            "ANDROID_HOME": "/guard-pass-through/android-sdk",
+            "ANDROID_SDK_ROOT": "/guard-pass-through/android-sdk",
+            "ANDROID_NDK_HOME": "/guard-pass-through/android-ndk",
+            "NSH_TOOLS": "/guard-pass-through/nsh-tools",
+            "OPENSSL_GUARD_SEEDED": "1",
+            "LC_GUARD_SEEDED": "1",
+            "LANG": "C.UTF-8",
+        })
         env.update(planted)
         allowed_extra = set(PINS) | {"HOME", "XDG_DATA_HOME", "BIR_TEST_REAL_HOME", "CARGO_HOME", "RUSTUP_HOME",
                                      "PWD", "SHLVL", "_", "OLDPWD", "CARGO_TARGET_DIR", "BIR_DOTENV_SKIP",
