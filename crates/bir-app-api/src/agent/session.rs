@@ -332,8 +332,13 @@ impl Session {
         let mock = bir_core::config::var("E2E_ACCOUNTS")
             .map(|value| value == "mock")
             .unwrap_or(false);
-        if !(bir_core::db::test_environment() && mock && bir_core::config::var(bir_core::platform::DEVICE_DIR_ENV).is_ok()) {
-            return Err("test.owner_pin_set runs only in the e2e runner's mock scratch device".into());
+        if !(bir_core::db::test_environment()
+            && mock
+            && bir_core::config::var(bir_core::platform::DEVICE_DIR_ENV).is_ok())
+        {
+            return Err(
+                "test.owner_pin_set runs only in the e2e runner's mock scratch device".into(),
+            );
         }
         crate::account_gate::ensure_signed_in().map_err(|error| error.message().to_string())?;
         let typed = args
@@ -351,7 +356,9 @@ impl Session {
         crate::account_gate::unlock_room(generation, crate::account_gate::UnlockSubject::Owner)
             .map_err(|error| error.message().to_string())?;
         self.commands.push(json!({"op": "account_open"}));
-        Ok(DispatchResult::json(json!({"status": "ok", "owner_pin_set": true, "unlocked": true})))
+        Ok(DispatchResult::json(
+            json!({"status": "ok", "owner_pin_set": true, "unlocked": true}),
+        ))
     }
 
     fn profile_save(&mut self, args: &Value) -> Result<DispatchResult, String> {
