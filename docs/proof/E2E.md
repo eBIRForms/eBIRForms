@@ -8,6 +8,7 @@ platform, so that no machine writes a driver of its own. A run starts the app, r
 just e2e check smoke                                                   # no app: is every recipe of the suite sound?
 just e2e macos smoke --allow-send                                      # the whole smoke suite in a real window
 just e2e android smoke --only sign-up --only navigate                  # a part of it (no Queue: no --allow-send)
+just store-shots ios                                                   # the store-shots suite through the mock sign-in
 ```
 
 `target` is `macos`, `linux`, `windows`, `ios` (the Simulator) or `android` (the emulator). The command is
@@ -361,6 +362,10 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
   checks the live window's `hello.features`, so a host can use features it actually lists and is refused before any
   recipe starts when it does not;
 - then `gpui-agent recipe validate` on each file the installed client can read.
+
+## The store-shots suite (`agent-recipes/e2e/store-shots.json`)
+
+`just store-shots [target]` is the store-listing capture entry point: it runs `scripts/e2e <target> store-shots --accounts mock` on a scratch device with invented review data. The suite walks sign-in and first-run setup, then the screens the store listings show (home, forms, a filled return, validation, totals, print preview, calendar, profile and dark mode where the listing uses them), writing the capture screenshots into the run's evidence folder. It is a visual-capture suite, not permission to use real taxpayer data or a production account.
 
 ## The smoke suite (`agent-recipes/e2e/smoke.json`)
 
