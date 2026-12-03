@@ -557,18 +557,27 @@ mod tests {
     }
 
     #[test]
-    fn outlook_and_yahoo_shapes_verify_with_aligned_dkim() {
-        for (host, authserv) in [
-            ("outlook.office365.com", "protection.outlook.com"),
-            ("imap.mail.yahoo.com", "mta1.yahoo.com"),
-        ] {
-            let raw = message(&format!(
-                "Authentication-Results: {authserv}; dkim=pass header.i=@bir.gov.ph; spf=pass smtp.mailfrom=ebirforms-noreply@bir.gov.ph"
-            ));
-            assert_eq!(
-                receipt_is_authenticated(&authentication_verdict_for_message(&raw, host)),
-                Authenticity::Verified
-            );
-        }
+    fn outlook_and_yahoo_documented_shapes_verify_with_aligned_dkim() {
+        // Microsoft Learn's Microsoft 365 Authentication-Results shape: protection.outlook.com,
+        // SPF with a parenthesized reason and smtp.mailfrom, DKIM with header.d, and DMARC
+        // action/header.from. https://learn.microsoft.com/en-us/defender-office-365/message-headers-eop-mdo
+        let outlook = message(
+            "Authentication-Results: protection.outlook.com; spf=pass (sender IP is 192.0.2.10) smtp.mailfrom=ebirforms-noreply@bir.gov.ph; dkim=pass (signature was verified) header.d=bir.gov.ph; dmarc=pass action=none header.from=bir.gov.ph",
+        );
+        let verdict = authentication_verdict_for_message(&outlook, "outlook.office365.com");
+        assert_eq!(verdict.dkim_domain.as_deref(), Some("bir.gov.ph"));
+        assert_eq!(verdict.spf_domain.as_deref(), Some("bir.gov.ph"));
+        assert_eq!(receipt_is_authenticated(&verdict), Authenticity::Verified);
+
+        // Yahoo's compact public shape: mta*.mail.yahoo.com, spf smtp.mailfrom as a mailbox,
+        // DKIM as header.i=@domain, and dmarc header.from.
+        // https://inboxguard.io/guides/authentication-results-header-quirks-gmail-yahoo-outlook
+        let yahoo = message(
+            "Authentication-Results: mta1234.mail.yahoo.com; spf=pass smtp.mailfrom=bounce@bir.gov.ph; dkim=pass header.i=@bir.gov.ph; dmarc=pass header.from=bir.gov.ph",
+        );
+        let verdict = authentication_verdict_for_message(&yahoo, "imap.mail.yahoo.com");
+        assert_eq!(verdict.dkim_domain.as_deref(), Some("bir.gov.ph"));
+        assert_eq!(verdict.spf_domain.as_deref(), Some("bir.gov.ph"));
+        assert_eq!(receipt_is_authenticated(&verdict), Authenticity::Verified);
     }
 }

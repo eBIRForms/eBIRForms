@@ -5880,6 +5880,41 @@ mod tests {
         );
     }
 
+    /// A real backup exported by main at e0fea340b (migration v26, before receipt
+    /// authentication) restores as unchecked evidence here: no false all-false verdict is
+    /// invented, so the poll can read the mail again and a later verified read can upgrade it.
+    #[test]
+    fn a_main_exported_backup_restores_receipts_as_unchecked() {
+        let directory = tempdir().unwrap();
+        let archive = directory.path().join("main-v26-export.zip");
+        std::fs::write(
+            &archive,
+            include_bytes!("../tests/fixtures/main-v26-export.zip"),
+        )
+        .unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        import_profile_data(&db, &archive).unwrap();
+        let rows: i64 = db
+            .conn
+            .query_row("SELECT count(*) FROM submission_receipts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(rows, 2, "every receipt in the real main backup restores");
+        let unchecked: i64 = db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM submission_receipts WHERE auth_trusted_header IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            unchecked, rows,
+            "main has no evidence to carry: rows stay unchecked"
+        );
+    }
+
     /// #860 box 2: an original's and an amendment's receipt share one filename. The archive
     /// carries each under its own zip entry name; restoring keeps EVERY receipt as its own row.
     #[test]
