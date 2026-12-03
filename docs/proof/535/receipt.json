@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "lock-no-biometric",
+  "fingerprint": "fnv1a64:5f3fcc598ae933df",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 386
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 59
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 415
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 13
+    },
+    {
+      "id": "s5",
+      "ok": true,
+      "elapsed_ms": 95,
+      "screenshot": {
+        "path": "<run-evidence>",
+        "ok": true
+      }
+    },
+    {
+      "id": "s6",
+      "ok": true,
+      "elapsed_ms": 97,
+      "screenshot": {
+        "path": "<run-evidence>",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "<run-evidence>",
+      "ok": true
+    },
+    {
+      "path": "<run-evidence>",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 1069
+}

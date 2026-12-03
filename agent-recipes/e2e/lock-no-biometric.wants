@@ -1,0 +1,9 @@
+# #535 no-biometrics fallback, desktop: this Mac has no Touch ID, so after the owner PIN is set the lock page
+# shows the PIN and never a biometric button. The sign-in recipe before this one passes straight from Set PIN
+# to the first-run setup: no biometric offer appears on a machine without biometrics.
+click account-row
+wait_until menu-lock --timeout-ms 5000
+click menu-lock
+wait_until owner-lock-page --timeout-ms 10000
+assert owner-lock-pin --visible --screenshot
+assert lock-biometric --absent --screenshot
