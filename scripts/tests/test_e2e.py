@@ -2932,9 +2932,14 @@ class SuiteTests(unittest.TestCase):
                 steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
                 ids = [step.get("id") for step in steps]
                 self.assertLess(ids.index("i15d"), ids.index("i15u"), file)
-                self.assertLess(ids.index("i15u"), ids.index("eoptn-scroll"), file)
+                sync = "eoptn-visible" if file == "queue-phone.json" else "eoptn-scroll"
+                self.assertLess(ids.index("i15u"), ids.index(sync), file)
                 scroll = steps[ids.index("i15u")]
                 self.assertEqual((scroll["op"], scroll["target"], scroll["dy"]), ("scroll", "form-scroll", 600), file)
+                sync_step = steps[ids.index(sync)]
+                if sync == "eoptn-visible":
+                    self.assertEqual((sync_step["op"], sync_step["target"], sync_step["until"]),
+                                     ("scroll_until", "form-scroll", "fp-frm2551Qv2018:taxRateNA"), file)
 
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
