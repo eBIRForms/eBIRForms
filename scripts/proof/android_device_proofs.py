@@ -279,9 +279,14 @@ def main():
     time.sleep(.8)
     start_activity(dev_port, port)
     # The lock can be applied asynchronously after the activity returns; the recipe's wait is the proof.
-    r = recipe(window, "android-owner-return.json", params, d531 / "owner-return", log)
-    copy_step_png(d531 / "owner-return", r, "s4", d531 / "owner-pin-return-home.png")
-    record(rows, "owner PIN returns", file="owner-pin-return-home.png", receipt="owner-return/receipt.json")
+    # A failure is evidence too: record it and keep the platform rows that do not depend on this unlock.
+    try:
+        r = recipe(window, "android-owner-return.json", params, d531 / "owner-return", log)
+        copy_step_png(d531 / "owner-return", r, "s4", d531 / "owner-pin-return-home.png")
+        record(rows, "owner PIN returns", file="owner-pin-return-home.png", receipt="owner-return/receipt.json")
+    except Exception as error:
+        adb_shot(d531 / "owner-pin-return-missing.png")
+        record(rows, "owner PIN returns", ok=False, file="owner-pin-return-missing.png", receipt="owner-return/receipt.json", reason=scrub(error))
 
     # Screen off/on while unlocked. adb performs the power/lockscreen operations.
     key(26)
