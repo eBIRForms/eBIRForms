@@ -23,6 +23,13 @@ test("phone: the interface's client switch decides whether Client sign-in is off
   expect(on.shows("id:lock-client-sign-in")).toBe(true);
 });
 
+test("phone: a lost device store cannot enter client sign-in, so the link is hidden", async () => {
+  const app = await open("./LockPagesDemo.tsx", { host: { params: { page: "lock", biometric: "none", lost: true, client: true } } });
+  expect(app.texts()).toContain("This device's lock can't be read. Sign out and sign in again, or write to support@buwiz.com.");
+  expect(app.shows("id:lock-client-sign-in")).toBe(false);
+  expect(app.texts()).not.toContain("Client sign-in");
+});
+
 test("desktop: wrong PIN, wait and lost store states come only from the interface", async () => {
   const app = await open("./LockPagesDemo.tsx", { ...WIDE, host: { params: { page: "lock", wrong: true, biometric: "face_id" } } });
   expect(app.texts()).toContain("Unlock with Face ID");

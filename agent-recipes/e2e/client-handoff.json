@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "description": "Linux desktop proof for #942: a mock-account owner creates the first taxpayer, a second non-admin taxpayer with a client PIN is seeded through the data plane, client hand-off is switched on through Settings, the client reaches auth-tin from the owner lock and sees only its own taxpayer, the owner returns through the two-proof sentence.",
+  "description": "Desktop proof for #942: a mock-account owner creates the first taxpayer, a second non-admin taxpayer with a client PIN is seeded through the data plane, client hand-off is switched on through Settings, the client reaches auth-tin from the owner lock, can go back to the owner PIN and forward again, and sees only its own taxpayer, the owner returns through the two-proof sentence.",
   "params": {
     "tin": "11111111400000",
     "name": "E2E OWNER TAXPAYER",
@@ -43,7 +43,8 @@
         }
       },
       "linux": "sign-up-linux.wants",
-      "macos": "sign-up-macos.wants"
+      "macos": "sign-up-macos.wants",
+      "windows": "sign-up-windows.wants"
     },
     {
       "name": "client-second-profile",
@@ -55,13 +56,21 @@
       "name": "linux-enable-client-handoff",
       "required": true,
       "linux": "linux-enable-client-handoff.json",
-      "macos": "macos-enable-client-handoff.json"
+      "macos": "macos-enable-client-handoff.json",
+      "windows": "windows-enable-client-handoff.json"
     },
     {
       "name": "linux-client-sign-in-open",
       "required": true,
       "linux": "linux-client-sign-in-open.json",
-      "macos": "macos-client-sign-in-open.json"
+      "macos": "macos-client-sign-in-open.json",
+      "windows": "windows-client-sign-in-open.json"
+    },
+    {
+      "name": "client-sign-in-back",
+      "required": true,
+      "sign_in": true,
+      "file": "client-sign-in-back.json"
     },
     {
       "name": "linux-client-sign-in-submit",
@@ -78,7 +87,8 @@
       "name": "linux-owner-return",
       "required": true,
       "linux": "linux-owner-return.json",
-      "macos": "macos-owner-return.json"
+      "macos": "macos-owner-return.json",
+      "windows": "windows-owner-return.json"
     }
   ]
 }
