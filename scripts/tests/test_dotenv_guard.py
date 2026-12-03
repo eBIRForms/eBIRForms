@@ -102,6 +102,16 @@ class PassThroughTests(unittest.TestCase):
             self.assertRegex(name, r"^[A-Za-z][A-Za-z0-9_]*(\(x86\))?$")
         self.assertIn("PATH", PASS)
 
+    def test_guard_names_are_unique_real_env_names(self):
+        names = []
+        for line in (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                names.extend(line.split())
+        self.assertEqual(len(names), len(set(names)), "a duplicate in the one guard list")
+        for name in names:
+            self.assertRegex(name, r"^[A-Z_][A-Z0-9_]*$", name)
+
     def test_the_issue_751_extra_names_are_skip_listed(self):
         names = set()
         for line in (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8").splitlines():
