@@ -51,6 +51,13 @@
    "dy": 1500.0
   },
   {
+   "id": "s9-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
    "id": "s9",
    "op": "wait_until",
    "target": "fp-print",
