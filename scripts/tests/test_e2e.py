@@ -104,11 +104,25 @@ def without_keyboard_hide(data):
     return data
 
 
-def assert_minus_keyboard_hide_equals(testcase, phone_file, copy_file):
+def without_profile_picker_steps(data):
+    # Steps driving the ZIP and RDO pickers of the open return (ids rdo*/zip*). The sign-up recipes differ by
+    # platform by design: sign-up-android makes the taxpayer without ZIP and RDO (sheet options are not pressable
+    # on Android) so the Android flow must pick them in the form; sign-up-linux, like every desktop, fills both in
+    # the profile, the boxes come locked from the profile and the picker steps have no target. Linux therefore
+    # cannot run them, and queue-desktop never had them.
+    data = dict(data)
+    data["steps"] = [step for step in data["steps"]
+                     if not str(step.get("id", "")).startswith(("rdo", "zip"))]
+    return data
+
+
+def assert_minus_keyboard_hide_equals(testcase, phone_file, copy_file, also_strip=None):
     folder = ROOT / "agent-recipes" / "e2e"
     phone = json.loads((folder / phone_file).read_text(encoding="utf-8"))
     copy = json.loads((folder / copy_file).read_text(encoding="utf-8"))
     expected = without_keyboard_hide(phone)
+    if also_strip is not None:
+        expected = also_strip(expected)
     testcase.assertEqual(expected["steps"], copy["steps"], copy_file)
     testcase.assertEqual({key: value for key, value in expected.items() if key != "name"},
                          {key: value for key, value in copy.items() if key != "name"}, copy_file)
@@ -282,6 +296,19 @@ class SafetyTests(unittest.TestCase):
         self.assertTrue(E2E.is_secret_entry({"op": "paste", "target": "secret-key"}))
         self.assertFalse(E2E.is_secret_entry({"op": "click", "target": "pin-input"}))
         self.assertFalse(E2E.is_secret_entry({"op": "type", "target": "new-tp-name"}))
+
+    def test_a_mock_run_types_the_owner_pin_fixture_into_the_lock_page_box(self):
+        params = E2E.mock_account_params()
+        pin = {"op": "type", "target": "owner-lock-pin", "text": "$owner_pin"}
+        self.assertFalse(E2E.is_secret_entry(pin, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(pin, params), "bypass mode still refuses the PIN box")
+        self.assertTrue(E2E.is_secret_entry(pin, params, accounts="bypass"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "owner-lock-pin", "text": "1234"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "login-password", "text": "$owner_pin"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "paste", "target": "owner-lock-pin", "text": "$owner_pin"}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["owner_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(pin, wrong, accounts="mock"))
 
     def test_a_send_needs_the_dry_run_test_environment(self):
         self.assertTrue(E2E.send_env_ok({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}))
@@ -1586,7 +1613,7 @@ class AccountsMockTests(unittest.TestCase):
         fixture = {"op": "type", "target": "set-pin-first", "text": "$owner_pin"}
         self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
-        for target in ("gate-code-boxes", "owner-lock-pin", "settings-pin-cells"):
+        for target in ("gate-code-boxes", "settings-pin-cells"):
             with self.subTest(target=target):
                 self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
         for text in ("1357", "${owner_pin}x", "$code_1", "$account_a", ""):
@@ -2339,13 +2366,15 @@ class SignInBoundaryParserTests(unittest.TestCase):
                 self.assertIn("sign_in recipes may use only",
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
 
-    def test_mock_sign_in_evidence_may_pace_and_screenshot_but_other_modes_may_not(self):
+    def test_mock_sign_in_evidence_pacing_and_the_screenshot_secret_boundary(self):
         step = {"op": "type", "target": "gate-code-boxes", "text": "$code_1", "key_delay_ms": 120}
         self.assertIsNone(E2E.sign_in_recipe_problem(step, {"code_1": "123456"}, accounts="mock"))
         self.assertEqual(E2E.sign_in_recipe_problem(step, {"code_1": "123456"}), "flag 'key-delay-ms'")
         shot = {"op": "wait_until", "target": "gate-code-said", "screenshot": True}
         self.assertIsNone(E2E.sign_in_recipe_problem(shot, accounts="mock"))
-        self.assertEqual(E2E.sign_in_recipe_problem(shot), "flag 'screenshot'")
+        self.assertIsNone(E2E.sign_in_recipe_problem(shot, accounts="mock", secret_started=True))
+        self.assertIsNone(E2E.sign_in_recipe_problem(shot))
+        self.assertEqual(E2E.sign_in_recipe_problem(shot, secret_started=True), "flag 'screenshot'")
         value = {"op": "assert", "target": "gate-code-boxes", "value": "$code_1"}
         self.assertIsNone(E2E.sign_in_recipe_problem(value, accounts="mock"))
         self.assertEqual(E2E.sign_in_recipe_problem(value), "flag 'value'")
@@ -2357,6 +2386,24 @@ class SignInBoundaryParserTests(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertIn("sign_in recipes may use only",
                               "\n".join(E2E.step_problems([step], {}, "x.json", {"sign_in": True})))
+
+    def test_sign_in_observation_screenshots_follow_the_accounts_mode_secret_boundary(self):
+        params = E2E.mock_account_params()
+        before = [{"op": "wait_until", "target": "gate-root", "screenshot": True},
+                  {"op": "type", "target": "gate-code-boxes", "text": "$code_1"}]
+        self.assertEqual(E2E.step_problems(before, params, "x.json", {"sign_in": True}, accounts="mock"), [])
+        self.assertEqual(E2E.step_problems(before[:1], params, "x.json", {"sign_in": True}, accounts="bypass"), [])
+        after = [{"op": "type", "target": "gate-code-boxes", "text": "$code_1"},
+                 {"op": "wait_until", "target": "gate-root", "screenshot": True}]
+        self.assertEqual(E2E.step_problems(after, params, "x.json", {"sign_in": True}, accounts="mock"), [])
+        problems = E2E.step_problems(after, params, "x.json", {"sign_in": True}, accounts="bypass")
+        self.assertIn("flag 'screenshot'", "\n".join(problems))
+        pin_after = [{"op": "type", "target": "set-pin-first", "text": "$owner_pin"},
+                     {"op": "assert", "target": "set-pin-page", "screenshot": True}]
+        self.assertEqual(E2E.step_problems(pin_after, params, "x.json", {"sign_in": True}, accounts="mock"), [])
+        problems = E2E.step_problems(pin_after, params, "x.json", {"sign_in": True}, accounts="bypass")
+        self.assertIn("flag 'screenshot'", "\n".join(problems))
+
 
     def test_the_setup_ids_are_exactly_the_ids_in_the_tsx(self):
         text = (E2E.ROOT / "nsh" / "screens" / "auth" / "Setup.tsx").read_text(encoding="utf-8")
@@ -2622,6 +2669,23 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
         self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
 
+    def test_the_store_screenshot_suites_keep_their_store_names(self):
+        microsoft = E2E.load_suite("store-shots")
+        apple = E2E.load_suite("store-shots-apple")
+        self.assertEqual(E2E.check_suite(microsoft), [])
+        self.assertEqual(E2E.check_suite(apple), [])
+        microsoft_names = [entry["name"] for entry in microsoft["recipes"]]
+        apple_names = [entry["name"] for entry in apple["recipes"]]
+        self.assertIn("store-02-main", microsoft_names)
+        self.assertNotIn("store-capture", microsoft_names)
+        self.assertIn("store-capture", apple_names)
+        self.assertNotIn("store-02-main", apple_names)
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        self.assertIn('store-shots target="windows"', body)
+        self.assertIn('{{quote(target)}} store-shots --accounts mock', body)
+        self.assertIn('store-shots-apple target="ios"', body)
+        self.assertIn('{{quote(target)}} store-shots-apple --accounts mock', body)
+
     def test_phone_queue_send_scrolls_the_tax_rate_choice_into_view_then_proves_it_checked(self):
         steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "queue-send-phone.json")
         ids = [step.get("id") for step in steps]
@@ -2632,6 +2696,16 @@ class SuiteTests(unittest.TestCase):
         self.assertLess(press, checked)
         self.assertEqual(steps[scroll]["op"], "scroll")
         self.assertEqual(steps[checked]["state"], "checked")
+
+    def test_phone_queue_files_scroll_item_20_into_view_after_item_15(self):
+        for file in ("queue-phone.json", "queue-send-phone.json"):
+            with self.subTest(file=file):
+                steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
+                ids = [step.get("id") for step in steps]
+                self.assertLess(ids.index("i15d"), ids.index("i15u"), file)
+                self.assertLess(ids.index("i15u"), ids.index("eopte"), file)
+                scroll = steps[ids.index("i15u")]
+                self.assertEqual((scroll["op"], scroll["target"], scroll["dy"]), ("scroll", "form-scroll", 600), file)
 
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
@@ -2832,7 +2906,7 @@ class SuiteTests(unittest.TestCase):
                                          ("queue-send-android.json", "queue-send-linux.json"),
                                          ("queue-after-send-android.json", "queue-after-send-linux.json")):
             with self.subTest(linux=linux_file):
-                assert_minus_keyboard_hide_equals(self, android_file, linux_file)
+                assert_minus_keyboard_hide_equals(self, android_file, linux_file, also_strip=without_profile_picker_steps)
 
     def test_ios_keyboard_hide_is_a_needs_or_removed_per_recipe(self):
         suite = E2E.load_suite("smoke")

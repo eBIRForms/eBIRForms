@@ -362,6 +362,13 @@ that part without using `$table`, and only then clicks `$table-add`; the entry's
   recipe starts when it does not;
 - then `gpui-agent recipe validate` on each file the installed client can read.
 
+## The store screenshot suites
+
+The Microsoft Store walk is `agent-recipes/e2e/store-shots.json`; `just store-shots` runs it on Windows with the mock
+account server. The App Store walk is `agent-recipes/e2e/store-shots-apple.json`; `just store-shots-apple` runs it on iOS
+with the mock account server. The two suites share invented seeded data but are separate files so one store's capture
+steps cannot displace the other's.
+
 ## The smoke suite (`agent-recipes/e2e/smoke.json`)
 
 On a fresh database, in this order (the three recipes that open sheets run last: on a phone a sheet that cannot be
