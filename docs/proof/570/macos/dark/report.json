@@ -1,0 +1,88 @@
+{
+ "suite": "store-shots-apple",
+ "target": "macos",
+ "started": "20261203-100435",
+ "out": "/Users/devin/repos/proof570/macos-dark",
+ "cli_version": "0.5.0",
+ "app_commit": "1a7af3d9",
+ "platform": "desktop",
+ "os": "macos",
+ "features": [
+  "press",
+  "scroll",
+  "hover",
+  "drag",
+  "viewport",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "desktop",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-100435-3f490d77",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-100435-3f490d77/rooms/0bb004e8fd8b86d63e50c92929734c4c/bir_data.db",
+ "recipes": [
+  {
+   "name": "store-sign-in",
+   "status": "pass",
+   "ms": 5329,
+   "note": null,
+   "file": "agent-recipes/e2e/store-sign-in-mock.json",
+   "video": null
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 658,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": null
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 7808,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up.wants",
+   "video": null
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 6544,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year.wants",
+   "video": null
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 1984,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q.wants",
+   "video": null
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 22217,
+   "note": null,
+   "file": "agent-recipes/e2e/store-money-phone.json",
+   "video": null
+  },
+  {
+   "name": "store-capture",
+   "status": "pass",
+   "ms": 7108,
+   "note": null,
+   "file": "agent-recipes/e2e/store-capture-desktop.json",
+   "video": null
+  }
+ ]
+}
