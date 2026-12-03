@@ -500,6 +500,37 @@ jobs:
           path: buwiz-forms/nsh/base-*.png
           if-no-files-found: ignore
 
+      # The first sign-in through the test driver, end to end: the smoke suite's first recipe
+      # (sign-in-mock-fresh) in a real window under Xvfb against the loopback mock account server. The
+      # accounts join broke exactly this sign-in on main without any check here going red (#871); a pull
+      # request that breaks the first sign-in now fails this job before it can merge. It lives in this job
+      # because the job already builds the app: the agent-feature host the runner's launch builds reuses the
+      # same cargo cache, where the quick lane would pay a full second app build (over five minutes) for a
+      # recipe whose own steps take seconds. GSK_RENDERER=cairo: without it the GTK window never draws under
+      # Xvfb. Measured on the Linux build machine at app commit ea7aba5f: the whole runner invocation —
+      # mock account compile, agent-feature host build, launch, recipe — is about 8.5 minutes from a cold
+      # target and 30 seconds with this job's build warm; the recipe's own steps are seconds.
+      - name: First sign-in through the test driver
+        if: env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        working-directory: buwiz-forms
+        run: |
+          version="$(sed -n 's/^GPUI_AGENT_CLI_VERSION=//p' scripts/impeccable.pin)"
+          cargo install --locked gpui-agent-cli --version "$version"
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # env -u BIR_AUTH_BYPASS: the job env sets the bypass for the test suites, but the mock-account
+          # runner rightly refuses it ("the app would open without the account gate"); the runner pins the
+          # other three safety variables itself (REMOVABLE/PINNED_LAUNCH_VARS in scripts/e2e/runner.py).
+          dbus-run-session -- xvfb-run -a env -u BIR_AUTH_BYPASS GDK_BACKEND=x11 GSK_RENDERER=cairo \
+            python3 scripts/e2e linux smoke --accounts mock --only sign-in-mock-fresh
+
+      - name: Keep the first sign-in evidence
+        if: failure() && env.LEAD_SHARD == 'true' && env.SUITE_BUILD == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nsh-linux-e2e-sign-in
+          path: ~/BuwizNsh/evidence/e2e
+          if-no-files-found: ignore
+
       - name: Headless TSX tests, file by file
         if: env.SUITE_SCREENS == 'true'
         working-directory: buwiz-forms/nsh
