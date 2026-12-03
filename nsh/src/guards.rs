@@ -638,13 +638,29 @@ pub(crate) fn android_test_database_refusal(path: &Path, data_dir: &Path) -> Opt
     ))
 }
 
+/// [`android_test_database_refusal`] only while single-room mode can obey `BIR_DATABASE_PATH`. Rooms mode ignores
+/// that name by contract; applying the named-file guard to the device database at the device folder's root would
+/// refuse the rooms layout the seam itself chose.
+#[cfg_attr(not(target_os = "android"), allow(dead_code, reason = "called on Android; tested everywhere"))]
+pub(crate) fn android_named_database_refusal(path: &Path, data_dir: &Path, rooms_mode: bool) -> Option<String> {
+    if rooms_mode {
+        None
+    } else {
+        android_test_database_refusal(path, data_dir)
+    }
+}
+
 /// [`database_refusal`] for the owner's real folders. With no home folder to name them, the answer is a
 /// refusal.
 pub fn database_refusal_here(path: &Path) -> Option<String> {
     #[cfg(target_os = "android")]
     if crate::door::test_environment()
         && bir_core::config::var(DATABASE_PATH_ENV).is_ok_and(|value| !value.is_empty())
-        && let Some(why) = android_test_database_refusal(path, &bir_core::platform::data_dir())
+        && let Some(why) = android_named_database_refusal(
+            path,
+            &bir_core::platform::data_dir(),
+            bir_core::platform::device_dir_override().is_some(),
+        )
     {
         return Some(why);
     }
@@ -903,6 +919,15 @@ mod tests {
     use std::net::TcpListener;
 
     use super::*;
+
+    #[test]
+    fn android_rooms_mode_does_not_apply_the_named_database_guard() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("files/nsh/dev.goldcoders.bir");
+        let device = data.join("test-data/e2e-android");
+        assert_eq!(android_named_database_refusal(&device.join("bir_data.db"), &device, true), None);
+        assert!(android_named_database_refusal(&device.join("bir_data.db"), &device, false).is_some());
+    }
 
     #[test]
     fn an_android_test_run_opens_a_named_database_only_inside_test_data() {

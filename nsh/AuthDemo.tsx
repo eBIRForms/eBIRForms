@@ -77,6 +77,8 @@ interface Params extends EmailParams {
   ownerPinSet?: boolean;
   ownerLocked?: boolean;
   ownerWaiting?: number;
+  /** The fake room has biometric unlock switched on. */
+  ownerBiometric?: boolean;
   start?: string;
   firstRun?: boolean;
   /** Show a test button that navigates to this view after sign-in (the direct-route tests). */
@@ -391,6 +393,7 @@ function fakeAccount(p: Params): void {
       return true;
     };
     h.returns_waiting_count = () => p.ownerWaiting ?? 0;
+    h.owner_biometric_state = async () => ({ kind: p.ownerBiometric ? ("face_id" as const) : ("none" as const), enabled: p.ownerBiometric === true });
   }
   if (p.gate) fakeEmail(h, p, called, undefined, () => pendingReads.set(pendingReads() + 1));
   const accountForEmail = p.twoRooms
@@ -435,6 +438,7 @@ function Readout() {
         <Text testID="demo-gate">{`gate: ${gateOpenProbe() ? "unlocked" : "locked"}`}</Text>
       </If>
       <Text testID="demo-calls">{`calls: ${calls().join(",") || "none"}`}</Text>
+      <Text testID="demo-notification-withdrawals">{`system notification withdrawals: ${app.systemNotificationWithdrawals()}`}</Text>
       <Text testID="demo-pending-reads">{`pending reads: ${pendingReads()}`}</Text>
       <Text testID="demo-migration-reads">{`migration reads: ${migrationReads()}`}</Text>
       <Text testID="demo-fit">{fitLine()}</Text>

@@ -12,6 +12,7 @@ function App() {
   const autoPin = signal("");
   const off = signal("");
   const done = signal("none");
+  const doneCount = signal(0);
   const focused = signal("none");
   return (
     <View class="gap-3 p-4">
@@ -20,6 +21,7 @@ function App() {
       <Text testID="r-auto-pin">{`AutoPin: ${autoPin() || "empty"}`}</Text>
       <Text testID="r-off">{`Off: ${off() || "empty"}`}</Text>
       <Text testID="r-done">{`Done: ${done()}`}</Text>
+      <Text testID="r-done-count">{`DoneCount: ${doneCount()}`}</Text>
       <Text testID="r-focus">{`Focus: ${focused()}`}</Text>
       <PinCells
         testID="p"
@@ -27,7 +29,10 @@ function App() {
         length={6}
         value={code()}
         onChange={(v) => code.set(v)}
-        onComplete={(v) => done.set(v)}
+        onComplete={(v) => {
+          done.set(v);
+          doneCount.set(doneCount() + 1);
+        }}
         onFocus={() => focused.set("code")}
       />
       <PinCells testID="p-mask" label="PIN" masked length={4} value={pin()} onChange={(v) => pin.set(v)} />
@@ -39,6 +44,8 @@ function App() {
         value={autoPin()}
         onChange={(v) => autoPin.set(v)}
         onComplete={(v) => {
+          done.set(v);
+          doneCount.set(doneCount() + 1);
           if (v === "1234") autoPin.set("");
         }}
       />
