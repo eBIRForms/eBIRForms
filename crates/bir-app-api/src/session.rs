@@ -1086,7 +1086,8 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
         bir_core::account_session::cache_owner(None);
         close_locked(&mut session, &CloseKind::OwnerEnds, cache_key)
     };
-    post_menu_notice();
+    // Signed in elsewhere is the same owner-ending close for the shell: post the gate notice too.
+    post_server_ended_notice();
     finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.

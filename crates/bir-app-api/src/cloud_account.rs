@@ -2152,6 +2152,7 @@ mod tests {
                 set_test_refresh_http(Some(Box::new(move || {
                     Box::new(ScriptHttp(std::sync::Arc::clone(&factory_server)))
                 })));
+                let notice_before = crate::session::server_ended_notice();
                 let verb =
                     crate::cloud_account::refresh_account(&gpui_shell::HostArguments::default())
                         .expect("the refresh verb spawns");
@@ -2170,6 +2171,11 @@ mod tests {
                 assert!(
                     bir_core::account_session::stored_owner().is_none(),
                     "the stale cache was never cleared — it would re-close B on every refresh"
+                );
+                assert_eq!(
+                    crate::session::server_ended_notice(),
+                    notice_before + 1,
+                    "the signed-in-elsewhere close did not post the shared shell's gate notice"
                 );
                 let on_disk = bir_core::cloud_account::load_stored_account()
                     .unwrap()
