@@ -629,6 +629,67 @@ fn held_unless_signed_in_to(saved: Option<&str>, server_url: &str) -> Result<(),
     })
 }
 
+/// The app's own practice-account sentence when the server does not answer
+/// `403 account_practice`: the send still fails closed, with nothing sealed
+/// or uploaded.
+pub(crate) const PRACTICE_ACCOUNT_REFUSAL: &str =
+    "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR.";
+
+/// The ticket-only ask is bounded independently of a real send: silence is
+/// the app's own refusal, never an upload.
+const PRACTICE_ASK_LIMIT: Duration = Duration::from_secs(30);
+
+fn own_practice_refusal() -> TransportError {
+    TransportError::Refused(TinRefusal::capped(
+        &format!(
+            "{PRACTICE_ACCOUNT_REFUSAL} ({})",
+            TinRefusal::AccountPractice.code()
+        ),
+        REFUSAL_CHARS,
+    ))
+}
+
+/// Ask the server for a practice account's ticket answer, then refuse the
+/// send locally either way. Only a `403 account_practice` supplies the
+/// server's sentence. A granted ticket, another answer, an error or silence
+/// all use the app's own sentence; this function has no path that seals or
+/// uploads the return.
+async fn practice_refusal_with(
+    submitter: Arc<Submitter>,
+    filename: &str,
+    xml: &[u8],
+) -> TransportError {
+    let name = crate::transport::iaf_basename(filename);
+    let asked = tokio::time::timeout(PRACTICE_ASK_LIMIT, submitter.ticket_probe(name, xml)).await;
+    if let Ok(Err(bir_submit::ClientError::Server {
+        status: 403,
+        code,
+        message,
+        ..
+    })) = asked
+        && code == TinRefusal::AccountPractice.code()
+    {
+        let reason = format!("{message} ({code})");
+        return TransportError::Refused(TinRefusal::capped(
+            &crate::logging::redact_external_text_for_note(&reason),
+            REFUSAL_CHARS,
+        ));
+    }
+    own_practice_refusal()
+}
+
+/// A practice send's only outcome: the server may be asked for its ticket
+/// refusal, but the return is never sealed or uploaded.
+pub(crate) async fn practice_send_refusal(filename: &str, xml: &[u8]) -> TransportError {
+    let Ok(submitter) = submitter() else {
+        return own_practice_refusal();
+    };
+    if signed_in_to(&submitter.config().server_url).is_err() {
+        return own_practice_refusal();
+    }
+    practice_refusal_with(submitter, filename, xml).await
+}
+
 /// A relay send that is ready to go: the trust list verified, this device
 /// registered, the sealing key checked. Nothing about the return has left
 /// this computer yet.
@@ -662,7 +723,23 @@ impl RelaySession {
         xml: &[u8],
         note: bir_submit::Note<'_>,
     ) -> Result<StoreReport, TransportError> {
+        self.store_with_practice(filename, xml, note, crate::transport::practice_account())
+            .await
+    }
+
+    async fn store_with_practice(
+        self,
+        filename: &str,
+        xml: &[u8],
+        note: bir_submit::Note<'_>,
+        practice: bool,
+    ) -> Result<StoreReport, TransportError> {
         let name = crate::transport::iaf_basename(filename);
+        // Belt and braces for Route::Buwiz: even if a route mistake ever let a practice account reach this session,
+        // its return is never sealed or uploaded. The server may answer the ticket-only ask first.
+        if practice {
+            return Err(practice_refusal_with(self.submitter, name, xml).await);
+        }
         // This device carries the upload: a phone stays awake and asks for time until the send ends, however it ends.
         let _in_flight = crate::send_in_flight::begin();
         match tokio::time::timeout(SEND_LIMIT, self.submitter.send_noting(name, xml, note)).await {
@@ -883,6 +960,86 @@ mod tests {
         }
     }
 
+    fn practice_client(url: &str, token: String) -> Arc<Submitter> {
+        use crate::mock_account::MOCK_TRUST_KEY;
+
+        let mut config = SubmitConfig::new(url).unwrap();
+        config.trust_keys = vec![MOCK_TRUST_KEY.into()];
+        config.install_id = Some("install-id-of-this-test-572".into());
+        config.platform = Some("macos".into());
+        Arc::new(Submitter::new(
+            config,
+            Box::new(bir_submit::secrets::MemoryStore::default()),
+            Arc::new(Fixed(token)),
+        ))
+    }
+
+    /// Issue #572's proof against the in-repo mock: a practice account's send asks the server's ticket endpoint,
+    /// shows its `account_practice` sentence, and no sealed submission is ever uploaded.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_practice_accounts_send_is_refused_by_the_server_before_a_submission() {
+        use crate::mock_account::{MockAccount, MockOptions};
+
+        let email = "review@example.com";
+        let server = MockAccount::start_with(
+            "127.0.0.1:0".parse().unwrap(),
+            MockOptions {
+                practice: vec![email.into()],
+                ..MockOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+        let client = practice_client(&server.url(), server.app_token(email));
+        let error = practice_refusal_with(
+            client,
+            "11111111400000-2551Q-052026#e2e@example.com#.xml",
+            br#"<?xml version="1.0"?><return/>"#,
+        )
+        .await;
+        assert_eq!(
+            error.unmasked_text(),
+            "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+        );
+        assert_eq!(server.ticket_posts(), 1);
+        assert_eq!(server.submission_posts(), 0);
+    }
+
+    /// Fail closed: even a mock that wrongly grants the practice account a ticket still sees no sealed submission,
+    /// and the app uses its own practice sentence rather than the server's wrong answer.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_granted_practice_ticket_still_seals_and_uploads_nothing() {
+        use crate::mock_account::{MockAccount, MockOptions};
+
+        let email = "review@example.com";
+        let server = MockAccount::start_with(
+            "127.0.0.1:0".parse().unwrap(),
+            MockOptions {
+                practice: vec![email.into()],
+                grant_tickets: true,
+                ..MockOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+        let client = practice_client(&server.url(), server.app_token(email));
+        let error = RelaySession { submitter: client }
+            .store_with_practice(
+                "11111111400000-2551Q-052026#e2e@example.com#.xml",
+                br#"<?xml version="1.0"?><return/>"#,
+                &|_| Ok(()),
+                true,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.unmasked_text(),
+            "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
+        );
+        assert_eq!(server.ticket_posts(), 1);
+        assert_eq!(server.submission_posts(), 0);
+    }
+
     /// Against the in-repo mock: after an email sign-in the device is added once with the install id; a second time
     /// is already done (the kept id, or the server's 409); a dead server is a logged failure.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -921,7 +1078,6 @@ mod tests {
                 let mut config = SubmitConfig::new(&url).unwrap();
                 config.install_id = Some(install.into());
                 config.platform = Some("macos".into());
-                use bir_submit::secrets::SecretStore;
                 struct Shared(Arc<bir_submit::secrets::MemoryStore>);
                 impl bir_submit::secrets::SecretStore for Shared {
                     fn get(

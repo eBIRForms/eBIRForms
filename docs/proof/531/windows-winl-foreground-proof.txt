@@ -1,0 +1,7 @@
+Real foreground workstation-lock proof, mock-account room with an owner PIN.
+
+Before rundll32.exe user32.dll,LockWorkStation: the live gpui-agent tree had nav-home and no owner-lock-page.
+
+While the Windows session was still locked after the real lock call: the live gpui-agent query succeeded and the tree had owner-lock-page, owner-lock-account, owner-lock-pin, lock-forgot, lock-sign-out, locked-frame, and locked-screen.
+
+The OS-level capture at the same moment is black because Windows does not expose the secure desktop to ordinary screen capture. No password, code, token, account email, user path, or real TIN appears in this proof.

@@ -303,6 +303,9 @@ struct CloseOutcome {
     /// on the real path before the machine is wired, where the phase never leaves SignedOut —
     /// the owner the cache named before the close cleared it.
     pub ended_owner: Option<bir_core::account_session::OwnerKey>,
+    /// The worker taken inside SESSION at an owner-ending close. Carrying it here closes the
+    /// liveness gap: a sign-in committing before the outside-SESSION stop sees the slot empty.
+    pub worker: Option<crate::bir_module::TakenWorker>,
 }
 
 /// How the owner-ending steps are decided (F2): they run when the owner really ends — a
@@ -321,8 +324,8 @@ fn owner_key_of(owner: &Owner) -> (String, String) {
 
 /// close_phase_locked: the always-half of the close, under SESSION (F2) — the epoch, the gate
 /// locked, practice off, the room out, the room path None, the phase SignedOut. The OWNER-ENDING
-/// half — the OAuth listeners and the TIN cache invalidated under SESSION, forget_device owing a
-/// run outside it — is decided by the kind and the previous owner.
+/// half — the OAuth listeners and the TIN cache invalidated under SESSION, the worker taken, and
+/// forget_device owing a run outside it — is decided by the kind and the previous owner.
 fn close_locked(
     session: &mut Session,
     kind: &CloseKind,
@@ -365,6 +368,11 @@ fn close_locked(
         dropped: room,
         owner_ended,
         epoch: session.epoch,
+        worker: if owner_ended {
+            Some(crate::bir_module::take_submission_worker_for_close())
+        } else {
+            None
+        },
         ended_owner: if owner_ended {
             previous
                 .map(|owner| bir_core::account_session::OwnerKey {
@@ -412,9 +420,18 @@ pub fn join_device_forget_threads() {
     }
 }
 
-fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
+fn finish_close(outcome: &mut CloseOutcome, mode: ForgetMode) {
     if outcome.owner_ended {
         bir_core::notification::withdraw_delivered_notifications();
+        hooks::at("finish_close.before_worker_stop");
+        // The worker is process-wide only for the life of the owner. close_locked took it under
+        // SESSION, so a commit in this finish could already start the next owner's worker; only
+        // the wait and runtime drop happen here, outside the machine's lock. Queued work that was
+        // mid-flight keeps its database claim for its own owner's later return, and nothing of it
+        // can run under the next account.
+        if let Some(worker) = outcome.worker.take() {
+            crate::bir_module::finish_taken_submission_worker(worker);
+        }
     }
     // F2'c/F7: the forget runs under the DEVICE_KEY lock, never nested in SESSION (we are
     // outside it here). Its condition — the epoch this close produced is still current — is
@@ -463,7 +480,7 @@ fn finish_close(outcome: &CloseOutcome, mode: ForgetMode) {
 /// drops after it lets go.
 pub fn close(reason: Reason) {
     hooks::at("close.locked");
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         if session.phase.kind() == PhaseKind::Quitting {
             // F7: Quitting is terminal — a close after it is a logged no-op, never a resurrection
@@ -483,7 +500,7 @@ pub fn close(reason: Reason) {
     };
     crate::owner_lock_module::owner_session_finished();
     tracing::info!("session closed: {reason:?}");
-    finish_close(&outcome, ForgetMode::Now);
+    finish_close(&mut outcome, ForgetMode::Now);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -573,8 +590,14 @@ fn begin_open_locked(
 
 /// begin_open's steps after SESSION is released (F17): the replaced room's Arc drops here,
 /// forget_device's half epoch-checked (F2), then the claim thread spawns.
-fn finish_open(spawn: Option<u64>, outcome: CloseOutcome, owner: Owner, engine: u64, why: OpenWhy) {
-    finish_close(&outcome, ForgetMode::Now);
+fn finish_open(
+    spawn: Option<u64>,
+    mut outcome: CloseOutcome,
+    owner: Owner,
+    engine: u64,
+    why: OpenWhy,
+) {
+    finish_close(&mut outcome, ForgetMode::Now);
     drop(outcome.dropped);
     hooks::at("finish_open.before_spawn");
     if let Some(epoch) = spawn {
@@ -760,7 +783,7 @@ pub fn close_if_owner(owner: &Owner, reason: Reason) -> bool {
     // in between means the inputs are stale and nothing is decided on them.
     let epoch_at_read = locked().epoch;
     let disk = crate::cloud_account::load_stored();
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         if session.epoch != epoch_at_read {
             tracing::info!("close_if_owner: the epoch moved under the read — nothing closes");
@@ -790,7 +813,7 @@ pub fn close_if_owner(owner: &Owner, reason: Reason) -> bool {
     };
     tracing::info!("session closed: {reason:?}");
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -851,7 +874,7 @@ pub(crate) fn sign_out_inner(
     hooks::at("sign_out.after_persist");
     // Step 2: the one SESSION section — the cache and the close together. The cache's owner is
     // the close's evidence on the real path, where the phase never left SignedOut (F2).
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         let now = bir_core::account_session::cache_owner_with_generation();
         if now != at_clear {
@@ -868,7 +891,7 @@ pub(crate) fn sign_out_inner(
     // old slot: a real sign-out closes it here, exactly as main did — never left open behind a
     // sign-out, the standing rule — and the menu shows the gate.
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -920,7 +943,7 @@ pub fn end_changed_server(server_url: &str, refresh_token: &str) {
         bir_core::account_session::cache_owner_with_generation()
     };
     hooks::at("end_changed_server.after_clear");
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         let now = bir_core::account_session::cache_owner_with_generation();
         if now != at_clear {
@@ -932,7 +955,7 @@ pub fn end_changed_server(server_url: &str, refresh_token: &str) {
         close_locked(&mut session, &CloseKind::OwnerEnds, cache_key)
     };
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -951,7 +974,7 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
         tracing::info!("close_signed_in_elsewhere after quit ignored: the session is terminal");
         return false;
     }
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         let cache_key = bir_core::account_session::stored_owner();
         if cache_key.as_ref() == Some(disk_owner) {
@@ -962,7 +985,7 @@ pub fn close_signed_in_elsewhere(disk_owner: &bir_core::account_session::OwnerKe
         close_locked(&mut session, &CloseKind::OwnerEnds, cache_key)
     };
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -1047,7 +1070,7 @@ pub fn server_ended(
     // and a cache naming someone else is the "signed in elsewhere" case of [R6f], which closes
     // anyway. Before this, an unfilled cache meant the gate stayed unlocked and the room open
     // on the real runtime path.
-    let outcome = {
+    let mut outcome = {
         let mut session = locked();
         let now = bir_core::account_session::cache_owner_with_generation();
         if now != at_clear {
@@ -1065,7 +1088,7 @@ pub fn server_ended(
     };
     // The real path's close, as in sign_out (F2): the old slot's room goes and the menu shows it.
     post_menu_notice();
-    finish_close(&outcome, ForgetMode::Backgrounded);
+    finish_close(&mut outcome, ForgetMode::Backgrounded);
     // F14: the room Arc drops BEFORE the sweep — the file lock and the reader
     // connections must not survive a sign-out into it.
     drop(outcome.dropped);
@@ -1115,9 +1138,9 @@ pub fn signed_in(
         Begun::Open(spawn, outcome, owner) => {
             finish_open(spawn, outcome, owner, engine, OpenWhy::SignIn);
         }
-        Begun::Close(outcome) => {
+        Begun::Close(mut outcome) => {
             post_menu_notice();
-            finish_close(&outcome, ForgetMode::Backgrounded);
+            finish_close(&mut outcome, ForgetMode::Backgrounded);
             // F14, the sixth site: the room Arc drops BEFORE the sweep.
             drop(outcome.dropped);
             crate::open_room::sweep_registry();
@@ -2429,12 +2452,15 @@ pub(crate) fn reset_for_tests() {
     CORRUPT_STORE_RETRY.store(false, std::sync::atomic::Ordering::SeqCst);
     lock(&FORCE_NEXT_OPEN_ROOM).take();
     bir_core::legacy_claim::clear_fail_next_legacy_lock_for_test();
-    let dropped = {
+    let (dropped, worker) = {
         let mut session = locked();
-        let outcome = close_locked(&mut session, &CloseKind::OwnerEnds, None);
+        let mut outcome = close_locked(&mut session, &CloseKind::OwnerEnds, None);
         session.phase = Phase::SignedOut;
-        outcome.dropped
+        (outcome.dropped.take(), outcome.worker.take())
     };
+    if let Some(worker) = worker {
+        crate::bir_module::finish_taken_submission_worker(worker);
+    }
     drop(dropped);
 }
 
@@ -4124,45 +4150,53 @@ mod tests {
     /// of A's claim; nothing of B's is moving.
     #[test]
     fn a_second_account_never_reads_moving_while_the_firsts_move_finishes() {
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
-        std::fs::hard_link(&room_file, scratch.layout.legacy_database()).unwrap();
-        // Park the finish before its unlink: the legacy file is still there, so a moving read
-        // would show. The hook is keyed by this install's device dir.
-        let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let release = std::sync::Arc::new(std::sync::Barrier::new(2));
-        let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
-        *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
-            scratch.layout.device_dir().to_path_buf(),
-            parked.clone(),
-            release.clone(),
-        ));
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        // The finish is parked mid-link-window: B's boot is inside it now.
-        wait_bounded(&parked, "the link-finish pause of the second boot");
-        let observed = migration_state();
-        wait_bounded(&release, "the link-finish release of the second boot");
-        join_claim_threads();
-        assert!(
-            !matches!(observed, Some(MigrationState::Moving)),
-            "B read the moving page while A's move finished: {observed:?}"
-        );
-        assert!(
-            matches!(observed, Some(MigrationState::Opening)),
-            "B reads plain opening instead: {observed:?}"
-        );
-        assert_eq!(
-            snapshot().phase_kind,
-            PhaseKind::Open,
-            "B still opens: {:?}",
-            snapshot().phase_kind
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moving_while_the_firsts_move_finishes",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) = write_moved_claim_image(
+                    &scratch,
+                    &owner_a,
+                    bir_core::legacy_claim::Step::Moved,
+                );
+                std::fs::hard_link(&room_file, scratch.layout.legacy_database()).unwrap();
+                // Park the finish before its unlink: the legacy file is still there, so a moving read
+                // would show. The hook is keyed by this install's device dir.
+                let parked = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let release = std::sync::Arc::new(std::sync::Barrier::new(2));
+                let _pause_reset = bir_core::legacy_claim::LinkFinishPauseReset;
+                *bir_core::legacy_claim::LINK_FINISH_PAUSE_FOR_TEST
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+                    scratch.layout.device_dir().to_path_buf(),
+                    parked.clone(),
+                    release.clone(),
+                ));
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                // The finish is parked mid-link-window: B's boot is inside it now.
+                wait_bounded(&parked, "the link-finish pause of the second boot");
+                let observed = migration_state();
+                wait_bounded(&release, "the link-finish release of the second boot");
+                join_claim_threads();
+                assert!(
+                    !matches!(observed, Some(MigrationState::Moving)),
+                    "B read the moving page while A's move finished: {observed:?}"
+                );
+                assert!(
+                    matches!(observed, Some(MigrationState::Opening)),
+                    "B reads plain opening instead: {observed:?}"
+                );
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "B still opens: {:?}",
+                    snapshot().phase_kind
+                );
+            },
         );
     }
 
@@ -4171,36 +4205,44 @@ mod tests {
     /// its words are the FIRST account's to see — the second opens its own room and never reads them.
     #[test]
     fn a_second_account_never_reads_moved_not_opened_for_the_firsts_move() {
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Moved);
-        // The moved file is damaged since the record's hash: finishing it here ends in
-        // moved-not-opened — for A, never as B's page.
-        let mut bytes = std::fs::read(&room_file).unwrap();
-        let page = 4096.min(bytes.len() / 2);
-        for byte in &mut bytes[page..] {
-            *byte = 0xA5;
-        }
-        std::fs::write(&room_file, &bytes).unwrap();
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        join_claim_threads();
-        assert_eq!(
-            snapshot().phase_kind,
-            PhaseKind::Open,
-            "B opens its own room, not the moved-not-opened page: {:?}",
-            snapshot().phase_kind
-        );
-        assert!(
-            !matches!(
-                migration_state(),
-                Some(MigrationState::MovedNotOpened { .. })
-            ),
-            "B read the moved-not-opened page for A's move: {:?}",
-            migration_state()
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moved_not_opened_for_the_firsts_move",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) = write_moved_claim_image(
+                    &scratch,
+                    &owner_a,
+                    bir_core::legacy_claim::Step::Moved,
+                );
+                // The moved file is damaged since the record's hash: finishing it here ends in
+                // moved-not-opened — for A, never as B's page.
+                let mut bytes = std::fs::read(&room_file).unwrap();
+                let page = 4096.min(bytes.len() / 2);
+                for byte in &mut bytes[page..] {
+                    *byte = 0xA5;
+                }
+                std::fs::write(&room_file, &bytes).unwrap();
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                join_claim_threads();
+                assert_eq!(
+                    snapshot().phase_kind,
+                    PhaseKind::Open,
+                    "B opens its own room, not the moved-not-opened page: {:?}",
+                    snapshot().phase_kind
+                );
+                assert!(
+                    !matches!(
+                        migration_state(),
+                        Some(MigrationState::MovedNotOpened { .. })
+                    ),
+                    "B read the moved-not-opened page for A's move: {:?}",
+                    migration_state()
+                );
+            },
         );
     }
 
@@ -4209,26 +4251,31 @@ mod tests {
     /// is finished and it was never the second account's: its boot never reads moving.
     #[test]
     fn a_second_account_never_reads_moving_for_the_firsts_finished_move() {
-        let _turn = test_turn();
-        let scratch = scratch();
-        let owner_a = owner("user-a");
-        let (_room_a, room_file) =
-            write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
-        // The residue: the move is done, but the legacy file is still present.
-        std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
-        let owner_b = seed_stored("user-b", false);
-        permit_claim_threads();
-        begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
-        // Read while the boot is in flight, then after it settles: moving never appears.
-        let during = migration_state();
-        join_claim_threads();
-        let after = migration_state();
-        for (when, observed) in [("during", during), ("after", after)] {
-            assert!(
-                !matches!(observed, Some(MigrationState::Moving)),
-                "B read the moving page for A's finished move ({when}): {observed:?}"
-            );
-        }
+        crate::test_isolation::run_in_child(
+            "session::tests::a_second_account_never_reads_moving_for_the_firsts_finished_move",
+            || {
+                let _turn = test_turn();
+                let scratch = scratch();
+                let owner_a = owner("user-a");
+                let (_room_a, room_file) =
+                    write_moved_claim_image(&scratch, &owner_a, bir_core::legacy_claim::Step::Done);
+                // The residue: the move is done, but the legacy file is still present.
+                std::fs::copy(&room_file, scratch.layout.legacy_database()).unwrap();
+                let owner_b = seed_stored("user-b", false);
+                permit_claim_threads();
+                begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+                // Read while the boot is in flight, then after it settles: moving never appears.
+                let during = migration_state();
+                join_claim_threads();
+                let after = migration_state();
+                for (when, observed) in [("during", during), ("after", after)] {
+                    assert!(
+                        !matches!(observed, Some(MigrationState::Moving)),
+                        "B read the moving page for A's finished move ({when}): {observed:?}"
+                    );
+                }
+            },
+        );
     }
 
     /// The every-build invariant at the open path: even if a decision-layer regression forces A's
@@ -4899,6 +4946,138 @@ mod tests {
             "B's sign-in is intact"
         );
         assert_invariants();
+    }
+
+    /// #927: one process, A out then B in. A's owner-ending close stops the account worker;
+    /// B's room commit starts a fresh one. A child process: the worker slot is process-wide.
+    #[test]
+    fn second_account_sign_in_starts_a_fresh_worker() {
+        const CHILD: &str = "BIR_SESSION_SECOND_ACCOUNT_WORKER_CHILD";
+        fn body() {
+            let _turn = test_turn();
+            let _scratch = scratch();
+            permit_claim_threads();
+            let owner_a = seed_stored("user-a", false);
+            begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "A's commit started the worker"
+            );
+
+            sign_out();
+            join_device_forget_threads();
+            assert!(
+                !crate::bir_module::submission_worker_started(),
+                "A's owner-ending close left the account worker running"
+            );
+
+            let owner_b = seed_stored("user-b", false);
+            begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "B opens");
+            let (_, _, room_id, _) = snapshot().room.expect("B's room");
+            assert_eq!(
+                room_id,
+                Some(bir_core::rooms::room_id_for(
+                    &owner_b.origin,
+                    &owner_b.user_id
+                )),
+                "B's room is B's own"
+            );
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "B's commit started a fresh worker"
+            );
+        }
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "session::tests::second_account_sign_in_starts_a_fresh_worker",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("EBIR_TEST_ENV", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the same-process A→B child failed");
+    }
+
+    /// The owner-ending close must take the old worker inside SESSION. Pausing after that
+    /// section reproduces the liveness gap the asynchronous endings otherwise had: B can commit
+    /// before the closer's outside-SESSION worker stop, and B must still start a worker there.
+    #[test]
+    fn a_sign_in_in_the_owner_close_gap_still_gets_a_worker() {
+        const CHILD: &str = "BIR_SESSION_CLOSE_GAP_WORKER_CHILD";
+        fn body() {
+            let _turn = test_turn();
+            let _scratch = scratch();
+            permit_claim_threads();
+            let owner_a = seed_stored("user-a", false);
+            begin_open(owner_a.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(snapshot().phase_kind, PhaseKind::Open, "A opens");
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "A's commit started the worker"
+            );
+
+            let gate = hooks::pause("finish_close.before_worker_stop");
+            let key_a = bir_core::account_session::OwnerKey {
+                origin: owner_a.origin.clone(),
+                user_id: owner_a.user_id.clone(),
+            };
+            let epoch_a = snapshot().epoch;
+            let credential = format!("refresh-{}", owner_a.user_id);
+            let device = bir_core::platform::capture_device_dir_override();
+            let database = bir_core::db::capture_database_path_override();
+            let ender = std::thread::spawn(move || {
+                database.run(move || device.run(move || server_ended(key_a, epoch_a, credential)))
+            });
+            gate.reached();
+
+            let owner_b = seed_stored("user-b", false);
+            begin_open(owner_b.clone(), 1, OpenWhy::SignIn);
+            join_claim_threads();
+            assert_eq!(
+                snapshot().phase_kind,
+                PhaseKind::Open,
+                "B opens in the close gap"
+            );
+            gate.release();
+            assert!(ender.join().unwrap(), "A's server-ended close ran");
+            join_device_forget_threads();
+            assert!(
+                crate::bir_module::submission_worker_started(),
+                "B's commit in the owner-close gap started a worker"
+            );
+        }
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "session::tests::a_sign_in_in_the_owner_close_gap_still_gets_a_worker",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .env("EBIR_TEST_ENV", "1")
+            .env("BUWIZ_NO_KEYCHAIN", "1")
+            .env("BIR_SFTP_DRY_RUN", "1")
+            .env_remove("BIR_SFTP_LIVE")
+            .status()
+            .unwrap();
+        assert!(status.success(), "the close-gap worker child failed");
     }
 
     /// stored_b: a late 401 of A's send, arriving after B signed in, touches nothing of B's —

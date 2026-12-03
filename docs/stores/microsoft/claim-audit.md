@@ -1,0 +1,18 @@
+# Microsoft Store claim audit
+
+Audit base: `origin/main` `30e95c1a` (`30e95c1a6d5d7a414c99b0204374b5d438cef1f6`). `TRUE` means directly backed by this repository; `UNPROVABLE` means server/store-owner behavior outside this repository.
+
+| Claim | Where stated | Evidence | Verdict |
+|---|---|---|---|
+| Windows desktop package identity/capabilities | `listing.md`; `data-safety.md` | MSIX targets Windows desktop x64 and declares `internetClient` plus full trust at `assets/windows/AppxManifest.xml:15-17` and `assets/windows/AppxManifest.xml:39-42` | TRUE |
+| Store package does not self-update | `data-safety.md` context | Store marker/read at `nsh/src/desktop.rs:1040`; Windows page states the store behavior at `docs/platforms/windows.md:45` | TRUE |
+| Offline-first local profiles/drafts/filings/settings/lock | `listing.md` | taxpayer profile model at `crates/bir-core/src/profile.rs:474` | TRUE |
+| Nothing is sent until Queue | `listing.md` | queued-row worker/send split and ticket/submission calls at `crates/bir-submit/src/client.rs:971` and `crates/bir-submit/src/client.rs:996` | TRUE |
+| App seals on device; Buwiz returns receipt | `listing.md` | client sealing/submission at `crates/bir-submit/src/client.rs:996`; server-side internals are outside repo | TRUE for app side; UNPROVABLE for server internals |
+| Mailbox read direct from device | `listing.md` | direct IMAP at `crates/bir-core/src/email/fetcher.rs:80`; read-only INBOX at `crates/bir-core/src/email/fetcher.rs:478`; sender filter at `crates/bir-core/src/email/fetcher.rs:486` | TRUE |
+| Windows Hello exists where enabled, PIN fallback | `listing.md`, `review-notes.md` | biometric label/fallback at `nsh/screens/settings/Security.tsx:59-60`; PIN lock at `nsh/screens/auth/LockPage.tsx:77` | TRUE |
+| Review sign-in strings | `review-notes.md` | `nsh/screens/auth/signInCards.tsx:17-24`; PIN page `nsh/screens/auth/SetPinPage.tsx:41`; setup choice `nsh/screens/auth/Setup.tsx:44` | TRUE |
+| Practice review Queue outcome | `review-notes.md` | practice flag `crates/bir-core/src/transport.rs:484`; practice blocks relay at `crates/bir-core/src/transport.rs:657`; exact sentence `crates/bir-core/src/background_cron.rs:2832` | TRUE at audit base |
+| Collection types in data answers | `data-safety.md` | install/device registration `crates/bir-core/src/install_id.rs:1` and `crates/bir-submit/src/client.rs:691`; form identity fields `crates/bir-core/src/forms/form_1601c_xml.rs:66-100`; DOB `crates/bir-core/src/forms/form_1701q_xml.rs:284` | TRUE |
+| No analytics/tracking/sale | `data-safety.md` | no analytics or remote logging sender found; logs are local with retention default at `crates/bir-core/src/log_files.rs:23` | TRUE for app; UNPROVABLE for server operations |
+| Server retention/deletion/processors | `data-safety.md` | outside this app repository | UNPROVABLE |

@@ -214,6 +214,11 @@ fn platform_owner_check() -> OwnerCheck {
 }
 
 #[cfg(windows)]
+pub(crate) fn screen_lock_count() -> u64 {
+    self::windows::screen_lock_count()
+}
+
+#[cfg(windows)]
 fn platform_prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult {
     self::windows::prove_owner(reason, window_title)
 }
