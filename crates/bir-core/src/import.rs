@@ -1399,7 +1399,7 @@ fn import_profile_data_with_creation_policy(
                             &raw_text,
                             raw_html.as_deref(),
                         );
-                        if let Err(error) = db.conn.execute(
+                        match db.conn.execute(
                             "INSERT INTO submission_receipts (filename, tin, form_type, period, received_date, received_time, source_from, raw_text, raw_html, content_key)
                              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
                              ON CONFLICT(content_key) DO NOTHING",
@@ -1416,11 +1416,21 @@ fn import_profile_data_with_creation_policy(
                                 content_key,
                             ],
                         ) {
-                            note_unreadable(
-                                &mut counts,
-                                format!("{base_dir}Receipts/{filename}.txt write failed: {error}"),
-                            );
-                            counts.unmatched += 1;
+                            // #669: the row written counts as restored, so the summary
+                            // sentence is true for an import whose only writes are
+                            // receipts; a conflict means this device already holds the
+                            // same receipt and nothing was written.
+                            Ok(written) if written > 0 => counts.restored += 1,
+                            Ok(_) => {}
+                            Err(error) => {
+                                note_unreadable(
+                                    &mut counts,
+                                    format!(
+                                        "{base_dir}Receipts/{filename}.txt write failed: {error}"
+                                    ),
+                                );
+                                counts.unmatched += 1;
+                            }
                         }
                     } else {
                         note_unreadable(&mut counts, format!("{base_dir}Receipts/{filename}.txt"));
@@ -5867,6 +5877,52 @@ mod tests {
         };
         assert!(texts.contains(&"original receipt text".to_string()));
         assert!(texts.contains(&"amendment receipt text".to_string()));
+    }
+
+    /// #669: every part an import writes is counted: two receipt rows inserted into a
+    /// database that already has the taxpayer count as two restored items, so the summary
+    /// sentence is true for an import whose only writes are receipts.
+    #[test]
+    fn an_import_counts_the_receipt_rows_it_writes() {
+        let dir = tempdir().unwrap();
+        let db = Database::open_ephemeral().unwrap();
+        let archive = dir.path().join("receipts.zip");
+        let profile = serde_json::to_value(branch_profile("Juana", TIN_X)).unwrap();
+        let profile_for_save: crate::profile::TaxpayerProfile =
+            serde_json::from_value(profile.clone()).unwrap();
+        db.save_profile(profile_for_save).unwrap();
+        let filename = "00012345300000-1601Cv2018-102026.xml";
+        write_archive(
+            &archive,
+            &[
+                ("profile.json", profile.to_string()),
+                (
+                    "receipts_manifest.json",
+                    serde_json::json!([
+                        {"file": filename, "as": format!("{filename}~1")},
+                        {"file": filename, "as": format!("{filename}~2")},
+                    ])
+                    .to_string(),
+                ),
+                (
+                    format!("Receipts/{filename}~1.txt").as_str(),
+                    "original receipt text".to_string(),
+                ),
+                (
+                    format!("Receipts/{filename}~2.txt").as_str(),
+                    "amendment receipt text".to_string(),
+                ),
+            ],
+        );
+        let counts = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(
+            counts.restored, 2,
+            "the two inserted receipt rows are counted: the summary reads them"
+        );
+        // A second import of the same archive writes nothing: the receipts are already
+        // here, and the summary's "nothing was restored" is then true.
+        let again = import_profile_data(&db, &archive).unwrap();
+        assert_eq!(again.restored, 0, "a re-import inserts no copy twice");
     }
 
     /// Legacy archives carry the manifest as plain strings; they still import.
