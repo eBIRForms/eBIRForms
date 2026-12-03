@@ -1520,6 +1520,10 @@ impl Session {
         bir_core::background_cron::set_submission_paused(true);
         let hold = args.get("hold").and_then(Value::as_bool) != Some(false);
         let claimed = args.get("claimed").and_then(Value::as_bool) == Some(true);
+        // `started: false` leaves the fixture's own claim unstarted: the restore-held row a
+        // crash leaves when the worker had the claim but the upload never began. Nothing
+        // reached the relay, so there is nothing to resolve and the person cancels the queue.
+        let started = args.get("started").and_then(Value::as_bool) != Some(false);
         let (kind, draft_value) = {
             let open = self.open.as_ref().ok_or("open a 2551Q first (form.open)")?;
             (open.kind, open.draft.clone())
@@ -1621,14 +1625,15 @@ impl Session {
             let bir_core::db::Claim2551QSubmissionResult::Claimed { draft, token } = claim else {
                 return Err("the fixture's queued row could not be claimed".into());
             };
-            if !db
-                .mark_claimed_2551q_put_started(
-                    &typed.tin,
-                    typed.taxable_year,
-                    typed.quarter,
-                    &token,
-                )
-                .map_err(|error| error.to_string())?
+            if started
+                && !db
+                    .mark_claimed_2551q_put_started(
+                        &typed.tin,
+                        typed.taxable_year,
+                        typed.quarter,
+                        &token,
+                    )
+                    .map_err(|error| error.to_string())?
             {
                 return Err("the fixture's claim could not be marked mid-upload".into());
             }
