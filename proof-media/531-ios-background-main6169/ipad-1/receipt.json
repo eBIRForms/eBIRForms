@@ -1,0 +1,101 @@
+{
+ "v": 1,
+ "fingerprint": "fnv1a64:82c986ecd0dc0fa4",
+ "session_reused": true,
+ "screenshots": [
+  {
+   "path": "/private/tmp/531-ipad-1/06-lock-background-ios/system-slice-2-shots/001-pin-first.png",
+   "ok": true
+  },
+  {
+   "path": "/private/tmp/531-ipad-1/06-lock-background-ios/system-slice-2-shots/003-pin-visible.png",
+   "ok": true
+  },
+  {
+   "path": "/private/tmp/531-ipad-1/06-lock-background-ios/system-slice-2-shots/007-same-form.png",
+   "ok": true
+  }
+ ],
+ "elapsed_ms": 2980,
+ "recipe": "lock-background-ios.json",
+ "steps": [
+  {
+   "id": "room-before",
+   "ok": true,
+   "elapsed_ms": 240,
+   "screenshot": {
+    "path": "/private/tmp/531-ipad-1/06-lock-background-ios/system-slice-1-shots/001-room-before.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "part-open",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 447
+  },
+  {
+   "id": "field-before",
+   "ok": true,
+   "elapsed_ms": 245,
+   "screenshot": {
+    "path": "/private/tmp/531-ipad-1/06-lock-background-ios/system-slice-1-shots/003-field-before.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "pin-first",
+   "ok": true,
+   "elapsed_ms": 341,
+   "screenshot": {
+    "path": "/private/tmp/531-ipad-1/06-lock-background-ios/system-slice-2-shots/001-pin-first.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "no-room-before-pin",
+   "ok": true,
+   "elapsed_ms": 6
+  },
+  {
+   "id": "pin-visible",
+   "ok": true,
+   "elapsed_ms": 288,
+   "screenshot": {
+    "path": "/private/tmp/531-ipad-1/06-lock-background-ios/system-slice-2-shots/003-pin-visible.png",
+    "ok": true
+   }
+  },
+  {
+   "id": "unlock",
+   "ok": true,
+   "delivery_status": "delivered_unverified",
+   "elapsed_ms": 1131
+  },
+  {
+   "id": "frame-after-pin",
+   "ok": true,
+   "elapsed_ms": 8
+  },
+  {
+   "id": "same-room",
+   "ok": true,
+   "elapsed_ms": 20
+  },
+  {
+   "id": "same-form",
+   "ok": true,
+   "elapsed_ms": 250,
+   "screenshot": {
+    "path": "/private/tmp/531-ipad-1/06-lock-background-ios/system-slice-2-shots/007-same-form.png",
+    "ok": true
+   }
+  }
+ ],
+ "fingerprints": [
+  "fnv1a64:1ac12fe06e8a148c",
+  "fnv1a64:82c986ecd0dc0fa4"
+ ],
+ "split": true,
+ "ok": true
+}
