@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "ok": false,
+  "recipe": "faceid-offer-inactive",
+  "fingerprint": "fnv1a64:0da724a5a1104e7f",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "offer",
+      "ok": true,
+      "elapsed_ms": 2
+    },
+    {
+      "id": "yes",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 473
+    },
+    {
+      "id": "system-sheet",
+      "ok": true,
+      "elapsed_ms": 0
+    },
+    {
+      "id": "not-covered",
+      "ok": false,
+      "error": "node `app-switcher-cover` exists but should be absent",
+      "error_code": "assert_failed",
+      "elapsed_ms": 247,
+      "screenshot": {
+        "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-000132/02-faceid-offer-inactive/004-not-covered.png",
+        "ok": true
+      }
+    }
+  ],
+  "screenshots": [
+    {
+      "path": "/Users/devin/BuwizNsh/evidence/e2e/ios-20261203-000132/02-faceid-offer-inactive/004-not-covered.png",
+      "ok": true
+    }
+  ],
+  "elapsed_ms": 723
+}
