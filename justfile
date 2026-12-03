@@ -98,6 +98,10 @@ mock-relay *args="":
 legacy-fixture target:
     {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) } else { "EBIR_TEST_ENV=1 cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) } }}
 
+# The same fixture already set up behind its local sign-in (the TIN proof; test-support only).
+legacy-fixture-locked target:
+    {{ if os_family() == "windows" { "$env:EBIR_TEST_ENV='1'; cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + " --locked" } else { "EBIR_TEST_ENV=1 cargo run --locked -p bir-core --features test-support --bin legacy_fixture -- " + quote(target) + " --locked" } }}
+
 # In-memory development accounts on localhost:3008 (docs/cloud-account.md).
 mock-account *args="":
     cargo run --locked -p bir-core --features mock-account --bin mock_account -- {{args}}

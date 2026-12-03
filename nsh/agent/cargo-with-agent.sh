@@ -17,14 +17,19 @@ if [ "$1" = "build" ]; then
                 manifest="$(printf '%s' "$arg" | tr '\\' '/')"
                 # The plug's crates name hexuria/nsh as Git dependencies. The generated workspace is its own workspace
                 # root, so it has to redirect them to the app's checkout itself, or the host links a second NSH and the
-                # window's listener never starts (no error). nsh writes that table since the pinned commit: it carries
-                # the app's own [patch] tables over. An older nsh does not, so stop here instead of building that.
-                if ! grep -q 'patch."https://github.com/hexuria/nsh"' "$manifest"; then
-                    echo "cargo-with-agent: $manifest has no [patch.\"https://github.com/hexuria/nsh\"] table." >&2
-                    echo "  This nsh is older than the app's NSH pin (kit_ref in nsh/kit-pins.toml)." >&2
-                    echo "  Rebuild it from the sibling checkout at that commit:" >&2
-                    echo "  cargo install --locked --path ../nsh/crates/nsh-cli --root ~/BuwizNsh/tools" >&2
-                    exit 1
+                # window's listener never starts (no error). Upstream 0.8 does not carry the app crate's own [patch]
+                # tables over; mirror the generated crates-io patch (already absolute paths to the one checkout) under
+                # the plug's Git source.
+                if ! grep -q '^\[patch\."https://github.com/hexuria/nsh"\]' "$manifest"; then
+                    if ! grep -q '^\[patch\.crates-io\]' "$manifest"; then
+                        echo "cargo-with-agent: $manifest has no [patch.crates-io] NSH table to mirror." >&2
+                        exit 1
+                    fi
+                    awk '
+                        /^\[patch\.crates-io\]/ { inpatch=1; print ""; print "[patch.\"https://github.com/hexuria/nsh\"]"; next }
+                        inpatch && /^\[/ { inpatch=0 }
+                        inpatch && /^nsh-/ { print }
+                    ' "$manifest" >> "$manifest"
                 fi
                 shift
                 exec "$real" build "$@" --features app_nsh_app_ebirforms/agent

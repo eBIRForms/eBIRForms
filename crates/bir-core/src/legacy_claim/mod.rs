@@ -2412,6 +2412,16 @@ pub mod fixture {
     /// Write the fixture database at `target`, which must not exist and must lie inside
     /// `run_folder` (canonicalized; the run folder itself must exist).
     pub fn write_legacy_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_fixture(run_folder, target, false)
+    }
+
+    /// The same fixture already set up as a solo owner with a local sign-in. The verifier is a
+    /// fixture marker, not a PIN: the proof drives only the public TIN cells, never a code.
+    pub fn write_locked_legacy_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_fixture(run_folder, target, true)
+    }
+
+    fn write_fixture(run_folder: &Path, target: &Path, locked: bool) -> Result<(), String> {
         let run_folder = std::fs::canonicalize(run_folder)
             .map_err(|error| format!("the run folder cannot be read: {error}"))?;
         if target.exists() {
@@ -2443,6 +2453,17 @@ pub mod fixture {
             },
         })
         .map_err(|error| error.to_string())?;
+        if locked {
+            db.set_taxpayer_pin_hash(
+                "123456788",
+                Some("$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"),
+            )
+            .map_err(|error| error.to_string())?;
+            db.set_setting("admin_tin_root", "123456788")
+                .map_err(|error| error.to_string())?;
+            db.set_setting("access_mode", "solo")
+                .map_err(|error| error.to_string())?;
+        }
         crate::legacy_claim::fixture::write_one_queued_draft(&mut db)?;
         Ok(())
     }
@@ -2499,6 +2520,35 @@ pub mod fixture {
                 .collect::<Result<Vec<_>, _>>()
                 .unwrap();
             assert_eq!(drafts, vec!["Queued".to_owned()], "one Queued return");
+        }
+
+        #[test]
+        fn the_locked_fixture_is_a_solo_owner_behind_a_local_sign_in() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_locked_legacy_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            assert_eq!(
+                db.get_setting("access_mode").unwrap().as_deref(),
+                Some("solo")
+            );
+            assert_eq!(
+                db.get_setting("admin_tin_root").unwrap().as_deref(),
+                Some("123456788")
+            );
+            let pin_hash: Option<String> = db
+                .conn
+                .query_row(
+                    "SELECT pin_hash FROM taxpayers WHERE tin_root = '123456788'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert!(
+                pin_hash
+                    .as_deref()
+                    .is_some_and(|hash| hash.starts_with("$argon2id$"))
+            );
         }
 
         #[test]

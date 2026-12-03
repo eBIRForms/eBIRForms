@@ -1265,9 +1265,12 @@ function DigitCellInput(props: DigitCellEditProps) {
             editSelection = false;
             return;
           }
-          // The caret stays at the end: nothing is edited in the middle.
+          // The caret stays at the end: nothing is edited in the middle. A caret past the modelled end is
+          // the end of an edit whose text report has not reached us yet (0.8 reports the selection before
+          // the text): snapping it to the shorter model puts the next machine-speed key before this one.
           const end = untracked(field).length;
-          if (e.start !== end || e.end !== end) input?.setSelection(end, end);
+          const ahead = e.start === e.end && e.start > end;
+          if (!ahead && (e.start !== end || e.end !== end)) input?.setSelection(end, end);
         }}
         onFocus={() => {
           editSelection = false;

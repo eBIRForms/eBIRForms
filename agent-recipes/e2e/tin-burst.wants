@@ -1,0 +1,4 @@
+# Type a machine-speed burst into the sign-in TIN cells and assert the first nine digits stayed in order.
+click auth-tin
+type auth-tin $tin_burst
+assert auth-tin value=$tin_root

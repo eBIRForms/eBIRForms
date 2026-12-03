@@ -88,6 +88,8 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # or the observation-only frame proof.
 SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
 SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
+# The local sign-in TIN is not a code or password; a sign_in recipe may drive it with invented digits only.
+SIGN_IN_RECIPE_PUBLIC_IDS = ("auth-tin",)
 # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
 # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
 # and wait_until may only observe them. The leaf ids here do not write. `setup-solo` is the one setup-writing control
@@ -824,11 +826,15 @@ def sign_in_recipe_problem(step, params=None):
                 return f"flag {token!r}"
             if "=" in token and not token.startswith("-"):
                 key = token.split("=", 1)[0].replace("-", "_")
+                if key == "value" and step.get("target") in SIGN_IN_RECIPE_PUBLIC_IDS:
+                    continue
                 if key not in {"id", "target", "name"} and not (op == "wait_until" and key == "timeout_ms"):
                     return f"flag {key!r}"
         unmodeled = {"value", "role", "checked", "exists", "visible", "in_viewport", "in-viewport", "absent",
                      "state", "states", "screenshot", "fp", "key_delay_ms"}
         for field in unmodeled & set(step):
+            if field == "value" and step.get("target") in SIGN_IN_RECIPE_PUBLIC_IDS:
+                continue
             if field in step and step.get(field) is not None:
                 return f"flag {field.replace('_', '-')!r}"
     target = step.get("target")
@@ -851,8 +857,8 @@ def sign_in_recipe_problem(step, params=None):
         item = bind(item, params or {})
         if placeholders_in_text(item):
             continue
-        allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_SETUP_IDS or
-                   item in SIGN_IN_COMPLETION_IDS)
+        allowed = (item.startswith(SIGN_IN_RECIPE_PREFIXES) or item in SIGN_IN_RECIPE_PUBLIC_IDS or
+                   item in SIGN_IN_SETUP_IDS or item in SIGN_IN_COMPLETION_IDS)
         if item in SIGN_IN_SETUP_CONTAINERS and op not in ("assert", "wait_until"):
             allowed = False
         if item == SIGN_IN_SETUP_SOLO and op not in ("assert", "click", "press", "wait_until"):
@@ -1160,8 +1166,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if plant is not None:
         if accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
-        elif plant != "legacy-fixture":
-            problems.append('suite "plant" may name only "legacy-fixture"')
+        elif plant not in ("legacy-fixture", "legacy-fixture-locked"):
+            problems.append('suite "plant" may name only "legacy-fixture" or "legacy-fixture-locked"')
     runner_params = dict(extra_params or {})
     params = dict(suite.get("params") or {})
     seen = set()
@@ -2517,7 +2523,7 @@ def run(args):
                 if not remove_files(account_state, log):
                     raise SuiteError("--accounts mock: stale sign-in state could not be removed")
                 if suite.get("plant"):
-                    plant_legacy_fixture(args.just, mock_db_folder, log)
+                    plant_legacy_fixture(args.just, mock_db_folder, log, suite.get("plant"))
             if args.target == "android":
                 if args.accounts != "mock":
                     assert_android_dev_env_not_mock(env, log)
@@ -2967,13 +2973,15 @@ def just_has_recipe(name, justfile=None):
     return bool(re.search(rf"(?m)^{re.escape(name)}(?:\s|:)", text))
 
 
-def plant_legacy_fixture(just, folder, log, run=run_child):
+def plant_legacy_fixture(just, folder, log, plant="legacy-fixture", run=run_child):
     """Generate the pre-rooms database at exactly <run>/bir_data.db with the app-side debug fixture generator."""
-    if not just_has_recipe("legacy-fixture"):
-        raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
+    if plant not in ("legacy-fixture", "legacy-fixture-locked"):
+        raise SuiteError(f'unknown suite "plant" {plant!r}')
+    if not just_has_recipe(plant):
+        raise SuiteError(f'suite "plant" needs the app-side just recipe "{plant}", which this checkout '
                          "does not have")
     path = Path(folder) / "bir_data.db"
-    command = [str(just), "legacy-fixture", str(path)]
+    command = [str(just), plant, str(path)]
     try:
         done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
     except subprocess.TimeoutExpired:
@@ -2981,7 +2989,7 @@ def plant_legacy_fixture(just, folder, log, run=run_child):
     if done.returncode:
         raise SuiteError("just legacy-fixture failed: " +
                          log.redact((done.stderr or done.stdout).strip() or "no error text"))
-    log.line("plant", path, "legacy fixture generated", 0)
+    log.line("plant", path, f"{plant} generated", 0)
     return path
 
 

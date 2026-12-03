@@ -1926,6 +1926,7 @@ class AccountsMockTests(unittest.TestCase):
                 ("legacy-fixture", "bypass", "without mock"),
                 ("other-generator", "mock", "legacy-fixture"),
                 ("legacy-fixture", "mock", None),
+                ("legacy-fixture-locked", "mock", None),
             ):
                 with self.subTest(plant=plant, accounts=accounts):
                     suite = suite_of(folder, [{"name": "x", "file": "x.wants", "sign_in": True}])
@@ -1954,6 +1955,10 @@ class AccountsMockTests(unittest.TestCase):
                 planted = E2E.plant_legacy_fixture("just", device, log, run=run)
             self.assertEqual(planted, device / "bir_data.db")
             self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db")]])
+            calls.clear()
+            planted = E2E.plant_legacy_fixture("just", device, log, "legacy-fixture-locked", run=run)
+            self.assertEqual(planted, device / "bir_data.db")
+            self.assertEqual(calls, [["just", "legacy-fixture-locked", str(device / "bir_data.db")]])
             with mock.patch.object(E2E, "just_has_recipe", return_value=False), \
                     self.assertRaises(E2E.SuiteError) as missing:
                 E2E.plant_legacy_fixture("just", device, log, run=run)

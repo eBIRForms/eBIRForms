@@ -565,7 +565,7 @@ dependencies = [
  "bir-print",
  "chrono",
  "futures",
- "gpui-agent",
+ "gpui-agent 0.5.0",
  "libc",
  "reqwest",
  "serde",
@@ -2944,7 +2944,7 @@ dependencies = [
  "log",
  "presser",
  "thiserror 2.0.21",
- "windows 0.56.0",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -2972,6 +2972,22 @@ name = "gpui-agent"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "89667d0a8b270fbfc5047dcdec7f142e6adc758155e9d308ce580b142ad19c7c"
+dependencies = [
+ "base64 0.22.1",
+ "hmac 0.12.1",
+ "log",
+ "png 0.17.16",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "gpui-agent"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e53024923d25c942ec4bbc4961e25775e8a9f344f25df44eaa2356dab0c5c392"
 dependencies = [
  "base64 0.22.1",
  "hmac 0.12.1",
@@ -3483,7 +3499,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.56.0",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -4607,7 +4623,7 @@ dependencies = [
 [[package]]
 name = "nsh-agent-actions"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081#cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081"
 dependencies = [
  "log",
  "nsh-core",
@@ -4635,7 +4651,7 @@ dependencies = [
  "ctor",
  "dispatch2",
  "futures",
- "gpui-agent",
+ "gpui-agent 0.5.0",
  "gtk4",
  "jni 0.21.1",
  "libc",
@@ -4796,9 +4812,9 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081#cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081"
 dependencies = [
- "gpui-agent",
+ "gpui-agent 0.6.0",
  "log",
  "nsh-agent-actions",
  "nsh-core",
@@ -4806,6 +4822,7 @@ dependencies = [
  "nsh-testing",
  "objc2 0.6.5",
  "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
  "objc2-ui-kit",
  "serde_json",
 ]
@@ -4813,7 +4830,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-android"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081#cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081"
 dependencies = [
  "ctor",
  "jni 0.21.1",
@@ -4828,7 +4845,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-linux"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081#cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081"
 dependencies = [
  "log",
  "nsh-agent-actions",
@@ -4843,11 +4860,11 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-macos"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081#cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
- "gpui-agent",
+ "gpui-agent 0.6.0",
  "libc",
  "log",
  "nsh-agent-actions",
@@ -4869,7 +4886,7 @@ dependencies = [
 [[package]]
 name = "nsh-gpui-agent-windows"
 version = "0.1.0"
-source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=365adda2ecfefc9e1c4b8f78be0770274d9798e6#365adda2ecfefc9e1c4b8f78be0770274d9798e6"
+source = "git+https://github.com/hexuria/nsh-gpui-agent?rev=cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081#cce6cdfa5ac69d2ff3a7b2a3178c7a64e2265081"
 dependencies = [
  "log",
  "nsh-agent-actions",

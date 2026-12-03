@@ -84,7 +84,7 @@ Visible results:
 
 - Before adaptation, the locked/sign-in surface showed two adjacent eBIRForms menus. Cause: upstream `f49b2724f` now completes application menus with the platform standard menu unless the first menu has the standard app-menu roles. Fixed by `fc5a6ac`; the rerun showed one menu with About, Hide eBIRForms, Hide Others, Show All and Quit.
 - Unlocked menus looked correct: eBIRForms, File, Edit, View, Window, Help, Profiles.
-- Fast typing TIN `000123453` in the digit cells reordered digits (`001234530` in the first run; `123453000` in the second). This is a real visible upstream-input regression risk and remains open.
+- Fast typing TIN `000123453` in the digit cells reordered digits (`001234530` in the pre-fix proof run; an earlier probe also produced `530001200`). Cause isolated to upstream `4ec4ee2b629dc2e50a2b4cc8667b7f63d8690a43` selection-before-text ordering; the app had copied the pre-fix OTP caret rule. Fixed app-side in `nsh/ui/fields.tsx`; proof and the driver-fidelity limit are in `docs/proof/nsh-080/tin-burst.md` with before/after GIFs.
 - Print preview opened correctly as a separate `BIR Form 2551Q` window and rendered the two-page demo sheet. The Window menu listed the main and preview windows and refocused the preview correctly.
 - The real Lock app action returned to the sign-in page, as the app's own tests expect. The debug owner-lock page rendered PIN/account/Face ID UI; the preview was closed by then.
 
@@ -117,6 +117,6 @@ The prerequisites are the repository's Windows prerequisites: MSVC Build Tools w
 ## Mechanical pin-PR blockers found today
 
 1. Fix or repackage `hexuria/nsh-global-menu` so its `#[native_module]` root exists when upstream builds/describes non-Linux targets; then wire it with `dependencies` + `targets: ["linux"]` and replace `Menu.inGlobalMenu`/`Tray.available` through a small reactive app wrapper.
-2. Decide the correct adaptation for upstream input selection/focus ordering in the sign-in email field and code cells; the visible fast-TIN reordering makes this a release blocker, not only a test failure.
+2. Decide the correct adaptation for upstream input selection/focus ordering in the sign-in email field and code cells. The fast-TIN reordering itself is fixed app-side; the remaining driver gap is that the kit macOS synthetic typing path cannot reproduce real keyboard ordering (issue text in `docs/proof/nsh-080/tin-burst.md`).
 3. Investigate the narrow date-touch pressability failures and the width/measurement regression before the pin move.
 4. Re-run the desktop/tray/menu suites after the module works; current failures mostly mask whatever upstream standard-menu behavior remains underneath.
