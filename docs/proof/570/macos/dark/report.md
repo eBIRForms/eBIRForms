@@ -4,10 +4,10 @@ App 1a7af3d9, gpui-agent-cli 0.5.0, host desktop (desktop), features: press, scr
 
 | # | recipe | result | ms | failing step | error / note |
 |---|---|---|---|---|---|
-| 1 | store-sign-in | pass | 5329 |  |  |
-| 2 | setup-start | pass | 658 |  |  |
-| 3 | sign-up | pass | 7808 |  |  |
-| 4 | tax-year | pass | 6544 |  |  |
-| 5 | open-2551q | pass | 1984 |  |  |
-| 6 | money-boxes | pass | 22217 |  |  |
-| 7 | store-capture | pass | 7108 |  |  |
+| 1 | store-sign-in | pass | 5186 |  |  |
+| 2 | setup-start | pass | 619 |  |  |
+| 3 | sign-up | pass | 6889 |  |  |
+| 4 | tax-year | pass | 6308 |  |  |
+| 5 | open-2551q | pass | 2028 |  |  |
+| 6 | money-boxes | pass | 20961 |  |  |
+| 7 | store-capture | pass | 22411 |  |  |
