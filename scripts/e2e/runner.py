@@ -89,7 +89,7 @@ SIGN_IN_WORDS = {"gate", "signin", "login", "auth"}
 # app's filing or data planes. Every targeted step must stay on these prefixes, the explicitly listed setup ids,
 # or the observation-only frame proof.
 SIGN_IN_RECIPE_OPS = {"click", "press", "type", "key", "assert", "wait_until", "scroll"}
-SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-")
+SIGN_IN_RECIPE_PREFIXES = ("gate-", "sign-in-", "auth-")
 # The first-run page's own ids (nsh/screens/auth/Setup.tsx). The containers hold writing children: press/click,
 # long_press/scroll may never act on one because gpui-agent's `--within` or virtual delivery can hit a child; assert
 # and wait_until may only observe them. The leaf ids here do not write. `setup-solo` is the one setup-writing control
@@ -753,6 +753,11 @@ def is_runner_owner_pin_fixture(text, params):
     return is_runner_fixture(text, params, "owner_pin")
 
 
+def is_runner_client_pin_fixture(text, params):
+    """Exactly the runner's invented hand-off client-PIN fixture."""
+    return is_runner_fixture(text, params, "client_pin")
+
+
 def carries_code_digits(value):
     """A six-or-more digit run inside a string field: enough to carry the mock-code fixture outside `text`."""
     if isinstance(value, str):
@@ -787,6 +792,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
                  not code_fixture_spilled(step) and is_runner_code_fixture(step.get("text"), params))
     mock_owner_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
                       not code_fixture_spilled(step) and is_runner_owner_pin_fixture(step.get("text"), params))
+    mock_client_pin = (accounts == "mock" and op == "type" and set(step) <= TYPE_STEP_FIELDS and
+                       not code_fixture_spilled(step) and is_runner_client_pin_fixture(step.get("text"), params))
     for item in found:
         descriptions = [item] + [described for resolved, described in names.items() if resolved and resolved in item]
         if not any(is_secret_text(described) for described in descriptions):
@@ -794,6 +801,8 @@ def is_secret_entry(step, params=None, names=None, accounts="bypass"):
         if mock_code and any(is_sign_in_code_box(described) for described in descriptions):
             continue
         if mock_owner_pin and item in ("set-pin-first", "set-pin-again", "owner-lock-pin"):
+            continue
+        if mock_client_pin and item == "auth-tp-pin":
             continue
         return True
     return False
@@ -946,7 +955,7 @@ def mock_account_params(first=MOCK_ACCOUNT_FIRST_CODE, count=MOCK_ACCOUNT_CODE_C
     """The invented sign-in fixtures a mock run exposes to recipes: two example.com accounts and the mock's first
     deterministic codes (`code_1` is the first request's code, counting up exactly as the mock does)."""
     params = {"account_a": "account-a@example.com", "account_b": "account-b@example.com",
-              "owner_pin": "1357", "account_review": MOCK_REVIEW_ACCOUNT}
+              "owner_pin": "1357", "client_pin": "2468", "account_review": MOCK_REVIEW_ACCOUNT}
     for number in range(1, count + 1):
         params[f"code_{number}"] = f"{first + number - 1:06d}"
     return params
@@ -1214,8 +1223,8 @@ def check_suite(suite, feature_check="static", indexed_entries=None, extra_param
     if plant is not None:
         if accounts != "mock":
             problems.append('suite "plant" runs the legacy fixture generator and is refused without mock mode')
-        elif plant not in ("legacy-fixture", "solo-fixture", "room-fixture"):
-            problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture" or "room-fixture"')
+        elif plant not in ("legacy-fixture", "solo-fixture", "room-fixture", "handoff-fixture"):
+            problems.append('suite "plant" may name only "legacy-fixture", "solo-fixture", "room-fixture" or "handoff-fixture"')
     if "mock_relay" in suite and suite.get("mock_relay") is not True:
         problems.append('suite "mock_relay" may only be true')
     if suite.get("mock_relay") is True and accounts != "mock":
@@ -2568,7 +2577,7 @@ def run(args):
     if args.accounts == "mock":
         fixtures = mock_account_params()
         secret_values.extend(fixtures[f"code_{number}"] for number in range(1, 9))
-        secret_values.append(fixtures["owner_pin"])
+        secret_values.extend((fixtures["owner_pin"], fixtures["client_pin"]))
     log = RunLog(out / "run.log", secrets_=secret_values)
     header = {"suite": suite["_path"].stem, "target": args.target, "started": stamp, "out": str(out),
               "cli_version": installed_cli_version(args.cli), "app_commit": git_head()}
@@ -2624,6 +2633,7 @@ def run(args):
                     review_user = mock_practice_user_id(MOCK_REVIEW_ACCOUNT) if plant == "room-fixture" else None
                     plant_legacy_fixture(args.just, mock_db_folder, log,
                                          solo=plant in ("solo-fixture", "room-fixture"),
+                                         handoff=plant == "handoff-fixture",
                                          room_user_id=review_user)
                     if review_user:
                         seed_mock_room_store(mock_db_folder, review_user, MOCK_REVIEW_ACCOUNT)
@@ -3212,7 +3222,7 @@ CREATE TABLE migration (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         connection.close()
 
 
-def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=run_child):
+def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, handoff=False, run=run_child):
     """Generate the pre-rooms database at exactly <run>/bir_data.db, or an existing room database for room_user_id."""
     if not just_has_recipe("legacy-fixture"):
         raise SuiteError('suite "plant" needs the app-side just recipe "legacy-fixture", which this checkout '
@@ -3222,7 +3232,8 @@ def plant_legacy_fixture(just, folder, log, solo=False, room_user_id=None, run=r
         path.parent.mkdir(parents=True, exist_ok=True)
     else:
         path = Path(folder) / "bir_data.db"
-    command = [str(just), "legacy-fixture", str(path)] + (["solo"] if solo else [])
+    mode = ["solo-handoff"] if handoff else (["solo"] if solo else [])
+    command = [str(just), "legacy-fixture", str(path)] + mode
     try:
         done = run(command, cwd=ROOT, capture_output=True, text=True, timeout=120, env=launch_env(os.environ, "", ""))
     except subprocess.TimeoutExpired:

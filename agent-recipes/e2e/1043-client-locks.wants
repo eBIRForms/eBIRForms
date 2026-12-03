@@ -1,0 +1,5 @@
+# The client locks the app behind it; the persisted client session is still the one the owner returns to.
+click account-row
+wait_until menu-lock --timeout-ms 5000
+click menu-lock
+wait_until owner-lock-page --timeout-ms 10000 --screenshot

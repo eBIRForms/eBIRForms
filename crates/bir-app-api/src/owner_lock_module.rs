@@ -684,18 +684,10 @@ fn unlock_owner_biometric_with(os: Arc<dyn BiometricOs>) -> Result<HostFuture, H
                 .into());
         }
         let proof = proof_with_timeout(move || os.prove_biometric("Unlock eBIRForms"));
-        let client_session = crate::client_session::client_session_active_here();
         let session_bound = same_signed_in_room(&room)
             && crate::session::snapshot().epoch == epoch_then
             && crate::account_gate::room_lock_generation() == locks_then;
-        if proof == OwnerProofResult::Verified && client_session && session_bound {
-            crate::bir_module::with_account_database(|db| {
-                crate::client_session::clear_taxpayer_sign_in(db)?;
-                Ok(())
-            })?;
-        }
         let unlocked = proof == OwnerProofResult::Verified
-            && !client_session
             && session_bound
             && crate::account_gate::unlock_room(
                 locks_then,
@@ -1439,7 +1431,7 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_hello_proof_in_a_client_session_never_unlocks_the_owner() {
+    fn a_windows_hello_proof_in_a_client_session_unlocks_the_owner() {
         let room = Room::open("user-windows-hello-client-exit");
         call("set_owner_pin", pin("0817")).unwrap();
         enable_windows_biometrics(&room.id);
@@ -1452,9 +1444,9 @@ mod tests {
         let answer = futures::executor::block_on(unlock_owner_biometric_with(os).unwrap()).unwrap();
         let answer = crate::bir_module::to_json(&answer);
         assert_eq!(answer["proof"], "verified");
-        assert_eq!(answer["unlocked"], false);
+        assert_eq!(answer["unlocked"], true);
         assert_eq!(crate::account_gate::client_scope().unwrap(), None);
-        assert_eq!(state()["unlocked"], false);
+        assert_eq!(state()["unlocked"], true);
     }
 
     #[test]

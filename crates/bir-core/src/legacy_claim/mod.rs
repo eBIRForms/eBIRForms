@@ -2648,6 +2648,18 @@ pub mod fixture {
         Ok(())
     }
 
+    /// The solo fixture with client hand-off already on and the second invented taxpayer's PIN set.
+    /// The e2e runner exposes the same invented PIN as `$client_pin`; it is never a person's credential.
+    pub fn write_handoff_fixture(run_folder: &Path, target: &Path) -> Result<(), String> {
+        write_solo_fixture(run_folder, target)?;
+        let db = crate::db::Database::open(target).map_err(|error| error.to_string())?;
+        db.set_taxpayer_pin_hash("123456788", Some(&crate::crypto::hash_pin("2468")))
+            .map_err(|error| error.to_string())?;
+        db.set_setting("client_handoff", "1")
+            .map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
     fn write_one_draft_return(db: &mut crate::db::Database) -> Result<(), String> {
         let profile = db
             .get_profile("11111111400000")
@@ -2755,6 +2767,25 @@ pub mod fixture {
                 vec!["Draft".to_owned(), "Queued".to_owned()],
                 "the solo fixture keeps both planted returns"
             );
+        }
+
+        #[test]
+        fn the_handoff_fixture_carries_the_client_door_and_pin() {
+            let run = tempfile::tempdir().unwrap();
+            let target = fixture_target(run.path());
+            write_handoff_fixture(run.path(), &target).unwrap();
+            let db = crate::db::Database::open(&target).unwrap();
+            assert_eq!(
+                db.get_setting("client_handoff").unwrap().as_deref(),
+                Some("1")
+            );
+            let hash = db
+                .taxpayer_credentials("123456788")
+                .unwrap()
+                .pin_hash
+                .expect("the hand-off client has its invented PIN");
+            assert!(crate::pin::check(&hash, "2468").unwrap().matched());
+            assert!(!crate::pin::check(&hash, "0000").unwrap().matched());
         }
 
         #[test]

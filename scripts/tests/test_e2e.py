@@ -1734,6 +1734,26 @@ class AccountsMockTests(unittest.TestCase):
         wrong["owner_pin"] = "0000"
         self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
 
+    def test_mock_mode_allows_the_runner_client_pin_only_in_the_client_sign_in_box(self):
+        params = E2E.mock_account_params()
+        fixture = {"op": "type", "target": "auth-tp-pin", "text": "$client_pin"}
+        self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
+        for target in ("owner-lock-pin", "settings-pin-cells", "auth-admin-pin"):
+            with self.subTest(target=target):
+                self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
+        for text in ("2468", "${client_pin}x", "$owner_pin", ""):
+            with self.subTest(text=text):
+                self.assertTrue(E2E.is_secret_entry({**fixture, "text": text}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["client_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(fixture, wrong, accounts="mock"))
+
+    def test_the_client_sign_in_boundary_accepts_the_local_auth_card(self):
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "auth-tin", "text": "$client_tin"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "auth-tp-pin", "text": "$client_pin"}))
+        self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "frame"}))
+
     def test_the_first_sign_in_owner_pin_boundary_is_explicit(self):
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "wait_until", "target": "set-pin-page"}))
         self.assertIsNone(E2E.sign_in_recipe_problem({"op": "type", "target": "set-pin-first", "text": "$owner_pin"}))
@@ -2131,6 +2151,7 @@ class AccountsMockTests(unittest.TestCase):
                 ("legacy-fixture", "bypass", "without mock"),
                 ("other-generator", "mock", "legacy-fixture"),
                 ("legacy-fixture", "mock", None),
+                ("handoff-fixture", "mock", None),
             ):
                 with self.subTest(plant=plant, accounts=accounts):
                     suite = suite_of(folder, [{"name": "x", "file": "x.wants", "sign_in": True}])
@@ -2159,6 +2180,10 @@ class AccountsMockTests(unittest.TestCase):
                 planted = E2E.plant_legacy_fixture("just", device, log, run=run)
             self.assertEqual(planted, device / "bir_data.db")
             self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db")]])
+            calls.clear()
+            with mock.patch.object(E2E, "just_has_recipe", return_value=True):
+                E2E.plant_legacy_fixture("just", device, log, handoff=True, run=run)
+            self.assertEqual(calls, [["just", "legacy-fixture", str(device / "bir_data.db"), "solo-handoff"]])
             with mock.patch.object(E2E, "just_has_recipe", return_value=False), \
                     self.assertRaises(E2E.SuiteError) as missing:
                 E2E.plant_legacy_fixture("just", device, log, run=run)

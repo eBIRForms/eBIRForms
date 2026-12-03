@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "description": "#1043 owner return after client hand-off: the planted hand-off fixture has client sign-in on and the invented client PIN. A client signs in and locks the app; the owner's first correct owner PIN opens the room, with no Wrong PIN answer. Mock accounts and invented fixture credentials only.",
+ "plant": "handoff-fixture",
+ "params": {
+  "client_tin": "123456788"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock",
+   "file": "1043-sign-in-mock.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "lock-for-client",
+   "file": "1043-lock-for-client.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "client-sign-in",
+   "file": "1043-client-sign-in.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "client-locks",
+   "file": "1043-client-locks.wants",
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "owner-returns",
+   "file": "1043-owner-returns.wants",
+   "required": true,
+   "accounts": "mock"
+  }
+ ]
+}

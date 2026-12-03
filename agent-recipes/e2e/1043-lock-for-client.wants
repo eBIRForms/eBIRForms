@@ -1,0 +1,8 @@
+# The owner locks the app. Client hand-off is already on in the planted fixture, so the lock page offers the client door.
+click account-row
+wait_until menu-lock --timeout-ms 5000
+click menu-lock
+wait_until owner-lock-page --timeout-ms 10000
+assert lock-client-sign-in --visible --screenshot
+click lock-client-sign-in
+wait_until auth-card --timeout-ms 5000

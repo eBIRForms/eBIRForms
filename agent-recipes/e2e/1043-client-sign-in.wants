@@ -1,0 +1,5 @@
+# The client signs in with the fixture taxpayer's own invented PIN. The PIN cells submit when the fourth digit lands.
+wait_until auth-tin --timeout-ms 5000
+type auth-tin $client_tin
+type auth-tp-pin $client_pin
+wait_until frame --timeout-ms 20000

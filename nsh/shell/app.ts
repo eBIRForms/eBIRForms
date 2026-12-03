@@ -329,7 +329,12 @@ function ownerLockPageState() {
 /** The account room is open now: reload/enter the app through the ordinary account-open path. */
 async function ownerPinAccepted(): Promise<void> {
   ownerUnlockSucceeded.update((n) => n + 1);
-  await accountOpened(bootStart);
+  // A taxpayer session here is the client the owner proof just ended in the host: the owner comes back unscoped,
+  // never still looking through that client's TIN. Its selection was never written over the owner's, so opening the
+  // room reloads what the owner had before the hand-off.
+  const clientSession = session().kind === "taxpayer";
+  if (clientSession) startSession({ kind: "open" });
+  await accountOpened(bootStart, clientSession);
 }
 
 /** The real adapter behind the owner lock and Set PIN components. Packages B/C build on these host verbs and signals. */
@@ -565,6 +570,8 @@ function selectBranch(code: string): void {
 
 /** Keeps the taxpayer and branch the frame is on (the effective ones: nothing chosen yet means the first taxpayer). */
 function saveSelection(): void {
+  // A client session is temporary room state: its scoped selection must not overwrite the owner's kept selection.
+  if (session().kind === "taxpayer") return;
   writeLocal(KEYS.selection, { root: taxpayer()?.tin_root ?? null, code: branch()?.code ?? null });
 }
 
@@ -1443,7 +1450,8 @@ export function startPolling(): () => void {
 function endSession(message: string | undefined, keepClientBit: boolean): void {
   const s = session();
   // Asked of the host now: a read that fails locks anyway (the lock screen says why and offers Retry), never opens.
-  if (s.kind !== "taxpayer" && readAccess() === false) {
+  // An account room needs no legacy admin code here: its owner lock is itself the credential guarding the client door.
+  if (!ownerLockApplies() && s.kind !== "taxpayer" && readAccess() === false) {
     toast("Set your PIN in Settings first. With no PIN there is nothing to sign back in with.", "lock");
     return;
   }
@@ -1651,7 +1659,7 @@ function readAccountOpen(): { unlocked: boolean; kind: MigrationPage["kind"] } {
 }
 
 /** The host committed the account open: reload what the new room keeps, then unlock. */
-async function accountOpened(start?: string): Promise<void> {
+async function accountOpened(start?: string, reloadKept = false): Promise<void> {
   stopAccountOpenPoll();
   gateError.set(null);
   const wasLocked = cloudLocked();
@@ -1673,7 +1681,7 @@ async function accountOpened(start?: string): Promise<void> {
       // that sign a session in when booted first fire must not erase it. A later commit is already after boot.
       if (start && !initialAccountOpen) runStartRoute(start);
     } else {
-      if (wasLocked) {
+      if (wasLocked || reloadKept) {
         sessionChanged();
         // I4 (§A.6): loadKept runs again for every room. It re-reads databasePath after the room opened,
         // so Recent, the selection and read notifications are read and written under the new room's path.
