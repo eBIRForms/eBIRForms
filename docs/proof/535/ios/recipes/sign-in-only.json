@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "name": "apple-proof-sign-in-only",
+  "params": ["account_a", "code_1"],
+  "steps": [
+    {"id":"s1","op":"click","target":"gate-start-continue"},
+    {"id":"s2","op":"wait_until","target":"gate-email","timeout_ms":5000},
+    {"id":"s3","op":"type","target":"gate-email","text":"$account_a"},
+    {"id":"s4","op":"click","target":"gate-continue"},
+    {"id":"s5","op":"wait_until","target":"gate-code-boxes","timeout_ms":10000},
+    {"id":"s6","op":"type","target":"gate-code-boxes","text":"$code_1"}
+  ]
+}
