@@ -161,7 +161,7 @@ def write_reports(d531, d535, receipt):
     r531 = ["# Android device proof for #531", meta]
     r531.append(linebox("On macOS and Windows, close, hide, quit, screen lock and wake each lead to the lock page", False, "Android job only; those platform boxes belong to their platform proofs."))
     android_lock = ok("Home/background return locks") and ok("screen off/on locks") and ok("process death relaunch locks")
-    cover = bool(rows.get("Recents thumbnail cover", {}).get("cover_in_tree")) or bool(rows.get("Recents thumbnail cover", {}).get("lock_page_in_tree")) or bool(rows.get("Home/background return locks", {}).get("cover_in_background"))
+    cover = ok("Recents thumbnail cover")
     r531.append(linebox("On iPhone, iPad and Android, going to the background locks, and the app switcher shows the logo cover", android_lock and cover, f"Android Home/background `{rows.get('Home/background return locks',{}).get('file','missing')}`, Recents `{rows.get('Recents thumbnail cover',{}).get('file','missing')}`, screen `{rows.get('screen off/on locks',{}).get('file','missing')}`, process death `{rows.get('process death relaunch locks',{}).get('file','missing')}`; iPhone/iPad not shown here."))
     r531.append(linebox("On Linux it locks on screen lock where the system reports it, and the limit is written down where it does not", False, "Linux is outside this Android device job."))
     r531.append(linebox("Minimising alone does not lock", False, "Android has no desktop minimise equivalent in this matrix; the desktop box is not shown here."))
