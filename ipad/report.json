@@ -1,0 +1,49 @@
+{
+ "suite": "review-account-refusal",
+ "target": "ios",
+ "started": "20261202-192405",
+ "out": "/Users/devin/repos/e2e572-ipad1",
+ "cli_version": "0.5.0",
+ "app_commit": "70ac2ebe",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-ios-20261202-192405-9ffc3098",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-ios-20261202-192405-9ffc3098/rooms/c5b757cfb5d850eb8770ebb74939cb23/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-review-account",
+   "status": "pass",
+   "ms": 12028,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-review.wants"
+  },
+  {
+   "name": "review-account-refusal",
+   "status": "pass",
+   "ms": 7640,
+   "note": null,
+   "file": "agent-recipes/e2e/review-account-refusal-phone.json"
+  }
+ ]
+}
