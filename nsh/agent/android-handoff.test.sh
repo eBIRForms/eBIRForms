@@ -126,13 +126,21 @@ echo "$*" >>"$FAKE_LOG"
 shift 2
 case "$*" in
 "shell run-as com.longbridge.nsh.host true") [ -e "$FAKE_STATE/installed" ] ;;
+"shell run-as com.longbridge.nsh.host mkdir -p "*) touch "$FAKE_STATE/device-dir-made" ;;
+"shell run-as com.longbridge.nsh.host test -d "*) [ -e "$FAKE_STATE/device-dir-made" ] ;;
 "shell pidof com.longbridge.nsh.host")
     pid="$(head -1 "$FAKE_STATE/pids" 2>/dev/null)"
     [ -n "$pid" ] && tail -n +2 "$FAKE_STATE/pids" >"$FAKE_STATE/pids.tmp" && mv "$FAKE_STATE/pids.tmp" "$FAKE_STATE/pids" || true
     [ -n "$pid" ] || exit 1
     echo "$pid"
     ;;
-"shell -T"*) cat >>"$FAKE_STATE/writes" ;;
+"shell -T"*)
+    cat >>"$FAKE_STATE/writes"
+    case "$*" in
+        *dev.env*) touch "$FAKE_STATE/dev-env-written" ;;
+        *test-data/e2e-run/agent-token*) touch "$FAKE_STATE/device-agent-token" ;;
+    esac
+    ;;
 "forward --remove "*) exit 0 ;;
 "forward "*) exit 0 ;;
 "shell am start "*) touch "$FAKE_STATE/am-started" ; exit 0 ;;
@@ -148,9 +156,36 @@ sleep 30 &
 launcher=$!
 GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
 check "a new pid relaunches the activity" [ -e "$work/am-started" ]
-check "with the agent extras and the dev port" grep -q "am start -S -n com.longbridge.nsh.host/com.longbridge.nsh.DevActivity --es url ws://127.0.0.1:8347/ws --es GPUI_AGENT 1 --es GPUI_AGENT_ADDR 127.0.0.1:17421" "$FAKE_LOG"
+check "with the agent extras and the dev port" grep -q "am start -n com.longbridge.nsh.host/com.longbridge.nsh.DevActivity --es url ws://127.0.0.1:8347/ws --es GPUI_AGENT 1 --es GPUI_AGENT_ADDR 127.0.0.1:17421" "$FAKE_LOG"
 check "and the window token was stored" [ -s "$work/writes" ]
 kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"
+
+# A mock e2e first launch: even the first pid observed after installation is nsh's own launch without extras,
+# so the watcher prepares the device folder and dev.env and relaunches it instead of waiting for a pid change.
+printf '333
+' >"$work/pids"
+rm -f "$work/device-dir-made" "$work/dev-env-written"
+sleep 30 &
+launcher=$!
+E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run E2E_ANDROID_DEV_ENV=$'EBIR_TEST_ENV=1\nBIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run\n' GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
+check "a mock run's first pid is relaunched" [ -e "$work/am-started" ]
+check "after the device folder was made" bash -c 'mkdir_line=$(grep -n "mkdir -p /data/data/.*e2e-run" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$mkdir_line" ] && [ -n "$am_line" ] && [ "$mkdir_line" -lt "$am_line" ]'
+check "and the private dev.env was written" [ -e "$work/dev-env-written" ]
+kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"
+
+# A first install in a mock e2e run: even when no pid is ever observed, the watcher relaunches once the host
+# appears and the private folder is ready; nsh's first launch cannot already have the extras.
+rm -f "$work/installed" "$work/device-dir-made" "$work/dev-env-written"
+printf '\n\n\n' >"$work/pids"
+sleep 30 &
+launcher=$!
+(sleep 0.3 && touch "$work/installed") &
+E2E_ANDROID_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run E2E_ANDROID_DEV_ENV=$'EBIR_TEST_ENV=1\nBIR_DEVICE_DIR=/data/data/com.longbridge.nsh.host/files/nsh/dev.goldcoders.bir/test-data/e2e-run\n' GPUI_AGENT_TOKEN=t "$handoff" plug "$plugsdk/adb" R58M123 "$launcher" 17421 8347
+check "a mock first install is relaunched without a pid" [ -e "$work/am-started" ]
+check "its device folder was made first" bash -c 'mkdir_line=$(grep -n "mkdir -p /data/data/.*e2e-run" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$mkdir_line" ] && [ -n "$am_line" ] && [ "$mkdir_line" -lt "$am_line" ]'
+check "the data-plane token is written where the rooms-mode app reads it" [ -e "$work/device-agent-token" ]
+check "the first process is stopped before that token is written" bash -c 'stop_line=$(grep -n "am force-stop" "$FAKE_LOG" | head -1 | cut -d: -f1); token_line=$(grep -n "test-data/e2e-run/agent-token" "$FAKE_LOG" | head -1 | cut -d: -f1); am_line=$(grep -n "am start" "$FAKE_LOG" | head -1 | cut -d: -f1); [ -n "$stop_line" ] && [ -n "$token_line" ] && [ -n "$am_line" ] && [ "$stop_line" -lt "$token_line" ] && [ "$token_line" -lt "$am_line" ]'
+kill "$launcher" 2>/dev/null; rm -f "$work/am-started"; : >"$FAKE_LOG"; : >"$work/writes"; touch "$work/installed"
 
 # No host ever comes up while the launcher lives: nothing is launched.
 printf '\n\n\n' >"$work/pids"

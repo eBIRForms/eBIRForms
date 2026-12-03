@@ -14,20 +14,20 @@ export function wakeLocks(before: number, now: number): boolean {
   return now !== before;
 }
 
+/** The first screen-lock count is the baseline; every later macOS screen lock/unlock change locks. */
+export function screenLockLocks(before: number | null, now: number): boolean {
+  return before !== null && now !== before;
+}
+
+/** The desktop poll's screen-lock step: update the baseline and invoke the owner lock only when the count changed. */
+export function screenLockPoll(before: number | null, now: number, lock: () => void): number {
+  if (screenLockLocks(before, now)) lock();
+  return now;
+}
+
 /** Desktop close, hide and quit lock through the close decision; minimise and other actions do not. */
 export function desktopActionLocks(action: LockDesktopAction): boolean {
   return action === "hide" || action === "quit" || action === "close";
-}
-
-/** Windows locks on its own screen lock only: the OS must say the session is locked, because desktop background can also be a minimise. */
-export function desktopScreenLocks(platform: LockPlatform, sessionLocked: boolean): boolean {
-  return platform === "windows" && sessionLocked;
-}
-
-/** Windows screen-lock poll delay after `refusals` refused locks: the unanswered state backs off instead of polling forever at the foreground interval. */
-export function windowsScreenLockPollDelay(refusals: number): number {
-  if (refusals <= 0) return 500;
-  return Math.min(30_000, 500 * 2 ** refusals);
 }
 
 /** The owner-lock decision and the PIN state exposed to packages B/C, from the host's lock state. */

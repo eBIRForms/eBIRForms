@@ -1,0 +1,14 @@
+{
+  "commit": "a7a700a5998da7bb13007f757e6662c59a13d963",
+  "mode": "loopback mock account server 127.0.0.1:3008",
+  "secrets": "mock placeholders only; no code, token or password in this receipt",
+  "proof": "synthetic macOS distributed screen lock/unlock notifications",
+  "device": "/tmp/ebir-apple-proof/macos-device10",
+  "result": "passed on an existing setup-complete scratch room",
+  "scope_caveat": "Same setup-complete scratch room caveat as the Lock app proof; pure empty-device first sign-in is blocked earlier.",
+  "notifications": {
+    "com.apple.screenIsLocked": "owner-lock-page; gate-start absent",
+    "com.apple.screenIsUnlocked": "owner-lock-page; gate-start absent"
+  },
+  "method": "Notifications were posted only to CFNotificationCenter distributed center. The real screen was not locked and no system password was used."
+}

@@ -143,11 +143,47 @@ pub(super) fn prove_owner(reason: &str, window_title: &str) -> OwnerCheckResult 
     )
 }
 
-/// Whether Windows says this session is locked now: the window's own session-change notification when it has been
-/// heard, with `WTSSessionInfoEx` as the query fallback. Unknown is not a lock.
+/// Counts Windows session lock and unlock transitions for the desktop shell's shared screen-lock poll. Lock and unlock both
+/// count, as on macOS: a notice missed while the screen was down must never leave filing data visible when the person comes back.
 #[cfg(windows)]
-pub(super) fn screen_locked() -> bool {
-    os::screen_locked(super::APP_WINDOW_TITLE)
+pub(super) fn screen_lock_count() -> u64 {
+    os::screen_lock_count(super::APP_WINDOW_TITLE)
+}
+
+/// One counted transition. The first read is the baseline, as `screenLockLocks` answers on the TypeScript side.
+fn screen_lock_count_step(count: u64, before: Option<bool>, locked: bool) -> (u64, bool) {
+    (count + u64::from(before.is_some_and(|was| was != locked)), locked)
+}
+
+static SCREEN_LOCK_STATE: std::sync::Mutex<(Option<bool>, u64)> = std::sync::Mutex::new((None, 0));
+
+fn note_screen_lock_query(locked: bool) -> u64 {
+    let mut state = SCREEN_LOCK_STATE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let (count, now) = screen_lock_count_step(state.1, state.0, locked);
+    *state = (Some(now), count);
+    count
+}
+
+fn screen_lock_event_step(count: u64, locked: bool) -> (u64, bool) {
+    (count + 1, locked)
+}
+
+fn note_screen_lock_event(locked: bool) -> u64 {
+    let mut state = SCREEN_LOCK_STATE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let (count, now) = screen_lock_event_step(state.1, locked);
+    *state = (Some(now), count);
+    count
+}
+
+fn current_screen_lock_count() -> u64 {
+    SCREEN_LOCK_STATE
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .1
 }
 
 #[cfg(windows)]
@@ -211,16 +247,18 @@ mod os {
     }
 
     const SESSION_SUBCLASS: usize = 0x4549_5231;
-    static SESSION_MESSAGE_LOCKED: AtomicBool = AtomicBool::new(false);
     static SESSION_WATCH_HWND: AtomicIsize = AtomicIsize::new(0);
     static SESSION_WATCH_QUEUED: AtomicBool = AtomicBool::new(false);
 
-    /// Whether this session is locked. The subclass of the app's one main window remembers the session-change message
-    /// the window receives; the WTS query remains the fallback before the window is found and the guard against a
-    /// missed message. A query failure or an unknown state is not a lock.
-    pub(super) fn screen_locked(expected_title: &str) -> bool {
+    /// The shared count of session lock/unlock transitions. The window's own session-change notification is the event
+    /// source; this poll-side read is also a transition fallback before the window is found or if a message is missed.
+    pub(super) fn screen_lock_count(expected_title: &str) -> u64 {
         install_session_watch(expected_title);
-        SESSION_MESSAGE_LOCKED.load(Ordering::SeqCst) || query_screen_locked()
+        if let Some(locked) = query_screen_locked() {
+            super::note_screen_lock_query(locked)
+        } else {
+            super::current_screen_lock_count()
+        }
     }
 
     /// Installs the session-message subclass once the app's main window exists. A window can be subclassed only on
@@ -254,7 +292,7 @@ mod os {
     }
 
     /// The main window's subclass: the kit's registration means the real session lock/unlock notification reaches this
-    /// window; this only mirrors that bit for `OsLogin.screenLocked()` and leaves every message to the kit's handling.
+    /// window; this only counts that bit for the desktop poll and leaves every message to the kit's handling.
     unsafe extern "system" fn session_lock_proc(
         hwnd: HWND,
         msg: u32,
@@ -265,7 +303,7 @@ mod os {
     ) -> LRESULT {
         if msg == WM_WTSSESSION_CHANGE {
             if let Some(locked) = super::session_message_locks(wparam.0 as u32) {
-                SESSION_MESSAGE_LOCKED.store(locked, Ordering::SeqCst);
+                super::note_screen_lock_event(locked);
             }
         }
         if msg == WM_NCDESTROY {
@@ -279,9 +317,9 @@ mod os {
         unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
     }
 
-    /// Whether this session's own `WTSSessionInfoEx` flags say it is locked. A query failure or an unknown state
-    /// is not a lock: lifecycle background is also what a minimise can cause, and minimising alone must never lock.
-    fn query_screen_locked() -> bool {
+    /// This session's own `WTSSessionInfoEx` lock state. `None` means unknown, not unlocked: a failed query must never
+    /// count as an unlock, and minimising alone must never lock.
+    fn query_screen_locked() -> Option<bool> {
         let mut buffer = PWSTR::null();
         let mut bytes = 0u32;
         // SAFETY: the system allocates the buffer, freed before every return after a successful call; it holds a
@@ -297,13 +335,13 @@ mod os {
             .is_err()
                 || buffer.is_null()
             {
-                return false;
+                return None;
             }
-            let mut locked = false;
+            let mut locked = None;
             if bytes as usize >= std::mem::size_of::<WTSINFOEXW>() {
                 let info = &*(buffer.0 as *const WTSINFOEXW);
                 if info.Level == 1 {
-                    locked = super::session_info_locks(info.Data.WTSInfoExLevel1.SessionFlags);
+                    locked = Some(super::session_info_locks(info.Data.WTSInfoExLevel1.SessionFlags));
                 }
             }
             WTSFreeMemory(buffer.0 as *mut _);
@@ -526,6 +564,20 @@ mod tests {
         assert_eq!(session_message_locks(8), Some(false));
         assert_eq!(session_message_locks(0), None);
         assert_eq!(session_message_locks(99), None);
+    }
+
+    #[test]
+    fn the_first_screen_lock_read_is_the_baseline_and_each_change_counts() {
+        assert_eq!(screen_lock_count_step(0, None, false), (0, false));
+        assert_eq!(screen_lock_count_step(0, Some(false), false), (0, false));
+        assert_eq!(screen_lock_count_step(0, Some(false), true), (1, true));
+        assert_eq!(screen_lock_count_step(1, Some(true), false), (2, false));
+    }
+
+    #[test]
+    fn every_delivered_screen_lock_message_counts_even_before_a_query_baseline() {
+        assert_eq!(screen_lock_event_step(0, true), (1, true));
+        assert_eq!(screen_lock_event_step(1, false), (2, false));
     }
 
     #[test]

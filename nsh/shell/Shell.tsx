@@ -7,7 +7,6 @@ import { cleanup, computed, effect, ErrorBoundary, keymap, lifecycle, platform, 
 import { Button } from "nsh/base";
 import { isAvailable as desktopAvailable, currentWindow, focusedWindow, titleBar } from "nsh/desktop";
 import { BackHandler, isAvailable as mobileAvailable } from "nsh/mobile";
-import { OsLogin } from "ebirforms/native";
 import { refreshTins, takeAccountSiteOpened } from "../screens/taxpayer/tins";
 import { errorText } from "../lib/errors";
 import { LockedScreen } from "../screens/auth/Locked";
@@ -15,7 +14,7 @@ import { BrandLogo } from "../screens/auth/brand";
 import { SIZE } from "../theme/tokens";
 import { AppButton, Text, Toaster, TOUCH } from "../ui";
 import { app, boot, startPolling, startQueuedWatch, warmLibrary } from "./app";
-import { desktopScreenLocks, lifecycleLocks, wakeLocks, windowsScreenLockPollDelay } from "./lockEvents";
+import { lifecycleLocks, wakeLocks } from "./lockEvents";
 import { DevPages } from "./DevPages";
 import { startDevCommandMailbox } from "./devCommand";
 import { NarrowBar, PanelSheets, TabBar } from "./Narrow";
@@ -318,69 +317,14 @@ export function Shell(props: ShellProps) {
     tinWasFocused = focused;
   });
   // Account-room lock events: mobile background locks at once. Desktop background is ambiguous because minimising alone must
-  // not lock, so desktop close/hide/quit lock in their action path, a wake locks before data can be shown again, and Windows
-  // watches the OS session lock. The pinned kit receives WTS_SESSION_LOCK/UNLOCK but exposes only lifecycle, which is already
-  // background for a minimise; polling is the fallback (500 ms so a foreground Win+L is seen before the locked session stalls JS).
-  // A lock refusal (no account room/PIN yet) backs off exponentially to 30 seconds; a failed read is unknown, not a lock.
+  // not lock, so desktop close/hide/quit lock in their action path and a wake locks before data can be shown again.
   let wakeWas = untracked(wakeCount);
-  let screenLockPoll: ReturnType<typeof setTimeout> | null = null;
-  let screenLockPolling = false;
-  let screenLockReading = false;
-  let screenLockRefusals = 0;
-  const stopScreenLockPoll = () => {
-    screenLockPolling = false;
-    if (screenLockPoll) clearTimeout(screenLockPoll);
-    screenLockPoll = null;
-  };
-  const scheduleScreenLockRead = (delay: number) => {
-    if (!screenLockPolling || screenLockPoll) return;
-    screenLockPoll = setTimeout(() => {
-      screenLockPoll = null;
-      readWindowsScreenLock();
-    }, delay);
-  };
-  const startScreenLockPoll = () => {
-    if (platform.os !== "windows" || screenLockPolling) return;
-    screenLockPolling = true;
-    scheduleScreenLockRead(0);
-  };
-  const readWindowsScreenLock = () => {
-    if (!screenLockPolling || screenLockReading) return;
-    screenLockReading = true;
-    void OsLogin.screenLocked()
-      .then((sessionLocked) => {
-        if (!desktopScreenLocks("windows", sessionLocked)) {
-          screenLockRefusals = 0;
-          return;
-        }
-        if (untracked(() => app.lockOwnerNow())) {
-          screenLockRefusals = 0;
-          stopScreenLockPoll();
-        } else {
-          screenLockRefusals += 1;
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        screenLockReading = false;
-        scheduleScreenLockRead(windowsScreenLockPollDelay(screenLockRefusals));
-      });
-  };
-  effect(() => {
-    // Reading ownerGate makes the poll start again after the owner PIN opens the room and stop for a manual Lock app too.
-    if (app.ownerGate() === "locked") stopScreenLockPoll();
-    else startScreenLockPoll();
-  });
   effect(() => {
     const wakeNow = wakeCount();
     const lockOnWake = wakeLocks(wakeWas, wakeNow);
     wakeWas = wakeNow;
-    const lifecycleNow = lifecycle();
-    if (lockOnWake || lifecycleLocks(lifecycleNow, platform.os)) {
-      untracked(() => app.lockOwnerNow());
-    }
+    if (lockOnWake || lifecycleLocks(lifecycle(), platform.os)) untracked(() => app.lockOwnerNow());
   });
-  cleanup(stopScreenLockPoll);
   // The app draws its own 40-point title bar where the platform has windows (the traffic lights and caption buttons stay).
   // Two rows (Windows, Linux without a Global Menu): the title bar is the 32-point menu row, whose end holds the window's buttons.
   if (desktopAvailable && platform.desktop) {

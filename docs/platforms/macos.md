@@ -94,9 +94,14 @@ there, but nobody has run it on that platform.
 ## Notifications
 
 - Alerts and receipts appear in the app's notifications drawer
-  (the bell in the top bar; ⌘⇧N). Delivery is in-app; there is no OS
-  notification-banner code in `nsh/`.
-- The headless `bir` daemon posts banners with `osascript`.
+  (the bell in the top bar; ⌘⇧N); the rows belong to the open account's room.
+- A bundled headless `bir` daemon posts system banners through
+  `UNUserNotificationCenter` with fixed event identifiers that carry no account,
+  taxpayer, room or server data. Signing out removes the app's pending and
+  delivered system notifications (`removePending…` and `removeDelivered…`).
+- A loose development binary falls back to `osascript`, which exposes no
+  withdrawal call; that development-only fallback cannot withdraw a banner it
+  already delivered. This limit is not in the signed release path.
 
 ## Packaging
 
