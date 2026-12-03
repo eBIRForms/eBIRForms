@@ -2575,15 +2575,8 @@ pub mod fixture {
         draft.line_of_business = "Bookkeeping services".into();
         draft.item_14_amount_of_remittance = 1.0;
         draft.recompute();
-        db.save_form_draft(
-            "11111111400000",
-            "0619E",
-            2026,
-            Some(11),
-            &crate::forms::FilingStatus::Draft,
-            &draft,
-        )
-        .map_err(|error| error.to_string())?;
+        db.save_queueable_draft(&draft)
+            .map_err(|error| error.to_string())?;
         Ok(())
     }
 
