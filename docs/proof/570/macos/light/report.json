@@ -1,10 +1,10 @@
 {
  "suite": "store-shots-apple",
  "target": "macos",
- "started": "20261203-104438",
- "out": "/Users/devin/repos/proof570fix/macos-light-final",
+ "started": "20261203-153655",
+ "out": "/Users/devin/repos/proof570-rerun-light",
  "cli_version": "0.5.0",
- "app_commit": "1a7af3d9",
+ "app_commit": "db283759",
  "platform": "desktop",
  "os": "macos",
  "features": [
@@ -25,56 +25,50 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-104438-a0474402",
- "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-104438-a0474402/rooms/8726d0ccd21ce3dd9753900530641849/bir_data.db",
+ "device_dir": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-153655-4ac97fa1",
+ "database_path": "/Users/devin/BuwizNsh/agents/e2e-macos-20261203-153655-4ac97fa1/rooms/6172099a6c2dcdd7ea270a7be44546d6/bir_data.db",
  "recipes": [
   {
    "name": "store-sign-in",
    "status": "pass",
-   "ms": 5164,
+   "ms": 5185,
    "note": null,
-   "file": "agent-recipes/e2e/store-sign-in-mock-desktop.json",
-   "video": null
+   "file": "agent-recipes/e2e/store-sign-in-mock-desktop.json"
   },
   {
    "name": "setup-start",
    "status": "pass",
-   "ms": 610,
+   "ms": 680,
    "note": null,
-   "file": "agent-recipes/e2e/setup-start.wants",
-   "video": null
+   "file": "agent-recipes/e2e/setup-start.wants"
   },
   {
    "name": "sign-up",
    "status": "pass",
-   "ms": 6965,
+   "ms": 7154,
    "note": null,
-   "file": "agent-recipes/e2e/sign-up.wants",
-   "video": null
+   "file": "agent-recipes/e2e/sign-up.wants"
   },
   {
    "name": "tax-year",
    "status": "pass",
-   "ms": 6511,
+   "ms": 6618,
    "note": null,
-   "file": "agent-recipes/e2e/tax-year.wants",
-   "video": null
+   "file": "agent-recipes/e2e/tax-year.wants"
   },
   {
    "name": "open-2551q",
    "status": "pass",
-   "ms": 1899,
+   "ms": 1708,
    "note": null,
-   "file": "agent-recipes/e2e/open-2551q.wants",
-   "video": null
+   "file": "agent-recipes/e2e/open-2551q.wants"
   },
   {
    "name": "money-boxes",
    "status": "pass",
-   "ms": 20670,
+   "ms": 21596,
    "note": null,
    "file": "agent-recipes/e2e/store-money-phone.json",
-   "video": null,
    "scrolled": {
     "s14": 1
    }
@@ -82,10 +76,9 @@
   {
    "name": "store-capture",
    "status": "pass",
-   "ms": 22318,
+   "ms": 22600,
    "note": null,
-   "file": "agent-recipes/e2e/store-capture-desktop.json",
-   "video": null
+   "file": "agent-recipes/e2e/store-capture-desktop.json"
   }
  ]
 }
