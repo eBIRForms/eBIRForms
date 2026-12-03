@@ -1779,18 +1779,41 @@ def write_ios_system_recipe_parts(path, positions, folder):
     return sequence
 
 
-def ios_system_simctl(action, log):
-    """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None."""
-    bundle = "com.longbridge.nsh.host"
+def ios_system_simctl(action, udid, log, relaunch=None, timeout=30):
+    """Perform one real iOS Simulator app transition for the NshDev host and return an error string or None.
+
+    `udid` is the run's own Simulator (never simctl's `booted` guess, which can be another machine's
+    left-booted device). Foregrounding relaunches through `relaunch` — the same nsh-run-agent path as
+    the first launch — because a bare `simctl launch` of a killed app starts it without the agent
+    token, the device folder or the account seams: outside the control plane entirely.
+    """
+    if not udid:
+        return (f"simctl {action} cannot target a device: the run's own booted Simulator is not identified"
+                " (none or several are booted)")
     if action == "background":
-        command = ["xcrun", "simctl", "openurl", "booted", "https://example.com/"]
+        command = ["xcrun", "simctl", "openurl", udid, "https://example.com/"]
+    elif not callable(relaunch):
+        return ("simctl foreground cannot relaunch outside nsh-run-agent: the runner did not provide the"
+                " agent relaunch path")
     else:
-        command = ["xcrun", "simctl", "launch", "booted", bundle]
-    run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    output = (run.stderr or run.stdout or "").strip()
-    log.line("ios-system", action, output or "done", 0)
-    if run.returncode:
-        return f"simctl {action} failed: {output}"
+        command = None
+    if command is not None:
+        try:
+            run = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                 timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return f"simctl {action} timed out after {timeout}s: the Simulator did not answer"
+        except OSError as error:
+            return f"simctl {action} could not start xcrun: {error}"
+        output = (run.stderr or run.stdout or "").strip()
+        log.line("ios-system", action, output or "done", 0)
+        if run.returncode:
+            return f"simctl {action} failed: {output}"
+    else:
+        refused = relaunch()
+        log.line("ios-system", action, refused or "relaunched through the agent path", 0)
+        if refused:
+            return f"the agent-path relaunch failed: {refused}"
     # The lifecycle notification and the window's settle need wall-clock time; keep the app visibly away long
     # enough that a missing lock cannot hide inside the same frame.
     time.sleep(2.0 if action == "background" else 1.0)
@@ -1806,7 +1829,8 @@ def run_ios_system_recipe(result, entry, path, params, folder, log, context, age
     system_error = None
     for item in sequence:
         if item["kind"] == "system":
-            system_error = ios_system_simctl(item["action"], log)
+            system_error = ios_system_simctl(item["action"], context.get("ios_udid") or booted_simulator(),
+                                             log, relaunch=context.get("ios_relaunch"))
             if system_error:
                 terminal = {"part": parts[-1] if parts else {"id_map": {}}, "code": 1, "stdout": "",
                             "stderr": f"{item['id']}: {system_error}", "receipt": None, "receipt_path": None}
@@ -3113,6 +3137,31 @@ def run(args):
                    "data_plane": header["data_plane"], "allow_send": args.allow_send,
                    "device_dir": mock_device_dir, "cli_version": header["cli_version"],
                    "recorder": (lambda folder: Recorder(args.target, folder, env, log)) if args.record else None}
+        if not args.no_launch and args.target == "ios":
+            # The iOS lock path's foreground relaunch: the same nsh-run-agent launch as the first one,
+            # so a killed app comes back inside the control plane rather than bare (#1044 box 7).
+            context["ios_udid"] = booted_simulator()
+
+            def ios_relaunch():
+                """Start the same scratch-device iOS app again through nsh-run-agent (the first launch's
+                own path); answer an error string or None."""
+                nonlocal proc, window
+                if proc is not None:
+                    stop(proc, log)
+                    proc = None
+                try:
+                    shutil.copyfile(out / "app.log", out / "app-before-relaunch.log")
+                except OSError:
+                    pass
+                proc = launch(args.target, db, env, out, log, args.just)
+                window = Agent(args.cli, addr, env, log, args.reply_timeout_ms)
+                hello = wait_for(window, proc, args.launch_timeout, log, "window plane after the agent-path relaunch")
+                if not hello:
+                    return f"the relaunched window's control plane on {addr} never answered"
+                log.line("relaunch", str(mock_device_dir or db), "same scratch device and data", 0)
+                return None
+
+            context["ios_relaunch"] = ios_relaunch
         if launched_desktop:
             def relaunch_app():
                 """Start the same scratch-device desktop app again after a recipe's runner-owned relaunch op."""
