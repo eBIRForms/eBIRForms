@@ -4574,6 +4574,87 @@ class TestAccountsTestMode(unittest.TestCase):
             self.assertIn(removed, names.split(), f"{removed} must be a guard-listed name so the launcher never passes it on")
 
 
+class KeybindingResolveTests(unittest.TestCase):
+    class CatalogAgent:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def keybindings(self):
+            return self.rows
+
+    def test_keybinding_catalog_resolves_a_listed_chord_to_its_binding_id(self):
+        agent = self.CatalogAgent([
+            {"id": "menu.eBIRForms/Hide eBIRForms#57", "chord": "cmd-h"},
+            {"id": "menu.eBIRForms/Quit eBIRForms#56", "chord": "cmd-q"},
+        ])
+        value, node, why = E2E.resolve_param("quit_key", {"keybinding_chords": ["cmd-q", "ctrl-q"]}, agent,
+                                             E2E.RunLog(None, echo=False))
+        self.assertEqual(value, "menu.eBIRForms/Quit eBIRForms#56")
+        self.assertIsNone(node)
+        self.assertEqual(why, "no keybinding has chord cmd-q/ctrl-q")
+
+    def test_keybinding_catalog_miss_names_every_requested_chord(self):
+        agent = self.CatalogAgent([{"id": "menu.eBIRForms/Hide eBIRForms#57", "chord": "cmd-h"}])
+        value, node, why = E2E.resolve_param("quit_key", {"keybinding_chords": ["cmd-q", "ctrl-q"]}, agent,
+                                             E2E.RunLog(None, echo=False))
+        self.assertIsNone(value)
+        self.assertIsNone(node)
+        self.assertEqual(why, "no keybinding has chord cmd-q/ctrl-q")
+
+
+class RelaunchRecipeTests(unittest.TestCase):
+    def write_recipe(self, folder):
+        path = Path(folder) / "quit.json"
+        path.write_text(json.dumps({"v": 1, "steps": [
+            {"id": "quit", "op": "keybinding", "binding": "$quit_key", "scope": "global", "confirm": True},
+            {"id": "again", "op": "relaunch"},
+            {"id": "pin", "op": "wait_until", "target": "owner-lock-page"},
+        ]}), encoding="utf-8")
+        return path
+
+    def test_relaunch_steps_are_runner_owned_json_ops(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write_recipe(folder)
+            self.assertEqual(E2E.relaunch_steps(path), [1])
+            wants = Path(folder) / "quit.wants"
+            wants.write_text("relaunch\n", encoding="utf-8")
+            self.assertEqual(E2E.relaunch_steps(wants), [])
+
+    def test_validation_copy_omits_relaunch_and_parts_mark_the_boundary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write_recipe(folder)
+            filtered = E2E.without_relaunch_steps(path, Path(folder) / "filtered.json")
+            self.assertEqual([step["op"] for step in json.loads(filtered.read_text())["steps"]],
+                             ["keybinding", "wait_until"])
+            parts = E2E.write_relaunch_parts(path, folder)
+            self.assertEqual([[step["id"] for step in json.loads(part["path"].read_text())["steps"]]
+                              for part in parts], [["quit"], ["pin"]])
+            self.assertEqual([part["relaunch_after"] for part in parts], [True, False])
+
+    def test_relaunch_structure_refuses_edge_and_consecutive_ops(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for steps, expected in (
+                    ([{"op": "relaunch"}, {"op": "wait"}], "no driven step before"),
+                    ([{"op": "wait"}, {"op": "relaunch"}], "no driven step after"),
+                    ([{"op": "wait"}, {"op": "relaunch"}, {"op": "relaunch"}, {"op": "wait"}], "consecutive")):
+                path = Path(folder) / (expected.split()[0] + ".json")
+                path.write_text(json.dumps({"v": 1, "steps": steps}), encoding="utf-8")
+                self.assertIn(expected, "; ".join(E2E.relaunch_structure_problems(path)))
+
+    def test_only_a_terminal_connection_close_is_the_expected_relaunch_disconnect(self):
+        receipt = {"ok": False, "steps": [{"id": "quit", "ok": False, "error": "connection closed",
+                                           "error_code": "no_reply"}]}
+        fixed, changed = E2E.normalized_relaunch_disconnect(receipt)
+        self.assertTrue(changed)
+        self.assertTrue(fixed["ok"])
+        self.assertEqual(fixed["steps"][0]["note"], "expected disconnect before runner relaunch")
+        unchanged, changed = E2E.normalized_relaunch_disconnect(
+            {"ok": False, "steps": [{"id": "x", "ok": False, "error": "no node", "error_code": "not_found"}]})
+        self.assertFalse(changed)
+        self.assertFalse(unchanged["ok"])
+
+
+
 class AccountsModeEntryTests(unittest.TestCase):
     def test_an_accounts_mock_entry_is_skipped_in_bypass_and_planned_in_mock(self):
         entry = {"name": "sign-in", "file": "sign-in.wants", "accounts": "mock"}
