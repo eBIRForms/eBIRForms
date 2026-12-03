@@ -2162,6 +2162,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_recreated_device_db_gets_the_next_write() {
+        let _turn = crate::db::room_path_test_turn();
         let folder = tempfile::tempdir().unwrap();
         crate::db::set_database_path_override(Some(folder.path().join("bir_data.db")));
         forget_ephemeral_device_store();

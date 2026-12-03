@@ -368,6 +368,14 @@ const ownerLockFace: LockInterface = {
   set: async (pin) => {
     await bir.set_owner_pin(pin);
     pinIsSet.update((n) => n + 1);
+    const lockState = readOwnerLockState();
+    if (lockState && !lockState.unlocked) {
+      // A reset after the owner proof (Forgot PIN, or the authenticator before it) reaches here with the
+      // room still locked, and set_owner_pin writes the PIN without opening it. The person just proved
+      // ownership and chose this PIN, so it opens the room directly instead of being asked for once more
+      // on the lock page. A refused verify (the wrong-try wait) simply leaves the lock page as before.
+      await bir.verify_owner_pin(pin);
+    }
     const offer = await bir.owner_biometric_state().catch(() => ({ kind: "none" as const, enabled: false }));
     if (offer.kind !== "none" && !offer.enabled) {
       biometricOffer.set(offer.kind);
