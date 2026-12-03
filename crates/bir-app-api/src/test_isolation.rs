@@ -1,0 +1,138 @@
+//! Re-exec a test in a child process: process-wide state the test flips dies with the child.
+//!
+//! The session machinery (sign-in epoch, the account gate's unlock binding, the sign-out
+//! cascade) is process-wide. A test that exercises it flips that state under every other
+//! test running in the same binary, and the victim — any test whose verbs pass the account
+//! gate — dies with "Sign in to Buwiz before using eBIRForms." mid-flight (#1004). Tests
+//! that flip the state therefore re-exec themselves here: the child flips what it likes and
+//! the state dies with it. `state_flipping_tests_run_in_child_processes` is the static
+//! guard keeping tomorrow's flippers covered.
+#[cfg(test)]
+pub fn run_in_child() -> bool {
+    if std::env::var_os("BIR_TEST_IN_CHILD").is_some() {
+        return false;
+    }
+    let name = std::thread::current()
+        .name()
+        .unwrap_or_default()
+        .to_string();
+    let exe = std::env::current_exe().expect("test binary path");
+    let output = std::process::Command::new(exe)
+        .args(["--exact", name.as_str(), "--test-threads=1"])
+        .env("BIR_TEST_IN_CHILD", "1")
+        .output()
+        .expect("spawn child test");
+    // A filter that matches nothing exits successfully, so the exit status alone
+    // proves nothing: the child must report it ran exactly this one test.
+    let log = String::from_utf8_lossy(&output.stdout).into_owned()
+        + &String::from_utf8_lossy(&output.stderr);
+    assert!(
+        output.status.success() && log.contains("1 passed"),
+        "child run of {name} failed or never ran: {}",
+        log.lines().last().unwrap_or_default()
+    );
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// Modules whose tests exist to exercise the process-wide session machinery: every one
+    /// of their tests runs in a child. Files with their own re-exec harness
+    /// (`bir_module/lock_tests.rs`, `bir_module/reader_tests.rs`) are already isolated.
+    const FLIPPER_MODULES: &[&str] = &[
+        "src/session.rs",
+        "src/room_session.rs",
+        "src/client_session.rs",
+        "agent/session.rs",
+        "src/cloud_account.rs",
+        "src/owner_lock_module.rs",
+        "src/bir_module.rs",
+        "agent/mod.rs",
+    ];
+    /// Gate-closing verbs no in-process test outside the flipper modules may call: signing
+    /// out or locking flips the process-wide gate under parallel victims (#1004).
+    const CLOSING_VERBS: &[&str] = &[
+        "set_unlocked(false)",
+        "sign_out()",
+        "sign_out_inner",
+        "clear_room_unlocked",
+        "lock_room_unlocked",
+    ];
+    const CHILD_HARNESSED: &[&str] = &["bir_module/lock_tests.rs", "bir_module/reader_tests.rs"];
+
+    fn sources(dir: &Path, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let rel = path
+                    .strip_prefix(dir.parent().unwrap())
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                out.push((rel, std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+
+    fn count_test_fns(text: &str) -> usize {
+        let mut count = 0;
+        let mut lines = text.lines().peekable();
+        while let Some(line) = lines.next() {
+            if line.trim() == "#[test]"
+                && lines
+                    .clone()
+                    .take(3)
+                    .any(|next| next.trim_start().starts_with("fn "))
+            {
+                count += 1;
+            }
+        }
+        count
+    }
+
+    #[test]
+    fn state_flipping_tests_run_in_child_processes() {
+        let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&src, &mut files);
+        let mut failures = Vec::new();
+        for (rel, text) in &files {
+            if rel.ends_with("test_isolation.rs") {
+                continue;
+            }
+            if CHILD_HARNESSED.iter().any(|exempt| rel.ends_with(exempt)) {
+                continue;
+            }
+            if FLIPPER_MODULES.iter().any(|module| rel.ends_with(module)) {
+                let tests = count_test_fns(text);
+                let wrapped = text.matches("run_in_child()").count();
+                if tests != wrapped {
+                    failures.push(format!(
+                        "{rel}: {tests} tests but {wrapped} run_in_child calls — every test in a \
+                         session-machinery module re-execs in a child so its flips die with the process"
+                    ));
+                }
+                continue;
+            }
+            let Some(tests_start) = text.rfind("mod tests") else {
+                continue;
+            };
+            let test_code = &text[tests_start..];
+            for verb in CLOSING_VERBS {
+                if test_code.contains(verb) {
+                    failures.push(format!(
+                        "{rel}: test code calls {verb} — a gate-closing verb outside the \
+                         child-isolated modules flips the process-wide sign-in state under parallel \
+                         tests; move the scenario into a flipper module or wrap it with \
+                         crate::test_isolation::run_in_child()"
+                    ));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+}

@@ -87,6 +87,9 @@ mod tests {
 
     #[test]
     fn the_sign_in_record_is_derived_from_the_access_mode() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let file = tempfile::NamedTempFile::new().unwrap();
         let db = Database::open(file.path()).unwrap();
         record_taxpayer_sign_in(&db, "123456788").unwrap();

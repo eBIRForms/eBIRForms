@@ -566,6 +566,9 @@ mod tests {
     /// future; the prompt itself runs on the named worker thread, never on the engine thread.
     #[test]
     fn legacy_computer_login_prompt_leaves_the_verbs_own_thread() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         struct BlockingOs {
             entered: std::sync::mpsc::Sender<(String, std::thread::ThreadId)>,
             release: Mutex<std::sync::mpsc::Receiver<()>>,
@@ -839,6 +842,9 @@ mod tests {
     /// first owner PIN when the account has none.
     #[test]
     fn direct_locked_first_claim_uses_the_real_unlock_verbs() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let _turn = crate::session::test_turn();
         crate::session::CLAIM_SPAWN_SUPPRESSED.store(true, std::sync::atomic::Ordering::SeqCst);
         crate::open_room::reset_for_tests();
@@ -948,6 +954,9 @@ mod tests {
     /// then takes the legacy file out of its old place.
     #[test]
     fn offer_add_imports_the_profile_and_sets_the_file_aside() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let scratch = offer_scratch();
         offer_answer("add").expect("Add answers the offer");
         assert!(
@@ -965,6 +974,9 @@ mod tests {
     /// No is the real not-mine answer: no import, no move, no change to the file, and the offer note ends.
     #[test]
     fn b2removal_no_marks_the_offer_not_mine_without_touching_the_file() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let scratch = offer_scratch();
         let before = std::fs::read(scratch.layout.legacy_database()).unwrap();
         offer_answer("no").expect("No answers the offer");
@@ -981,6 +993,9 @@ mod tests {
     /// offered when it carries neither the moved-file content mark nor a consumed mark.
     #[test]
     fn b2removal_an_unmarked_reappeared_file_is_offered_to_another_account() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let scratch = offer_scratch();
         copy_legacy_to_a_new_inode(&scratch);
         sign_b_in(&scratch);
@@ -996,6 +1011,9 @@ mod tests {
     /// A copy of a file the claim record says A already moved is nothing for B: never Ready, never offered.
     #[test]
     fn b2removal_a_moved_files_copy_is_never_offered_to_another_account() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let scratch = offer_scratch();
         let sha256 = sha256_path(&scratch.layout.legacy_database());
         rewrite_claim_record(&scratch, |record| {
@@ -1023,6 +1041,9 @@ mod tests {
     /// store error proves the path exists and stays only in the log.
     #[test]
     fn offer_errors_never_carry_os_paths() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let path = std::path::PathBuf::from("<home>/private/device.db");
         let raw = path.to_string_lossy().to_string();
         let errors = [
@@ -1054,6 +1075,9 @@ mod tests {
 
     #[test]
     fn try_again_runs_from_the_blocked_page_without_signing_out() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let _turn = crate::session::test_turn();
         crate::open_room::reset_for_tests();
         crate::session::reset_for_tests();
@@ -1119,6 +1143,9 @@ mod tests {
     /// The content-keyed consumed mark protects B even when the consumed file returns with a new inode.
     #[test]
     fn b2removal_a_consumed_same_bytes_copy_is_never_offered_to_another_account() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let scratch = offer_scratch();
         let sha256 = sha256_path(&scratch.layout.legacy_database());
         let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
@@ -1152,6 +1179,9 @@ mod tests {
     /// The 1699c37e mark was a serialized FileId. It is unknown now, never a start failure.
     #[test]
     fn b2removal_an_old_format_consumed_mark_never_breaks_start() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let scratch = offer_scratch();
         let conn = rusqlite::Connection::open(scratch.layout.device_db()).unwrap();
         conn.execute(
@@ -1193,6 +1223,9 @@ mod tests {
 
     #[test]
     fn the_sign_out_count_is_distinct_returns_and_never_background_jobs() {
+        if crate::test_isolation::run_in_child() {
+            return;
+        }
         let send = bir_core::background_cron::submission_job_key(
             "2551Q",
             "12345678900000",
