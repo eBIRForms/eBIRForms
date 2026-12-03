@@ -152,9 +152,21 @@
    "text": "0"
   },
   {
+   "id": "i15u",
+   "op": "scroll",
+   "target": "form-scroll",
+   "dy": 600,
+   "needs": [
+    "i15d"
+   ]
+  },
+  {
    "id": "eopte",
    "op": "click",
-   "target": "fp-election-eight_percent"
+   "target": "fp-election-eight_percent",
+   "needs": [
+    "i15u"
+   ]
   },
   {
    "id": "eopts",
