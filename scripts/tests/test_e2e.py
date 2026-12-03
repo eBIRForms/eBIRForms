@@ -501,6 +501,8 @@ class SafetyTests(unittest.TestCase):
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index(launch))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
+        self.assertIn('export SIMCTL_CHILD_BUWIZ_RELAY_SEND=1 SIMCTL_CHILD_BUWIZ_TRUST_KEYS="$BUWIZ_TRUST_KEYS"', recipe)
+        self.assertIn("unset SIMCTL_CHILD_BIR_RELAY_URL", recipe)
         # the safety names themselves live in the shared guard files, never inline in the recipe
         names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
@@ -859,7 +861,7 @@ class AccountsMockTests(unittest.TestCase):
         self.assertIn('SIMCTL_CHILD_BUWIZ_SERVER_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
         self.assertIn('SIMCTL_CHILD_BUWIZ_ACCOUNT_URL="$E2E_MOCK_ACCOUNT_URL"', ios_mock)
         for name in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "BUWIZ_TRUST_KEYS"):
-            self.assertIn(f"SIMCTL_CHILD_{name}", ios_mock)
+            self.assertIn(f"SIMCTL_CHILD_{name}", ios)
         self.assertIn("export SIMCTL_CHILD_BIR_AUTH_BYPASS=1", ios_bypass)
         self.assertIn("unset SIMCTL_CHILD_BIR_DEVICE_DIR", ios_bypass)
 
