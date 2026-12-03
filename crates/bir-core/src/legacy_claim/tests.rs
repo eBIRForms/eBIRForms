@@ -1231,6 +1231,25 @@ fn empty_room_aside_window_moves_it_then_links() {
 /// it set aside — the resume's move answers no aside (the file is already aside), so the
 /// record's name comes from the room folder.
 #[test]
+/// #1038: the session opens the empty room underneath the legacy-unlock page
+/// (locked_legacy_target answers Target::Room), and it is still open when the correct
+/// PIN's claim runs the move. SQLite removes a WAL database's sidecars only when the
+/// last connection closes, so the empty room can never be checkpointed aside — the
+/// correct PIN is refused every time. The claim must run with the room closed.
+#[test]
+fn the_correct_pin_is_not_locked_out_by_the_open_empty_room() {
+    let install = Install::new();
+    close(solo(&install, Some("2468"), None));
+    let who = account("b");
+    let claim = install.claim();
+    let room = room_of(&claim, &who);
+    install.layout.create_room_dir(&room).unwrap();
+    let open_room = Database::open(install.room_file(&room)).unwrap();
+    let outcome = claim_locked(&install, &who, LegacyCredential::Pin("2468"));
+    drop(open_room);
+    done_room(&outcome);
+}
+
 fn a_cut_after_the_empty_aside_still_records_the_aside_file() {
     let install = Install::new();
     close(unlocked(&install));
