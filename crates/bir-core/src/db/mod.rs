@@ -564,9 +564,9 @@ pub struct Database {
     _owner_lock: Option<OwnerLock>,
     /// The key [`Database::open`] read, kept so [`Database::open_reader`]
     /// can key a second connection without reading the keychain again.
-    /// That call drops it; zeroed on drop. Never logged: `Database` has no
-    /// `Debug`. In the plain build there is no key: the token only keeps the
-    /// same one-reader-per-open rule.
+    /// Every engine thread needs its own reader, so it stays until the writer
+    /// closes; zeroed on drop. Never logged: `Database` has no `Debug`.
+    /// In the plain build there is no key: the token only keeps the same rule.
     reader_key: Option<ReaderKey>,
 }
 
