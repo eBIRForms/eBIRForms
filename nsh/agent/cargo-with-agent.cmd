@@ -26,7 +26,8 @@ rem starts (no error). Upstream 0.8 does not carry the app crate's own [patch] t
 rem crates-io patch under the plug's Git source, as cargo-with-agent.sh does.
 findstr /L /C:"github.com/hexuria/nsh" "%manifest%" >nul 2>&1
 if not errorlevel 1 goto build
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$m=$args[0]; $lines=Get-Content -LiteralPath $m; $in=$false; $out=@('', '[patch.'+[char]34+'https://github.com/hexuria/nsh'+[char]34+']'); $seen=$false; foreach ($line in $lines) { if ($line -match '^\[patch\.crates-io\]') { $in=$true; $seen=$true; continue }; if ($in -and $line -match '^\[') { break }; if ($in -and $line -match '^nsh-') { $out += $line } }; if (-not $seen) { exit 2 }; Add-Content -LiteralPath $m -Value $out" "%manifest%"
+set "NSH_AGENT_MANIFEST=%manifest%"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$m=$env:NSH_AGENT_MANIFEST; $lines=Get-Content -LiteralPath $m; $in=$false; $out=@('', ('[patch.'+[char]34+'https://github.com/hexuria/nsh'+[char]34+']')); $seen=$false; foreach ($line in $lines) { if ($line -match '^\[patch\.crates-io\]') { $in=$true; $seen=$true; continue }; if ($in -and $line -match '^\[') { break }; if ($in -and $line -match '^nsh-') { $out += $line } }; if (-not $seen) { exit 2 }; Add-Content -LiteralPath $m -Value $out"
 if errorlevel 1 goto nopatch
 goto build
 :nopatch
