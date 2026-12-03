@@ -610,9 +610,9 @@ fn fetch_with_auth(
                             }
                             // Always attempt confirm. A previous poll may have
                             // saved the receipt while Submitted→Confirmed was
-                            // ignored (clock skew, 1601-C matcher gap). UNIQUE
-                            // filename makes a second save a no-op; confirm
-                            // of an already-Confirmed row is Ignored.
+                            // ignored (clock skew, 1601-C matcher gap). The content
+                            // key makes a second save of the same receipt a no-op;
+                            // confirm of an already-Confirmed row is Ignored.
                             let confirmed = match db_guard
                                 .confirm_submission_from_receipt(&submission_receipt)
                             {
@@ -2456,6 +2456,193 @@ mod tests {
             "the re-added mailbox is read again: {transcript}"
         );
         assert_eq!(stored_receipt_count(&db), 1);
+    }
+
+    /// #860 boxes 1 and 7 through the real poll: the original's mail and the amendment's
+    /// mail arrive as two different mails in two polls; each is its own stored row with its
+    /// own date, nothing is overwritten, and the amendment's receipt confirms the amended
+    /// generation.
+    #[test]
+    fn two_receipt_mails_for_one_filing_arrive_through_the_poll_as_two_rows() {
+        use crate::db::Claim1601CSubmissionResult;
+        use crate::forms::form_1601c::Form1601CDraft;
+
+        let database = Database::open_ephemeral().unwrap();
+        let db = std::sync::Arc::new(std::sync::Mutex::new(database));
+        let file = "00012345300000-1601Cv2018-102026#filer@example.com#.xml";
+
+        // The mailbox profile exists before anything is filed; each round only re-points
+        // its port at that round's fake server. The object itself is kept: its verification
+        // and credential key are the ones the poll resolves.
+        let mut mailbox = {
+            let guard = db.lock().unwrap();
+            let mut profile = probe_profile(1);
+            profile.email_tracking_enabled = true;
+            let key = profile.ensure_imap_app_password_credential_key().unwrap();
+            profile.mark_imap_app_password_verified(&key, chrono::Utc::now());
+            guard.save_profile(profile.clone()).unwrap();
+            profile
+        };
+
+        // The return goes out as the original generation.
+        let submit = |is_amended: bool, authorized: &str, submitted: &str| {
+            let guard = db.lock().unwrap();
+            let profile = guard.list_profiles().unwrap().into_iter().next().unwrap();
+            let mut draft = Form1601CDraft::new_from_profile(&profile, 2026, 10);
+            draft.is_amended = is_amended;
+            draft.any_taxes_withheld = false;
+            draft.category_of_agent = "P".to_string();
+            draft.compute();
+            if is_amended {
+                guard
+                    .conn
+                    .execute(
+                        "UPDATE form_drafts SET status = 'Draft', data_json = ?1
+                         WHERE tin = ?2 AND form_code = '1601C' AND taxable_year = ?3 AND quarter = ?4",
+                        rusqlite::params![
+                            serde_json::to_string(&draft).unwrap(),
+                            draft.tin,
+                            i64::from(draft.taxable_year),
+                            i64::from(draft.month)
+                        ],
+                    )
+                    .unwrap();
+            } else {
+                guard.save_1601c_draft(&draft).unwrap();
+            }
+            draft.transition_to_queued().unwrap();
+            guard.save_queued_1601c_draft(&draft).unwrap();
+            let claim = guard
+                .claim_queued_1601c_submission(
+                    &draft.tin,
+                    draft.taxable_year,
+                    draft.month,
+                    &draft.queued_submission_fingerprint,
+                    &draft.next_retry_at,
+                    0,
+                )
+                .unwrap();
+            let Claim1601CSubmissionResult::Claimed {
+                draft: mut claimed,
+                token,
+            } = claim
+            else {
+                panic!("expected a claim");
+            };
+            claimed.transition_to_submitted(draft.default_submission_filename(), false);
+            guard
+                .finish_claimed_1601c_submission(&claimed, &token)
+                .unwrap();
+            let mut stored = guard
+                .get_1601c_draft(&draft.tin, draft.taxable_year, draft.month)
+                .unwrap()
+                .unwrap();
+            stored
+                .queue_authorization
+                .as_mut()
+                .expect("queued fixture records authorization")
+                .authorized_at = authorized.to_string();
+            stored.submitted_at = Some(submitted.to_string());
+            let json = serde_json::to_string(&stored).unwrap();
+            guard
+                .conn
+                .execute(
+                    "UPDATE form_drafts SET data_json = ?1
+                     WHERE tin = ?2 AND form_code = '1601C' AND taxable_year = ?3 AND quarter = ?4",
+                    rusqlite::params![
+                        json,
+                        stored.tin,
+                        i64::from(stored.taxable_year),
+                        i64::from(stored.month)
+                    ],
+                )
+                .unwrap();
+        };
+
+        submit(false, "2026-11-13T07:00:00Z", "2026-11-13T07:05:00Z");
+
+        for (round, shift, received) in [
+            (0, 0u32, "2026-11-13T07:13:00Z"),
+            (1, 10u32, "2026-11-20T07:13:00Z"),
+        ] {
+            let (connector, identity) = local_tls();
+            let at = chrono::DateTime::parse_from_rfc3339(received)
+                .unwrap()
+                .with_timezone(&chrono::Utc);
+            let bir = crate::mock_bir::receipt_eml(file, at).replacen(
+                &format!("From: Mock BIR <{}>", crate::mock_bir::MOCK_SENDER),
+                "From: BIR <ebirforms-noreply@bir.gov.ph>",
+                1,
+            );
+            let look_alike = bir.replacen(
+                "From: BIR <ebirforms-noreply@bir.gov.ph>",
+                "From: \"ebirforms-noreply@bir.gov.ph\" <someone@example.com>",
+                1,
+            );
+            let (this_port, commands) =
+                local_imap_fetch_server_shifted(identity, look_alike, bir, 100, shift);
+            TEST_FETCH_TLS_CONNECTOR.with(|slot| *slot.borrow_mut() = Some(connector));
+            // Re-point the stored copy at this round's server: data_json carries the port,
+            // and the poll reads the profile back from the database.
+            mailbox.imap_port = Some(this_port);
+            {
+                let guard = db.lock().unwrap();
+                guard
+                    .conn
+                    .execute(
+                        "UPDATE profiles SET data_json = ?1 WHERE tin = ?2",
+                        rusqlite::params![
+                            serde_json::to_string(&mailbox).unwrap(),
+                            mailbox.tin.full()
+                        ],
+                    )
+                    .unwrap();
+            }
+            let profile = mailbox.clone();
+            let receipts =
+                fetch_and_process_emails_until(&profile, db.clone(), &|| false, day("2026-11-01"))
+                    .expect("the local fetch completes");
+            assert_eq!(
+                receipts.len(),
+                1,
+                "round {round}: the receipt mail is stored"
+            );
+            let transcript = commands.lock().unwrap().join("");
+            assert!(
+                transcript.contains("BODY.PEEK[]"),
+                "round {round}: the new mail is downloaded exactly once"
+            );
+            if round == 0 {
+                // The original confirmed; now the amendment goes out as a new generation.
+                submit(true, "2026-11-19T07:00:00Z", "2026-11-19T07:05:00Z");
+            }
+        }
+        let guard = db.lock().unwrap();
+        let filename = "00012345300000-1601Cv2018-102026.xml";
+        let rows = guard.get_submission_receipts_by_filename(filename).unwrap();
+        assert_eq!(rows.len(), 2, "one stored row per receipt mail");
+        let dates: Vec<&str> = rows.iter().map(|row| row.received_date.as_str()).collect();
+        assert!(
+            dates.contains(&"2026-11-13") && dates.contains(&"2026-11-20"),
+            "each receipt keeps its own date: {dates:?}"
+        );
+        let draft_tin: String = guard
+            .conn
+            .query_row(
+                "SELECT tin FROM form_drafts WHERE form_code = '1601C' LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let confirmed = guard
+            .get_1601c_draft(&draft_tin, 2026, 10)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            confirmed.status,
+            crate::forms::FilingStatus::Confirmed,
+            "the amendment's receipt confirms the amended generation"
+        );
     }
 }
 
