@@ -2805,36 +2805,32 @@ class SuiteTests(unittest.TestCase):
                     self.assertTrue(clicks and types and clicks[0] < types[0] < check,
                                     f"{file} clicks then types Item 15 before Check")
 
-    def test_tax_year_variants_seed_the_validating_2551q_profile_facts(self):
-        # #451: queue and queue-send open fresh past-deadline 2551Q returns. The taxpayer the sign-up
-        # recipe creates must already carry the year facts those returns require, so no queue variant
+    def test_profile_facts_recipe_seeds_the_validating_2551q_profile_on_the_data_plane(self):
+        # #451: queue and queue-send open fresh past-deadline 2551Q returns. A data-plane fixture
+        # writes the taxpayer's year facts after tax-year creates the year, so no window recipe
         # depends on the one-shot profile-answer cards being present.
         suite = E2E.load_suite("smoke")
-        entry = next(entry for entry in suite["recipes"] if entry["name"] == "tax-year")
-        files = sorted(set(E2E.entry_files(entry)))
-        self.assertTrue(files)
-        required = {
+        order = [entry["name"] for entry in suite["recipes"]]
+        self.assertLess(order.index("tax-year"), order.index("profile-facts"))
+        self.assertLess(order.index("profile-facts"), order.index("queue-send"))
+        entry = next(entry for entry in suite["recipes"] if entry["name"] == "profile-facts")
+        self.assertEqual((entry.get("file"), entry.get("plane"), entry.get("required")),
+                         ("profile-facts.wants", "data", True))
+        steps = E2E.recipe_steps(suite["_dir"] / entry["file"])
+        self.assertEqual(len(steps), 1)
+        step = steps[0]
+        self.assertEqual((step.get("op"), step.get("name")), ("invoke", "profile.save"))
+        args = dict(token.split("=", 1) for token in step["tokens"][1:])
+        self.assertEqual(args.get("tin"), "$tin")
+        self.assertEqual(args.get("year"), "$year")
+        for name, value in {
             "tax_classification": "SelfEmployed",
             "income_tax_election": "EightPercent",
             "eopt_tier": "Micro",
             "business_start_date": "2020-01-01",
-        }
-        for file in files:
-            with self.subTest(file=file):
-                steps = E2E.recipe_steps(suite["_dir"] / file)
-                invokes = [step for step in steps
-                           if step.get("op") == "invoke" and step.get("name") == "profile.save"]
-                self.assertEqual(len(invokes), 1, file)
-                step = invokes[0]
-                if "tokens" in step:
-                    args = dict(token.split("=", 1) for token in step["tokens"][1:])
-                else:
-                    args = step.get("args") or {}
-                self.assertEqual(args.get("tin"), "$tin", file)
-                self.assertEqual(args.get("year"), "$year", file)
-                for name, value in required.items():
-                    self.assertEqual(args.get(name), value, f"{file}: {name}")
-                self.assertIn("line_of_business", args, file)
+        }.items():
+            self.assertEqual(args.get(name), value, name)
+        self.assertIn("line_of_business", args)
 
     def test_queue_variants_do_not_answer_one_shot_profile_cards(self):
         # The cards are absent once the fixture above has saved the facts; clicking them was the

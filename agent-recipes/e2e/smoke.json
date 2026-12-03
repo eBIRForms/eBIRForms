@@ -59,6 +59,12 @@
    "phone": "tax-year-narrow.wants"
   },
   {
+   "name": "profile-facts",
+   "file": "profile-facts.wants",
+   "plane": "data",
+   "required": true
+  },
+  {
    "name": "navigate",
    "desktop": "../ui/ui-navigate-app.wants",
    "linux": "navigate-phone.wants",
