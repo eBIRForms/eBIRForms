@@ -6468,8 +6468,6 @@ mod tests {
         assert_eq!(again.restored, 0, "a re-import inserts no copy twice");
     }
 
-
-
     /// #669: a year record the device keeps is counted for the reason it was really kept:
     /// the device's newer stamp (further along), equal stamps (a tie), or the file's
     /// missing stamp — never always a tie.
