@@ -170,10 +170,16 @@ mod os {
             let _ = send.send(result);
         });
         let reason = NSString::from_str(reason);
+        // The system sheet makes the app inactive. While it is up, iOS must not put the privacy window over it;
+        // phone_ios bounds that exception itself when LocalAuthentication never answers.
+        #[cfg(target_os = "ios")]
+        let proof = crate::phone_ios::system_proof_begin();
         // SAFETY: the context, the reason and the reply are alive for the call; LocalAuthentication copies the reply
         // and calls it once. The context stays alive below until the reply has come, as LAContext requires.
         unsafe { context.evaluatePolicy_localizedReason_reply(policy, &reason, &reply) };
         let result = answer.recv().unwrap_or(OwnerCheckResult::Unavailable);
+        #[cfg(target_os = "ios")]
+        crate::phone_ios::system_proof_end(proof);
         drop(context);
         result
     }

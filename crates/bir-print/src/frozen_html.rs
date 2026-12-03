@@ -7225,6 +7225,8 @@ pub struct ReceiptPage {
     /// When the email arrived, already formatted for display; falls back to
     /// `received_at` (BIR's stamp) when the row predates the column.
     pub email_received_at: Option<String>,
+    /// Sender-authentication verdict in person-readable words, when the row carries evidence.
+    pub authentication_line: Option<String>,
     pub body_text: String,
     pub body_html: Option<String>,
 }
@@ -7402,6 +7404,12 @@ fn receipt_page_html(receipt: &ReceiptPage, width: &str, height: &str) -> String
         "<div style=\"margin:0 0 14pt 0\">To: {}</div>",
         html_escape(&receipt.to)
     ));
+    if let Some(authentication_line) = &receipt.authentication_line {
+        html.push_str(&format!(
+            "<div style=\"margin:0 0 14pt 0;padding:7pt 9pt;border:1px solid #a16207;background:#fffbeb;color:#713f12;font-weight:700\">{}</div>",
+            html_escape(authentication_line)
+        ));
+    }
     // The email as BIR sent it when its HTML survived ingest; the plain text
     // only as a fallback. Both said the same thing, and printing both read
     // as a duplicate.
@@ -10660,6 +10668,7 @@ no bundle
             to: "filer@example.com".into(),
             received_at: "12 September 2026, 02:52 PM".into(),
             email_received_at: Some("12 September 2026, 02:59 PM".into()),
+            authentication_line: None,
             body_text: "This confirms receipt <of> your submission".into(),
             body_html: Some("<p>This confirms <b>receipt</b></p>".into()),
         };
@@ -10712,6 +10721,20 @@ no bundle
         );
         assert!(!with_text.contains("class=\"receipt-html\""));
         assert!(with_text.contains("class=\"receipt-text\""));
+
+        let unverified = super::ReceiptPage {
+            authentication_line: Some(
+                "Receipt email received, not verified: the mailbox provider did not verify the sender."
+                    .into(),
+            ),
+            ..receipt
+        };
+        let unverified_html =
+            super::filled_document_with_receipt("1601c-2018", &fields, Some(&unverified))
+                .expect("form + unverified receipt");
+        assert!(unverified_html.contains(
+            "Receipt email received, not verified: the mailbox provider did not verify the sender."
+        ));
     }
 
     #[test]

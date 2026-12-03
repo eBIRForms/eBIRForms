@@ -10,12 +10,6 @@
    "accounts": "mock"
   },
   {
-   "name": "set-pin",
-   "file": "lock-set-pin.wants",
-   "required": true,
-   "accounts": "mock"
-  },
-  {
    "name": "lock-linux",
    "file": "lock-linux.wants",
    "required": true,
