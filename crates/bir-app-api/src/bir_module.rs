@@ -5661,6 +5661,9 @@ mod tests {
     /// page for the amendment that has no receipt of its own yet.
     #[test]
     fn an_amendments_print_page_does_not_show_the_originals_receipt() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
         setup();
         let profile = demo_profile();
         let tin = profile.tin.full();
