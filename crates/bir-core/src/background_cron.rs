@@ -805,6 +805,9 @@ impl SubmissionTransport for NetworkSubmissionTransport {
         Box::pin(async move {
             #[cfg(any(test, feature = "test-support"))]
             NETWORK_TRANSPORT_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if crate::transport::practice_account() {
+                return Err(crate::relay::practice_send_refusal(filename, xml).await);
+            }
             match session {
                 NetworkSession::Iaf(session) => session
                     .store(filename, payload)

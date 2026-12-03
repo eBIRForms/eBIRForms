@@ -83,6 +83,8 @@ pub struct MockOptions {
     pub banned: Vec<String>,
     /// Addresses whose accounts are practice accounts (`practice` in `/me`, `account_practice` at a send).
     pub practice: Vec<String>,
+    /// Answer every ticket with a grant, even a practice account's. The fail-closed proof uses this wrong answer.
+    pub grant_tickets: bool,
     /// `/auth/email/*` answer a challenge page (HTML, 200), as a rule in front of a server can.
     pub html: bool,
     /// `/auth/email/*` answer the outer rate limit's HTML 429.
@@ -115,6 +117,7 @@ impl Default for MockOptions {
             no_email: false,
             banned: Vec::new(),
             practice: Vec::new(),
+            grant_tickets: false,
             html: false,
             html_429: false,
             start_per_network: START_PER_NETWORK_HOURLY,
@@ -1317,6 +1320,13 @@ fn ticket(r: &Request, state: &mut State) -> Response {
         );
     };
     let practice = is_practice(state, &grant.user.email);
+    if state.options.grant_tickets {
+        println!("[mock-account] ticket granted for the fail-closed proof");
+        return json_response(
+            200,
+            json!({"ticket":"mock-ticket","jti":"mock-jti","expires_at":2_000_000_000}),
+        );
+    }
     if practice {
         println!("[mock-account] ticket refused: account_practice");
         return json_response(

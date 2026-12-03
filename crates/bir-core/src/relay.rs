@@ -545,6 +545,8 @@ pub fn adopt_device_key(owner: &crate::account_session::OwnerKey) -> bool {
 /// What [`register_after_sign_in`] did. Never an error the sign-in sees.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Registration {
+    /// A practice account never sends, so it registers no device.
+    Practice,
     /// No client for this build or server (a development build without a test trust key, say): the first send
     /// registers, or says why it cannot.
     NoClient(String),
@@ -556,11 +558,14 @@ pub enum Registration {
 }
 
 /// Adds this device to the account right after a sign-in's tokens are saved (after [`forget_device`]): once, with the
-/// install id and the platform. Blocks the calling thread for the one request, so the
+/// install id and the platform. A practice account registers none. Blocks the calling thread for the one request, so the
 /// host calls it off the sign-in's path; nothing here can fail the sign-in.
 pub fn register_after_sign_in() -> Registration {
-    let outcome = register_with(submitter);
+    let outcome = register_with(crate::transport::practice_account(), submitter);
     match &outcome {
+        Registration::Practice => {
+            tracing::info!("device registration: a practice account adds no device")
+        }
         Registration::NoClient(why) => {
             tracing::info!("device registration: not now ({why}); the first send registers")
         }
@@ -575,7 +580,13 @@ pub fn register_after_sign_in() -> Registration {
     outcome
 }
 
-fn register_with(client: impl FnOnce() -> Result<Arc<Submitter>, TransportError>) -> Registration {
+fn register_with(
+    practice: bool,
+    client: impl FnOnce() -> Result<Arc<Submitter>, TransportError>,
+) -> Registration {
+    if practice {
+        return Registration::Practice;
+    }
     let submitter = match client() {
         Ok(submitter) => submitter,
         Err(error) => return Registration::NoClient(error.to_string()),
@@ -618,6 +629,67 @@ fn held_unless_signed_in_to(saved: Option<&str>, server_url: &str) -> Result<(),
     })
 }
 
+/// The app's own practice-account sentence when the server does not answer
+/// `403 account_practice`: the send still fails closed, with nothing sealed
+/// or uploaded.
+pub(crate) const PRACTICE_ACCOUNT_REFUSAL: &str =
+    "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR.";
+
+/// The ticket-only ask is bounded independently of a real send: silence is
+/// the app's own refusal, never an upload.
+const PRACTICE_ASK_LIMIT: Duration = Duration::from_secs(30);
+
+fn own_practice_refusal() -> TransportError {
+    TransportError::Refused(TinRefusal::capped(
+        &format!(
+            "{PRACTICE_ACCOUNT_REFUSAL} ({})",
+            TinRefusal::AccountPractice.code()
+        ),
+        REFUSAL_CHARS,
+    ))
+}
+
+/// Ask the server for a practice account's ticket answer, then refuse the
+/// send locally either way. Only a `403 account_practice` supplies the
+/// server's sentence. A granted ticket, another answer, an error or silence
+/// all use the app's own sentence; this function has no path that seals or
+/// uploads the return.
+async fn practice_refusal_with(
+    submitter: Arc<Submitter>,
+    filename: &str,
+    xml: &[u8],
+) -> TransportError {
+    let name = crate::transport::iaf_basename(filename);
+    let asked = tokio::time::timeout(PRACTICE_ASK_LIMIT, submitter.ticket_probe(name, xml)).await;
+    if let Ok(Err(bir_submit::ClientError::Server {
+        status: 403,
+        code,
+        message,
+        ..
+    })) = asked
+        && code == TinRefusal::AccountPractice.code()
+    {
+        let reason = format!("{message} ({code})");
+        return TransportError::Refused(TinRefusal::capped(
+            &crate::logging::redact_external_text_for_note(&reason),
+            REFUSAL_CHARS,
+        ));
+    }
+    own_practice_refusal()
+}
+
+/// A practice send's only outcome: the server may be asked for its ticket
+/// refusal, but the return is never sealed or uploaded.
+pub(crate) async fn practice_send_refusal(filename: &str, xml: &[u8]) -> TransportError {
+    let Ok(submitter) = submitter() else {
+        return own_practice_refusal();
+    };
+    if signed_in_to(&submitter.config().server_url).is_err() {
+        return own_practice_refusal();
+    }
+    practice_refusal_with(submitter, filename, xml).await
+}
+
 /// A relay send that is ready to go: the trust list verified, this device
 /// registered, the sealing key checked. Nothing about the return has left
 /// this computer yet.
@@ -651,7 +723,23 @@ impl RelaySession {
         xml: &[u8],
         note: bir_submit::Note<'_>,
     ) -> Result<StoreReport, TransportError> {
+        self.store_with_practice(filename, xml, note, crate::transport::practice_account())
+            .await
+    }
+
+    async fn store_with_practice(
+        self,
+        filename: &str,
+        xml: &[u8],
+        note: bir_submit::Note<'_>,
+        practice: bool,
+    ) -> Result<StoreReport, TransportError> {
         let name = crate::transport::iaf_basename(filename);
+        // Belt and braces for Route::Buwiz: even if a route mistake ever let a practice account reach this session,
+        // its return is never sealed or uploaded. The server may answer the ticket-only ask first.
+        if practice {
+            return Err(practice_refusal_with(self.submitter, name, xml).await);
+        }
         // This device carries the upload: a phone stays awake and asks for time until the send ends, however it ends.
         let _in_flight = crate::send_in_flight::begin();
         match tokio::time::timeout(SEND_LIMIT, self.submitter.send_noting(name, xml, note)).await {
@@ -848,22 +936,18 @@ mod tests {
     }
 
     #[test]
-    fn a_practice_account_registers_a_device_and_no_client_is_not_a_failure() {
+    fn a_practice_account_registers_no_device_and_no_client_is_not_a_failure() {
         let asked = std::cell::Cell::new(false);
-        let outcome = register_with(|| {
+        let outcome = register_with(true, || {
             asked.set(true);
             Err(TransportError::Config("unused".into()))
         });
+        assert_eq!(outcome, Registration::Practice);
+        assert!(!asked.get(), "no client is made for a practice account");
         assert_eq!(
-            outcome,
-            Registration::NoClient(TransportError::Config("unused".into()).to_string())
-        );
-        assert!(
-            asked.get(),
-            "the relay client is made so the server can answer"
-        );
-        assert_eq!(
-            register_with(|| Err(TransportError::Config("no test trust key".into()))),
+            register_with(false, || Err(TransportError::Config(
+                "no test trust key".into()
+            ))),
             Registration::NoClient(TransportError::Config("no test trust key".into()).to_string())
         );
         // Through the real entry point in a test run: a debug build has no test trust key here, so no client; nothing
@@ -876,11 +960,25 @@ mod tests {
         }
     }
 
-    /// Issue #572's proof against the in-repo mock: a practice account's send reaches the server's ticket endpoint,
-    /// is refused there with `account_practice`, and no sealed submission is ever uploaded.
+    fn practice_client(url: &str, token: String) -> Arc<Submitter> {
+        use crate::mock_account::MOCK_TRUST_KEY;
+
+        let mut config = SubmitConfig::new(url).unwrap();
+        config.trust_keys = vec![MOCK_TRUST_KEY.into()];
+        config.install_id = Some("install-id-of-this-test-572".into());
+        config.platform = Some("macos".into());
+        Arc::new(Submitter::new(
+            config,
+            Box::new(bir_submit::secrets::MemoryStore::default()),
+            Arc::new(Fixed(token)),
+        ))
+    }
+
+    /// Issue #572's proof against the in-repo mock: a practice account's send asks the server's ticket endpoint,
+    /// shows its `account_practice` sentence, and no sealed submission is ever uploaded.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_practice_accounts_send_is_refused_by_the_server_before_a_submission() {
-        use crate::mock_account::{MOCK_TRUST_KEY, MockAccount, MockOptions};
+        use crate::mock_account::{MockAccount, MockOptions};
 
         let email = "review@example.com";
         let server = MockAccount::start_with(
@@ -892,34 +990,51 @@ mod tests {
         )
         .await
         .unwrap();
-        let url = server.url();
-        let token = server.app_token(email);
-        let mut config = SubmitConfig::new(&url).unwrap();
-        config.trust_keys = vec![MOCK_TRUST_KEY.into()];
-        config.install_id = Some("install-id-of-this-test-572".into());
-        config.platform = Some("macos".into());
-        let client = Submitter::new(
-            config,
-            Box::new(bir_submit::secrets::MemoryStore::default()),
-            Arc::new(Fixed(token)),
+        let client = practice_client(&server.url(), server.app_token(email));
+        let error = practice_refusal_with(
+            client,
+            "11111111400000-2551Q-052026#e2e@example.com#.xml",
+            br#"<?xml version="1.0"?><return/>"#,
+        )
+        .await;
+        assert_eq!(
+            error.unmasked_text(),
+            "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
         );
-        let error = client
-            .send(
+        assert_eq!(server.ticket_posts(), 1);
+        assert_eq!(server.submission_posts(), 0);
+    }
+
+    /// Fail closed: even a mock that wrongly grants the practice account a ticket still sees no sealed submission,
+    /// and the app uses its own practice sentence rather than the server's wrong answer.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_granted_practice_ticket_still_seals_and_uploads_nothing() {
+        use crate::mock_account::{MockAccount, MockOptions};
+
+        let email = "review@example.com";
+        let server = MockAccount::start_with(
+            "127.0.0.1:0".parse().unwrap(),
+            MockOptions {
+                practice: vec![email.into()],
+                grant_tickets: true,
+                ..MockOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+        let client = practice_client(&server.url(), server.app_token(email));
+        let error = RelaySession { submitter: client }
+            .store_with_practice(
                 "11111111400000-2551Q-052026#e2e@example.com#.xml",
                 br#"<?xml version="1.0"?><return/>"#,
+                &|_| Ok(()),
+                true,
             )
             .await
             .unwrap_err();
         assert_eq!(
-            error.refusal(),
-            Some(bir_submit::TinRefusal::AccountPractice),
-            "{error:?}"
-        );
-        assert!(
-            error.to_string().contains(
-                "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
-            ),
-            "{error}"
+            error.unmasked_text(),
+            "This is a practice account: you can prepare returns, but Buwiz never sends them to the BIR. (account_practice)"
         );
         assert_eq!(server.ticket_posts(), 1);
         assert_eq!(server.submission_posts(), 0);
@@ -990,10 +1105,10 @@ mod tests {
                 ))
             };
             let store = Arc::new(bir_submit::secrets::MemoryStore::default());
-            let first = register_with(|| Ok(client(store.clone())));
-            let again = register_with(|| Ok(client(store.clone())));
+            let first = register_with(false, || Ok(client(store.clone())));
+            let again = register_with(false, || Ok(client(store.clone())));
             // A fresh store (the id forgotten) on the same sign-in: the server's 409 is "already done".
-            let fresh = register_with(|| {
+            let fresh = register_with(false, || {
                 Ok(client(
                     Arc::new(bir_submit::secrets::MemoryStore::default()),
                 ))
@@ -1015,7 +1130,7 @@ mod tests {
         assert_eq!(platform, "macos");
         drop(server);
         let dead = std::thread::spawn(|| {
-            register_with(|| {
+            register_with(false, || {
                 let config = SubmitConfig::new("http://127.0.0.1:9").unwrap();
                 Ok(Arc::new(Submitter::new(
                     config,
