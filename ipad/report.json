@@ -1,0 +1,150 @@
+{
+ "suite": "smoke",
+ "target": "ios",
+ "started": "20261202-163831",
+ "out": "<evidence>",
+ "cli_version": "0.5.0",
+ "app_commit": "2c9a4cee",
+ "platform": "mobile",
+ "os": "ios",
+ "features": [
+  "press",
+  "scroll",
+  "drag",
+  "swipe",
+  "long_press",
+  "system.back",
+  "software_keyboard",
+  "paste",
+  "press_within",
+  "assert_states",
+  "snapshot_since",
+  "snapshot_compact",
+  "expect_fingerprint",
+  "secret_redaction",
+  "screenshot_inline"
+ ],
+ "form_factor": "phone",
+ "data_plane": false,
+ "database": null,
+ "rooms_mode": true,
+ "device_dir": "<scratch>",
+ "database_path": "<scratch>/rooms/fd814c556eb6fbace7e3d107d896929d/bir_data.db",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "status": "pass",
+   "ms": 12710,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "<evidence>/01-sign-in-mock-fresh/recording.mp4"
+  },
+  {
+   "name": "setup-start",
+   "status": "pass",
+   "ms": 1741,
+   "note": null,
+   "file": "agent-recipes/e2e/setup-start.wants",
+   "video": "<evidence>/02-setup-start/recording.mp4"
+  },
+  {
+   "name": "sign-up",
+   "status": "pass",
+   "ms": 26006,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-up-phone.json",
+   "video": "<evidence>/03-sign-up/recording.mp4"
+  },
+  {
+   "name": "tax-year",
+   "status": "pass",
+   "ms": 13255,
+   "note": null,
+   "file": "agent-recipes/e2e/tax-year-narrow.wants",
+   "video": "<evidence>/04-tax-year/recording.mp4"
+  },
+  {
+   "name": "navigate",
+   "status": "pass",
+   "ms": 4131,
+   "note": null,
+   "file": "agent-recipes/e2e/navigate-phone.wants",
+   "video": "<evidence>/05-navigate/recording.mp4"
+  },
+  {
+   "name": "open-2551q",
+   "status": "pass",
+   "ms": 4067,
+   "note": null,
+   "file": "agent-recipes/e2e/open-2551q-phone.wants",
+   "video": "<evidence>/06-open-2551q/recording.mp4"
+  },
+  {
+   "name": "money-boxes",
+   "status": "pass",
+   "ms": 17351,
+   "note": "fallback: needs a host listing system.keyboard_hide",
+   "file": "agent-recipes/e2e/money-boxes-phone.json",
+   "video": "<evidence>/07-money-boxes/recording.mp4"
+  },
+  {
+   "name": "sheet-press",
+   "status": "pass",
+   "ms": 12750,
+   "note": null,
+   "file": "agent-recipes/e2e/sheet-press-phone.json",
+   "video": "<evidence>/08-sheet-press/recording.mp4"
+  },
+  {
+   "name": "delete-row",
+   "status": "pass",
+   "ms": 15339,
+   "note": null,
+   "file": "agent-recipes/e2e/delete-row.json",
+   "video": "<evidence>/09-delete-row/recording.mp4"
+  },
+  {
+   "name": "queue-send",
+   "status": "skipped (needs --allow-send)",
+   "ms": 0,
+   "note": "needs --allow-send",
+   "file": null
+  },
+  {
+   "name": "queue",
+   "status": "fail",
+   "ms": 21341,
+   "note": "precondition: Stops before the Queue control after Check reports no problems. The send rehearsal is queue-send, which runs just before this entry, refused unless --allow-send is explicitly passed.",
+   "file": "agent-recipes/e2e/queue-phone.json",
+   "video": "<evidence>/11-queue/recording.mp4",
+   "step": "eopte",
+   "error": "target_gone: fp-election-eight_percent",
+   "error_code": "target_gone",
+   "line": null,
+   "screenshot": "<evidence>/11-queue/failure.png",
+   "tree": "<evidence>/11-queue/failure-tree.json"
+  },
+  {
+   "name": "birth-date",
+   "status": "pass",
+   "ms": 10230,
+   "note": null,
+   "file": "agent-recipes/e2e/birth-date-phone.json",
+   "video": "<evidence>/12-birth-date/recording.mp4"
+  },
+  {
+   "name": "sign-out",
+   "status": "fail",
+   "ms": 24586,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants",
+   "video": "<evidence>/13-sign-out/recording.mp4",
+   "step": "s10",
+   "error": "wait_until timed out: node `gate-start` not found",
+   "error_code": "timeout",
+   "line": "wait_until gate-start --timeout-ms 20000",
+   "screenshot": "<evidence>/13-sign-out/failure.png",
+   "tree": "<evidence>/13-sign-out/failure-tree.json"
+  }
+ ]
+}
