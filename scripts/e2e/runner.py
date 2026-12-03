@@ -2098,6 +2098,20 @@ def booted_ios_udid():
     return booted[0] if len(booted) == 1 else None
 
 
+
+def ios_status_bar_preset(preset, log):
+    """Apply an iOS Simulator status-bar preset through devicectl (deterministic store screenshots)."""
+    udid = booted_ios_udid()
+    if not udid:
+        raise SuiteError("the booted iOS Simulator could not be identified for its status-bar preset")
+    done = run_child(["xcrun", "devicectl", "device", "simulate", "statusBar", "preset", "--device", udid, preset],
+                     capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise SuiteError(f"the iOS Simulator status-bar preset `{preset}` was refused: "
+                         f"{(done.stderr or done.stdout).strip()[-160:]}")
+    log.line("status-bar", preset, "iOS Simulator status bar set", 0)
+
+
 def rotate_ios_simulator(orientation, log):
     """Rotate the booted iOS Simulator through devicectl (simctl itself has no orientation verb)."""
     udid = booted_ios_udid()
@@ -2628,6 +2642,8 @@ def run(args):
         features = list(hello.get("features") or [])
         form_factor = args.form_factor or ("phone" if hello.get("platform") == "mobile" else "desktop")
         header.update(platform=hello.get("platform"), os=hello.get("os"), features=features, form_factor=form_factor)
+        if args.target == "ios" and suite.get("status_bar"):
+            ios_status_bar_preset(suite["status_bar"], log)
         data = Agent(args.cli, data_plane(addr), env, log, args.reply_timeout_ms)
         launched_desktop = not args.no_launch and args.target in ("macos", "linux", "windows")
         probe_reply = None

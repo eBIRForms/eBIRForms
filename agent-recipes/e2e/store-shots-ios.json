@@ -110,5 +110,6 @@
    "ios": "store-ios-09-home-landscape.json",
    "rotate": "landscape"
   }
- ]
+ ],
+ "status_bar": "screenshot"
 }
