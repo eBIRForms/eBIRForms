@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "ok": true,
+  "recipe": "apple-proof-client-signin-current",
+  "fingerprint": "fnv1a64:2e4421b72a90246b",
+  "session_reused": true,
+  "steps": [
+    {
+      "id": "s1",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 1773
+    },
+    {
+      "id": "s2",
+      "ok": true,
+      "elapsed_ms": 7
+    },
+    {
+      "id": "s3",
+      "ok": true,
+      "delivery_status": "delivered_unverified",
+      "elapsed_ms": 884
+    },
+    {
+      "id": "s4",
+      "ok": true,
+      "elapsed_ms": 14
+    }
+  ],
+  "elapsed_ms": 2678
+}

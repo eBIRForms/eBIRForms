@@ -89,6 +89,7 @@ for (const { name, size } of SIZES) {
     const app = await openSettings(size, { ebir: "found", import: "database" }, "transfer");
     await review(app);
     await app.press("id:settings-import-btn");
+    await app.press("id:settings-import-confirm-restore");
     await app.waitFor("text:Database imported.");
     await app.waitFor("id:settings-ebir-review", { state: "gone" });
     expect(app.enabled("id:settings-ebir-choose")).toBe(true);

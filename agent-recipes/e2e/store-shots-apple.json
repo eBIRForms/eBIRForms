@@ -1,0 +1,83 @@
+{
+ "v": 1,
+ "description": "App Store screenshot capture on a seeded scratch device: mock sign-in, invented taxpayer, a filled 2551Q, home, form library, totals, print preview, profile and settings. iPhone and iPad use the phone layout.",
+ "params": {
+  "tin": "11111111400000",
+  "name": "STORE DEMO TAXPAYER",
+  "address": "1 INVENTED ST",
+  "zip": "1000",
+  "rdo": "040",
+  "year": "2026",
+  "period": 1,
+  "prior": "100.00",
+  "amount": "1234.56",
+  "tin_root": "111111114",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "amount_shown": "1,234.56",
+  "bstart": "01/01/2020"
+ },
+ "recipes": [
+  {
+   "name": "store-sign-in",
+   "file": "store-sign-in-mock.json",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "linux": "sign-up-linux.wants",
+   "android": "sign-up-android.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   },
+   "phone": "sign-up-phone.json",
+   "known_gap": {
+    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "linux": "tax-year-narrow.wants",
+   "android": "tax-year-android.json",
+   "required": true,
+   "phone": "tax-year-narrow.wants"
+  },
+  {
+   "name": "open-2551q",
+   "desktop": "open-2551q.wants",
+   "windows": "open-2551q-windows.wants",
+   "linux": "open-2551q-phone.wants",
+   "phone": "open-2551q-phone.wants",
+   "required": true
+  },
+  {
+   "name": "money-boxes",
+   "desktop": "store-money-phone.json",
+   "phone": "store-money-phone.json",
+   "needs_cli": "0.4.1"
+  },
+  {
+   "name": "store-capture",
+   "phone": "store-capture-phone.json",
+   "desktop": "store-capture-desktop.json",
+   "required": true
+  }
+ ]
+}

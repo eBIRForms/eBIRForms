@@ -104,11 +104,25 @@ def without_keyboard_hide(data):
     return data
 
 
-def assert_minus_keyboard_hide_equals(testcase, phone_file, copy_file):
+def without_profile_picker_steps(data):
+    # Steps driving the ZIP and RDO pickers of the open return (ids rdo*/zip*). The sign-up recipes differ by
+    # platform by design: sign-up-android makes the taxpayer without ZIP and RDO (sheet options are not pressable
+    # on Android) so the Android flow must pick them in the form; sign-up-linux, like every desktop, fills both in
+    # the profile, the boxes come locked from the profile and the picker steps have no target. Linux therefore
+    # cannot run them, and queue-desktop never had them.
+    data = dict(data)
+    data["steps"] = [step for step in data["steps"]
+                     if not str(step.get("id", "")).startswith(("rdo", "zip"))]
+    return data
+
+
+def assert_minus_keyboard_hide_equals(testcase, phone_file, copy_file, also_strip=None):
     folder = ROOT / "agent-recipes" / "e2e"
     phone = json.loads((folder / phone_file).read_text(encoding="utf-8"))
     copy = json.loads((folder / copy_file).read_text(encoding="utf-8"))
     expected = without_keyboard_hide(phone)
+    if also_strip is not None:
+        expected = also_strip(expected)
     testcase.assertEqual(expected["steps"], copy["steps"], copy_file)
     testcase.assertEqual({key: value for key, value in expected.items() if key != "name"},
                          {key: value for key, value in copy.items() if key != "name"}, copy_file)
@@ -283,6 +297,19 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(E2E.is_secret_entry({"op": "click", "target": "pin-input"}))
         self.assertFalse(E2E.is_secret_entry({"op": "type", "target": "new-tp-name"}))
 
+    def test_a_mock_run_types_the_owner_pin_fixture_into_the_lock_page_box(self):
+        params = E2E.mock_account_params()
+        pin = {"op": "type", "target": "owner-lock-pin", "text": "$owner_pin"}
+        self.assertFalse(E2E.is_secret_entry(pin, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(pin, params), "bypass mode still refuses the PIN box")
+        self.assertTrue(E2E.is_secret_entry(pin, params, accounts="bypass"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "owner-lock-pin", "text": "1234"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "login-password", "text": "$owner_pin"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "paste", "target": "owner-lock-pin", "text": "$owner_pin"}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["owner_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(pin, wrong, accounts="mock"))
+
     def test_a_send_needs_the_dry_run_test_environment(self):
         self.assertTrue(E2E.send_env_ok({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}))
         self.assertFalse(E2E.send_env_ok({"EBIR_TEST_ENV": "1"}))
@@ -446,37 +473,43 @@ class SafetyTests(unittest.TestCase):
         recipe = body[body.index("nsh-run-agent target db="):body.index("# Windows: the same in PowerShell")]
         self.assertIn("source scripts/dotenv-skip-guard.sh", recipe)
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
-        self.assertLess(recipe.index("unset BIR_SFTP_LIVE"), recipe.index("source scripts/dotenv-skip-guard.sh"))
+        # the removals live in the shared guard now: the recipe reads the keep list from its file and the
+        # guard runs before the launch, after every env change the mode logic makes.
+        self.assertIn("test-guard-keep-agent.txt", recipe)
+        self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index("source scripts/dotenv-skip-guard.sh"))
         self.assertLess(recipe.index("source scripts/dotenv-skip-guard.sh"), recipe.index("exec nsh run"))
         self.assertIn('if [ -n "${BIR_AUTH_BYPASS:-}" ]; then android_dev_env=', recipe)
         self.assertIn("SIMCTL_CHILD_BIR_AUTH_BYPASS", recipe)
+        # the safety names themselves live in the shared guard files, never inline in the recipe
+        names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
                      "BIR_DATABASE_PATH"):
-            self.assertIn(name, recipe)
+            self.assertIn(name, names)
 
-    def test_the_windows_nsh_test_recipe_exports_the_dotenv_guard(self):
+    def test_the_windows_nsh_test_recipe_uses_the_emptied_environment_prologue(self):
+        """The deny-list prologue is superseded for the test recipes by the emptied-environment design:
+        scripts/tests/test_dotenv_guard.py pins the ordering and the exact visible environment for all of them."""
         body = (ROOT / "justfile").read_text(encoding="utf-8")
-        recipe = body[body.index("[windows]\nnsh-test"):body.index("[macos]\nnsh-test") \
-            if "[macos]\nnsh-test" in body else len(body)]
-        assignment = "$env:BIR_DOTENV_SKIP = "
-        self.assertIn(assignment, recipe)
-        self.assertLess(recipe.index("Remove-Item Env:BIR_SFTP_LIVE"), recipe.index(assignment))
-        self.assertLess(recipe.index(assignment), recipe.index("cargo test"))
-        for name in ("BIR_SFTP_LIVE", "BIR_DATABASE_PATH", "BUWIZ_NO_KEYCHAIN", "EBIR_TEST_ENV",
-                     "BIR_AUTH_BYPASS", "BIR_SFTP_DRY_RUN", "BUWIZ_SERVER_URL"):
-            self.assertIn(f"'{name}'", recipe)
+        start = body.index("[windows]\nnsh-test")
+        end = body.index("\n\n#", start)
+        recipe = body[start:end]
+        prologue = ". ./scripts/test-env-prologue.ps1"
+        self.assertIn(prologue, recipe)
+        self.assertLess(recipe.index(prologue), recipe.index("cargo test"))
+        self.assertNotIn("test-guard-prologue.ps1", recipe)
 
     def test_the_windows_agent_recipe_exports_the_dotenv_guard_after_its_env_changes(self):
         body = (ROOT / "justfile").read_text(encoding="utf-8")
         recipe = body[body.index("[windows]\nnsh-run-agent target"):body.index("# Starts the app with nsh-run-agent")]
-        self.assertIn("BIR_DOTENV_SKIP", recipe)
         self.assertIn("BIR_LAUNCH_REMOVE", recipe)
-        self.assertLess(recipe.index("foreach ($name in 'BIR_SFTP_LIVE'"), recipe.index("BIR_DOTENV_SKIP"))
-        self.assertLess(recipe.index("BIR_DOTENV_SKIP"), recipe.index("nsh run --target"))
+        self.assertIn("test-guard-keep-agent.txt", recipe)
+        self.assertLess(recipe.index("test-guard-keep-agent.txt"), recipe.index(". ./scripts/test-guard-prologue.ps1"))
+        self.assertLess(recipe.index(". ./scripts/test-guard-prologue.ps1"), recipe.index("nsh run --target"))
         self.assertIn("if ($env:BIR_AUTH_BYPASS)", recipe)
+        names = (ROOT / "scripts" / "test-guard-names.txt").read_text(encoding="utf-8")
         for name in ("BIR_AUTH_BYPASS", "BIR_SFTP_LIVE", "BIR_SFTP_HOST", "BIR_RELAY_URL", "BUWIZ_SERVER_URL",
                      "BIR_DATABASE_PATH"):
-            self.assertIn(name, recipe)
+            self.assertIn(name, names)
 
 
 class AccountsMockTests(unittest.TestCase):
@@ -1580,7 +1613,7 @@ class AccountsMockTests(unittest.TestCase):
         fixture = {"op": "type", "target": "set-pin-first", "text": "$owner_pin"}
         self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
-        for target in ("gate-code-boxes", "owner-lock-pin", "settings-pin-cells"):
+        for target in ("gate-code-boxes", "settings-pin-cells"):
             with self.subTest(target=target):
                 self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
         for text in ("1357", "${owner_pin}x", "$code_1", "$account_a", ""):
@@ -2621,6 +2654,23 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(queue["send_variants"]["linux"], "queue-after-send-linux.json")
         self.assertEqual(queue["send_variants"]["phone"], "queue-after-send-phone.json")
 
+    def test_the_store_screenshot_suites_keep_their_store_names(self):
+        microsoft = E2E.load_suite("store-shots")
+        apple = E2E.load_suite("store-shots-apple")
+        self.assertEqual(E2E.check_suite(microsoft), [])
+        self.assertEqual(E2E.check_suite(apple), [])
+        microsoft_names = [entry["name"] for entry in microsoft["recipes"]]
+        apple_names = [entry["name"] for entry in apple["recipes"]]
+        self.assertIn("store-02-main", microsoft_names)
+        self.assertNotIn("store-capture", microsoft_names)
+        self.assertIn("store-capture", apple_names)
+        self.assertNotIn("store-02-main", apple_names)
+        body = (ROOT / "justfile").read_text(encoding="utf-8")
+        self.assertIn('store-shots target="windows"', body)
+        self.assertIn('{{quote(target)}} store-shots --accounts mock', body)
+        self.assertIn('store-shots-apple target="ios"', body)
+        self.assertIn('{{quote(target)}} store-shots-apple --accounts mock', body)
+
     def test_phone_queue_send_scrolls_the_tax_rate_choice_into_view_then_proves_it_checked(self):
         steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / "queue-send-phone.json")
         ids = [step.get("id") for step in steps]
@@ -2631,6 +2681,16 @@ class SuiteTests(unittest.TestCase):
         self.assertLess(press, checked)
         self.assertEqual(steps[scroll]["op"], "scroll")
         self.assertEqual(steps[checked]["state"], "checked")
+
+    def test_phone_queue_files_scroll_item_20_into_view_after_item_15(self):
+        for file in ("queue-phone.json", "queue-send-phone.json"):
+            with self.subTest(file=file):
+                steps = E2E.recipe_steps(E2E.ROOT / "agent-recipes" / "e2e" / file)
+                ids = [step.get("id") for step in steps]
+                self.assertLess(ids.index("i15d"), ids.index("i15u"), file)
+                self.assertLess(ids.index("i15u"), ids.index("eopte"), file)
+                scroll = steps[ids.index("i15u")]
+                self.assertEqual((scroll["op"], scroll["target"], scroll["dy"]), ("scroll", "form-scroll", 600), file)
 
     def test_sign_up_resolves_the_tin_box_after_the_form_is_shown(self):
         for suite_name in ("smoke", "mbprobe", "rdo-row-press"):
@@ -2831,7 +2891,7 @@ class SuiteTests(unittest.TestCase):
                                          ("queue-send-android.json", "queue-send-linux.json"),
                                          ("queue-after-send-android.json", "queue-after-send-linux.json")):
             with self.subTest(linux=linux_file):
-                assert_minus_keyboard_hide_equals(self, android_file, linux_file)
+                assert_minus_keyboard_hide_equals(self, android_file, linux_file, also_strip=without_profile_picker_steps)
 
     def test_ios_keyboard_hide_is_a_needs_or_removed_per_recipe(self):
         suite = E2E.load_suite("smoke")
@@ -4306,7 +4366,9 @@ class TestAccountsTestMode(unittest.TestCase):
         self.assertIn("e2e-test-account-marker.sh", recipe)
         self.assertIn("E2E_ACCOUNTS_TEST_RUN_DIR E2E_ACCOUNTS_TEST_RUNNER_FILE E2E_ACCOUNTS_TEST_RUNNER_TOKEN", recipe)
         self.assertIn("must be launched by the e2e runner", recipe)
-        self.assertIn("BIR_RELAY_URL BUWIZ_RELAY_SEND VERIFICATION_CODE", recipe)
+        names = Path("scripts/test-guard-names.txt").read_text(encoding="utf-8")
+        for removed in ("BIR_RELAY_URL", "BUWIZ_RELAY_SEND", "VERIFICATION_CODE"):
+            self.assertIn(removed, names.split(), f"{removed} must be a guard-listed name so the launcher never passes it on")
 
 
 class AccountsModeEntryTests(unittest.TestCase):
