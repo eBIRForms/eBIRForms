@@ -61,3 +61,23 @@ for (const size of SIZES) {
     expect(app.texts()).not.toContain("Business income, 1,250,000.00");
   });
 }
+
+test("phone: an inactive sheet and dialog each carry the privacy cover", async () => {
+  const app = await openKit("../BasePreview.tsx", {});
+  await app.press("id:kit-open-sheet");
+  await app.waitFor("text:Schedule 1, row 3");
+  expect(app.count("id:layer-privacy-cover")).toBe(0);
+  await app.setLifecycle("inactive");
+  await app.waitFor("id:layer-privacy-cover");
+  expect(app.count("id:layer-privacy-cover")).toBe(1);
+  await app.setLifecycle("active");
+  await app.waitFor("id:layer-privacy-cover", { state: "gone" });
+  await app.press("label:Close");
+  await app.waitFor("text:Schedule 1, row 3", { state: "gone" });
+
+  await app.press("id:kit-open-dialog");
+  await app.waitFor("text:Delete this return?");
+  await app.setLifecycle("inactive");
+  await app.waitFor("id:layer-privacy-cover");
+  expect(app.count("id:layer-privacy-cover")).toBe(1);
+}, 30_000);
