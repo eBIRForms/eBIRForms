@@ -1,3 +1,5 @@
-# The released-v0.2.0 database has been opened through the visible migration page; prove the room's home is up.
-wait_until frame --timeout-ms 20000 --screenshot
+# The released-v0.2.0 database opens with its invented old PIN; at the #1040 move semantics that one PIN reaches the room in the same launch.
+wait_until legacy-unlock-pin --timeout-ms 30000 --screenshot
+type legacy-unlock-pin $legacy_pin
+wait_until frame --timeout-ms 30000 --screenshot
 wait_until home-tile-drafts --timeout-ms 20000 --screenshot

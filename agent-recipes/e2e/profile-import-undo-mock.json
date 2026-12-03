@@ -1,0 +1,38 @@
+{
+ "v": 1,
+ "description": "#524 profile import and undo proof on a fresh scratch device: import the archive named by EBIR_TEST_FILE_OPEN_PATH, assert the taxpayer and draft arrived, then press Undo this import and assert the pre-import state. The native open panel itself remains unproven.",
+ "params": {
+  "tin": "12345678800000",
+  "name": "E2E TRANSFER PROOF",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "tin_root": "123456788",
+  "year": "2026"
+ },
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock"
+  },
+  {
+   "name": "setup-helpdesk",
+   "file": "setup-helpdesk.wants",
+   "required": true
+  },
+  {
+   "name": "import-profile-seam",
+   "file": "import-profile-seam.wants",
+   "required": true
+  },
+  {
+   "name": "undo-import-seam",
+   "file": "undo-import-seam.wants",
+   "required": true
+  }
+ ]
+}

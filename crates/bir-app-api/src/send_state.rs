@@ -25,6 +25,10 @@ pub const SENT_LINE: &str =
 /// The line of a claimed return whose relay send the worker is asking Buwiz about.
 pub const CHECKING_LINE: &str =
     "Checking with Buwiz whether this return was sent. Keep eBIRForms open.";
+/// The line of an unclaimed restored or moved return whose stored send evidence means the worker never sends it again.
+pub const RESTORE_HELD_LINE: &str = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself.";
+/// The line of a claimed restored or moved return whose interrupted upload the person can reconcile.
+pub const RESTORE_HELD_CLAIMED_LINE: &str = "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, then tell the app whether the email came.";
 
 /// What one stored return says about its send.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +49,8 @@ pub struct SendFacts<'a> {
     /// The worker keeps a relay send it did not see end (`relay_pending`): it
     /// asks Buwiz how it ended.
     pub relay_pending: bool,
+    /// A restore or move found send evidence on this row; it is never sent again automatically.
+    pub restored_send_hold: bool,
 }
 
 /// What the screens show about a return's send (`send` in `screen_form_open`
@@ -175,6 +181,22 @@ pub fn send_state(facts: &SendFacts) -> Option<SendState> {
             state.code = code.map(str::to_string);
             Some(state)
         }
+        FilingStatus::Queued if facts.restored_send_hold && facts.claimed => {
+            Some(if facts.in_flight {
+                SendState::new("sending", SENDING_LINE)
+            } else if facts.relay_pending {
+                SendState::new("checking", CHECKING_LINE)
+            } else if !facts.put_started {
+                SendState::new("held", RESTORE_HELD_LINE)
+            } else {
+                let mut state = SendState::new("needs_attention", RESTORE_HELD_CLAIMED_LINE);
+                state.can_resolve = true;
+                state
+            })
+        }
+        FilingStatus::Queued if facts.restored_send_hold => {
+            Some(SendState::new("held", RESTORE_HELD_LINE))
+        }
         FilingStatus::Queued if facts.claimed => Some(if facts.in_flight {
             SendState::new("sending", SENDING_LINE)
         } else if facts.relay_pending {
@@ -235,6 +257,7 @@ pub fn facts_of_lifecycle(lifecycle: &SubmissionLifecycle, in_flight: bool) -> S
         submitted_dry_run: lifecycle.submitted_dry_run,
         has_relay_receipt: lifecycle.relay_receipt.is_some(),
         relay_pending: lifecycle.relay_pending.is_some(),
+        restored_send_hold: lifecycle.restored_send_hold,
     }
 }
 
@@ -251,6 +274,7 @@ pub fn facts_of_1601c(draft: &Form1601CDraft, in_flight: bool) -> SendFacts<'_> 
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
         relay_pending: draft.relay_pending.is_some(),
+        restored_send_hold: draft.restored_send_hold,
     }
 }
 
@@ -267,6 +291,7 @@ pub fn facts_of_2551q(draft: &Form2551QDraft, in_flight: bool) -> SendFacts<'_> 
         submitted_dry_run: draft.submitted_dry_run,
         has_relay_receipt: draft.relay_receipt.is_some(),
         relay_pending: draft.relay_pending.is_some(),
+        restored_send_hold: draft.restored_send_hold,
     }
 }
 
@@ -313,15 +338,102 @@ pub fn send_of_stored(summary: &FormDraftSummary, json: &str) -> Option<SendStat
     }
 }
 
+fn unverified_receipt_send(
+    db: &Database,
+    status: &FilingStatus,
+    submission_filename: Option<&str>,
+) -> Result<Option<SendState>, bir_core::db::DbError> {
+    if !matches!(status, FilingStatus::Submitted) {
+        return Ok(None);
+    }
+    let Some(filename) = submission_filename else {
+        return Ok(None);
+    };
+    let Some(receipt) = db
+        .get_submission_receipts_by_filename(filename)?
+        .into_iter()
+        .next()
+    else {
+        return Ok(None);
+    };
+    let Some(verdict) = receipt.authentication.clone() else {
+        return Ok(None);
+    };
+    if bir_core::receipt_auth::receipt_is_authenticated(&verdict)
+        == bir_core::receipt_auth::Authenticity::Verified
+    {
+        return Ok(None);
+    }
+    let reason = bir_core::receipt_auth::receipt_authentication_reason(&verdict);
+    Ok(Some(SendState::new(
+        "receipt_unverified",
+        format!("Receipt email received, not verified: {reason}."),
+    )))
+}
+
+fn send_of_stored_with_receipts(
+    db: &Database,
+    summary: &FormDraftSummary,
+    json: &str,
+) -> Result<Option<SendState>, bir_core::db::DbError> {
+    if matches!(summary.status, FilingStatus::Confirmed | FilingStatus::Paid) {
+        return Ok(None);
+    }
+    let flying = in_flight(summary);
+    match summary.form_code.as_str() {
+        "2551Q" => crate::screen_form_module::out_of_line(|| {
+            let Ok(draft) = serde_json::from_str::<Form2551QDraft>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) =
+                unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
+            {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_2551q(&draft, flying)))
+        }),
+        "1601C" => crate::screen_form_module::out_of_line(|| {
+            let Ok(draft) = serde_json::from_str::<Form1601CDraft>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) =
+                unverified_receipt_send(db, &draft.status, draft.submission_filename.as_deref())?
+            {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_1601c(&draft, flying)))
+        }),
+        code => {
+            let Some(kind) = QueueableKind::from_form_code(code) else {
+                return Ok(None);
+            };
+            let _ = kind;
+            let Ok(lifecycle) = serde_json::from_str::<SubmissionLifecycle>(json) else {
+                return Ok(None);
+            };
+            if let Some(state) = unverified_receipt_send(
+                db,
+                &lifecycle.status,
+                lifecycle.submission_filename.as_deref(),
+            )? {
+                return Ok(Some(state));
+            }
+            Ok(send_state(&facts_of_lifecycle(&lifecycle, flying)))
+        }
+    }
+}
+
 /// `send` of the stored return `draft_id`: the JSON of its [`SendState`], or
 /// null.
 pub fn stored_send(db: &Database, draft_id: i64) -> Result<Value, bir_core::db::DbError> {
-    Ok(db
-        .draft_summary_and_json(draft_id)?
-        .and_then(|(summary, json)| send_of_stored(&summary, &json))
-        .map_or(Value::Null, |state| {
+    let Some((summary, json)) = db.draft_summary_and_json(draft_id)? else {
+        return Ok(Value::Null);
+    };
+    Ok(
+        send_of_stored_with_receipts(db, &summary, &json)?.map_or(Value::Null, |state| {
             serde_json::to_value(state).unwrap_or(Value::Null)
-        }))
+        }),
+    )
 }
 
 #[cfg(test)]
@@ -343,6 +455,7 @@ mod tests {
             submitted_dry_run: false,
             has_relay_receipt: false,
             relay_pending: false,
+            restored_send_hold: false,
         }
     }
 
@@ -360,6 +473,146 @@ mod tests {
             next_try_at: next.map(str::to_string),
             can_resolve: resolve,
         })
+    }
+
+    fn lifecycle_summary() -> FormDraftSummary {
+        FormDraftSummary {
+            id: 1,
+            tin: "00012345300000".to_string(),
+            form_code: "1701Q".to_string(),
+            taxable_year: 2026,
+            quarter: Some(1),
+            month: None,
+            status: FilingStatus::Submitted,
+            updated_at: "2026-11-13T07:05:00Z".to_string(),
+        }
+    }
+
+    fn receipt_confirmation(filename: &str) -> bir_core::receipt::BirReceiptConfirmation {
+        bir_core::receipt::BirReceiptConfirmation {
+            filename: filename.to_string(),
+            date_received: chrono::NaiveDate::from_ymd_opt(2026, 11, 13).unwrap(),
+            time_received: chrono::NaiveTime::from_hms_opt(15, 13, 0).unwrap(),
+            source_from: Some("ebirforms-noreply@bir.gov.ph".to_string()),
+            raw_text: "receipt".to_string(),
+            raw_html: None,
+        }
+    }
+
+    #[test]
+    fn an_unverified_receipt_is_shown_on_the_submitted_return() {
+        let db = Database::open_ephemeral().unwrap();
+        let filename = "00012345300000-1701Qv2018-122026Q1.xml";
+        db.save_submission_receipt_with_email_date_and_authentication(
+            &receipt_confirmation(filename),
+            None,
+            Some(&bir_core::receipt_auth::ReceiptAuthenticationVerdict::default()),
+        )
+        .unwrap();
+        let lifecycle = SubmissionLifecycle {
+            status: FilingStatus::Submitted,
+            relay_receipt: Some("relay-receipt".to_string()),
+            submission_filename: Some(filename.to_string()),
+            ..SubmissionLifecycle::default()
+        };
+        let json = serde_json::to_string(&lifecycle).unwrap();
+        let state = super::send_of_stored_with_receipts(&db, &lifecycle_summary(), &json)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state.stage, "receipt_unverified");
+        assert!(
+            state
+                .line
+                .starts_with("Receipt email received, not verified: "),
+            "{}",
+            state.line
+        );
+        assert!(
+            state.line.contains("did not leave usable"),
+            "{}",
+            state.line
+        );
+    }
+
+    #[test]
+    fn null_receipt_evidence_means_not_checked_and_has_no_unverified_stage() {
+        let db = Database::open_ephemeral().unwrap();
+        let filename = "00012345300000-1701Qv2018-122026Q1.xml";
+        db.save_submission_receipt_with_email_date(&receipt_confirmation(filename), None)
+            .unwrap();
+        let lifecycle = SubmissionLifecycle {
+            status: FilingStatus::Submitted,
+            relay_receipt: Some("relay-receipt".to_string()),
+            submission_filename: Some(filename.to_string()),
+            ..SubmissionLifecycle::default()
+        };
+        let json = serde_json::to_string(&lifecycle).unwrap();
+        assert!(
+            super::send_of_stored_with_receipts(&db, &lifecycle_summary(), &json)
+                .unwrap()
+                .is_none_or(|state| state.stage != "receipt_unverified")
+        );
+    }
+
+    #[test]
+    fn a_restore_held_send_says_why_and_what_the_person_can_do() {
+        let mut facts = facts(&FilingStatus::Queued);
+        facts.restored_send_hold = true;
+        let state = send_state(&facts).expect("a restore-held row has a visible state");
+        assert_eq!(state.stage, "held");
+        assert_eq!(
+            state.line,
+            "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, or cancel the queue and queue it again yourself."
+        );
+    }
+
+    #[test]
+    fn a_claimed_restore_held_send_keeps_the_human_exit() {
+        let mut facts = facts(&FilingStatus::Queued);
+        facts.restored_send_hold = true;
+        facts.claimed = true;
+        facts.put_started = true;
+        let state = send_state(&facts).expect("a claimed restore-held row has a visible state");
+        assert_eq!(state.stage, "needs_attention");
+        assert!(
+            state.can_resolve,
+            "the person can answer whether the email came"
+        );
+        assert_eq!(
+            state.line,
+            "A restored copy shows a send may already have started. It is held so it cannot be filed twice; check whether that send finished, then tell the app whether the email came."
+        );
+    }
+
+    #[test]
+    fn a_claimed_restore_held_send_keeps_the_workers_live_states() {
+        for (in_flight, relay_pending, stage, line) in [
+            (true, false, "sending", SENDING_LINE),
+            (false, true, "checking", CHECKING_LINE),
+        ] {
+            let mut facts = facts(&FilingStatus::Queued);
+            facts.restored_send_hold = true;
+            facts.claimed = true;
+            facts.put_started = true;
+            facts.in_flight = in_flight;
+            facts.relay_pending = relay_pending;
+            let state = send_state(&facts).expect("a claimed restore-held row has a visible state");
+            assert_eq!(state.stage, stage);
+            assert_eq!(state.line, line);
+            assert!(!state.can_resolve);
+        }
+    }
+
+    #[test]
+    fn a_claimed_restore_held_send_that_never_started_is_held_with_a_cancel() {
+        let mut facts = facts(&FilingStatus::Queued);
+        facts.restored_send_hold = true;
+        facts.claimed = true;
+        facts.put_started = false;
+        let state = send_state(&facts).expect("a claimed restore-held row has a visible state");
+        assert_eq!(state.stage, "held");
+        assert_eq!(state.line, RESTORE_HELD_LINE);
+        assert!(!state.can_resolve);
     }
 
     #[test]

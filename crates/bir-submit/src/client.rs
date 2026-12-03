@@ -849,6 +849,29 @@ impl Submitter {
         self.send_noting(filename, xml, &|_| Ok(())).await
     }
 
+    /// Ask only for this return's ticket, then stop. A practice account uses
+    /// this to let the server answer `account_practice`; the caller never
+    /// seals or uploads the return, whatever the server answers here.
+    pub async fn ticket_probe(&self, filename: &str, xml: &[u8]) -> Result<(), ClientError> {
+        let name = FileName::parse(filename)
+            .ok_or_else(|| ClientError::Other(format!("not an eBIRForms file name: {filename}")))?;
+        let xml_sha256 = hex(&Sha256::digest(xml));
+        let idempotency_key = hex(&Sha256::digest(
+            format!("buwiz-send\0{filename}\0{xml_sha256}").as_bytes(),
+        ))[..40]
+            .to_owned();
+        self.signed(
+            "POST",
+            "/api/tickets",
+            &json!({
+                "tin": name.tin, "form": name.form, "period": name.period,
+                "payload_sha256": xml_sha256, "email": name.email, "idempotency_key": idempotency_key,
+            }),
+        )
+        .await?;
+        Ok(())
+    }
+
     /// [`Self::send`], telling the host its progress through `note`, and
     /// waiting for it: once the server made the submission and before the
     /// pipe opens (`opening: false`), and again before the first connection

@@ -1,0 +1,107 @@
+{
+ "v": 1,
+ "params": {
+  "tin": "11111111400000",
+  "name": "E2E SMOKE TAXPAYER",
+  "address": "1 TEST ST",
+  "zip": "1000",
+  "rdo": "040",
+  "start_option": "new-tp-start-opt-none",
+  "birth": "01/15/1990",
+  "prior": "500.25",
+  "amount": "1234.56",
+  "amount_shown": "1,234.56",
+  "tin_root": "111111114",
+  "year": "2026",
+  "bstart": "01/01/2020"
+ },
+ "description": "Android Recents privacy proof: mock sign-in, form data visible, then Home so Android takes its switcher snapshot.",
+ "recipes": [
+  {
+   "name": "sign-in-mock-fresh",
+   "file": "sign-in-mock-fresh.wants",
+   "sign_in": true,
+   "required": true,
+   "accounts": "mock",
+   "may_scroll": {
+    "android": [
+     "s4"
+    ]
+   }
+  },
+  {
+   "name": "setup-start",
+   "file": "setup-start.wants",
+   "required": true
+  },
+  {
+   "name": "sign-up",
+   "desktop": "sign-up.wants",
+   "linux": "sign-up-linux.wants",
+   "android": "sign-up-android.json",
+   "required": true,
+   "resolve": {
+    "tin_field": {
+     "role": [
+      "textbox",
+      "textfield"
+     ],
+     "name_regex": "^TIN, 9 digits",
+     "before_first_use": true
+    }
+   },
+   "phone": "sign-up-phone.json",
+   "known_gap": {
+    "macos": "hexuria/nsh-gpui-agent#14: paced typing into the segmented TIN control can lose focus on macOS"
+   }
+  },
+  {
+   "name": "tax-year",
+   "file": "tax-year.wants",
+   "linux": "tax-year-narrow.wants",
+   "android": "tax-year-android.json",
+   "required": true,
+   "phone": "tax-year-narrow.wants"
+  },
+  {
+   "name": "open-2551q",
+   "desktop": "open-2551q.wants",
+   "windows": "open-2551q-windows.wants",
+   "linux": "open-2551q-phone.wants",
+   "phone": "open-2551q-phone.wants",
+   "required": true
+  },
+  {
+   "name": "money-boxes",
+   "desktop": "money-boxes-paced.json",
+   "linux": "money-boxes-phone.json",
+   "phone": "money-boxes-paced-phone.json",
+   "needs_cli": "0.4.1",
+   "may_scroll": {
+    "phone": [
+     "s1",
+     "s14",
+     "s2"
+    ],
+    "linux": [
+     "s10"
+    ]
+   },
+   "fallback": {
+    "phone": "money-boxes-phone.json",
+    "file": "money-boxes.wants"
+   },
+   "needs_feature": {
+    "ios": "system.keyboard_hide"
+   }
+  },
+  {
+   "name": "android-recents-privacy",
+   "android": "android-recents-home.json",
+   "required": true,
+   "needs_feature": {
+    "android": "system.keyboard_hide"
+   }
+  }
+ ]
+}

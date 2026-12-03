@@ -332,6 +332,12 @@ async function ownerPinAccepted(): Promise<void> {
   await accountOpened(bootStart);
 }
 
+
+/** The platforms whose OS owner proof can use a fresh email sign-in's one locked reset. */
+function ownerProofCanReset(): boolean {
+  return platform.os === "macos" || platform.os === "windows" || platform.os === "ios";
+}
+
 /** The real adapter behind the owner lock and Set PIN components. Packages B/C build on these host verbs and signals. */
 const ownerLockFace: LockInterface = {
   lockState: ownerLockPageState,
@@ -362,6 +368,14 @@ const ownerLockFace: LockInterface = {
   set: async (pin) => {
     await bir.set_owner_pin(pin);
     pinIsSet.update((n) => n + 1);
+    const lockState = readOwnerLockState();
+    if (lockState && !lockState.unlocked) {
+      // A reset after the owner proof (Forgot PIN, or the authenticator before it) reaches here with the
+      // room still locked, and set_owner_pin writes the PIN without opening it. The person just proved
+      // ownership and chose this PIN, so it opens the room directly instead of being asked for once more
+      // on the lock page. A refused verify (the wrong-try wait) simply leaves the lock page as before.
+      await bir.verify_owner_pin(pin);
+    }
     const offer = await bir.owner_biometric_state().catch(() => ({ kind: "none" as const, enabled: false }));
     if (offer.kind !== "none" && !offer.enabled) {
       biometricOffer.set(offer.kind);
@@ -377,10 +391,14 @@ const ownerLockFace: LockInterface = {
     },
   }),
   forgot: () => {
+    // Linux has no OS owner check. Where the OS can check the owner, the proof may use a fresh
+    // email sign-in's one locked reset; everywhere else LockPage keeps its plain fallback.
+    if (!ownerProofCanReset()) return;
     void proveOwnerForForgotPin().then((answer) => {
       if (answer.proof === "verified") ownerGate.set("set");
     });
   },
+  forgotShowsFallback: () => !ownerProofCanReset(),
   signOut: async () => {
     await flushLeaveHooks();
     await bir.cloud_account_sign_out();

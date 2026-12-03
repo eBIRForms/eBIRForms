@@ -25,7 +25,7 @@ fn current_code(secret: &str) -> String {
 }
 
 struct LegacyRoom {
-    _turn: std::sync::MutexGuard<'static, ()>,
+    _turn: bir_core::db::RoomPathTestTurn,
     folder: tempfile::TempDir,
     handle: Arc<Mutex<Database>>,
 }
@@ -533,6 +533,101 @@ fn wrong_admin_pins_are_counted_in_the_device_store() {
     });
 }
 
+/// A verified device-owner proof is the one owner-proof way back from a taxpayer client
+/// session: it returns the device owner by ending that client's scope. It never returns a
+/// different taxpayer, and neither proof verb is refused as a client write.
+#[test]
+fn device_owner_proofs_may_only_return_the_owner_from_a_client_session() {
+    isolated(
+        "device_owner_proofs_may_only_return_the_owner_from_a_client_session",
+        || {
+            struct DeviceOwnerYes;
+            impl crate::hooks::Hooks for DeviceOwnerYes {
+                fn biometric_check(&self) -> crate::hooks::BiometricCheck {
+                    crate::hooks::BiometricCheck {
+                        kind: crate::hooks::BiometricKind::WindowsHello,
+                        apple_domain_state: None,
+                    }
+                }
+
+                fn prove_biometric(
+                    &self,
+                    _reason: &str,
+                    _window_title: &str,
+                ) -> crate::hooks::OwnerProofResult {
+                    crate::hooks::OwnerProofResult::Verified
+                }
+
+                fn prove_device_owner(
+                    &self,
+                    _reason: &str,
+                    _window_title: &str,
+                ) -> crate::hooks::OwnerProofResult {
+                    crate::hooks::OwnerProofResult::Verified
+                }
+            }
+            assert!(crate::hooks::install_hooks(DeviceOwnerYes));
+
+            let room = LegacyRoom::open();
+            create_taxpayer(ROOT, "Example Trading Corp");
+            create_taxpayer(OTHER_ROOT, "Other Trading Corp");
+            setup_solo(&args(vec![text(ROOT)])).unwrap();
+            mark_account_room(&room);
+            owner_async("set_owner_pin", "0817").unwrap();
+            let owner_module =
+                crate::owner_lock_module::register(gpui_shell::HostModule::new("bir"));
+            futures::executor::block_on(
+                owner_module
+                    .begin("set_owner_biometrics", &args(vec![HostValue::Bool(true)]))
+                    .unwrap(),
+            )
+            .unwrap();
+            set_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap();
+            assert!(lock_now());
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap().as_deref(),
+                Some(OTHER_ROOT),
+                "the taxpayer PIN enters only that taxpayer's client scope"
+            );
+
+            let host = module();
+            let answer = futures::executor::block_on(
+                host.begin("prove_device_owner", &args(vec![])).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(to_json(&answer)["proof"], "verified");
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap(),
+                None,
+                "the verified device-owner proof returns the device owner, not the client"
+            );
+
+            assert_eq!(
+                sign_in_taxpayer_pin(&args(vec![text(OTHER_ROOT), text("2468")])).unwrap(),
+                HostValue::Bool(true)
+            );
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap().as_deref(),
+                Some(OTHER_ROOT)
+            );
+            let answer = futures::executor::block_on(
+                host.begin("unlock_owner_biometric", &args(vec![])).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(to_json(&answer)["proof"], "verified");
+            assert_eq!(
+                crate::account_gate::client_scope().unwrap(),
+                None,
+                "the verified biometric proof returns the device owner, not the client"
+            );
+        },
+    );
+}
+
 #[test]
 fn taxpayer_auth_refuses_per_tin_answers_while_the_room_is_locked() {
     isolated(
@@ -828,6 +923,25 @@ fn a_totp_only_room_requires_totp_then_set_pin_before_unlock() {
             assert_eq!(
                 proven["unlocked"], false,
                 "the TOTP proves ownership but does not itself unlock"
+            );
+            assert!(lock_now());
+            let after_lock = owner_state();
+            assert_eq!(
+                after_lock["totp_proven"], false,
+                "a proof from before the lock cannot be reused after it"
+            );
+            assert!(
+                owner_async("set_owner_pin", "0817").is_err(),
+                "a fresh authenticator proof is required after the lock"
+            );
+            assert_eq!(
+                module
+                    .call(
+                        "verify_owner_totp",
+                        &args(vec![text(&current_totp(SECRET))])
+                    )
+                    .unwrap(),
+                HostValue::Bool(true)
             );
             owner_async("set_owner_pin", "0817").unwrap();
             let adopted = owner_state();

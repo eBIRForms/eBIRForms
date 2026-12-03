@@ -32,7 +32,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::sync::atomic::AtomicU64;
 #[cfg(any(not(target_os = "android"), test))]
 use std::thread::JoinHandle;
@@ -725,24 +725,29 @@ fn guarded_database() -> Option<PathBuf> {
         .then_some(database)
 }
 
-// ---------------------------------------------------------------- macOS screen lock
+// ---------------------------------------------------------------- desktop screen lock
 
 /// Every macOS screen lock or unlock notice heard by this process. Unlock counts too: a notice lost while the screen was
 /// down must never leave filing data visible when the person comes back.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 static SCREEN_LOCKS: AtomicU64 = AtomicU64::new(0);
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn note_screen_lock() {
     SCREEN_LOCKS.fetch_add(1, Ordering::SeqCst);
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn screen_lock_count() -> u64 {
     SCREEN_LOCKS.load(Ordering::SeqCst)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+fn screen_lock_count() -> u64 {
+    crate::os_login::screen_lock_count()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
 fn screen_lock_count() -> u64 {
     0
 }
@@ -825,7 +830,80 @@ mod screen_lock_notices {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+mod screen_lock_notices {
+    use std::sync::Once;
+
+    use super::note_screen_lock;
+
+    /// systemd's object-path escaping: alphanumerics pass, a leading digit and every other byte is `_xx` hex.
+    pub(super) fn escape_session_id(id: &str) -> String {
+        let mut out = String::with_capacity(id.len());
+        for (index, byte) in id.bytes().enumerate() {
+            let plain = byte.is_ascii_alphanumeric() && !(index == 0 && byte.is_ascii_digit());
+            if plain {
+                out.push(byte as char);
+            } else {
+                out.push_str(&format!("_{byte:02x}"));
+            }
+        }
+        out
+    }
+
+    /// The sign-in's own logind session object path for `XDG_SESSION_ID`.
+    pub(super) fn session_object_path(session_id: &str) -> String {
+        format!("/org/freedesktop/login1/session/{}", escape_session_id(session_id))
+    }
+
+    /// One install per process. A sessionless process (no `XDG_SESSION_ID`) subscribes to nothing.
+    pub(super) fn install() {
+        static ONCE: Once = Once::new();
+        ONCE.call_once(|| {
+            let Some(id) = std::env::var("XDG_SESSION_ID").ok().filter(|id| !id.is_empty()) else {
+                return;
+            };
+            let path = session_object_path(&id);
+            std::thread::spawn(move || follow(&path));
+        });
+    }
+
+    /// Follows the session's Lock and Unlock signals on a glib loop of this thread's own: the registration
+    /// runs on an engine thread whose context is not the app's event loop, so the loop is a private one.
+    /// The subscription names no sender — like macOS's distributed notification centre, whoever posts the
+    /// notice counts: a forged one can only ever lock the app, which is the safe direction.
+    fn follow(path: &str) {
+        use gtk4::gio;
+        use gtk4::glib;
+
+        let context = glib::MainContext::new();
+        let run = context.with_thread_default(|| {
+            let connection = match gio::bus_get_sync(gio::BusType::System, gio::Cancellable::NONE) {
+                Ok(connection) => connection,
+                Err(_) => return, // no system bus: the documented limit
+            };
+            // The subscription must outlive the loop that delivers its signals; the loop is process-lifetime.
+            std::mem::forget(connection.subscribe_to_signal(
+                None,
+                Some("org.freedesktop.login1.Session"),
+                None,
+                Some(path),
+                None,
+                gtk4::gio::DBusSignalFlags::NONE,
+                move |signal| {
+                    if signal.signal_name == "Lock" || signal.signal_name == "Unlock" {
+                        note_screen_lock();
+                    }
+                },
+            ));
+            glib::MainLoop::new(Some(&context), false).run();
+        });
+        if run.is_err() {
+            eprintln!("eBIRForms: could not follow the logind session lock signals on this thread.");
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod screen_lock_notices {
     pub(super) fn install() {}
 }
@@ -861,7 +939,8 @@ pub struct DesktopPoll {
     pub menu_revision: u32,
     /// The script last said the main window is up (`shell_set_chrome`).
     pub chrome_open: bool,
-    /// Counts macOS screen lock/unlock notices heard by this process.
+    /// Counts the screen locks and unlocks reported since the process started (macOS distributed notices,
+    /// Linux logind session notices, Windows session reports; other desktops report nothing yet).
     pub screen_locks: u64,
 }
 
@@ -932,6 +1011,16 @@ fn set_dock_icon(shown: bool) {
 #[cfg(not(target_os = "macos"))]
 fn set_dock_icon(_shown: bool) {}
 
+fn poll_with_screen_locks(screen_locks: u64) -> DesktopPoll {
+    mailbox(|mailbox| DesktopPoll {
+        activate: ACTIVATE.swap(false, Ordering::SeqCst),
+        update_commands: mailbox.take_commands(),
+        menu_revision: mailbox.menu_revision,
+        chrome_open: mailbox.chrome_open,
+        screen_locks,
+    })
+}
+
 /// The desktop shell's door to Rust: what the menu, tray and updater of `nsh/shell/desktop` need and TSX cannot know.
 /// Only that folder imports it.
 #[module]
@@ -973,13 +1062,7 @@ impl Desktop {
 
     /// What changed since the last call: a second launch asking for the window, updater requests, menu refreshes.
     pub fn poll() -> DesktopPoll {
-        mailbox(|mailbox| DesktopPoll {
-            activate: ACTIVATE.swap(false, Ordering::SeqCst),
-            update_commands: mailbox.take_commands(),
-            menu_revision: mailbox.menu_revision,
-            chrome_open: mailbox.chrome_open,
-            screen_locks: screen_lock_count(),
-        })
+        poll_with_screen_locks(screen_lock_count())
     }
 
     /// Says what the updater is doing: `bir.update_status()` answers it. Throws for a phase the page does not know.
@@ -1038,6 +1121,23 @@ mod tests {
         let before = screen_lock_count();
         note_screen_lock();
         assert_eq!(screen_lock_count(), before + 1);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn logind_session_path_escapes_like_systemd() {
+        use super::screen_lock_notices::session_object_path;
+        assert_eq!(session_object_path("c1"), "/org/freedesktop/login1/session/c1");
+        assert_eq!(session_object_path("1"), "/org/freedesktop/login1/session/_31");
+        assert_eq!(session_object_path("user-1000"), "/org/freedesktop/login1/session/user_2d1000");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_screen_lock_notice_counts() {
+        let before = super::screen_lock_count();
+        super::note_screen_lock();
+        assert_eq!(super::screen_lock_count(), before + 1);
     }
 
     #[test]
@@ -1258,14 +1358,16 @@ mod tests {
                     crate::door::call("dismiss_update", vec![]).expect("dismiss");
                     crate::door::call("shell_set_chrome", vec![json!(true)]).expect("chrome");
 
-                    let seen = Desktop::poll();
+                    // Desktop::poll also reads the platform screen-lock watcher, which needs the engine's
+                    // main-thread queue; the mailbox half this test proves does not.
+                    let seen = poll_with_screen_locks(0);
                     assert_eq!(seen.update_commands, ["check", "install", "dismiss"]);
                     assert!(seen.chrome_open);
                     assert!(
                         seen.menu_revision >= 1,
                         "the chrome switch and the refresh were counted"
                     );
-                    let again = Desktop::poll();
+                    let again = poll_with_screen_locks(0);
                     assert!(again.update_commands.is_empty(), "each command comes once");
                     assert_eq!(again.menu_revision, seen.menu_revision);
 
