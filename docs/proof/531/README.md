@@ -19,3 +19,12 @@ The macOS screen-lock implementation is covered by `nsh/src/desktop.rs` test `a_
 ## Final-head runtime check (a7a700a5, 2026-12-02)
 
 At commit a7a700a5998da7bb13007f757e6662c59a13d963, synthetic distributed posts of both `com.apple.screenIsLocked` and `com.apple.screenIsUnlocked` independently returned the unlocked Home surface to the owner PIN lock page; `gate-start` was absent in each agent snapshot. Evidence: `a7a700-screenlock-pass.png`, `a7a700-screenunlock-locks-pass.png`, receipt `a7a700-screenlock-pass-receipt.json`. The run used the existing setup-complete scratch room because the pure empty-device sign-in is blocked by the blank-after-Set-PIN defect. No real screen lock or system password was used.
+
+## Android Recents privacy (2026-12-03)
+
+Mock-account mode only; invented taxpayer and values, Android 36 emulator (`google_apis` x86_64), no production service.
+
+- `android/recents-capture-enabled.png`: control run with `BIR_ANDROID_CAPTURES=1`; the unlocked 2551Q form's data is visible in Recents, and the same run proves agent/test captures still work when the test environment explicitly asks for them.
+- `android/task-snapshot-protected.png`: the actual Android task snapshot written for the same unlocked form with captures off. It is blank apart from the system status-bar strip: no filing data is present for the app switcher.
+- `android/recents-protected.png` and `android/protected-app.png`: black because `FLAG_SECURE` also blocks `adb screencap`; they demonstrate the capture cost rather than the Recents layout.
+- Receipt: `android/android-recents-privacy-receipt.json`.

@@ -20,6 +20,13 @@
    "target": "panel-open-profile"
   },
   {
+   "id": "s4-no-toast",
+   "op": "wait_until",
+   "target": "toast",
+   "exists": false,
+   "timeout_ms": 8000
+  },
+  {
    "id": "s4",
    "op": "wait_until",
    "target": "tp-profile-years",
