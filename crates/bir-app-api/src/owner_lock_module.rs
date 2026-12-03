@@ -26,8 +26,8 @@ use bir_core::rooms::RoomId;
 use gpui_shell::host_modules::HostFuture;
 use gpui_shell::{HostArguments, HostError, HostModule, HostObject, HostResult, HostValue};
 
-/// A TOTP proof of the filing file's owner, bound to the session epoch by the same one-writer rule when Set PIN adopts ownership.
-static TOTP_PROVEN: Mutex<Option<(String, u64)>> = Mutex::new(None);
+/// A TOTP proof of the filing file's owner, bound to the session epoch and lock count by the same one-writer rule when Set PIN adopts ownership.
+static TOTP_PROVEN: Mutex<Option<(String, u64, u64)>> = Mutex::new(None);
 
 /// A completed email-code sign-in permits exactly one locked Set PIN for the same account.
 /// It is not a room unlock, and a device-owner prompt never creates one.
@@ -36,6 +36,9 @@ static ACCOUNT_SIGN_IN_PROOF: Mutex<Option<(String, String, u64, u64)>> = Mutex:
 pub(crate) fn record_email_sign_in_for_reset() {
     let snapshot = crate::session::snapshot();
     let Some(owner) = snapshot.owner else {
+        tracing::warn!(
+            "email sign-in completed without an owner session: no owner-PIN reset proof recorded"
+        );
         return;
     };
     *ACCOUNT_SIGN_IN_PROOF
@@ -70,6 +73,12 @@ fn take_email_sign_in_proof_for_reset(room: &RoomId) -> bool {
         });
     if matches {
         *proof = None;
+    } else {
+        tracing::warn!(
+            same_room,
+            proof_present = proof.is_some(),
+            "owner-PIN reset refused: no matching account sign-in proof"
+        );
     }
     matches
 }
@@ -80,8 +89,10 @@ fn totp_proven(room: &RoomId) -> bool {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .as_ref()
-        .is_some_and(|(proven_room, epoch)| {
-            proven_room == room.as_str() && *epoch == snapshot.epoch
+        .is_some_and(|(proven_room, epoch, locks)| {
+            proven_room == room.as_str()
+                && *epoch == snapshot.epoch
+                && *locks == crate::account_gate::room_lock_generation()
         })
 }
 
@@ -89,8 +100,11 @@ fn prove_totp(room: &RoomId) {
     let snapshot = crate::session::snapshot();
     *TOTP_PROVEN
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-        Some((room.as_str().to_owned(), snapshot.epoch));
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((
+        room.as_str().to_owned(),
+        snapshot.epoch,
+        crate::account_gate::room_lock_generation(),
+    ));
 }
 
 pub(crate) fn is_unlocked(_room: &RoomId) -> bool {

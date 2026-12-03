@@ -1,10 +1,10 @@
 {
  "suite": "smoke",
  "target": "ios",
- "started": "20261201-194333",
- "out": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333",
+ "started": "20261203-011444",
+ "out": "docs/proof/735/ios",
  "cli_version": "0.5.0",
- "app_commit": "cc62b53b",
+ "app_commit": "e0fea340",
  "platform": "mobile",
  "os": "ios",
  "features": [
@@ -28,62 +28,64 @@
  "data_plane": false,
  "database": null,
  "rooms_mode": true,
- "device_dir": "$HOME/BuwizNsh/agents/e2e-ios-20261201-194333-066a0531",
- "database_path": "$HOME/BuwizNsh/agents/e2e-ios-20261201-194333-066a0531/rooms/6a3afd74007937ebc9e88881b3c9dadb/bir_data.db",
+ "device_dir": "<home>/BuwizNsh/agents/e2e-ios-20261203-011444-f36c5672",
+ "database_path": "<home>/BuwizNsh/agents/e2e-ios-20261203-011444-f36c5672/rooms/a28359baacdf74aee8b789d61188268f/bir_data.db",
  "recipes": [
   {
-   "name": "sign-in-mock",
+   "name": "sign-in-mock-fresh",
    "status": "pass",
-   "ms": 6390,
-   "steps": []
+   "ms": 13825,
+   "note": null,
+   "file": "agent-recipes/e2e/sign-in-mock-fresh.wants",
+   "video": "docs/proof/735/ios/01-sign-in-mock-fresh/recording.mp4"
   },
   {
    "name": "setup-start",
    "status": "pass",
-   "ms": 1670,
+   "ms": 1677,
    "note": null,
    "file": "agent-recipes/e2e/setup-start.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/01-setup-start/recording.mp4"
+   "video": "docs/proof/735/ios/02-setup-start/recording.mp4"
   },
   {
    "name": "sign-up",
    "status": "pass",
-   "ms": 23849,
+   "ms": 26521,
    "note": null,
    "file": "agent-recipes/e2e/sign-up-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/02-sign-up/recording.mp4"
+   "video": "docs/proof/735/ios/03-sign-up/recording.mp4"
   },
   {
    "name": "tax-year",
    "status": "pass",
-   "ms": 13307,
+   "ms": 13341,
    "note": null,
    "file": "agent-recipes/e2e/tax-year-narrow.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/03-tax-year/recording.mp4"
+   "video": "docs/proof/735/ios/04-tax-year/recording.mp4"
   },
   {
    "name": "navigate",
    "status": "pass",
-   "ms": 3432,
+   "ms": 3465,
    "note": null,
    "file": "agent-recipes/e2e/navigate-phone.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/04-navigate/recording.mp4"
+   "video": "docs/proof/735/ios/05-navigate/recording.mp4"
   },
   {
    "name": "open-2551q",
    "status": "pass",
-   "ms": 3843,
+   "ms": 3897,
    "note": null,
    "file": "agent-recipes/e2e/open-2551q-phone.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/05-open-2551q/recording.mp4"
+   "video": "docs/proof/735/ios/06-open-2551q/recording.mp4"
   },
   {
    "name": "money-boxes",
    "status": "pass",
-   "ms": 19226,
+   "ms": 18942,
    "note": "fallback: needs a host listing system.keyboard_hide",
    "file": "agent-recipes/e2e/money-boxes-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/06-money-boxes/recording.mp4",
+   "video": "docs/proof/735/ios/07-money-boxes/recording.mp4",
    "scrolled": {
     "s1": 1
    }
@@ -91,57 +93,50 @@
   {
    "name": "sheet-press",
    "status": "pass",
-   "ms": 12095,
+   "ms": 12310,
    "note": null,
    "file": "agent-recipes/e2e/sheet-press-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/07-sheet-press/recording.mp4"
+   "video": "docs/proof/735/ios/08-sheet-press/recording.mp4"
   },
   {
    "name": "delete-row",
    "status": "pass",
-   "ms": 14870,
+   "ms": 14905,
    "note": null,
    "file": "agent-recipes/e2e/delete-row.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/08-delete-row/recording.mp4"
+   "video": "docs/proof/735/ios/09-delete-row/recording.mp4"
   },
   {
    "name": "queue-send",
    "status": "pass",
-   "ms": 38755,
+   "ms": 41608,
    "note": null,
    "file": "agent-recipes/e2e/queue-send-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/09-queue-send/recording.mp4"
+   "video": "docs/proof/735/ios/10-queue-send/recording.mp4"
   },
   {
    "name": "queue",
    "status": "pass",
-   "ms": 32995,
+   "ms": 33230,
    "note": null,
    "file": "agent-recipes/e2e/queue-after-send-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/10-queue/recording.mp4"
+   "video": "docs/proof/735/ios/11-queue/recording.mp4"
   },
   {
    "name": "birth-date",
    "status": "pass",
-   "ms": 9683,
+   "ms": 9480,
    "note": null,
    "file": "agent-recipes/e2e/birth-date-phone.json",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/11-birth-date/recording.mp4"
+   "video": "docs/proof/735/ios/12-birth-date/recording.mp4"
   },
   {
    "name": "sign-out",
-   "status": "known gap",
-   "ms": 13389,
+   "status": "pass",
+   "ms": 5218,
    "note": null,
-   "file": "agent-recipes/e2e/sign-out-phone.wants",
-   "video": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/12-sign-out/recording.mp4",
-   "step": "s4",
-   "error": "wait_until timed out: node `locked-screen` not found",
-   "error_code": "timeout",
-   "line": "wait_until locked-screen --timeout-ms 10000 --screenshot",
-   "known_gap": "issue #450: a fresh database has no local PIN or authenticator, so Log out cannot lock it, and the suite safety rules forbid typing into a PIN box",
-   "screenshot": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/12-sign-out/failure.png",
-   "tree": "$HOME/BuwizNsh/evidence/e2e/ios-20261201-194333/12-sign-out/failure-tree.json"
+   "file": "agent-recipes/e2e/sign-out-mock-phone.wants",
+   "video": "docs/proof/735/ios/13-sign-out/recording.mp4"
   }
  ]
 }
