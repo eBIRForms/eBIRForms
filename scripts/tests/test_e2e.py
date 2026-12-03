@@ -2795,34 +2795,54 @@ class SuiteTests(unittest.TestCase):
                     self.assertTrue(clicks and types and clicks[0] < types[0] < check,
                                     f"{file} clicks then types Item 15 before Check")
 
-    def test_every_queue_variant_answers_item_20_before_check(self):
-        # The fresh Q2/Q3 returns are past their deadlines, so the late-filing path asks for the EOPT
-        # tier ("Missing in tax profile ... Answer it at Item 20, then queue."). The answer card saves
-        # the tier to the tax profile once, and it renders only while the profile lacks the tier, so the
-        # click is fatal wherever the card is absent (the recipe format has no optional step). queue-send
-        # therefore runs before queue and answers both profile-fact cards itself: the cards are certain
-        # to be there whether it runs in the suite or alone on a scratch database, and queue reads the
-        # saved facts back from the profile without any card click of its own.
+    def test_tax_year_variants_seed_the_validating_2551q_profile_facts(self):
+        # #451: queue and queue-send open fresh past-deadline 2551Q returns. The taxpayer the sign-up
+        # recipe creates must already carry the year facts those returns require, so no queue variant
+        # depends on the one-shot profile-answer cards being present.
         suite = E2E.load_suite("smoke")
-        order = [entry["name"] for entry in suite["recipes"]]
-        self.assertLess(order.index("queue-send"), order.index("queue"),
-                        "queue-send runs before queue so its card answers are always there")
-        files = []
-        for name in ("queue-send",):
-            entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
-            files += sorted({value for key, value in entry.items()
-                             if key in ("desktop", "windows", "linux", "macos", "phone", "android", "ios", "file")
-                             and isinstance(value, str)})
+        entry = next(entry for entry in suite["recipes"] if entry["name"] == "tax-year")
+        files = sorted(set(E2E.entry_files(entry)))
         self.assertTrue(files)
+        required = {
+            "tax_classification": "SelfEmployed",
+            "income_tax_election": "EightPercent",
+            "eopt_tier": "Micro",
+            "business_start_date": "2020-01-01",
+        }
         for file in files:
             with self.subTest(file=file):
                 steps = E2E.recipe_steps(suite["_dir"] / file)
-                text = [json.dumps(step) for step in steps]
-                check = next(i for i, step in enumerate(text) if "fp-check" in step)
-                answers = [i for i, step in enumerate(text)
-                           if "fp-ask-eopt_tier-choices" in step and ("click" in step or "\"click\"" in step)]
-                self.assertTrue(answers and answers[0] < check,
-                                f"{file} answers the EOPT tier at Item 20 before Check")
+                invokes = [step for step in steps
+                           if step.get("op") == "invoke" and step.get("name") == "profile.save"]
+                self.assertEqual(len(invokes), 1, file)
+                step = invokes[0]
+                if "tokens" in step:
+                    args = dict(token.split("=", 1) for token in step["tokens"][1:])
+                else:
+                    args = step.get("args") or {}
+                self.assertEqual(args.get("tin"), "$tin", file)
+                self.assertEqual(args.get("year"), "$year", file)
+                for name, value in required.items():
+                    self.assertEqual(args.get(name), value, f"{file}: {name}")
+                self.assertIn("line_of_business", args, file)
+
+    def test_queue_variants_do_not_answer_one_shot_profile_cards(self):
+        # The cards are absent once the fixture above has saved the facts; clicking them was the
+        # workaround #451 removes, and it is fatal when the card does not render.
+        suite = E2E.load_suite("smoke")
+        needles = ("fp-ask-tax_classification", "fp-ask-eopt_tier", "fp-ask-business_start_date",
+                   "fp-set-profile-business_start_date", "fp-set-profile-income_tax_election",
+                   "fp-election-eight_percent", "fp-election-save",
+                   "tp-branch-business_start_date", "tp-fact-income_tax_election")
+        for name in ("queue", "queue-send"):
+            entry = next(entry for entry in suite["recipes"] if entry["name"] == name)
+            files = sorted(set(E2E.entry_files(entry)))
+            self.assertTrue(files, name)
+            for file in files:
+                with self.subTest(recipe=name, file=file):
+                    text = (suite["_dir"] / file).read_text(encoding="utf-8")
+                    for needle in needles:
+                        self.assertNotIn(needle, text, f"{file}: {needle}")
 
     def test_after_send_queue_variants_skip_the_one_shot_profile_cards(self):
         base = ROOT / "agent-recipes" / "e2e"
@@ -2836,14 +2856,14 @@ class SuiteTests(unittest.TestCase):
         windows = (base / "queue-after-send-windows.wants").read_text(encoding="utf-8")
         self.assertNotIn("fp-ask-tax_classification-choices", windows)
         self.assertNotIn("fp-ask-eopt_tier-choices", windows)
-        for file, needle in (("queue-desktop.json", "fp-set-profile-income_tax_election"),
-                             ("queue-linux.json", "fp-election-eight_percent"),
-                             ("queue-phone.json", "fp-election-eight_percent"),
-                             ("queue-android.json", "fp-election-eight_percent")):
-            self.assertIn(needle, (base / file).read_text(encoding="utf-8"), file)
+        for file in ("queue-desktop.json", "queue-linux.json", "queue-phone.json", "queue-android.json"):
+            text = (base / file).read_text(encoding="utf-8")
+            self.assertNotIn("fp-set-profile-income_tax_election", text, file)
+            self.assertNotIn("fp-election-eight_percent", text, file)
+            self.assertNotIn("fp-election-save", text, file)
         fresh_windows = (base / "queue-windows.wants").read_text(encoding="utf-8")
-        self.assertIn("fp-ask-tax_classification-choices", fresh_windows)
-        self.assertIn("fp-ask-eopt_tier-choices", fresh_windows)
+        self.assertNotIn("fp-ask-tax_classification-choices", fresh_windows)
+        self.assertNotIn("fp-ask-eopt_tier-choices", fresh_windows)
 
     def test_linux_queue_files_are_the_android_files_minus_keyboard_hide(self):
         for android_file, linux_file in (("queue-android.json", "queue-linux.json"),

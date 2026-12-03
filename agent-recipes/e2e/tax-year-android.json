@@ -103,6 +103,24 @@
    "target": "tp-form-2551Q",
    "timeout_ms": 5000,
    "screenshot": true
+  },
+  {
+   "id": "s19",
+   "op": "invoke",
+   "name": "profile.save",
+   "args": {
+    "tin": "$tin",
+    "year": "$year",
+    "tax_classification": "SelfEmployed",
+    "income_tax_election": "EightPercent",
+    "eopt_tier": "Micro",
+    "business_start_date": "2020-01-01",
+    "line_of_business": "E2E"
+   }
   }
+ ],
+ "params": [
+  "tin",
+  "year"
  ]
 }
