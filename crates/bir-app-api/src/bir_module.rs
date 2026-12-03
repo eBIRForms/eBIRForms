@@ -248,6 +248,7 @@ static NEXT_ENGINE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 /// How long an engine's end waits for its worker to stop before it drops
 /// what is left (the same bound a desktop quit always had).
 const WORKER_STOP_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
+const WORKER_THREAD_NAME: &str = "bir-submission-worker";
 /// What dropping the worker's runtime may take once the bound is spent: tasks
 /// are dropped, not waited for; this only covers a task that is inside a
 /// blocking call at that moment.
@@ -269,6 +270,17 @@ thread_local! {
     /// copy still had it): the next open on this engine does what the launch
     /// could not, so "Try again" ends with a running worker.
     static LAUNCH_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// A thread of the submission worker's own runtime. Blocking pool threads count too:
+    /// shutdown waits for them, so they can never synchronously wait for that shutdown.
+    static IN_SUBMISSION_WORKER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn submission_worker_runtime_builder() -> tokio::runtime::Builder {
+    let mut builder = tokio::runtime::Builder::new_multi_thread();
+    builder.enable_all();
+    builder.thread_name(WORKER_THREAD_NAME);
+    builder.on_thread_start(|| IN_SUBMISSION_WORKER.with(|inside| inside.set(true)));
+    builder
 }
 
 pub(crate) fn this_engine() -> u64 {
@@ -476,9 +488,7 @@ fn start_submission_worker(db: std::sync::Arc<std::sync::Mutex<Database>>) {
     // 16 MiB stacks: the relay client's send future (crates/bir-submit) overflows a default stack in a debug
     // build. The worker's loop and its tasks run on the runtime's threads.
     const WORKER_STACK: usize = 16 * 1024 * 1024;
-    let runtime = match tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .thread_name("bir-submission-worker")
+    let runtime = match submission_worker_runtime_builder()
         .thread_stack_size(WORKER_STACK)
         .build()
     {
@@ -859,15 +869,56 @@ fn launch_on(handle: std::sync::Arc<std::sync::Mutex<Database>>) {
 /// Take the process's submission worker for an owner-ending close. Rooms mode keeps one worker
 /// across room opens while a session lives, but that worker's queued sends, polls and scheduled
 /// jobs are account work: when the owner ends they must not run into the next account's sign-in.
-/// The close takes it inside SESSION so a sign-in committing in the outside-SESSION finish still
-/// finds the slot empty and starts its own worker through [`ensure_worker`].
+/// The close takes it inside SESSION so the worker slot is empty before the sign-in machine
+/// releases its lock; the session's close handoff then keeps the next claim and worker start
+/// ordered after this worker's finish.
 pub(crate) fn take_submission_worker_for_close() -> TakenWorker {
     take_worker(None)
 }
 
 /// Finish a worker taken by [`take_submission_worker_for_close`] after SESSION is released.
-pub(crate) fn finish_taken_submission_worker(taken: TakenWorker) {
-    finish_worker(taken, this_engine());
+/// Inside the worker's own runtime the finish is handed to a blocking thread: waiting there for
+/// the runtime drop deadlocks the task that must yield before the runtime can end.
+pub(crate) fn finish_taken_submission_worker(
+    taken: TakenWorker,
+    after: impl FnOnce() + Send + 'static,
+) {
+    let ended = this_engine();
+    if !IN_SUBMISSION_WORKER.with(|inside| inside.get()) {
+        finish_worker(taken, ended);
+        after();
+        return;
+    }
+    // The stop signal itself does not block: send it before the handoff so the loop starts
+    // ending even while the finisher thread is still being scheduled.
+    if let TakenWorker::Taken(worker) = &taken {
+        worker.stop.stop();
+    }
+    let work = std::sync::Arc::new(std::sync::Mutex::new(Some((taken, after))));
+    let for_thread = work.clone();
+    let spawned = std::thread::Builder::new()
+        .name("bir-submission-worker-close".into())
+        .spawn(move || {
+            let taken = for_thread
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .take();
+            if let Some((worker, after)) = taken {
+                finish_worker(worker, ended);
+                after();
+            }
+        });
+    if let Err(error) = spawned {
+        tracing::warn!("submission worker close could not spawn its finisher: {error}");
+        let taken = work
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take();
+        if let Some((worker, after)) = taken {
+            finish_worker(worker, ended);
+            after();
+        }
+    }
 }
 
 /// Whether a submission worker runs in this process.
@@ -1099,7 +1150,20 @@ pub(crate) fn clear_thread_database_slot_for_tests() {
 /// test (one thread each) runs against its own scratch data and never opens
 /// the live database through `BIR_DATABASE_PATH`.
 #[cfg(test)]
+thread_local! {
+    static EPHEMERAL_TEST_TURNS: std::cell::RefCell<
+        Vec<std::sync::RwLockReadGuard<'static, ()>>,
+    > = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
 pub(crate) fn use_ephemeral_database() {
+    EPHEMERAL_TEST_TURNS.with(|turns| {
+        let mut turns = turns.borrow_mut();
+        if turns.is_empty() && !bir_core::db::room_path_test_write_held() {
+            turns.push(bir_core::db::room_path_test_read());
+        }
+    });
     // Its device settings in memory too: never a device.db in a real folder. A scratch
     // database is a new room, never a continuation of a taxpayer session of the last one.
     bir_core::rooms::use_ephemeral_device_store();
@@ -5575,6 +5639,64 @@ mod tests {
     use gpui_shell::HostArguments;
 
     const TIN: &str = "12345678800000";
+
+    /// #962: finishing the worker from one of its own runtime tasks must hand the runtime
+    /// drop off that task. Inside the task the old shape waits out the shutdown timeout.
+    #[test]
+    fn finishing_a_worker_inside_its_own_runtime_does_not_wait_for_the_drop() {
+        if crate::test_isolation::isolate() {
+            return;
+        }
+        let runtime = submission_worker_runtime_builder().build().unwrap();
+        let stop = bir_core::background_cron::CronStop::new();
+        let (finished_tx, finished) = std::sync::mpsc::channel();
+        let loop_stop = stop.clone();
+        let (loop_started_tx, loop_started_rx) = std::sync::mpsc::channel();
+        runtime.spawn(async move {
+            let _ = loop_started_tx.send(());
+            while !loop_stop.is_stopped() {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            let _ = finished_tx.send(());
+        });
+        let (worker_tx, worker_rx) = std::sync::mpsc::channel();
+        let (elapsed_tx, elapsed_rx) = std::sync::mpsc::channel();
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        runtime.spawn(async move {
+            let worker = worker_rx.recv().unwrap();
+            let started = std::time::Instant::now();
+            finish_taken_submission_worker(worker, move || {
+                let _ = done_tx.send(());
+            });
+            let _ = elapsed_tx.send(started.elapsed());
+        });
+        let worker = SubmissionWorker {
+            engine: this_engine(),
+            stop,
+            runtime,
+            finished,
+        };
+        loop_started_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .expect("the worker loop started");
+        let finish_started = std::time::Instant::now();
+        worker_tx.send(TakenWorker::Taken(worker)).unwrap();
+        let elapsed = elapsed_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("the close task answered");
+        assert!(
+            elapsed < std::time::Duration::from_secs(1),
+            "the in-task close stalled: {elapsed:?}"
+        );
+        done_rx
+            .recv_timeout(std::time::Duration::from_secs(7))
+            .expect("the handed-off worker finish completed");
+        let finish_elapsed = finish_started.elapsed();
+        assert!(
+            finish_elapsed < std::time::Duration::from_secs(4),
+            "the worker finish still held the room for the shutdown timeout: {finish_elapsed:?}"
+        );
+    }
 
     /// AL1/e: the production rooms-mode RoomSource carries the owner and epoch of the same
     /// snapshot as the room Arc. A session change immediately after that snapshot changes nothing
