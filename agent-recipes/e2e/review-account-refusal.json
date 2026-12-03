@@ -20,7 +20,7 @@
    "android": "review-account-refusal-desktop.json",
    "resolve": {
     "draft_card": {
-     "id_regex": "^return-\\d+-open$",
+     "id_regex": "^due-111111114\\d+-0619E-\\d{4}-\\d+$",
      "before_first_use": true
     }
    },
