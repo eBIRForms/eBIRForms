@@ -9,9 +9,21 @@
    "target": "tab-library"
   },
   {
+   "id": "library-ready",
+   "op": "wait_until",
+   "target": "library-scope-all",
+   "timeout_ms": 10000,
+   "needs": [
+    "s1"
+   ]
+  },
+  {
    "id": "all",
    "op": "click",
-   "target": "library-scope-all"
+   "target": "library-scope-all",
+   "needs": [
+    "library-ready"
+   ]
   },
   {
    "id": "all-count",
