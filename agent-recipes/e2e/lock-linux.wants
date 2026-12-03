@@ -1,6 +1,7 @@
 # The desktop session locks (the driver emits logind's Lock notice on the session object); the app must show
-# the lock page, and the owner PIN opens it again. The PIN was set right after sign-in (set-pin-* steps).
-wait_until frame --timeout-ms 30000
+# the lock page, and the owner PIN opens it again. The PIN is set during the first sign-in (sign-in-mock-fresh);
+# the app then sits on first-run setup, which the signed-in frame does not render behind (chrome_gate.ts).
+wait_until setup-solo --timeout-ms 30000
 wait_until owner-lock-page --timeout-ms 120000 --screenshot
 type owner-lock-pin $owner_pin
-wait_until frame --timeout-ms 20000 --screenshot
+wait_until setup-solo --timeout-ms 20000 --screenshot

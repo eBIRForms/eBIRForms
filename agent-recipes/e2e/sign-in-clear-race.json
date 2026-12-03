@@ -1,0 +1,14 @@
+{
+ "v": 1,
+ "description": "#865: a wrong mock sign-in code clears, then the next correct code typed at once starts from empty instead of re-submitting the rejected one.",
+ "recipes": [
+  {
+   "name": "sign-in-clear-race",
+   "file": "sign-in-clear-race-steps.json",
+   "sign_in": true,
+   "required": true,
+   "needs_cli": "0.4.1",
+   "needs_accounts": "mock"
+  }
+ ]
+}
