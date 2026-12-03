@@ -252,6 +252,13 @@ pub fn install_queue(queue: session::UiQueue) {
     *UI_COMMANDS.lock().expect("agent ui queue") = Some(queue);
 }
 
+/// Drop every queued UI command when the account session that owned them closes.
+pub fn clear_installed_command_queue() {
+    if let Some(queue) = UI_COMMANDS.lock().expect("agent ui queue").as_ref() {
+        queue.clear();
+    }
+}
+
 /// Keep an explicit `GPUI_AGENT_ADDR`. Otherwise use an ephemeral port when
 /// the default is already taken.
 pub fn resolve_addr(requested: std::net::SocketAddr) -> std::net::SocketAddr {

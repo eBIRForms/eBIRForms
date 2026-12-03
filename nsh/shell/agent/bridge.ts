@@ -93,10 +93,11 @@ export function startAgentBridge(options: BridgeOptions = {}): () => void {
         name: "agent",
         every: options.every ?? AGENT_POLL_MS,
         run: async () => {
+          // Locked, or a taxpayer signed in: do not even ask the owner-scoped host for a command.
+          // Asking would log one refusal per poll, and popping would risk holding a stale room command.
+          if (!(options.open ?? frameOpen)()) return;
           const cmd = parseCommand(take());
           if (!cmd) return;
-          // Locked, or a taxpayer signed in: the command is dropped, not held for whoever signs in next. A quit still ends the run.
-          if (cmd.op !== "quit" && !(options.open ?? frameOpen)()) return;
           await applyCommand(cmd, deps, state);
         },
       },
