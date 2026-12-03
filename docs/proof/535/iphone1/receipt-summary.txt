@@ -1,0 +1,22 @@
+recipe faceid-lock-phone: pass
+s1 pass
+s2 pass
+s3 pass
+s4 pass
+s5 pass
+s6 pass
+s7 pass
+s8 pass
+s9 pass
+s10 pass
+s11 pass
+s12 pass
+s13 pass
+s14 pass
+s15 pass
+s16 pass
+s17 pass
+s18 pass
+s19 pass
+s20 pass
+s21 pass
