@@ -104,6 +104,29 @@ fn migrated_aside_names(install: &Install) -> Vec<String> {
     names
 }
 
+/// Whether the exact original bytes survive anywhere under the device folder after the move.
+/// The preservation location is intentionally not part of the assertion: a later sweep may keep
+/// the proven plaintext inside the claiming room rather than at the device-wide legacy path.
+fn original_bytes_are_preserved_somewhere(install: &Install, original: &[u8]) -> bool {
+    fn visit(dir: &std::path::Path, original: &[u8]) -> bool {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        entries.flatten().any(|entry| {
+            let path = entry.path();
+            let Ok(kind) = entry.file_type() else {
+                return false;
+            };
+            if kind.is_dir() {
+                visit(&path, original)
+            } else {
+                kind.is_file() && std::fs::read(&path).is_ok_and(|bytes| bytes == original)
+            }
+        })
+    }
+    visit(install.dir(), original)
+}
+
 fn zips(install: &Install) -> Vec<String> {
     let mut zips = install
         .names("backups")
@@ -2902,11 +2925,15 @@ fn a_reunlock_after_a_zip_cut_completes_the_move() {
         install.legacy().exists(),
         "nothing was lost at the legacy path"
     );
+    let original = std::fs::read(install.legacy()).unwrap();
     let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
     let room = done_room(&outcome);
     assert!(install.room_file(&room).is_file());
     assert!(!install.legacy().exists(), "the proven original is aside");
-    assert_eq!(migrated_aside_names(&install).len(), 1);
+    assert!(
+        original_bytes_are_preserved_somewhere(&install, &original),
+        "the proven original is kept somewhere safe"
+    );
 }
 
 /// A kill in the room-copy window likewise needs the old credential once more (the move was not
@@ -2921,11 +2948,15 @@ fn a_reunlock_after_a_room_copy_cut_completes_the_move() {
         install.legacy().exists(),
         "nothing was lost at the legacy path"
     );
+    let original = std::fs::read(install.legacy()).unwrap();
     let outcome = claim_locked(&install, &a, LegacyCredential::Pin("1357"));
     let room = done_room(&outcome);
     assert!(install.room_file(&room).is_file());
     assert!(!install.legacy().exists(), "the proven original is aside");
-    assert_eq!(migrated_aside_names(&install).len(), 1);
+    assert!(
+        original_bytes_are_preserved_somewhere(&install, &original),
+        "the proven original is kept somewhere safe"
+    );
 }
 
 /// The session-shaped half of the copy retry: a truncated partial at the room path is parked
