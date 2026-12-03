@@ -85,6 +85,12 @@ impl UiQueue {
             }
         }
     }
+
+    /// Drop everything still waiting. A close or room switch makes a queued command stale: it was
+    /// issued against the room that is gone and must never run in the next one.
+    pub fn clear(&self) {
+        self.inner.lock().expect("agent ui queue").clear();
+    }
 }
 
 impl Default for UiQueue {
@@ -175,6 +181,7 @@ impl Session {
         self.db_generation = None;
         self.selected_tin = None;
         self.open = None;
+        self.commands.clear();
     }
 
     pub fn needs_db(&self) -> bool {
@@ -2604,6 +2611,18 @@ mod tests {
         let mut session = Session::new(UiQueue::new());
         session.set_db(db, None);
         session
+    }
+
+    #[test]
+    fn rebuild_clears_commands_queued_against_the_old_room() {
+        let commands = UiQueue::new();
+        commands.push(json!({"op": "go", "view": "filings"}));
+        let mut session = Session::new(commands.clone());
+        session.rebuild();
+        assert!(
+            commands.pop().is_none(),
+            "a room rebuild drops stale UI commands"
+        );
     }
 
     /// Every top-level argument each invoke's handler reads. `call` refuses

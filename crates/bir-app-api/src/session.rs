@@ -342,6 +342,10 @@ fn close_locked(
     };
     // The room path cache reads None once nothing is open (X1).
     bir_core::db::set_open_room_database(None);
+    // UI commands the agent queued are room-scoped state too: the close must not hand one owner's
+    // navigation, selection or form write to the next room that opens.
+    #[cfg(feature = "agent")]
+    crate::agent::clear_commands();
     // A held legacy scan is room-scoped state: no close — sign-out, server-ended, replacement —
     // may leave one behind for the next session to import from.
     crate::legacy_import_module::forget_scan();
@@ -2574,6 +2578,25 @@ mod tests {
     }
 
     // ---------- the machine's own tests ----------
+
+    #[cfg(feature = "agent")]
+    #[test]
+    fn close_clears_agent_ui_commands_before_the_next_room() {
+        let _turn = test_turn();
+        let _scratch = scratch();
+        let queue = crate::agent::UiQueue::new();
+        crate::agent::install_queue(queue.clone());
+        queue.push(serde_json::json!({"op": "go", "view": "filings"}));
+        begin_open(owner("user-a"), 1, OpenWhy::Launch);
+        close(Reason::SignOut);
+        assert!(
+            queue.pop().is_none(),
+            "the close drops the old room's queued UI commands"
+        );
+        assert!(crate::agent::pop_command().is_none());
+        crate::agent::install_queue(crate::agent::UiQueue::new());
+        assert_invariants();
+    }
 
     /// The epoch bumps at every ownership-ending transition, and the mirror follows (§1).
     #[test]
