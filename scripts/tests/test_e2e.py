@@ -283,6 +283,19 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(E2E.is_secret_entry({"op": "click", "target": "pin-input"}))
         self.assertFalse(E2E.is_secret_entry({"op": "type", "target": "new-tp-name"}))
 
+    def test_a_mock_run_types_the_owner_pin_fixture_into_the_lock_page_box(self):
+        params = E2E.mock_account_params()
+        pin = {"op": "type", "target": "owner-lock-pin", "text": "$owner_pin"}
+        self.assertFalse(E2E.is_secret_entry(pin, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry(pin, params), "bypass mode still refuses the PIN box")
+        self.assertTrue(E2E.is_secret_entry(pin, params, accounts="bypass"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "owner-lock-pin", "text": "1234"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "type", "target": "login-password", "text": "$owner_pin"}, params, accounts="mock"))
+        self.assertTrue(E2E.is_secret_entry({"op": "paste", "target": "owner-lock-pin", "text": "$owner_pin"}, params, accounts="mock"))
+        wrong = dict(params)
+        wrong["owner_pin"] = "0000"
+        self.assertTrue(E2E.is_secret_entry(pin, wrong, accounts="mock"))
+
     def test_a_send_needs_the_dry_run_test_environment(self):
         self.assertTrue(E2E.send_env_ok({"EBIR_TEST_ENV": "1", "BIR_SFTP_DRY_RUN": "1"}))
         self.assertFalse(E2E.send_env_ok({"EBIR_TEST_ENV": "1"}))
@@ -1586,7 +1599,7 @@ class AccountsMockTests(unittest.TestCase):
         fixture = {"op": "type", "target": "set-pin-first", "text": "$owner_pin"}
         self.assertFalse(E2E.is_secret_entry(fixture, params, accounts="mock"))
         self.assertTrue(E2E.is_secret_entry(fixture, params), "bypass mode still refuses the PIN box")
-        for target in ("gate-code-boxes", "owner-lock-pin", "settings-pin-cells"):
+        for target in ("gate-code-boxes", "settings-pin-cells"):
             with self.subTest(target=target):
                 self.assertTrue(E2E.is_secret_entry({**fixture, "target": target}, params, accounts="mock"))
         for text in ("1357", "${owner_pin}x", "$code_1", "$account_a", ""):
