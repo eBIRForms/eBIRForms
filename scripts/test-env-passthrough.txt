@@ -1,0 +1,29 @@
+# The ONLY variables a test recipe inherits from the caller's environment — everything else is
+# removed before the test run starts, so nothing in a developer's .env (which `just` loads into
+# every recipe through `set dotenv-load`) can reach a test process, listed or not (#751).
+# Entries ending in * are prefixes. scripts/tests/test_dotenv_guard.py proves no entry is a name
+# the app's own code reads, so this list can never be a quiet hole.
+PATH  # tool lookup; the pinned toolchain is selected by absolute path, so a smuggled directory cannot shadow it
+CARGO_HOME  # cargo's registry cache; an absolute path into the real home, never a value the app reads
+RUSTUP_HOME  # the toolchain location, same
+RUSTUP_TOOLCHAIN  # the pinned toolchain override some CI jobs export
+DEVELOPER_DIR  # the Xcode selection macOS builds need
+ANDROID_HOME  # the SDK location the Android hand-off needs
+ANDROID_SDK_ROOT  # same, the newer name
+ANDROID_NDK_HOME
+OPENSSL_*  # the CI-exported prebuilt OpenSSL locations; without them openssl-sys builds from source
+NSH_TOOLS  # a developer's own pinned-kit folder override, honored by nsh-test
+CARGO_TARGET_DIR  # a caller's own build folder override, honored by nsh-test  # the NDK location for Android builds
+TMPDIR  # the system scratch folder (unix)
+TEMP  # the system scratch folder (windows)
+TMP  # same
+SystemRoot
+windir  # Windows system folder anchor some SDK probes read
+SystemDrive  # drive anchor for the same probes
+ProgramFiles  # MSVC/SDK location anchors: rustc and cc-rs find vswhere and the linker through these
+ProgramFiles(x86)
+ProgramData  # SDK and toolchain data root  # Windows system folder; process creation needs it
+COMSPEC  # the Windows command interpreter path; system plumbing, never app-read
+PATHEXT  # Windows executable extensions; command resolution plumbing
+LANG  # locale spelling, not behavior
+LC_*  # locale variables are a family

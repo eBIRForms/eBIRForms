@@ -1,0 +1,17 @@
+# The names a controlled sign-in mode may remove through BIR_LAUNCH_REMOVE in nsh-run-agent:
+# the sign-in bypass and the account/live-send keys, never the dry-run, test-mode or
+# no-keychain pins. Read by the unix and windows nsh-run-agent recipes alike — one source (#751).
+BIR_AUTH_BYPASS
+BIR_SFTP_LIVE
+BIR_SFTP_HOST
+BIR_SFTP_PORT
+BIR_SFTP_USERNAME
+BIR_SFTP_PASSWORD
+BIR_SFTP_ACCEPT_ANY_HOST_KEY
+BIR_SFTP_USER
+BIR_SFTP_FOLDER
+BIR_SFTP_HOST_KEY_SHA256
+BIR_RELAY_URL
+BUWIZ_RELAY_SEND
+BUWIZ_SERVER_URL
+BUWIZ_ACCOUNT_URL
