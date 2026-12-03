@@ -21,7 +21,7 @@
       "ok": true,
       "elapsed_ms": 35,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/receipt850-final/07-receipt-authenticity/003-unverified-chip.png",
+        "path": "<evidence>/receipt850-final/07-receipt-authenticity/003-unverified-chip.png",
         "ok": true
       }
     },
@@ -30,18 +30,18 @@
       "ok": true,
       "elapsed_ms": 34,
       "screenshot": {
-        "path": "/home/ubuntu/BuwizNsh/evidence/e2e/receipt850-final/07-receipt-authenticity/004-unverified-reason.png",
+        "path": "<evidence>/receipt850-final/07-receipt-authenticity/004-unverified-reason.png",
         "ok": true
       }
     }
   ],
   "screenshots": [
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/receipt850-final/07-receipt-authenticity/003-unverified-chip.png",
+      "path": "<evidence>/receipt850-final/07-receipt-authenticity/003-unverified-chip.png",
       "ok": true
     },
     {
-      "path": "/home/ubuntu/BuwizNsh/evidence/e2e/receipt850-final/07-receipt-authenticity/004-unverified-reason.png",
+      "path": "<evidence>/receipt850-final/07-receipt-authenticity/004-unverified-reason.png",
       "ok": true
     }
   ],
