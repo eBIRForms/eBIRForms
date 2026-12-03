@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "name": "apple-proof-lock-owner-phone",
+  "params": [],
+  "steps": [
+    {
+      "id": "s1",
+      "op": "press",
+      "target": "nb-avatar"
+    },
+    {
+      "id": "s2",
+      "op": "wait_until",
+      "target": "nb-menu-lock",
+      "timeout_ms": 5000
+    },
+    {
+      "id": "s3",
+      "op": "press",
+      "target": "nb-menu-lock"
+    },
+    {
+      "id": "s4",
+      "op": "wait_until",
+      "target": "owner-lock-pin",
+      "timeout_ms": 5000,
+      "screenshot": true
+    }
+  ]
+}

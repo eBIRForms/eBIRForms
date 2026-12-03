@@ -101,7 +101,9 @@ class PassThroughTests(unittest.TestCase):
 
 
 class RecipeShapeTests(unittest.TestCase):
-    def test_the_derivation_finds_every_known_test_recipe(self):
+    def test_the_known_test_recipes_survive_the_derivation(self):
+        """The derivation never hard-codes, but the recipes the issue names must be in it: a renamed or
+        restructured recipe fails here the day it happens, not when a guard goes missing."""
         for name in KNOWN_TEST_RECIPES:
             with self.subTest(recipe=name):
                 self.assertIn(name, TEST_RECIPES, f"{name}: the justfile derivation lost a test recipe")
