@@ -1,0 +1,94 @@
+{
+  "suite": "store-shots-apple",
+  "target": "macos",
+  "started": "20261203-060517",
+  "out": "<evidence-run>",
+  "cli_version": "0.5.0",
+  "app_commit": "7b900d71",
+  "platform": "desktop",
+  "os": "macos",
+  "features": [
+    "press",
+    "scroll",
+    "hover",
+    "drag",
+    "viewport",
+    "press_within",
+    "assert_states",
+    "snapshot_since",
+    "snapshot_compact",
+    "expect_fingerprint",
+    "secret_redaction",
+    "screenshot_inline"
+  ],
+  "form_factor": "desktop",
+  "data_plane": false,
+  "database": null,
+  "rooms_mode": true,
+  "device_dir": "<scratch-device>",
+  "database_path": "<scratch-device>",
+  "recipes": [
+    {
+      "name": "store-sign-in",
+      "status": "pass",
+      "ms": 4983,
+      "note": null,
+      "file": "agent-recipes/e2e/store-sign-in-mock.json",
+      "video": null
+    },
+    {
+      "name": "setup-start",
+      "status": "pass",
+      "ms": 654,
+      "note": null,
+      "file": "agent-recipes/e2e/setup-start.wants",
+      "video": null
+    },
+    {
+      "name": "sign-up",
+      "status": "pass",
+      "ms": 7745,
+      "note": null,
+      "file": "agent-recipes/e2e/sign-up.wants",
+      "video": null
+    },
+    {
+      "name": "tax-year",
+      "status": "pass",
+      "ms": 6102,
+      "note": null,
+      "file": "agent-recipes/e2e/tax-year.wants",
+      "video": null
+    },
+    {
+      "name": "open-2551q",
+      "status": "pass",
+      "ms": 1849,
+      "note": null,
+      "file": "agent-recipes/e2e/open-2551q.wants",
+      "video": null
+    },
+    {
+      "name": "money-boxes",
+      "status": "pass",
+      "ms": 22289,
+      "note": null,
+      "file": "agent-recipes/e2e/store-money-phone.json",
+      "video": null
+    },
+    {
+      "name": "store-capture",
+      "status": "fail",
+      "ms": 1915,
+      "note": null,
+      "file": "agent-recipes/e2e/store-capture-desktop.json",
+      "video": null,
+      "step": "home1",
+      "error": "target_gone: tab-home",
+      "error_code": "target_gone",
+      "line": null,
+      "screenshot": "<evidence-run>/07-store-capture/failure.png",
+      "tree": "<evidence-run>/07-store-capture/failure-tree.json"
+    }
+  ]
+}

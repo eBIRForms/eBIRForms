@@ -8,7 +8,7 @@
     {
       "id": "shot-form-filled",
       "ok": true,
-      "elapsed_ms": 319,
+      "elapsed_ms": 327,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/001-shot-form-filled.png",
         "ok": true
@@ -18,12 +18,12 @@
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 756
+      "elapsed_ms": 822
     },
     {
       "id": "shot-totals",
       "ok": true,
-      "elapsed_ms": 332,
+      "elapsed_ms": 322,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/003-shot-totals.png",
         "ok": true
@@ -33,17 +33,17 @@
       "id": "print-open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 2717
+      "elapsed_ms": 2959
     },
     {
       "id": "print-note-shown",
       "ok": true,
-      "elapsed_ms": 138
+      "elapsed_ms": 208
     },
     {
       "id": "shot-print",
       "ok": true,
-      "elapsed_ms": 1661,
+      "elapsed_ms": 1662,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/006-shot-print.png",
         "ok": true
@@ -53,23 +53,23 @@
       "id": "print-close",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1314
+      "elapsed_ms": 1353
     },
     {
       "id": "print-note-gone",
       "ok": true,
-      "elapsed_ms": 1612
+      "elapsed_ms": 1527
     },
     {
       "id": "home1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 490
+      "elapsed_ms": 508
     },
     {
       "id": "shot-home",
       "ok": true,
-      "elapsed_ms": 268,
+      "elapsed_ms": 260,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/010-shot-home.png",
         "ok": true
@@ -79,12 +79,12 @@
       "id": "lib1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 426
+      "elapsed_ms": 452
     },
     {
       "id": "shot-library",
       "ok": true,
-      "elapsed_ms": 261,
+      "elapsed_ms": 215,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/012-shot-library.png",
         "ok": true
@@ -94,40 +94,40 @@
       "id": "p1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1006
+      "elapsed_ms": 987
     },
     {
       "id": "p2",
       "ok": true,
-      "elapsed_ms": 9
+      "elapsed_ms": 6
     },
     {
       "id": "p3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 906
+      "elapsed_ms": 1101
     },
     {
       "id": "p4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 903
+      "elapsed_ms": 942
     },
     {
       "id": "p5",
       "ok": true,
-      "elapsed_ms": 14
+      "elapsed_ms": 19
     },
     {
       "id": "p6",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 399
+      "elapsed_ms": 459
     },
     {
       "id": "shot-profile",
       "ok": true,
-      "elapsed_ms": 321,
+      "elapsed_ms": 256,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/019-shot-profile.png",
         "ok": true
@@ -137,34 +137,34 @@
       "id": "set1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 414
+      "elapsed_ms": 460
     },
     {
       "id": "set2",
       "ok": true,
-      "elapsed_ms": 20
+      "elapsed_ms": 19
     },
     {
       "id": "set3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 415
+      "elapsed_ms": 421
     },
     {
       "id": "set4",
       "ok": true,
-      "elapsed_ms": 5
+      "elapsed_ms": 3
     },
     {
       "id": "set5",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 413
+      "elapsed_ms": 429
     },
     {
       "id": "shot-settings",
       "ok": true,
-      "elapsed_ms": 282,
+      "elapsed_ms": 211,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/025-shot-settings.png",
         "ok": true
@@ -201,5 +201,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 15415
+  "elapsed_ms": 15938
 }

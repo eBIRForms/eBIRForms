@@ -8,7 +8,7 @@
     {
       "id": "shot-form-filled",
       "ok": true,
-      "elapsed_ms": 214,
+      "elapsed_ms": 232,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/001-shot-form-filled.png",
         "ok": true
@@ -18,12 +18,12 @@
       "id": "s4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 822
+      "elapsed_ms": 826
     },
     {
       "id": "shot-totals",
       "ok": true,
-      "elapsed_ms": 214,
+      "elapsed_ms": 231,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/003-shot-totals.png",
         "ok": true
@@ -33,17 +33,17 @@
       "id": "print-open",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 3240
+      "elapsed_ms": 3271
     },
     {
       "id": "print-note-shown",
       "ok": true,
-      "elapsed_ms": 204
+      "elapsed_ms": 211
     },
     {
       "id": "shot-print",
       "ok": true,
-      "elapsed_ms": 1520,
+      "elapsed_ms": 1711,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/006-shot-print.png",
         "ok": true
@@ -53,23 +53,23 @@
       "id": "print-close",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1377
+      "elapsed_ms": 1388
     },
     {
       "id": "print-note-gone",
       "ok": true,
-      "elapsed_ms": 1660
+      "elapsed_ms": 1405
     },
     {
       "id": "home1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 499
+      "elapsed_ms": 445
     },
     {
       "id": "shot-home",
       "ok": true,
-      "elapsed_ms": 167,
+      "elapsed_ms": 153,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/010-shot-home.png",
         "ok": true
@@ -79,12 +79,12 @@
       "id": "lib1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 436
+      "elapsed_ms": 444
     },
     {
       "id": "shot-library",
       "ok": true,
-      "elapsed_ms": 175,
+      "elapsed_ms": 138,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/012-shot-library.png",
         "ok": true
@@ -94,24 +94,24 @@
       "id": "p1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 964
+      "elapsed_ms": 995
     },
     {
       "id": "p2",
       "ok": true,
-      "elapsed_ms": 5
+      "elapsed_ms": 7
     },
     {
       "id": "p3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 1022
+      "elapsed_ms": 961
     },
     {
       "id": "p4",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 928
+      "elapsed_ms": 974
     },
     {
       "id": "p5",
@@ -122,12 +122,12 @@
       "id": "p6",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 456
+      "elapsed_ms": 430
     },
     {
       "id": "shot-profile",
       "ok": true,
-      "elapsed_ms": 176,
+      "elapsed_ms": 178,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/019-shot-profile.png",
         "ok": true
@@ -137,18 +137,18 @@
       "id": "set1",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 752
+      "elapsed_ms": 713
     },
     {
       "id": "set2",
       "ok": true,
-      "elapsed_ms": 13
+      "elapsed_ms": 27
     },
     {
       "id": "set3",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 655
+      "elapsed_ms": 667
     },
     {
       "id": "set4",
@@ -159,12 +159,12 @@
       "id": "set5",
       "ok": true,
       "delivery_status": "delivered_unverified",
-      "elapsed_ms": 438
+      "elapsed_ms": 436
     },
     {
       "id": "shot-settings",
       "ok": true,
-      "elapsed_ms": 165,
+      "elapsed_ms": 150,
       "screenshot": {
         "path": "<evidence-run>/07-store-capture/025-shot-settings.png",
         "ok": true
@@ -201,5 +201,5 @@
       "ok": true
     }
   ],
-  "elapsed_ms": 16134
+  "elapsed_ms": 16025
 }

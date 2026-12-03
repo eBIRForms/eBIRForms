@@ -1,91 +1,91 @@
 {
- "suite": "store-shots",
- "target": "ios",
- "started": "20261202-175659",
- "out": "<evidence-run>",
- "cli_version": "0.5.0",
- "app_commit": "630316d9",
- "platform": "mobile",
- "os": "ios",
- "features": [
-  "press",
-  "scroll",
-  "drag",
-  "swipe",
-  "long_press",
-  "system.back",
-  "software_keyboard",
-  "paste",
-  "press_within",
-  "assert_states",
-  "snapshot_since",
-  "snapshot_compact",
-  "expect_fingerprint",
-  "secret_redaction",
-  "screenshot_inline"
- ],
- "form_factor": "phone",
- "data_plane": false,
- "database": null,
- "rooms_mode": true,
- "device_dir": "<scratch-device>",
- "database_path": "<scratch-device>",
- "recipes": [
-  {
-   "name": "store-sign-in",
-   "status": "pass",
-   "ms": 14845,
-   "note": null,
-   "file": "agent-recipes/e2e/store-sign-in-mock.json",
-   "video": "<evidence-run>/01-store-sign-in/recording.mp4"
-  },
-  {
-   "name": "setup-start",
-   "status": "pass",
-   "ms": 2133,
-   "note": null,
-   "file": "agent-recipes/e2e/setup-start.wants",
-   "video": "<evidence-run>/02-setup-start/recording.mp4"
-  },
-  {
-   "name": "sign-up",
-   "status": "pass",
-   "ms": 28936,
-   "note": null,
-   "file": "agent-recipes/e2e/sign-up-phone.json",
-   "video": "<evidence-run>/03-sign-up/recording.mp4"
-  },
-  {
-   "name": "tax-year",
-   "status": "pass",
-   "ms": 11640,
-   "note": null,
-   "file": "agent-recipes/e2e/tax-year-narrow.wants",
-   "video": "<evidence-run>/04-tax-year/recording.mp4"
-  },
-  {
-   "name": "open-2551q",
-   "status": "pass",
-   "ms": 3529,
-   "note": null,
-   "file": "agent-recipes/e2e/open-2551q-phone.wants",
-   "video": "<evidence-run>/05-open-2551q/recording.mp4"
-  },
-  {
-   "name": "money-boxes",
-   "status": "pass",
-   "ms": 19617,
-   "note": null,
-   "file": "agent-recipes/e2e/store-money-phone.json",
-   "video": "<evidence-run>/06-money-boxes/recording.mp4"
-  },
-  {
-   "name": "store-capture",
-   "status": "pass",
-   "ms": 17005,
-   "note": null,
-   "file": "agent-recipes/e2e/store-capture-phone.json",
-   "video": "<evidence-run>/07-store-capture/recording.mp4"
-  }
- ]
+  "suite": "store-shots-apple",
+  "target": "ios",
+  "started": "20261203-061501",
+  "out": "<evidence-run>",
+  "cli_version": "0.5.0",
+  "app_commit": "7b900d71",
+  "platform": "mobile",
+  "os": "ios",
+  "features": [
+    "press",
+    "scroll",
+    "drag",
+    "swipe",
+    "long_press",
+    "system.back",
+    "software_keyboard",
+    "paste",
+    "press_within",
+    "assert_states",
+    "snapshot_since",
+    "snapshot_compact",
+    "expect_fingerprint",
+    "secret_redaction",
+    "screenshot_inline"
+  ],
+  "form_factor": "phone",
+  "data_plane": false,
+  "database": null,
+  "rooms_mode": true,
+  "device_dir": "<scratch-device>",
+  "database_path": "<scratch-device>",
+  "recipes": [
+    {
+      "name": "store-sign-in",
+      "status": "pass",
+      "ms": 13309,
+      "note": null,
+      "file": "agent-recipes/e2e/store-sign-in-mock.json",
+      "video": "<evidence-run>/01-store-sign-in/recording.mp4"
+    },
+    {
+      "name": "setup-start",
+      "status": "pass",
+      "ms": 1845,
+      "note": null,
+      "file": "agent-recipes/e2e/setup-start.wants",
+      "video": "<evidence-run>/02-setup-start/recording.mp4"
+    },
+    {
+      "name": "sign-up",
+      "status": "pass",
+      "ms": 27256,
+      "note": null,
+      "file": "agent-recipes/e2e/sign-up-phone.json",
+      "video": "<evidence-run>/03-sign-up/recording.mp4"
+    },
+    {
+      "name": "tax-year",
+      "status": "pass",
+      "ms": 13134,
+      "note": null,
+      "file": "agent-recipes/e2e/tax-year-narrow.wants",
+      "video": "<evidence-run>/04-tax-year/recording.mp4"
+    },
+    {
+      "name": "open-2551q",
+      "status": "pass",
+      "ms": 4149,
+      "note": null,
+      "file": "agent-recipes/e2e/open-2551q-phone.wants",
+      "video": "<evidence-run>/05-open-2551q/recording.mp4"
+    },
+    {
+      "name": "money-boxes",
+      "status": "pass",
+      "ms": 19881,
+      "note": null,
+      "file": "agent-recipes/e2e/store-money-phone.json",
+      "video": "<evidence-run>/06-money-boxes/recording.mp4"
+    },
+    {
+      "name": "store-capture",
+      "status": "pass",
+      "ms": 16950,
+      "note": null,
+      "file": "agent-recipes/e2e/store-capture-phone.json",
+      "video": "<evidence-run>/07-store-capture/recording.mp4"
+    }
+  ]
 }
